@@ -53,8 +53,15 @@ function makeRenderLighting(model, seed = 0) {
 
 // Match the GPU's roof-exposure and lamp falloff in browsers using the canvas fallback.
 function renderSurfaceLight(study, x, y, z) {
-  const { size, levels, pitch, extent, base, top, field, radius, outer, daylight, interior,
-      roofTransmission = 1 } = study,
+  const { size, levels, pitch, extent, base, top, field, radius, outer, daylight, interior, siteLit,
+      roofTransmission = 1, placement } = study;
+  if (placement) {
+    const dx = x - placement.origin[0], dz = z - placement.origin[2];
+    x = dx * placement.cos + dz * placement.sin;
+    z = -dx * placement.sin + dz * placement.cos;
+    y -= placement.origin[1];
+  }
+  const
     r = Math.hypot(x, z),
     floor = Math.floor((y - base + 0.045) / pitch),
     depth = clamp((y - base) / (top - base), 0, 1),
@@ -67,7 +74,8 @@ function renderSurfaceLight(study, x, y, z) {
       ? field[(floor * size + row) * size + col] / 255 : 0,
     warm = r < outer + 0.06 && y < top - 0.05 ? pool * interior : 0,
     ambient = 0.14 + 0.11 * daylight,
-    natural = ambient + (0.89 + 0.19 * depth) * sky * daylight;
+    natural = siteLit ? (sky === 1 ? 1 : 0.56 + 0.44 * sky * daylight) :
+      ambient + (0.89 + 0.19 * depth) * sky * daylight;
   return [natural + 0.86 * warm, natural + 0.58 * warm, natural + 0.32 * warm];
 }
 
@@ -94,21 +102,50 @@ const openRenderWorkspace = (() => {
     modules = $('renderModules'),
     canvas = $('renderCanvas'),
     level = $('renderLevel'),
+    extent = $('renderExtent'),
     daylight = $('renderDaylight'),
     interior = $('renderInterior'),
     camera = { az: -0.8, el: 0.63, zoom: 1, pan: 0, panX: 0 };
-  let assembly, lighting, source, signature, assignments, context, renderer, fallback;
+  let assembly, lighting, envelope, source, signature, assignments, context, renderer, fallback, motion;
+  let conditions, lightStamp;
   let cut = Infinity;
-  registerModelMotion(panel, () => assembly ? { mesh: assembly, context, renderer, cut, present } : null);
+  registerModelMotion(panel, () => assembly ? { mesh: assembly, context, renderer, cut, present,
+    tick: (now) => siteWorkspace.animateAttractions(now, assembly, motion, context, renderer) } : null);
   function present() {
     if (!assembly || panel.hidden) return;
-    lighting.daylight = Number(daylight.value) / 100;
+    const exposure = Number(daylight.value) / 100, { light } = conditions;
+    lighting.daylight = exposure * light.direct / 0.43;
+    const { direction } = light;
+    const [x, y, z] = direction, angle = assembly.renderBearing;
+    assembly.siteLighting = angle === undefined ? light :
+      { ...light, direction: [x * Math.cos(angle) + z * Math.sin(angle), y, -x * Math.sin(angle) + z * Math.cos(angle)] };
     lighting.interior = Number(interior.value) / 100;
     $('renderDaylightValue').textContent = daylight.value + '%';
     $('renderInteriorValue').textContent = interior.value + '%';
     if (renderer) paintWebGL(canvas, context, renderer, camera);
     else if (fallback) paintSoftware(assembly, fallback, camera);
   }
+  function syncConditions() {
+    conditions = siteWorkspace.renderConditions();
+    const { light, clock, date, winter } = conditions, next = date + clock;
+    if (envelope && lightStamp !== next) {
+      const glazing = CLIMATE_GLAZING.triple,
+        reference = climateRoofSun({ ...envelope, opaqueFraction: 0, finMode: 'none' }, light, glazing).daylight;
+      lighting.roofTransmission = reference > 0 ? climateRoofSun(envelope, light, glazing).daylight / reference :
+        1 - envelope.opaqueFraction;
+      lightStamp = next;
+    }
+    $('renderConditions').textContent = `${winter ? 'Winter' : 'Summer'} · ${date} · ${clock} · ${Math.round(light.altitude * 180 / Math.PI)}° sun altitude · Set in Site`;
+    $('renderLoadTerrain').hidden = siteWorkspace.hasTerrain;
+    extent.disabled = !siteWorkspace.hasTerrain;
+  }
+
+  function fitView() {
+    if (!assembly) return;
+    if (extent.value === 'parcel' && motion) siteWorkspace.fitParcel(assembly, source, camera, canvas, motion);
+    else fitModel(assembly, camera, canvas);
+  }
+
   function rebuild(fit = false) {
     const visible = Number(level.value),
       layers = {
@@ -117,12 +154,11 @@ const openRenderWorkspace = (() => {
         docks: modules.checked, modules: modules.checked, moduleInteriors: true, moduleRoofs: true,
         slide: true, swings: true, crane: true, roofRetail: true
       };
-    const placed = siteWorkspace.designModel(source);
-    const envelope = climateEnvelope(placed), sun = climateStudySun(),
-      reference = climateRoofSun({ ...envelope, opaqueFraction: 0, finMode: 'none' }, sun, CLIMATE_GLAZING.triple).daylight;
-    lighting.roofTransmission = reference > 0
-      ? climateRoofSun(envelope, sun, CLIMATE_GLAZING.triple).daylight / reference
-      : 1 - envelope.opaqueFraction;
+    const district = siteWorkspace.hasTerrain && extent.value !== 'building',
+      placed = district ? siteWorkspace.placedModel(source) : siteWorkspace.designModel(source);
+    envelope = climateEnvelope(placed, siteWorkspace.renderConditions().winter);
+    lightStamp = null;
+    syncConditions();
     const mesh = buildAssemblyMesh(placed, layers, visible, {
       assignments,
       view: { seed: state.seed },
@@ -130,22 +166,56 @@ const openRenderWorkspace = (() => {
       finishJoints: Boolean(renderer)
     });
     drawRenderFixtures(mesh, placed, lighting, visible);
-    assembly = siteWorkspace.composeDesign(mesh, source);
+    const result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, extent.value, true) :
+      { mesh, motion: null };
+    assembly = result.mesh;
+    motion = result.motion;
+    const plan = district ? placed.sitePlan : null,
+      angle = placed.sitePlan?.angle ?? siteWorkspace.drawingBearing * Math.PI / 180;
+    lighting.placement = plan ? { origin: [plan.position[0], plan.foundation, plan.position[1]],
+      cos: Math.cos(angle), sin: Math.sin(angle) } : null;
+    assembly.renderBearing = district ? undefined : angle;
+    lighting.siteLit = true;
     assembly.renderLighting = lighting;
-    cut = visible ? buildStorey(placed, visible - 1, layers.slabThickness).soffit : Infinity;
-    prepareCompanionMotion(assembly, placed, context, renderer, cut);
-    if (fit) fitModel(assembly, camera, canvas);
+    cut = visible ? (plan?.foundation ?? 0) + buildStorey(placed, visible - 1, layers.slabThickness).soffit : Infinity;
+    prepareCompanionMotion(assembly, placed, context, renderer, cut, district);
+    if (fit) fitView();
     present();
   }
   bindModelCamera({
     canvas, getCamera: () => camera, getMesh: () => assembly, onChange: present,
-    buttons: { axo: 'renderAxo', plan: 'renderPlan', side: 'renderSide', fit: 'renderFit' }
+    minimumZoom: 0.018,
+    buttons: { axo: 'renderAxo', plan: 'renderPlan', side: 'renderSide' }
   });
   new ResizeObserver(present).observe(canvas);
   document.addEventListener('west-village-change', (event) => {
     if (panel.hidden || !source) return;
     openRenderWorkspace(event.detail?.model ?? source, assignments, false);
   });
+  document.addEventListener('west-village-light', () => {
+    if (panel.hidden || !source) return;
+    openRenderWorkspace(source, assignments, false);
+  });
+  $('renderFit').onclick = () => { fitView(); present(); };
+  $('renderLoadTerrain').onclick = () => { $('loadSite').click(); };
+  $('renderSnapshot').onclick = () => {
+    if (!assembly) return;
+    present();
+    const { winter, date } = conditions, status = $('renderSnapshotStatus');
+    canvas.toBlob((image) => {
+      if (!image) {
+        status.textContent = 'The browser could not capture this view.';
+        return;
+      }
+      const url = URL.createObjectURL(image), download = document.createElement('a');
+      download.href = url;
+      download.download = `poly-nation-${winter ? 'winter' : 'summer'}-${date}.png`;
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      status.textContent = 'Snapshot downloaded.';
+    });
+  };
+  extent.onchange = () => rebuild(true);
   for (const control of [daylight, interior]) control.oninput = present;
   level.onchange = () => rebuild(true);
   modules.onchange = () => rebuild();
@@ -156,8 +226,8 @@ const openRenderWorkspace = (() => {
       if (!renderer) fallback = createSoftwareRenderer(canvas);
     }
     const next = JSON.stringify([materials, siteWorkspace.revision, buildViewLayers().dockStructure,
-      state.craneStage, state.craneBearing, state.craneFloor, climateFinStamp(model)]);
-    if (model === source && next === signature) return present();
+      state.craneStage, state.craneBearing, state.craneFloor, climateFinStamp(model), siteWorkspace.renderRevision]);
+    if (model === source && next === signature) { syncConditions(); return present(); }
     const changed = source !== model, previous = level.value;
     source = model;
     assignments = materials;
@@ -169,9 +239,9 @@ const openRenderWorkspace = (() => {
         ...model.layers.map((_, i) => new Option(
           i === 0 ? 'Ground floor cutaway' : 'Cutaway through level ' + (i + 1), String(i + 1)))
       );
-      level.value = previous === '' ? String(model.layers.length) :
+      level.value = previous === '' ? '0' :
         String(Math.min(Number(previous), model.layers.length));
     }
-    rebuild(changed && fit);
+    rebuild(changed && fit || Boolean(motion) !== (siteWorkspace.hasTerrain && extent.value !== 'building'));
   };
 })();

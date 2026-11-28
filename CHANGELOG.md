@@ -1,5 +1,7 @@
 # Changelog
 
+- Render now follows Site in the workspace bar. It opens on Parcel 4 with the same terrain, attractions, season and Calgary sunlight. It can also frame the full study district or the building, and download the current frame as a PNG.
+
 ## Seasonal landscape and bank access
 
 - Add seasonal snow drifts beside cleared paths and on upper modules and the rooftop promenade. Give the river and canals a shared water and ice palette, with ripples in open water and fine seams in ice.

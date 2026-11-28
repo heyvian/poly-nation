@@ -53,6 +53,7 @@ const siteWorkspace = (() => {
     terrainError = '',
     mode = 'plan',
     revision = 0,
+    renderRevision = 0,
     assembly = null,
     assemblyOptions = null,
     scene = null,
@@ -65,7 +66,7 @@ const siteWorkspace = (() => {
     lastDesign = null;
   let focusBuilding = false;
   let attractions = { wheel: [350, 321], coaster: null, swings: [], docks: [], forests: [] }, outlineDraft = [], attractionNotice = '',
-    wheelOBJ = null, wheelDrag = null, suppressAttractionClick = false, attractionMotion = null, attractionTime = 0, terrainMeshEnd = null;
+    wheelOBJ = null, wheelDrag = null, suppressAttractionClick = false, attractionMotion = null, attractionTime = 0;
 
   sourcePicker.value = 'combined';
   try {
@@ -383,15 +384,14 @@ const siteWorkspace = (() => {
   registerModelMotion(panel, () => scene && mode === 'terrain' ? { mesh: scene, context, renderer, present, tick: animateAttractions } : null);
 
   function applyDaylight() {
-    if (!sunDate.value) return;
-    const minutes = sunTime.valueAsNumber, light = siteDaylight(sunDate.value, minutes),
-      clock = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')} ${light.zone}`,
+    const { light, clock } = renderConditions(),
       degrees = radians => Math.round(radians * 180 / Math.PI);
     $('siteSunClock').textContent = clock;
     sunTime.setAttribute('aria-valuetext', clock);
     $('siteSunStatus').textContent = `Sun ${degrees(light.altitude)}° altitude · ${degrees(light.azimuth)}° azimuth from north.`;
     $('siteWinterStatus').hidden = season.value !== 'winter';
     if (scene) scene.siteLighting = light;
+    document.dispatchEvent(new Event('west-village-light'));
     present();
   }
 
@@ -410,17 +410,7 @@ const siteWorkspace = (() => {
       renderer = createWebGLRenderer(context);
       if (!renderer) fallback = createSoftwareRenderer(canvas);
     }
-    const winter = season.value === 'winter',
-      features = planSiteAttractions(attractions, terrain, plan.surface, registration, plan),
-      attractionCuts = [...features.docks, ...features.swings].flatMap(ride => ride?.approach.cuts ?? []),
-      contextRadius = Math.max(plan.contextReach + 32,
-        ...parcel.map(p => Math.hypot(...sub(westVillageToGround(p, registration), plan.position))) + 50);
-    scene = siteAssemblyMesh(assembly, terrain, {
-      ...sceneOptions(), model: building, supportPlan: plan, contextRadius, winter, attractionCuts,
-      iceOpening: winter ? siteIceOpening(features.wheel) : null
-    });
-    terrainMeshEnd = Object.fromEntries(['solid', 'glass', 'lines', 'groups'].map(kind => [kind, scene[kind].length]));
-    appendAttractions(plan, features, placed);
+    ({ mesh: scene, motion: attractionMotion } = composeSeasonalScene(assembly, building, assemblyOptions.assignments));
     const circulation = scene.districtCirculation, circulationStatus = $('siteCirculationStatus');
     circulationStatus.hidden = !circulation;
     if (circulation) {
@@ -434,58 +424,79 @@ const siteWorkspace = (() => {
     applyDaylight();
   }
 
-  function appendAttractions(plan, features, placed) {
-    for (const [kind, end] of Object.entries(terrainMeshEnd)) scene[kind].length = end;
-    const winter = season.value === 'winter';
-    drawSiteSeasonFixtures(scene, plan, features, winter);
+  function renderConditions() {
+    const minutes = sunTime.valueAsNumber, date = sunDate.value || sunDate.defaultValue,
+      light = siteDaylight(date, minutes),
+      clock = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')} ${light.zone}`;
+    return { light, clock, date, winter: season.value === 'winter' };
+  }
+
+  function composeSeasonalScene(assembly, model, assignments, extent = 'parcel', forRender = false) {
+    if (!terrain) return { mesh: assembly, motion: null };
+    const plan = supportPlan(model), placed = placedModel(model), { winter } = renderConditions(),
+      features = planSiteAttractions(attractions, terrain, plan.surface, registration, plan),
+      attractionCuts = [...features.docks, ...features.swings].flatMap(ride => ride?.approach.cuts ?? []),
+      contextRadius = extent === 'district' ? null : Math.max(plan.contextReach + 32,
+        ...parcel.map(p => Math.hypot(...sub(westVillageToGround(p, registration), plan.position))) + 50),
+      mesh = siteAssemblyMesh(assembly, terrain, {
+        ...sceneOptions(), ...(forRender ? { showContours: false, showWater: true } : {}),
+        model, supportPlan: plan, contextRadius, winter, attractionCuts,
+        iceOpening: winter ? siteIceOpening(features.wheel) : null
+      });
+    drawSiteSeasonFixtures(mesh, plan, features, winter);
     if (winter || attractions.forests.length) {
       const landscape = siteLandscapeFit(placed, plan, features, registration);
-      drawSiteGroves(scene, plan, registration, attractions.forests, landscape, winter);
-      if (winter) drawSiteSnow(scene, placed, plan, landscape, assemblyOptions.assignments, state.seed);
+      drawSiteGroves(mesh, plan, registration, attractions.forests, landscape, winter);
+      if (winter) drawSiteSnow(mesh, placed, plan, landscape, assignments, state.seed);
     }
-    drawSiteAttractions(scene, features, terrain, 0, false, null, winter);
-    attractionMotion = { features, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, scene[kind].length])) };
-    drawSiteAttractions(scene, features, terrain, attractionTime, true, wheelOBJ);
+    drawSiteAttractions(mesh, features, terrain, 0, false, null, winter);
+    const motion = { features, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
+      time: 0, phase: attractionTime };
+    drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ);
+    return { mesh, motion };
   }
 
   function updateAttractions() {
+    renderRevision++;
     updateAttractionPlan();
     save();
-    if (!scene || !terrainMeshEnd || mode !== 'terrain') return;
+    if (!scene || mode !== 'terrain') return;
     return rebuild();
   }
 
-  let motionTime = 0;
-  function animateAttractions(now) {
-    if (!animationToggle.checked || !attractionMotion || !scene) return false;
-    if (now - motionTime < (renderer ? 100 : 300)) return;
-    const { features, starts } = attractionMotion;
-    const elapsed = motionTime ? Math.min(1.75, (now - motionTime) / 1000) : 0;
-    motionTime = now;
+  function animateAttractions(now, mesh = scene, motion = attractionMotion, gl = context, gpu = renderer) {
+    if (!animationToggle.checked || !motion || !mesh || now - motion.time < (gpu ? 100 : 300)) return false;
+    const { features, starts } = motion,
+      elapsed = motion.time ? Math.min(1.75, (now - motion.time) / 1000) : 0;
+    motion.time = now;
     if (!features.wheel && !features.coaster && !features.swings.some(Boolean)) return false;
-    attractionTime += elapsed;
+    attractionTime = (motion.phase += elapsed);
     const moving = meshBuilder();
-    drawSiteAttractions(moving, features, terrain, attractionTime, true, wheelOBJ);
+    drawSiteAttractions(moving, features, terrain, motion.phase, true, wheelOBJ);
     for (const kind of ['solid', 'glass', 'lines']) {
-      const vertices = scene[kind], start = starts[kind];
+      const vertices = mesh[kind], start = starts[kind];
       if (vertices.length - start !== moving[kind].length) continue;
       for (const [i, value] of moving[kind].entries()) vertices[start + i] = value;
-      if (renderer && moving[kind].length) {
-        context.bindBuffer(context.ARRAY_BUFFER, renderer.buffers[kind]);
-        context.bufferSubData(context.ARRAY_BUFFER, start * 4, new Float32Array(moving[kind]));
+      if (gpu && moving[kind].length) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffers[kind]);
+        gl.bufferSubData(gl.ARRAY_BUFFER, start * 4, new Float32Array(moving[kind]));
       }
     }
     return true;
   }
   animationToggle.onchange = () => {
-    motionTime = 0;
+    if (attractionMotion) attractionMotion.time = 0;
     save();
   };
 
   function fitCurrentView() {
     if (!scene || !building) return;
-    const plan = supportPlan(building), outline = meshBuilder(), pen = [0, 0, 0],
-      radius = Math.max(building.crane?.extent ?? 0, building.R + MODULE.depth);
+    fitParcel(scene, building, view, canvas, attractionMotion, focusBuilding);
+  }
+
+  function fitParcel(mesh, model, camera, canvas, motion, focusBuilding = false) {
+    const plan = supportPlan(model), outline = meshBuilder(), pen = [0, 0, 0],
+      radius = Math.max(model.crane?.extent ?? 0, model.R + MODULE.depth);
     outline.mark('Parcel 4 camera bounds');
     const include = (a, b, p, y) => outline.line([a, b, p], [a, y, p], pen);
     if (!focusBuilding) for (const p of parcel) {
@@ -494,15 +505,15 @@ const siteWorkspace = (() => {
     }
     for (let i = 0; i < 18; i++) {
       const [x, z] = siteLine(plan.position, i * TAU / 18)(radius);
-      include(x, plan.foundation - 1, z, plan.foundation + building.roofPlan.y + 4);
+      include(x, plan.foundation - 1, z, plan.foundation + model.roofPlan.y + 4);
     }
-    include(plan.position[0], plan.foundation, plan.position[1], plan.foundation + building.feature.ride.height);
-    const wheel = !focusBuilding && attractionMotion?.features.wheel;
+    include(plan.position[0], plan.foundation, plan.position[1], plan.foundation + model.feature.ride.height);
+    const wheel = !focusBuilding && motion?.features.wheel;
     if (wheel) {
       const [x, z] = wheel.at(0, wheel.center);
       include(x, wheel.water, z, wheel.y + SITE_WHEEL_RADIUS + 2);
     }
-    fitModel({ ...scene, ...outline }, view, canvas);
+    fitModel({ ...mesh, ...outline }, camera, canvas);
   }
 
   function syncStatus() {
@@ -753,7 +764,7 @@ const siteWorkspace = (() => {
   }
 
   function setMode(value, draw = true) {
-    if (mode !== value) motionTime = 0;
+    if (mode !== value && attractionMotion) attractionMotion.time = 0;
     mode = value;
     const showPlan = mode === 'plan';
     $('sitePlaceMode').setAttribute('aria-pressed', String(showPlan));
@@ -1007,6 +1018,7 @@ const siteWorkspace = (() => {
   sunDate.onchange = sunTime.onchange = () => { applyDaylight(); save(); };
   sunTime.oninput = applyDaylight;
   season.onchange = () => {
+    renderRevision++;
     sunDate.value = sunDate.value.slice(0, 4) + (season.value === 'winter' ? '-01-15' : '-07-21');
     applyDaylight();
     save();
@@ -1076,6 +1088,13 @@ const siteWorkspace = (() => {
 
   return {
     designConstraints,
+    renderConditions,
+    composeSeasonalScene,
+    animateAttractions,
+    fitParcel,
+    get renderRevision() {
+      return renderRevision;
+    },
     designStudyKey() {
       if (!linked()) return null;
       return [condition.value, lookout.value, grade.value, depth.value, boatCapacity.value,

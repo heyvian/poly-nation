@@ -313,11 +313,14 @@ function createWebGLRenderer(gl) {
     varying mediump vec3 vWorld;
     uniform sampler2D uLightField;
     uniform vec4 uLightGeometry, uLightData, uLightControls;
+    uniform vec3 uLightOrigin, uLightFrame;
     void main() {
       vec3 ink = vColor.rgb;
       if (uLightControls.x > 0.) {
-        float r = length(vWorld.xz);
-        float y = vWorld.y;
+        vec3 translated = vWorld - uLightOrigin;
+        vec2 local = vec2(dot(translated.xz, uLightFrame.xy), dot(translated.xz, vec2(-uLightFrame.y, uLightFrame.x)));
+        float r = length(local);
+        float y = translated.y;
         float base = uLightGeometry.z;
         float top = uLightGeometry.w;
         float depth = clamp((y - base) / (top - base), 0., 1.);
@@ -326,7 +329,7 @@ function createWebGLRenderer(gl) {
         float sky = (y < base - .12 || y > top - .03 || outside)
           ? 1. : (.44 + .49 * depth) * (1. - .86 * rim) * uLightControls.w;
         float level = floor((y - base + .045) / uLightData.y);
-        vec2 uv = .5 + vWorld.xz / (2. * uLightData.x);
+        vec2 uv = .5 + local / (2. * uLightData.x);
         float pool = 0.;
         if (!outside && level >= 0. && level < uLightData.z && y < top - .05) {
           float edge = .5 / uLightData.w;
@@ -334,7 +337,8 @@ function createWebGLRenderer(gl) {
           pool = texture2D(uLightField, uv).r;
         }
         float daylight = uLightControls.y;
-        float natural = .14 + daylight * (.11 + (.89 + .19 * depth) * sky);
+        float natural = uLightFrame.z > .5 ? (sky == 1. ? 1. : .56 + .44 * sky * daylight)
+          : .14 + daylight * (.11 + (.89 + .19 * depth) * sky);
         ink *= vec3(natural) + vec3(.86, .58, .32) * pool * uLightControls.z;
       }
       gl_FragColor = vec4(ink, vColor.a);
@@ -357,7 +361,7 @@ function createWebGLRenderer(gl) {
     for (const name of ['aPosition', 'aNormal', 'aColor']) at[name] = gl.getAttribLocation(p, name);
     const u = {};
     for (const name of ['uTarget', 'uRight', 'uUp', 'uBack', 'uScale', 'uDepth', 'uTint',
-      'uLightField', 'uLightGeometry', 'uLightData', 'uLightControls', 'uSiteSun', 'uSiteLight', 'uSiteColor'])
+      'uLightField', 'uLightGeometry', 'uLightData', 'uLightControls', 'uLightOrigin', 'uLightFrame', 'uSiteSun', 'uSiteLight', 'uSiteColor'])
       u[name] = gl.getUniformLocation(p, name);
     const renderer = {
       p,
@@ -946,6 +950,8 @@ function paintWebGL(
     gl.uniform4f(u.uLightControls, 1, light.daylight, light.interior, light.roofTransmission ?? 1);
     gl.uniform4f(u.uLightGeometry, light.radius, light.outer, light.base, light.top);
     gl.uniform4f(u.uLightData, light.extent, light.pitch, light.levels, light.size);
+    gl.uniform3fv(u.uLightOrigin, light.placement?.origin ?? [0, 0, 0]);
+    gl.uniform3f(u.uLightFrame, light.placement?.cos ?? 1, light.placement?.sin ?? 0, Number(light.siteLit));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, gpu.lightField);
     gl.uniform1i(u.uLightField, 0);

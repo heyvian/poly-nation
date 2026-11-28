@@ -415,12 +415,24 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.locator('#siteBearing').fill('22')
     page.locator('#siteBearing').press('Tab')
     for phase, canvas_id in [('Massing', 'canvas'), ('Materials', 'materialsCanvas'),
-                             ('Build', 'buildCanvas'), ('Render', 'renderCanvas')]:
+                             ('Build', 'buildCanvas')]:
         page.locator('#open' + phase).click()
         page.wait_for_function('''id => designScenes[id]?.layers.includes('Site terrain') &&
           designScenes[id].layers.includes('Site_Foundation_Platform') &&
           Math.abs(designScenes[id].north + Math.PI / 2 + 22 * Math.PI / 180) < 1e-6''', arg=canvas_id)
-    assert page.evaluate('designScenes.renderCanvas.lit && occupancy.m === siteWorkspace.designModel(model)')
+    page.locator('#siteSeason').select_option('winter')
+    page.locator('[data-sun="night"]').click()
+    page.locator('#openRender').click()
+    page.wait_for_function("""designScenes.renderCanvas?.lit &&
+      designScenes.renderCanvas.layers.includes('Site_Snow_Bank_Drifts') &&
+      designScenes.renderCanvas.layers.includes('Site Bow River ice')""")
+    expect(page.locator('#renderExtent')).to_have_value('parcel')
+    expect(page.locator('#renderConditions')).to_contain_text('22:00 MST')
+    page.locator('#renderExtent').select_option('district')
+    with page.expect_download() as png:
+        page.locator('#renderSnapshot').click()
+    assert png.value.suggested_filename.endswith('.png') and png.value.path().stat().st_size > 1000
+    assert page.evaluate('occupancy.m === siteWorkspace.designModel(model)')
     page.locator('#openSite').click()
     page.locator('#siteLinkDesign').uncheck()
     page.locator('#openMassing').click()

@@ -37,8 +37,8 @@
  <button id="openMassing" type="button" aria-controls="massingPhase" aria-current="page">Massing</button>
  <button id="openMaterials" type="button" aria-controls="materialsPhase">Materials</button>
  <button id="openBuild" type="button" aria-controls="buildPhase">Build</button>
- <button id="openRender" type="button" aria-controls="renderPhase">Render</button>
  <button id="openSite" type="button" aria-controls="sitePhase">Site</button>
+ <button id="openRender" type="button" aria-controls="renderPhase">Render</button>
  <button id="openDrawings" type="button" aria-controls="drawingsPhase">Drawings</button>
  <button id="openClimate" type="button" aria-controls="climatePhase">Heat &amp; daylight</button>
  <button id="openPrint" type="button" aria-controls="printPhase">3D Print</button>
@@ -970,23 +970,33 @@
 <section id="renderPhase" class="drawing-workspace" hidden aria-labelledby="renderTitle">
  <aside class="drawing-controls">
   <h2 id="renderTitle" tabindex="-1">Render</h2>
+  <p id="renderConditions" class="hint"></p>
+  <button id="renderLoadTerrain" type="button">Load site terrain</button>
+  <label class="drawing-view-field">Frame
+   <select id="renderExtent">
+    <option value="parcel">Parcel 4</option>
+    <option value="district">West Village district</option>
+    <option value="building">Building</option>
+   </select>
+  </label>
   <label class="drawing-view-field">View
    <select id="renderLevel"></select>
   </label>
   <label class="drawing-view-field">
-   <span class="render-light-label">Daylight through the atrium <output id="renderDaylightValue" for="renderDaylight">80%</output></span>
-   <input id="renderDaylight" type="range" min="0" max="100" value="80">
+   <span class="render-light-label">Atrium daylight exposure <output id="renderDaylightValue" for="renderDaylight">100%</output></span>
+   <input id="renderDaylight" type="range" min="0" max="100" value="100">
   </label>
   <label class="drawing-view-field">
    <span class="render-light-label">Interior lights <output id="renderInteriorValue" for="renderInterior">65%</output></span>
    <input id="renderInterior" type="range" min="0" max="100" value="65">
   </label>
   <label class="check"><input id="renderModules" type="checkbox" checked> Show modules and docks</label>
-  <p class="hint">Compare soft daylight from the greenhouse roof with warm lights along corridors and over seating.</p>
+  <button id="renderSnapshot" type="button">Download PNG</button>
+  <p id="renderSnapshotStatus" role="status" class="hint"></p>
  </aside>
  <div class="drawing-stage">
   <div class="viewport build-viewport">
-   <canvas id="renderCanvas" aria-label="Lit view of the current building assembly"></canvas>
+   <canvas id="renderCanvas" aria-label="Rendered view of Poly Nation and West Village"></canvas>
    <div class="view-top"><div class="actions">
     <button type="button" id="renderAxo">3D</button>
     <button type="button" id="renderPlan">Plan</button>
