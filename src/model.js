@@ -573,6 +573,17 @@ function siteLobbyHeading(site, preferred, radius, span) {
     access = (heading) => [heading, heading + Math.PI].filter((bay) =>
       site.dryWalk(bay, radius - 1.1, radius + 9, width)
     ).length;
+  if (site.pathAlignment) {
+    const candidates = [preferred, ...(Number.isFinite(site.pathHeading) ? [site.pathHeading, site.pathHeading + Math.PI] : []),
+      ...Array.from({ length: 36 }, (_, i) => preferred + (i - 18) * Math.PI / 36)];
+    let best = preferred, score = -Infinity;
+    for (const heading of candidates) {
+      const dry = access(heading), distance = Math.min(angDist(preferred, heading), angDist(preferred, heading + Math.PI)),
+        utility = dry * 3 + site.pathAlignment(heading) - 0.05 * distance;
+      if (utility > score) [best, score] = [heading, utility];
+    }
+    return best;
+  }
   let angle = preferred, dryEntrances = access(angle);
   for (let step = 1; step <= 18 && dryEntrances < 2; step++) {
     for (const sign of [-1, 1]) {
@@ -2404,7 +2415,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
       programRing = ringArea - l,
       rawMax = slotN * state.floors;
     if (count + k > rawMax - siteBlocks.size) return null;
-    if (site && (site.cutRing || site.wetBays.size)) {
+    if (site && (site.cutRing || site.wetBays.size || site.pathAlignment)) {
       lobby.angle = siteLobbyHeading(site, preferredLobbyAngle, R, lobby.span);
       lobby.bays = [lobby.angle, lobby.angle + Math.PI].map((angle) => ({ angle, span: lobby.span / 2 }));
       circulation = circulationPlan(r, R, lobby, floorHeight, slotN, site);

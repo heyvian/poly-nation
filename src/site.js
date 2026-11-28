@@ -221,6 +221,7 @@ const siteWorkspace = (() => {
       level = (districtWater?.level ?? terrain.datum) - terrain.datum,
       point = (x, z) => [position[0] + x * cos - z * sin, position[1] + x * sin + z * cos],
       context = siteDistrictObstacles(registration, terrain, districtWater),
+      routes = siteDistrictVectors(registration, WEST_VILLAGE_CIRCULATION),
       fits = new Map();
     const marineStudy = Boolean(districtWater?.proposed?.length);
     const constraints = {
@@ -315,6 +316,16 @@ const siteWorkspace = (() => {
         }
         const fit = {
           wetBays, waterDocks, contextBays, cutRing: wetArea(r, R), cutCourt: wetArea(0, r), dryArcs, wetArea,
+          pathHeading: routes.nearest(position, Math.max(10, R * 0.38))?.heading - angle,
+          pathAlignment(heading) {
+            return [heading, heading + Math.PI].reduce((score, axis) => {
+              const absolute = axis + angle, at = siteLine(position, absolute),
+                near = routes.nearest(at(R + 5), 15);
+              if (!near) return score;
+              const turn = Math.min(angDist(absolute, near.heading), angDist(absolute, near.heading + Math.PI));
+              return score + Math.max(0, 1 - near.distance / 15) * Math.max(0, 1 - turn / 1.25);
+            }, 0);
+          },
           clearContext(azimuth, from, to, width, low, high) {
             const left = siteLine(position, angle + azimuth, -width / 2), right = siteLine(position, angle + azimuth, width / 2);
             return !context([left(from), left(to), right(to), right(from)], floor - base + low, floorHigh - base + high);
@@ -478,6 +489,8 @@ const siteWorkspace = (() => {
             (openAir ? ' An open-air lookout uses a public dock on the first elevated floor.'
               : lookout.value !== 'atrium' ? ' This placement needs an available upper dock overlooking the canal for the open-air lookout.' : ''),
           arrivals = supports.accesses.filter((route) => route.arrival).length,
+          alignedWalks = supports.accesses.filter(route => route.districtTie?.joined).length,
+          pathNote = alignedWalks ? ` ${alignedWalks === 2 ? 'Both lobby approaches meet' : 'One lobby approach meets'} mapped walking and cycling routes.` : '',
           forecourts = building.plaza.arrivals?.length && arrivals < building.plaza.arrivals.length
             ? ` ${arrivals ? 'One walk reaches' : 'An approach needs dry ground to reach'} beyond the elevated track.` : '',
           access = supports.accesses.length === 2 ? ' Both lobbies have step-free walks from grade.' : supports.accesses.length === 1
@@ -490,17 +503,18 @@ const siteWorkspace = (() => {
               ? ` The fireboat hall needs at least ${SITE_MIN_FIREBOAT_DEPTH.toFixed(2)} m of modeled water for draft and under-keel clearance.`
               : !linked() ? ' Link the site to the design to fit the Firehall and its core connection.'
                 : ` The ${boatCapacity.value}-boat Firehall needs a usable canal bank beside the core.`,
-          clearBays = supports.omitted.size ? ` ${supports.omitted.size} ground-level dock bays reserved over water.` : '',
+          clearBays = supports.omitted.size ? ` ${supports.omitted.size} dock positions reserved for canal clearance.` : '',
           contextDocks = building.siteGeometry?.contextBays?.size ?? 0,
           contextNote = contextDocks ? ` ${contextDocks} dock positions are unavailable where they intersect the mapped bridges or theatre.` : '',
           moat = supports.moat?.connected ? ' The moat shares the district water level.' : '',
           runway = (supports.runway ?? supports.moat?.runway)?.unresolved ? ' Long runway crossings need a separate span study.' : '',
+          realm = supports.publicZones?.length ? ` ${supports.publicZones.length} outdoor programme areas fit on dry land.` : '',
           theatreDistance = westVillagePumphouseDistance(position, registration),
           theatre = theatreDistance < building.R + 0.35 ? ' The core overlaps Pumphouse Theatre at this pin.'
             : theatreDistance < (building.crane?.extent ?? building.R + MODULE.depth)
               ? ' The project envelope reaches the existing Pumphouse Theatre at this pin.' : '';
         supportStatus.textContent = (supports.unresolved ? 'The footprint crosses water beyond the available bank supports.' : structure) +
-          lookouts + access + forecourts + clearBays + contextNote + dry + boat + moat + runway + theatre;
+          lookouts + access + pathNote + forecourts + clearBays + contextNote + dry + boat + moat + runway + realm + theatre;
       }
     } else {
       delete $('sitePlacementStatus').dataset.elevation;

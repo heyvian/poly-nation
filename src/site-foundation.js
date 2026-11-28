@@ -316,20 +316,53 @@ function siteMoatPlan(bounds, position, surface, terrain, water, foundation) {
   return { ...bounds, triangles, footprint, connected, level };
 }
 
-function siteRunwaySupports(crane, position, angle, water, pitch, wing = null) {
+function siteRunwaySupports(crane, position, angle, water, pitch, wing = null, context = null, approaches = []) {
   const { tower, groundGauge } = crane, count = Math.ceil(TAU * tower / pitch),
     radii = [tower - groundGauge / 2, tower + groundGauge / 2],
     stations = crane.runway === 'elevated' ? elevatedRunwaySupports(crane) : Array.from({ length: count }, (_, i) => (i + 0.5) * TAU / count),
-    poles = stations.map((azimuth) => azimuth + angle)
-      .filter((azimuth) => radii.every((radius) => {
-        const point = siteLine(position, azimuth)(radius);
-        return !water.overlaps(point, 1.3) && !wing?.overlaps(point, 1.3);
-      })),
-    spans = poles.flatMap((from, i) => {
+    clear = azimuth => radii.every(radius => {
+      const point = siteLine(position, azimuth)(radius);
+      return !water.overlaps(point, 1.3) && !wing?.overlaps(point, 1.3) &&
+        !context?.(siteFootprintAt(point, 2.45)) && !approaches.some(({ planes }) =>
+          trimDrawingFace(siteFootprintAt(point, 2.45).map(([x, z]) => [x, 0, z]), planes).length >= 3);
+    }), poles = [];
+  for (const axis of stations) {
+    const original = axis + angle,
+      azimuth = (context ? [0, -2.2, 2.2, -4.1, 4.1, -5.9, 5.9] : [0]).map(offset => original + offset / tower)
+        .find(candidate => poles.every(existing => angDist(existing, candidate) * tower > 5.2) && clear(candidate));
+    if (azimuth != null) poles.push(mod(azimuth, TAU));
+  }
+  poles.sort((a, b) => a - b);
+  const probes = context ? Math.ceil(TAU * tower / 4) : 0;
+  let contextTop = -Infinity;
+  for (let i = 0; i < probes; i++) {
+    const azimuth = i * TAU / probes, center = siteLine(position, azimuth)(tower);
+    contextTop = Math.max(contextTop, context.highest(siteFootprintAt(center, groundGauge + 1.65, 4.4, azimuth + Math.PI / 2)));
+  }
+  const spans = poles.flatMap((from, i) => {
       const to = poles[i + 1] ?? poles[0] + TAU, length = (to - from) * tower;
       return length > TAU * tower / count * 1.25 ? [{ from, to, length, depth: clamp(length / 15, 1.35, 3.15) }] : [];
     });
-  return { radii, poles, spans, unresolved: poles.length < 3 || spans.some(({ length }) => length > 42) };
+  return { radii, poles, spans, contextTop, unresolved: poles.length < 3 || spans.some(({ length }) => length > 42) };
+}
+
+function siteLobbyPathTie(route, network, terrain, water, context) {
+  if (!network || route.innerWalk) return null;
+  const [end, height] = route.nodes.at(-1), start = route.nodes[0][0];
+  for (let station = Math.max(route.threshold, start - 2); station <= end; station += 2.4) {
+    const near = network.nearest(route.at(station), Math.max(5, route.width / 2 + 1));
+    if (near && near.distance <= (near.width + route.width) / 2 - 0.30 &&
+      !water.overlaps(near.point) && Math.abs(siteTerrainHeight(terrain, ...near.point) - siteWalkHeight(route.nodes, station)) < 0.24)
+      return { joined: true };
+  }
+  const a = route.at(end), near = network.nearest(a, 18);
+  if (!near) return null;
+  const b = near.point, length = near.distance, angle = Math.atan2(b[1] - a[1], b[0] - a[0]),
+    target = siteTerrainHeight(terrain, ...b) + 0.095,
+    rails = siteFootprintAt(a.map((value, i) => (value + b[i]) / 2), 2.8, length, angle);
+  if (length < 0.7 || Math.abs(target - height) > length * 0.05 + 0.055 || water.overlapsFootprint(rails) ||
+    context?.(rails, Math.min(height, target) - 0.2, Math.max(height, target) + 2.5, false)) return null;
+  return { joined: true, a, b, low: height, high: target, width: 2.8, outline: rails };
 }
 
 function siteLowerRooms(model, terrain, position, floor, perimeter, rows, water, accessAngle, moat, bearing, innerRing) {
@@ -555,7 +588,7 @@ function siteCoreBearings(model, terrain, position, bearing, water, radius, rows
 }
 
 function siteFoundationPlan(model, terrain, {
-  position, bearing, grade, water: districtSurface, lookout = 'atrium', canalDepth = 2
+  position, bearing, grade, water: districtSurface, lookout = 'atrium', canalDepth = 2, registration = null
 }) {
   const storey = buildStorey(model, 0), base = storey.base, pitch = modelFloorPitch(model), angle = bearing * Math.PI / 180,
     radius = model.R + 3.15, reach = Math.max(110, radius * 2.6),
@@ -585,7 +618,8 @@ function siteFoundationPlan(model, terrain, {
       [boatBay.outline[0], boatBay.outline[1], boatBay.outline[2]],
       [boatBay.outline[0], boatBay.outline[2], boatBay.outline[3]]
     ] }, position, reach + radius) : null,
-    runway = crane?.runway === 'elevated' ? siteRunwaySupports(crane, position, angle, water, 12, wingSupportClearance) : null,
+    context = registration && siteDistrictObstacles(registration, terrain, districtSurface),
+    network = registration && siteDistrictVectors(registration, WEST_VILLAGE_CIRCULATION),
     moatBounds = craneMoatBounds(crane),
     moatContact = siteMoatPlan(moatBounds, position, surface, terrain, water, Infinity),
     gradeFloor = Math.max(matchedDesign ? (model.siteGeometry.gradeFloor ?? model.siteGeometry.floor) : Math.max((ground && crosses ? ground.near + 0.22 : groundAtPin + base) + grade,
@@ -610,18 +644,6 @@ function siteFoundationPlan(model, terrain, {
     const shift = floor - boatBay.serviceFloor;
     Object.assign(boatBay, { serviceFloor: floor, roofLevel: boatBay.roofLevel + shift,
       ceiling: boatBay.ceiling + shift, deck: Math.min(floor, boatBay.level + 0.84) });
-  }
-  if (runway) {
-    const naturalHead = foundation + crane.groundRail,
-      headroom = siteTerrainMaximum(terrain, position, runway.radii[1] + 0.7) + 2.6 + CRANE_ELEVATED_GIRDER_DEPTH,
-      channel = runway.spans.length ? water.level + water.clearance + Math.max(...runway.spans.map(({ depth }) => depth)) : -Infinity,
-      wingHead = boatBay?.wingUnderRail ? boatBay.roofLevel + 0.40 +
-        Math.max(CRANE_ELEVATED_GIRDER_DEPTH, ...runway.spans.map(({ depth }) => depth)) : -Infinity,
-      lift = Math.max(0, headroom - naturalHead, channel - naturalHead, wingHead - naturalHead),
-      available = Math.max(0, crane.roofRail - crane.groundRail - 5.0);
-    runway.lift = Math.min(lift, available);
-    runway.head = naturalHead + runway.lift;
-    runway.unresolved ||= lift > available + 1e-6;
   }
   for (const row of rows) {
     const half = Math.sqrt(Math.max(0, coreRadius ** 2 - row.offset ** 2));
@@ -649,6 +671,24 @@ function siteFoundationPlan(model, terrain, {
   }
   const finishedTerrain = accesses.length ? { ...terrace, groundProfile: siteLobbyGrade(terrace, accesses, position) } : terrace,
     gradeReach = Math.max(terrace === terrain ? 0 : envelope + 6, ...accesses.map(({ nodes }) => nodes.at(-1)[0] + 5));
+  for (const access of accesses) access.districtTie = siteLobbyPathTie(access, network, finishedTerrain, water, context);
+  const runway = crane?.runway === 'elevated'
+    ? siteRunwaySupports(crane, position, angle, water, 12, wingSupportClearance, context, siteLobbyGroundRegions(accesses)) : null;
+  if (runway) {
+    const naturalHead = foundation + crane.groundRail,
+      deepestBeam = Math.max(CRANE_ELEVATED_GIRDER_DEPTH, ...runway.spans.map(({ depth }) => depth)),
+      arrivalLevel = Math.max(-Infinity, ...accesses.filter(access => access.nodes.at(-1)[0] >= runway.radii[0])
+        .map(access => Math.max(...runway.radii.map(radius => siteWalkHeight(access.nodes, radius))))),
+      headroom = Math.max(siteTerrainMaximum(terrain, position, runway.radii[1] + 0.7), arrivalLevel) + 2.6 + deepestBeam,
+      channel = runway.spans.length ? water.level + water.clearance + deepestBeam : -Infinity,
+      wingHead = boatBay?.wingUnderRail ? boatBay.roofLevel + 0.4 + deepestBeam : -Infinity,
+      contextHead = runway.contextTop + 0.4 + deepestBeam,
+      lift = Math.max(0, headroom - naturalHead, channel - naturalHead, wingHead - naturalHead, contextHead - naturalHead),
+      available = Math.max(0, crane.roofRail - crane.groundRail - 5.0);
+    runway.lift = Math.min(lift, available);
+    runway.head = naturalHead + runway.lift;
+    runway.unresolved ||= lift > available + 1e-6;
+  }
   const lowerRooms = siteLowerRooms(model, terrain, position, floor, perimeter, rows, water, accessAngle, moat, angle, grid.inner),
     mastSeats = mastCrossing ? rows.filter((row) => Math.abs(row.offset) <= mastRadius + 0.5 &&
       row.transfers.some(({ from, to }) => from < 0 && to > 0)) : [];
@@ -671,6 +711,8 @@ function siteFoundationPlan(model, terrain, {
       .some(({ wet, transfer }) => wet && !transfer) ||
       mastCrossing && mastSeats.length < 2 };
   plan.canalAtrium = planCanalAtriumEnclosure(model, plan, districtSurface, rowAngle);
+  plan.publicZones = sitePublicRealm(model, plan, registration, network, context);
+  plan.contextReach = Math.max(plan.contextReach, ...plan.publicZones.map(zone => zone.r + zone.depth));
   return plan;
 }
 
@@ -939,7 +981,9 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
     }
     for (const [court, geometry] of access.courts ?? [])
       drawElevatedArrivalCourt(mesh, geometry, (station) => siteWalkHeight(access.nodes, station), plan.position, 'Site_Entrance_Plaza', court);
+    drawSiteLobbyTie(mesh, access.districtTie);
   }
+  drawSitePublicRealm(mesh, plan);
   const extraAccess = plan.lowerRooms.map(({ route }) => route);
   for (const route of extraAccess) {
     const [[start, top], ...nodes] = route.nodes, [end] = nodes.at(-1),

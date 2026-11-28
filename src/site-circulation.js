@@ -2,6 +2,7 @@
 
 // Plan coordinates and widths are in PDF points. Use the same geographic fit as the water.
 const siteDistrictVectorCache = new WeakMap();
+const siteDistrictObstacleCache = new WeakMap();
 function siteDistrictVectors(registration, source) {
   const cached = siteDistrictVectorCache.get(registration);
   if (cached?.source === source) return cached.geometry;
@@ -12,6 +13,22 @@ function siteDistrictVectors(registration, source) {
     paths: source.paths.map((path) => ({ ...path, width: path.width * scale, points: path.points.map(project) }))
   };
   geometry.ribbons = geometry.paths.flatMap(path => siteDistrictRibbon(path));
+  const segments = geometry.paths.flatMap(path => path.points.slice(1).flatMap((b, i) => {
+    const a = path.points[i], vector = sub(b, a), squared = dot(vector, vector);
+    if (squared < 0.001) return [];
+    return [{ a, vector, squared, width: path.width, id: path.id, heading: Math.atan2(vector[1], vector[0]),
+      minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]) }];
+  }));
+  const nearby = siteDistrictIndex(segments);
+  geometry.nearest = ([x, z], reach = 14) => {
+    let best = null;
+    for (const segment of nearby({ minX: x - reach, maxX: x + reach, minZ: z - reach, maxZ: z + reach })) {
+      const { a, vector, squared } = segment, t = clamp(dot([x - a[0], z - a[1]], vector) / squared, 0, 1),
+        point = a.map((coord, axis) => coord + vector[axis] * t), distance = Math.hypot(x - point[0], z - point[1]);
+      if (distance <= reach && (!best || distance < best.distance)) best = { ...segment, point, distance };
+    }
+    return best;
+  };
   siteDistrictVectorCache.set(registration, { source, geometry });
   return geometry;
 }
@@ -80,6 +97,9 @@ function siteDistrictIndex(regions, step = 32) {
 }
 
 function siteDistrictObstacles(registration, terrain, surface) {
+  const cached = siteDistrictObstacleCache.get(terrain);
+  if (cached?.registration === registration && cached.surface?.existing === surface?.existing &&
+    cached.surface?.proposed === surface?.proposed && cached.surface?.level === surface?.level) return cached.test;
   const theatre = westVillagePumphouseVolume(registration, terrain), elevations = theatre.flat().map(p => p[2]),
     base = Math.min(...elevations), roof = Math.max(...elevations),
     context = theatre.filter(face => face.every(p => p[2] === roof)).map(face => ({
@@ -101,17 +121,28 @@ function siteDistrictObstacles(registration, terrain, surface) {
     }
   }
   const query = siteDistrictIndex(context);
-  return (corners, lower = -Infinity, upper = Infinity, includeWalkingRoutes = true) => {
+  function overlaps(corners, includeWalkingRoutes) {
     const footprint = siteDistrictRegion(corners);
-    if (!footprint) return false;
+    if (!footprint) return [];
     const points = corners.map(([x, z]) => [x, 0, z]);
-    return query(footprint).some(({ planes, bottom, top, walkingRoute }) => {
-      if (walkingRoute && !includeWalkingRoutes) return false;
+    return query(footprint).flatMap(({ planes, bottom, top, walkingRoute }) => {
+      if (walkingRoute && !includeWalkingRoutes) return [];
       const overlap = trimDrawingFace(points, planes);
-      return overlap.length >= 3 && Math.min(...overlap.map(bottom)) < upper + 0.10 &&
-        Math.max(...overlap.map(top)) > (typeof lower === 'function' ? Math.min(...overlap.map(lower)) : lower) - 0.10;
+      return overlap.length >= 3 ? [{ overlap, bottom, top }] : [];
     });
-  };
+  }
+  const test = (corners, lower = -Infinity, upper = Infinity, includeWalkingRoutes = true) => overlaps(corners, includeWalkingRoutes)
+    .some(({ overlap, bottom, top }) => Math.min(...overlap.map(bottom)) < upper + 0.10 &&
+      Math.max(...overlap.map(top)) > (typeof lower === 'function' ? Math.min(...overlap.map(lower)) : lower) - 0.10);
+  test.highest = corners => Math.max(-Infinity, ...overlaps(corners, true).flatMap(({ overlap, bottom, top }) =>
+    overlap.filter(p => Number.isFinite(bottom(p))).map(top)));
+  siteDistrictObstacleCache.set(terrain, { registration, surface, test });
+  return test;
+}
+
+function siteFootprintAt(point, width, depth = width, angle = 0) {
+  const left = siteLine(point, angle, -width / 2), right = siteLine(point, angle, width / 2);
+  return [left(-depth / 2), left(depth / 2), right(depth / 2), right(-depth / 2)];
 }
 
 function siteDistrictReservedLand(model, plan, includeModules = true) {

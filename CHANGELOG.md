@@ -1,5 +1,10 @@
 # Changelog
 
+## Gantry clearance and public approaches
+
+- Route level elevated rails above the theatre, bridges and walks. Move pier pairs clear of district paths and lobby plazas.
+- Bring lobby paths into the mapped non-motorized network and fit landscape programmes onto dry land up to 20 m beyond the elevated runway.
+
 ## Site attractions
 
 - Add a movable Bow River paddle wheel, canal swing boats and canoe docks. Generate a coaster loop, station and cars inside a user-drawn area. Preview motion and import a local wheel OBJ.

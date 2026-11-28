@@ -499,7 +499,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     pick(338, 456)
     page.wait_for_function('''() => model.siteGeometry.canalArea > 0 && model.siteGeometry.wetBays.size > 0 &&
       model.slots.filter(({ siteReserved }) => siteReserved).every(({ f, blocked, p, use }) =>
-        f === 0 && blocked && p === EMPTY && use === 'blocked') &&
+        blocked && p === EMPTY && use === 'blocked') &&
       model.total <= state.areaCap + 0.001''')
     page.locator('#openMassing').click()
     page.locator('summary').filter(has_text='West Village site').click()
@@ -521,6 +521,29 @@ with serve_lab(root) as url, sync_playwright() as p:
       count: 17, elevations: Array(289).fill(1040), datum: 1040, provider: 'Fixture'
     }));""")
     linked.goto(url + '/')
+    assert linked.evaluate('''() => {
+      const placed = siteWorkspace.designModel(model), plan = placed.sitePlan, registration = siteWorkspace.registration,
+        position = westVillageToGround([332, 388], registration),
+        options = { position, bearing: 0, grade: 0, water: plan.surface, registration },
+        { runway } = siteFoundationPlan(model, plan.originalTerrain, options),
+        context = siteDistrictObstacles(registration, plan.originalTerrain, plan.surface),
+        soffit = runway.head - Math.max(CRANE_ELEVATED_GIRDER_DEPTH, ...runway.spans.map(span => span.depth)),
+        nav = buildNavigation(placed), lobbies = nav.nodes.filter(node => node.kind === 'lobby'),
+        reachable = new Set(), queue = [lobbies[0].id];
+      while (queue.length) {
+        const next = queue.pop();
+        if (reachable.has(next)) continue;
+        reachable.add(next);
+        queue.push(...nav.edges[next].map(edge => edge.to));
+      }
+      return plan.accesses.length === 2 && plan.accesses.every(access => access.districtTie?.joined) &&
+        reachable.has(lobbies[1].id) && runway.contextTop >= 9 && soffit - runway.contextTop >= 0.39 &&
+        runway.poles.every(axis => runway.radii.every(radius => !context(siteFootprintAt(siteLine(position, axis)(radius), 2.45)))) &&
+        plan.publicZones.length > 3 && new Set(plan.publicZones.map(zone => zone.kind)).size > 2 &&
+        plan.publicZones.some(zone => zone.r > model.crane.tower) &&
+        plan.publicZones.every(zone => zone.bounds.every(point =>
+          Math.hypot(...sub(point, plan.position)) <= model.crane.tower + 20 && !plan.water.overlaps(point)));
+    }''')
     for capacity in [3, 6]:
         if capacity == 6:
             linked.evaluate("() => { $('siteBoatCapacity').value = '6'; $('siteBoatCapacity').onchange(); }")
@@ -539,8 +562,6 @@ with serve_lab(root) as url, sync_playwright() as p:
           drawSitePumphouse(mesh, plan.originalTerrain, siteWorkspace.registration);
           drawSiteFirehallJoint(mesh, bay, placed, plan, rgb('#aaaabb'), rgb('#778877'), rgb('#abbaaa'));
           const blocked = model.slots.filter(slot => slot.contextReserved),
-            studyRadius = 37.25, studySlots = slotCapacity(studyRadius, state.moduleSpacing),
-            studyFit = siteWorkspace.designConstraints().resolve(studyRadius, studyRadius - 10, studySlots, 'curved'),
             wallAxis = Math.round(mod(model.lobby.angle + Math.PI / 2, TAU) / TAU * model.slotN) % model.slotN,
             reusable = new Set([wallAxis, wallAxis + model.slotN]),
             wall = designClimbing(model.R, model.slotN, model.lobby, model.floorHeight,
@@ -553,8 +574,7 @@ with serve_lab(root) as url, sync_playwright() as p:
             bay.blockedDocks.some(id => id >= model.slotN) && bay.blockedDocks.every(id => model.slots[id].blocked) &&
             model.slots[bay.connection.slot].firehallPortal && nav.edges[hall.id].length === 1 &&
             modules.length === model.counts[FIREHALL] && modules.every(node => linked.has(node.id)) &&
-            [...studyFit.contextBays].some(id => id >= studySlots) &&
-            blocked.length > 0 && blocked.every(slot => slot.blocked && slot.p === EMPTY) &&
+            blocked.some(slot => slot.f > 0) && blocked.every(slot => slot.blocked && slot.p === EMPTY) &&
             [...reusable].every(id => wall.blocked.has(id)) &&
             cuts.includes('boat-garage') && cuts.includes('boat-hall-cross') && cuts.includes('boat-core-joint') &&
             volumes.length === 2 && mesh.solid.length > 1800 && mesh.solid.every(Number.isFinite) &&

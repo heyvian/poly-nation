@@ -3481,6 +3481,121 @@ function drawSharedLobby(mesh, hub, y, seed = 0, assembly = false, drawActivity)
 }
 
 // Translate the derived plan into drawing geometry. Export uses the full model regardless of current cutaway.
+function drawPlazaZone(mesh, q, cx, cz, base, i, prefix = 'Public_Plaza_') {
+  const { box, line, quad, tri, mark } = mesh, a = q.angle, w = q.width,
+    T = [-Math.sin(a), Math.cos(a)], D = [Math.cos(a), Math.sin(a)],
+    B = (u, v, y, width, height, length, color, outline = false) =>
+      box(cx + u * T[0] + v * D[0], base + y, cz + u * T[1] + v * D[1], width, height, length, a, rgb(color), outline),
+    pt = (u, v, y) => [cx + u * T[0] + v * D[0], base + y, cz + u * T[1] + v * D[1]],
+    LN = (u, v, U, V, y, color) => line(pt(u, v, y), pt(U, V, y), rgb(color));
+  const theme = P[q.program].color;
+  mark(prefix + q.kind, `${q.kind} / ${P[q.program].name} ${i + 1}`);
+  if (q.kind === 'volleyball' || q.kind === 'pickleball') {
+    const volley = q.kind === 'volleyball',
+      W = volley ? Math.min(16, w - 0.5) : 13.4,
+      L = volley ? 8 : 6.1,
+      C = volley ? '#d8bf91' : '#769b8c';
+    B(0, 0, 0.19, W + 0.65, 0.055, L + 0.65, C);
+    const h = 0.25,
+      white = '#f7f4e9';
+    for (const u of [-W / 2, W / 2]) LN(u, -L / 2, u, L / 2, h, white);
+    for (const v of [-L / 2, L / 2]) LN(-W / 2, v, W / 2, v, h, white);
+    LN(0, -L / 2, 0, L / 2, h, white);
+    if (!volley) {
+      for (const u of [-2.13, 2.13]) LN(u, -L / 2, u, L / 2, h, white);
+      for (const side of [-1, 1]) LN(side * 2.13, 0, (side * W) / 2, 0, h, white);
+    }
+    const netH = volley ? 2.43 : 0.86;
+    for (const v of [-L / 2 - 0.18, L / 2 + 0.18])
+      B(0, v, 0.24, 0.08, netH + 0.18, 0.08, '#6a7770');
+    for (let k = 0; k <= 8; k++)
+      line(
+        pt(0, -L / 2 + (L * k) / 8, 0.24),
+        pt(0, -L / 2 + (L * k) / 8, 0.24 + netH),
+        rgb('#73837a')
+      );
+    for (let k = 1; k <= 4; k++)
+      line(
+        pt(0, -L / 2, 0.24 + (netH * k) / 4),
+        pt(0, L / 2, 0.24 + (netH * k) / 4),
+        rgb('#eae5d8')
+      );
+  } else if (q.kind === 'fountain') {
+    const rad = Math.min(3, w * 0.28),
+      N = 12,
+      pc = rgb('#a2a89e'),
+      water = rgb('#7eafb7');
+    for (let k = 0; k < N; k++) {
+      const u = (k * TAU) / N,
+        v = ((k + 1) * TAU) / N;
+      const f = (t, r, y) => [cx + r * Math.cos(t), base + y, cz + r * Math.sin(t)];
+      quad(f(u, rad, 0.2), f(v, rad, 0.2), f(v, rad, 0.59), f(u, rad, 0.59), pc);
+      quad(
+        f(u, rad, 0.59),
+        f(v, rad, 0.59),
+        f(v, rad - 0.28, 0.59),
+        f(u, rad - 0.28, 0.59),
+        pc
+      );
+      tri([cx, base + 0.51, cz], f(v, rad - 0.28, 0.51), f(u, rad - 0.28, 0.51), water);
+      line([cx, base + 0.55, cz], f(u, rad * 0.58, 1.42), rgb('#a3cdd4'));
+      line(f(u, rad * 0.58, 1.42), f(u, rad * 0.9, 0.54), rgb('#a3cdd4'));
+    }
+    B(0, -5, 0.2, 3, 0.43, 0.52, '#b69b75', true);
+  } else if (q.kind === 'patio' || q.kind === 'picnic') {
+    B(0, 0, 0.19, Math.min(w, 15), 0.045, 11, '#cec6b8');
+    for (const u of [-w * 0.27, w * 0.27])
+      for (const v of [-3, 3]) {
+        B(u, v, 0.24, 0.19, 0.74, 0.19, '#7c796d');
+        B(u, v, 0.98, 1.55, 0.12, 1.25, '#ba9d77');
+        for (const off of [-1.05, 1.05]) B(u, v + off, 0.24, 1.55, 0.45, 0.42, '#ba9d77');
+        if (q.kind === 'patio') {
+          B(u, v, 1.1, 0.08, 1.4, 0.08, '#7b8278');
+          const center = pt(u, v, 3.1);
+          for (let k = 0; k < 8; k++) {
+            const a0 = (k * TAU) / 8,
+              a1 = ((k + 1) * TAU) / 8;
+            tri(
+              center,
+              pt(u + 1.65 * Math.cos(a0), v + 1.65 * Math.sin(a0), 2.38),
+              pt(u + 1.65 * Math.cos(a1), v + 1.65 * Math.sin(a1), 2.38),
+              rgb(k % 2 ? theme : '#e4ddca')
+            );
+          }
+        }
+      }
+  } else if (q.kind === 'play') {
+    B(0, 0, 0.19, Math.min(w, 14), 0.055, 10, '#d8c995');
+    for (let i = 0; i < 3; i++) {
+      B(
+        (i - 1) * 3,
+        0,
+        0.25,
+        1.5,
+        0.45 + i * 0.34,
+        1.5,
+        ['#d3aa67', '#81a09a', '#bd857d'][i],
+        true
+      );
+    }
+    B(0, -4, 0.24, 3.1, 0.43, 0.55, '#b69b75', true);
+  } else {
+    B(0, 0, 0.19, Math.min(w, 16), 0.12, 11, '#a9bd98');
+    for (const u of [-w * 0.27, w * 0.27]) {
+      B(u, 2, 0.32, 0.2, 2.7, 0.2, '#907758');
+      const center = pt(u, 2, 4.8);
+      for (let k = 0; k < 8; k++) {
+        const a0 = (k * TAU) / 8,
+          a1 = ((k + 1) * TAU) / 8,
+          ring = (t) => pt(u + 1.65 * Math.cos(t), 2 + 1.65 * Math.sin(t), 3.55);
+        tri(center, ring(a0), ring(a1), rgb('#7f9f75'));
+        tri(pt(u, 2, 2.3), ring(a1), ring(a0), rgb('#75976e'));
+      }
+      B(u, -3, 0.32, 2.5, 0.48, 0.6, '#b69b75', true);
+    }
+  }
+}
+
 function buildMesh(m, exporting = false, view = state, preview = null) {
   const b = meshBuilder(),
     { solid, lines, glass, quad, tri, line, sector, box, ringPoint, mark, groups } = b;
@@ -3887,124 +4002,8 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
         for (const off of [-1.3, 1.3]) at(rad + off, theta, 0.2, 0.64, 0.45, 0.64, seat);
       }
     // Low-poly activity islands, beyond the uninterrupted promenade.
-    for (const [i, q] of p.zones.entries()) {
-      const a = q.angle,
-        cx = q.r * Math.cos(a),
-        cz = q.r * Math.sin(a),
-        w = q.width,
-        T = [-Math.sin(a), Math.cos(a)],
-        D = [Math.cos(a), Math.sin(a)],
-        B = (u, v, y, W, H, L, col, outline = false) =>
-          box(cx + u * T[0] + v * D[0], y, cz + u * T[1] + v * D[1], W, H, L, a, rgb(col), outline),
-        pt = (u, v, y) => [cx + u * T[0] + v * D[0], y, cz + u * T[1] + v * D[1]],
-        LN = (u, v, U, V, y, col) => line(pt(u, v, y), pt(U, V, y), rgb(col));
-      const theme = P[q.program].color;
-      mark('Public_Plaza_' + q.kind, `${q.kind} / ${P[q.program].name} ${i + 1}`);
-      if (q.kind === 'volleyball' || q.kind === 'pickleball') {
-        const volley = q.kind === 'volleyball',
-          W = volley ? Math.min(16, w - 0.5) : 13.4,
-          L = volley ? 8 : 6.1,
-          C = volley ? '#d8bf91' : '#769b8c';
-        B(0, 0, 0.19, W + 0.65, 0.055, L + 0.65, C);
-        const h = 0.25,
-          white = '#f7f4e9';
-        for (const u of [-W / 2, W / 2]) LN(u, -L / 2, u, L / 2, h, white);
-        for (const v of [-L / 2, L / 2]) LN(-W / 2, v, W / 2, v, h, white);
-        LN(0, -L / 2, 0, L / 2, h, white);
-        if (!volley) {
-          for (const u of [-2.13, 2.13]) LN(u, -L / 2, u, L / 2, h, white);
-          for (const side of [-1, 1]) LN(side * 2.13, 0, (side * W) / 2, 0, h, white);
-        }
-        const netH = volley ? 2.43 : 0.86;
-        for (const v of [-L / 2 - 0.18, L / 2 + 0.18])
-          B(0, v, 0.24, 0.08, netH + 0.18, 0.08, '#6a7770');
-        for (let k = 0; k <= 8; k++)
-          line(
-            pt(0, -L / 2 + (L * k) / 8, 0.24),
-            pt(0, -L / 2 + (L * k) / 8, 0.24 + netH),
-            rgb('#73837a')
-          );
-        for (let k = 1; k <= 4; k++)
-          line(
-            pt(0, -L / 2, 0.24 + (netH * k) / 4),
-            pt(0, L / 2, 0.24 + (netH * k) / 4),
-            rgb('#eae5d8')
-          );
-      } else if (q.kind === 'fountain') {
-        const rad = Math.min(3, w * 0.28),
-          N = 12,
-          pc = rgb('#a2a89e'),
-          water = rgb('#7eafb7');
-        for (let k = 0; k < N; k++) {
-          const u = (k * TAU) / N,
-            v = ((k + 1) * TAU) / N;
-          const f = (t, r, y) => [cx + r * Math.cos(t), y, cz + r * Math.sin(t)];
-          quad(f(u, rad, 0.2), f(v, rad, 0.2), f(v, rad, 0.59), f(u, rad, 0.59), pc);
-          quad(
-            f(u, rad, 0.59),
-            f(v, rad, 0.59),
-            f(v, rad - 0.28, 0.59),
-            f(u, rad - 0.28, 0.59),
-            pc
-          );
-          tri([cx, 0.51, cz], f(v, rad - 0.28, 0.51), f(u, rad - 0.28, 0.51), water);
-          line([cx, 0.55, cz], f(u, rad * 0.58, 1.42), rgb('#a3cdd4'));
-          line(f(u, rad * 0.58, 1.42), f(u, rad * 0.9, 0.54), rgb('#a3cdd4'));
-        }
-        B(0, -5, 0.2, 3, 0.43, 0.52, '#b69b75', true);
-      } else if (q.kind === 'patio' || q.kind === 'picnic') {
-        B(0, 0, 0.19, Math.min(w, 15), 0.045, 11, '#cec6b8');
-        for (const u of [-w * 0.27, w * 0.27])
-          for (const v of [-3, 3]) {
-            B(u, v, 0.24, 0.19, 0.74, 0.19, '#7c796d');
-            B(u, v, 0.98, 1.55, 0.12, 1.25, '#ba9d77');
-            for (const off of [-1.05, 1.05]) B(u, v + off, 0.24, 1.55, 0.45, 0.42, '#ba9d77');
-            if (q.kind === 'patio') {
-              B(u, v, 1.1, 0.08, 1.4, 0.08, '#7b8278');
-              const center = pt(u, v, 3.1);
-              for (let k = 0; k < 8; k++) {
-                const a0 = (k * TAU) / 8,
-                  a1 = ((k + 1) * TAU) / 8;
-                tri(
-                  center,
-                  pt(u + 1.65 * Math.cos(a0), v + 1.65 * Math.sin(a0), 2.38),
-                  pt(u + 1.65 * Math.cos(a1), v + 1.65 * Math.sin(a1), 2.38),
-                  rgb(k % 2 ? theme : '#e4ddca')
-                );
-              }
-            }
-          }
-      } else if (q.kind === 'play') {
-        B(0, 0, 0.19, Math.min(w, 14), 0.055, 10, '#d8c995');
-        for (let i = 0; i < 3; i++) {
-          B(
-            (i - 1) * 3,
-            0,
-            0.25,
-            1.5,
-            0.45 + i * 0.34,
-            1.5,
-            ['#d3aa67', '#81a09a', '#bd857d'][i],
-            true
-          );
-        }
-        B(0, -4, 0.24, 3.1, 0.43, 0.55, '#b69b75', true);
-      } else {
-        B(0, 0, 0.19, Math.min(w, 16), 0.12, 11, '#a9bd98');
-        for (const u of [-w * 0.27, w * 0.27]) {
-          B(u, 2, 0.32, 0.2, 2.7, 0.2, '#907758');
-          const center = pt(u, 2, 4.8);
-          for (let k = 0; k < 8; k++) {
-            const a0 = (k * TAU) / 8,
-              a1 = ((k + 1) * TAU) / 8,
-              ring = (t) => pt(u + 1.65 * Math.cos(t), 2 + 1.65 * Math.sin(t), 3.55);
-            tri(center, ring(a0), ring(a1), rgb('#7f9f75'));
-            tri(pt(u, 2, 2.3), ring(a1), ring(a0), rgb('#75976e'));
-          }
-          B(u, -3, 0.32, 2.5, 0.48, 0.6, '#b69b75', true);
-        }
-      }
-    }
+    for (const [i, q] of p.zones.entries())
+      drawPlazaZone(b, q, q.r * Math.cos(q.angle), q.r * Math.sin(q.angle), 0, i);
   }
 
   // Primary modules and adaptive uses share the same docking geometry.
