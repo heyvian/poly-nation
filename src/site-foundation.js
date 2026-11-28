@@ -466,8 +466,7 @@ function siteTerraceProfile(ground, [x, z], radius, floor) {
 
 function sitePlacementModel(model, plan) {
   if (!plan) return model;
-  const canalStair = plan.canalAtrium?.upperStair,
-    circulation = canalStair ? { ...model.circulation, stairs: [...(model.circulation.stairs ?? []), canalStair] } : model.circulation,
+  const greenhouse = siteAtriumWalkBeds(model, plan),
     outdoor = plan.lookouts.find(({ type }) => type === 'dock'),
     slots = plan.omitted.size || outdoor ? model.slots.map((slot) => {
       if (plan.omitted.has(slot.i)) return { ...slot, blocked: true, p: EMPTY, use: 'empty' };
@@ -475,7 +474,7 @@ function sitePlacementModel(model, plan) {
     }) : model.slots,
     crane = plan.runway?.lift ? { ...model.crane, groundRail: model.crane.groundRail + plan.runway.lift } : model.crane;
   const cos = Math.cos(plan.angle), sin = Math.sin(plan.angle), [x, z] = plan.position;
-  return { ...model, crane, circulation, slots, sitePlan: plan, siteWetBays: plan.wetBays, siteTransferredColumns: plan.transferredColumns,
+  return { ...model, crane, greenhouse, slots, sitePlan: plan, siteWetBays: plan.wetBays, siteTransferredColumns: plan.transferredColumns,
     siteCanalLookouts: plan.lookouts,
     siteTransferredLifts: new Set(plan.lateralBays.filter(({ wet }) => wet).map(({ key }) => key)),
     siteGroundAt: (px, pz) => siteTerrainHeight(plan.terrain, x + px * cos - pz * sin, z + px * sin + pz * cos) - plan.foundation };
@@ -590,7 +589,10 @@ function siteCoreBearings(model, terrain, position, bearing, water, radius, rows
       if (row.transfers.length) rows.push(row);
       support = find();
     }
-    if (support) column.transfer = { at: support.row.at(station), depth: support.span.depth };
+    if (support) {
+      column.transfer = { at: support.row.at(station), depth: support.span.depth };
+      support.span.coreBearing = true;
+    }
   }
   return { grid, columns, lateralBays, transferredColumns: new Set(columns.filter(({ wet }) => wet).map(({ key }) => key)) };
 }
@@ -619,6 +621,10 @@ function siteFoundationPlan(model, terrain, {
     channel = siteChannelStructure(position, radius, mastRadius, districtAnchor ? district : water, terrain, angle, anchor),
     { rows, angle: rowAngle, offset: crossingOffset, mastCrossing } = channel,
     { grid, columns, lateralBays, transferredColumns } = siteCoreBearings(model, terrain, position, angle, water, radius, rows, rowAngle, reach),
+    mastSeats = mastCrossing ? rows.filter((row) => Math.abs(row.offset) <= mastRadius + 0.5 &&
+      row.transfers.some(({ from, to }) => from < 0 && to > 0)) : [],
+    transfers = rows.flatMap(row => row.transfers.filter(span => span.coreBearing ||
+      mastSeats.includes(row) && span.from < 0 && span.to > 0).map(span => ({ row, ...span }))),
     crosses = Boolean(anchor),
     ground = water.overlaps(position, envelope) ? siteGroundStorey(model, terrain, position, angle, radius, water) : null,
     groundAtPin = siteTerrainHeight(terrain, ...position), crane = model.crane,
@@ -697,9 +703,7 @@ function siteFoundationPlan(model, terrain, {
     runway.head = naturalHead + runway.lift;
     runway.unresolved ||= lift > available + 1e-6;
   }
-  const lowerRooms = siteLowerRooms(model, terrain, position, floor, perimeter, rows, water, accessAngle, moat, angle, grid.inner),
-    mastSeats = mastCrossing ? rows.filter((row) => Math.abs(row.offset) <= mastRadius + 0.5 &&
-      row.transfers.some(({ from, to }) => from < 0 && to > 0)) : [];
+  const lowerRooms = siteLowerRooms(model, terrain, position, floor, perimeter, rows, water, accessAngle, moat, angle, grid.inner);
   const dockFloors = new Map();
   for (const slot of model.slots) {
     if (slot.blocked || ground?.omitted.has(slot.i)) continue;
@@ -707,7 +711,7 @@ function siteFoundationPlan(model, terrain, {
     floors.push(slot.f);
     dockFloors.set(slot.j, floors);
   }
-  const plan = { position, angle, radius, foundation, floor, pitch, roofLevel: model.roofPlan.y, rideHeight: model.feature.ride.height, dockFloors, groundAtPin, water, rows,
+  const plan = { position, angle, radius, foundation, floor, pitch, roofLevel: model.roofPlan.y, rideHeight: model.feature.ride.height, dockFloors, groundAtPin, water, rows, transfers,
     crossingOffset, anchor, crossingDeck, crossingSoffit, atriumSoffit, atriumRadius: model.r, canalSpan: span, lookouts,
     omitted: matchedDesign ? (model.siteGeometry.waterDocks ?? model.siteGeometry.wetBays) : ground?.omitted ?? new Set(),
     wetBays: matchedDesign ? model.siteGeometry.wetBays : ground?.wetBays ?? new Set(), mastCrossing, mastRadius, mastSeats,
@@ -783,7 +787,7 @@ function drawSitePiledWall(mesh, at, tangent, run, terrain, top, concrete, cap, 
 }
 
 function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = 2, dryGeometry = null, winter = false) {
-  const { floor, foundation, terrain, water, radius, position, rows, columns, foundationRings } = plan,
+  const { floor, foundation, terrain, water, radius, position, columns, foundationRings } = plan,
     concrete = rgb('#b3b1a1'), stone = rgb('#a6a28f'), steel = rgb('#546e65'), paving = rgb('#c7c0aa'),
     rail = rgb('#475e57'), beamTop = floor - SITE_PLATFORM_BEAM_TOP;
   function pier([x, z], angle, top, piled = false, width = 0.56, ground = siteTerrainHeight(terrain, x, z)) {
@@ -914,13 +918,11 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
       else if (!leg.wet) pier(leg.at, leg.angle, top - depth + 0.02, true, 0.67);
     }
   }
-  for (const row of rows) {
-    for (const span of row.transfers) {
-      mesh.mark('Site_Transfer_Girders', 'Bank-to-bank transfer span');
-      girder(row, span.from, span.to, span.depth, steel, plan.crossingSoffit);
-      mesh.mark('Site_Foundation_Bank_Bents', 'Dry-bank bearings on schematic capped piles');
-      for (const at of [span.from, span.to]) pier(row.at(at), row.angle, plan.crossingSoffit - span.depth, true, 0.69);
-    }
+  for (const { row, from, to, depth, coreBearing } of plan.transfers) {
+    mesh.mark('Site_Transfer_Girders', coreBearing ? 'Transfer carrying core or lateral bearings' : 'Transfer carrying the swing mast');
+    girder(row, from, to, depth, steel, plan.crossingSoffit);
+    mesh.mark('Site_Foundation_Bank_Bents', 'Dry-bank bearings on schematic capped piles');
+    for (const at of [from, to]) pier(row.at(at), row.angle, plan.crossingSoffit - depth, true, 0.69);
   }
   const { moat } = plan;
   if (showRunwaySupports) {
@@ -1081,7 +1083,7 @@ function siteFoundationAxo(model, plan, surface, canalDepth, registration) {
   }
   drawSiteFoundations(mesh, model, plan, false, canalDepth, siteCanalOpening(plan));
   if (registration) {
-    drawSiteDistrictPaths(mesh, plan.terrain, registration, surface, { model, supportPlan: plan, bounds: limits, bridgeTerrain: plan.originalTerrain });
+    drawSiteDistrictPaths(mesh, plan.terrain, registration, surface, { model, supportPlan: plan, bounds: limits });
     drawSitePumphouse(mesh, plan.originalTerrain, registration, limits);
   }
 
@@ -1171,8 +1173,9 @@ function siteStructuralCut(plan, dockStructure) {
 
 function siteSectionCuts(plan, dockStructure = 'side-truss') {
   const { rows, crossingOffset, radius, accesses } = plan,
-    row = rows.find((item) => item.offset === crossingOffset && item.transfers.length) ??
-      rows.find((item) => item.transfers.length) ?? rows.find((item) => item.offset === crossingOffset) ?? rows[0],
+    activeRows = rows.map(row => ({ ...row, transfers: plan.transfers.filter(span => span.row === row) })),
+    row = activeRows.find((item) => item.offset === crossingOffset && item.transfers.length) ??
+      activeRows.find((item) => item.transfers.length) ?? activeRows.find((item) => item.offset === crossingOffset) ?? activeRows[0],
     channel = row.transfers.length > 0,
     foundation = {
       kind: 'foundation',

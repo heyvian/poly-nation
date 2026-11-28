@@ -1,5 +1,10 @@
 # Changelog
 
+## Atrium canal and public dock
+
+- Connect landings to existing atrium paths, set planting beds back from the connectors, and fit a longer bank-side dock with two access stairs where they clear the structure. Show summer moorings where the channel is wide enough.
+- Use flat ground-level glazing and roofed entry vestibules. Draw only transfer girders carrying the core, lateral bearings or swing mast.
+
 ## Runway load paths
 
 - Route the water slide between permanent columns. Continue roof runway posts above lobbies and transfer their reactions through curved lintels to jamb columns. Preserve necessary lift, bridge and stair openings.

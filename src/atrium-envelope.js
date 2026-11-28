@@ -1,7 +1,7 @@
 'use strict';
 
 const ATRIUM_FIN_MODES = ['none', 'open', 'shade', 'tracking'];
-const CANAL_ATRIUM_MODES = ['open', 'glazed', 'floor-glass', 'seasonal'];
+const CANAL_ATRIUM_MODES = ['open', 'floor-glass', 'seasonal'];
 const ATRIUM_FIN = { chord: 0.72, spacing: 0.76 };
 const ATRIUM_ROOF_BANDS = [0, 0.33, 0.66, 1];
 
@@ -92,19 +92,15 @@ function drawAtriumRoofPanels(mesh, model, { inner, outer, point, glazeLayer, al
 
 function canalAtriumDescription(canal) {
   if (!canal) return 'Choose a site where water passes through the atrium to study this opening.';
-  const access = canal.portal ? ' A stair reaches a dock at the water.' : ' A public dock needs a clear bank landing and stair run.';
-  if (canal.mode === 'open') return `${Math.round(canal.openingArea)} m² of the atrium opens directly to the canal.` + access;
-  if (canal.floorGlass) return (canal.mode === 'seasonal' ? 'The canal opens in summer. Walk-on glass closes the opening in winter.' :
-    'Walk-on glass encloses the canal at the ground floor.') + access;
-  if (!canal.fitted) return canal.reason;
-  const upper = canal.upperStair ? ' A dry stair alongside the enclosure reaches Level 2.' :
-    ' Access to Level 2 uses the existing circulation.';
-  return canal.portal ? `Sloped glazing closes the atrium. A glazed door leads to ${canal.portal.stair ? 'a guarded stair and canal dock' : 'a guarded water landing'}.${upper}` :
-    'Sloped glazing closes the atrium above the navigation clearance. A public canal door needs a clear bank approach.';
+  const access = canal.portal ? ` The ${canal.portal.dockLength.toFixed(1)} m mooring dock has ${canal.otherPortal ? 'access at both ends' : 'one public entrance'}.` :
+    ' No public stair fits the bank and structure at this placement.';
+  if (canal.floorGlass) return (canal.mode === 'seasonal' ? 'The canal opens in summer. Flat glass closes the opening in winter.' :
+    'Flat glass encloses the canal at ground level.') + access;
+  return (canal.reason ?? `${Math.round(canal.openingArea)} m² of the atrium opens directly to the canal.`) + access;
 }
 
 function canalDockEnclosureOutline(portal) {
-  const reach = portal.stair ? Math.min(portal.stair.run, 3.95) : 0, side = portal.stair?.side ?? 1,
+  const reach = portal.stair ? Math.min(portal.stair.run, Math.ceil(2.30 * portal.stair.risers / Math.max(portal.stair.drop, 0.01)) * 0.29) : 0, side = portal.stair?.side ?? 1,
     low = -1.42 + (side < 0 ? -reach : 0), high = 1.42 + (side > 0 ? reach : 0);
   return [portal.point(low, 0), portal.point(low, 1.56), portal.point(high, 1.56), portal.point(high, 0)];
 }
@@ -150,104 +146,173 @@ function planCanalAtriumEnclosure(model, plan, districtSurface, crossDirection) 
     if (leftWet === rightWet) return [];
     return [{ a, b, length, wet: leftWet ? [x, z] : [-x, -z] }];
   });
-  const portal = planCanalWaterDock(model, plan, banks),
+  const { portal, otherPortal } = planCanalWaterDock(model, plan, banks),
     unsealed = { mode, fitted: false, openingArea, glazingArea: 0, residualOpenArea: openingArea,
-      faces, banks, portal, crossDirection };
+      faces, portal, otherPortal, crossDirection };
   if (mode === 'open') return unsealed;
-  if (mode === 'floor-glass' || mode === 'seasonal') {
-    if (plan.canalSpan.raised) return { ...unsealed, reason: 'Walk-on glass at grade needs a level crossing with 3.5 m of clear headroom.' };
-    return { ...unsealed, fitted: true, floorGlass: true,
-      glazingArea: mode === 'floor-glass' ? openingArea : 0, residualOpenArea: mode === 'floor-glass' ? 0 : openingArea };
-  }
-  const affectedTransfers = plan.rows.flatMap((row) => row.transfers.flatMap((span) => {
-    if (Math.abs(row.offset) > radius) return [];
-    const ends = [span.from, span.to].map((station) => {
-      const [x, z] = row.at(station);
-      return [x, 0, z];
-    });
-    return clipDrawingLine(...ends, planes) ? [span.depth] : [];
-  })),
-    top = (plan.atriumSoffit ?? plan.crossingSoffit) - Math.max(0, ...affectedTransfers) - 0.08,
-    bottom = Math.max(plan.floor + 2.22, study.level + plan.water.clearance + 0.15);
-  if (model.layers.length < 2 || top - bottom < 0.15)
-    return { ...unsealed, reason: 'The enclosure needs a second floor and room above the study navigation clearance.' };
-  const stairConflict = (model.circulation.stairs ?? []).some(({ f, top, bottom, width, risers, half }) => {
-    if (f !== 1) return false;
-    for (let i = 0; i <= 2 * risers; i++) {
-      const t = i / (2 * risers), sweep = (bottom - top) + 2 * half * Math.sign(bottom - top),
-        angle = top - half * Math.sign(sweep) + t * sweep + plan.angle,
-        at = siteLine(plan.position, angle);
-      if (plan.water.overlaps(at(model.r - width / 2), width / 2 - 0.01)) return true;
-    }
-    return false;
-  });
-  if (stairConflict) return { ...unsealed, reason: 'The canal stays open here because glazing would cross the ground-level bridge stair.' };
-  const axis = [Math.cos(crossDirection), Math.sin(crossDirection)],
-    project = ([x, , z]) => (x - plan.position[0]) * axis[0] + (z - plan.position[1]) * axis[1],
-    stations = faces.flat().map(project), min = Math.min(...stations), max = Math.max(...stations),
-    rise = Math.min(top - bottom, 1.6), slope = rise / (max - min),
-    roof = (p) => top - (project(p) - min) * slope,
-    returns = faces.flatMap((polygon) => polygon.flatMap((a, i) => {
-      const b = polygon[(i + 1) % polygon.length];
-      return planes.some((plane) => Math.abs(drawingDistance(a, plane)) < 1e-6 &&
-        Math.abs(drawingDistance(b, plane)) < 1e-6) ? [[a, b]] : [];
-    })),
-    bankDoor = canalAtriumPortal(model, plan, banks, roof),
-    publicDock = bankDoor?.stair ? bankDoor : portal,
-    upperStair = canalAtriumUpperStair(model, plan, bankDoor),
-    glazingArea = openingArea * Math.hypot(1, slope) + banks.reduce((sum, { a, b, length }) =>
-      sum + length * ((roof(a) + roof(b)) / 2 - plan.floor), 0) + returns.reduce((sum, [a, b]) =>
-      sum + Math.hypot(a[0] - b[0], a[2] - b[2]) * ((plan.atriumSoffit ?? plan.crossingSoffit) - (roof(a) + roof(b)) / 2), 0);
-  return { mode, fitted: true, openingArea, glazingArea, residualOpenArea: 0, faces, banks, roof, returns, portal: publicDock,
-    bankDoor, upperStair, crossDirection,
-    normalBearing: mod(crossDirection - Math.PI / 2, TAU) };
+  if (plan.canalSpan.raised) return { ...unsealed, reason: 'The canal stays open here to maintain navigation clearance below the crossing.' };
+  return { ...unsealed, fitted: true, floorGlass: true,
+    glazingArea: mode === 'floor-glass' ? openingArea : 0, residualOpenArea: mode === 'floor-glass' ? 0 : openingArea };
+}
+
+function canalWalkDistance([x, z], [a, b]) {
+  const dx = b[0] - a[0], dz = b[1] - a[1],
+    t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1),
+    nearest = [a[0] + t * dx, a[1] + t * dz];
+  return { nearest, distance: Math.hypot(x - nearest[0], z - nearest[1]) };
+}
+
+function canalDockObstacles(model, plan, routes) {
+  const { position: [x, z], floor, angle, crossingSoffit, transfers, columns, lateralBays } = plan,
+    deck = (f) => plan.foundation + buildStorey(model, f).base,
+    runs = [
+      ...transfers.map(({ row, from, to, depth }) =>
+        ({ ends: [row.at(from), row.at(to)], half: 0.39, bottom: crossingSoffit - depth, top: crossingSoffit })),
+      ...transfers.flatMap(({ row, from, to, depth }) => [from, to].map((station) =>
+        ({ ends: [row.at(station), row.at(station)], half: 0.50, bottom: -Infinity, top: crossingSoffit - depth }))),
+      ...[...columns, ...lateralBays.flatMap(({ ends }) => ends)].filter(({ transfer }) => transfer)
+        .map(({ at, size, transfer }) => ({ ends: [at, transfer.at], half: size / 2 + 0.15,
+          bottom: crossingSoffit - Math.min(0.52, transfer.depth), top: crossingSoffit })),
+      ...lateralBays.filter(({ wet }) => wet).flatMap(({ radius, start, end }) => {
+        const count = Math.max(1, Math.ceil((end - start) * radius / 0.7)),
+          at = (i) => siteLine(plan.position, angle + start + (end - start) * i / count)(radius);
+        return Array.from({ length: count }, (_, i) => ({ ends: [at(i), at(i + 1)], half: 0.38,
+          bottom: crossingSoffit - 0.46, top: crossingSoffit }));
+      }),
+      ...(plan.canalSpan.raised ? [] : routes.map(ends => ({ ends, half: model.greenhouse.width / 2,
+        bottom: floor - 0.44, top: floor + 1.05 }))),
+      ...(model.circulation.bridges ?? []).slice(0, 2).map(bridge => {
+        const halfSpan = Math.sqrt(model.r ** 2 - bridge.offset ** 2),
+          at = siteLine(plan.position, angle + bridge.heading + Math.PI / 2, -bridge.offset),
+          top = deck(bridge.f);
+        return { ends: [at(-halfSpan), at(halfSpan)], half: bridge.width / 2,
+          bottom: top - atriumBridgeDepth(model.r, bridge), top: top + 1.05 };
+      })
+    ];
+  return (point, y, headroom = 2.18, padding = 0.13) => {
+    const r = Math.hypot(point[0] - x, point[1] - z);
+    return r > plan.mastRadius + 1.55 + padding && r < model.r - 0.22 - padding &&
+      !runs.some(({ ends, half, bottom, top }) => y - 0.20 < top && y + headroom > bottom &&
+        canalWalkDistance(point, ends).distance < half + padding);
+  };
 }
 
 function planCanalWaterDock(model, plan, banks) {
-  const dockLevel = plan.water.level + (plan.canalSpan.raised ? 0.27 : 0.48), drop = plan.floor - dockLevel,
+  const { floor, water, position: [x, z] } = plan,
+    dockLevel = Math.min(floor, water.level + 0.42), drop = floor - dockLevel,
     risers = Math.max(1, Math.ceil(drop / 0.172)), run = (risers - 1) * 0.29,
     segments = model.greenhouse?.approaches ?? [];
-  if (drop < -0.15 || run > 23 || !segments.length) return null;
-  const [x, z] = plan.position, cos = Math.cos(plan.angle), sin = Math.sin(plan.angle),
-    localToWorld = ([a,b]) => [x + a * cos - b * sin, z + a * sin + b * cos],
-    routes = segments.map(segment => segment.map(localToWorld)), choices = [];
+  if (floor < water.level + 0.20 || run > 23 || !segments.length) return {};
+  const cos = Math.cos(plan.angle), sin = Math.sin(plan.angle),
+    localToWorld = ([a, b]) => [x + a * cos - b * sin, z + a * sin + b * cos],
+    routes = segments.map(segment => segment.map(localToWorld)),
+    clear = canalDockObstacles(model, plan, routes), choices = [],
+    ground = ([x, , z]) => [x, z],
+    wetAt = (p) => water.overlaps(ground(p)),
+    validDeck = (point, along, y, half = 1.50) => [0.12, 0.80, half].every(across =>
+      wetAt(point(along, across)) && clear(ground(point(along, across)), y));
   for (const bank of banks) {
     const { a, b, length, wet } = bank;
-    if (length < 2.9) continue;
+    if (length < 4.5 + run) continue;
     const dx = (b[0] - a[0]) / length, dz = (b[2] - a[2]) / length;
-    for (let station = 1.45; station < length - 1.45; station += 0.8) {
-      const point = (along, across, y = plan.floor) => [a[0] + (station + along) * dx + across * wet[0],
+    for (let station = 1.50; station < length - 1.50; station += 0.45) {
+      const point = (along, across, y = floor) => [a[0] + (station + along) * dx + across * wet[0],
         y, a[2] + (station + along) * dz + across * wet[1]],
-        dry = point(0, -1.3), wetSide = point(0, 1.4);
-      if (Math.hypot(wetSide[0] - x, wetSide[2] - z) > model.r - 0.65 ||
-        Math.hypot(dry[0] - x, dry[2] - z) < plan.mastRadius + 2.7) continue;
-      const anchors = routes.map(([u, v]) => {
-        const vx = v[0] - u[0], vz = v[1] - u[1], f = clamp(((dry[0] - u[0]) * vx + (dry[2] - u[1]) * vz) / (vx * vx + vz * vz), 0, 1);
-        return [u[0] + f * vx, u[1] + f * vz];
-      });
-      const radial = Math.atan2(dry[2] - z, dry[0] - x);
-      for (const turn of [0, -0.08, 0.08, -0.16, 0.16, -0.25, 0.25])
-        anchors.push(siteLine(plan.position, radial + turn)(model.r - 0.6));
-      for (const approach of anchors) {
-        const lengthToWalk = Math.hypot(approach[0] - dry[0], approach[1] - dry[2]);
-        if (lengthToWalk > 13 || plan.water.overlaps(approach, 0.35) ||
-          Array.from({ length: 16 }, (_, i) => i / 15).some(t => plan.water.overlaps(
-            [dry[0] + t * (approach[0] - dry[0]), dry[2] + t * (approach[1] - dry[2])], 0.39))) continue;
-        for (const side of [-1, 1]) {
-          const end = 1.31 + run + 1.55;
-          const count = Math.ceil(end / 0.58), clear = Array.from({length: count + 1}, (_, i) => end * i / count).every(distance => {
-            const p = point(side * distance, 0.95);
-            return Math.hypot(p[0] - x, p[2] - z) < model.r - 0.35 &&
-              Math.hypot(p[0] - x, p[2] - z) > plan.mastRadius + 1.95 &&
-              plan.water.overlaps([p[0], p[2]]);
-          });
-          if (clear) choices.push({ bank, t: station / length, half: 0.95 / length, point, approach, dry,
-            stair: { side, dockLevel, drop, risers, run }, score: lengthToWalk + 0.012 * Math.abs(station - length / 2) });
+        dry = ground(point(0, -1.30));
+      if (![-1.32, -0.66, 0, 0.66, 1.32].every(along =>
+        [-0.12, 0.50, 1.44].every(across => clear(ground(point(along, across)), floor, 2.36)))) continue;
+      const radial = Math.atan2(dry[1] - z, dry[0] - x),
+        perimeter = [0, -0.08, 0.08, -0.16, 0.16, -0.25, 0.25].map(turn =>
+          siteLine(plan.position, radial + turn)(model.r - 0.79)),
+        anchors = [...routes.map(route => canalWalkDistance(dry, route).nearest),
+          siteLine(plan.position, radial)(model.greenhouse.ringRadius), ...perimeter];
+      const connections = anchors.flatMap(approach => {
+        const distance = Math.hypot(...sub(approach, dry)), count = Math.max(1, Math.ceil(distance / 0.36));
+        if (distance > Math.min(24, model.r * 0.86) || water.overlaps(approach, 0.60)) return [];
+        for (let i = 0; i <= count; i++) {
+          const p = dry.map((value, j) => value + (approach[j] - value) * i / count);
+          if (water.overlaps(p, 0.60) || Math.hypot(p[0] - x, p[1] - z) <= plan.mastRadius + 2.0) return [];
         }
+        return [{ approach, score: distance + (perimeter.includes(approach) ? 2.0 : 0) }];
+      }).sort((a, b) => a.score - b.score);
+      if (!connections.length) continue;
+      const { approach, score } = connections[0];
+      for (const side of [-1, 1]) {
+        const near = 1.31 + run, end = Math.min(near + 18, side > 0 ? length - station : station);
+        if (end < near + 1.60) continue;
+        const stepsClear = Array.from({ length: risers }, (_, i) => i).every(i => {
+          const distance = 1.31 + Math.min(i, risers - 1) * 0.29;
+          return validDeck(point, side * distance, floor - drop * i / risers, 1.44) &&
+            validDeck(point, side * (distance + 0.14), floor - drop * i / risers, 1.44);
+        });
+        if (!stepsClear) continue;
+        let dockLength = 0;
+        for (let distance = 0; near + distance <= end; distance += 0.30) {
+          if (!validDeck(point, side * (near + distance), dockLevel)) break;
+          dockLength = distance;
+        }
+        if (dockLength < 1.5) continue;
+        choices.push({ bank, station, point, approach, dry, dockLength, near,
+          stair: { side, dockLevel, drop, risers, run }, score: score - 0.26 * dockLength });
       }
     }
   }
-  return choices.sort((a, b) => a.score - b.score)[0] ?? null;
+  if (!choices.length) return {};
+  choices.sort((a, b) => a.score - b.score);
+  let portal = choices[0], otherPortal = null, best = portal.score;
+  for (const first of choices.filter(p => p.stair.side === 1)) for (const second of choices.filter(p => p.stair.side === -1 && p.bank === first.bank)) {
+    const length = second.station - first.station - first.near - second.near;
+    if (length < 4 || length > first.dockLength || length > second.dockLength) continue;
+    const score = 0.6 * (first.score + second.score) - 0.30 * length - 2;
+    if (score >= best) continue;
+    portal = { ...first, dockLength: length };
+    otherPortal = second;
+    best = score;
+  }
+  portal.moorings = [
+    { kind: 'canoe', length: 4.3, color: '#c39d58' }, { kind: 'kayak', length: 3.4, color: '#598d92' },
+    { kind: 'rowboat', length: 3.25, color: '#a7735a' }
+  ].flatMap((boat, i) => {
+    const along = 2.65 + i * 4.75, offset = 2.32, side = portal.stair.side;
+    if (along + boat.length / 2 > portal.dockLength - 0.18) return [];
+    const station = (portal.near + along) * side;
+    return [-0.5, 0, 0.5].every(f => [offset - 0.55, offset + 0.73, offset + 1.30].every(across => {
+      const p = portal.point(station + boat.length * f, across);
+      return wetAt(p) && clear(ground(p), dockLevel, 0.45, 0.20);
+    })) ? [{ ...boat, station, offset }] : [];
+  });
+  return { portal, otherPortal };
+}
+
+// Shorten bed rows at the actual connector footprint, keeping the rest of each
+// growing bed and both original promenade routes in place.
+function siteAtriumWalkBeds(model, plan) {
+  const { greenhouse } = model, canal = plan.canalAtrium;
+  if (!greenhouse || !canal?.portal) return greenhouse;
+  const bearing = plan.angle + greenhouse.axis,
+    center = ([x, z]) => [x - plan.position[0], z - plan.position[1]],
+    c = Math.cos(bearing), s = Math.sin(bearing),
+    project = ([dx, dz], y = 0) => [dx * c + dz * s, y, -dx * s + dz * c],
+    routes = [canal.portal, canal.otherPortal].filter(Boolean).map(({ approach, dry, point }) =>
+      [[approach, dry], [dry, [point(0, -0.06)[0], point(0, -0.06)[2]]]]
+        .map(run => run.map(p => project(center(p))))).flat(),
+    axis = greenhouse.axis;
+  return { ...greenhouse, beds: greenhouse.beds.flatMap(bed => {
+    const [along, , across] = project([bed.x * Math.cos(plan.angle) - bed.z * Math.sin(plan.angle),
+      bed.x * Math.sin(plan.angle) + bed.z * Math.cos(plan.angle)]),
+      edge = bed.depth / 2, side = bed.width / 2 + 1.16,
+      limits = [{x: 0, y: 0, z: 1, level: across + side}, {x: 0, y: 0, z: -1, level: side - across}],
+      cuts = routes.flatMap(([a, b]) => {
+        const contact = clipDrawingLine(a, b, limits);
+        return contact ? [[Math.min(...contact.map(p => p[0])) - 1.16 - along,
+          Math.max(...contact.map(p => p[0])) + 1.16 - along]] : [];
+      }),
+      pieces = cuts.reduce((pieces, [left, right]) => pieces.flatMap(([a, b]) =>
+        right <= a || left >= b ? [[a, b]] : [[a, Math.min(b, left)], [Math.max(a, right), b]]), [[-edge, edge]]);
+    return pieces.filter(([a, b]) => b - a >= 0.55).map(([a, b]) => ({
+      ...bed, x: bed.x + (a + b) / 2 * Math.cos(axis), z: bed.z + (a + b) / 2 * Math.sin(axis), depth: b - a
+    }));
+  }) };
 }
 
 function drawGroundCanalBridge(mesh, model, plan) {
@@ -295,210 +360,41 @@ function drawGroundCanalBridge(mesh, model, plan) {
   }
 }
 
-function canalAtriumPortal(model, plan, banks, roof) {
-  if (!model.greenhouse?.approaches.length) return null;
-  const [centerX, centerZ] = plan.position, cos = Math.cos(plan.angle), sin = Math.sin(plan.angle),
-    approachRuns = model.greenhouse.approaches.map((segment) => segment.map(([x, z]) =>
-      [centerX + x * cos - z * sin, centerZ + x * sin + z * cos]));
-  for (const bank of banks) {
-    const { a, b, length, wet } = bank;
-    for (let station = 1.8; station <= length - 1.8; station += 0.6) {
-      const t = station / length, p = drawingMix(a, b, t),
-        point = (along, offset, y = plan.floor) => [p[0] + along * (b[0] - a[0]) / length + offset * wet[0],
-          y, p[2] + along * (b[2] - a[2]) / length + offset * wet[1]],
-        dry = point(0, -0.9), approach = approachRuns.find(([from, to]) => {
-          const dx = to[0] - from[0], dz = to[1] - from[1], u = clamp(((dry[0] - from[0]) * dx +
-            (dry[2] - from[1]) * dz) / (dx * dx + dz * dz), 0, 1);
-          if (Math.hypot(dry[0] - from[0] - dx * u, dry[2] - from[1] - dz * u) >= 0.44) return false;
-          const samples = Math.ceil(Math.hypot(dx, dz) * u / 0.7);
-          for (let i = 0; i <= samples; i++) {
-            const t = u * i / Math.max(1, samples);
-            if (plan.water.overlaps([from[0] + dx * t, from[1] + dz * t], 0.46)) return false;
-          }
-          return true;
-        });
-      if (!approach || Math.min(roof(point(-0.95, 0)), roof(point(0.95, 0))) < plan.floor + 2.17 ||
-          Math.hypot(p[0] - centerX, p[2] - centerZ) > model.r - 3.8) continue;
-      const edges = [-1.32, 1.32].flatMap((side) => [point(side, -0.3), point(side, 1.5)]);
-      if (edges.some((q) => Math.hypot(q[0] - centerX, q[2] - centerZ) < plan.mastRadius + 1.35) ||
-          ![-1.0, 1.0].every((side) => {
-            const q = point(side, 3.1);
-            return plan.water.overlaps([q[0], q[2]]);
-          })) continue;
-      const dockLevel = plan.water.level + 0.42, drop = plan.floor - dockLevel,
-        risers = Math.ceil(drop / 0.175), run = (risers - 1) * 0.29,
-        stairSide = drop >= 0.34 && drop <= 1.65 ? [-1, 1].find((side) => {
-          const outer = 1.31 + run + 1.55;
-          if (station + side * outer < 0.25 || station + side * outer > length - 0.25) return false;
-          return [1.31, 1.31 + run, outer].every((along) => {
-            const p = point(along * side, 4.5);
-            return Math.hypot(p[0] - centerX, p[2] - centerZ) < model.r - 0.4 && plan.water.overlaps([p[0], p[2]]);
-          });
-        }) : null;
-      return { bank, t, half: 0.95 / length, point, approach: approach[0],
-        stair: stairSide ? { side: stairSide, dockLevel, drop, risers, run } : null };
-    }
-  }
-  return null;
-}
-
-function canalAtriumUpperStair(model, plan, portal) {
-  if (!portal) return null;
-  const width = 1.20, radius = model.r - width / 2, half = 0.68 / radius,
-    going = 0.29, risers = Math.ceil(plan.pitch / 0.175), turn = 2 * half + going * (risers - 1) / radius,
-    { regions, bridges, stairs } = model.circulation,
-    upper = regions.filter((q) => q.f === 1 && q.r <= model.r + 0.001 &&
-      ['link', 'residual', 'bridgeAccess', 'slide_bypass', 'slide_return'].includes(q.kind)),
-    guard = atriumGuardSpans({ ...model, siteCanalLookouts: plan.lookouts }, 1),
-    bridge = bridges?.find(({ f }) => f === 1), [doorX, , doorZ] = portal.point(0, -1.2),
-    [centerX, centerZ] = plan.position, [rimX, rimZ] = portal.approach,
-    approachAngle = Math.atan2(rimZ - centerZ, rimX - centerX) - plan.angle,
-    conflicts = (angle) => (stairs ?? []).some((stair) => (stair.f === 1 || stair.f === 2) &&
-      angDist(angle, (stair.top + stair.bottom) / 2) * radius < Math.abs(stair.top - stair.bottom) * radius / 2 + 1.2),
-    dry = (angle, from = model.r - width - 0.09, to = model.r + 0.05, length = 0.42) =>
-      siteDryWalk(plan.water, plan.position, angle + plan.angle, from, to, length),
-    choices = [];
-  if (radius < 4 || turn > 1.25) return null;
-  for (const { start, end } of upper) {
-    for (let top = start + half + 0.07 / radius; top + half + 0.07 / radius < end; top += 0.25 / radius) {
-      if (!guard.some(([a, b]) => angDist(top, (a + b) / 2) + half + 0.04 / radius <= (b - a) / 2)) continue;
-      const [topX, topZ] = siteLine(plan.position, top + plan.angle)(model.r + 0.04);
-      if (plan.columns.some(({ side, at: [x, z], size }) => side === 'inner' &&
-        Math.hypot(x - topX, z - topZ) < 0.66 + size / 2)) continue;
-      for (const direction of [-1, 1]) {
-        const bottom = top + direction * turn, [landX, landZ] = siteLine(plan.position, bottom + plan.angle)(radius),
-          length = Math.hypot(landX - doorX, landZ - doorZ);
-        if (length > 15 || !dry(bottom, model.r - 1.55, model.r + 0.04, 1.68)) continue;
-        const delta = Math.atan2(Math.sin(bottom - approachAngle), Math.cos(bottom - approachAngle)),
-          count = Math.ceil(Math.abs(delta) * radius / 0.52),
-          clearApproach = Array.from({ length: count + 1 }, (_, i) => approachAngle + delta * i / Math.max(1, count))
-            .every((angle) => dry(angle, model.r - 1.5, model.r - 0.04, 0.60));
-        if (!clearApproach) continue;
-        let near = false, clear = true;
-        for (let i = -2; i <= 30; i++) {
-          const t = i / 28, angle = top + direction * turn * t,
-            [x, z] = siteLine(plan.position, angle + plan.angle)(radius),
-            depth = plan.pitch * clamp(t, 0, 1), localY = plan.floor + plan.pitch - depth;
-          if (!dry(angle) || conflicts(angle)) {
-            clear = false;
-            break;
-          }
-          near ||= plan.water.overlaps([x, z], 4.2);
-          const occupiedLanding = depth < 2.55 && plan.lookouts.some(({ type, angle: heading, start, end }) =>
-            type === 'ring' && angDist(angle, heading) * model.r < (end - start) / 2 + 0.7);
-          if (occupiedLanding) {
-            clear = false;
-            break;
-          }
-          if (bridge && depth < 2.55) {
-            const station = radius * Math.cos(angle - bridge.heading);
-            if (Math.abs(station - bridge.offset) < bridge.width / 2 + 0.72) {
-              clear = false;
-              break;
-            }
-          }
-          const underTransfer = plan.rows.some((row) => {
-            const dx = x - plan.position[0], dz = z - plan.position[1],
-              cross = -dx * Math.sin(row.angle) + dz * Math.cos(row.angle) - row.offset,
-              station = dx * Math.cos(row.angle) + dz * Math.sin(row.angle);
-            return Math.abs(cross) < 1.12 && row.transfers.some(({ from, to, depth }) =>
-              station > from - 0.65 && station < to + 0.65 &&
-              localY - 0.25 < (plan.atriumSoffit ?? plan.crossingSoffit) && localY + 2.25 > (plan.atriumSoffit ?? plan.crossingSoffit) - depth);
-          });
-          if (underTransfer) {
-            clear = false;
-            break;
-          }
-        }
-        if (near && clear) choices.push({ f: 1, top, bottom, width, radius, half, risers, going, canal: true, length });
-      }
-    }
-  }
-  return choices.sort((a, b) => a.length - b.length)[0] ?? null;
-}
-
 function drawCanalAtriumEnclosure(mesh, plan, winter = false) {
   const canal = plan.canalAtrium;
   if (!canal) return;
-  const { faces, banks, returns, roof, bankDoor, portal, crossDirection } = canal,
-    glass = rgb('#a6cdce'), metal = rgb('#536c68');
-  if (canal.floorGlass && (canal.mode !== 'seasonal' || winter)) drawCanalGlassDeck(mesh, plan);
-  if (!roof) {
-    if (portal) {
-      const sealed = canal.floorGlass && (canal.mode !== 'seasonal' || winter);
-      drawCanalDockLanding(mesh, plan, portal, sealed);
-      if (sealed) {
-        const corners = canalDockEnclosureOutline(portal), clear = plan.floor + 2.3;
-        mesh.mark('Site_Canal_Atrium_Dock_Vestibule', 'Glazed headroom enclosure above the first flight');
-        for (let i = 0; i < corners.length - 1; i++) {
-          const a = corners[i], b = corners[i+1], highA = [a[0],clear,a[2]], highB = [b[0],clear,b[2]];
-          mesh.quad(a,b,highB,highA,glass,mesh.glass,0.25);
-          drawAssemblyMember(mesh, a, highA, 0.066, metal);
-          drawAssemblyMember(mesh, highA, highB, 0.066, metal);
-        }
-        mesh.quad(...corners.map(([x, , z]) => [x, clear, z]), glass, mesh.glass, 0.23);
-      }
-    }
-    return;
+  const sealed = canal.floorGlass && (canal.mode !== 'seasonal' || winter);
+  if (sealed) drawCanalGlassDeck(mesh, plan);
+  for (const portal of [canal.portal, canal.otherPortal].filter(Boolean)) {
+    drawCanalDockLanding(mesh, plan, portal, sealed);
+    if (sealed) drawCanalDockVestibule(mesh, plan, portal);
   }
-  const
-    at = ([x, , z], y) => [x, y, z], upper = (p) => at(p, roof(p)),
-    pane = (a, b, lowA, lowB, highA = roof(a), highB = roof(b), opacity = 0.34) => {
-      if (Math.hypot(b[0] - a[0], b[2] - a[2]) < 0.001) return;
-      mesh.quad(at(a, lowA), at(b, lowB), at(b, highB), at(a, highA), glass, mesh.glass, opacity);
-    };
-  mesh.mark('Site_Canal_Atrium_Glazing', 'Sloped atrium enclosure above the canal');
-  for (const polygon of faces) {
-    const points = polygon.map(upper);
-    for (let i = 1; i < points.length - 1; i++) mesh.tri(points[0], points[i], points[i + 1], glass, mesh.glass, 0.31);
+  if (canal.portal) drawCanalMooringDock(mesh, plan, canal.portal, canal.otherPortal, winter);
+}
+
+function drawCanalDockVestibule(mesh, plan, portal) {
+  const corners = canalDockEnclosureOutline(portal), clear = plan.floor + 2.32,
+    glass = rgb('#a6cdce'), metal = rgb('#536c68'),
+    top = ([x, , z]) => [x, clear, z];
+  mesh.mark('Site_Canal_Atrium_Dock_Vestibule', 'Flat-roofed glazed stair enclosure');
+  for (let i = 0; i < corners.length; i++) {
+    const a = corners[i], b = corners[(i + 1) % corners.length];
+    if (i !== 3) mesh.quad(a, b, top(b), top(a), glass, mesh.glass, 0.25);
+    drawAssemblyMember(mesh, a, top(a), 0.067, metal);
+    drawAssemblyMember(mesh, top(a), top(b), 0.078, metal);
   }
-  for (const bank of banks) {
-    const { a, b, length } = bank, count = Math.ceil(length / 1.55),
-      steps = Array.from({ length: count + 1 }, (_, i) => i / count);
-    const door = bankDoor ?? portal,
-      doorway = door?.bank === bank ? [door.t - door.half, door.t + door.half] : null;
-    const stations = doorway ? [...steps.filter((t) => t < doorway[0] || t > doorway[1]), ...doorway].sort((x, y) => x - y) : steps;
-    for (let i = 0; i < stations.length - 1; i++) {
-      const p = drawingMix(a, b, stations[i]), q = drawingMix(a, b, stations[i + 1]),
-        door = doorway && stations[i] === doorway[0], sill = plan.floor + (door ? 2.12 : 0);
-      pane(p, q, sill, sill);
-      mesh.line(at(p, sill), upper(p), metal);
-      mesh.line(upper(p), upper(q), metal);
-    }
-  }
-  for (const [a, b] of returns) pane(a, b, roof(a), roof(b), (plan.atriumSoffit ?? plan.crossingSoffit), (plan.atriumSoffit ?? plan.crossingSoffit));
-  // The existing crossing rows take the glazed span to bank bearings. Keep new steel out of the water.
-  mesh.mark('Site_Canal_Atrium_Rafters', 'Glazing rails and hangers at the raised crossing frame');
-  const planes = faces.map(canalGlassEdges), reach = plan.radius * 1.01,
-    spans = (atStation, from, to) => {
-      const [x, z] = atStation(from), [u, v] = atStation(to), a = [x, 0, z], b = [u, 0, v];
-      return planes.map((sides) => clipDrawingLine(a, b, sides)).filter((span) => span &&
-        Math.hypot(span[0][0] - span[1][0], span[0][2] - span[1][2]) > 0.05);
-    };
-  for (const [angle, spacing] of [[crossDirection, 1.65], [crossDirection + Math.PI / 2, 2.75]]) {
-    for (let offset = Math.ceil(-reach / spacing) * spacing; offset < reach; offset += spacing) {
-      for (const [a, b] of spans(siteLine(plan.position, angle, offset), -reach, reach))
-        drawAssemblyMember(mesh, at(a, roof(a) - 0.04), at(b, roof(b) - 0.04), 0.07, metal);
-    }
-  }
-  for (const row of plan.rows) for (const { from, to, depth } of row.transfers) {
-    for (const [a, b] of spans(row.at, from, to)) {
-      const count = Math.ceil(Math.hypot(a[0] - b[0], a[2] - b[2]) / 2.12);
-      for (let i = 0; i < count; i++) {
-        const p = drawingMix(a, b, (i + 0.5) / count);
-        drawAssemblyMember(mesh, upper(p), at(p, (plan.atriumSoffit ?? plan.crossingSoffit) - depth), 0.045, metal);
-      }
-    }
-  }
-  if (portal) drawCanalDockLanding(mesh, plan, portal, true);
+  for (const [a, b] of [[corners[3], portal.point(0.95, 0)], [portal.point(-0.95, 0), corners[0]]])
+    if (Math.hypot(...sub(a, b)) > 0.04) mesh.quad(a, b, top(b), top(a), glass, mesh.glass, 0.25);
+  mesh.quad(...corners.map(top), glass, mesh.glass, 0.23);
 }
 
 function drawCanalGlassDeck(mesh, plan) {
-  const { faces, portal } = plan.canalAtrium, y = plan.floor - 0.022, colour = rgb('#a8cfd4'), frame = rgb('#667c78'),
-    point = (p) => [p[0], y, p[2]],
-    cut = portal && siteDistrictRegion(canalDockEnclosureOutline(portal).map(([x, , z]) => [x, z]));
+  const { faces, portal, otherPortal } = plan.canalAtrium, y = plan.floor - 0.022,
+    colour = rgb('#a8cfd4'), frame = rgb('#667c78'), point = (p) => [p[0], y, p[2]],
+    cuts = [portal, otherPortal].filter(Boolean).map(landing =>
+      siteDistrictRegion(canalDockEnclosureOutline(landing).map(([x, , z]) => [x, z])).planes);
   mesh.mark('Site_Canal_Atrium_Walk_On_Glass', 'Transparent floor panels over the canal opening');
-  for (const polygon of faces) for (const p of cut ? terrainOutsideSiteWater(polygon, [cut.planes]) : [polygon]) {
+  for (const polygon of faces) for (const p of cuts.length ? terrainOutsideSiteWater(polygon, cuts) : [polygon]) {
     const vertices = p.map(point);
     for (let i = 1; i + 1 < vertices.length; i++) mesh.tri(vertices[0], vertices[i], vertices[i + 1], colour, mesh.glass, 0.29);
   }
@@ -512,8 +408,10 @@ function drawCanalGlassDeck(mesh, plan) {
       for (const sides of region) {
         const span = clipDrawingLine(...points, sides);
         if (!span) continue;
-        const interrupted = cut && clipDrawingLine(...span, cut.planes),
-          parts = interrupted ? [[span[0], interrupted[0]], [interrupted[1], span[1]]] : [span];
+        const parts = cuts.reduce((runs, planes) => runs.flatMap(([a, b]) => {
+          const blocked = clipDrawingLine(a, b, planes);
+          return blocked ? [[a, blocked[0]], [blocked[1], b]] : [[a, b]];
+        }), [span]);
         for (const [a, b] of parts) if (Math.hypot(...sub(a, b)) > 0.05) drawAssemblyMember(mesh, a, b, 0.075, frame);
       }
     }
@@ -525,21 +423,24 @@ function drawCanalDockLanding(mesh, plan, portal, enclosed) {
     height = 2.12, [x, , z] = point(0, 0.65), glass = rgb('#a6cdce'), metal = rgb('#536c68'), deck = rgb('#b7a68c');
   if (enclosed) {
     mesh.mark('Site_Canal_Atrium_Public_Door', 'Weather-sealed access vestibule to the public water landing');
-    for (const [from, to] of [[-0.95, 0], [0, 0.95]]) {
-      mesh.quad(point(from, 0), point(to, 0), point(to, 0, floor + height), point(from, 0, floor + height), glass, mesh.glass, 0.36);
-      drawAssemblyMember(mesh, point(from, 0), point(from, 0, floor + height), 0.069, metal);
+    for (const [from, to] of [[-0.95, -0.02], [0.02, 0.95]]) {
+      const edges = [from, to];
+      mesh.quad(point(from, 0, floor + 0.025), point(to, 0, floor + 0.025),
+        point(to, 0, floor + height), point(from, 0, floor + height), glass, mesh.glass, 0.36);
+      for (const edge of edges) drawAssemblyMember(mesh, point(edge, 0, floor), point(edge, 0, floor + height), 0.046, metal);
+      const handle = to < 0 ? to - 0.16 : from + 0.16;
+      drawAssemblyMember(mesh, point(handle, -0.035, floor + 0.88), point(handle, -0.035, floor + 1.16), 0.031, metal);
     }
-    drawAssemblyMember(mesh, point(0.95, 0), point(0.95, 0, floor + height), 0.069, metal);
     drawAssemblyMember(mesh, point(-0.95, 0, floor + height), point(0.95, 0, floor + height), 0.09, metal);
   }
   mesh.mark('Site_Canal_Atrium_Public_Landing', 'Guarded bank-mounted landing at the atrium threshold');
   mesh.box(x, floor - 0.19, z, 2.62, 0.19, 1.7, angle, deck, true);
-  if (portal.dry) {
-    const [a, b] = portal.approach, [c, , d] = portal.dry, length = Math.hypot(a - c, b - d);
-    if (length > 0.04) mesh.box((a+c)/2, floor - 0.15, (b+d)/2, 1.45, 0.16, length, Math.atan2(b-d, a-c), deck, true);
-    const [dx, , dz] = point(0, -0.67);
-    mesh.box(dx, floor - 0.14, dz, 1.9, 0.15, 1.38, angle, deck, true);
-  }
+  const [a, b] = portal.approach, [c, d] = portal.dry, length = Math.hypot(a - c, b - d), walk = rgb('#e9d6ae');
+  mesh.mark('Site_Canal_Atrium_Walk_Connector', 'Public walk from the existing atrium circulation to the canal stair');
+  if (length > 0.04) mesh.box((a + c) / 2, floor - 0.05, (b + d) / 2, 1.48, 0.073,
+    length + 0.22, Math.atan2(b - d, a - c), walk, true);
+  const [dx, , dz] = point(0, -0.67);
+  mesh.box(dx, floor - 0.075, dz, 1.90, 0.099, 1.44, angle, walk, true);
   for (const side of [-1, 1]) {
     const w = side * 1.16;
     drawAssemblyMember(mesh, point(w, -0.21, floor - 0.74), point(w, 1.44, floor - 0.20), 0.13, metal);
@@ -552,7 +453,7 @@ function drawCanalDockLanding(mesh, plan, portal, enclosed) {
 }
 
 function drawCanalAtriumDockStair(mesh, { point, stair }, angle, floor, metal, deck) {
-  const { side, dockLevel, drop, risers, run } = stair, landing = 1.31,
+  const { side, dockLevel, drop, risers } = stair, landing = 1.31,
     y = (i) => floor - drop * i / risers, edge = (i) => side * (landing + i * 0.29),
     angleAlong = angle + Math.PI / 2;
   mesh.mark('Site_Canal_Atrium_Water_Stair', 'Bank-supported public stair down to the canal');
@@ -560,51 +461,56 @@ function drawCanalAtriumDockStair(mesh, { point, stair }, angle, floor, metal, d
     const [x, , z] = point((edge(i) + edge(i + 1)) / 2, 0.80);
     mesh.box(x, y(i + 1) - 0.10, z, 1.28, 0.10, 0.29, angleAlong, deck);
   }
-  for (const offset of [0.18, 1.42]) {
+  for (const offset of risers > 1 ? [0.18, 1.42] : []) {
     drawAssemblyMember(mesh, point(edge(0), offset, floor - 0.18), point(edge(risers - 1), offset, dockLevel - 0.18), 0.09, metal);
     drawAssemblyMember(mesh, point(edge(0), offset, floor + 1.05), point(edge(risers - 1), offset, dockLevel + 1.05), 0.06, metal);
     for (const i of [0, Math.floor((risers - 1) / 2), risers - 1]) drawAssemblyMember(mesh,
       point(edge(i), offset, y(i) - 0.05), point(edge(i), offset, y(i) + 1.05), 0.062, metal);
   }
-  mesh.mark('Site_Canal_Atrium_Dock', 'Cantilevered landing at the study canal level');
-  const near = side * (landing + run), far = near + side * 1.55, [x, , z] = point((near + far) / 2, 0.8);
-  mesh.box(x, dockLevel - 0.21, z, 1.58, 0.21, 1.55, angleAlong, deck, true);
-  for (const at of [near + side * 0.20, far - side * 0.16])
-    drawAssemblyMember(mesh, point(at, -0.18, dockLevel - 0.66), point(at, 1.53, dockLevel - 0.19), 0.14, metal);
-  for (const offset of [0.08, 1.5])
-    drawAssemblyMember(mesh, point(far, offset, dockLevel), point(far, offset, dockLevel + 1.05), 0.068, metal);
-  drawAssemblyMember(mesh, point(far, 0.08, dockLevel + 1.05), point(far, 1.5, dockLevel + 1.05), 0.06, metal);
+}
+
+function drawCanalMooringDock(mesh, plan, portal, otherPortal, winter) {
+  const { point, near, dockLength, stair: { side, dockLevel } } = portal, start = near * side, stop = (near + dockLength) * side,
+    [x, , z] = point((start + stop) / 2, 0.80),
+    [a, , b] = point(0, 0), [c, , d] = point(1, 0),
+    angle = Math.atan2(d - b, c - a), deck = rgb('#b7a68c'), timber = rgb('#897b68'), metal = rgb('#536c68');
+  mesh.mark('Site_Canal_Atrium_Dock', 'Continuous bank-side mooring dock');
+  mesh.box(x, dockLevel - 0.20, z, 1.56, 0.20, dockLength, angle, deck, true);
+  for (let station = 0.25; station < dockLength; station += 0.68) {
+    const at = start + side * station;
+    mesh.line(point(at, 0.065, dockLevel + 0.006), point(at, 1.52, dockLevel + 0.006), timber);
+  }
+  const bays = Math.max(1, Math.ceil(dockLength / 2.75));
+  for (let i = 0; i <= bays; i++) {
+    const at = start + side * (0.19 + (dockLength - 0.38) * i / bays);
+    drawAssemblyMember(mesh, point(at, -0.15, dockLevel - 0.64), point(at, 1.50, dockLevel - 0.18), 0.14, metal);
+  }
+  if (!otherPortal) {
+    for (const offset of [0.08, 1.50])
+      drawAssemblyMember(mesh, point(stop, offset, dockLevel), point(stop, offset, dockLevel + 1.05), 0.068, metal);
+    drawAssemblyMember(mesh, point(stop, 0.08, dockLevel + 1.05), point(stop, 1.50, dockLevel + 1.05), 0.06, metal);
+  }
+  if (winter) return;
+  mesh.mark('Site_Canal_Atrium_Moored_Boats', 'Paddlecraft berthed beside the water-level quay');
+  for (const { kind, color, length, station, offset } of portal.moorings) {
+    const [bx, , bz] = point(station, offset);
+    drawSiteSmallBoat(mesh, [bx, bz], plan.water.level + 0.11, angle, length, rgb(color), timber, 0, kind);
+    mesh.line(point(station - length * 0.36, offset, plan.water.level + 0.30), point(station - 0.70, 1.49, dockLevel + 0.035), metal);
+  }
 }
 
 function canalAtriumSectionCut(plan) {
   const canal = plan.canalAtrium;
-  if (!canal?.roof && canal?.portal?.stair) {
-    const { portal } = canal, { run, side, dockLevel } = portal.stair,
-      p = portal.point(0, 0.75), q = portal.point(side, 0.75),
-      angle = Math.atan2(q[2]-p[2], q[0]-p[0]), at = siteLine([p[0], p[2]], angle);
-    return { kind: 'canal-envelope', title: 'Atrium and canal · Public water access',
-      note: canal.mode === 'floor-glass' ? 'Walk-on glass sits at ground floor. The glazed vestibule keeps the water stair within the sealed boundary.' :
-        canal.mode === 'seasonal' ? 'The summer section shows the open canal. In winter, glazed panels close this opening at ground floor.' :
-          'A guarded landing from the atrium links to a public dock at the study water level.',
-      at, angle, from: -5, to: run + 6, crown: plan.floor + 3.25, recede: 2.2,
-      labels: [[0, plan.floor, 'Atrium public landing'], [run + 2.0, dockLevel, 'Canal dock'], [run + 1.4, plan.water.level - 0.08, 'Study water level']] };
-  }
-  if (!canal?.roof) return null;
-  const { portal, roof, faces, crossDirection } = plan.canalAtrium,
-    points = faces.flat(), p = portal ? portal.point(0, 0) : points.reduce((sum, q) => sum.map((value, i) =>
-      value + q[i] / points.length), [0, 0, 0]),
-    angle = portal ? Math.atan2(portal.bank.wet[1], portal.bank.wet[0]) : crossDirection,
-    at = siteLine([p[0], p[2]], angle),
-    spans = plan.water.spans(at, -plan.radius * 2, plan.radius * 2),
-    span = spans.find(([a, b]) => a < 0.1 && b > 0.1) ?? spans.sort(([a, b], [c, d]) => (d - c) - (b - a))[0];
-  if (!span) return null;
-  const [from, to] = span, studySpan = Math.min(to, plan.radius), glazingStation = (Math.max(-plan.radius, from) + studySpan) / 2,
-    [x, z] = at(glazingStation);
-  return { kind: 'canal-envelope', title: 'Atrium and canal · Sloped glass enclosure',
-    note: 'The glazing rises to the next-storey crossing. The channel stays open underneath, with structural bearings on the banks.',
-    at, angle, from: Math.max(-plan.radius - 5, from - 6), to: Math.min(plan.radius + 5, to + 6),
-    crown: plan.crossingDeck + 1.6, recede: 2.4,
-    labels: [[glazingStation, roof([x, 0, z]), 'Sloped insulated glazing'],
-      [glazingStation, plan.water.level - 0.18, 'Continuous water channel'],
-      ...(portal ? [[0, plan.floor + 1.25, 'Weather-sealed public canal door'], [0.8, plan.floor, 'Guarded water landing']] : [])] };
+  if (!canal?.portal) return null;
+  const { portal } = canal, { run, side, dockLevel } = portal.stair,
+    p = portal.point(0, 0.75), q = portal.point(side, 0.75),
+    angle = Math.atan2(q[2] - p[2], q[0] - p[0]), at = siteLine([p[0], p[2]], angle);
+  return { kind: 'canal-envelope', title: 'Atrium and canal · Public water access',
+    note: canal.mode === 'floor-glass' && canal.floorGlass ? 'The flat glass roof over the canal has a glazed public entrance to the water stair.' :
+      canal.mode === 'seasonal' && canal.floorGlass ? 'The summer section shows the open canal. Flat glazing closes it in winter.' :
+        'The atrium walk joins a guarded stair to the bank-side mooring dock.',
+    at, angle, from: -4, to: portal.near + portal.dockLength + (canal.otherPortal ? run + 2.5 : 2.3),
+    crown: plan.floor + 3.25, recede: 2.2,
+    labels: [[0, plan.floor, 'Atrium public landing'], [portal.near + portal.dockLength / 2, dockLevel, 'Mooring dock'],
+      [run + 1.4, plan.water.level - 0.08, 'Study water level']] };
 }

@@ -1602,7 +1602,8 @@ function applySaved(data) {
   if (CORE_ENVELOPES.includes(s.coreEnvelope)) d.coreEnvelope = s.coreEnvelope;
   if (DOCK_SEASONS.includes(s.dockSeal)) d.dockSeal = s.dockSeal;
   if (ATRIUM_FIN_MODES.includes(s.atriumFinMode)) d.atriumFinMode = s.atriumFinMode;
-  if (CANAL_ATRIUM_MODES.includes(s.canalAtriumSeal)) d.canalAtriumSeal = s.canalAtriumSeal;
+  if (s.canalAtriumSeal === 'glazed') d.canalAtriumSeal = 'floor-glass';
+  else if (CANAL_ATRIUM_MODES.includes(s.canalAtriumSeal)) d.canalAtriumSeal = s.canalAtriumSeal;
   if (['off', 'tempered'].includes(s.atriumHeat)) d.atriumHeat = s.atriumHeat;
   d.atriumOpaquePct = Math.round(d.atriumOpaquePct);
   if (s.craneStage === 'ride') d.craneStage = 'travel';

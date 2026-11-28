@@ -587,7 +587,7 @@ const climateWorkspace = (() => {
     const canal = placed.sitePlan?.canalAtrium;
     if (canal && envelope.openingArea > 0.5) {
       const open = envelope.residualOpenArea > 0.5, opening = envelope.openingArea,
-        comparison = { ...canal, floorGlass: false, mode: open ? 'glazed' : 'open',
+        comparison = { ...canal, floorGlass: open, mode: open ? 'floor-glass' : 'open',
           residualOpenArea: open ? 0 : opening, glazingArea: open ? opening : 0 };
       result.canalComparison = runClimateStudy({ ...placed, sitePlan: { ...placed.sitePlan, canalAtrium: comparison } }, climateSelection);
     }
