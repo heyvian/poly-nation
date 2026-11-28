@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="390" viewBox="0 0 1080 390" role="img" aria-labelledby="canal-title canal-desc">
+  <title id="canal-title">The public canal edge and the Marine Firehall wing</title>
+  <desc id="canal-desc">A conceptual section shows two ground-floor lobby paths crossing the atrium where headroom allows, an upper glazed lookout, and a horizontal optional canal cover below the pitched greenhouse roof. Stairs descend at either end of a long public dock alongside the bank. The paired Firehall plan shows a wing off the annular corridor, with a marine workshop and service quay behind three parallel wet berths opening onto the canal. A separate promenade passes outside and replaceable crew and social rooms occupy docks around the ring. A six-berth arrangement is also studied where it fits.</desc>
+  <view id="atrium" viewBox="0 0 539 390"/>
+  <view id="firehall" viewBox="541 0 539 390"/>
+  <defs>
+    <style>
+      text{font-family:system-ui,sans-serif;fill:#30483d}
+      .title{font-size:24px;font-weight:700}
+      .label{font-size:16px;font-weight:650}
+      .note{font-size:15px;fill:#52665a}
+      .leader{fill:none;stroke:#688275;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+      .edge{fill:none;stroke:#597568;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+      .public{fill:none;stroke:#627f55;stroke-width:3.8;stroke-linecap:round;stroke-linejoin:round}
+      .waterline{fill:none;stroke:#f6fbf8;stroke-width:1.6;stroke-linecap:round;opacity:.8}
+    </style>
+    <marker id="walk-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 10 5 0 10 2.5 5Z" fill="#627f55"/>
+    </marker>
+    <marker id="boat-arrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M0 0 10 5 0 10 2.5 5Z" fill="#4e7f84"/>
+    </marker>
+    <pattern id="bank-hatch" patternUnits="userSpaceOnUse" width="12" height="10">
+      <path d="m0 8 5-4m3 7 4-3" fill="none" stroke="#cdbfa4" stroke-width="1.1"/>
+    </pattern>
+    <g id="rescue-boat">
+      <path d="M0-8h37q14 0 22 8-8 8-22 8H0Z" fill="#f4eee0" stroke="#716b58" stroke-width="1.6"/>
+      <path d="M21-5h14l7 5-7 5H21Z" fill="#a8b6ae" stroke="#716b58" stroke-width="1.2"/>
+      <path d="M7-6v12" stroke="#a49a83" stroke-width="1.2"/>
+    </g>
+  </defs>
+
+  <rect width="1080" height="390" rx="9" fill="#fbfaf5"/>
+  <path d="M539 22v345" stroke="#d7dfd3" stroke-width="1.5"/>
+
+  <text class="title" x="26" y="38">The public canal edge</text>
+  <text class="note" x="26" y="62">Atrium section · Two levels of public access</text>
+
+  <path d="M36 202h106l36 62h201l34-62h94v108H36Z" fill="#e7dcc4"/>
+  <path d="M36 202h106l36 62h201l34-62h94v108H36Z" fill="url(#bank-hatch)"/>
+  <path d="M153 276h246l-22 34H175Z" fill="#a7c7c9"/>
+  <path class="waterline" d="M176 286h62m61 2h81m-153 10h58m25 1h42"/>
+  <path d="M82 201v-63h67v63m256 0v-63h66v63" fill="#dce6da" stroke="#698477" stroke-width="2"/>
+  <path d="M95 140v60m41-60v60m281-60v60m41-60v60" stroke="#9aac9e" stroke-width="1.3"/>
+  <path d="M145 138 254 87h43l110 51Z" fill="#e3eeeb" stroke="#5c8a86" stroke-width="2.5"/>
+  <path d="m167 138 98-49m-57 49 63-49m-19 49 25-49m25 49-18-49m60 49-55-49m94 49-88-49" stroke="#a0bdb4" stroke-width="1.4"/>
+  <path d="M276 87v-9m0 62v50" stroke="#7f8e81" stroke-width="2.5"/>
+  <path d="M143 163h71v8h-71Z" fill="#c5dbd9" stroke="#5c8a86" stroke-width="2"/>
+  <path d="M154 163v-13h58v13m-21-13v13m-19-13v13" fill="none" stroke="#719d96" stroke-width="1.5"/>
+  <path class="leader" d="M191 147v-6l-28-29H37"/>
+  <text class="label" x="36" y="105">Upper glazed lookout</text>
+  <path class="leader" d="M339 105l35-20h109"/>
+  <text class="label" x="351" y="80">Pitched roof</text>
+
+  <path d="M36 200h471" stroke="#62766b" stroke-width="2.4"/>
+  <path class="public" d="M42 192h458" marker-end="url(#walk-arrow)"/>
+  <text class="label" x="44" y="180">Lobby</text>
+  <text class="label" x="459" y="180">Lobby</text>
+  <text class="label" x="232" y="178">Ground crossing</text>
+  <path d="M206 213h141" stroke="#5b9092" stroke-width="2.8" stroke-dasharray="8 5"/>
+  <path class="leader" d="M275 214v12h25"/>
+  <text class="label" x="200" y="245">Optional flat glazing</text>
+
+  <path d="M138 202h8v9h8v9h8v9h8v9h8v9h8v9h8v8m224-62h-8v9h-8v9h-8v9h-8v9h-8v9h-8v9h-8v8" fill="none" stroke="#8b7654" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M191 262h175v9H191Z" fill="#bcaa84" stroke="#8b7654" stroke-width="1.8"/>
+  <path d="M215 269v9m66-9v9m60-9v9" stroke="#8b7654" stroke-width="2"/>
+  <path d="M237 284h56l-5 7h-46Zm69 0h35l-5 6h-24Z" fill="#eae1cc" stroke="#7f765f" stroke-width="1.3"/>
+  <path class="leader" d="M163 230l-31 28H51v49m279-36 35 57h124"/>
+  <text class="label" x="32" y="329">End stairs</text>
+  <text class="label" x="349" y="323">Public mooring dock</text>
+  <text class="note" x="26" y="362">Crossing and dock locations depend on fitted headroom.</text>
+
+  <text class="title" x="565" y="38">The Marine Firehall wing</text>
+  <text class="note" x="565" y="62">Plan · A working edge beside the public landscape</text>
+
+  <path d="M1006 92h48v220h-48l-20-24V110Z" fill="#a7c7c9"/>
+  <path class="waterline" d="M1031 114v23m-11 15v38m21 11v22m-14 25v28m16-7v25"/>
+  <text class="label" x="987" y="84">Canal</text>
+
+  <g fill="#d1ae9a" stroke="#986e60" stroke-width="1.7" transform="translate(0 8)">
+    <path d="M607 136h35v16h-35q-7-8 0-16Z" transform="rotate(27 642 144)"/>
+    <path d="M614 128h39v16h-39q-7-8 0-16Z" transform="rotate(60 653 136)"/>
+    <path d="M651 117h35v16h-35q-7-8 0-16Z" transform="rotate(114 686 125)"/>
+  </g>
+  <path d="M727 162a67 67 0 1 0 1 55h24v-55Z" fill="#dce6d9" stroke="#587568" stroke-width="2.2"/>
+  <circle cx="668" cy="189" r="33" fill="#f1f3e8" stroke="#8ba497" stroke-width="1.7"/>
+  <path d="M710 170a46 46 0 1 0 1 39h62" fill="none" stroke="#789788" stroke-width="5" stroke-linecap="round"/>
+  <path d="M710 170h64" fill="none" stroke="#789788" stroke-width="5" stroke-linecap="round"/>
+
+  <path d="M741 113h249v150H741Z" fill="#ede8d7"/>
+  <path d="M741 113h249m-249 150h249M741 113v48m0 58v44" class="edge"/>
+  <path d="M777 119h45v138h-45Z" fill="#d8ddcd"/>
+  <path d="M823 119h25v138h-25Z" fill="#cebc97"/>
+  <path d="M786 129h27v12h-27Zm0 22h27v10h-27Zm0 86h27v12h-27Z" fill="#a9b2a0"/>
+  <path d="M747 183h46" stroke="#789788" stroke-width="3" stroke-linecap="round"/>
+  <g fill="#a7c7c9" stroke="#729596" stroke-width="1.4">
+    <path d="M848 125h142v32H848Z"/>
+    <path d="M848 172h142v32H848Z"/>
+    <path d="M848 219h142v32H848Z"/>
+  </g>
+  <path d="M848 159h142m-142 47h142m-142 47h142" stroke="#a48e68" stroke-width="3"/>
+  <use href="#rescue-boat" x="866" y="141"/>
+  <use href="#rescue-boat" x="875" y="188"/>
+  <use href="#rescue-boat" x="863" y="235"/>
+  <g fill="none" stroke="#4e7f84" stroke-width="2" stroke-linecap="round" marker-end="url(#boat-arrow)">
+    <path d="M943 141h72"/>
+    <path d="M952 188h63"/>
+    <path d="M943 235h72"/>
+  </g>
+
+  <path class="leader" d="M573 102h30l21 24m-5 101-25 42h-23m221-43-30 54h-44m118-28v28h22m64-28 23 25h76"/>
+  <text class="label" x="568" y="87">Crew and social modules</text>
+  <text class="label" x="565" y="289">Ring corridor</text>
+  <text class="label" x="710" y="299">Workshop</text>
+  <text class="label" x="830" y="299">Crew quay</text>
+  <text class="label" x="938" y="299">Wet berths</text>
+  <text class="label" x="744" y="101">Permanent wing</text>
+
+  <path d="M567 324q60-3 108-5h343" class="public" marker-end="url(#walk-arrow)"/>
+  <text class="label" x="567" y="346">Public promenade</text>
+  <text class="note" x="740" y="347">Three shown · Six where the bank fits</text>
+  <text class="note" x="567" y="373">Schematic plan · Public routes stay outside the launch area.</text>
+</svg>

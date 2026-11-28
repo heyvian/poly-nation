@@ -1,5 +1,10 @@
 # Changelog
 
+## Poly Nation design rationale and decision record
+
+- Reframe the jury deck around the original civic proposition and the decisions visible in the current building and district. Give the public gantry and canal module transfer their own illustrated treatment in Play.
+- Add an illustrated 32-part design record, with the original sketchbook and Phase 2 site, earlier gantry options, current model views, and source links. The embedded and standalone decks support expanding and printing the full record.
+
 ## Portable West Village placement
 
 - Include the Parcel 4 building pin, orientation, study settings, cached elevations and placed site objects in the project JSON. Loading an older JSON keeps the current site setup.

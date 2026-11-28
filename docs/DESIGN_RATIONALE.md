@@ -4,7 +4,7 @@ ARCH 606 · SAPL · University of Calgary · November 2026
 
 ## Architecture as a cross-pollination system.
 
-Poly Nation pairs a permanent civic ring with removable rooms at its edge. At the former Canada Creosote site in West Village, Calgary, Infinite Rinse makes repair part of the public experience. The project tests whether programme, routes and shared spaces can create more opportunities for people and other occupants to meet.
+The designer’s original sketches bring together sex, support, safety and sanctuary. They ask what the city can make possible when it gives care, pleasure, refuge, and more-than-human life a shared address. At the former Canada Creosote site in West Village, a permanent civic ring and removable rooms link that question to changing occupancies and long-term care for the land. The route through the atrium, furnished thresholds, quiet places and rides give people different ways to encounter one another. [Phase 2 sketchbook](../references/arch606-esterhuizen-vian-phase-2.pdf#page=2) · [Phase 3 programme diagram](../references/Poly_Nation_Phase3_Complete_Design_Package.pdf#page=20)
 
 ## The current direction for Parcel 4
 
@@ -14,7 +14,7 @@ The gantry clears Pumphouse Theatre and existing circulation, maintains a load p
 
 Winter is part of the civic proposition. The atrium can be temperate, while enclosed spaces have independent comfort requirements. Plowed roof walks, volumetric snow, winter patio shelters, protected seating, atmospheric but shielded lighting, a working ride network and a seasonally adapted Firehall keep different kinds of public activity visible.
 
-The separate record follows all the design changes in detail. [Parcel 4 design decision record](PARCEL4_DESIGN_RECORD.md)
+The design decision record traces the project from the first sketches and linked radial clusters to the inhabited annulus, waterborne module exchange, public gantry ride and seasonal landscape. [Illustrated record](../Design_Rationale.html#drEvolution) · [Text record](PARCEL4_DESIGN_RECORD.md)
 
 ## Repair as a public project.
 
@@ -30,7 +30,7 @@ Putting care, recreation and a working remediation landscape in close proximity 
 
 ### Ecological stakes
 
-The studio proposal distinguishes treatment water from the public recreation circuit. The building model studies visibility, circulation and occupation. Contaminant containment, flood behaviour, treatment capacity and water quality require their own site-specific evidence.
+The studio proposal distinguishes three water systems. The public canal network is part of ordinary movement and recreation. Contained groundwater treatment and controlled flood storage use separate routes and operating boundaries. The building model studies visibility, circulation and occupation. Contaminant containment, flood behaviour, treatment capacity and water quality require their own site-specific evidence. [Phase 3 technical sequence](../references/Poly_Nation_Phase3_Complete_Design_Package.pdf#page=37)
 
 ## Atrium and roofline
 
@@ -122,7 +122,7 @@ The public realm runs around the building, through its greenhouse and over its r
 
 ### A continuous ground loop
 
-The designer expanded the entrance plaza into a promenade connecting the two lobbies and the climbing approach. Patios, seating, planting, sports and gathering areas occupy islands along the loop. Nearby programmes inform the activity mix.
+The designer expanded the entrance plaza into a promenade connecting the two lobbies and the climbing approach. As the canal and existing routes shaped the plan, the continuous ring gave way to dry walks, terraces and pockets where they can fit. Where local walks can reconnect at both ends, the route through the atrium becomes a link in the district network. Patios, seating, planting, sports and gathering areas make walking and lingering part of the same public ground.
 
 At a West Village placement, the ground floor sits near grade. A level span continues across the canal where the structure leaves at least 3.5 m clear above the study water level. A shallower site section uses the first elevated floor and keeps the canal open below it. Graded public walks meet the lobby thresholds directly on the ground floor. The selected deck spans between dry-bank bearings. Docks are omitted wherever their frames cross the required navigation clearance. Where the foundation sits beyond a 5 m horizontal setback from modeled water, concrete stem walls and grade beams follow the inner and outer column lines. The piles illustrate a deep foundation option in the district's alluvial soils. The installation method and founding depth depend on soil, groundwater, contamination and load conditions at the placement. The greenhouse has a separate ground-bearing build-up. The mast bears on an anchored cap and its own pile group, or a bank-to-bank transfer grillage where the channel passes beneath it. A north–south section looks west through the project in Parcel 4, from the Bow River to the parcel's southern edge.
 
@@ -148,7 +148,11 @@ Both lifts reach the annular roof park. Paths, gardens and places to sit share t
 
 ## Play changes the shape of the building.
 
-The designer uses the swing, slide and climb to draw people into different paths through the building.
+The designer’s early sketches treat pleasure as a reason to share a district. Play now connects the interior section, the perimeter and the waterfront. A ride can bring someone to a different entrance, give a group a place to wait together, or provide a view of the building from the water or air.
+
+### The public gantry between transfers
+
+Modules arrive by canal on a float. The gantry picks one up, turns the cassette and feeds it into a radial dock. Departing units take the same route in reverse. Between transfers, cars on both sides of the gantry carry passengers along the level elevated runway. A station linked to the district path by stairs and a lift where feasible provides public boarding. The structure that makes it possible to change the building becomes one of the reasons to visit it. [Freight and passenger diagram](../assets/rationale/gantry-modes.svg)
 
 ### A swing through the atrium
 
@@ -252,7 +256,7 @@ The designer wanted the plug-ins to stay removable even when their neighbours ab
 
 The designer preferred an elevated outboard runway on spaced columns so people can pass underneath. A second study ends the plaza at the inner bank. Twin rail beams sit on piers above a continuous moat, with a 10 m clear bascule at each lobby approach. A transverse hinge supports four longitudinal deck girders, with cross girders, counterweights behind the hinge and seats at the outer abutment. The approach barriers close before the leaf rises for the passing gantry and reopen once the leaf sits on its bearings. The crane and swing mast share a painted steel lattice. The designer removed the rear couch swings to clear the rooftop walk.
 
-For the elevated runway, the designer proposed a Caterpillar ride pushed ahead of the gantry. The model keeps the twin rails level around the ring and varies the height and lateral reach of each cabin above its bogie. The train passes above two entry portals, where the runway piers frame the ground-level walks. Visitors can arrive from courts beyond the track, pass the gathering terraces and the lobby, cross the atrium and leave through the opposite lobby axis. The ride kinematics and the runway remain schematic.
+The first elevated Caterpillar study pushed a single string of cars ahead of the gantry. The present study uses groups on both sides, with level rails, cars that rise and dip over their bogies, and a fitted public boarding station. Portal spacing keeps district walks open beneath the runway. The outboard station, two lobby approaches and public loop put the ride on an everyday walking network. The ride kinematics, bearings and clearances remain schematic.
 
 A third study transfers the entire crane load into the core. The outer roof rail supports the deeper cantilever boom and the inner rail captures the backspan against uplift. Tied piers, collectors and pile caps carry the two reactions. The same overhead hoist transfers the cassette to the permanent dock rollers. The hold-down assembly sits outside the atrium glazing and swing envelope. Roof posts leave the boarding approach and lift access clear, and the collectors pass above the pavilions. Member, wheel, connection and foundation capacities need project-specific design.
 

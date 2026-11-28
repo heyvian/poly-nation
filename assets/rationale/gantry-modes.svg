@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 426" role="img" aria-labelledby="gantry-title gantry-desc">
+  <title id="gantry-title">One gantry, two public roles</title>
+  <desc id="gantry-desc">Matched schematic views show the gantry lifting a cassette from a canal float, rotating it and sliding it into a dock. Between exchanges, articulated Caterpillar passenger cars run on both sides of the same traveling bridge and stop at platforms connected to the district path by stairs and a lift where one fits. The elevated rails stay level as the car bodies rise and dip.</desc>
+  <view id="exchange" viewBox="0 0 611 402"/>
+  <view id="public-ride" viewBox="629 0 611 402"/>
+  <defs>
+    <style>
+      text { font-family: system-ui, sans-serif; fill: #30483d; }
+      .title { font-size: 25px; font-weight: 700; }
+      .label { font-size: 16px; font-weight: 650; }
+      .note { font-size: 15px; fill: #52665a; }
+      .leader { fill: none; stroke: #607568; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+      .steel { fill: none; stroke: #466255; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+      .brace { fill: none; stroke: #688174; stroke-width: 1.75; stroke-linejoin: round; }
+      .freight-action { fill: none; stroke: #a5783e; stroke-width: 2.9; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+    <marker id="freight-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0 10 5 0 10 2.3 5Z" fill="#a5783e"/></marker>
+    <marker id="path-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 10 5 0 10 2.3 5Z" fill="#587767"/></marker>
+    <g id="ring-and-gantry">
+      <path d="M49 159h160v172H49z" fill="#e4e9df" stroke="#708577" stroke-width="1.9"/>
+      <path d="M49 159H209M49 202H209M49 245H209M49 288H209M49 331H209" stroke="#7d9182" stroke-width="2.4"/>
+      <path d="M64 162v167m131-167v167M180 162v167" stroke="#769082" stroke-width="2"/>
+      <path d="M73 174h65v19H73zm0 43h65v19H73zm0 43h65v19H73zm0 43h65v19H73z" fill="#cadaCE"/>
+      <path d="M13 193q10-19 36-34" fill="none" stroke="#86a7a3" stroke-width="3"/>
+      <path d="M98 155h111v-7H98z" fill="#a5b7a7"/>
+      <path d="M171 146v-15m27 15v-15m-33 14h40" class="steel"/>
+      <path d="M161 108H478l14 21H160z" fill="#e1e7da" stroke="#466255" stroke-width="2.8" stroke-linejoin="round"/>
+      <path d="m166 128 26-19 27 19 27-19 27 19 27-19 27 19 27-19 27 19 27-19 27 19 25-19 26 19" class="brace"/>
+      <path d="M463 130h26v113h-26z" fill="#dbe3d8" stroke="#466255" stroke-width="2.6"/>
+      <path d="m464 137 24 21-24 21 24 21-24 21 24 21m-24-84h24m-24 42h24" class="brace"/>
+      <path d="M459 239h32v12h-32z" fill="#576f63"/>
+      <path d="M202 215h111v7H202z" fill="#748b7d"/>
+      <path d="M207 224h103l-77 20h-26z" fill="#e1e7da" stroke="#688174" stroke-width="1.7"/>
+      <path d="m211 242 28-18 18 14 23-14" class="brace"/>
+      <path d="M300 257h260v9H300z" fill="#d5dfd3" stroke="#527064" stroke-width="2.1"/>
+      <path d="M300 252h260M300 257h260" class="steel"/>
+      <path d="M310 268v62m244-62v62" stroke="#648070" stroke-width="4.2"/>
+      <path d="M303 331h15m229 0h15" class="steel"/>
+    </g>
+    <g id="cassette">
+      <path d="M0 8q0-7 10-8h86l9 8v23H0z" fill="currentColor" stroke="#7f6544" stroke-width="1.7"/>
+      <path d="M-2 31h109v4H-2z" fill="#816c50"/>
+      <path d="M17 10h11v10H17zm24 0h11v10H41zm24 0h11v10H65zm24 0h10v10H89z" fill="#e6ede2" stroke="#9b8561" stroke-width=".7"/>
+    </g>
+    <g id="passenger-car">
+      <path d="M-15 2q0-8 7-9H8q7 1 8 9l-3 14h-26z" fill="currentColor" stroke="#496b5d" stroke-width="1.6"/>
+      <path d="M-10 2h20m-13 0v9m7-9v9" fill="none" stroke="#f0eada" stroke-width="1.5" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <rect x="1" y="1" width="609" height="400" rx="10" fill="#f5f4eb" stroke="#d3d9cb"/>
+  <rect x="630" y="1" width="609" height="400" rx="10" fill="#f5f4eb" stroke="#d3d9cb"/>
+  <g>
+    <text class="title" x="23" y="40">Module exchange</text>
+    <text class="note" x="23" y="64">From canal to radial dock</text>
+    <path d="M21 78h568" stroke="#d3d9cb"/>
+    <path d="M21 332h270l28 19h214l22-19h34v41H21z" fill="#e2dfce"/>
+    <path d="M300 344h250l-17 20H319z" fill="#96b2b3"/>
+    <path d="M299 343h250m-238 8h77m64 6h77" fill="none" stroke="#759e9f" stroke-width="1.5"/>
+    <use href="#ring-and-gantry"/>
+    <path d="M337 332h148l-8 12H348z" fill="#aa8d63" stroke="#7f6544" stroke-width="1.8"/>
+    <path d="M353 344h116m-55 6h27" fill="none" stroke="#6b9b9e" stroke-width="1.4"/>
+    <use href="#cassette" x="354" y="298" style="color:#d8ae73"/>
+    <use href="#cassette" x="331" y="180" style="color:#dec29a" opacity=".92"/>
+    <path d="M377 133h13v7h-13z" fill="#a5783e"/>
+    <path d="M383 139v34m-37 0h75m-75 0v10m75-10v10" class="freight-action"/>
+    <path d="M455 298V179" class="freight-action" marker-end="url(#freight-arrow)"/>
+    <path d="M414 160c-20-13-40-13-60-1" class="freight-action" marker-end="url(#freight-arrow)" stroke-dasharray="4 4"/>
+    <path d="M321 198h-96" class="freight-action" marker-end="url(#freight-arrow)"/>
+    <text x="226" y="184" class="label">Slide inward</text>
+    <text x="224" y="284" class="label">Standard dock</text>
+    <path d="M253 266v-32" class="leader"/>
+    <text x="409" y="91" class="label">Lift and turn</text>
+    <path d="M398 93h-15v12" class="leader"/>
+    <path d="M413 349v12" class="leader"/>
+    <text x="413" y="383" text-anchor="middle" class="label">Canal transfer float</text>
+    <text x="82" y="354" class="note">Permanent ring</text>
+  </g>
+  <g transform="translate(630)">
+    <text class="title" x="23" y="40">Public ride</text>
+    <text class="note" x="23" y="64">Between module exchanges</text>
+    <path d="M21 78h568" stroke="#d3d9cb"/>
+    <path d="M21 332h568v41H21z" fill="#e2dfce"/>
+    <path d="M22 332h568" stroke="#8c9c87" stroke-width="2"/>
+    <use href="#ring-and-gantry"/>
+    <use href="#cassette" x="205" y="180" style="color:#d3c2a8"/>
+    <path d="M298 245h105v7H298m250-7h28v7h-28m-47-7h47v7" fill="#bbab88" stroke="#837c61" stroke-width="1.6"/>
+    <path d="M309 246v-16m0 0h13m222 16v-16m0 0h13" class="leader"/>
+    <path d="M219 331h44l32-35h14l39-44" fill="none" stroke="#7e8f7f" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M263 326l32-35h13l34-39" fill="none" stroke="#bac9b8" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M258 318l32-35h13l36-40m-74 68v14m23-40v15m23-25v14m18-36v14" class="brace"/>
+    <path d="M570 238h18v94h-18z" fill="#d6dfd2" stroke="#6c8579" stroke-width="2"/>
+    <path d="M575 249h8v17h-8zm0 56h8v24h-8z" fill="#a0b5a6"/>
+    <path d="M579 239v-11m-8 0h16" class="steel"/>
+    <path d="M354 243v-20m35 20v-27m35 27v-17m80 17v-26m25 26v-25m25 25v-16" class="steel"/>
+    <path d="M345 246h18m17 0h18m17 0h18m64 0h14m11 0h14m11 0h14" stroke="#496b5d" stroke-width="6" stroke-linecap="round"/>
+    <use href="#passenger-car" x="354" y="208" style="color:#a3b4a0"/>
+    <use href="#passenger-car" x="389" y="200" style="color:#c9b681"/>
+    <use href="#passenger-car" x="424" y="211" style="color:#8fa8a2"/>
+    <use href="#passenger-car" style="color:#c1a37d" transform="translate(504 203) scale(.76)"/>
+    <use href="#passenger-car" style="color:#aab99b" transform="translate(529 201) scale(.76)"/>
+    <use href="#passenger-car" style="color:#8fa8a2" transform="translate(554 212) scale(.76)"/>
+    <text x="310" y="157" class="label">Cars on both sides</text>
+    <path d="M366 166v20m79-20h59v20" class="leader"/>
+    <text x="365" y="296" class="label">Level runway</text>
+    <path d="M413 280v-11" class="leader"/>
+    <path d="M207 323h45" fill="none" stroke="#587767" stroke-width="2.3" marker-end="url(#path-arrow)"/>
+    <text x="230" y="357" class="label">Path to stair</text>
+    <path d="M296 345v-18" class="leader"/>
+    <text x="461" y="357" class="label">Lift where it fits</text>
+    <path d="M579 342v-10" class="leader"/>
+    <text x="82" y="354" class="note">Permanent ring</text>
+  </g>
+  <text x="620" y="420" text-anchor="middle" class="note">The same traveling bridge and elevated runway serve both operations.</text>
+</svg>

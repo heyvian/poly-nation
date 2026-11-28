@@ -75,6 +75,16 @@ with serve_lab(root) as url, sync_playwright() as p:
  assert not page.locator('#dr10').is_visible()
  assert page.locator('#dr11 img').evaluate_all('(images)=>images.length===2 && images.every(image=>image.complete && image.naturalWidth>0)')
  assert page.get_by_role('link', name='12 Record').get_attribute('href') == '#dr12'
+ page.get_by_role('link', name='06 Play').click()
+ assert page.locator('#dr06').get_by_role('heading', name='Ride the infrastructure').is_visible()
+ page.wait_for_function("document.querySelector('#dr06 .dr-gantry-wide img').naturalWidth > 0")
+ page.get_by_role('link', name='Detailed decisions').click()
+ decisions_record = page.locator('#drEvolution .dr-decision-entry')
+ assert decisions_record.count() == 32
+ page.get_by_role('button', name='Expand all decisions').click()
+ assert page.locator('#drEvolution .dr-decision-entry[open]').count() == 32
+ page.get_by_role('button', name='Collapse all decisions').click()
+ assert page.locator('#drEvolution .dr-decision-entry[open]').count() == 0
  page.locator('.dr-nav a[href="#dr08"]').click();page.wait_for_timeout(200);page.screenshot(path=str(out/'score-rationale.png'))
  page.locator('#openMassing').click();page.wait_for_timeout(250)
  assert page.locator('.layout').is_visible() and not page.locator('#designRationale').is_visible()

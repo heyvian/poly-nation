@@ -6,7 +6,9 @@ function initRationaleSlides(root) {
     previous = root.querySelector('#drPrevious'),
     next = root.querySelector('#drNext'),
     status = root.querySelector('#drSlideStatus'),
-    links = [...root.querySelectorAll('.dr-nav a')];
+    links = [...root.querySelectorAll('.dr-nav a')],
+    decisionToggle = root.querySelector('#drExpandDecisions'),
+    decisions = [...root.querySelectorAll('.dr-decision-entry')];
   const slideId = (slide) => slide.id || slide.querySelector('h2').id;
   let current = 0;
   slides.forEach((slide) => slide.classList.add('dr-slide'));
@@ -41,6 +43,29 @@ function initRationaleSlides(root) {
   }
   previous.onclick = () => show(current - 1, true);
   next.onclick = () => show(current + 1, true);
+  if (decisionToggle && decisions.length) {
+    const allExpanded = () => decisions.every((entry) => entry.open);
+    const syncDecisionToggle = () => {
+      decisionToggle.textContent = allExpanded() ? 'Collapse all decisions' : 'Expand all decisions';
+    };
+    decisionToggle.onclick = () => {
+      const expand = !allExpanded();
+      for (const entry of decisions) entry.open = expand;
+      syncDecisionToggle();
+    };
+    for (const entry of decisions) entry.addEventListener('toggle', syncDecisionToggle);
+    let closedForPrint;
+    window.addEventListener('beforeprint', () => {
+      if (root.hidden || closedForPrint) return;
+      closedForPrint = decisions.filter((entry) => !entry.open);
+      for (const entry of closedForPrint) entry.open = true;
+    });
+    window.addEventListener('afterprint', () => {
+      if (!closedForPrint) return;
+      for (const entry of closedForPrint) entry.open = false;
+      closedForPrint = null;
+    });
+  }
   root.addEventListener('keydown', (event) => {
     const positions = {
       ArrowLeft: current - 1,
@@ -48,16 +73,23 @@ function initRationaleSlides(root) {
       Home: 0,
       End: slides.length - 1
     };
-    if (!Object.hasOwn(positions, event.key) || event.altKey || event.ctrlKey || event.metaKey)
+    if (!Object.hasOwn(positions, event.key) || event.altKey || event.ctrlKey || event.metaKey ||
+      event.target.closest('.dr-decision-entry, .dr-record-controls, .dr-wide-scroll'))
       return;
     event.preventDefault();
     show(positions[event.key], true);
   });
-  show(
-    Math.max(
-      0,
-      slides.findIndex((slide) => slideId(slide) === location.hash.slice(1))
-    ),
-    false
-  );
+  function showFragment() {
+    const fragment = location.hash.slice(1),
+      target = document.getElementById(fragment),
+      index = slides.findIndex((slide) => slideId(slide) === fragment || (target && slide.contains(target)));
+    if (index < 0) return false;
+    const entry = target?.closest('.dr-decision-entry');
+    if (entry) entry.open = true;
+    show(index, false);
+    if (target?.closest('.dr-record-stage')) requestAnimationFrame(() => target.scrollIntoView());
+    return true;
+  }
+  if (!showFragment()) show(0, false);
+  window.addEventListener('hashchange', showFragment);
 }
