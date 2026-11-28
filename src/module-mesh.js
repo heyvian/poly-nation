@@ -81,6 +81,7 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
   if (enclosure) {
     if (assembly) mesh.mark('Assembly_Module_Entry', reference);
     drawModuleEntryDoor(local, wall, options.entryClosed);
+    if (plan.retrofit) drawModuleRetrofitFittings(mesh, local, plan, appearance, reference);
   }
   if (cover) {
     if (assembly) mesh.mark('Assembly_Module_Roof', reference);
@@ -153,6 +154,36 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
   if (interiors) drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference);
 }
 
+function drawModuleRetrofitFittings(mesh, { box, point }, plan, appearance, reference) {
+  const { retrofit, length, form } = plan, { id, shell, name } = retrofit, start = length - shell,
+    { accent, trim } = appearance, rubber = rgb('#434944'), amber = rgb('#e1a156'), red = rgb('#924845'),
+    sideVertex = (side, station, y, offset = 0.018) => point(side * (moduleHalfAt(form, station) + offset), station, y);
+  mesh.mark('Module_Retrofit_' + id, `${reference} · ${name}`);
+  for (const side of [-1,1]) {
+    box(side * form.half, start / 2, 0.035, 0.072, start, form.eave - 0.09, trim);
+    const profile = [start + 0.07, ...form.stations.filter(at => at > start + 0.12 && at < length - 0.16), length - 0.12];
+    for (let i = 1; i < profile.length; i++) {
+      const a = profile[i-1], b = profile[i], low = id === 'school-bus' ? 0.54 : 0.26, high = low + (id === 'c-train' ? 0.24 : 0.11);
+      const corners = [sideVertex(side,a,low),sideVertex(side,b,low),sideVertex(side,b,high),sideVertex(side,a,high)];
+      mesh.quad(...(side < 0 ? corners.reverse() : corners), accent);
+    }
+    if (['motorhome', 'motorcoach', 'school-bus'].includes(id)) {
+      for (const station of [start + shell * 0.21, start + shell * 0.79]) {
+        const origin = sideVertex(side,station,0.14), size = id === 'school-bus' ? 0.49 : 0.42,
+          arch = i => sideVertex(side,station + size * Math.cos(i*Math.PI/8),0.14+size*Math.sin(i*Math.PI/8));
+        for (let i = 0; i < 8; i++) mesh.tri(...(side < 0 ? [origin,arch(i),arch(i+1)] : [origin,arch(i+1),arch(i)]), rubber);
+      }
+    } else {
+      for (const station of [start+0.62, length-0.91]) for (const y of [0.21, form.eave - 0.30])
+        box(side * moduleHalfAt(form, station), station, y, 0.045, 0.23, 0.12, y > 1 ? amber : red);
+    }
+  }
+  if (id === 'motorhome' && !plan.solar?.length) {
+    const station = 2.95, height = moduleRoofAt(form, Math.max(...form.profile.map(([,y]) => y)), station);
+    box(0.17,station,height - 0.024,0.62,0.83,Math.min(0.16,MODULE.height - height),rgb('#afb1a4'));
+  }
+}
+
 function drawPhotovoltaicPanel(mesh, [a,b,c,d]) {
   const ink = rgb('#3f5f74'), line = rgb('#799097');
   mesh.quad(a,b,c,d,ink,mesh.solid,1.06);
@@ -203,6 +234,10 @@ function drawFittedModuleTerrace(mesh, slot, x, y, z, plan) {
 }
 
 function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference) {
+  if (plan.retrofit) {
+    drawRetrofitInterior(mesh, moduleParts(mesh, slot, x, y, z), plan, reference);
+    return;
+  }
   const { box } = moduleParts(mesh, slot, x, y, z),
     { inside, aisleEdge, ceiling, zones, program } = plan,
     partition = rgb('#e4dfd4'), wood = rgb('#bb9d76'), cream = rgb('#e8ded1'),
@@ -288,6 +323,35 @@ function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference) {
         box(inside - 0.73, dining, 0.68, 0.94, 1.18, 0.06, wood);
         for (const side of [-1, 1]) box(inside - 0.73, dining + side * 0.75, 0, 0.43, 0.41, 0.45, upholstery);
       }
+    }
+  }
+}
+
+function drawRetrofitInterior(mesh, { box }, plan, reference) {
+  const { form, inside, aisleEdge, zones } = plan, wood = rgb('#bca88a'), fabric = rgb('#819a8b'),
+    porcelain = rgb('#dedfd6'), steel = rgb('#576e66'), start = plan.length - plan.retrofit.shell,
+    finish = Math.max(0.55, form.nose + 0.22), last = plan.length - finish,
+    cabinetWidth = Math.max(0.32, Math.min(inside - aisleEdge - 0.12, 1.02)), center = inside - cabinetWidth / 2 - 0.06;
+  mesh.mark('Assembly_Module_Interior_Partitions', reference);
+  for (const zone of zones) {
+    const from = Math.max(zone.start + 0.08, start + 0.32), to = Math.min(zone.end - 0.08, last), run = to - from;
+    if (run < 0.45) continue;
+    if (zone.partition) box(center, from, 0.055, cabinetWidth, 0.068, form.eave - 0.13, wood);
+    if (zone.use === 'bath') {
+      box(center, from + run * 0.44, 0.055, Math.min(0.73, cabinetWidth), 0.45, 0.47, porcelain);
+      box(center, to - 0.25, 0.055, Math.min(cabinetWidth,0.54), 0.46, 0.86, wood);
+      box(center, to - 0.25, 0.915, Math.min(cabinetWidth,0.54), 0.46, 0.066, porcelain);
+      continue;
+    }
+    const bed = ['bed','bunk'].includes(zone.use), working = ['office','meeting','shop','cubbies','treatment','rinse'].includes(zone.use);
+    if (bed || !working) {
+      const seat = Math.min(run, bed ? 2.06 : 1.48), station = from + seat / 2;
+      box(center, station, 0.055, cabinetWidth, seat, 0.38, wood);
+      box(center, station, 0.435, cabinetWidth, seat, 0.15, fabric);
+      if (!bed) box(inside - 0.15, station, 0.58, 0.14, seat, 0.37, fabric);
+    } else {
+      box(center, from + run / 2, 0.055, cabinetWidth, Math.min(1.40, run), 0.79, wood);
+      box(center, from + run / 2, 0.845, cabinetWidth, Math.min(1.40, run), 0.068, steel);
     }
   }
 }

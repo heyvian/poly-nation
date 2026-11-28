@@ -69,34 +69,48 @@ function planModuleCrane(model, runway = 'elevated') {
     roofRail = roofPlan.y + Math.max(7.4, roofHeight + (cantilever ? 2.05 : 0.96) + 0.48),
     head = roofRail + 1.16,
     groundRail = cantilever ? null : runway === 'moat' ? -0.25 : 6.08,
-    supports = [], roofTies = [],
+    supports = [], roofBents = [], roofTies = [],
     swingAngle = model.circulation.bridgeAngle,
     swingHalf = Math.atan2(2.65, r),
     roofObstacles = [...roofPlan.pavilions, ...roofPlan.lifts, ...roofPlan.garden.filter((zone) => zone.kind === 'gazebo')],
     approaches = model.circulation.regions.filter((zone) => zone.kind === 'bridgeAccess' || zone.kind === 'elevator'),
     blockedPost = (radius, angle) => roofObstacles.some((zone) => craneTouchesZone(zone, radius, angle, 0.79)) ||
+      angDist(angle, swingAngle) < Math.asin(Math.min(1, 1.70 / radius)) ||
       cantilever && (approaches.some((zone) => craneTouchesZone(zone, radius, angle, 0.52)) ||
         model.circulation.doors.some((door) => Math.abs(door.r - radius) < 0.72 && angDist(door.angle, angle) * radius < 1.40));
   if (roofOuter - roofInner < 1.8 || roofInner < 3.18) return null;
   for (const { j, angle, active } of buildSupportGrid(model, roofInner).axes) {
-    // Choose piers between docking bays and route the ring beams over atrium
-    // openings. The roof stairs share the inner edge at the swing axis.
-    if (j % 2 && slotN >= 16) continue;
-    // High-level ties continue between the rings even where a post would obstruct an opening.
+    const inner = active.inner && angDist(angle, swingAngle) >= swingHalf && !blockedPost(roofInner, angle),
+      outer = active.outer && !blockedPost(roofOuter, angle);
     roofTies.push(angle);
-    if (!active.inner || !active.outer || angDist(angle, swingAngle) < swingHalf ||
-        [roofInner, roofOuter].some((radius) => blockedPost(radius, angle))) continue;
-    supports.push(angle);
+    if (inner || outer) {
+      supports.push(angle);
+      roofBents.push({ j, angle, inner, outer });
+    }
   }
-  if (supports.length < 3) return null;
+  if (['inner', 'outer'].some(side => roofBents.filter(bent => bent[side]).length < 3)) return null;
+  const roofTransfers = ['inner', 'outer'].flatMap(side => {
+    const legs = roofBents.filter(bent => bent[side]), pitch = TAU / slotN;
+    return legs.flatMap(({ angle: from }, i) => {
+      const to = legs[i + 1]?.angle ?? legs[0].angle + TAU, gap = to - from;
+      return gap > 1.25 * pitch ? [{ side, from, to, panels: Math.ceil(gap / pitch - 1e-5) }] : [];
+    });
+  });
   return {
     dockTip, liftInner, liftOuter, liftCenter: (liftInner + liftOuter) / 2,
-    tower, runway, extent: tower + (runway === 'moat' ? 7.1 : runway === 'elevated' ? 6 : 3.2), groundRail, groundGauge: 3.1, roofRail, head, supports, roofTies,
+    tower, runway, extent: tower + (runway === 'moat' ? 7.1 : runway === 'elevated' ? 6 : 3.2), groundRail, groundGauge: 3.1, roofRail, head,
+    supports, roofBents, roofTies, roofTransfers,
     moatHalf: 4.25, gateAngles: [model.lobby.angle, model.lobby.angle + Math.PI],
-    roofInner, roofOuter, atriumClearRadius, solar: model.solarGantry === true,
+    roofInner, roofOuter, atriumClearRadius, roofTransferClearance: roofPlan.y + roofHeight + 0.22, solar: model.solarGantry === true,
     width: 5.7, depth: cantilever ? clamp((tower - rings.outside) / 5.6, 6.5, 9.0) :
       clamp((tower - rings.outside) / 10, 3.75, 5.75)
   };
+}
+
+function runwayRoofBents(crane, model) {
+  return crane.roofBents ?? buildSupportGrid(model, crane.roofInner).axes
+    .filter(({ angle }) => crane.supports.includes(angle))
+    .map(({ j, angle }) => ({ j, angle, inner: true, outer: true }));
 }
 
 // The horizontal move is available on a dock only if the whole cassette can
@@ -173,7 +187,7 @@ function craneFrame(mesh, angle) {
 
 function drawCraneInfrastructure(mesh, model, crane, paint, roofVisible, cutY = Infinity, pose = null, animate = false, showCore = true) {
   const { sector, mark } = mesh,
-    { roofInner, roofOuter, roofRail, supports, roofTies } = crane,
+    { roofInner, roofOuter, roofRail, roofTies } = crane, bents = runwayRoofBents(crane, model),
     tread = rgb('#3e5552'), cantilever = crane.runway === 'cantilever';
   if (crane.runway === 'moat') drawCraneMoat(mesh, model, crane, paint, pose?.angle ?? 316 * Math.PI / 180, animate);
   if (crane.runway === 'elevated') drawElevatedCraneRunway(mesh, crane, paint, cutY);
@@ -181,11 +195,12 @@ function drawCraneInfrastructure(mesh, model, crane, paint, roofVisible, cutY = 
   if (cantilever) drawCantileverAnchorage(mesh, model, crane, paint, cutY, showCore);
   else if (showCore) {
     mark('Crane_Core_Piers', 'Runway load path to the core foundations');
-    for (const axis of buildSupportGrid(model, roofInner).axes.filter(({ angle }) => supports.includes(angle))) {
+    for (const axis of bents) {
       const { angle } = axis;
       const { block } = craneFrame(mesh, angle);
-      for (const radius of [roofInner, roofOuter]) {
-        const side = radius === roofInner ? 'inner' : 'outer';
+      for (const side of ['inner', 'outer']) {
+        if (!axis[side]) continue;
+        const radius = side === 'inner' ? roofInner : roofOuter;
         const bottom = model.siteTransferredColumns?.has(`${axis.j}/${side}`) ? buildStorey(model, 1).underside : 0,
           top = Math.min(model.roofPlan.y, cutY);
         if (top > bottom) block(radius, 0, bottom, 0.54, top - bottom, 0.54, paint);
@@ -202,19 +217,33 @@ function drawCraneInfrastructure(mesh, model, crane, paint, roofVisible, cutY = 
       radius + (cantilever && radius === roofInner ? 0.20 : 0.42), 0, TAU, roofRail - 0.21 - girder, girder, paint);
   }
   mark('Crane_Roof_Bents', 'Steel runway posts and knee braces');
-  for (const angle of supports) {
+  for (const bent of bents) {
+    const { angle } = bent;
     const { block, member } = craneFrame(mesh, angle);
     const base = model.roofPlan.y;
-    for (const radius of [roofInner, roofOuter]) {
+    for (const side of ['inner', 'outer']) {
+      if (!bent[side]) continue;
+      const radius = side === 'inner' ? roofInner : roofOuter;
       const size = cantilever ? 0.85 : 0.51;
       block(radius, 0, base, size, roofRail - (cantilever ? 2.05 : 0.96) - base, size, paint, true);
       block(radius, 0, base, size + 0.14, 0.15, size + 0.14, tread);
     }
     for (const side of [-1, 1]) {
+      if (!(side < 0 ? bent.inner : bent.outer)) continue;
       const from = side < 0 ? roofInner : roofOuter;
       const y = roofRail - (cantilever ? 1.16 : 0);
       member([from, 0, y - 2.18], [from - side * 0.92, 0, y - 0.77], cantilever ? 0.28 : 0.16, paint);
     }
+  }
+  mark('Crane_Roof_Transfer_Trusses', 'High ring trusses carry reactions to the adjacent stacked columns at roof openings');
+  for (const { side, from, to, panels } of crane.roofTransfers ?? []) {
+    const radius = side === 'inner' ? roofInner : roofOuter, upper = roofRail - 0.32,
+      lower = Math.max(roofRail - (cantilever ? 2.68 : 1.56), crane.roofTransferClearance ?? 0),
+      point = (i, height) => mesh.ringPoint(radius, from + (to - from) * i / panels, height);
+    sector(radius - 0.11, radius + 0.11, from, to, lower - 0.095, 0.18, paint);
+    for (let i = 0; i < panels; i++)
+      drawAssemblyMember(mesh, point(i, i % 2 ? upper : lower), point(i+1, i % 2 ? lower : upper), 0.17, paint);
+    for (const i of [0, panels]) drawAssemblyMember(mesh, point(i, lower), point(i, upper), 0.22, paint);
   }
   mark('Crane_Roof_Ties', 'Overhead radial ties between roof collectors');
   for (const angle of roofTies) {
@@ -236,12 +265,12 @@ function drawCraneInfrastructure(mesh, model, crane, paint, roofVisible, cutY = 
 }
 
 function drawCantileverAnchorage(mesh, model, crane, paint, cutY, showCore) {
-  const { roofInner, roofOuter, supports } = crane,
+  const { roofInner, roofOuter } = crane, bents = runwayRoofBents(crane, model),
     concrete = rgb('#aab0a3'), steel = rgb('#526663');
   mesh.mark('Crane_Cantilever_Pile_Caps', 'Tied pile caps beneath both annular load paths');
   for (const radius of [roofInner, roofOuter])
     mesh.sector(radius - 0.72, radius + 0.72, 0, TAU, -0.86, 0.66, concrete);
-  for (const angle of supports) {
+  for (const { angle } of bents) {
     const { block } = craneFrame(mesh, angle);
     block((roofOuter + roofInner) / 2, 0, -0.83, 0.78, 0.62, roofOuter - roofInner, concrete);
     for (const radius of [roofInner, roofOuter]) for (const side of [-1, 1])
@@ -251,21 +280,21 @@ function drawCantileverAnchorage(mesh, model, crane, paint, cutY, showCore) {
   mesh.mark('Crane_Cantilever_Core_Frames', 'Outer compression piers and inner tension frames tied into the floor levels');
   const top = Math.min(model.roofPlan.y, cutY);
   if (top <= 0) return;
-  for (const axis of buildSupportGrid(model, roofInner).axes.filter(({ angle }) => supports.includes(angle))) {
+  for (const axis of bents) {
     const { angle } = axis;
     const { block, member } = craneFrame(mesh, angle);
     const inner = model.siteTransferredColumns?.has(`${axis.j}/inner`) ? buildStorey(model, 1).underside : 0,
       outer = model.siteTransferredColumns?.has(`${axis.j}/outer`) ? buildStorey(model, 1).underside : 0;
-    if (top > outer) block(roofOuter, 0, outer, 0.83, top - outer, 0.83, paint, true);
-    if (top > inner) {
+    if (axis.outer && top > outer) block(roofOuter, 0, outer, 0.83, top - outer, 0.83, paint, true);
+    if (axis.inner && top > inner) {
       block(roofInner, 0, inner, 0.62, top - inner, 0.62, paint, true);
       for (const side of [-1, 1])
         block(roofInner, side * 0.34, inner, 0.11, top - inner, 0.11, steel);
     }
     if (top !== model.roofPlan.y) continue;
     const z = Math.max(top - 1.7, 0.4), gauge = roofOuter - roofInner;
-    member([roofInner, 0, z], [roofInner + Math.min(1.65, gauge / 3), 0, top - 0.26], 0.31, paint);
-    member([roofOuter, 0, z], [roofOuter - Math.min(1.65, gauge / 3), 0, top - 0.26], 0.31, paint);
+    if (axis.inner) member([roofInner, 0, z], [roofInner + Math.min(1.65, gauge / 3), 0, top - 0.26], 0.31, paint);
+    if (axis.outer) member([roofOuter, 0, z], [roofOuter - Math.min(1.65, gauge / 3), 0, top - 0.26], 0.31, paint);
   }
 }
 

@@ -1,6 +1,7 @@
 'use strict';
 
 function moduleFacadeAppearance(plan, paint, programColour) {
+  if (plan.retrofit) programColour = null;
   const finish = EXTERIOR_FINISHES[plan.values.facade],
     mix = (from, to, weight) => from.map((value, i) => value + (to[i] - value) * weight),
     base = finishColor(finish, null, {}, plan.finishSeed),
@@ -8,7 +9,7 @@ function moduleFacadeAppearance(plan, paint, programColour) {
     timber = finish.group === 'Timber and plant-based',
     painted = paint?.colors ? rgb(paint.colors[mod(plan.paintIndex, paint.colors.length)]) : null,
     [main, secondary] = plan.palette.map(rgb),
-    skin = programColour || (painted && !plan.unique ? painted : mix(base, painted || main,
+    skin = programColour || (plan.retrofit ? (painted ?? main) : painted && !plan.unique ? painted : mix(base, painted || main,
       !plan.unique ? 0 : metal ? 0.10 : timber ? 0.20 : painted ? 0.72 : 0.45)),
     accent = programColour ? materialTint(skin, 0.92) : mix(secondary, painted || secondary, painted ? 0.36 : 0),
     trim = materialTint(accent, 0.67),

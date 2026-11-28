@@ -79,8 +79,10 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       const assignments = materialWorkspace.assignments(), seed = state.seed,
         withFixture = {...model, slots: PROGRAMS.flatMap((_, p) => Array.from({length: 93}, (_, j) =>
           ({p, j, f: 0, i: p * 93 + j, angle: j * 0.1, use: 'empty', blocked: false})))},
-        varied = {...assignments, moduleDesign: {enabled: true, similarity: {day: 0}}},
+        varied = {...assignments, moduleDesign: {enabled: true, retrofits: false, similarity: {day: 0}}},
         plans = withFixture.slots.map((slot) => furnishedModulePlan(withFixture, slot, varied, seed)),
+        converted = withFixture.slots.map(slot => furnishedModulePlan(withFixture, slot,
+          {...varied, moduleDesign: {...varied.moduleDesign, retrofits: true}}, seed)).filter(plan => plan.retrofit),
         daycare = withFixture.slots.filter(slot => P[slot.p].id === 'day'),
         shape = ({ kind, half, length, nose, variation }) => [kind, half, length, nose, variation],
         signature = plan => JSON.stringify([plan.values, shape(plan.form), plan.sideWindows, plan.palette]),
@@ -156,6 +158,11 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         options: !alternate.skylight && !alternate.shade && signature(alternate) === signature(plans[glazed]) &&
           new Set(plans.map(plan => plan.shade)).size === 4,
         variedDoors: ['sliding', 'french', 'solid', 'half-glazed', 'hinged'].every(door => doors.has(door)),
+        retrofits: MODULE_VEHICLE_RETROFITS.every(vehicle => converted.some(plan => plan.retrofit === vehicle)) &&
+          converted.every(({ retrofit, form, length, doorWidth, doorHeight }) =>
+            retrofit.shell < length && length <= MODULE.depth && Math.abs(form.half * 2 - retrofit.width) < 1e-6 &&
+            form.half < MODULE.width / 2 && Math.max(...form.profile.map(([,y]) => y)) <= MODULE.height &&
+            doorWidth < 2 * form.half && doorHeight < form.eave),
         uses: [...new Set(plans.flatMap(plan => plan.zones.map(zone => zone.use)))],
         aligned: plans.every(plan => plan.doorWidth === plans[0].doorWidth && plan.doorHeight === plans[0].doorHeight),
         windowsFit: plans.every(plan => plan.sideWindows.every(windows => windows.every((window, i) =>
@@ -178,7 +185,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     assert {'bunk', 'office', 'crew', 'bed', 'bath', 'living', 'play', 'rinse'} <= set(results['uses']), results
     assert results['shared'] == 1 and results['mixed'] > 10, results
     for check in ['aligned', 'windowsFit', 'measured', 'streams', 'proportional', 'lightweight', 'seated', 'roofFits', 'mesh',
-                  'noRoofs', 'noModules', 'finite', 'timberCabin', 'mirroredRoofs', 'roofLight', 'options', 'variedDoors']:
+                  'noRoofs', 'noModules', 'finite', 'timberCabin', 'mirroredRoofs', 'roofLight', 'options', 'variedDoors', 'retrofits']:
         assert results[check], results
     assert page.evaluate('''() => {
       // Trace the actual meshes along the centreline and near both jambs.

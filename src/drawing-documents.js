@@ -743,11 +743,11 @@ function structuralStudyFigure(model, layers, section) {
     for (const axis of grid.axes) {
       const [x1, y1] = at(inner, axis.angle), [x2, y2] = at(outer, axis.angle),
         [sx, sy] = at(grid.inside, axis.angle + grid.pitch / 2), [ex, ey] = at(outer, axis.angle + grid.pitch / 2),
-        crane = model.crane?.supports.includes(axis.angle);
+        bent = model.crane && runwayRoofBents(model.crane, model).find(({ j }) => j === axis.j);
       line(sx, sy, ex, ey, '#c4cec4', 0.55);
       line(x1, y1, x2, y2, green, axis.active.inner && axis.active.outer ? 1.1 : 0.65, axis.active.inner && axis.active.outer ? 'none' : '3 2');
-      for (const [x, y, active] of [[x1, y1, axis.active.inner], [x2, y2, axis.active.outer]])
-        if (active) studyMark(svg, 'circle', { cx: x, cy: y, r: crane ? 3.6 : 2.1, fill: crane ? red : green });
+      for (const [side, x, y] of [['inner', x1, y1], ['outer', x2, y2]])
+        if (axis.active[side]) studyMark(svg, 'circle', { cx: x, cy: y, r: bent?.[side] ? 3.6 : 2.1, fill: bent?.[side] ? red : green });
     }
     const a = grid.axes.find((axis) => axis.active.inner && axis.active.outer)?.angle ?? Math.PI,
       [aX, aY] = at(inner, a),

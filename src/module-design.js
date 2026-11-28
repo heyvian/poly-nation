@@ -28,6 +28,23 @@ const MODULE_COLOURS = [
   ['#9db8b1', '#23575f'], ['#d8cdab', '#964b36'], ['#91744f', '#e4d5b9'], ['#a9a1ad', '#5c6478']
 ];
 const MODULE_PATIO_DOORS = ['hinged', 'half-glazed', 'french', 'sliding', 'solid'];
+const MODULE_VEHICLE_RETROFITS = [
+  { id: 'rail-coach', name: 'Railway coach section', form: 'streamliner', length: 18, shell: 17.0,
+    width: 3.02, eave: 2.65, crown: 3.34, finish: 'trailer-aluminum', window: 'ribbon',
+    colors: ['#b7c6c5', '#535c57'], pitch: 1.66, glass: 1.24 },
+  { id: 'c-train', name: 'CTrain car segment', form: 'bevel', length: 13.5, shell: 12.6,
+    width: 2.67, eave: 2.76, crown: 3.26, finish: 'painted-tin', window: 'paired',
+    colors: ['#dcd9ca', '#aa5149'], pitch: 1.73, glass: 1.27 },
+  { id: 'school-bus', name: 'School bus retrofit', form: 'vault', length: 13.5, shell: 12.3,
+    width: 2.53, eave: 2.67, crown: 3.18, finish: 'painted-tin', window: 'ribbon',
+    colors: ['#d6a550', '#58564b'], pitch: 1.11, glass: 0.81 },
+  { id: 'motorhome', name: 'Motorhome retrofit', form: 'stepped', length: 9, shell: 8.35,
+    width: 2.64, eave: 2.70, crown: 3.26, finish: 'vinyl', window: 'picture',
+    colors: ['#ddd6bd', '#766b61'], pitch: 1.95, glass: 1.18 },
+  { id: 'motorcoach', name: 'Intercity bus retrofit', form: 'bevel', length: 13.5, shell: 12.75,
+    width: 2.57, eave: 2.77, crown: 3.43, finish: 'trailer-aluminum', window: 'ribbon',
+    colors: ['#a9b6ab', '#415b55'], pitch: 1.72, glass: 1.39 }
+];
 
 function moduleSimilarity(assignments, program) {
   const value = assignments?.moduleDesign?.similarity?.[program];
@@ -57,13 +74,16 @@ function moduleMaterialSelection(model, slot, assignments, seed) {
     followsFinish = roll() < finishAgreement,
     choose = (list, sample) => list[Math.floor(sample() * list.length)],
     localForm = choose(MODULE_FORM_KINDS, roll),
-    kind = !unique ? 'flat' : followsForm ? PROGRAM_MODULE_FORM[program] : localForm,
+    salvage = random(localSeed ^ 0x7f7ac021),
+    retrofit = unique && !followsForm && settings?.retrofits !== false && salvage() < 0.35
+      ? choose(MODULE_VEHICLE_RETROFITS, salvage) : null,
+    kind = retrofit?.form ?? (!unique ? 'flat' : followsForm ? PROGRAM_MODULE_FORM[program] : localForm),
     formSample = random((followsForm || !unique ? commonSeed : localSeed) ^ 0x71023be3),
     amount = formSample(),
-    length = !unique || followsForm && ['rinse', 'fire', 'retail', 'unused'].includes(program)
-      ? MODULE.depth : amount < 0.29 ? 9 : amount < 0.60 ? 13.5 : MODULE.depth,
+    length = retrofit?.length ?? (!unique || followsForm && ['rinse', 'fire', 'retail', 'unused'].includes(program)
+      ? MODULE.depth : amount < 0.29 ? 9 : amount < 0.60 ? 13.5 : MODULE.depth),
     roofHand = random(localSeed ^ 0xc12c3703)() < 0.5 ? -1 : 1,
-    form = moduleEnvelope(kind, length, formSample, unique, roofHand),
+    form = moduleEnvelope(kind, length, formSample, unique, roofHand, retrofit),
     style = random((followsFinish || !unique ? commonSeed : localSeed) ^ 0x4d69fe61),
     materialRoll = style(),
     generatedFinish = kind === 'cabin' ? 'log-siding' : kind === 'streamliner' && materialRoll < 0.82
@@ -78,21 +98,23 @@ function moduleMaterialSelection(model, slot, assignments, seed) {
     shade = unique && style() < 0.52 && kind !== 'streamliner'
       ? choose(['awning', 'visor', 'louvers'], style) : null,
     patioDoor = !unique ? 'sliding' : kind === 'cabin' ? choose(['half-glazed', 'solid'], style) : choose(MODULE_PATIO_DOORS, style),
-    skylight = unique && style() < 0.38 ? moduleSkylight(form, style) : null,
+    skylight = unique && !retrofit && style() < 0.38 ? moduleSkylight(form, style) : null,
     fittedSkylight = settings?.skylights === false ? null : skylight,
     sun = random(localSeed ^ 0x291e758c),
     solar = unique && settings?.solar !== false && sun() < 0.67 ? moduleSolarFit(form, fittedSkylight, slot, model, sun) : [];
   // Preserve individual overrides. The shared finish inherits the current
   // palette assignment, with the remaining units exploring lightweight skins.
-  if (unique && !followsFinish && !assignments['module:' + key]?.facade) values.facade = generatedFinish;
+  if (unique && (!followsFinish || retrofit) && !assignments['module:' + key]?.facade) values.facade = retrofit?.finish ?? generatedFinish;
   if (unique && !followsFinish && !assigned.has('structure')) {
     const timber = EXTERIOR_FINISHES[values.facade].group === 'Timber and plant-based';
     values.structure = choose(MODULE_STRUCTURE_BY_FINISH[values.facade] ?? (timber
       ? ['wood-stud', 'wood-stud', 'lvl-box', 'glulam', 'clt'] : ['wood-stud', 'light-steel', 'steel-frame']), style);
   }
+  if (retrofit && !assigned.has('structure')) values.structure = 'steel-tube';
   return {
-    values, program, unique, form, length, broad, detail, windowStyle, palette, tint, paintIndex, patioDoor,
-    shade: settings?.windowShades === false ? null : shade,
+    values, program, unique, form, length, broad, detail, windowStyle: retrofit?.window ?? windowStyle,
+    palette: retrofit?.colors ?? palette, tint, paintIndex, patioDoor, retrofit,
+    shade: settings?.windowShades === false || retrofit ? null : shade,
     skylight: fittedSkylight, solar,
     finishSeed: unique && followsFinish ? commonSeed : localSeed
   };
@@ -191,26 +213,41 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false)
     zone.closeEnd = zone.partition && i < zones.length - 1;
   }
   const patio = length < MODULE.depth;
-  const sideWindows = (side) => zones.flatMap((zone, i) => {
-    // Keep glazing in front of the furnishings it serves and out of the
-    // curved tail. A private room still gets a raised sill.
-    if (side < 0 && zone.partition && (i + Number(broad > 0.5)) % 2 === 0 && windowStyle !== 'portholes') return [];
-    const end = Math.min(zone.end, length - Math.max(wall + 0.05, form.nose)), distance = end - zone.start;
-    if (distance < 0.72) return [];
-    const high = zone.use === 'bath' || zone.use === 'locker' || windowStyle === 'clerestory',
-      publicRoom = ['living', 'lounge', 'play', 'shop', 'crew', 'rinse'].includes(zone.use),
-      spacing = { ribbon: 3.65, punched: 2.35, portholes: 1.70, picture: 4.2, clerestory: 2.70, paired: 2.2 },
-      count = Math.max(1, Math.floor(distance / spacing[windowStyle])),
-      styleWidth = { ribbon: 2.68, punched: 1.25, portholes: 0.91, picture: 2.36, clerestory: 1.74, paired: 1.48 },
-      width = Math.min(distance / count - 0.42, styleWidth[windowStyle] * (high ? 0.62 : publicRoom ? 1 : 0.84)),
-      top = Math.min(form.eave - 0.14, high ? 2.39 : windowStyle === 'picture' ? 2.54 : 2.44),
-      shape = windowStyle === 'portholes' ? 'round' : form.kind === 'streamliner' || windowStyle === 'ribbon' ? 'rounded' : 'square',
-      bottom = top - (high ? 0.42 : shape === 'round' ? Math.min(0.88, width) : windowStyle === 'ribbon' ? 0.72 : publicRoom ? 1.36 : 1.08);
-    return Array.from({ length: count }, (_, j) => ({
-      center: zone.start + (j + 0.5) * distance / count, width,
-      bottom, top, shape, mullion: windowStyle === 'paired' || windowStyle === 'picture' || width > 2.05
-    }));
-  });
+  const sideWindows = (side) => {
+    if (design.retrofit) {
+      const { id, pitch, glass, shell } = design.retrofit, start = length - shell + 0.68,
+        end = length - Math.max(0.73, form.nose + 0.17), count = Math.max(2, Math.floor((end - start) / pitch));
+      return Array.from({ length: count }, (_, i) => {
+        const center = start + (i + 0.5) * (end - start) / count,
+          zone = zones.find(({ start, end }) => center >= start && center <= end),
+          privateRoom = zone?.use === 'bath' || zone?.use === 'locker',
+          top = Math.min(form.eave - 0.12, id === 'school-bus' ? 2.39 : 2.47);
+        return { center, width: privateRoom ? glass * 0.52 : glass, top,
+          bottom: top - (privateRoom ? 0.48 : id === 'school-bus' ? 0.74 : 1.13),
+          shape: id === 'school-bus' || id === 'c-train' ? 'square' : 'rounded', mullion: id === 'c-train' };
+      });
+    }
+    return zones.flatMap((zone, i) => {
+      // Keep glazing in front of the furnishings it serves and out of the
+      // curved tail. A private room still gets a raised sill.
+      if (side < 0 && zone.partition && (i + Number(broad > 0.5)) % 2 === 0 && windowStyle !== 'portholes') return [];
+      const end = Math.min(zone.end, length - Math.max(wall + 0.05, form.nose)), distance = end - zone.start;
+      if (distance < 0.72) return [];
+      const high = zone.use === 'bath' || zone.use === 'locker' || windowStyle === 'clerestory',
+        publicRoom = ['living', 'lounge', 'play', 'shop', 'crew', 'rinse'].includes(zone.use),
+        spacing = { ribbon: 3.65, punched: 2.35, portholes: 1.70, picture: 4.2, clerestory: 2.70, paired: 2.2 },
+        count = Math.max(1, Math.floor(distance / spacing[windowStyle])),
+        styleWidth = { ribbon: 2.68, punched: 1.25, portholes: 0.91, picture: 2.36, clerestory: 1.74, paired: 1.48 },
+        width = Math.min(distance / count - 0.42, styleWidth[windowStyle] * (high ? 0.62 : publicRoom ? 1 : 0.84)),
+        top = Math.min(form.eave - 0.14, high ? 2.39 : windowStyle === 'picture' ? 2.54 : 2.44),
+        shape = windowStyle === 'portholes' ? 'round' : form.kind === 'streamliner' || windowStyle === 'ribbon' ? 'rounded' : 'square',
+        bottom = top - (high ? 0.42 : shape === 'round' ? Math.min(0.88, width) : windowStyle === 'ribbon' ? 0.72 : publicRoom ? 1.36 : 1.08);
+      return Array.from({ length: count }, (_, j) => ({
+        center: zone.start + (j + 0.5) * distance / count, width,
+        bottom, top, shape, mullion: windowStyle === 'paired' || windowStyle === 'picture' || width > 2.05
+      }));
+    });
+  };
   const balcony = !patio && (tipBalcony || unique && ['day', 'love', 'senior'].includes(program) && broad < 0.27);
   const endHalf = moduleHalfAt(form, length),
     door = Math.min(doorHeight, form.eave - 0.07),

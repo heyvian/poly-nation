@@ -1,5 +1,10 @@
 # Changelog
 
+## Roof runway bearings and converted vehicles
+
+- Support both roof rails from every available stacked column. Show independently supported sides and high ring transfers at roof openings.
+- Generate railway and CTrain sections, school buses, motorhomes and intercity coaches on the standard module cassette. Retain the core-side dock entry.
+
 ## Solar panels and a tempered atrium
 
 - Generate flush roof photovoltaics on compatible module roofs, with separate controls for the fixed swing mast and traveling gantry.

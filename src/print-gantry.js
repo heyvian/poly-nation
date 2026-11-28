@@ -316,7 +316,8 @@ function planPrintGantry(ctx) {
     fixedWidth = functional ? 0 : Math.max(ctx.minWall, Math.min(3, Math.min(roofGauge, outboardGauge) - 0.60));
   for (const [kind, title, radius] of [['inner', 'Inner roof rail', mm(crane.roofInner)], ['outer', 'Outer roof rail', primary]]) {
     const undersideAt = printRailParts(ctx, `roof-${kind}`, title, radius, roofHeight, angle, fixedWidth),
-      positions = massing ? printGantryPierStations(crane.supports, radius, 2) : crane.supports;
+      bearings = runwayRoofBents(crane, model).filter(bent => bent[kind]).map(bent => bent.angle),
+      positions = massing ? printGantryPierStations(bearings, radius, 2) : bearings;
     for (const [i, at] of positions.entries()) {
       const section = Math.max(2.8, mm(crane.runway === 'cantilever' ? 0.85 : 0.51));
       printGantryPier(ctx, `rail-roof-${kind}-pier-${i + 1}`, `${title} pier ${i + 1}`,

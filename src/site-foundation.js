@@ -1113,7 +1113,9 @@ function siteStructuralCut(plan, dockStructure) {
     ranked = grid.axes.filter(({ active }) => active.inner && active.outer).map((axis) => {
       const bearings = plan.columns.filter((column) => column.axis === axis),
         wet = bearings.filter(({ wet }) => wet).length,
-        bent = Boolean(crane?.supports.includes(axis.angle)), floors = plan.dockFloors.get(axis.j) ?? [],
+        bent = crane?.roofBents ? crane.roofBents.some(value => value.j === axis.j && value.inner && value.outer) :
+          Boolean(crane?.supports.includes(axis.angle)),
+        floors = plan.dockFloors.get(axis.j) ?? [],
         dockFloor = floors.includes(1) ? 1 : floors[0];
       return { axis, bearings, wet, bent, dockFloor, rank: wet * 4 + Number(!bent) * 2 + Number(dockFloor === undefined) };
     }).sort((a, b) => a.rank - b.rank)[0];

@@ -38,7 +38,7 @@ function coreSupportPoint(grid, axis, side, y) {
 }
 
 function coreColumnSize(grid, crane, axis, side) {
-  const bent = crane?.supports.includes(axis.angle);
+  const bent = crane?.roofBents ? crane.roofBents.some(bent => bent.j === axis.j && bent[side]) : crane?.supports.includes(axis.angle);
   if (bent && crane.runway === 'cantilever') return side === 'inner' ? 0.62 : 0.83;
   return bent ? 0.54 : grid.width;
 }

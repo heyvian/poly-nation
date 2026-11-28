@@ -7,14 +7,14 @@ const MODULE_FORM_KINDS = [
   'cabin', 'gambrel', 'clerestory', 'lantern', 'folded'
 ];
 
-function moduleEnvelope(kind, length, sample, varied, roofHand) {
-  const depth = MODULE.height, half = varied ? 2.00 + sample() * 0.185 : MODULE.width / 2,
+function moduleEnvelope(kind, length, sample, varied, roofHand, retrofit = null) {
+  const depth = MODULE.height, half = retrofit ? retrofit.width / 2 : varied ? 2.00 + sample() * 0.185 : MODULE.width / 2,
     defaultHand = sample() < 0.5 ? -1 : 1, hand = roofHand ?? defaultHand, variation = sample(),
-    finish = kind === 'streamliner' ? 2.36 + variation * 0.13 :
+    finish = retrofit?.eave ?? (kind === 'streamliner' ? 2.36 + variation * 0.13 :
       kind === 'vault' ? 2.46 + variation * 0.22 :
         kind === 'cabin' ? 2.41 : kind === 'flat' ? 3.31 :
-          kind === 'bevel' ? 2.62 + variation * 0.17 : 2.60 + variation * 0.27,
-    crown = varied ? 3.39 + sample() * 0.11 : depth;
+          kind === 'bevel' ? 2.62 + variation * 0.17 : 2.60 + variation * 0.27),
+    crown = retrofit?.crown ?? (varied ? 3.39 + sample() * 0.11 : depth);
   const arc = (count, raise) => Array.from({ length: count + 1 }, (_, i) => {
     const a = Math.PI * i / count;
     return [-Math.cos(a), finish + (crown - finish) * Math.sin(a) ** raise];

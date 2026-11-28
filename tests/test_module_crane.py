@@ -103,6 +103,14 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
           crane.supports.every(angle => crane.roofTies.includes(angle)) &&
           crane.roofTies.every((angle, i, ties) => mod(ties[(i + 1) % ties.length] - angle, TAU) <= 2 * TAU / m.slotN + 1e-6)) &&
           layerData(open, 'Crane_Roof_Ties').length === 360 * moat.roofTies.length,
+        stackedSupports: [elevated, moat, cantilever].every(crane => {
+          const grid = buildSupportGrid(m, crane.roofInner);
+          return crane.roofTies.length === grid.axes.length && crane.roofBents.some(({ j }) => j % 2 === 1) &&
+            crane.roofBents.every(bent => bent.angle === grid.axes[bent.j].angle &&
+              ['inner', 'outer'].every(side => !bent[side] || grid.axes[bent.j].active[side])) &&
+            crane.roofTransfers.every(span => [span.from, span.to].every(angle =>
+              crane.roofBents.some(bent => bent[span.side] && angDist(bent.angle, angle) < 1e-6)));
+        }),
         selection: [hoist, set, feed].every(pose => pose.slot.i === slot.i),
         tipClearance: hoist.payloadStart >= elevated.dockTip + 2.75 && hoist.inboardHook && !hoist.onDock,
         underAnOccupiedBay: feed.payloadStart + MODULE.depth / 2 < elevated.dockTip && feed.payloadY + MODULE.height < floorRoom,
@@ -123,9 +131,9 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
           ['Pile_Caps', 'Core_Frames', 'Hold_Down_Rail'].every(name => fixed.groups.some(g => g.layer === 'Crane_Cantilever_' + name)) &&
           !fixed.groups.some(g => /^Crane_(Elevated_Runway|Moat)/.test(g.layer)),
         rideClearance: acrossRoof && outsideAtrium(fixed.solid) && cantilever.atriumClearRadius >= rideEnvelope - 1e-5,
-        stairAndRoofClearance: clearApproach && cantilever.supports.every(angle =>
-          [cantilever.roofInner, cantilever.roofOuter].every(radius =>
-            [...m.roofPlan.pavilions, ...m.roofPlan.lifts].every(zone => !craneTouchesZone(zone, radius, angle, 0.76)))) &&
+        stairAndRoofClearance: clearApproach && cantilever.roofBents.every(bent =>
+          [['inner', cantilever.roofInner], ['outer', cantilever.roofOuter]].every(([side, radius]) =>
+            !bent[side] || [...m.roofPlan.pavilions, ...m.roofPlan.lifts].every(zone => !craneTouchesZone(zone, radius, bent.angle, 0.76)))) &&
           cantilever.roofRail - 2.05 - yRoof >= (m.roofPlan.pavilions.some(pavilion => pavilion.upper) ? 6.85 : 5.2),
         moat: moat.groundRail < 0 && bridgePeak(open, 1) > 7 && bridgePeak(open, 2) < 2 && bridgePeak(closed, 1) < 2,
         deckWidth: close(Math.max(...lateral) - Math.min(...lateral) - 0.32, 10),
