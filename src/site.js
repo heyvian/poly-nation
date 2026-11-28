@@ -180,7 +180,7 @@ const siteWorkspace = (() => {
 
   function save() {
     try {
-      localStorage.setItem(key, JSON.stringify(siteSettings()));
+      localStorage.setItem(key, JSON.stringify({ ...siteSettings(), registration }));
     } catch {
       // Positioning still works when the browser blocks storage.
     }
