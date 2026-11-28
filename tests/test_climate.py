@@ -29,7 +29,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     expect(page.locator('#climateSection [data-level]')).to_have_count(page.evaluate('model.layers.length'))
     expect(page.locator('#climateWeatherSource')).to_have_attribute('href', re.compile('Year=2024'))
     checks = page.evaluate('''() => {
-      const bare = { ...model, sitePlan: null, siteGeometry: null, dockSeal: 'winter',
+      const bare = { ...model, sitePlan: null, siteGeometry: null, dockSeal: 'winter', atriumHeat: 'off',
         atriumEnvelope: { opaqueFraction: 0, finMode: 'none', canalMode: 'open' } };
       const canal = { openingArea: 120, glazingArea: 0, residualOpenArea: 120 };
       const makeCanal = (aperture) => ({ ...bare,

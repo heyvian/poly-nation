@@ -1,4 +1,4 @@
-"""Check that material snapshots and model-pointer edits persist through reload."""
+"""Check that live material assignments and model-pointer edits persist through reload."""
 
 from pathlib import Path
 import os
@@ -166,7 +166,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.locator('#shuffle').click()
     page.wait_for_function('state.seed === 607 && !pending')
     page.locator('#openMaterials').click()
-    expect(page.locator('#materialSnapshot')).to_contain_text('Seed 606')
+    expect(page.locator('#materialSnapshot')).to_contain_text('Seed 607')
     page.locator('#updateMaterials').click()
     expect(page.locator('#materialSnapshot')).to_contain_text('Seed 607')
     page.locator('#materialScope').select_option('building')
@@ -176,12 +176,13 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.evaluate('state.simRunning=false;state.animateSwing=false;refreshView()')
     expect(page.locator('#materialsPhase')).to_be_visible()
     expect(page.locator('#openMaterials')).to_have_attribute('aria-current', 'page')
-    expect(page.locator('.layout')).to_be_hidden()
+    expect(page.locator('#massingPhase')).to_be_hidden()
+    expect(page.locator('#design-panel')).to_be_visible()
     expect(page.locator('#materialSnapshot')).to_contain_text('Seed 607')
     expect(page.locator('#materialFacade [data-material=cedar]')).to_have_attribute('aria-pressed', 'true')
     expect(page.locator('#materialNotes')).to_have_value('Compare cedar and galvanized metal.')
     page.locator('#openMassing').click()
-    print('materials snapshot, multiple scopes, preview changes and reload passed',flush=True)
+    print('live material assignments, multiple scopes, preview changes and reload passed',flush=True)
 
     page.locator('#openRationale').click()
     page.reload()
@@ -264,10 +265,10 @@ with serve_lab(root) as url, sync_playwright() as p:
     assert page.evaluate('(key)=>model.rooms.some(room=>room.editKey===key && room.id===state.roomPrograms[key])', room_key)
     assert page.evaluate('model.total<=state.areaCap+1e-5 && !model.slots.some(s=>s.blocked&&s.p!==EMPTY)')
     page.locator('#openMaterials').click()
-    assert str(before_count+1)+' modules' not in page.locator('#materialSnapshot').inner_text()
+    expect(page.locator('#materialSnapshot')).to_contain_text(str(before_count+1)+' modules')
     page.locator('#updateMaterials').click()
     expect(page.locator('#materialSnapshot')).to_contain_text(str(before_count+1)+' modules')
-    print('valid dock insertion and snapshot separation passed',flush=True)
+    print('valid dock insertion and live material count passed',flush=True)
     page.locator('#openMassing').click()
     guard=page.evaluate("""() => {
    state=defaults();

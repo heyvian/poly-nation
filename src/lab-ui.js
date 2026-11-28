@@ -250,7 +250,7 @@ function paintSoftware(
     }
   }
   paint.sort((a, b) => a.z - b.z);
-  if (m.groups.some(({ layer }) => layer.endsWith('_Shared_Furniture'))) {
+  if (m.siteLighting || m.groups.some(({ layer }) => layer.endsWith('_Shared_Furniture'))) {
     paintSoftwareWithDepth(ctx, paint, w, h, scale, lineDraw);
     return;
   }

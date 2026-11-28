@@ -222,6 +222,7 @@ with serve_lab(root) as url, sync_playwright() as p:
         (_, value) => value instanceof Set ? {materialSnapshotSet: [...value]} : value));
       return { original, area, hubs: circulation.hubs.length };
     }''')
+    page.reload()
     page.locator('#openMaterials').click()
     expect(page.locator('#materialNotes')).to_have_value('Captured materials')
     expect(page.locator('#uniqueModules')).to_be_checked()
@@ -243,7 +244,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     seating.check()
     page.wait_for_function('!pending && model.circulation.bridgeLoungeSeed === state.seed')
 
-    expect(page.locator('#openBuild + span + button')).to_have_text('Render')
+    expect(page.get_by_role('navigation', name='Project views').get_by_role('button', name='Render')).to_be_visible()
     page.evaluate('window.designBeforeRender = model')
     page.evaluate('''() => {
       window.zoomSamples = {};

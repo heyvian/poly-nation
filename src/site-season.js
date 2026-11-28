@@ -16,7 +16,7 @@ function siteDaylight(date, minutes) {
     mix = (a, b, f) => a + (b - a) * f;
   return { ...sun, zone: daylightSaving ? 'MDT' : 'MST',
     direction: [-Math.sin(azimuth) * flat, up, Math.cos(azimuth) * flat],
-    ambient: mix(0.23, 0.77, twilight), direct: 0.72 * Math.pow(Math.max(up, 0), 0.34),
+    ambient: mix(0.31, 0.63, twilight), direct: 0.43 * Math.pow(Math.max(up, 0), 0.52),
     color: [1 + 0.21 * warm, 1 - 0.04 * warm, 1 - 0.33 * warm],
     sky: [mix(0.085, 0.88 + 0.1 * warm, twilight), mix(0.11, 0.91 - 0.12 * warm, twilight),
       mix(0.17, 0.93 - 0.15 * warm, twilight)] };
@@ -43,7 +43,7 @@ function drawSiteSeasonFixtures(mesh, plan, attractions, winter) {
   function pool(x, y, z, radius) {
     const point = (i, f = 1) => [x + f * radius * Math.cos(i * TAU / 12), y + 0.014,
       z + f * radius * Math.sin(i * TAU / 12)];
-    for (let i = 0; i < 12; i++) mesh.tri([x, y + 0.016, z], point(i + 1), point(i), groundGlow, mesh.glass, 0.09);
+    for (let i = 0; i < 12; i++) mesh.tri([x, y + 0.016, z], point(i + 1), point(i), groundGlow, mesh.glass, 0.18);
   }
   function lamp(x, y, z, angle) {
     mesh.box(x, y, z, 0.12, 2.7, 0.12, angle, steel);
