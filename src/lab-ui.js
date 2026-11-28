@@ -52,6 +52,8 @@ function updateScenePopulation(mesh, context, renderer, cut, roofVisible) {
   mesh.population = population;
   if (mesh.motionPlacement) for (const kind of ['solid', 'lines'])
     placeMotionVertices(population[kind], 0, population[kind].length, mesh.motionPlacement);
+  if (mesh.sitePopulation && state.showPeople) for (const kind of ['solid', 'lines'])
+    population[kind] = population[kind].concat(mesh.sitePopulation[kind]);
   if (renderer && context) {
     for (const k of ['solid', 'lines']) {
       const name = 'agent_' + k;
@@ -517,8 +519,8 @@ function animateSwingFrame(now) {
         changed = true;
       }
     }
-    if (target?.mesh.craneMotion && craneTravelStage(state.craneStage) && !craneAnimation.paused &&
-        now - craneAnimation.last >= (target.renderer ? 40 : 180)) {
+    if (target?.mesh.craneMotion && (craneTravelStage(state.craneStage) || target.mesh.craneLogistics) && !craneAnimation.paused &&
+        now - craneAnimation.last >= (target.renderer ? (target.mesh.craneLogistics ? 85 : 40) : 180)) {
       const elapsed = craneAnimation.last ? Math.min(0.25, (now - craneAnimation.last) / 1000) : 0;
       craneAnimation.last = now;
       animateCraneMotion(target.mesh, elapsed, target.context, target.renderer);

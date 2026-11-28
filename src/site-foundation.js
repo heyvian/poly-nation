@@ -521,7 +521,10 @@ function sitePlacementModel(model, plan) {
       if (plan.omitted.has(slot.i)) return { ...slot, blocked: true, p: EMPTY, use: 'empty' };
       return slot.i === outdoor?.slot ? { ...slot, siteCanalLookout: true } : slot;
     }) : model.slots,
-    crane = plan.runway?.lift ? { ...model.crane, groundRail: model.crane.groundRail + plan.runway.lift } : model.crane;
+    crane = plan.runway?.lift || plan.gantryBoarding ? { ...model.crane,
+      groundRail: model.crane.groundRail + (plan.runway?.lift ?? 0), boarding: plan.gantryBoarding ? {
+        angle: plan.gantryBoarding.localAngle, platformInner: plan.gantryBoarding.platformInside
+      } : null } : model.crane;
   const cos = Math.cos(plan.angle), sin = Math.sin(plan.angle), [x, z] = plan.position;
   return { ...model, crane, greenhouse, slots, sitePlan: plan, siteWetBays: plan.wetBays, siteTransferredColumns: plan.transferredColumns,
     siteCanalLookouts: plan.lookouts,
@@ -647,7 +650,7 @@ function siteCoreBearings(model, terrain, position, bearing, water, radius, rows
 }
 
 function siteFoundationPlan(model, terrain, {
-  position, bearing, grade, water: districtSurface, lookout = 'atrium', canalDepth = 2, registration = null
+  position, bearing, grade, water: districtSurface, lookout = 'atrium', canalDepth = 2, registration = null, freightHint = null
 }) {
   const storey = buildStorey(model, 0), base = storey.base, pitch = modelFloorPitch(model), angle = bearing * Math.PI / 180,
     radius = model.R + 3.15, reach = Math.max(110, radius * 2.6),
@@ -784,6 +787,8 @@ function siteFoundationPlan(model, terrain, {
       mastCrossing && mastSeats.length < 2 };
   plan.canalAtrium = planCanalAtriumEnclosure(model, plan, districtSurface, rowAngle);
   plan.groundCanalBridge = Boolean(plan.canalAtrium && !plan.canalSpan.raised && model.greenhouse);
+  plan.moduleBerth = siteModuleBerth(model, plan, freightHint, context, canalDepth);
+  plan.gantryBoarding = siteGantryBoarding(model, plan, network, context);
   plan.reroute = siteAtriumDistrictReroute(plan, network, context);
   if (plan.reroute) plan.accesses.forEach((access, i) => { access.districtTie = plan.reroute.ends[i].tie; });
   plan.climbingPlaza = siteClimbingPlaza(model, plan, network, context);
@@ -1124,6 +1129,8 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
   }
   if (plan.groundCanalBridge) drawGroundCanalBridge(mesh, model, plan);
   drawCanalAtriumEnclosure(mesh, plan, winter);
+  drawSiteModuleBerth(mesh, plan, winter);
+  if (showRunwaySupports) drawSiteGantryBoarding(mesh, plan);
 }
 
 function siteFoundationAxo(model, plan, surface, canalDepth, registration) {

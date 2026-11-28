@@ -114,13 +114,15 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.evaluate('''() => {
       state.simRunning = state.animateSwing = false;
       state.craneStage = 'parked';
+      $('siteVisitors').value = 0;
       window.designScenes = {};
       const paint = paintSoftware;
       paintSoftware = (...args) => {
         window.projectedPlan = {...args[2]};
         window.paintedGroups = args[0].groups.map(group => group.layer);
         window.designScenes[args[1].canvas.id] = { layers: window.paintedGroups,
-          foundation: args[0].foundation, north: args[0].northAzimuth, lit: Boolean(args[0].renderLighting) };
+          foundation: args[0].foundation, north: args[0].northAzimuth, lit: Boolean(args[0].renderLighting),
+          siteVisitors: args[0].siteVisitorMotion?.people.length };
         if (args[1].canvas.id === 'siteCanvas') window.siteOrbitScene = args[0];
         return paint(...args);
       };
@@ -441,11 +443,13 @@ with serve_lab(root) as url, sync_playwright() as p:
           Math.abs(designScenes[id].north + Math.PI / 2 + 22 * Math.PI / 180) < 1e-6''', arg=canvas_id)
     page.locator('#openSite').click()
     page.locator('#siteSeason').select_option('winter')
+    page.locator('#siteVisitors').fill('12')
+    expect(page.locator('#siteVisitorValue')).to_have_text('12')
     page.locator('[data-sun="night"]').click()
     page.locator('#openRender').click()
     page.wait_for_function("""designScenes.renderCanvas?.lit &&
       designScenes.renderCanvas.layers.includes('Site_Snow_Bank_Drifts') &&
-      designScenes.renderCanvas.layers.includes('Site Bow River ice')""")
+      designScenes.renderCanvas.layers.includes('Site Bow River ice') && designScenes.renderCanvas.siteVisitors === 12""")
     expect(page.locator('#renderExtent')).to_have_value('parcel')
     expect(page.locator('#renderConditions')).to_contain_text('22:00 MST')
     page.locator('#renderExtent').select_option('district')

@@ -309,15 +309,15 @@ function lowPolyPerson(box, x, y, z, a, opt = {}) {
     cloth = rgb(opt.cloth || '#7e97b8'),
     dark = rgb(opt.dark || '#6b6b71'),
     hair = rgb(opt.hair || '#6d5a49'),
-    stroll = opt.stroll || 0;
+    stroll = opt.stroll || 0, stride = opt.stride || 0;
   const T = [-Math.sin(a), Math.cos(a)],
     legH = h * 0.44,
     torsoH = h * 0.34,
     head = h * 0.15;
   for (const side of [-1, 1]) {
     const sx = side * (w * 0.14 + stroll * side * 0.03),
-      px = x + sx * T[0],
-      pz = z + sx * T[1];
+      px = x + sx * T[0] + Math.cos(a) * side * stride,
+      pz = z + sx * T[1] + Math.sin(a) * side * stride;
     box(px, y, pz, w * 0.16, legH, w * 0.16, a, dark, true);
   }
   box(x, y + legH, z, w * 0.44, torsoH, w * 0.22, a, cloth, true);
@@ -4397,7 +4397,7 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
   if (m.crane && !view.programEditing) {
     const paint = rgb(cranePaint(preview?.assignments));
     const liveCrane = !exporting && (!preview || preview.liveMotion) &&
-      (view.craneStage === 'parked' || craneTravelStage(view.craneStage)) && craneVisible;
+      (view.craneStage === 'parked' || craneTravelStage(view.craneStage) || cranePose?.logistics) && craneVisible;
     drawCraneInfrastructure(b, m, m.crane, paint, craneVisible, cutY, cranePose, liveCrane);
     if (cranePose?.slot) drawDockInsertionGuides(b, m, cranePose.slot, cranePose.floorY);
     if (cranePose) drawCraneGantry(b, m.crane, cranePose, paint);

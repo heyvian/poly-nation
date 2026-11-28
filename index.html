@@ -1084,6 +1084,7 @@
      <option value="swing">Add canal swing boat</option>
      <option value="dock">Add boat dock</option>
      <option value="juniper">Draw juniper grove</option>
+     <option value="freight">Locate module transfer berth</option>
     </select>
    </label>
    <div class="site-attraction-actions">
@@ -1093,6 +1094,9 @@
    </div>
    <label class="drawing-view-field" id="siteWheelOBJField" hidden>Wheel design OBJ
     <input id="siteWheelOBJ" type="file" accept=".obj,text/plain">
+   </label>
+   <label class="drawing-view-field">Site visitors <output id="siteVisitorValue" for="siteVisitors">45</output>
+    <input id="siteVisitors" type="range" min="0" max="160" step="1" value="45">
    </label>
    <label class="check"><input id="siteAnimateAttractions" type="checkbox" checked> Animate site rides</label>
    <p id="siteAttractionStatus" class="hint" role="status">Choose a plan tool to place an attraction.</p>
@@ -1357,6 +1361,9 @@
 <script defer src="src/site-circulation.js"></script>
 <script defer src="src/site-terrain.js"></script>
 <script defer src="src/site-boat-hall.js"></script>
+<script defer src="src/site-module-berth.js"></script>
+<script defer src="src/site-gantry-boarding.js"></script>
+<script defer src="src/site-walkers.js"></script>
 <script defer src="src/site-attractions.js"></script>
 <script defer src="src/site-season.js"></script>
 <script defer src="src/site-public-realm.js"></script>

@@ -22,7 +22,7 @@ const siteWorkspace = (() => {
     dataStatus = $('siteWaterStatus'),
     registrationStatus = $('siteRegistration'),
     attractionTool = $('siteAttractionTool'), animationToggle = $('siteAnimateAttractions'),
-    season = $('siteSeason'), sunDate = $('siteSunDate'), sunTime = $('siteSunTime'),
+    season = $('siteSeason'), sunDate = $('siteSunDate'), sunTime = $('siteSunTime'), visitors = $('siteVisitors'),
     landmarkStatus = $('siteLandmarkStatus'),
     landmarkFields = ['siteLandmarkPumpTop', 'siteLandmarkPumpSouth', 'siteLandmarkGreyhound'].map($),
     defaultLandmarks = WEST_VILLAGE_LANDMARKS.map(({ gps }) => gps),
@@ -64,7 +64,7 @@ const siteWorkspace = (() => {
     fallback = null,
     design = null,
     lastDesign = null;
-  let focusBuilding = false;
+  let focusBuilding = false, freightPin = null, publicWalkClock = 0;
   let attractions = { wheel: [350, 321], coaster: null, swings: [], docks: [], forests: [] }, outlineDraft = [], attractionNotice = '',
     wheelOBJ = null, wheelDrag = null, suppressAttractionClick = false, attractionMotion = null, attractionTime = 0;
 
@@ -81,6 +81,7 @@ const siteWorkspace = (() => {
       if (/^\d{4}-\d{2}-\d{2}$/.test(saved.sunDate ?? '')) sunDate.value = saved.sunDate;
       if (Number.isFinite(saved.sunTime)) sunTime.value = saved.sunTime;
       animationToggle.checked = saved.motion !== false;
+      if (Number.isFinite(saved.visitors)) visitors.value = clamp(Math.round(saved.visitors), 0, 160);
       sourcePicker.value = Object.hasOwn(sources, saved.plan) ? saved.plan : 'combined';
       depth.value = clamp(Number(saved.depth) || 2, 0.5, 8);
       bearing.value = mod(Number(saved.bearing) || 0, 360);
@@ -93,6 +94,7 @@ const siteWorkspace = (() => {
       vegetation.checked = saved.vegetation === true;
       mode = saved.mode === 'terrain' ? 'terrain' : 'plan';
       const validPair = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+      freightPin = validPair(saved.freightPin) ? saved.freightPin : null;
       const savedAttractions = saved.attractions;
       if (savedAttractions) attractions = {
         wheel: validPair(savedAttractions.wheel) ? savedAttractions.wheel : null,
@@ -160,6 +162,8 @@ const siteWorkspace = (() => {
           sunDate: sunDate.value,
           sunTime: sunTime.valueAsNumber,
           motion: animationToggle.checked,
+          visitors: visitors.valueAsNumber,
+          freightPin,
           attractions
         })
       );
@@ -195,14 +199,15 @@ const siteWorkspace = (() => {
       showWater: waterToggle.checked,
       canalDepth: clamp(Number(depth.value) || 2, 0.5, 8),
       water: surface,
-      natural: vegetation.checked ? natural : null
+      natural: vegetation.checked ? natural : null,
+      freightHint: freightPin ? westVillageToGround(freightPin, registration) : null
     };
   }
 
   function supportPlan(model) {
     if (!terrain || !model) return null;
     const options = sceneOptions(), placement = [...options.position, options.grade, options.bearing, options.lookout,
-      options.boatCapacity, options.canalDepth].join('/');
+      options.boatCapacity, options.canalDepth, ...(options.freightHint ?? [])].join('/');
     let cached = supportCache.get(model);
     if (cached?.terrain !== terrain || cached.surface !== surface || cached.placement !== placement) {
       const plan = siteFoundationPlan(model, terrain, options);
@@ -387,7 +392,7 @@ const siteWorkspace = (() => {
     if (renderer) paintWebGL(canvas, context, renderer, view);
     else if (fallback) paintSoftware(scene, fallback, view, canvas, 1);
   }
-  registerModelMotion(panel, () => scene && mode === 'terrain' ? { mesh: scene, context, renderer, present, tick: animateAttractions } : null);
+  registerModelMotion(panel, () => scene && mode === 'terrain' ? { mesh: scene, context, renderer, present, tick: (now) => animateSeasonalScene(now, scene, attractionMotion, context, renderer) } : null);
 
   function applyDaylight() {
     const { light, clock } = renderConditions(),
@@ -446,7 +451,7 @@ const siteWorkspace = (() => {
         ...parcel.map(p => Math.hypot(...sub(westVillageToGround(p, registration), plan.position))) + 50),
       mesh = siteAssemblyMesh(assembly, terrain, {
         ...sceneOptions(), ...(forRender ? { showContours: false, showWater: true, showParcel: false } : {}),
-        model, supportPlan: plan, contextRadius, winter, attractionCuts,
+        model, supportPlan: plan, contextRadius, winter, attractionCuts, animateDistrict: true,
         iceOpening: winter ? siteIceOpening(features.wheel) : null
       });
     const landscape = siteLandscapeFit(placed, plan, features, registration);
@@ -459,6 +464,9 @@ const siteWorkspace = (() => {
     const motion = { features, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
       time: 0, phase: attractionTime };
     drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ);
+    mesh.siteVisitorMotion = { publicCount: state.showPeople ? visitors.valueAsNumber : 0, time: 0, winter };
+    mesh.siteVisitorMotion.people = placeDistrictVisitors(mesh.siteTrails, mesh.siteVisitorMotion.publicCount, state.seed);
+    mesh.sitePopulation = drawDistrictVisitors(mesh.siteVisitorMotion.people, publicWalkClock, winter);
     return { mesh, motion };
   }
 
@@ -468,6 +476,23 @@ const siteWorkspace = (() => {
     save();
     if (!scene || mode !== 'terrain') return;
     return rebuild();
+  }
+
+  function animateSeasonalScene(now, mesh, motion, gl, gpu, cut = Infinity) {
+    const rides = animateAttractions(now, mesh, motion, gl, gpu), people = mesh.siteVisitorMotion;
+    if (!people || now - people.time < (gpu ? 135 : 470)) return rides;
+    const count = state.showPeople ? visitors.valueAsNumber : 0,
+      elapsed = people.time ? Math.min(1.2, (now - people.time) / 1000) : 0;
+    people.time = now;
+    if (people.publicCount === 0 && count === 0) return rides;
+    if (people.publicCount !== count) {
+      people.publicCount = count;
+      people.people = placeDistrictVisitors(mesh.siteTrails, count, state.seed);
+    }
+    publicWalkClock += elapsed;
+    mesh.sitePopulation = drawDistrictVisitors(people.people, publicWalkClock, people.winter);
+    updateScenePopulation(mesh, gl, gpu, cut, !Number.isFinite(cut));
+    return true;
   }
 
   function animateAttractions(now, mesh = scene, motion = attractionMotion, gl = context, gpu = renderer) {
@@ -490,6 +515,9 @@ const siteWorkspace = (() => {
     }
     return true;
   }
+  visitors.oninput = () => { $('siteVisitorValue').textContent = visitors.value; };
+  visitors.onchange = save;
+  visitors.oninput();
   animationToggle.onchange = () => {
     if (attractionMotion) attractionMotion.time = 0;
     save();
@@ -575,6 +603,8 @@ const siteWorkspace = (() => {
             (insertionDocks ? ` ${insertionDocks} of those installations have a blocked slide-in and withdrawal path.` : '') : '',
           moat = supports.moat?.connected ? ' The moat shares the district water level.' : '',
           runway = (supports.runway ?? supports.moat?.runway)?.unresolved ? ' Long runway crossings need a separate span study.' : '',
+          freight = supports.moduleBerth ? ' A canal transfer float fits below the gantry.' : '',
+          boarding = supports.gantryBoarding ? ' The gantry ride boards from a public ground approach.' : '',
           realm = (supports.publicZones?.length ? ` ${supports.publicZones.length} outdoor programme areas fit on dry land.` : '') +
             (supports.climbingPlaza ? ' The climbing wall has a public approach from the ring walk.' : ''),
           theatreDistance = westVillagePumphouseDistance(position, registration),
@@ -582,7 +612,7 @@ const siteWorkspace = (() => {
             : theatreDistance < (building.crane?.extent ?? building.R + MODULE.depth)
               ? ' The project envelope reaches the existing Pumphouse Theatre at this pin.' : '';
         supportStatus.textContent = (supports.unresolved ? 'The footprint crosses water beyond the available bank supports.' : structure) +
-          lookouts + access + pathNote + forecourts + clearBays + contextNote + dry + boat + moat + runway + realm + theatre;
+          lookouts + access + pathNote + forecourts + clearBays + contextNote + dry + boat + moat + runway + freight + boarding + realm + theatre;
       }
     } else {
       delete $('sitePlacementStatus').dataset.elevation;
@@ -696,13 +726,16 @@ const siteWorkspace = (() => {
           stroke: '#fffcf4', 'stroke-width': 1.2, ...(kind === 'wheel' ? { 'data-site-wheel': '' } : { 'pointer-events': 'none' }) });
       }
     }
+    const berth = supportPlan(building)?.moduleBerth, berthPin = berth ? westVillageToPage(berth.point, registration) : freightPin;
+    if (berthPin) element('circle', { cx: berthPin[0], cy: berthPin[1], r: 4.6, fill: berth ? '#b99252' : 'none',
+      stroke: berth ? '#fffcf4' : '#9e7649', 'stroke-width': 1.25, 'pointer-events': 'none' });
     $('siteWheelOBJField').hidden = mode !== 'wheel';
     $('siteCloseCoaster').hidden = $('siteCancelPlacement').hidden = !['coaster','juniper'].includes(mode);
     $('siteCloseCoaster').textContent = mode === 'juniper' ? 'Plant junipers' : 'Generate coaster';
     $('siteCloseCoaster').disabled = outlineDraft.length < 3;
     $('siteCancelPlacement').disabled = !outlineDraft.length;
     const selected = mode === 'swing' ? attractions.swings.length : mode === 'dock' ? attractions.docks.length :
-      mode === 'juniper' ? attractions.forests.length : attractions[mode];
+      mode === 'juniper' ? attractions.forests.length : mode === 'freight' ? freightPin : attractions[mode];
     $('siteRemoveAttraction').disabled = !selected;
     const help = {
       building: 'Choose a plan tool to place an attraction.',
@@ -710,6 +743,8 @@ const siteWorkspace = (() => {
       coaster: 'Outline an area in Parcel 4. Allow room for a dry station and supports on each side of obstacles.',
       swing: 'Click near a proposed canal. The ride will fit to a nearby bank.',
       dock: 'Click near a proposed canal. The dock will snap to a suitable bank.',
+      freight: berth ? 'A marked canal berth fits beneath the gantry. Cycle the load from the Module crane controls.' :
+        'Click a nearby canal reach to fit a floating pickup and return berth beneath the gantry.',
       juniper: 'Click the corners of a grove and choose Plant junipers. Repeat to add another grove.'
     };
     $('siteAttractionStatus').textContent = attractionNotice || (terrain ? help[mode] : 'Load terrain to fit attractions to the site.');
@@ -905,6 +940,12 @@ const siteWorkspace = (() => {
     const point = eventOnPlan(event), tool = attractionTool.value;
     if (!point) return;
     if (tool === 'building') return place(point);
+    if (tool === 'freight') {
+      freightPin = point;
+      attractionNotice = supportPlan(building)?.moduleBerth ? 'Module transfer berth fitted.' :
+        'That reach needs more clear water for the transfer float and its approach.';
+      return queueChange();
+    }
     attractionNotice = '';
     if (tool === 'coaster' || tool === 'juniper') {
       if (!westVillageInside(point)) attractionNotice = 'Keep the outline inside Parcel 4.';
@@ -959,6 +1000,7 @@ const siteWorkspace = (() => {
     if (mode === 'wheel' || mode === 'coaster') attractions[mode] = null;
     else if (mode === 'swing' || mode === 'dock') attractions[mode === 'swing' ? 'swings' : 'docks'].pop();
     else if (mode === 'juniper') attractions.forests.pop();
+    else if (mode === 'freight') { freightPin = null; attractionNotice = ''; return queueChange(); }
     attractionNotice = '';
     updateAttractions();
   };
@@ -1028,6 +1070,14 @@ const siteWorkspace = (() => {
   sunTime.oninput = applyDaylight;
   season.onchange = () => {
     renderRevision++;
+    if (craneLogisticsStage(state.craneStage)) {
+      assembly = null;
+      massingMeshDirty = true;
+      craneAnimation.elapsed = 0;
+      craneAnimation.last = 0;
+      craneAnimation.paused = false;
+      if (building) refreshCraneControls(building);
+    }
     sunDate.value = sunDate.value.slice(0, 4) + (season.value === 'winter' ? '-01-15' : '-07-21');
     applyDaylight();
     save();
@@ -1099,7 +1149,7 @@ const siteWorkspace = (() => {
     designConstraints,
     renderConditions,
     composeSeasonalScene,
-    animateAttractions,
+    animateSeasonalScene,
     fitParcel,
     get renderRevision() {
       return renderRevision;

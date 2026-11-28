@@ -110,7 +110,7 @@ const openRenderWorkspace = (() => {
   let conditions, lightStamp;
   let cut = Infinity;
   registerModelMotion(panel, () => assembly ? { mesh: assembly, context, renderer, cut, present,
-    tick: (now) => siteWorkspace.animateAttractions(now, assembly, motion, context, renderer) } : null);
+    tick: (now) => siteWorkspace.animateSeasonalScene(now, assembly, motion, context, renderer, cut) } : null);
   function present() {
     if (!assembly || panel.hidden) return;
     const exposure = Number(daylight.value) / 100, { light } = conditions;

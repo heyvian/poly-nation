@@ -1,5 +1,11 @@
 # Changelog
 
+## Canal module logistics and district visitors
+
+- Fit a floating canal transfer berth and preview the complete module delivery and removal sequence. Use a swivel spreader to change from the canal angle to the receiving dock. Winter turns off float operations.
+- Run articulated passenger cars on both sides of the gantry and fit a ground-connected boarding station with a timed dwell.
+- Animate scenario pedestrians on Site and Render paths, stairs, forecourts and bridges with a separate Site visitor count.
+
 ## Public gantry ride
 
 - Run the gantry as a public ride by default between installations. Animate the caterpillar cars on the elevated runway and the scenic cabin on the other supports. Keep the parked and installation poses available in every live view.

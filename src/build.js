@@ -1167,7 +1167,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       infrastructurePose = cranePose ?? (crane.runway === 'moat'
         ? moduleCranePose(model, crane, { ...preview.craneSettings, craneStage: 'parked' }) : null);
     const liveCrane = preview.liveMotion && full &&
-      (infrastructurePose?.stage === 'parked' || craneTravelStage(infrastructurePose?.stage));
+      (infrastructurePose?.stage === 'parked' || craneTravelStage(infrastructurePose?.stage) || infrastructurePose?.logistics);
     drawCraneInfrastructure(mesh, model, crane, paint, full, cutY, infrastructurePose, liveCrane, !layers.frame);
     if (cranePose) drawCraneGantry(mesh, crane, cranePose, paint);
   }

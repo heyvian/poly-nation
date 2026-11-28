@@ -3,7 +3,7 @@
 const CRANE_STAGES = {
   idle: 'Public ride when idle', parked: 'Parked', pickup: '1 · Pick up at grade', hoist: '2 · Hoist beyond the stack',
   transfer: '3 · Engage the dock guides', insert: '4 · Feed into the dock', travel: 'Unloaded gantry travel',
-  caterpillar: 'Caterpillar ride'
+  caterpillar: 'Caterpillar ride', delivery: 'Canal delivery preview', removal: 'Canal removal preview'
 };
 const CRANE_PAINT = '#5d7971';
 const CRANE_RUNWAYS = {
@@ -20,6 +20,8 @@ const CRANE_BALLAST = 245; // kN, conceptual ballast over the inner bogies
 const CRANE_ELEVATED_GIRDER_DEPTH = 1.28;
 const ELEVATED_ARRIVAL_WIDTH = 10.4;
 const CATERPILLAR_COLOURS = ['#b96c58', '#cf9e59', '#899872', '#5f8882', '#ab7b7d'];
+const CRANE_TRANSFER_SECONDS = 27;
+const craneLogisticsStage = stage => stage === 'delivery' || stage === 'removal';
 const craneRideStage = stage => stage === 'idle' || stage === 'caterpillar';
 const craneTravelStage = stage => stage === 'travel' || craneRideStage(stage);
 
@@ -140,6 +142,22 @@ function moduleCranePose(model, crane, settings = {}) {
     floor = clamp((settings.craneFloor || 1) - 1, 0, model.layers.length - 1),
     bearing = mod((settings.craneBearing ?? 316) * Math.PI / 180, TAU),
     install = ['pickup', 'hoist', 'transfer', 'insert'].includes(stage);
+  if (craneLogisticsStage(stage)) {
+    const berth = model.sitePlan?.moduleBerth, winter = typeof siteWorkspace !== 'undefined' && siteWorkspace.renderConditions().winter;
+    if (!berth || winter) return { stage: 'parked', angle: bearing, blocked: true,
+      reason: winter ? 'The canal transfer float operates in summer.' : 'Fit a transfer berth from the Site plan first.' };
+    const candidates = model.slots.filter(slot => slot.f === floor && !slot.siteCanalLookout &&
+      (stage !== 'removal' || slot.p !== EMPTY || slot.use === 'retail') && craneDockClear(model, crane, slot)),
+      slot = candidates.sort((a, b) => angDist(a.angle, bearing) - angDist(b.angle, bearing))[0];
+    if (!slot) return { stage: 'parked', angle: bearing, blocked: true,
+      reason: stage === 'removal' ? 'Choose a level and bearing with a removable module.' : 'This level has no clear insertion lane.' };
+    const dockFloor = buildStorey(model, slot.f).base,
+      carry = Math.max(dockFloor + 1.15, berth.carryFloor, (crane.groundRail ?? 0) + 4.7),
+      limit = craneBoomUnderside(crane, crane.liftCenter) - MODULE.height - 0.8;
+    if (carry > limit) return { stage: 'parked', angle: bearing, blocked: true, reason: 'The suspended route needs more overhead clearance.' };
+    return craneBerthPose(crane, { stage, berth, slot, dockFloor, carry,
+      installed: coreBoundaryRadius(model, model.R, slot.angle) + BUILD_SECTION.dockGap }, craneAnimation.elapsed);
+  }
   if (!install)
     return { stage, angle: bearing, slot: null };
   const slots = model.slots.filter((slot) => slot.f === floor && !slot.siteCanalLookout && craneDockClear(model, crane, slot)),
@@ -153,6 +171,28 @@ function moduleCranePose(model, crane, settings = {}) {
     payloadStart: onDock ? crane.dockTip - overlap : crane.liftInner,
     onDock, inboardHook: stage !== 'insert'
   };
+}
+
+function craneBerthPose(crane, logistics, elapsed) {
+  const { stage, berth, slot, dockFloor, carry, installed } = logistics,
+    value = clamp(elapsed / CRANE_TRANSFER_SECONDS, 0, 1), progress = stage === 'removal' ? 1 - value : value,
+    blend = (low, high) => {
+      const t = clamp((progress - low) / (high - low), 0, 1);
+      return t * t * (3 - 2 * t);
+    },
+    angleDelta = Math.atan2(Math.sin(slot.angle - berth.bearing), Math.cos(slot.angle - berth.bearing)),
+    angle = berth.bearing + angleDelta * blend(0.49, 0.67),
+    float = berth.localLaunch.map((p, i) => p + (berth.localPoint[i] - p) * blend(0, 0.22)),
+    board = berth.floatLevel + MODULE_CASSETTE_DEPTH + 0.14,
+    payloadY = board + (carry - board) * blend(0.22, 0.43) + (dockFloor - carry) * blend(0.67, 0.82),
+    staging = berth.reach - MODULE.depth / 2 + (crane.liftCenter - berth.reach) * blend(0.39, 0.49),
+    payloadStart = staging + (installed - staging) * blend(0.82, 1),
+    cargoAngle = angle + berth.yaw * (1 - blend(0.36, 0.49)),
+    center = progress <= 0.22 ? float : siteLine([0, 0], angle)(payloadStart + MODULE.depth / 2),
+    action = progress < 0.22 ? 'Float in the canal' : progress < 0.43 ? 'At the transfer berth' :
+      progress < 0.67 ? 'Suspended on the gantry' : progress < 0.82 ? 'Align at the dock' : 'Through the dock guides';
+  return { stage, angle, slot, floorY: dockFloor, logistics, float, center, cargoAngle, payloadY, payloadStart,
+    onDock: progress > 0.81, inboardHook: true, cargoConnected: progress >= 0.22 && progress < 0.997, action };
 }
 
 function craneLoadStudy(model, crane, assignments = {}) {
@@ -308,11 +348,12 @@ function craneBoomUnderside({ head, roofInner, tower }, radius) {
 
 function craneHoistStations(crane, pose) {
   const { pickupOffset, pinHeight } = craneCassetteRig(),
-    center = pose.slot ? pose.payloadStart + MODULE.depth / 2 : crane.liftCenter;
+    center = pose.slot && (!pose.logistics || pose.cargoConnected) ? pose.payloadStart + MODULE.depth / 2 : crane.liftCenter;
   return [-pickupOffset, pickupOffset].map((offset) => {
     const radius = center + offset, boomY = craneBoomUnderside(crane, radius),
-      engaged = Boolean(pose.slot && (offset > 0 || pose.inboardHook));
-    return { radius, boomY, pinY: engaged ? pose.payloadY + pinHeight : boomY - (pose.stage === 'caterpillar' ? 0.97 : 1.45), engaged };
+      swivel = pose.logistics ? transferSwivelY(crane, pose) + 0.34 : null,
+      engaged = Boolean(pose.slot && (!pose.logistics || pose.cargoConnected) && (offset > 0 || pose.inboardHook));
+    return { radius, boomY, pinY: swivel ?? (engaged ? pose.payloadY + pinHeight : boomY - (pose.stage === 'caterpillar' ? 0.97 : 1.45)), engaged };
   });
 }
 
@@ -408,11 +449,53 @@ function drawCraneGantry(mesh, crane, pose, paint) {
   }
   drawCraneHoist(mesh, block, member, crane, pose, dark, steel, amber);
 
-  if (pose.slot) drawCraneCassette(mesh, angle, pose, amber);
+  if (pose.logistics) {
+    mesh.craneLogistics = { logistics: pose.logistics, paint };
+    drawModuleFloat(mesh, pose.float, pose.logistics.berth.cargoBearing,
+      pose.logistics.berth.floatLevel - MODULE_FLOAT.freeboard, 'Crane_Module_Transfer_Float');
+    const first = mesh.solid.length;
+    drawCraneCassette(mesh, pose.cargoAngle, { ...pose, payloadStart: -MODULE.depth / 2 }, amber);
+    for (let i = first; i < mesh.solid.length; i += 10) {
+      mesh.solid[i] += pose.center[0];
+      mesh.solid[i + 2] += pose.center[1];
+    }
+    drawTransferSwivel(mesh, crane, pose, steel);
+  } else if (pose.slot) drawCraneCassette(mesh, angle, pose, amber);
   if (craneRideStage(pose.stage) && crane.runway !== 'elevated')
     drawCraneScenicCabin(mesh, crane, pose, paint, steel);
   mark('Crane_Motion_End');
   if (craneRideStage(pose.stage) && crane.runway === 'elevated') drawCraneCaterpillar(mesh, crane, angle);
+}
+
+function transferSwivelY(crane, pose) {
+  const stowed = Math.min(pose.logistics.carry + MODULE.height + 1.35,
+    craneBoomUnderside(crane, crane.liftCenter) - 1.72);
+  return pose.cargoConnected ? pose.payloadY + MODULE.height + 0.55 : stowed;
+}
+
+function drawTransferSwivel(mesh, crane, pose, steel) {
+  const { pickupOffset, jawHalfWidth, pinHeight } = craneCassetteRig(), r = pose.payloadStart + MODULE.depth / 2,
+    pivot = siteLine([0, 0], pose.angle)(r), active = pose.cargoConnected,
+    y = transferSwivelY(crane, pose),
+    at = (station, offset, height) => {
+      const [x, z] = siteLine(active ? pose.center : pivot, pose.cargoAngle, offset)(station);
+      return [x, height, z];
+    },
+    length = active ? pickupOffset * 2 : 0.70,
+    offset = active ? MODULE.width / 2 - 0.07 : 0.29,
+    { member } = craneFrame(mesh, pose.angle), center = active ? r : crane.liftCenter;
+  mesh.mark('Crane_Canal_Transfer_Swivel', 'Rotating spreader connects the float alignment to the radial dock guides');
+  mesh.box(pivot[0], y + 0.04, pivot[1], 0.80, 0.37, 0.80, pose.angle, steel, true);
+  for (const side of [-1,1]) {
+    drawAssemblyMember(mesh, at(-length / 2, side * offset, y), at(length / 2, side * offset, y), 0.20, steel);
+    drawAssemblyMember(mesh, at(side * length / 2, -offset, y), at(side * length / 2, offset, y), 0.20, steel);
+    member([center - pickupOffset, side * jawHalfWidth, y + 0.33],
+      [center + pickupOffset, side * jawHalfWidth, y + 0.33], 0.125, steel);
+    member([center + side * pickupOffset, -jawHalfWidth, y + 0.33],
+      [center + side * pickupOffset, jawHalfWidth, y + 0.33], 0.125, steel);
+    for (const end of [-1,1]) drawAssemblyMember(mesh, at(end * length / 2, side * offset, y),
+      at(end * length / 2, side * offset, active ? pose.payloadY + pinHeight : y - 0.24), 0.061, steel);
+  }
 }
 
 function drawCraneScenicCabin(mesh, crane, pose, paint, steel) {
@@ -441,23 +524,29 @@ function gantrySolarStations(crane) {
     (_,i) => crane.roofOuter + 1.8 + i*1.52);
 }
 
-function craneCaterpillarPose(crane, heading) {
-  return CATERPILLAR_COLOURS.map((colour, i) => {
-    const angle = mod(heading + (7.0 + i * 3.95) / crane.tower, TAU), wave = angle * 16, sway = angle * 11 + 0.35;
-    return { angle, colour, shift: 2.65 * Math.sin(sway),
-      lift: 2.10 + 1.08 * Math.sin(wave) + 0.16 * Math.sin(wave * 2 + 0.70),
-      pitch: 0.18 * Math.cos(wave), roll: -0.17 * Math.sin(sway) };
-  });
+function craneCaterpillarPose(crane, heading, boarding = 0) {
+  return [-1, 1].flatMap(side => CATERPILLAR_COLOURS.map((colour, i) => {
+    const angle = mod(heading + side * (7.0 + i * 3.95) / crane.tower, TAU), wave = angle * 16, sway = angle * 11 + 0.35,
+      clearance = crane.boarding ? clamp((angDist(angle, crane.boarding.angle) * crane.tower - 26) / 7, 0, 1) : 1,
+      normalShift = 2.65 * Math.sin(sway) * clearance,
+      normalLift = 2.10 + 1.08 * Math.sin(wave) + 0.16 * Math.sin(wave * 2 + 0.70),
+      shift = normalShift * (1 - boarding) + 1.71 * boarding,
+      lift = normalLift * (1 - boarding) + 0.65 * boarding;
+    return { side, angle, colour, shift, lift, boarding,
+      pitch: 0.18 * Math.cos(wave) * clearance * (1 - boarding),
+      roll: -0.17 * Math.sin(sway) * clearance * (1 - boarding) };
+  }));
 }
 
-function drawCraneCaterpillar(mesh, crane, heading) {
+function drawCraneCaterpillar(mesh, crane, heading, boarding = 0) {
   const { tower, groundRail: track, groundGauge } = crane, steel = rgb('#50635b'), dark = rgb('#394a43'),
-    pale = rgb('#d5bd91'), cars = craneCaterpillarPose(crane, heading),
+    pale = rgb('#d5bd91'), cars = craneCaterpillarPose(crane, heading, boarding),
     at = (angle, along) => craneFrame(mesh, angle).point(tower, along, track + 0.40);
-  mesh.mark('Crane_Caterpillar_Pusher', 'Gantry pushes the coupled bogies ahead of it');
+  mesh.mark('Crane_Caterpillar_Pusher', 'Passenger cars coupled on both sides of the gantry');
   for (const [i, car] of cars.entries()) {
-    const previous = cars[i - 1];
-    drawAssemblyMember(mesh, previous ? at(previous.angle, 1.29) : at(heading, crane.width / 2), at(car.angle, -1.29), 0.15, steel);
+    const previous = cars[i - 1], side = car.side;
+    drawAssemblyMember(mesh, previous?.side === side ? at(previous.angle, side * 1.29) : at(heading, side * crane.width / 2),
+      at(car.angle, -side * 1.29), 0.15, steel);
   }
   for (const [i, car] of cars.entries()) {
     const { angle, shift, lift, pitch, roll } = car, { block, point } = craneFrame(mesh, angle),
@@ -499,6 +588,9 @@ function drawCraneCaterpillar(mesh, crane, heading) {
       drawAssemblyMember(mesh, cabin(side * 1.09, 1.03, -0.99), cabin(side * 1.09, 1.03, 0.97), 0.06, dark);
     }
     mesh.quad(cabin(-0.79, 0.77, 1.42), cabin(0.79, 0.77, 1.42), cabin(0.80, 0.50, 1.48), cabin(-0.80, 0.50, 1.48), shell);
+    const step = 1.13 + 0.26 * boarding;
+    mesh.quad(cabin(1.06, 0.503, -0.39), cabin(step, 0.503, -0.39),
+      cabin(step, 0.503, 0.39), cabin(1.06, 0.503, 0.39), pale);
   }
   mesh.mark('Crane_Caterpillar_End');
 }
@@ -529,7 +621,8 @@ function drawCraneHoist(mesh, block, member, crane, pose, dark, steel, amber) {
     for (const side of [-1, 1]) {
       const t = side * jawHalfWidth;
       block(r, t, pinY - 0.10, 0.22, 0.27, 0.30, amber, true);
-      if (engaged) member([r, t, pinY], [r, side * (MODULE.width / 2 - 0.07), pinY], 0.11, dark, 0.10);
+      if (engaged || pose.logistics) member([r, t, pinY],
+        [r, engaged ? side * (MODULE.width / 2 - 0.07) : t + side * 0.065, pinY], 0.11, dark, 0.10);
     }
   }
 }
@@ -560,7 +653,7 @@ function drawCraneCassette(mesh, angle, pose, amber) {
   }
 }
 
-const craneAnimation = { angle: 0, last: 0, paused: false };
+const craneAnimation = { angle: 0, last: 0, paused: false, elapsed: 0, boarding: 0, dwell: 0 };
 
 function craneTravelPreview() {
   return { craneStage: state.craneStage, craneBearing: craneDegrees(state.craneBearing * Math.PI / 180 + craneAnimation.angle) };
@@ -574,10 +667,11 @@ function showCranePosition(model, pose) {
   const crane = model.crane;
   $('craneBearingValue').value = craneDegrees(pose.angle) + '°';
   const above = pose.slot && model.slots.some((slot) => slot.f > pose.slot.f && slot.j === pose.slot.j && !slot.blocked && slot.p !== EMPTY);
-  let message = pose.blocked ? 'This level has no clear insertion lane.'
-    : pose.slot ? `Level ${pose.slot.f + 1} · Bay ${pose.slot.j + 1}${above ? ' · Occupied above' : ''}`
+  let message = pose.blocked ? pose.reason ?? 'This level has no clear insertion lane.'
+    : pose.logistics ? `${pose.action} · Level ${pose.slot.f + 1}, bay ${pose.slot.j + 1}`
+      : pose.slot ? `Level ${pose.slot.f + 1} · Bay ${pose.slot.j + 1}${above ? ' · Occupied above' : ''}`
       : craneRideStage(pose.stage) ? (craneAnimation.paused ? 'Public gantry ride paused' :
-        crane.runway === 'elevated' ? 'Caterpillar ride · Five cars' : 'Public gantry ride · Scenic cabin')
+        crane.runway === 'elevated' ? craneAnimation.dwell ? 'Caterpillar ride · Boarding' : 'Caterpillar ride · Cars on both sides' : 'Public gantry ride · Scenic cabin')
         : pose.stage === 'travel' ? 'Unloaded gantry travel' : 'Parked';
   if (crane.runway === 'moat') {
     const axis = crane.gateAngles.find((a) => barrierLift(crane, a, pose.angle) < Math.PI / 2);
@@ -592,7 +686,8 @@ function showCranePosition(model, pose) {
 }
 
 function refreshCraneControls(model) {
-  const crane = model?.crane, control = $('craneStage'), floor = $('craneFloor'), park = $('parkCrane'),
+  const current = model && craneLogisticsStage(state.craneStage) ? siteWorkspace.placedModel(model) : model,
+    crane = current?.crane, control = $('craneStage'), floor = $('craneFloor'), park = $('parkCrane'),
     elevated = state.craneRunway === 'elevated';
   if (!control.options.length || Boolean(control.querySelector('option[value="caterpillar"]')) !== elevated)
     control.replaceChildren(...Object.entries(CRANE_STAGES).filter(([stage]) => stage !== 'caterpillar' || elevated)
@@ -600,8 +695,10 @@ function refreshCraneControls(model) {
   $('craneRunway').value = state.craneRunway;
   control.value = state.craneStage;
   for (const id of ['craneStage', 'craneBearing', 'craneBearingDegrees', 'focusCrane']) $(id).disabled = !crane;
-  park.hidden = !crane || !craneTravelStage(state.craneStage);
-  park.textContent = craneRideStage(state.craneStage) ? (craneAnimation.paused ? 'Resume ride' : 'Pause ride') : 'Park here';
+  const pose = crane && moduleCranePose(current, crane, state);
+  park.hidden = !crane || !craneTravelStage(state.craneStage) && !pose?.logistics;
+  park.textContent = pose?.logistics ? (craneAnimation.elapsed >= CRANE_TRANSFER_SECONDS ? 'Replay transfer' :
+      craneAnimation.paused ? 'Resume transfer' : 'Pause transfer') : craneRideStage(state.craneStage) ? (craneAnimation.paused ? 'Resume ride' : 'Pause ride') : 'Park here';
   $('craneBearing').value = $('craneBearingDegrees').value = String(state.craneBearing);
   floor.max = String(model?.layers.length ?? 1);
   floor.value = String(clamp(state.craneFloor, 1, model?.layers.length ?? 1));
@@ -613,7 +710,7 @@ function refreshCraneControls(model) {
       : 'Two roof runways need 1.8 m between rails and at least three clear pier locations.';
     return;
   }
-  showCranePosition(model, moduleCranePose(model, crane, state));
+  showCranePosition(model, pose);
 }
 
 function elevatedArrivalWidth(arrival, station) {
@@ -689,6 +786,7 @@ function initCraneControls() {
     state.craneRunway = runway.value;
     if (state.craneRunway !== 'elevated' && state.craneStage === 'caterpillar') state.craneStage = 'travel';
     craneAnimation.angle = 0;
+    craneAnimation.elapsed = craneAnimation.dwell = craneAnimation.boarding = 0;
     craneAnimation.last = 0;
     craneAnimation.paused = false;
     scheduleUpdate();
@@ -701,6 +799,7 @@ function initCraneControls() {
     state.craneFloor = clamp(Math.round($('craneFloor').valueAsNumber || 1), 1, model?.layers.length ?? 10);
     state.craneBearing = Number($('craneBearing').value);
     craneAnimation.angle = 0;
+    craneAnimation.elapsed = craneAnimation.dwell = craneAnimation.boarding = 0;
     craneAnimation.last = 0;
     craneAnimation.paused = false;
     refreshCraneControls(model);
@@ -713,10 +812,12 @@ function initCraneControls() {
     state.craneBearing = Number.isFinite(degrees) ? clamp(Math.round(degrees), 0, 359) : state.craneBearing;
     $('craneBearing').value = $('craneBearingDegrees').value = String(state.craneBearing);
     craneAnimation.angle = 0;
+    craneAnimation.elapsed = craneAnimation.dwell = craneAnimation.boarding = 0;
     craneAnimation.last = 0;
-    const mesh = software ? softwareMesh : gpu?.mesh, pose = moduleCranePose(model, model.crane, state);
+    const current = craneLogisticsStage(state.craneStage) ? siteWorkspace.placedModel(model) : model,
+      mesh = software ? softwareMesh : gpu?.mesh, pose = moduleCranePose(current, current.crane, state);
     showCranePosition(model, pose);
-    if (!pending && !$('massingPhase').hidden && mesh?.craneMotion) {
+    if (!pending && !$('massingPhase').hidden && mesh?.craneMotion && !craneLogisticsStage(state.craneStage)) {
       moveCraneTo(mesh, pose.angle, software ? null : gl, gpu);
       draw();
     } else if (!pending && !frame) {
@@ -731,6 +832,15 @@ function initCraneControls() {
   $('craneBearingDegrees').onchange = (event) => setBearing(event.target.valueAsNumber);
   $('parkCrane').onclick = () => {
     const requested = state.craneBearing * Math.PI / 180 + craneAnimation.angle;
+    if (craneLogisticsStage(state.craneStage)) {
+      if (craneAnimation.elapsed >= CRANE_TRANSFER_SECONDS) {
+        craneAnimation.elapsed = 0;
+        craneAnimation.paused = false;
+      } else craneAnimation.paused = !craneAnimation.paused;
+      craneAnimation.last = 0;
+      refreshCraneControls(model);
+      return;
+    }
     if (craneRideStage(state.craneStage)) {
       craneAnimation.paused = !craneAnimation.paused;
       craneAnimation.last = 0;
@@ -751,7 +861,8 @@ function initCraneControls() {
       syncControls();
       upload(model);
     }
-    const pose = moduleCranePose(model, crane, state), current = software ? softwareMesh : gpu?.mesh,
+    const design = craneLogisticsStage(state.craneStage) ? siteWorkspace.placedModel(model) : model,
+      pose = moduleCranePose(design, design.crane, state), current = software ? softwareMesh : gpu?.mesh,
       angle = pose.angle + (craneTravelStage(pose.stage) ? craneAnimation.angle : 0),
       { point } = craneFrame(current, angle), aspect = canvas.clientWidth / canvas.clientHeight,
       pivot = modelViewPivot(current), corners = [], ride = craneRideStage(pose.stage) && crane.runway === 'elevated';
@@ -760,7 +871,7 @@ function initCraneControls() {
     camera.el = 0.34;
     const { right, up } = orbitBasis(camera);
     for (const radius of [ride ? crane.tower - 6 : crane.roofInner - 2, crane.tower + (ride ? 6 : 3)])
-      for (const t of [-4, ride ? 26 : 4]) for (const y of [0, ride ? crane.groundRail + 12 : crane.head + crane.depth + 1])
+      for (const t of [ride ? -26 : -4, ride ? 26 : 4]) for (const y of [0, ride ? crane.groundRail + 12 : crane.head + crane.depth + 1])
         corners.push(sub(point(radius, t, y), pivot));
     const x = corners.map((p) => dot(p, right)), y = corners.map((p) => dot(p, up)),
       half = Math.max((Math.max(...x) - Math.min(...x)) / aspect, Math.max(...y) - Math.min(...y)) * 0.59;
@@ -773,7 +884,7 @@ function initCraneControls() {
 }
 
 function prepareCraneMotion(mesh, crane = model?.crane) {
-  if (!(state.craneStage === 'parked' || craneTravelStage(state.craneStage)) || !crane) return;
+  if (!(state.craneStage === 'parked' || craneTravelStage(state.craneStage) || mesh.craneLogistics) || !crane) return;
   const start = mesh.groups.find((g) => g.layer === 'Crane_Traveling_Gantry'),
     end = mesh.groups.find((g) => g.layer === 'Crane_Motion_End');
   if (!start || !end) return;
@@ -796,13 +907,51 @@ function prepareCraneMotion(mesh, crane = model?.crane) {
       return { axis, ranges: capture('Crane_Drawbridge'), barriers: [-1, 1].map(range) };
     });
   }
-  moveCraneTo(mesh, mesh.craneBaseBearing + (craneTravelStage(state.craneStage) ? craneAnimation.angle : 0));
+  if (!mesh.craneLogistics) moveCraneTo(mesh, mesh.craneBaseBearing + (craneTravelStage(state.craneStage) ? craneAnimation.angle : 0));
 }
 
 function animateCraneMotion(mesh, dt, gl, renderer) {
-  const period = state.craneStage === 'idle' ? 82 : 58;
-  craneAnimation.angle = mod(craneAnimation.angle + dt * TAU / period, TAU);
-  const angle = state.craneBearing * Math.PI / 180 + craneAnimation.angle;
+  if (mesh.craneLogistics) {
+    const { logistics, paint } = mesh.craneLogistics;
+    craneAnimation.elapsed = Math.min(CRANE_TRANSFER_SECONDS, craneAnimation.elapsed + dt);
+    const pose = craneBerthPose(mesh.cranePlan, logistics, craneAnimation.elapsed), updated = meshBuilder();
+    drawCraneGantry(updated, mesh.cranePlan, pose, paint);
+    for (const { kind, start, source } of mesh.craneMotion) {
+      const vertices = updated[kind];
+      if (vertices.length !== source.length) continue;
+      if (mesh.motionPlacement) placeMotionVertices(vertices, 0, vertices.length, mesh.motionPlacement);
+      for (let i = 0; i < vertices.length; i++) mesh[kind][start + i] = vertices[i];
+      if (gl && renderer && vertices.length) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, renderer.buffers[kind]);
+        gl.bufferSubData(gl.ARRAY_BUFFER, start * 4, new Float32Array(vertices));
+      }
+    }
+    moveAnimatedMoatGates(mesh, pose.angle, gl, renderer);
+    showCranePosition(model, pose);
+    if (craneAnimation.elapsed >= CRANE_TRANSFER_SECONDS) {
+      craneAnimation.paused = true;
+      refreshCraneControls(model);
+    }
+    return;
+  }
+  const period = state.craneStage === 'idle' ? 82 : 58, advance = dt * TAU / period,
+    start = state.craneBearing * Math.PI / 180,
+    station = craneRideStage(state.craneStage) ? mesh.cranePlan.boarding : null;
+  if (station) {
+    const distance = mod(station.angle - (start + craneAnimation.angle), TAU);
+    if (craneAnimation.dwell > 0) {
+      craneAnimation.dwell = Math.max(0, craneAnimation.dwell - dt);
+      if (!craneAnimation.dwell) craneAnimation.angle = mod(craneAnimation.angle + advance, TAU);
+    } else if (distance <= advance || distance > TAU - 1e-7) {
+      craneAnimation.angle = mod(station.angle - start, TAU);
+      craneAnimation.dwell = 8.5;
+    } else craneAnimation.angle = mod(craneAnimation.angle + advance, TAU);
+    craneAnimation.boarding = clamp(Math.min(craneAnimation.dwell, 8.5 - craneAnimation.dwell) / 1.0, 0, 1);
+  } else {
+    craneAnimation.dwell = craneAnimation.boarding = 0;
+    craneAnimation.angle = mod(craneAnimation.angle + advance, TAU);
+  }
+  const angle = start + craneAnimation.angle;
   moveCraneTo(mesh, angle, gl, renderer);
   if ($('moduleCraneControls').open) showCranePosition(model, { angle, stage: state.craneStage });
 }
@@ -826,7 +975,7 @@ function moveCraneTo(mesh, angle, gl, renderer) {
   }
   if (mesh.craneCaterpillar) {
     const { crane, start } = mesh.craneCaterpillar, train = meshBuilder();
-    drawCraneCaterpillar(train, crane, angle);
+    drawCraneCaterpillar(train, crane, angle, craneAnimation.boarding);
     if (mesh.motionPlacement) placeMotionVertices(train.solid, 0, train.solid.length, mesh.motionPlacement);
     for (let i = 0; i < train.solid.length; i++) mesh.solid[start + i] = train.solid[i];
     if (gl && renderer) {

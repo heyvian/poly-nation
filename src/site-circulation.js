@@ -477,7 +477,7 @@ function siteDistrictReroutedVectors(vectors, reroute) {
 }
 
 function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
-  model = null, supportPlan = null, bounds = null, showParcel = true,
+  model = null, supportPlan = null, bounds = null, showParcel = true, animated = false,
   winter = false, bankCuts = [],
   source = typeof WEST_VILLAGE_CIRCULATION === 'undefined' ? null : WEST_VILLAGE_CIRCULATION
 } = {}) {
@@ -723,7 +723,11 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
       }
     }
   }
-  return { ...plan, coversGround(x, z) {
+  const walks = animated ? siteWalkingTrails(vectors.paths, plan.bridges, supportPlan, pavement, visible, p => {
+    const [x, , z] = p, box = { minX: x, maxX: x, minZ: z, maxZ: z };
+    return [...cutsAt(box), ...bridgesAt(box)].some(({ planes }) => planes.every(plane => drawingDistance(p, plane) <= 0));
+  }) : [];
+  return { ...plan, walks, coversGround(x, z) {
     return routesAt({ minX: x, maxX: x, minZ: z, maxZ: z }).some(({ planes }) =>
       planes.every((plane) => plane.x * x + plane.z * z <= plane.level));
   } };

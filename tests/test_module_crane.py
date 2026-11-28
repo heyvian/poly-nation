@@ -159,7 +159,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         railHeights = mesh.solid.slice(mesh.groups[tracks].solid, mesh.groups[tracks + 1].solid).filter((_, i) => i % 10 === 1);
       const through = graph.nodes.find(node => node.landscape === 'forecourt');
       return {
-        cars: train.length === 5 && mesh.groups.filter(group => group.layer === 'Crane_Caterpillar_Cars').length === 5,
+        cars: train.length === 10 && mesh.groups.filter(group => group.layer === 'Crane_Caterpillar_Cars').length === 10,
         motion: train.every((car, i) => car.angle > 0 && car.lift !== other[i].lift && car.shift !== other[i].shift) &&
           [...train, ...other].some(car => Math.abs(car.shift) > crane.groundGauge / 2),
         track: Math.max(...railHeights) === roof && Math.min(...railHeights) >= roof - CRANE_ELEVATED_GIRDER_DEPTH - 1e-6,
@@ -248,14 +248,14 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     assert page.evaluate("model.crane.runway === 'moat'")
     assert page.evaluate('''() => {
       applySaved({ state: { ...state, craneStage: 'ride' }, camera });
-      return state.craneStage === 'travel';
+      return state.craneStage === 'idle';
     }''')
     page.reload()
     expect(page.locator('#drawingCraneRunway')).to_have_value('cantilever')
     expect(page.locator('#drawingCraneBearing')).to_have_value('231')
     page.locator('#openMassing').click()
     expect(page.locator('#craneRunway')).to_have_value('moat')
-    expect(page.locator('#craneStage')).to_have_value('travel')
+    expect(page.locator('#craneStage')).to_have_value('idle')
     page.locator('#openDrawings').click()
     page.locator('#drawingDocument').select_option('cranes')
     sheets = page.locator('#documentPages svg[data-crane-view]')

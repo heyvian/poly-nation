@@ -116,7 +116,8 @@ function sitePublicRealm(model, plan, registration, network, context) {
     limit = plan.runway ? model.crane.tower + 20 : plan.moat ? plan.moat.inner - 1.0 : model.plaza.outer,
     start = model.plaza.mouth + 3.1, reserved = [...siteDistrictReservedLand(model, plan), ...siteLobbyGroundRegions(plan.accesses),
       ...plan.ringWalk.map(({ corners }) => siteDistrictRegion(corners)),
-      ...(plan.climbingPlaza ? [siteDistrictRegion(plan.climbingPlaza.bounds)] : [])],
+      ...(plan.climbingPlaza ? [siteDistrictRegion(plan.climbingPlaza.bounds)] : []),
+      ...(plan.gantryBoarding?.tie?.outline ? [siteDistrictRegion(plan.gantryBoarding.tie.outline)] : [])],
     within = p => westVillageInside(westVillageToPage(p, registration)),
     collision = (corners, regions) => {
       const points = corners.map(([x, z]) => [x, 0, z]);

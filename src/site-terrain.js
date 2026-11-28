@@ -242,6 +242,7 @@ function siteAssemblyMesh(
     registration = null,
     includeFoundations = true,
     showParcel = true,
+    animateDistrict = false,
     winter = false,
     iceOpening = null,
     attractionCuts = []
@@ -371,7 +372,7 @@ function siteAssemblyMesh(
     } else if (includeTerrain) addSiteWater(mesh, finishedTerrain, clipWater(study), { showWater, canalDepth, winter, iceOpening });
     if (includeDistrictPaths)
       districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, surface, { model, supportPlan, bounds,
-        winter, showParcel, bankCuts: attractionCuts });
+        winter, showParcel, animated: animateDistrict, bankCuts: attractionCuts });
     if (includeTerrain && natural?.trees.length) {
       mesh.mark('OpenStreetMap mapped trees');
       const bark = rgb('#7e7057'),
@@ -484,12 +485,13 @@ function siteAssemblyMesh(
   }
   return {
     ...mesh,
-    ...(districtPaths ? { districtCirculation: {
+    ...(districtPaths ? { siteTrails: districtPaths.walks, districtCirculation: {
       bridges: districtPaths.bridges.length, interrupted: districtPaths.interruptions.length,
       steepApproaches: districtPaths.bridges.filter((bridge) => bridge.grade > 0.051).length
     } } : {}),
     H: assembly.H + (relative ? 0 : Math.max(0, foundation)),
     extent: contextRadius || !includeTerrain ? assembly.extent : Math.max(assembly.extent, (terrain?.size ?? 0) / 2),
+    ...(assembly.craneLogistics ? { craneLogistics: assembly.craneLogistics } : {}),
     ...(buildingCoordinates ? { firstBuildingGroup, northAzimuth: -Math.PI / 2 - angle } : {}),
     // Follow the placed assembly, independently of the district extent and drawing datum.
     orbitPivot: relative

@@ -1,0 +1,89 @@
+'use strict';
+
+function siteGantryBoarding(model, plan, network, context) {
+  if (!plan.runway || !network || !model.crane) return null;
+  const { position, terrain, water, runway } = plan, { tower } = model.crane,
+    deck = runway.head + 1.16, platformOutside = tower + 6.85, platformInside = tower + 3.12,
+    waiting = [], canStand = (p, angle) => !water.overlaps(p, 0.58) &&
+      !context?.(siteFootprintAt(p, 0.87, 0.87, angle), siteTerrainHeight(terrain, ...p) - 0.24, deck),
+    angles = Array.from({ length: 72 }, (_, i) => i * TAU / 72 + plan.angle);
+  for (const angle of angles) {
+    const at = (along, r) => siteLine(position, angle + along / tower)(r),
+      landing = at(0, platformOutside - 0.30), path = network.nearest(landing, 35);
+    if (!path || water.overlaps(landing, 1.2)) continue;
+    const supported = [-24, -16, -8, 0, 8, 16, 24].map(s => [s, at(s, platformOutside - 0.95)])
+      .filter(([, p]) => canStand(p, angle));
+    if (supported.length < 5 || Math.abs(supported[0][0]) < 16 || supported.at(-1)[0] < 16) continue;
+    if ([-22, -12, 0, 12, 22].some(s => water.overlaps(at(s, platformInside + 0.24), 0.60))) continue;
+    for (const offset of [0, -6, 6, -13, 13]) for (const reach of [13, 18, 23, 29]) {
+      const start = at(offset, platformOutside + reach);
+      if (water.overlaps(start, 1.2)) continue;
+      const clear = p => !water.overlaps(p, 0.95) &&
+        !context?.(siteFootprintAt(p, 1.8), siteTerrainHeight(terrain, ...p) - 0.15, deck + 1.7, false),
+        stair = siteRideAccess(terrain, null, start, landing, deck, 1.9, clear);
+      if (!stair) continue;
+      const nearest = network.nearest(start, 22);
+      if (!nearest) continue;
+      const tie = sitePublicPathLink(start, nearest.point, 2.15, terrain, water, context, stair.levels[0][1]);
+      if (!tie) continue;
+      const footing = at(-2.05, platformOutside - 0.95),
+        liftDoor = siteLine(footing, angle)(1.18),
+        liftPath = network.nearest(liftDoor, 25), liftTie = liftPath && canStand(footing, angle) ?
+          sitePublicPathLink(liftDoor, liftPath.point, 1.85, terrain, water, context) : null;
+      waiting.push({ angle, localAngle: mod(angle - plan.angle, TAU), at, deck, lift: liftTie ? footing : null, liftTie, supported, stair, tie,
+        platformInside, platformOutside, cost: nearest.distance + reach * 0.57 + path.distance * 0.18 });
+      break;
+    }
+  }
+  return waiting.sort((a, b) => a.cost - b.cost)[0] ?? null;
+}
+
+function drawSiteGantryBoarding(mesh, plan) {
+  const station = plan.gantryBoarding;
+  if (!station) return;
+  const { deck, at, angle, supported, stair, tie, lift, platformInside: inner, platformOutside: outer } = station,
+    steel = rgb('#597069'), wood = rgb('#b3a388'), rail = rgb('#61756a'), concrete = rgb('#a8ad9f'),
+    p = (s,r,y = deck) => { const [x,z] = at(s,r); return [x,y,z]; };
+  mesh.mark('Site_Gantry_Ride_Boarding', 'Two elevated boarding platforms connected to a ground-level public approach');
+  for (let i = -25; i < 25; i += 1) {
+    const edge = i < -4 || i >= 4 ? inner : outer - 1.67;
+    mesh.quad(p(i,edge), p(i+1,edge), p(i+1,outer), p(i,outer), wood);
+    drawAssemblyMember(mesh, p(i,outer,deck - 0.13), p(i+1,outer,deck - 0.13), 0.18, steel);
+  }
+  for (let i = -25; i < 25; i += 2.5) {
+    if (i > -2.8 && i < 2.8) continue;
+    drawAssemblyMember(mesh, p(i,outer), p(i,outer,deck+1.10), 0.066, rail);
+    drawAssemblyMember(mesh, p(i,outer,deck+1.10), p(i+2.5,outer,deck+1.10), 0.063, rail);
+    if (Math.abs(i) > 4.5) {
+      const landing = 7 + Math.round((Math.abs(i) - 7) / 3.95) * 3.95;
+      if (Math.abs(Math.abs(i) - landing) > 0.8) drawAssemblyMember(mesh,
+        p(i,inner,deck+1.10), p(i,inner), 0.073, rail);
+    }
+  }
+  for (const [s, [x,z]] of supported) {
+    const y = siteTerrainHeight(plan.terrain, x, z);
+    mesh.box(x, y - 0.12, z, 0.88, 0.40, 0.88, angle, concrete, true);
+    mesh.box(x, y + 0.24, z, 0.25, deck - y - 0.35, 0.26, angle, steel, true);
+    drawAssemblyMember(mesh, p(s,outer-0.95,deck-0.70), p(s,inner+0.29,deck-0.09), 0.16, steel);
+  }
+  for (const i of [Math.floor(stair.levels.length * 0.46), Math.floor(stair.levels.length * 0.79)]) {
+    const [s, top] = stair.levels[i], [x,z] = stair.at(s), y = siteTerrainHeight(plan.terrain, x, z);
+    if (top > y + 0.75) {
+      mesh.box(x, y - 0.12, z, 0.65, 0.23, 0.65, stair.axis, concrete, true);
+      mesh.box(x, y + 0.10, z, 0.19, top - y - 0.24, 0.20, stair.axis, steel, true);
+    }
+  }
+  if (lift) {
+    const [x,z] = lift, base = siteTerrainHeight(plan.terrain, x, z);
+    mesh.mark('Site_Gantry_Ride_Lift', 'Lift beside the public stair and outer concourse');
+    mesh.box(x, base, z, 2.2, deck - base + 2.34, 2.25, angle, rgb('#849690'), true);
+    mesh.box(x, deck + 2.31, z, 2.37, 0.16, 2.42, angle, steel, true);
+    for (const y of [base, deck]) {
+      const [a,b] = siteLine(lift, angle)(1.14);
+      mesh.box(a, y + 0.03, b, 1.22, 2.03, 0.043, angle, rgb('#b5bbb0'), true);
+    }
+    drawSiteLobbyTie(mesh, station.liftTie);
+  }
+  drawSiteRideAccess(mesh, stair, wood, steel);
+  drawSiteLobbyTie(mesh, tie);
+}
