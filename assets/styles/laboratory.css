@@ -835,6 +835,12 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 .site-landmarks .hint:empty { display: none; }
 .site-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .site-toolbar-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#siteViewport .view-top .actions { align-self: start; }
+.site-axo-compass { display: grid; grid-template-columns: repeat(3, 31px); gap: 2px; align-self: start; padding: 3px; border: 1px solid #d8ddd5; border-radius: 6px; background: #fcfcf6df; }
+.site-axo-compass button { padding: 0; border-color: transparent; background: transparent; font-size: 10px; }
+.site-axo-compass button:hover { background: #e7ebe4; }
+.site-axo-compass button[aria-pressed=true] { color: #fff; background: #355d4c; }
+.site-axo-compass svg { grid-area: 2 / 2; align-self: center; width: 27px; height: 27px; margin: auto; color: #355d4c; }
 .site-modes { display: flex; gap: 5px; }
 .site-modes [aria-pressed=true] { color: white; background: #254838; border-color: #254838; }
 .site-plan-select { display: flex; align-items: center; gap: 7px; font-weight: 600; }

@@ -8,6 +8,7 @@
 - Project existing buildings, planted groves and placed attractions into the Parcel 4 section in Drawings, with adjustable line strength preserved in SVG and print.
 - Remove mapped vegetation and its OpenStreetMap lookup. Juniper groves and path planting are generated from the site design.
 - Use softer aggregate tones and wider joint spacing on district paths, with a muted grass palette for summer terrain.
+- Add a live north arrow and eight compass viewpoints to Site 3D terrain.
 - Add a Parcel 4 design rationale and a detailed record of how the designer revised the project and its public spaces.
 
 ## Canal module logistics and district visitors

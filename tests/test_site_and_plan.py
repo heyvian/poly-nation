@@ -155,6 +155,13 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.wait_for_function("window.paintedGroups.includes('Site_District_Paths') && "
                            "window.paintedGroups.includes('Site_District_Pedestrian_Bridge_Decks')")
     verify_plan(page, '#sitePlan')
+    compass = page.get_by_role('group', name='Site view compass')
+    east = compass.get_by_role('button', name='View from east', exact=True)
+    east.click()
+    expect(east).to_have_attribute('aria-pressed', 'true')
+    page.wait_for_function('window.projectedPlan.az === Math.PI && window.projectedPlan.el === 0.57')
+    expect(page.locator('#siteNorthArrow')).to_have_attribute('style', re.compile(r'rotate\(1.57'))
+    verify_plan(page, '#sitePlan')
     page.locator('#siteAxo').click()
     page.locator('#siteFit').click()
     orbit_probe = '''() => {

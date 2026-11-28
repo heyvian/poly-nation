@@ -65,6 +65,25 @@ const siteWorkspace = (() => {
     selectedObject = '', movingObject = null, attractionCache = null,
     wheelOBJ = null, wheelDrag = null, suppressAttractionClick = false, attractionMotion = null, attractionTime = 0;
 
+  const compass = $('siteAxoCompass'), northArrow = $('siteNorthArrow'),
+    directionsFromNorth = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'],
+    compassLabels = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
+    compassButtons = [];
+  let compassAzimuth, compassElevation;
+  [7, 0, 1, 6, 2, 5, 4, 3].forEach(index => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = compassLabels[index];
+    button.setAttribute('aria-label', 'View from ' + directionsFromNorth[index].toLowerCase());
+    button.onclick = () => {
+      view.az = Math.PI / 2 + index * Math.PI / 4;
+      if (view.el < 0.10 || view.el > 1.30) view.el = 0.57;
+      present();
+    };
+    compass.append(button);
+    compassButtons[index] = button;
+  });
+
   sourcePicker.value = 'combined';
   plazaType.replaceChildren(...Object.entries(SITE_PLAZA_TYPES).map(([value, title]) => new Option(title, value)));
   const fields = { swing: 'swings', dock: 'docks', coaster: 'coasters', juniper: 'forests', plaza: 'plazas' };
@@ -389,6 +408,15 @@ const siteWorkspace = (() => {
 
   function present() {
     if (panel.hidden || mode !== 'terrain' || !scene) return;
+    if (compassAzimuth !== view.az || compassElevation !== view.el) {
+      compassAzimuth = view.az;
+      compassElevation = view.el;
+      const { right, up } = orbitBasis(view),
+        arrowAngle = Math.atan2(right[2], up[2]),
+        heading = view.el === Math.PI / 2 ? -1 : mod(Math.round((view.az - Math.PI / 2) / (Math.PI / 4)), 8);
+      northArrow.style.transform = `rotate(${arrowAngle}rad)`;
+      compassButtons.forEach((button, index) => button.setAttribute('aria-pressed', String(index === heading)));
+    }
     if (renderer) paintWebGL(canvas, context, renderer, view);
     else if (fallback) paintSoftware(scene, fallback, view, canvas, 1);
   }
