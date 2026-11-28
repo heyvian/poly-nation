@@ -51,4 +51,4 @@ Heuristic topology and room connectivity, schematic ride loading and elevator us
 
 ## Connected Firehall
 
-At a linked site, the marine workshop connects to the ground-floor ring corridor through the crew gallery. Staff can reach Firehall modules through the same dock and lift network used elsewhere in the core. The workshop is outside the simulated public destination pool.
+At a linked site, the marine workshop opens directly onto the ground-floor ring corridor. Staff can reach Firehall modules through the same dock and lift network used elsewhere in the core. The workshop is outside the simulated public destination pool.

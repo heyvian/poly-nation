@@ -288,12 +288,15 @@ function siteMoatPlan(bounds, position, surface, terrain, water, foundation) {
   return { ...bounds, triangles, footprint, connected, level };
 }
 
-function siteRunwaySupports(crane, position, angle, water, pitch) {
+function siteRunwaySupports(crane, position, angle, water, pitch, wing = null) {
   const { tower, groundGauge } = crane, count = Math.ceil(TAU * tower / pitch),
     radii = [tower - groundGauge / 2, tower + groundGauge / 2],
     stations = crane.runway === 'elevated' ? elevatedRunwaySupports(crane) : Array.from({ length: count }, (_, i) => (i + 0.5) * TAU / count),
     poles = stations.map((azimuth) => azimuth + angle)
-      .filter((azimuth) => radii.every((radius) => !water.overlaps(siteLine(position, azimuth)(radius), 1.3))),
+      .filter((azimuth) => radii.every((radius) => {
+        const point = siteLine(position, azimuth)(radius);
+        return !water.overlaps(point, 1.3) && !wing?.overlaps(point, 1.3);
+      })),
     spans = poles.flatMap((from, i) => {
       const to = poles[i + 1] ?? poles[0] + TAU, length = (to - from) * tower;
       return length > TAU * tower / count * 1.25 ? [{ from, to, length, depth: clamp(length / 15, 1.35, 3.15) }] : [];
@@ -562,7 +565,11 @@ function siteFoundationPlan(model, terrain, {
     crosses = Boolean(anchor),
     ground = water.overlaps(position, envelope) ? siteGroundStorey(model, terrain, position, angle, radius, water) : null,
     groundAtPin = siteTerrainHeight(terrain, ...position), crane = model.crane,
-    runway = crane?.runway === 'elevated' ? siteRunwaySupports(crane, position, angle, water, 12) : null,
+    wingSupportClearance = boatBay?.wingUnderRail ? siteFoundationWater({ proposed: [
+      [boatBay.outline[0], boatBay.outline[1], boatBay.outline[2]],
+      [boatBay.outline[0], boatBay.outline[2], boatBay.outline[3]]
+    ] }, position, reach + radius) : null,
+    runway = crane?.runway === 'elevated' ? siteRunwaySupports(crane, position, angle, water, 12, wingSupportClearance) : null,
     moatBounds = craneMoatBounds(crane),
     moatContact = siteMoatPlan(moatBounds, position, surface, terrain, water, Infinity),
     floor = Math.max(matchedDesign ? model.siteGeometry.floor : Math.max((ground && crosses ? ground.near + 0.22 : groundAtPin + base) + grade,
@@ -586,7 +593,9 @@ function siteFoundationPlan(model, terrain, {
     const naturalHead = foundation + crane.groundRail,
       headroom = siteTerrainMaximum(terrain, position, runway.radii[1] + 0.7) + 2.6 + CRANE_ELEVATED_GIRDER_DEPTH,
       channel = runway.spans.length ? water.level + water.clearance + Math.max(...runway.spans.map(({ depth }) => depth)) : -Infinity,
-      lift = Math.max(0, headroom - naturalHead, channel - naturalHead),
+      wingHead = boatBay?.wingUnderRail ? boatBay.roofLevel + 0.40 +
+        Math.max(CRANE_ELEVATED_GIRDER_DEPTH, ...runway.spans.map(({ depth }) => depth)) : -Infinity,
+      lift = Math.max(0, headroom - naturalHead, channel - naturalHead, wingHead - naturalHead),
       available = Math.max(0, crane.roofRail - crane.groundRail - 5.0);
     runway.lift = Math.min(lift, available);
     runway.head = naturalHead + runway.lift;
@@ -618,13 +627,6 @@ function siteFoundationPlan(model, terrain, {
   }
   const finishedTerrain = accesses.length ? { ...terrace, groundProfile: siteLobbyGrade(terrace, accesses, position) } : terrace,
     gradeReach = Math.max(terrace === terrain ? 0 : envelope + 6, ...accesses.map(({ nodes }) => nodes.at(-1)[0] + 5));
-  const boatAccess = boatBay && siteBoatCrewAccess(boatBay, finishedTerrain, water, position);
-  if (boatAccess) Object.assign(boatBay, boatAccess, {
-    contextReach: Math.max(boatBay.contextReach, ...boatAccess.route.nodes.map(([station]) => {
-      const [x, z] = boatAccess.route.at(station);
-      return Math.hypot(x - position[0], z - position[1]) + 3;
-    }))
-  });
   const lowerRooms = siteLowerRooms(model, terrain, position, floor, perimeter, rows, water, accessAngle, moat, angle, grid.inner),
     mastSeats = mastCrossing ? rows.filter((row) => Math.abs(row.offset) <= mastRadius + 0.5 &&
       row.transfers.some(({ from, to }) => from < 0 && to > 0)) : [];
@@ -903,7 +905,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
   }
   const { boatBay } = plan;
   drawSiteFirehallBoatHall(mesh, boatBay, terrain, concrete, steel, paving);
-  if (boatBay?.connection) drawSiteFirehallLink(mesh, boatBay, plan.floor, terrain, concrete, steel, paving);
+  if (boatBay?.connection) drawSiteFirehallJoint(mesh, boatBay, model, plan, concrete, steel, paving);
   for (const access of plan.accesses) {
     mesh.mark('Site_Access_Lobby_Walks', 'Graded approaches to the ground-floor lobbies');
     for (const route of access.innerWalk ? [access.innerWalk, access] : [access]) {
@@ -915,18 +917,17 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
     for (const [court, geometry] of access.courts ?? [])
       drawElevatedArrivalCourt(mesh, geometry, (station) => siteWalkHeight(access.nodes, station), plan.position, 'Site_Entrance_Plaza', court);
   }
-  const extraAccess = [...plan.lowerRooms.map(({ route }) => route), ...(boatBay?.route ? [boatBay.route] : [])];
+  const extraAccess = plan.lowerRooms.map(({ route }) => route);
   for (const route of extraAccess) {
     const [[start, top], ...nodes] = route.nodes, [end] = nodes.at(-1),
-      stairs = route.kind === 'stair', marine = route === boatBay?.route;
-    if (marine) mesh.mark('Site_Firehall_Boat_Access', stairs ? 'Marine service stair to grade' : 'Marine service walk to grade');
-    else mesh.mark(stairs ? 'Site_Access_Stairs' : 'Site_Access_Ramps',
+      stairs = route.kind === 'stair';
+    mesh.mark(stairs ? 'Site_Access_Stairs' : 'Site_Access_Ramps',
       stairs ? 'Lower-level service stair to grade' : 'Lower-level ramp and landings to grade');
     for (const [i, [b, y]] of nodes.entries()) {
       const [a, before] = i ? nodes[i - 1] : [start, top];
       slab(route, a, before, b, y);
     }
-    mesh.mark(marine ? 'Site_Firehall_Boat_Access_Rails' : 'Site_Access_Handrails');
+    mesh.mark('Site_Access_Handrails');
     const sides = [-route.width / 2 + 0.055, route.width / 2 - 0.055];
     for (const side of sides) {
       let previous = null;
@@ -1178,7 +1179,7 @@ function siteSectionCuts(plan, dockStructure = 'side-truss') {
   if (plan.boatBay) {
     const bay = plan.boatBay, across = (station) => bay.point((bay.back + bay.rim) / 2, station);
     cuts.push({ kind: 'boat-garage', title: 'Firehall · Wet berth and marine workshop',
-      note: `${bay.capacity} covered slips for ${bay.boat.length} m response craft and ${Math.round(bay.maintenanceArea)} m² for servicing. The workshop connects to the core via the enclosed crew gallery.`,
+      note: `${bay.capacity} covered slips for ${bay.boat.length} m response craft and ${Math.round(bay.maintenanceArea)} m² for servicing within the core's canal wing.`,
       at: bay.at, angle: bay.angle, from: bay.serviceBack - 4, to: bay.end + 8, crown: bay.ceiling + 1.65,
       recede: bay.berthWidth / 2 + 0.9,
       labels: [
@@ -1193,10 +1194,19 @@ function siteSectionCuts(plan, dockStructure = 'side-truss') {
       at: across, angle: bay.angle + Math.PI / 2, from: -bay.halfWidth - 3, to: bay.halfWidth + 3,
       crown: bay.ceiling + 1.65, recede: 3.4,
       labels: [
-        [0, bay.ceiling + 1.16, 'Ridge rooflight and steel framing'],
+        [0, bay.roofLevel, 'Slab aligned with the first elevated core floor'],
         [bay.slipCenters[0], bay.level + 1.32, 'Covered 5.25 m clear slip'],
         [-bay.halfWidth + 0.82, bay.level - 1.25, 'Pile line under crew quay']
       ] });
+    const { connection } = bay, heading = connection.angle + plan.angle,
+      threshold = Math.hypot(...sub(connection.path[0], plan.position));
+    cuts.push({ kind: 'boat-core-joint', title: 'Firehall · Where the canal wing meets the core',
+      note: 'The ground-floor ring opens directly into the workshop. The first elevated slab and its steel frame continue out over the wet berths.',
+      at: siteLine(plan.position, heading), angle: heading, from: threshold - 13, to: threshold + 22,
+      crown: bay.roofLevel + 4.4, recede: 8,
+      labels: [[threshold - 5, plan.floor + 0.12, 'Ground-floor ring corridor'],
+        [threshold + 0.55, plan.floor + 2.1, 'Direct workshop entrance'],
+        [threshold + 5.6, bay.roofLevel, 'Continuous first elevated slab', -23]] });
   }
   const envelopeCut = canalAtriumSectionCut(plan);
   if (envelopeCut) cuts.push(envelopeCut);

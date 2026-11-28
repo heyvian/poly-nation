@@ -2296,7 +2296,8 @@ function autoGeometry(coreTotal, rinseCore) {
 }
 // Regenerate the architectural model from state. Fit floor area, reserve features, and then place the inventory.
 function derive(dockVariant = state.dockVariant, siteContext =
-  typeof siteWorkspace === 'undefined' ? null : siteWorkspace.designConstraints?.(), reserveMarine = true) {
+  typeof siteWorkspace === 'undefined' ? null : siteWorkspace.designConstraints?.(), reserveMarine = true,
+  inventoryLimit = state.modules) {
   const floorHeight = floorPitch(state.slabThickness),
     sum = (a) => a.reduce((x, y) => x + y, 0),
     retailWant = (n) => apportion(state.vacancy, Math.max(0, n))[3],
@@ -2617,7 +2618,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
     return { ...result, ...layout, feature, blocked, max };
   }
   let best = null;
-  for (let n = Math.min(state.modules, Math.floor(state.areaCap / MODULE.area)); n >= 0; n--) {
+  for (let n = Math.min(inventoryLimit, Math.floor(state.areaCap / MODULE.area)); n >= 0; n--) {
     best = candidate(n, 0);
     if (best) break;
   }
@@ -2726,6 +2727,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
       });
     }
   let marineHall = null;
+  let max = availableBays;
   if (marineDock) {
     const probe = { R, r, width, slots, slotN, circulation, blocked, lobby, feature, roofPlan, floorHeight,
       slabThickness: state.slabThickness, coreEnvelope: state.coreEnvelope };
@@ -2733,16 +2735,19 @@ function derive(dockVariant = state.dockVariant, siteContext =
     probe.plaza = designPlaza(R, lobby, slots, feature.climbing, probe.crane);
     marineHall = siteContext.fitFirehall(probe, siteGeometry.floor);
     if (!marineHall) return derive(dockVariant, siteContext, false);
-    const portal = slots[marineHall.connection.slot];
-    blocked.add(portal.i);
-    Object.assign(portal, { blocked: true, use: 'blocked', firehallPortal: true });
+    for (const id of marineHall.blockedDocks) {
+      if (!blocked.has(id)) max--;
+      blocked.add(id);
+      Object.assign(slots[id], { blocked: true, use: 'blocked' });
+    }
+    if (count + k > max) {
+      const nextLimit = Math.max(0, max - k);
+      return derive(dockVariant, siteContext, nextLimit < inventoryLimit, nextLimit < inventoryLimit ? nextLimit : state.modules);
+    }
+    slots[marineHall.connection.slot].firehallPortal = true;
     core[FIREHALL] = marineHall.area;
-    circulation.marineLinkArea = marineHall.connection.area;
-    circulation.area += circulation.marineLinkArea;
-    circulation.corridorArea += circulation.marineLinkArea;
-    circulation.total += circulation.marineLinkArea;
   }
-  const max = availableBays - Number(Boolean(marineHall)), activeSlots = slots.filter((s) => !s.blocked);
+  const activeSlots = slots.filter((s) => !s.blocked);
   counts.push(0);
   const pins = new Map();
   const pinnedEdits = [];
@@ -2789,7 +2794,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
     outdoor = (vacancyCounts[1] + vacancyCounts[2]) * MODULE.area,
     primary =
       ringArea + circulation.bridgeArea + court + count * MODULE.area + roofPlan.serviceArea +
-      (marineHall?.area ?? 0) + (circulation.marineLinkArea ?? 0),
+      (marineHall?.area ?? 0),
     total = primary + retail + roofPlan.retailArea;
   if (state.bridgeSeating && circulation.bridges.length) circulation.bridgeLoungeSeed = state.seed;
   const layout = {

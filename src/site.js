@@ -219,7 +219,7 @@ const siteWorkspace = (() => {
           building.lobby.angle + angle, boatCapacity, { floor, context });
         if (!bay) return null;
         const { at, point, ...geometry } = bay;
-        return geometry;
+        return { ...geometry, blockedDocks: siteFirehallDockConflicts(bay, building, position, angle) };
       },
       resolve(R, r, slotN, coreEnvelope) {
         const fitKey = [R, r, slotN, coreEnvelope, state.floors, state.slabThickness, state.craneRunway].join('/');
@@ -407,11 +407,11 @@ const siteWorkspace = (() => {
             : ' The lobby approaches need a different alignment to meet dry grade.',
           dryArea = supports.lowerRooms.reduce((total, room) => total + room.area, 0),
           dry = dryArea > 0 ? ` ${Math.round(dryArea)} m² of additional lower-level programme.` : '',
-          boat = supports.boatBay ? ` A ${Math.round(supports.boatBay.connection.length)} m enclosed crew gallery connects the core to the ${supports.boatBay.capacity}-boat Firehall.`
+          boat = supports.boatBay ? ` The core extends along the canal to house the ${supports.boatBay.capacity}-boat Firehall.`
             : condition.value !== 'proposed' ? '' : sceneOptions().canalDepth < SITE_MIN_FIREBOAT_DEPTH
               ? ` The fireboat hall needs at least ${SITE_MIN_FIREBOAT_DEPTH.toFixed(2)} m of modeled water for draft and under-keel clearance.`
               : !linked() ? ' Link the site to the design to fit the Firehall and its core connection.'
-                : ` The ${boatCapacity.value}-boat Firehall needs a canal bank with room for an enclosed route to the core.`,
+                : ` The ${boatCapacity.value}-boat Firehall needs a usable canal bank beside the core.`,
           clearBays = supports.omitted.size ? ` ${supports.omitted.size} ground-level dock bays reserved over water.` : '',
           contextDocks = building.siteGeometry?.contextBays?.size ?? 0,
           contextNote = contextDocks ? ` ${contextDocks} dock positions are unavailable where they intersect the mapped bridges or theatre.` : '',

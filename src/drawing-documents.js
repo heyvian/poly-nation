@@ -430,16 +430,9 @@ function studyFloor(model, floor, kind) {
     const [sx, sz] = site.position, c = Math.cos(site.angle), s = Math.sin(site.angle),
       local = ([x, z]) => [(x - sx) * c + (z - sz) * s, (z - sz) * c - (x - sx) * s],
       out = (points, color, height, code) => shapes.push({ points: points.map(local), color, height, code, siteAnnex: true }),
-      half = bay.connection.width / 2,
-      sections = siteFirehallLinkCrossSections(siteFirehallLinkLevels(bay, site.floor)),
-      gallery = side => sections.map(section => {
-        const [x, , z] = section(side * half, 0);
-        return [x, z];
-      });
-    out([...gallery(1), ...gallery(-1).reverse()], CIRCULATION_COLOURS.corridor, 2.52, '');
-    out([bay.point(bay.serviceBack, -bay.halfWidth), bay.point(bay.rim, -bay.halfWidth),
-      bay.point(bay.rim, bay.halfWidth), bay.point(bay.serviceBack, bay.halfWidth)],
-      programme ? PROGRAMS[FIREHALL].color : '#e1e5dc', bay.ceiling - site.floor, programme ? 'FH' : '');
+      color = programme ? PROGRAMS[FIREHALL].color : '#e1e5dc', height = bay.roofLevel - site.floor;
+    out(bay.connection.outline, color, height, '');
+    out(bay.outline, color, height, programme ? 'FH' : '');
   }
   return shapes;
 }
@@ -840,7 +833,7 @@ function drawingSetPages(name, model, assignments) {
         marine = site.boatBay?.area ?? 0;
       note.textContent = `West Village · ${(site.terrain.datum + site.floor).toFixed(2)} m ground floor elevation` +
         `${model.siteGeometry?.canalArea ? ` · ${fmt(model.siteGeometry.canalArea)} m² of ground plate open at the water` : ''}` +
-        (marine ? `. The ${fmt(marine)} m² marine hall is the permanent Firehall programme. Its enclosed crew gallery is counted under circulation.` : '.') +
+        (marine ? `. The ${fmt(marine)} m² canal wing is the permanent Firehall programme.` : '.') +
         (dry ? ` The separate site area schedule records ${fmt(dry)} m² of dry lower-level space.` : '');
       page.append(note);
     }

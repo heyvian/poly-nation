@@ -1204,7 +1204,7 @@ function rebuildDesign({ preserveAllocation = false } = {}) {
   $('totalArea').textContent = fmt(m.total);
   $('coreArea').textContent = fmt(
     m.ringArea + m.circulation.bridgeArea + m.court + m.roofPlan.area +
-    (m.marineHall?.area ?? 0) + (m.circulation.marineLinkArea ?? 0)
+    (m.marineHall?.area ?? 0)
   );
   $('moduleArea').textContent = fmt(m.count * 81);
   $('totalModules').textContent = m.count;
@@ -1252,8 +1252,7 @@ function rebuildDesign({ preserveAllocation = false } = {}) {
   }
   if (m.circulation.total) {
     for (const [name, value, color] of [
-      ['Corridors / links', m.circulation.corridorArea - m.circulation.bridgeArea - (m.circulation.marineLinkArea ?? 0), '#eee9da'],
-      ['Firehall crew gallery', m.circulation.marineLinkArea ?? 0, '#a36051'],
+      ['Corridors / links', m.circulation.corridorArea - m.circulation.bridgeArea, '#eee9da'],
       ['Atrium bridges / stairs', m.circulation.bridgeArea, '#d9bb87'],
       ['Elevator blocks', m.circulation.elevatorArea, '#777a91'],
       ['Shared lobbies', m.circulation.hubArea, '#80509e']
@@ -1364,7 +1363,10 @@ $('export').onclick = () => {
         groundFloorElevation: site ? site.terrain.datum + site.floor : null,
         additionalDryArea: site?.lowerRooms.reduce((sum, room) => sum + room.area, 0) ?? 0,
         permanentFirehallArea: m.marineHall?.area ?? 0,
-        firehallLinkArea: m.circulation.marineLinkArea ?? 0
+        firehallWing: m.marineHall ? {
+          berths: m.marineHall.capacity, footprint: m.marineHall.outline,
+          sharedBay: m.marineHall.connection.slot, reservedDocks: m.marineHall.blockedDocks
+        } : null
       } }),
       geometry: {
         outerFootprint: Math.PI * m.R * m.R,

@@ -358,11 +358,9 @@ function buildNavigation(m, includeBridgeSeats = true) {
       const cos = Math.cos(site.angle), sin = Math.sin(site.angle), [sx, sz] = site.position,
         toLocal = ([x, y, z]) => [(x - sx) * cos + (z - sz) * sin,
           y - site.foundation + 0.01, -(x - sx) * sin + (z - sz) * cos],
-        route = siteFirehallLinkLevels(bay, site.floor).map(toLocal),
-        [x, z] = bay.point(bay.connection.station, bay.connection.side * (bay.halfWidth - 1.0)),
-        inside = toLocal([x, bay.serviceFloor, z]),
+        route = bay.connection.path.map(([x, z]) => toLocal([x, site.floor, z])), inside = route.at(-1),
         hall = node(inside, 'firehall', { f: 0, program: FIREHALL });
-      connect(corridor.node, hall, [...pathWithin(corridor, angle, radius), ...route, inside], 'firehallLink');
+      connect(corridor.node, hall, [...pathWithin(corridor, angle, radius), ...route], 'firehallThreshold');
     }
   }
   // Occupied modules and adaptive public decks are accessible destinations through their dock doors.

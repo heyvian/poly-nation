@@ -537,7 +537,7 @@ with serve_lab(root) as url, sync_playwright() as p:
             linked.add(to); queue.push(to);
           }
           drawSitePumphouse(mesh, plan.originalTerrain, siteWorkspace.registration);
-          drawSiteFirehallLink(mesh, bay, plan.floor, plan.terrain, rgb('#aaaabb'), rgb('#778877'), rgb('#abbaaa'));
+          drawSiteFirehallJoint(mesh, bay, placed, plan, rgb('#aaaabb'), rgb('#778877'), rgb('#abbaaa'));
           const blocked = model.slots.filter(slot => slot.contextReserved),
             tall = blocked.some(slot => slot.f > 0),
             wallAxis = Math.round(mod(model.lobby.angle + Math.PI / 2, TAU) / TAU * model.slotN) % model.slotN,
@@ -547,14 +547,16 @@ with serve_lab(root) as url, sync_playwright() as p:
           return bay.boat.length >= 11 && bay.slipCenters.length === bay.capacity &&
             bay.maintenanceArea >= 120 && plan.water.overlaps(bay.at(bay.back + 0.2)) &&
             model.rooms.every(room => room.id !== FIREHALL) && model.core[FIREHALL] === bay.area &&
-            model.circulation.marineLinkArea === bay.connection.area && model.total <= state.areaCap + 1e-6 &&
+            bay.connection.gap <= SITE_FIREHALL_JOINT_MAX && bay.serviceFloor === plan.floor &&
+            Math.abs(bay.roofLevel - (plan.floor + model.floorHeight)) < 1e-6 && model.total <= state.areaCap + 1e-6 &&
+            bay.blockedDocks.length > 1 && bay.blockedDocks.every(id => model.slots[id].blocked) &&
             model.slots[bay.connection.slot].firehallPortal && nav.edges[hall.id].length === 1 &&
             modules.length === model.counts[FIREHALL] && modules.every(node => linked.has(node.id)) &&
             tall && blocked.every(slot => slot.blocked && slot.p === EMPTY) &&
             [...reusable].every(id => wall.blocked.has(id)) &&
-            cuts.includes('boat-garage') && cuts.includes('boat-hall-cross') &&
+            cuts.includes('boat-garage') && cuts.includes('boat-hall-cross') && cuts.includes('boat-core-joint') &&
             volumes.length === 2 && mesh.solid.length > 1800 && mesh.solid.every(Number.isFinite) &&
-            mesh.groups.some(group => group.layer === 'Site_Firehall_Boat_Core_Link');
+            mesh.groups.some(group => group.layer === 'Site_Firehall_Boat_Core_Joint');
         }''')
     linked.evaluate("() => { $('siteCanalDepth').value = '1.5'; $('siteCanalDepth').onchange(); }")
     linked.wait_for_function('model.marineStudy && !model.marineHall')

@@ -1,8 +1,12 @@
 # Changelog
 
+## Firehall core wing
+
+- Extend the lower core directly along the canal for the marine workshop and berths. Continue the first elevated slab and match the opaque façade thickness. Reserve intersecting docks and move elevated runway supports clear of the wing.
+
 ## Connected Firehall and site clearances
 
-- Fit an enclosed crew gallery between the core and the marine workshop. Count the hall as permanent Firehall programme and the gallery in the circulation schedule. Favour nearby bays in the Firehall's ground-first module allocation.
+- Place the marine hall within the permanent Firehall programme and favour nearby bays in the Firehall's ground-first module allocation.
 - Show Pumphouse Theatre in plan and 3D using the registered vector footprint and a provisional 9 m height. Omit docks where the theatre or a mapped pedestrian bridge intersects their floor-specific envelope. Prefer those blank façade spans for climbing where clearance and dry access permit.
 
 ## Parcel 4 site registration and paths

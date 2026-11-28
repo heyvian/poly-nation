@@ -90,15 +90,12 @@ function siteDistrictReservedLand(model, plan, includeModules = true) {
       .map((slot) => siteModuleFootprint(model, slot, position, angle).corners) : [], boat = plan.boatBay,
     hall = boat ? [boat.point(boat.serviceBack, -boat.halfWidth), boat.point(boat.rim, -boat.halfWidth),
       boat.point(boat.rim, boat.halfWidth), boat.point(boat.serviceBack, boat.halfWidth)] : null,
-    link = boat?.connection && includeModules ? siteFirehallLinkCrossSections(siteFirehallLinkLevels(boat, plan.floor)) : [],
-    half = (boat?.connection?.width ?? 0) / 2,
-    galleries = link.slice(1).map((next, i) => [link[i](-half, 0), next(-half, 0), next(half, 0), link[i](half, 0)]
-      .map(([x, , z]) => [x, z])),
+    wingJoint = boat?.connection ? [boat.connection.outline] : [],
     runwayPiers = plan.runway?.poles.flatMap((azimuth) => plan.runway.radii.map((radius) => {
       const left = siteLine(position, azimuth, -0.68), right = siteLine(position, azimuth, 0.68);
       return [left(radius - 0.68), left(radius + 0.68), right(radius + 0.68), right(radius - 0.68)];
     })) ?? [];
-  return [core, ...modules, ...runwayPiers, ...galleries, ...(hall ? [hall] : [])].map(siteDistrictRegion).filter(Boolean);
+  return [core, ...modules, ...runwayPiers, ...wingJoint, ...(hall ? [hall] : [])].map(siteDistrictRegion).filter(Boolean);
 }
 
 // Each segment keeps its original bearing. Station variables are actual metres along the traced path.

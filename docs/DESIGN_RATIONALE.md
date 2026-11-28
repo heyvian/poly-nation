@@ -126,7 +126,7 @@ The canal can open to the atrium or pass beneath a sloped glazed enclosure. Wher
 
 The flat faces of the modules can meet flat collars on the round ring or a continuous faceted wall. Folding bay shutters secure the long-term opening and fit above the threshold when raised. Smaller weather seals belong to the individual modules and to the public garden and balcony entrances. The crane runway stays circular and follows the same column grid.
 
-The Firehall pairs three or six enclosed parallel wet berths with a continuous service quay and a marine workshop. The canal feeds the slips and an enclosed crew gallery connects the workshop to the ring corridor. The marine hall provides the permanent Firehall area. Crew quarters and social spaces stay in the removable modules, with ground-floor assignments favoured near the core connection. The student's firehall plans informed the slip and quay arrangement.
+The Firehall pairs three or six enclosed parallel wet berths with a continuous service quay and a marine workshop. The outer edge of the lower core extends along the canal and its first elevated slab covers the berths. The exterior wall and radial frame continue into the wing. The workshop opens directly off the ring corridor. The wing provides the permanent Firehall area. Crew quarters and social spaces stay in the removable modules, with ground-floor assignments favoured near the core connection. The student's firehall plans informed the slip and quay arrangement.
 
 ### A public roof
 
