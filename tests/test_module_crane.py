@@ -20,6 +20,8 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     before = page.evaluate('JSON.stringify([model.total, model.rooms, model.slots])')
     page.locator('#moduleCraneControls summary').click()
     expect(page.locator('#craneRunway')).to_have_value('elevated')
+    expect(page.locator('#craneStage')).to_have_value('idle')
+    page.wait_for_function('gpu.mesh.craneCaterpillar && craneAnimation.angle > 0.01')
     page.locator('#craneStage').select_option('insert')
     expect(page.locator('#craneStatus')).to_contain_text('Level 2')
     result = page.evaluate('''() => {

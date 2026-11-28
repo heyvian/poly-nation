@@ -1,5 +1,9 @@
 # Changelog
 
+## Public gantry ride
+
+- Run the gantry as a public ride by default between installations. Animate the caterpillar cars on the elevated runway and the scenic cabin on the other supports. Keep the parked and installation poses available in every live view.
+
 ## Atrium canal and public dock
 
 - Connect landings to existing atrium paths, set planting beds back from the connectors, and fit a longer bank-side dock with two access stairs where they clear the structure. Show summer moorings where the channel is wide enough.

@@ -1,7 +1,7 @@
 'use strict';
 
 const CRANE_STAGES = {
-  parked: 'Parked', pickup: '1 · Pick up at grade', hoist: '2 · Hoist beyond the stack',
+  idle: 'Public ride when idle', parked: 'Parked', pickup: '1 · Pick up at grade', hoist: '2 · Hoist beyond the stack',
   transfer: '3 · Engage the dock guides', insert: '4 · Feed into the dock', travel: 'Unloaded gantry travel',
   caterpillar: 'Caterpillar ride'
 };
@@ -20,7 +20,8 @@ const CRANE_BALLAST = 245; // kN, conceptual ballast over the inner bogies
 const CRANE_ELEVATED_GIRDER_DEPTH = 1.28;
 const ELEVATED_ARRIVAL_WIDTH = 10.4;
 const CATERPILLAR_COLOURS = ['#b96c58', '#cf9e59', '#899872', '#5f8882', '#ab7b7d'];
-const craneTravelStage = (stage) => stage === 'travel' || stage === 'caterpillar';
+const craneRideStage = stage => stage === 'idle' || stage === 'caterpillar';
+const craneTravelStage = stage => stage === 'travel' || craneRideStage(stage);
 
 function elevatedRunwaySupports(crane) {
   const count = Math.ceil(TAU * crane.tower / 12), pitch = TAU / count,
@@ -408,8 +409,30 @@ function drawCraneGantry(mesh, crane, pose, paint) {
   drawCraneHoist(mesh, block, member, crane, pose, dark, steel, amber);
 
   if (pose.slot) drawCraneCassette(mesh, angle, pose, amber);
+  if (craneRideStage(pose.stage) && crane.runway !== 'elevated')
+    drawCraneScenicCabin(mesh, crane, pose, paint, steel);
   mark('Crane_Motion_End');
-  if (pose.stage === 'caterpillar' && crane.runway === 'elevated') drawCraneCaterpillar(mesh, crane, angle);
+  if (craneRideStage(pose.stage) && crane.runway === 'elevated') drawCraneCaterpillar(mesh, crane, angle);
+}
+
+function drawCraneScenicCabin(mesh, crane, pose, paint, steel) {
+  const { block, point, member } = craneFrame(mesh, pose.angle), radial = crane.liftOuter - 1.85,
+    top = craneBoomUnderside(crane, radial) - 0.42, deck = top - 2.82,
+    amber = rgb('#b89163'), glass = rgb('#8eaeb0');
+  mesh.mark('Crane_Public_Ride_Cabin', 'Covered passenger ride carried below the outboard gantry');
+  for (const end of [-1.46, 1.46]) for (const side of [-1.06, 1.06]) {
+    member([radial + end, side, deck], [radial + end, side, top + 0.52], 0.12, steel);
+    block(radial + end * 0.54, 0, deck + 0.16, 1.80, 0.46, 0.46, paint);
+  }
+  block(radial, 0, deck, 2.44, 0.20, 3.28, amber, true);
+  block(radial, 0, deck + 2.16, 2.52, 0.20, 3.36, paint, true);
+  for (const side of [-1.08, 1.08]) {
+    const [a,b,c,d] = [point(radial - 1.46, side, deck + 0.33), point(radial + 1.46, side, deck + 0.33),
+      point(radial + 1.46, side, deck + 1.99), point(radial - 1.46, side, deck + 1.99)];
+    mesh.quad(a,b,c,d,glass,mesh.glass,0.40);
+    mesh.line(a,b,steel);
+  }
+  block(radial, 0, deck + 2.10, 0.19, 0.044, 0.25, [1.15, 0.78, 0.49]);
 }
 
 function gantrySolarStations(crane) {
@@ -539,8 +562,8 @@ function drawCraneCassette(mesh, angle, pose, amber) {
 
 const craneAnimation = { angle: 0, last: 0, paused: false };
 
-function craneCaterpillarPreview() {
-  return { craneStage: 'caterpillar', craneBearing: craneDegrees(state.craneBearing * Math.PI / 180 + craneAnimation.angle) };
+function craneTravelPreview() {
+  return { craneStage: state.craneStage, craneBearing: craneDegrees(state.craneBearing * Math.PI / 180 + craneAnimation.angle) };
 }
 
 function craneDegrees(angle) {
@@ -553,7 +576,8 @@ function showCranePosition(model, pose) {
   const above = pose.slot && model.slots.some((slot) => slot.f > pose.slot.f && slot.j === pose.slot.j && !slot.blocked && slot.p !== EMPTY);
   let message = pose.blocked ? 'This level has no clear insertion lane.'
     : pose.slot ? `Level ${pose.slot.f + 1} · Bay ${pose.slot.j + 1}${above ? ' · Occupied above' : ''}`
-      : pose.stage === 'caterpillar' ? (craneAnimation.paused ? 'Caterpillar ride paused' : 'Caterpillar ride · Five cars')
+      : craneRideStage(pose.stage) ? (craneAnimation.paused ? 'Public gantry ride paused' :
+        crane.runway === 'elevated' ? 'Caterpillar ride · Five cars' : 'Public gantry ride · Scenic cabin')
         : pose.stage === 'travel' ? 'Unloaded gantry travel' : 'Parked';
   if (crane.runway === 'moat') {
     const axis = crane.gateAngles.find((a) => barrierLift(crane, a, pose.angle) < Math.PI / 2);
@@ -577,7 +601,7 @@ function refreshCraneControls(model) {
   control.value = state.craneStage;
   for (const id of ['craneStage', 'craneBearing', 'craneBearingDegrees', 'focusCrane']) $(id).disabled = !crane;
   park.hidden = !crane || !craneTravelStage(state.craneStage);
-  park.textContent = state.craneStage === 'caterpillar' ? (craneAnimation.paused ? 'Resume ride' : 'Pause ride') : 'Park here';
+  park.textContent = craneRideStage(state.craneStage) ? (craneAnimation.paused ? 'Resume ride' : 'Pause ride') : 'Park here';
   $('craneBearing').value = $('craneBearingDegrees').value = String(state.craneBearing);
   floor.max = String(model?.layers.length ?? 1);
   floor.value = String(clamp(state.craneFloor, 1, model?.layers.length ?? 1));
@@ -649,6 +673,14 @@ function drawElevatedArrivals(mesh, model) {
   }
 }
 
+function refreshCraneView(model) {
+  if (!$('massingPhase').hidden) upload(model);
+  else {
+    massingMeshDirty = true;
+    document.dispatchEvent(new Event('poly-nation-crane-change'));
+  }
+}
+
 function initCraneControls() {
   const select = $('craneStage');
   const runway = $('craneRunway');
@@ -672,7 +704,7 @@ function initCraneControls() {
     craneAnimation.last = 0;
     craneAnimation.paused = false;
     refreshCraneControls(model);
-    if (model && !pending) upload(model);
+    if (model && !pending) refreshCraneView(model);
     queueSave();
   };
   for (const id of ['craneStage', 'craneFloor']) $(id).onchange = change;
@@ -684,13 +716,13 @@ function initCraneControls() {
     craneAnimation.last = 0;
     const mesh = software ? softwareMesh : gpu?.mesh, pose = moduleCranePose(model, model.crane, state);
     showCranePosition(model, pose);
-    if (!pending && mesh?.craneMotion) {
+    if (!pending && !$('massingPhase').hidden && mesh?.craneMotion) {
       moveCraneTo(mesh, pose.angle, software ? null : gl, gpu);
       draw();
     } else if (!pending && !frame) {
       frame = requestAnimationFrame(() => {
         frame = 0;
-        if (!pending) upload(model);
+        if (!pending) refreshCraneView(model);
       });
     }
     queueSave();
@@ -699,11 +731,11 @@ function initCraneControls() {
   $('craneBearingDegrees').onchange = (event) => setBearing(event.target.valueAsNumber);
   $('parkCrane').onclick = () => {
     const requested = state.craneBearing * Math.PI / 180 + craneAnimation.angle;
-    if (state.craneStage === 'caterpillar') {
+    if (craneRideStage(state.craneStage)) {
       craneAnimation.paused = !craneAnimation.paused;
       craneAnimation.last = 0;
       refreshCraneControls(model);
-      showCranePosition(model, { angle: requested, stage: 'caterpillar' });
+      showCranePosition(model, { angle: requested, stage: state.craneStage });
       return;
     }
     $('craneBearing').value = String(craneDegrees(requested));
@@ -722,7 +754,7 @@ function initCraneControls() {
     const pose = moduleCranePose(model, crane, state), current = software ? softwareMesh : gpu?.mesh,
       angle = pose.angle + (craneTravelStage(pose.stage) ? craneAnimation.angle : 0),
       { point } = craneFrame(current, angle), aspect = canvas.clientWidth / canvas.clientHeight,
-      pivot = modelViewPivot(current), corners = [], ride = pose.stage === 'caterpillar';
+      pivot = modelViewPivot(current), corners = [], ride = craneRideStage(pose.stage) && crane.runway === 'elevated';
     // A side-on oblique reads the lift column and insertion direction in one view.
     camera.az = angle + 0.96;
     camera.el = 0.34;
@@ -745,7 +777,7 @@ function prepareCraneMotion(mesh, crane = model?.crane) {
   const start = mesh.groups.find((g) => g.layer === 'Crane_Traveling_Gantry'),
     end = mesh.groups.find((g) => g.layer === 'Crane_Motion_End');
   if (!start || !end) return;
-  mesh.craneMotion = ['solid', 'lines'].map((kind) => ({ kind, start: start[kind],
+  mesh.craneMotion = ['solid', 'lines', 'glass'].map((kind) => ({ kind, start: start[kind],
     source: mesh[kind].slice(start[kind], end[kind]) }));
   mesh.cranePlan = crane;
   mesh.craneBaseBearing = state.craneBearing * Math.PI / 180;
@@ -768,7 +800,8 @@ function prepareCraneMotion(mesh, crane = model?.crane) {
 }
 
 function animateCraneMotion(mesh, dt, gl, renderer) {
-  craneAnimation.angle = mod(craneAnimation.angle + dt * TAU / 58, TAU);
+  const period = state.craneStage === 'idle' ? 82 : 58;
+  craneAnimation.angle = mod(craneAnimation.angle + dt * TAU / period, TAU);
   const angle = state.craneBearing * Math.PI / 180 + craneAnimation.angle;
   moveCraneTo(mesh, angle, gl, renderer);
   if ($('moduleCraneControls').open) showCranePosition(model, { angle, stage: state.craneStage });

@@ -113,6 +113,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.goto(url + '/')
     page.evaluate('''() => {
       state.simRunning = state.animateSwing = false;
+      state.craneStage = 'parked';
       window.designScenes = {};
       const paint = paintSoftware;
       paintSoftware = (...args) => {

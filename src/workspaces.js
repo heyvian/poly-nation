@@ -150,6 +150,7 @@ requestAnimationFrame(animateSwingFrame);
     if (activeWorkspace !== 'materials') materialWorkspace.settings();
     refreshActiveView();
   });
+  document.addEventListener('poly-nation-crane-change', refreshActiveView);
   document.addEventListener('poly-nation-appearance-change', () => {
     if (activeWorkspace === 'massing') upload(model);
     else refreshActiveView();

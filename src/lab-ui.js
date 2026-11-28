@@ -1424,7 +1424,7 @@ $('export').onclick = () => {
   if (!model) return;
   const m = model, site = siteWorkspace.designModel(m).sitePlan,
     data = {
-      schemaVersion: 17,
+      schemaVersion: 18,
       crossPollination: {
         live: occupancy
           ? {
@@ -1557,7 +1557,7 @@ let saveTimer;
 function saveNow() {
   try {
     const crossPollination = { comparisons: cpHistory };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ state, camera, crossPollination }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ schemaVersion: 18, state, camera, crossPollination }));
     $('saveStatus').textContent = 'Saved locally';
   } catch (e) {
     $('saveStatus').textContent = 'Local save unavailable — use JSON';
@@ -1607,7 +1607,7 @@ function applySaved(data) {
   else if (CANAL_ATRIUM_MODES.includes(s.canalAtriumSeal)) d.canalAtriumSeal = s.canalAtriumSeal;
   if (['off', 'tempered'].includes(s.atriumHeat)) d.atriumHeat = s.atriumHeat;
   d.atriumOpaquePct = Math.round(d.atriumOpaquePct);
-  if (s.craneStage === 'ride') d.craneStage = 'travel';
+  if (s.craneStage === 'ride' || s.craneStage === 'parked' && !(data.schemaVersion >= 18)) d.craneStage = 'idle';
   else if (Object.hasOwn(CRANE_STAGES, s.craneStage)) d.craneStage = s.craneStage;
   if (Object.hasOwn(CRANE_RUNWAYS, s.craneRunway)) d.craneRunway = s.craneRunway;
   if (d.craneRunway !== 'elevated' && d.craneStage === 'caterpillar') d.craneStage = 'travel';

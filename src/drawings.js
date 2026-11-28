@@ -1421,8 +1421,8 @@ const openDrawingWorkspace = (() => {
       }
       const includeSite = sitePlacementVisible(), includeTerrain = siteTerrainVisible(),
         runway = settings.craneRunway === 'design' ? sourceModel.crane?.runway : settings.craneRunway,
-        caterpillar = runway === 'elevated' && state.craneStage === 'caterpillar',
-        craneBearing = settings.craneBearing ?? (caterpillar ? craneCaterpillarPreview().craneBearing : state.craneBearing),
+        caterpillar = runway === 'elevated' && craneRideStage(state.craneStage),
+        craneBearing = settings.craneBearing ?? (caterpillar ? craneTravelPreview().craneBearing : state.craneBearing),
         mode = `${settings.source}/${settings.mode}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}`;
       if (!settings.detail && (!geometry || renderedGeometryMode !== mode)) {
         const view = {

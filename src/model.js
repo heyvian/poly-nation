@@ -89,7 +89,7 @@ const UNASSIGNED = { id: 'unused', name: 'Unassigned', short: '—', goal: 0, co
     atriumHeat: 'tempered',
     solarMast: false,
     solarGantry: false,
-    craneStage: 'parked',
+    craneStage: 'idle',
     craneRunway: 'elevated',
     craneBearing: 316,
     craneFloor: 2,

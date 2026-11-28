@@ -105,7 +105,7 @@ const materialWorkspace = (() => {
       showRoofDeck: true,
       showFacade: true,
       roof: true,
-      ...(state.craneStage === 'caterpillar' ? craneCaterpillarPreview() : {})
+      ...(craneTravelStage(state.craneStage) ? craneTravelPreview() : {})
     };
     const currentSlots = new Set(
       [study.model, model].flatMap((layout) => layout.slots
