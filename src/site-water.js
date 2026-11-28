@@ -88,7 +88,7 @@ function terrainOutsideSiteWater(triangle, waterPlanes) {
   return land;
 }
 
-function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour, moat = false }) {
+function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour, moat = false, winter = false, iceOpening = null }) {
   if (!study?.faces.length) return;
   const proposedBed = ([x, level, z]) => [
       x,
@@ -96,21 +96,30 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
       z
     ],
     atGround = ([x, , z]) => [x, siteTerrainHeight(terrain, x, z), z];
-  function faces(kind, name, color, project) {
-    const fill = rgb(color);
+  function faces(kind, name, color, project, clip = null, exclude = false) {
+    const fill = rgb(color), ice = winter && name.includes('ice');
     mesh.mark(name);
     for (const { kind: faceKind, polygon } of study.faces) {
       if (faceKind !== kind) continue;
-      const p = project ? polygon.map(project) : polygon;
-      for (let i = 1; i + 1 < p.length; i++) mesh.tri(p[0], p[i], p[i + 1], fill);
+      const parts = clip ? (exclude ? terrainOutsideSiteWater(polygon, [clip]) : [trimDrawingFace(polygon, clip)]) : [polygon];
+      for (const part of parts) {
+        const p = project ? part.map(project) : part,
+          variance = ice && p.length ? 0.015 * Math.sin(p[0][0] * 0.37 + p[0][2] * 0.28) : 0,
+          ink = variance ? fill.map(value => value + variance) : fill;
+        for (let i = 1; i + 1 < p.length; i++) mesh.tri(p[0], p[i], p[i + 1], ink);
+      }
     }
   }
   if (study.faces.some(({ kind }) => kind === 'proposed'))
     faces('proposed', moat ? 'Site moat bed' : 'Site canal bed', '#a59b7c', proposedBed);
   if (showWater) {
-    if (!moat) faces('existing', 'Site Bow River water', waterColour ?? '#7cb2c4');
+    if (!moat && winter) {
+      faces('existing', 'Site Bow River ice', '#b7d0d9', null, iceOpening, true);
+      if (iceOpening) faces('existing', 'Site Bow River wheel opening', '#4a8294', null, iceOpening);
+    } else if (!moat) faces('existing', 'Site Bow River water', waterColour ?? '#7cb2c4');
     if (study.faces.some(({ kind }) => kind === 'proposed'))
-      faces('proposed', moat ? 'Site moat water' : 'Site canal water', waterColour ?? '#4a939e');
+      faces('proposed', winter ? (moat ? 'Site moat ice' : 'Site canal ice') : (moat ? 'Site moat water' : 'Site canal water'),
+        winter ? '#bdcfd3' : waterColour ?? '#4a939e');
   }
   mesh.mark('Site water banks');
   const clay = rgb('#9d9d81'),
@@ -152,7 +161,7 @@ function siteDryBankParts({ line: [a, b], kind }, water) {
   return dry;
 }
 
-function addSiteMoat(mesh, terrain, moat, annulus, district, water, { showWater, canalDepth, includeTerrain, color }) {
+function addSiteMoat(mesh, terrain, moat, annulus, district, water, { showWater, canalDepth, includeTerrain, color, winter, iceOpening }) {
   const depth = moat.connected ? canalDepth : MOAT_BED_DEPTH,
     banks = moat.connected ? annulus.banks.flatMap((bank) => siteDryBankParts(bank, water)) : annulus.banks;
   let faces = annulus.faces;
@@ -169,6 +178,6 @@ function addSiteMoat(mesh, terrain, moat, annulus, district, water, { showWater,
   }
   if (includeTerrain && district) addSiteWater(mesh, terrain, {
     ...district, banks: moat.connected ? district.banks.flatMap((bank) => siteDryBankParts(bank, moat.footprint)) : district.banks
-  }, { showWater, canalDepth, waterColour: moat.connected ? color : undefined });
-  addSiteWater(mesh, terrain, { banks, faces }, { showWater, canalDepth: depth, waterColour: color, moat: true });
+  }, { showWater, canalDepth, waterColour: moat.connected ? color : undefined, winter, iceOpening });
+  addSiteWater(mesh, terrain, { banks, faces }, { showWater, canalDepth: depth, waterColour: color, moat: true, winter });
 }

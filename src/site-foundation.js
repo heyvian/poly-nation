@@ -410,6 +410,14 @@ function siteModuleFootprint(model, slot, position, bearing) {
   return { angle, width, from, to, corners: [left(from), left(to), right(to), right(from)] };
 }
 
+function siteModuleInsertionFootprint(model, slot, position, bearing) {
+  const angle = slot.angle + bearing, { liftOuter } = craneStagingEnvelope(model.R),
+    halfWidth = craneCassetteRig().jawHalfWidth + 0.48, from = model.R + BUILD_SECTION.dockGap - 0.15,
+    to = liftOuter + 0.55,
+    left = siteLine(position, angle, -halfWidth), right = siteLine(position, angle, halfWidth);
+  return [left(from), left(to), right(to), right(from)];
+}
+
 function siteGroundStorey(model, terrain, position, angle, radius, water) {
   const omitted = new Set(), wetBays = new Set(), land = [], perimeter = [], footprints = [];
   if (water.overlaps(position, radius)) {
@@ -699,7 +707,7 @@ function siteFoundationPlan(model, terrain, {
     floors.push(slot.f);
     dockFloors.set(slot.j, floors);
   }
-  const plan = { position, angle, radius, foundation, floor, pitch, roofLevel: model.roofPlan.y, dockFloors, groundAtPin, water, rows,
+  const plan = { position, angle, radius, foundation, floor, pitch, roofLevel: model.roofPlan.y, rideHeight: model.feature.ride.height, dockFloors, groundAtPin, water, rows,
     crossingOffset, anchor, crossingDeck, crossingSoffit, atriumSoffit, atriumRadius: model.r, canalSpan: span, lookouts,
     omitted: matchedDesign ? (model.siteGeometry.waterDocks ?? model.siteGeometry.wetBays) : ground?.omitted ?? new Set(),
     wetBays: matchedDesign ? model.siteGeometry.wetBays : ground?.wetBays ?? new Set(), mastCrossing, mastRadius, mastSeats,
@@ -711,6 +719,7 @@ function siteFoundationPlan(model, terrain, {
       .some(({ wet, transfer }) => wet && !transfer) ||
       mastCrossing && mastSeats.length < 2 };
   plan.canalAtrium = planCanalAtriumEnclosure(model, plan, districtSurface, rowAngle);
+  plan.groundCanalBridge = Boolean(plan.canalAtrium && !plan.canalSpan.raised && model.greenhouse);
   plan.publicZones = sitePublicRealm(model, plan, registration, network, context);
   plan.contextReach = Math.max(plan.contextReach, ...plan.publicZones.map(zone => zone.r + zone.depth));
   return plan;
@@ -773,7 +782,7 @@ function drawSitePiledWall(mesh, at, tangent, run, terrain, top, concrete, cap, 
   }
 }
 
-function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = 2, dryGeometry = null) {
+function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = 2, dryGeometry = null, winter = false) {
   const { floor, foundation, terrain, water, radius, position, rows, columns, foundationRings } = plan,
     concrete = rgb('#b3b1a1'), stone = rgb('#a6a28f'), steel = rgb('#546e65'), paving = rgb('#c7c0aa'),
     rail = rgb('#475e57'), beamTop = floor - SITE_PLATFORM_BEAM_TOP;
@@ -813,10 +822,11 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
   sector(model.R, radius, beamTop, SITE_PLATFORM_BEAM_TOP, paving);
   if (dryGeometry) dryGeometry.trimMesh(mesh, platformStart);
   if (model.greenhouse) {
+    const courtyardCut = !plan.canalSpan.raised && plan.canalAtrium ? siteCanalOpening(plan, true) : dryGeometry;
     const start = mesh.solid.length, underside = foundation + storey.underside;
     mesh.mark('Site_Atrium_Subbase', 'Slab-on-grade on compacted granular base');
     sector(0, model.r, underside - 0.31, 0.31, stone);
-    if (dryGeometry) dryGeometry.trimMesh(mesh, start);
+    if (courtyardCut) courtyardCut.trimMesh(mesh, start);
     const fillStart = mesh.solid.length, top = underside - 0.31,
       boundary = Array.from({ length: 96 }, (_, i) => siteLine(position, i * TAU / 96)(model.r)),
       at = ([x, z]) => [x, top, z], grade = ([x, z]) => [x, Math.min(top - 0.015, siteTerrainHeight(terrain, x, z)), z],
@@ -828,7 +838,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
       mesh.tri(grade(a), grade(b), centreGrade, gravel);
       mesh.quad(at(a), at(b), grade(b), grade(a), gravel);
     }
-    if (dryGeometry) dryGeometry.trimMesh(mesh, fillStart);
+    if (courtyardCut) courtyardCut.trimMesh(mesh, fillStart);
   }
   const ringsStart = mesh.solid.length;
   mesh.mark('Site_Foundation_Ring_Girders', 'Annular collectors below the permanent core');
@@ -969,7 +979,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
     slab(route, outer, level, route.nodes[0][0], level);
   }
   const { boatBay } = plan;
-  drawSiteFirehallBoatHall(mesh, boatBay, terrain, concrete, steel, paving);
+  drawSiteFirehallBoatHall(mesh, boatBay, terrain, concrete, steel, paving, winter);
   if (boatBay?.connection) drawSiteFirehallJoint(mesh, boatBay, model, plan, concrete, steel, paving);
   for (const access of plan.accesses) {
     mesh.mark('Site_Access_Lobby_Walks', 'Graded approaches to the ground-floor lobbies');
@@ -1046,7 +1056,8 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
       }
     }
   }
-  drawCanalAtriumEnclosure(mesh, plan);
+  if (plan.groundCanalBridge) drawGroundCanalBridge(mesh, model, plan);
+  drawCanalAtriumEnclosure(mesh, plan, winter);
 }
 
 function siteFoundationAxo(model, plan, surface, canalDepth, registration) {

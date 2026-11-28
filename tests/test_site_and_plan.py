@@ -171,7 +171,7 @@ with serve_lab(root) as url, sync_playwright() as p:
         page.mouse.click(*point)
 
     start = footprint.get_attribute('transform')
-    pick(140, 120)
+    pick(257, 410)
     expect(page.locator('#sitePlacementStatus')).to_contain_text('inside Parcel 4')
     expect(footprint).to_have_attribute('transform', start)
     pick(335, 407)
@@ -541,6 +541,8 @@ with serve_lab(root) as url, sync_playwright() as p:
         runway.poles.every(axis => runway.radii.every(radius => !context(siteFootprintAt(siteLine(position, axis)(radius), 2.45)))) &&
         plan.publicZones.length > 3 && new Set(plan.publicZones.map(zone => zone.kind)).size > 2 &&
         plan.publicZones.some(zone => zone.r > model.crane.tower) &&
+        model.siteGeometry.insertionBays.size > 0 && [...model.siteGeometry.insertionBays].every(id =>
+          model.slots[id].blocked && model.slots[id].p === EMPTY) &&
         plan.publicZones.every(zone => zone.bounds.every(point =>
           Math.hypot(...sub(point, plan.position)) <= model.crane.tower + 20 && !plan.water.overlaps(point)));
     }''')

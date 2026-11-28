@@ -2620,7 +2620,8 @@ function derive(dockVariant = state.dockVariant, siteContext =
       roofPlan
     };
     if (site) result.siteGeometry = {
-      wetBays: site.wetBays, waterDocks: site.waterDocks, contextBays: site.contextBays, canalArea: site.cutRing + site.cutCourt,
+      wetBays: site.wetBays, waterDocks: site.waterDocks, contextBays: site.contextBays, insertionBays: site.insertionBays,
+      canalArea: site.cutRing + site.cutCourt,
       ringCutArea: site.cutRing, atriumCutArea: site.cutCourt,
       ground: siteContext.ground, floor: site.floor, gradeFloor: site.gradeFloor, span: site.span,
       position: siteContext.position, angle: siteContext.angle

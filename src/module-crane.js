@@ -34,6 +34,12 @@ function craneCassetteRig() {
   return { pickupOffset: MODULE.depth * 0.30, jawHalfWidth: MODULE.width / 2 + 0.70, pinHeight: -MODULE_CASSETTE_DEPTH / 2 };
 }
 
+function craneStagingEnvelope(radius, slideLimit = 0) {
+  const dockTip = radius + BUILD_SECTION.dockGap + MODULE.depth,
+    liftInner = Math.max(dockTip + 2.75, slideLimit + 1.15);
+  return { dockTip, liftInner, liftOuter: liftInner + MODULE.depth };
+}
+
 function cranePaint(assignments) {
   return paintHex(assignments?.mast?.paintHex) || CRANE_PAINT;
 }
@@ -45,12 +51,10 @@ function craneTouchesZone(zone, radius, angle, buffer) {
 
 function planModuleCrane(model, runway = 'elevated') {
   const { r, R, roofPlan, slotN } = model,
-    dockTip = R + BUILD_SECTION.dockGap + MODULE.depth,
     slide = model.feature.slide,
     slideLimit = slide ? Math.max(...slide.points.map(([x, , z]) => Math.hypot(x, z))) + slide.tubeRadius : 0,
     // The cassette stays wholly outside the balcony tips throughout the lift.
-    liftInner = Math.max(dockTip + 2.75, slideLimit + 1.15),
-    liftOuter = liftInner + MODULE.depth,
+    { dockTip, liftInner, liftOuter } = craneStagingEnvelope(R, slideLimit),
     tower = liftOuter + 2.75,
     cantilever = runway === 'cantilever',
     rings = buildRingFrame(model),
@@ -726,10 +730,11 @@ function moveCraneTo(mesh, angle, gl, renderer) {
   const turn = angle - mesh.craneBaseBearing, c = Math.cos(turn), s = Math.sin(turn);
   moveAnimatedMoatGates(mesh, angle, gl, renderer);
   for (const { kind, start, source } of mesh.craneMotion) {
-    const target = mesh[kind];
+    const target = mesh[kind], [x, z] = mesh.motionPlacement?.position ?? [0, 0];
     for (let i = 0; i < source.length; i += 10) {
-      target[start + i] = source[i] * c - source[i + 2] * s;
-      target[start + i + 2] = source[i] * s + source[i + 2] * c;
+      const u = source[i] - x, v = source[i + 2] - z;
+      target[start + i] = u * c - v * s + x;
+      target[start + i + 2] = u * s + v * c + z;
       target[start + i + 3] = source[i + 3] * c - source[i + 5] * s;
       target[start + i + 5] = source[i + 3] * s + source[i + 5] * c;
     }
@@ -741,6 +746,7 @@ function moveCraneTo(mesh, angle, gl, renderer) {
   if (mesh.craneCaterpillar) {
     const { crane, start } = mesh.craneCaterpillar, train = meshBuilder();
     drawCraneCaterpillar(train, crane, angle);
+    if (mesh.motionPlacement) placeMotionVertices(train.solid, 0, train.solid.length, mesh.motionPlacement);
     for (let i = 0; i < train.solid.length; i++) mesh.solid[start + i] = train.solid[i];
     if (gl && renderer) {
       gl.bindBuffer(gl.ARRAY_BUFFER, renderer.buffers.solid);
@@ -907,7 +913,11 @@ function barrierLift(crane, axis, angle) {
 
 function captureCraneRanges(mesh, start, end) {
   if (!start || !end) return [];
-  return ['solid', 'lines'].map((kind) => ({ kind, start: start[kind], source: mesh[kind].slice(start[kind], end[kind]) }));
+  return ['solid', 'lines'].map(kind => {
+    const source = mesh[kind].slice(start[kind], end[kind]);
+    if (mesh.motionPlacement) placeMotionVertices(source, 0, source.length, mesh.motionPlacement, true);
+    return { kind, start: start[kind], source };
+  });
 }
 
 function rotateMoatGate(mesh, axis, hinge, rise, ranges, gl = null, renderer = null, y = 0.19) {
@@ -925,6 +935,7 @@ function rotateMoatGate(mesh, axis, hinge, rise, ranges, gl = null, renderer = n
       target[start + i + 4] = nr * v + ny * u;
       target[start + i + 5] = source[i + 5] + N * s;
     }
+    if (mesh.motionPlacement) placeMotionVertices(target, start, source.length, mesh.motionPlacement);
     if (gl && renderer) {
       gl.bindBuffer(gl.ARRAY_BUFFER, renderer.buffers[kind]);
       gl.bufferSubData(gl.ARRAY_BUFFER, start * 4, new Float32Array(target.slice(start, start + source.length)));

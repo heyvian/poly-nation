@@ -23,6 +23,10 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.locator('#openClimate').click()
     expect(page.locator('#climateTitle')).to_have_text('Core heat & daylight')
     expect(page.locator('#climateWeather')).to_contain_text('−36.2 °C to −27.2 °C')
+    expect(page.locator('#climateMetrics')).to_contain_text('Feels like beside the atrium')
+    expect(page.locator('#climateInterpretation')).to_contain_text('Peak heating')
+    expect(page.locator('#climatePlan')).to_contain_text('Core')
+    expect(page.locator('#climateSection [data-level]')).to_have_count(page.evaluate('model.layers.length'))
     expect(page.locator('#climateWeatherSource')).to_have_attribute('href', re.compile('Year=2024'))
     checks = page.evaluate('''() => {
       const bare = { ...model, sitePlan: null, siteGeometry: null, dockSeal: 'winter',
@@ -63,11 +67,13 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.wait_for_function('model.atriumEnvelope.finMode === "tracking"')
     page.locator('#climateOpaque').evaluate('slider => { slider.value = 55; slider.dispatchEvent(new Event("change")); }')
     expect(page.locator('#climateOpaqueValue')).to_have_text('55%')
+    expect(page.locator('#climateSection')).to_contain_text('55% insulated')
     assert page.evaluate('model.atriumEnvelope.opaqueFraction') == 0.55
     page.locator('#climateHour').focus()
     page.keyboard.press('Home')
     expect(page.locator('#climateTime')).to_have_text('00:30 MST')
     expect(page.locator('#climateMetrics')).to_contain_text('0 lx')
+    expect(page.locator('#climateDiagramNote')).to_contain_text('Sun below the horizon')
     with page.expect_download() as exported:
         page.locator('#climateCsv').click()
     assert exported.value.suggested_filename == 'poly-nation-climate-2018-08-10.csv'

@@ -1,5 +1,14 @@
 # Changelog
 
+## Site seasons, accessible climate readouts and fitted attractions
+
+- Fit the Site plan and 3D view to Parcel 4. Add Calgary solar angles for a selected date and time, summer and winter terrain, river ice with a wheel opening, and lights and heaters at public terraces.
+- Share the live occupants, swings and traveling crane across Massing, Materials, Build, Render and Site. Keep static drawing and fabrication exports independent of animation.
+- Show the temperature and daylight study in a selected-floor plan and section. Explain what the results imply for walking, lingering and heating or cooling.
+- Preserve a ground-level public bridge when canal clearance permits. Fit a public landing and dock on a usable bank. Compare open water, walk-on glass and seasonal glazing.
+- Test dock locations against the entire insertion and withdrawal lane as well as the installed structure.
+- Fit attraction boarding approaches to terrain, keep ride supports clear of paths and water, and add larger round gondolas, a detailed swing boat and three recreational craft. Fit coaster lift hills and inversions around clearance envelopes.
+
 ## Gantry clearance and public approaches
 
 - Route level elevated rails above the theatre, bridges and walks. Move pier pairs clear of district paths and lobby plazas.

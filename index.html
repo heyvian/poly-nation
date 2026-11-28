@@ -125,7 +125,9 @@
   <label for="canalAtriumSeal">Atrium at the canal</label>
   <select id="canalAtriumSeal" aria-describedby="canalAtriumInfo">
    <option value="open">Open to the canal</option>
-   <option value="glazed">Sloped glass enclosure</option>
+   <option value="floor-glass">Sealed walk-on glass</option>
+   <option value="seasonal">Open summer · glass in winter</option>
+   <option value="glazed" hidden>Sloped glass enclosure</option>
   </select>
  </div>
  <p class="hint" id="canalAtriumInfo" role="status"></p>
@@ -1035,6 +1037,24 @@
    <p id="siteCirculationStatus" class="hint" hidden></p>
    <p id="sitePumphouseHeight" class="hint"></p>
   </section>
+  <section class="site-control-group" aria-labelledby="siteLightTitle">
+   <h3 id="siteLightTitle">Season &amp; daylight</h3>
+   <label class="drawing-view-field">Season
+    <select id="siteSeason"><option value="summer">Summer</option><option value="winter">Winter · snow and ice</option></select>
+   </label>
+   <label class="drawing-view-field">Date <input id="siteSunDate" type="date" value="2026-07-21"></label>
+   <label class="drawing-view-field">Calgary time <output id="siteSunClock" for="siteSunTime"></output>
+    <input id="siteSunTime" type="range" min="0" max="1435" step="5" value="780">
+   </label>
+   <div class="actions" id="siteSunPresets">
+    <button type="button" data-sun="rise">Sunrise</button>
+    <button type="button" data-sun="noon">Noon</button>
+    <button type="button" data-sun="set">Sunset</button>
+    <button type="button" data-sun="night">Night</button>
+   </div>
+   <p id="siteSunStatus" class="hint"></p>
+   <p id="siteWinterStatus" class="hint" hidden>Winter study · canal boating suspended. Rides continue. Boats are stored above the ice. Sled equipment and a hose-carrying drone represent winter Firehall response.</p>
+  </section>
   <section class="site-control-group" aria-labelledby="siteAttractionsTitle">
    <h3 id="siteAttractionsTitle">Site attractions</h3>
    <label class="drawing-view-field">Plan tool
@@ -1054,7 +1074,7 @@
    <label class="drawing-view-field" id="siteWheelOBJField" hidden>Wheel design OBJ
     <input id="siteWheelOBJ" type="file" accept=".obj,text/plain">
    </label>
-   <label class="check"><input id="siteAnimateAttractions" type="checkbox"> Preview attraction motion</label>
+   <label class="check"><input id="siteAnimateAttractions" type="checkbox" checked> Animate site rides</label>
    <p id="siteAttractionStatus" class="hint" role="status">Choose a plan tool to place an attraction.</p>
   </section>
   <details class="calc-details site-sources">
@@ -1089,6 +1109,9 @@
     <button type="button" id="siteTerrainMode" aria-pressed="false">3D terrain</button>
    </div>
    <div class="site-toolbar-actions">
+    <label class="site-plan-select" id="sitePlanExtentField">Plan extent
+     <select id="sitePlanExtent"><option value="parcel">Parcel 4</option><option value="district">District</option></select>
+    </label>
     <label class="site-plan-select" id="sitePlanField">Source plan
      <select id="sitePlanSource"><option value="combined" selected>Water and circulation</option><option value="parcels">Labelled parcels</option><option value="master">Master plan</option><option value="water">Water</option><option value="circulation">Circulation</option></select>
     </label>
@@ -1176,7 +1199,9 @@
    <label for="climateCanal">Canal atrium</label>
    <select id="climateCanal">
     <option value="open">Open to the canal</option>
-    <option value="glazed">Glazed enclosure</option>
+    <option value="floor-glass">Sealed walk-on glass</option>
+    <option value="seasonal">Open summer · glass in winter</option>
+    <option value="glazed" hidden>Sloped glass enclosure</option>
    </select>
    <p id="climateCanalStatus"></p>
   </aside>
@@ -1188,6 +1213,22 @@
     </label>
    </div>
    <dl class="climate-metrics" id="climateMetrics"></dl>
+   <section class="climate-interpretation" aria-labelledby="climateBriefTitle">
+    <h3 id="climateBriefTitle">What this means for people in the building</h3>
+    <div id="climateInterpretation"></div>
+    <p>“Feels like” combines air temperature and the warmth or chill you feel from nearby surfaces. The atrium reading represents the open circulation beside the atrium on each floor.</p>
+   </section>
+   <div class="climate-diagrams">
+    <figure class="climate-figure">
+     <figcaption>Plan · selected floor</figcaption>
+     <svg id="climatePlan" viewBox="0 0 420 295" role="img" aria-label="Plan of the selected floor and its daylight and temperatures"></svg>
+    </figure>
+    <figure class="climate-figure">
+     <figcaption>Section · atrium and occupied ring</figcaption>
+     <svg id="climateSection" viewBox="0 0 450 295" role="img" aria-label="Section through the core, atrium roof and canal opening"></svg>
+    </figure>
+    <p id="climateDiagramNote" class="climate-diagram-note"></p>
+   </div>
    <figure class="climate-figure">
     <div class="climate-legend" id="climateLegend"></div>
     <svg id="climateChart" viewBox="0 0 820 305" role="img" aria-label="Temperature throughout the day"></svg>
@@ -1196,7 +1237,7 @@
    <div class="climate-table">
     <table>
      <caption>Conditions by floor at the selected hour</caption>
-     <thead><tr><th scope="col">Level</th><th scope="col">Core air</th><th scope="col">Core operative</th><th scope="col">Atrium edge operative</th><th scope="col">Atrium daylight</th></tr></thead>
+     <thead><tr><th scope="col">Level</th><th scope="col">Core air</th><th scope="col">Feels like in core</th><th scope="col">Feels like beside atrium</th><th scope="col">Atrium daylight</th></tr></thead>
      <tbody id="climateFloorReadings"></tbody>
     </table>
    </div>
@@ -1294,6 +1335,7 @@
 <script defer src="src/site-terrain.js"></script>
 <script defer src="src/site-boat-hall.js"></script>
 <script defer src="src/site-attractions.js"></script>
+<script defer src="src/site-season.js"></script>
 <script defer src="src/site-public-realm.js"></script>
 <script defer src="src/site-foundation.js"></script>
 <script defer src="src/atrium-envelope.js"></script>

@@ -30,7 +30,8 @@ function buildNavigation(m, includeBridgeSeats = true) {
     const path = points || [nodes[a].p, nodes[b].p],
       len = path.slice(1).reduce((s, p, i) => s + Math.hypot(...sub(p, path[i])), 0);
     if (len < 1e-6) return;
-    if (site?.anchor && path.some((p, i) => i && sitePathOverWater(site, path[i - 1], p))) return;
+    const bridge = kind === 'atriumCrossing' && site?.groundCanalBridge;
+    if (site?.anchor && !bridge && path.some((p, i) => i && sitePathOverWater(site, path[i - 1], p))) return;
     edges[a].push({ to: b, path, len, kind });
     edges[b].push({ to: a, path: [...path].reverse(), len, kind });
   }
@@ -739,8 +740,9 @@ function makeOccupancy(m, seed = state.seed) {
     ['squirrel', 5]
   ])
     for (let i = 0; i < n; i++) {
-      const pool = i % 2 && graph.roofWild.length ? graph.roofWild : graph.outerWild;
-      animals.push(make(kind, i, pick(pool)));
+      const roof = graph.roofWild.length && (i % 2 || (kind === 'bird' && !graph.outerWild.length)),
+        pool = roof ? graph.roofWild : graph.outerWild;
+      if (pool.length) animals.push(make(kind, i, pick(pool)));
     }
   for (const a of [...people, ...animals]) a.p = dwellPoint(graph.nodes[a.node], a);
   return {

@@ -98,6 +98,8 @@ const openRenderWorkspace = (() => {
     interior = $('renderInterior'),
     camera = { az: -0.8, el: 0.63, zoom: 1, pan: 0, panX: 0 };
   let assembly, lighting, source, signature, assignments, context, renderer, fallback;
+  let cut = Infinity;
+  registerModelMotion(panel, () => assembly ? { mesh: assembly, context, renderer, cut, present } : null);
   function present() {
     if (!assembly || panel.hidden) return;
     lighting.daylight = Number(daylight.value) / 100;
@@ -124,13 +126,14 @@ const openRenderWorkspace = (() => {
     const mesh = buildAssemblyMesh(placed, layers, visible, {
       assignments,
       view: { seed: state.seed },
-      craneSettings: state.craneStage === 'caterpillar' ? craneCaterpillarPreview() : undefined,
+      craneSettings: state, liveMotion: true,
       finishJoints: Boolean(renderer)
     });
     drawRenderFixtures(mesh, placed, lighting, visible);
     assembly = siteWorkspace.composeDesign(mesh, source);
     assembly.renderLighting = lighting;
-    if (renderer) uploadWebGLMesh(context, renderer, assembly);
+    cut = visible ? buildStorey(placed, visible - 1, layers.slabThickness).soffit : Infinity;
+    prepareCompanionMotion(assembly, placed, context, renderer, cut);
     if (fit) fitModel(assembly, camera, canvas);
     present();
   }
@@ -153,7 +156,7 @@ const openRenderWorkspace = (() => {
       if (!renderer) fallback = createSoftwareRenderer(canvas);
     }
     const next = JSON.stringify([materials, siteWorkspace.revision, buildViewLayers().dockStructure,
-      state.craneStage === 'caterpillar' ? craneCaterpillarPreview() : null, climateFinStamp(model)]);
+      state.craneStage, state.craneBearing, state.craneFloor, climateFinStamp(model)]);
     if (model === source && next === signature) return present();
     const changed = source !== model, previous = level.value;
     source = model;

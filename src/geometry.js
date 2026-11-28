@@ -4353,7 +4353,8 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
   drawWaterSlide(b, m.feature.slide, preview, cut ? cutY : Infinity);
   if (m.crane && !view.programEditing) {
     const paint = rgb(cranePaint(preview?.assignments));
-    const liveCrane = !exporting && !preview && (view.craneStage === 'parked' || craneTravelStage(view.craneStage)) && craneVisible;
+    const liveCrane = !exporting && (!preview || preview.liveMotion) &&
+      (view.craneStage === 'parked' || craneTravelStage(view.craneStage)) && craneVisible;
     drawCraneInfrastructure(b, m, m.crane, paint, craneVisible, cutY, cranePose, liveCrane);
     if (cranePose?.slot) drawDockInsertionGuides(b, m, cranePose.slot, cranePose.floorY);
     if (cranePose) drawCraneGantry(b, m.crane, cranePose, paint);

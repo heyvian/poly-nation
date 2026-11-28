@@ -216,7 +216,7 @@ function siteFirehallDockConflicts(bay, model, position, bearing) {
   return [...blocked];
 }
 
-function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving) {
+function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, winter = false) {
   if (!bay) return;
   const { back, quayBack, serviceBack, rim, halfWidth, angle, point, level, deck, serviceFloor, ceiling, roofLevel,
     plateDepth, wallThickness, slipCenters, boat } = bay,
@@ -321,25 +321,33 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving) {
   for (const edge of [-plateEdge, plateEdge]) longitudinal(plateRear, plateFront, edge, ceiling, 0.08, plateDepth, roof);
   for (const end of [plateRear, plateFront]) transverse(end, -plateEdge, plateEdge, ceiling, 0.08, plateDepth, roof);
 
-  mesh.mark('Site_Firehall_Rescue_Boat', 'Compact fire response vessels at the interior berths');
+  mesh.mark(winter ? 'Site_Firehall_Winter_Boat_Storage' : 'Site_Firehall_Rescue_Boat',
+    winter ? 'Fireboats stored on hoist cradles above canal ice' : 'Compact fire response vessels at the interior berths');
   const center = (back + rim) / 2, hull = [[-0.5, -0.48], [-0.5, 0.48], [0.22, 0.5], [0.41, 0.31], [0.5, 0], [0.41, -0.31], [0.22, -0.5]];
+  const stowed = winter ? Math.max(0, Math.min(boat.draft + 0.06, ceiling - level - 2.91)) : 0,
+    hullLevel = level + stowed;
   for (const offset of slipCenters) {
     const hullPoint = ([u, v], y, scale = 1) => vertex(center + u * boat.length * scale, offset + v * boat.beam * scale, y);
+    if (winter) for (const station of [center - 2.7, center + 2.7]) {
+      transverse(station, offset - boat.beam / 2, offset + boat.beam / 2, hullLevel - boat.draft - 0.08, 0.32, 0.16, steel);
+      for (const side of [-1, 1]) longitudinal(station - 0.08, station + 0.08, offset + side * (boat.beam / 2 + 0.09),
+        hullLevel - boat.draft, 0.07, ceiling - 0.14 - hullLevel + boat.draft, steel);
+    }
     for (let i = 0; i < hull.length; i++) {
       const a = hull[i], b = hull[(i + 1) % hull.length];
-      mesh.quad(hullPoint(a, level - boat.draft + 0.1, 0.74), hullPoint(b, level - boat.draft + 0.1, 0.74),
-        hullPoint(b, level + 0.6), hullPoint(a, level + 0.6), red);
-      mesh.tri(hullPoint([0, 0], level + 0.6), hullPoint(b, level + 0.6), hullPoint(a, level + 0.6), white);
-      const keel = level - boat.draft + 0.1;
+      mesh.quad(hullPoint(a, hullLevel - boat.draft + 0.1, 0.74), hullPoint(b, hullLevel - boat.draft + 0.1, 0.74),
+        hullPoint(b, hullLevel + 0.6), hullPoint(a, hullLevel + 0.6), red);
+      mesh.tri(hullPoint([0, 0], hullLevel + 0.6), hullPoint(b, hullLevel + 0.6), hullPoint(a, hullLevel + 0.6), white);
+      const keel = hullLevel - boat.draft + 0.1;
       mesh.tri(hullPoint([0, 0], keel, 0.74), hullPoint(a, keel, 0.74), hullPoint(b, keel, 0.74), red);
     }
-    box(center + 0.58, offset, level + 0.6, 2.68, 1.43, 3.35, red);
-    box(center + 0.63, offset, level + 2.03, 2.72, 0.58, 3.19, glass);
-    box(center + 0.53, offset, level + 2.61, 2.80, 0.13, 3.48, white);
-    box(center - 0.28, offset, level + 2.72, 0.095, boat.airDraft - 2.72, 0.10, dark);
-    box(center + 3.08, offset, level + 0.58, 0.27, 0.51, 0.30, steel);
-    box(center + 3.21, offset, level + 1.03, 0.18, 0.15, 0.49, red);
-    for (const cross of [-0.72, 0.72]) box(center - 4.17, offset + cross, level + 0.19, 0.52, 0.74, 0.81, dark);
+    box(center + 0.58, offset, hullLevel + 0.6, 2.68, 1.43, 3.35, red);
+    box(center + 0.63, offset, hullLevel + 2.03, 2.72, 0.58, 3.19, glass);
+    box(center + 0.53, offset, hullLevel + 2.61, 2.80, 0.13, 3.48, white);
+    box(center - 0.28, offset, hullLevel + 2.72, 0.095, winter ? 0.13 : boat.airDraft - 2.72, 0.10, dark);
+    box(center + 3.08, offset, hullLevel + 0.58, 0.27, 0.51, 0.30, steel);
+    box(center + 3.21, offset, hullLevel + 1.03, 0.18, 0.15, 0.49, red);
+    for (const cross of [-0.72, 0.72]) box(center - 4.17, offset + cross, hullLevel + 0.19, 0.52, 0.74, 0.81, dark);
   }
 }
 

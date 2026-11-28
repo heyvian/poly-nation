@@ -1123,7 +1123,9 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     const paint = rgb(cranePaint(preview.assignments)),
       infrastructurePose = cranePose ?? (crane.runway === 'moat'
         ? moduleCranePose(model, crane, { ...preview.craneSettings, craneStage: 'parked' }) : null);
-    drawCraneInfrastructure(mesh, model, crane, paint, full, cutY, infrastructurePose, false, !layers.frame);
+    const liveCrane = preview.liveMotion && full &&
+      (infrastructurePose?.stage === 'parked' || craneTravelStage(infrastructurePose?.stage));
+    drawCraneInfrastructure(mesh, model, crane, paint, full, cutY, infrastructurePose, liveCrane, !layers.frame);
     if (cranePose) drawCraneGantry(mesh, crane, cranePose, paint);
   }
   if (layers.slabs) drawElevatedArrivals(mesh, model);
@@ -1189,6 +1191,8 @@ const openBuildWorkspace = (() => {
     renderer = null,
     fallback = null;
 
+  let cut = Infinity;
+  registerModelMotion(panel, () => assembly ? { mesh: assembly, context, renderer, cut, present } : null);
   function present() {
     if (panel.hidden || !assembly) return;
     if (renderer) paintWebGL(canvas, context, renderer, view);
@@ -1238,15 +1242,17 @@ const openBuildWorkspace = (() => {
     const layers = buildViewLayers(),
       visibleLevels = Number(level.value),
       choice = DOCK_STRUCTURES[layers.dockStructure];
-    assembly = siteWorkspace.composeDesign(buildAssemblyMesh(siteWorkspace.designModel(copy), layers, visibleLevels, {
+    const placed = siteWorkspace.designModel(copy);
+    assembly = siteWorkspace.composeDesign(buildAssemblyMesh(placed, layers, visibleLevels, {
       assignments,
       view: { seed: state.seed },
       programColors: false,
       structureView: false,
       finishJoints: Boolean(renderer),
-      craneSettings: state.craneStage === 'caterpillar' ? craneCaterpillarPreview() : state
+      craneSettings: state, liveMotion: true
     }), copy);
-    if (renderer) uploadWebGLMesh(context, renderer, assembly);
+    cut = visibleLevels ? buildStorey(placed, visibleLevels - 1, layers.slabThickness).soffit : Infinity;
+    prepareCompanionMotion(assembly, placed, context, renderer, cut);
     if (center && assembly.groups.length > 1) fitModel(assembly, view, canvas);
     let note = choice.note;
     if (layers.dockStructure === 'columns')
@@ -1304,7 +1310,7 @@ const openBuildWorkspace = (() => {
       if (!renderer) fallback = createSoftwareRenderer(canvas);
     }
     const next = JSON.stringify([materialAssignments, siteWorkspace.revision, state.craneStage,
-      state.craneStage === 'caterpillar' ? craneCaterpillarPreview().craneBearing : state.craneBearing, state.craneFloor,
+      state.craneBearing, state.craneFloor,
       climateFinStamp(model)]);
     if (source === model) {
       if (signature === next) present();

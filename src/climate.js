@@ -54,7 +54,7 @@ function climateClearSky(altitude) {
   return { direct, diffuse, horizontal: direct * sine + diffuse };
 }
 
-function climateEnvelope(model) {
+function climateEnvelope(model, winter = false) {
   const floors = model.layers.length, pitch = modelFloorPitch(model), r = model.r, R = model.R,
     site = model.sitePlan ?? null, canal = site?.canalAtrium,
     options = atriumEnvelopeOptions(model), sealMode = dockSealMode(model),
@@ -99,9 +99,10 @@ function climateEnvelope(model) {
       return { area, volume: area * pitch, edge, opaque: Math.max(0, coreWall + lobbyWall - (shutter + glazed + module + open)),
         shutter, glazed, module, open, glazedFaces };
     });
+  const seasonalGlazing = winter && canal?.floorGlass && canal.mode === 'seasonal';
   return { floors, pitch, r, R, court, roofArea, deckArea: Math.PI * inner ** 2, slope, bearing, geometry, sealMode, ...options,
-    openingArea: canal?.openingArea ?? 0, glazingArea: canal?.glazingArea ?? 0,
-    residualOpenArea: canal?.residualOpenArea ?? canal?.openingArea ?? 0,
+    openingArea: canal?.openingArea ?? 0, glazingArea: seasonalGlazing ? canal.openingArea : canal?.glazingArea ?? 0,
+    residualOpenArea: seasonalGlazing ? 0 : canal?.residualOpenArea ?? canal?.openingArea ?? 0,
     canalOrientation: canal?.normalBearing ?? null, placed: Boolean(site) };
 }
 
@@ -161,7 +162,7 @@ function climateSensibleVent(area, wind, height, outside, inside) {
 }
 
 function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
-  const envelope = climateEnvelope(model), weather = climateWeatherDay(day), glazing = CLIMATE_GLAZING[glass] ?? CLIMATE_GLAZING.triple,
+  const envelope = climateEnvelope(model, day === 'cold'), weather = climateWeatherDay(day), glazing = CLIMATE_GLAZING[glass] ?? CLIMATE_GLAZING.triple,
     { floors, pitch, r, court, geometry, roofArea, deckArea, opaqueFraction, bearing, glazingArea, residualOpenArea, openingArea } = envelope,
     count = 2 * floors, dt = 3600 / CLIMATE_STEPS,
     roofU = glazing.u * (1 - opaqueFraction) + 0.22 * opaqueFraction,
@@ -305,8 +306,52 @@ const CLIMATE_SERIES = [
   { key: 'outdoor', name: 'Outdoor air', color: '#475963', dash: '5 5' },
   { key: 'core', name: 'Core with HVAC', color: '#406a50' },
   { key: 'free', name: 'Core without HVAC', color: '#b65437', dash: '6 4' },
-  { key: 'atrium', name: 'Atrium edge with core HVAC', color: '#3c72a1' }
+  { key: 'atrium', name: 'Feels like beside the atrium', color: '#3c72a1' }
 ];
+
+function climateInterpretation(result, hour, floor) {
+  const { envelope, controlled, free } = result, row = controlled[hour], zone = row.zones[floor],
+    formatFloors = floors => new Intl.ListFormat('en-CA', { style: 'long', type: 'conjunction' }).format(floors.map(climateLevel)),
+    cold = row.zones.flatMap((reading, f) => reading.atrium < 16 ? [f] : []),
+    hot = row.zones.flatMap((reading, f) => reading.atrium > 29 ? [f] : []),
+    isCold = zone.atrium < 20, isHot = zone.atrium > 26,
+    affected = (cold.length ? ` At this hour, the model shows below 16 °C beside the atrium on ${formatFloors(cold)}.` : '') +
+      (hot.length ? ` It shows above 29 °C beside the atrium on ${formatFloors(hot)}.` : ''),
+    note = isCold ? (zone.atrium < 16 ? 'This would feel cold for sitting or waiting. A short walk through is a different use.' :
+      'This would feel cool for sitting or standing still.') :
+      isHot ? (zone.atrium > 29 ? 'This would feel hot for lingering, particularly under direct sun.' : 'This would feel warm for lingering.') :
+        'This is within the study’s 20–26 °C comfort reference.',
+    noHVAC = free[hour].zones[floor].core,
+    difference = zone.core - noHVAC, activity = difference > 0 ? 'heating' : 'cooling',
+    controls = Math.abs(difference) >= 2
+      ? `Without heating or cooling, the core is estimated at ${climateTemp(noHVAC)} here. Its comfort depends on ${activity} in this scenario.`
+      : `The core feels close to the unconditioned case at this hour. Without heating or cooling, it is estimated at ${climateTemp(noHVAC)}.`,
+    peakHeat = Math.max(...controlled.map(item => climateSum(item.zones, 'heat'))),
+    peakCool = Math.max(...controlled.map(item => climateSum(item.zones, 'cool'))),
+    demand = peakHeat >= peakCool ? peakHeat : peakCool, usage = peakHeat >= peakCool ? 'heating' : 'cooling',
+    area = envelope.geometry.reduce((sum, item) => sum + item.area, 0),
+    alternateRow = result.canalComparison?.controlled[hour],
+    alternative = alternateRow && alternateRow.zones[floor],
+    alternateOpen = result.canalComparison?.envelope.residualOpenArea > 0.5,
+    change = alternative ? alternative.atrium - zone.atrium : 0,
+    heatingChange = alternateRow ? climateSum(alternateRow.zones, 'heat') - climateSum(row.zones, 'heat') : 0,
+    coolingChange = alternateRow ? climateSum(alternateRow.zones, 'cool') - climateSum(row.zones, 'cool') : 0,
+    largerChange = Math.abs(heatingChange) >= Math.abs(coolingChange) ? heatingChange : coolingChange,
+    loadKind = Math.abs(heatingChange) >= Math.abs(coolingChange) ? 'heating' : 'cooling',
+    canalComparison = alternative ? ` ${alternateOpen ? 'Opening' : 'Sealing'} the canal in the comparison run ` +
+      (Math.abs(change) < 0.3 ? 'makes little difference to this spot at this hour.' :
+        `makes this floor’s atrium edge feel about ${Math.abs(change).toFixed(1)} °C ${change > 0 ? 'warmer' : 'cooler'}.`) +
+      (Math.abs(largerChange) >= 1 ? ` It ${largerChange > 0 ? 'adds' : 'reduces'} about ${climateQuantity(Math.abs(largerChange))} kW ${largerChange > 0 ? 'of' : 'from'} the core’s ${loadKind} demand at this hour.` : '') : '';
+  return [
+    ['Beside the atrium', `${climateLevel(floor)} feels like ${climateTemp(zone.atrium)}. ${note}${affected}`],
+    ['Inside the core', controls],
+    ['Canal and energy', (envelope.residualOpenArea > 0.5 ? `About ${climateQuantity(envelope.residualOpenArea)} m² is open to canal air. That gives outdoor air a direct route into the atrium. ` :
+      envelope.glazingArea > 0.5 ? 'Glazing closes the modeled canal opening to direct outdoor air. ' : '') +
+      (demand < 0.5 ? 'The core needs very little modeled heating or cooling on this study day.' :
+        `Peak ${usage} for the core is ${climateQuantity(demand)} kW, or ${climateQuantity(demand * 1000 / area)} W per m² of core floor area.`) +
+      canalComparison]
+  ].map(([title, text]) => `<p><strong>${title}</strong> ${text}</p>`).join('');
+}
 
 function climateChart(result, floor, hour) {
   const series = {
@@ -338,6 +383,109 @@ function climateChart(result, floor, hour) {
     ${paths.join('')}${markers.join('')}`;
 }
 
+function climateTemperatureColor(value) {
+  const t = clamp((value + 24) / 57, 0, 1), stops = [[107, 158, 196], [236, 234, 197], [210, 118, 74]],
+    i = t < 0.5 ? 0 : 1, k = t * 2 - i;
+  return 'rgb(' + stops[i].map((v, channel) => Math.round(v + (stops[i + 1][channel] - v) * k)).join(',') + ')';
+}
+
+function climateDiagramContext(placed) {
+  const site = placed.sitePlan, section = site?.rows?.reduce((a, b) =>
+    Math.abs(a.offset) <= Math.abs(b.offset) ? a : b),
+    azimuth = site && section ? section.angle - site.angle : placed.lobby.angle,
+    water = site ? [...(site.surface?.existing ?? []), ...(site.surface?.proposed ?? [])].filter(poly =>
+      Math.max(...poly.map(p => p[0])) >= site.position[0] - placed.R && Math.min(...poly.map(p => p[0])) <= site.position[0] + placed.R &&
+      Math.max(...poly.map(p => p[1])) >= site.position[1] - placed.R && Math.min(...poly.map(p => p[1])) <= site.position[1] + placed.R) : [];
+  const extent = placed.R + MODULE.depth, scale = 143 / extent;
+  return { placed, site, section, azimuth, scale, water };
+}
+
+function climateDiagrams(result, context, row, floor, sun, hour) {
+  const { placed, site, section, azimuth, scale, water } = context,
+    { envelope } = result, { r, R, pitch } = envelope, value = row.zones[floor],
+    planPoint = (x, z) => [210 + scale * x, 148 + scale * z],
+    px = (dist, angle) => planPoint(dist * Math.cos(angle), dist * Math.sin(angle)),
+    points = list => list.map(p => p.map(v => v.toFixed(1)).join(',')).join(' '),
+    coreInk = climateTemperatureColor(value.core), atriumInk = climateTemperatureColor(value.atrium),
+    sunAngle = sun.azimuth + Math.PI / 2 - envelope.bearing,
+    [[sx, sy], [ex, ey]] = [px(R + 9, sunAngle), px(R - 7, sunAngle)],
+    [[a, b], [c, d]] = [px(R + 6, azimuth), px(-R - 6, azimuth)],
+    north = Math.PI / 2 - envelope.bearing,
+    modules = placed.slots.filter(slot => slot.f === floor && !slot.blocked && dockInUse(slot)).map(slot => {
+      const corners = siteModuleFootprint(placed, slot, [0, 0], 0).corners;
+      return `<polygon points="${points(corners.map(([x,z]) => planPoint(x,z)))}" fill="#dbe0d5" stroke="#627568"/>`;
+    }).join(''),
+    waterFill = water.map(poly => {
+      const cos = Math.cos(site.angle), sin = Math.sin(site.angle), [ox, oz] = site.position;
+      return `<polygon points="${points(poly.map(([x,z]) => planPoint((x-ox)*cos+(z-oz)*sin, (z-oz)*cos-(x-ox)*sin)))}"/>`;
+    }).join('');
+  $('climatePlan').innerHTML = `
+    <title>${climateLevel(floor)} · ${climateClock(hour)} MST</title>
+    <defs><clipPath id="climateMapClip"><rect x="16" y="14" width="388" height="263" rx="5"/></clipPath>
+    <marker id="climatePlanArrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0l7 3.5-7 3.5Z" fill="#9b5b22"/></marker></defs>
+    <g clip-path="url(#climateMapClip)">
+    <rect x="16" y="14" width="388" height="263" fill="#f0eee6"/>
+    <g fill="#87b3bf" opacity=".64">${waterFill}</g>
+    ${modules}
+    <circle cx="210" cy="148" r="${R * scale}" fill="${coreInk}" stroke="#425349" stroke-width="1.4"/>
+    <circle cx="210" cy="148" r="${r * scale}" fill="${atriumInk}" stroke="#425349" stroke-width="1.2"/>
+    <path d="M${a} ${b}L${c} ${d}" stroke="#455b57" stroke-width="1.3" stroke-dasharray="4 4"/>
+    ${sun.altitude > 0 ? `<path d="M${sx} ${sy}L${ex} ${ey}" stroke="#9b5b22" stroke-width="2.6" marker-end="url(#climatePlanArrow)"/>` : ''}
+    </g>
+    <path d="M37 37l${13 * Math.cos(north)} ${13 * Math.sin(north)}" stroke="#263e39" stroke-width="2"/>
+    <text x="${37 + 18 * Math.cos(north)}" y="${41 + 18 * Math.sin(north)}" text-anchor="middle">N</text>
+    <rect x="131" y="126" width="158" height="46" fill="#fffefa" opacity=".94" rx="4"/>
+    <text x="210" y="144" text-anchor="middle">Atrium edge ${climateTemp(value.atrium)}</text>
+    <text x="210" y="161" text-anchor="middle">${climateQuantity(value.lux)} lx</text>
+    <text x="210" y="263" text-anchor="middle" paint-order="stroke" stroke="#fffefa" stroke-width="4">Core ${climateTemp(value.core)}</text>`;
+
+  const x = pos => 225 + 160 * pos / R, roofY = envelope.floors * pitch,
+    step = Math.min(8.1, 151 / roofY), y = level => 228 - step * level,
+    roofRise = Math.max(0.8, Math.tan(envelope.slope) * (r - Math.sqrt(envelope.deckArea / Math.PI))),
+    roofInner = Math.min(r * 0.91, Math.sqrt(envelope.deckArea / Math.PI)),
+    floorBands = row.zones.map((zone, f) => {
+      const upper = y((f + 1) * pitch), lower = y(f * pitch), h = lower - upper,
+        stroke = floor === f ? '#304940' : '#819087', core = climateTemperatureColor(zone.core);
+      return `<g data-level="${f}" stroke="${stroke}" stroke-width="${floor === f ? 1.6 : 0.7}">
+        <title>${climateLevel(f)} · ${climateTemp(zone.core)} core · ${climateTemp(zone.atrium)} atrium edge</title>
+        <rect x="${x(-R)}" y="${upper}" width="${x(-r)-x(-R)}" height="${h}" fill="${core}"/>
+        <rect x="${x(-r)}" y="${upper}" width="${x(r)-x(-r)}" height="${h}" fill="${climateTemperatureColor(zone.atrium)}" fill-opacity=".69"/>
+        <rect x="${x(r)}" y="${upper}" width="${x(R)-x(r)}" height="${h}" fill="${core}"/>
+        </g>`;
+    }).join(''),
+    roof = (side, i) => {
+      const u = i / 16, v = (i + 1) / 16, shaded = Math.floor(v * 16 * envelope.opaqueFraction) > Math.floor(u * 16 * envelope.opaqueFraction);
+      return `<path d="M${x(side * (r + (roofInner-r)*u))} ${y(roofY + roofRise*u)}L${x(side * (r + (roofInner-r)*v))} ${y(roofY + roofRise*v)}"
+        stroke="${shaded ? '#4c665f' : '#72a7ae'}" stroke-width="4"/>`;
+    },
+    waterLevel = site ? Math.min(0, site.water.level - site.floor) : 0,
+    hasOpening = envelope.openingArea > 0 && site,
+    channel = hasOpening && section ? site.water.spans(section.at, -R, R).sort((a,b) => b[1]-b[0]-a[1]+a[0])[0] : null,
+    opening = channel ?? [-r * 0.65, r * 0.65],
+    side = Math.sign(Math.cos(sunAngle - azimuth)) || 1, direction = Math.max(0.25, Math.abs(Math.cos(sunAngle - azimuth))),
+    arrowSpan = 46 * Math.cos(Math.max(0, sun.altitude)) * direction, arrowRise = 46 * Math.sin(Math.max(0, sun.altitude)),
+    cutX = x(side * r * 0.65), cutY = y(roofY + 0.55 * roofRise) - 4;
+  $('climateSection').innerHTML = `
+    <title>Atrium section diagram · ${climateClock(hour)} MST</title>
+    <defs><marker id="climateSectionArrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0l7 3.5-7 3.5Z" fill="#9b5b22"/></marker></defs>
+    <rect x="22" y="224" width="406" height="42" fill="#e7e5d9"/>
+    ${floorBands}
+    ${[-1,1].flatMap(s => Array.from({length:16}, (_,i) => roof(s,i))).join('')}
+    <path d="M${x(-roofInner)} ${y(roofY+roofRise)}H${x(roofInner)}" stroke="#4c665f" stroke-width="4"/>
+    <path d="M${x(-r)} ${y(roofY)}H${x(-R)}M${x(r)} ${y(roofY)}H${x(R)}" stroke="#4c665f" stroke-width="4"/>
+    ${hasOpening ? `<rect x="${x(opening[0])}" y="${y(waterLevel)}" width="${x(opening[1])-x(opening[0])}" height="14" fill="#7db1bd"/>
+      <path d="M${x(opening[0])} ${y(waterLevel)}V228M${x(opening[1])} ${y(waterLevel)}V228" stroke="#526f6a"/>
+      <path data-canal-envelope="${envelope.glazingArea > 0 ? 'glazed' : 'open'}" d="M${x(opening[0])} 228L${x(opening[0]+Math.min(4,r*0.18))} ${y(pitch)}"
+        stroke="${envelope.glazingArea > 0 ? '#368897' : '#3d748b'}" stroke-dasharray="${envelope.glazingArea > 0 ? '0' : '3 3'}" stroke-width="2.4"/>` : ''}
+    ${sun.altitude > 0 ? `<path d="M${cutX+side*arrowSpan} ${cutY-arrowRise}L${cutX} ${cutY}" stroke="#9b5b22" stroke-width="2.3" marker-end="url(#climateSectionArrow)"/>` : ''}
+    <text x="225" y="18" text-anchor="middle">Canopy · ${climateQuantity(envelope.opaqueFraction * 100)}% insulated · ${result.roofU.toFixed(2)} W/(m²·K)</text>
+    <text x="225" y="284" text-anchor="middle">${hasOpening ? climateQuantity(envelope.residualOpenArea) + ' m² open air · ' +
+      climateQuantity(envelope.glazingArea) + ' m² canal glazing' : 'Ground floor · no canal exposure at the atrium'}</text>`;
+  const light = sun.altitude > 0 ?
+    `Sun ${Math.round(sun.altitude * 180 / Math.PI)}° above the horizon · ${climateQuantity(row.roofSolar)} kW through the canopy` : 'Sun below the horizon';
+  $('climateDiagramNote').textContent = `${light}. Colours represent the modeled temperature of each zone. The section shows the canopy and canal envelope schematically.`;
+}
+
 const climateWorkspace = (() => {
   const phase = $('climatePhase'), dayControl = $('climateDay'), glassControl = $('climateGlass'),
     floorControl = $('climateFloor'), hourControl = $('climateHour'), options = [
@@ -346,7 +494,7 @@ const climateWorkspace = (() => {
       ['climateDocks', 'dockSeal'],
       ['climateCanal', 'canalAtriumSeal']
     ];
-  let result;
+  let result, diagrams;
 
   function saveSelection() {
     try {
@@ -366,11 +514,13 @@ const climateWorkspace = (() => {
     hourControl.setAttribute('aria-valuetext', climateClock(hour) + ' MST');
     $('climateMetrics').innerHTML = [
       ['Outdoor air', climateTemp(row.outside), altitude > 0 ? 'Sun ' + altitude.toFixed(0) + '° above horizon' : 'Sun below horizon'],
-      ['Core operative', climateTemp(zone.core), 'With ideal HVAC'],
-      ['Atrium edge operative', climateTemp(zone.atrium), 'With adjacent core HVAC'],
+      ['Feels like in the core', climateTemp(zone.core), 'With ideal heating and cooling'],
+      ['Feels like beside the atrium', climateTemp(zone.atrium), 'Open circulation on this floor'],
       ['Atrium daylight', climateQuantity(zone.lux) + ' lx', climateQuantity(row.roofSolar) + ' kW solar through roof']
     ].map(([label, value, note]) => `<div><dt>${label}</dt><dd>${value}</dd><small>${note}</small></div>`).join('');
     $('climateChart').innerHTML = climateChart(result, floor, hour);
+    climateDiagrams(result, diagrams, row, floor, sun, hour);
+    $('climateInterpretation').innerHTML = climateInterpretation(result, hour, floor);
     $('climateLoads').innerHTML = [
       ['Core heating', heat], ['Core cooling', cool]
     ].map(([label, data]) => `<div><strong>${label}</strong><span>${climateQuantity(Math.max(...data))} kW peak · ${climateQuantity(data.reduce((sum, value) => sum + value, 0))} kWh over 24 h</span></div>`).join('');
@@ -382,7 +532,15 @@ const climateWorkspace = (() => {
   function open(modelToStudy) {
     const placed = modelToStudy.sitePlan ? modelToStudy : siteWorkspace.designModel(modelToStudy);
     result = runClimateStudy(placed, climateSelection);
+    diagrams = climateDiagramContext(placed);
     const { envelope, weather, roofU } = result;
+    const canal = placed.sitePlan?.canalAtrium;
+    if (canal && envelope.openingArea > 0.5) {
+      const open = envelope.residualOpenArea > 0.5, opening = envelope.openingArea,
+        comparison = { ...canal, floorGlass: false, mode: open ? 'glazed' : 'open',
+          residualOpenArea: open ? 0 : opening, glazingArea: open ? opening : 0 };
+      result.canalComparison = runClimateStudy({ ...placed, sitePlan: { ...placed.sitePlan, canalAtrium: comparison } }, climateSelection);
+    }
     climateSelection.floor = clamp(climateSelection.floor, 0, envelope.floors - 1);
     dayControl.value = climateSelection.day;
     glassControl.value = climateSelection.glass;
@@ -393,7 +551,6 @@ const climateWorkspace = (() => {
     $('climateOpaqueValue').textContent = Math.round(envelope.opaqueFraction * 100) + '%';
     $('climateWeather').textContent = climateTemp(weather.low) + ' to ' + climateTemp(weather.high) + ' observed · clear-sky study';
     $('climateWeatherSource').href = weather.source;
-    const canal = placed.sitePlan?.canalAtrium;
     $('climateCanalStatus').textContent = envelope.openingArea > 0 ?
       climateQuantity(envelope.residualOpenArea) + ' m² open air · ' + climateQuantity(envelope.glazingArea) + ' m² glazed' +
         (canal?.reason ? '. ' + canal.reason : '') :

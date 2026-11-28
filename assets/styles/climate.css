@@ -162,6 +162,32 @@ body.climate-open .header-actions > :not(.workspace-nav) {
   margin: 0;
   padding: 10px 4px 0;
 }
+.climate-diagrams {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 12px;
+}
+.climate-diagrams figcaption {
+  font-size: 0.86rem;
+  font-weight: 650;
+  margin: 0.1rem 0.4rem 0.4rem;
+}
+.climate-diagram-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #4d5d55;
+  font-size: 0.82rem;
+}
+.climate-interpretation {
+  padding: 0.8rem 1rem;
+  border: 1px solid #d2dccf;
+  border-radius: 6px;
+  background: #f1f4ec;
+}
+.climate-interpretation h3 { margin: 0 0 0.3rem; font-size: 0.98rem; }
+.climate-interpretation p { margin: 0.45rem 0 0; line-height: 1.5; }
+.climate-interpretation > p { color: #526158; font-size: 0.79rem; }
+.live-project .climate-controls { padding: 14px; }
 
 .climate-figure svg {
   display: block;

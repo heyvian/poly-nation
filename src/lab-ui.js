@@ -1,12 +1,10 @@
 'use strict';
 
 // Render the current occupants as separate dynamic geometry so animation does not rebuild the architecture.
-function makePopulationMesh() {
+function makePopulationMesh(cut = Infinity, roofVisible = true) {
   const b = meshBuilder();
   if (!occupancy) return b;
-  const g = occupancy.graph,
-    cut = !state.inspect ? Infinity : buildStorey(model, state.inspect - 1).soffit,
-    roofVisible = !state.inspect && state.showRoofDeck && !state.xray;
+  const g = occupancy.graph;
   for (const a of [...occupancy.people, ...occupancy.animals]) {
     if (!a.active || (a.kind === 'human' ? !state.showPeople : !state.showAnimals)) continue;
     const [x, y, z] = a.p;
@@ -44,17 +42,28 @@ function makePopulationMesh() {
 function refreshPopulation() {
   const mesh = software ? softwareMesh : gpu?.mesh;
   if (!mesh || !occupancy) return;
-  const b = makePopulationMesh();
-  mesh.population = b;
-  if (!software && gpu) {
+  updateScenePopulation(mesh, gl, gpu,
+    state.inspect ? buildStorey(model, state.inspect - 1).soffit : Infinity,
+    !state.inspect && state.showRoofDeck && !state.xray);
+}
+
+function updateScenePopulation(mesh, context, renderer, cut, roofVisible) {
+  const population = makePopulationMesh(cut, roofVisible);
+  mesh.population = population;
+  if (mesh.motionPlacement) for (const kind of ['solid', 'lines'])
+    placeMotionVertices(population[kind], 0, population[kind].length, mesh.motionPlacement);
+  if (renderer && context) {
     for (const k of ['solid', 'lines']) {
       const name = 'agent_' + k;
-      if (!gpu.buffers[name]) gpu.buffers[name] = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffers[name]);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(b[k]), gl.DYNAMIC_DRAW);
-      gpu.lengths[name] = b[k].length / 10;
+      if (!renderer.buffers[name]) renderer.buffers[name] = context.createBuffer();
+      context.bindBuffer(context.ARRAY_BUFFER, renderer.buffers[name]);
+      context.bufferData(context.ARRAY_BUFFER, new Float32Array(population[k]), context.DYNAMIC_DRAW);
+      renderer.lengths[name] = population[k].length / 10;
     }
   }
+}
+
+function refreshPopulationReadout() {
   $('simPeople').textContent = occupancy.people.filter((a) => a.active).length;
   $('simAnimals').textContent = occupancy.animals.filter((a) => a.active).length;
   $('simGather').textContent = occupancy.gather;
@@ -151,7 +160,8 @@ function paintSoftware(
     c.height = h;
   }
   const sky = m.renderLighting && Math.round(43 + 191 * m.renderLighting.daylight);
-  ctx.fillStyle = m.renderLighting ? `rgb(${sky * 0.97},${sky},${sky * 1.03})` : '#e4e8df';
+  ctx.fillStyle = m.siteLighting ? `rgb(${m.siteLighting.sky.map(channel => Math.round(channel * 255)).join(',')})` :
+    m.renderLighting ? `rgb(${sky * 0.97},${sky},${sky * 1.03})` : '#e4e8df';
   ctx.fillRect(0, 0, w, h);
   const { back, right, up, target, half } = modelProjection(m, camera, w / h),
     scale = h / (half * 2);
@@ -180,19 +190,23 @@ function paintSoftware(
     return [channel(6), channel(7), channel(8)];
   }
   const paint = [],
-    sun = unit([-0.4, 1, 0.65]),
+    sun = m.siteLighting?.direction ?? unit([-0.4, 1, 0.65]),
     reflection = unit(sun.map((value, i) => value + back[i]));
   function tris(a, start = 0) {
     for (let i = start; i < a.length; i += 30) {
+      const normal = [a[i + 3], a[i + 4], a[i + 5]];
+      if (a[i + 9] >= 1 && dot(normal, back) < 0.00001) continue;
       const p = point(a, i),
         q = point(a, i + 10),
         r = point(a, i + 20);
-      const normal = [a[i + 3], a[i + 4], a[i + 5]];
-      if (a[i + 9] >= 1 && dot(normal, back) < 0.00001) continue;
+      if (Math.max(p[0], q[0], r[0]) < -2 || Math.min(p[0], q[0], r[0]) > w + 2 ||
+          Math.max(p[1], q[1], r[1]) < -2 || Math.min(p[1], q[1], r[1]) > h + 2) continue;
       const shade = 0.74 + 0.26 * Math.abs(dot(normal, sun));
       const highlight =
         a[i + 9] > 1 ? (a[i + 9] - 1) * Math.max(0, dot(normal, reflection)) ** 14 : 0;
-      let fill = color(a, i, shade, highlight);
+      const district = m.siteLighting, emissive = district && a[i + 6] > 1.1;
+      let fill = color(a, i, district ? (emissive ? 1 : district.ambient + district.direct * Math.max(0, dot(normal, sun))) : shade, highlight);
+      if (district && !emissive) fill = fill.map((channel, j) => Math.round(clamp(channel * district.color[j], 0, 255)));
       if (m.renderLighting) {
         const center = [0, 1, 2].map(axis => (a[i + axis] + a[i + 10 + axis] + a[i + 20 + axis]) / 3),
           light = renderSurfaceLight(m.renderLighting, ...center);
@@ -271,7 +285,9 @@ function createWebGLRenderer(gl) {
     uniform vec3 uTarget,uRight,uUp,uBack;
     uniform vec2 uScale;
     uniform float uDepth;
-    uniform vec4 uTint;
+    uniform vec4 uTint,uSiteSun;
+    uniform vec4 uSiteLight;
+    uniform vec3 uSiteColor;
     varying vec4 vColor;
     varying mediump vec3 vWorld;
     void main() {
@@ -279,9 +295,13 @@ function createWebGLRenderer(gl) {
       vec3 p = aPosition - uTarget;
       gl_Position = vec4(dot(p,uRight)*uScale.x, dot(p,uUp)*uScale.y, -dot(p,uBack)/uDepth, 1.0);
       vec3 n = normalize(aNormal + vec3(.00001));
-      vec3 sun = normalize(vec3(-.4,1.,.65));
+      vec3 sun = uSiteSun.w > 0. ? uSiteSun.xyz : normalize(vec3(-.4,1.,.65));
       float shade = .74 + .26 * abs(dot(n, sun));
       vec3 base = aColor.rgb * mix(1., shade, step(.1, length(aNormal)));
+      if (uSiteSun.w > 0.) {
+        float direct = uSiteLight.y * max(0., dot(n,sun)) * step(.1, length(aNormal));
+        base = aColor.r > 1.1 ? aColor.rgb : aColor.rgb * (uSiteLight.x + direct) * uSiteColor;
+      }
       // Opaque surfaces can store sheen above 1.0 without changing the vertex format or blend.
       float gloss = max(0., aColor.a - 1.);
       float highlight = gloss * pow(max(0., dot(n, normalize(sun + uBack))), 14.);
@@ -337,7 +357,7 @@ function createWebGLRenderer(gl) {
     for (const name of ['aPosition', 'aNormal', 'aColor']) at[name] = gl.getAttribLocation(p, name);
     const u = {};
     for (const name of ['uTarget', 'uRight', 'uUp', 'uBack', 'uScale', 'uDepth', 'uTint',
-      'uLightField', 'uLightGeometry', 'uLightData', 'uLightControls'])
+      'uLightField', 'uLightGeometry', 'uLightData', 'uLightControls', 'uSiteSun', 'uSiteLight', 'uSiteColor'])
       u[name] = gl.getUniformLocation(p, name);
     const renderer = {
       p,
@@ -388,45 +408,67 @@ function uploadWebGLMesh(gl, renderer, mesh) {
   }
 }
 // Ride animation uses only the rotating crown and seat vertex ranges. Static model and exported geometry remain unchanged.
+const companionMotionViews = [];
+function registerModelMotion(phase, scene) {
+  companionMotionViews.push({ phase, scene });
+}
+
+function placeMotionVertices(vertices, start, length, placement, inverse = false) {
+  const angle = inverse ? -placement.angle : placement.angle, [x, z] = placement.position,
+    y = placement.foundation, c = Math.cos(angle), s = Math.sin(angle);
+  for (let i = start; i < start + length; i += 10) {
+    const u = vertices[i] - (inverse ? x : 0), v = vertices[i + 2] - (inverse ? z : 0),
+      nx = vertices[i + 3], nz = vertices[i + 5];
+    vertices[i] = c * u - s * v + (inverse ? 0 : x);
+    vertices[i + 1] += inverse ? -y : y;
+    vertices[i + 2] = s * u + c * v + (inverse ? 0 : z);
+    vertices[i + 3] = c * nx - s * nz;
+    vertices[i + 5] = s * nx + c * nz;
+  }
+}
+
 let swingAngle = 0,
   swingLast = 0,
   swingDrawLast = 0,
-  standaloneSwingClock = 0;
+  standaloneSwingClock = 0,
+  companionDrawAfter = 0;
 // Cache the geometry ranges that move with the crown and chairs.
-function prepareSwingMesh(mesh) {
+function prepareSwingMesh(mesh, ride = model.feature.ride) {
   const i = mesh.groups.findIndex((g) => g.layer === 'Swing_Crown_and_Seats');
   mesh.swingParts = [];
   if (i < 0) return;
   const g = mesh.groups[i],
     next = mesh.groups[i + 1];
+  mesh.swingRide = ride;
   for (const kind of ['solid', 'lines']) {
     const start = g[kind],
       end = next ? next[kind] : mesh[kind].length;
     if (end > start) mesh.swingParts.push({ kind, start, length: end - start });
   }
-  rotateSwingMesh(mesh, false);
+  rotateSwingMesh(mesh);
 }
 // Update only the animated swing vertices using the shared ride pose.
-function rotateSwingMesh(mesh, sendGPU) {
-  if (!mesh.swingParts?.length || !model) return;
+function rotateSwingMesh(mesh, context, renderer) {
+  if (!mesh.swingParts?.length) return;
   const pose = swingPose(
-      model.feature.ride,
+      mesh.swingRide,
       occupancy &&
         (state.simRunning || occupancy.people.some((a) => a.rideSeat != null || a.rideQueued))
         ? occupancy.clock
         : standaloneSwingClock
     ),
     b = meshBuilder();
-  buildSwing(b, model.feature.ride, pose);
+  buildSwing(b, mesh.swingRide, pose);
   for (const part of mesh.swingParts) {
     const { kind, start, length } = part;
     if (b[kind].length !== length) continue;
     const arr = b[kind],
       dst = mesh[kind];
     for (let i = 0; i < length; i++) dst[start + i] = arr[i];
-    if (sendGPU && gl && gpu) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffers[kind]);
-      gl.bufferSubData(gl.ARRAY_BUFFER, start * 4, new Float32Array(arr));
+    if (mesh.motionPlacement) placeMotionVertices(dst, start, length, mesh.motionPlacement);
+    if (context && renderer) {
+      context.bindBuffer(context.ARRAY_BUFFER, renderer.buffers[kind]);
+      context.bufferSubData(context.ARRAY_BUFFER, start * 4, new Float32Array(dst.slice(start, start + length)));
     }
   }
   const info = $('swingPhase');
@@ -438,44 +480,64 @@ function animateSwingFrame(now) {
   swingLast = now;
   const mesh = software ? softwareMesh : gpu?.mesh;
   const showingModel = !$('massingPhase').hidden;
-  if (mesh && !document.hidden) {
+  const companion = showingModel ? null : companionMotionViews.find(({ phase }) => !phase.hidden)?.scene();
+  const target = showingModel && mesh ? { mesh, context: gl, renderer: gpu, present: draw, massing: true } :
+    companion?.renderer || now >= companionDrawAfter ? companion : null;
+  if (!document.hidden && $('appWorking').hidden) {
     let changed = false;
-    // Keep simulation time running in the auxiliary views without drawing the hidden model.
-    if (occupancy && state.simRunning && now - simDrawLast >= (software ? 180 : 45)) {
-      const elapsed = simLast ? Math.min(0.6, (now - simLast) / 1000) : 0;
+    if (occupancy && state.simRunning && now - simDrawLast >= (target?.renderer ? 45 : 180)) {
+      const elapsed = simLast ? Math.min(1.5, (now - simLast) / 1000) : 0;
       simLast = now;
       simDrawLast = now;
       tickOccupancy(elapsed);
       standaloneSwingClock = occupancy.clock;
-      if (showingModel) {
-        refreshPopulation();
+      if (target) {
+        if (target.massing) {
+          refreshPopulation();
+          refreshPopulationReadout();
+        } else updateScenePopulation(target.mesh, target.context, target.renderer, target.cut, !Number.isFinite(target.cut));
         changed = true;
       }
     } else if (!state.simRunning) simLast = now;
     if (
-      showingModel &&
+      target &&
       (state.animateSwing || state.simRunning) &&
-      !state.inspect &&
-      mesh.swingParts?.length
+      target.mesh.swingParts?.length
     ) {
       if (!state.simRunning && !occupancy?.people.some((a) => a.rideSeat != null || a.rideQueued))
         standaloneSwingClock += dt;
-      if (now - swingDrawLast >= (software ? 130 : 16)) {
+      if (now - swingDrawLast >= (target.renderer ? 30 : 180)) {
         swingDrawLast = now;
-        rotateSwingMesh(mesh, !software);
+        rotateSwingMesh(target.mesh, target.context, target.renderer);
         changed = true;
       }
     }
-    if (showingModel && mesh.craneMotion && craneTravelStage(state.craneStage) && !craneAnimation.paused &&
-        now - craneAnimation.last >= (software ? 135 : 36)) {
+    if (target?.mesh.craneMotion && craneTravelStage(state.craneStage) && !craneAnimation.paused &&
+        now - craneAnimation.last >= (target.renderer ? 40 : 180)) {
       const elapsed = craneAnimation.last ? Math.min(0.25, (now - craneAnimation.last) / 1000) : 0;
       craneAnimation.last = now;
-      animateCraneMotion(mesh, elapsed, gl, gpu);
+      animateCraneMotion(target.mesh, elapsed, target.context, target.renderer);
       changed = true;
     }
-    if (changed) draw();
+    if (target?.tick?.(now)) changed = true;
+    if (changed) {
+      const start = performance.now();
+      target.present();
+      if (!target.renderer && !target.massing) {
+        const finished = performance.now();
+        companionDrawAfter = finished + Math.max(155, (finished - start) * 1.2);
+      }
+    }
   } else simLast = now;
   requestAnimationFrame(animateSwingFrame);
+}
+
+function prepareCompanionMotion(mesh, placed, context, renderer, cut = Infinity, world = false) {
+  if (world) mesh.motionPlacement = placed.sitePlan;
+  prepareSwingMesh(mesh, placed.feature.ride);
+  prepareCraneMotion(mesh, placed.crane);
+  if (renderer) uploadWebGLMesh(context, renderer, mesh);
+  updateScenePopulation(mesh, context, renderer, cut, !Number.isFinite(cut));
 }
 // Editing adds hit targets to the view, separate from the architectural model and exports.
 let programEditing = false;
@@ -826,6 +888,7 @@ function upload(m) {
     prepareSwingMesh(softwareMesh);
     prepareCraneMotion(softwareMesh, placed.crane);
     refreshPopulation();
+    refreshPopulationReadout();
     drawSoftware();
     return;
   }
@@ -834,6 +897,7 @@ function upload(m) {
   prepareCraneMotion(mesh, placed.crane);
   uploadWebGLMesh(gl, gpu, mesh);
   refreshPopulation();
+  refreshPopulationReadout();
   draw();
 }
 function draw() {
@@ -860,7 +924,9 @@ function paintWebGL(
     canvas.height = h;
   }
   const light = gpu.mesh.renderLighting;
-  if (light) {
+  const district = gpu.mesh.siteLighting;
+  if (district) gl.clearColor(...district.sky, 1);
+  else if (light) {
     const sky = 0.17 + 0.75 * light.daylight;
     gl.clearColor(sky * 0.97, sky, sky * 1.03, 1);
   }
@@ -870,6 +936,10 @@ function paintWebGL(
   const aspect = w / h,
     { back, right, up, target, half } = modelProjection(gpu.mesh, camera, aspect);
   const u = gpu.u;
+  gl.uniform4f(u.uSiteSun, ...(district?.direction ?? [0, 1, 0]), district ? 1 : 0);
+  gl.uniform4f(u.uSiteLight, district?.ambient ?? 1, district?.direct ?? 0, 0, 0);
+  gl.uniform3fv(u.uSiteColor, district?.color ?? [1, 1, 1]);
+  if (!light) gl.uniform4f(u.uLightControls, 0, 0, 0, 1);
   if (light) {
     gl.uniform4f(u.uLightControls, 1, light.daylight, light.interior, light.roofTransmission ?? 1);
     gl.uniform4f(u.uLightGeometry, light.radius, light.outer, light.base, light.top);

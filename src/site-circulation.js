@@ -245,8 +245,15 @@ function siteDistrictBridgeParts(bridge) {
       regions = [];
     for (let i = 1; i < split.length; i++) {
       const a = split[i - 1], b = split[i], half = bridge.width * 0.5 + 0.28,
-        outline = siteDistrictRegion([segment.at(a, -half), segment.at(b, -half),
-          segment.at(b, half), segment.at(a, half)]);
+        anchor = (station, offset) => {
+          const next = Math.abs(station - segment.to) < 1e-6 ? bridge.route.locate(station + 0.001) :
+            Math.abs(station - segment.from) < 1e-6 ? bridge.route.locate(station - 0.001) : segment,
+            point = segment.at(station),
+            a = [-Math.sin(segment.angle), Math.cos(segment.angle)], b = [-Math.sin(next.angle), Math.cos(next.angle)],
+            scale = offset / Math.max(0.62, 1 + dot(a, b));
+          return point.map((value, axis) => value + (a[axis] + b[axis]) * scale);
+        },
+        outline = siteDistrictRegion([anchor(a, -half), anchor(b, -half), anchor(b, half), anchor(a, half)]);
       if (outline) regions.push({ ...outline, station, deck: a >= bridge.seatFrom - 1e-5 && b <= bridge.seatTo + 1e-5 });
     }
     return regions;
@@ -460,8 +467,8 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     viewCuts = [...(bounds ?? []), { x: -1, y: 0, z: 0, level: range }, { x: 1, y: 0, z: 0, level: range },
       { x: 0, y: 0, z: -1, level: range }, { x: 0, y: 0, z: 1, level: range }],
     ground = ([x, , z]) => siteTerrainHeight(terrain, x, z),
-    paving = rgb('#e2a66c'), landing = rgb('#e8b27d'), deck = rgb('#edbc87'),
-    beam = rgb('#8e7e68'), rail = rgb('#776652'), concrete = rgb('#a69d88');
+    paving = rgb('#c9bca3'), shoulder = rgb('#aa9e87'), landing = rgb('#c5b394'), deck = rgb('#cab18a'),
+    beam = rgb('#7e7967'), rail = rgb('#5d685e'), concrete = rgb('#a69d88');
   const face = (points, height, color, depth = 0) => {
     const top = points.map((point) => [point[0], height(point), point[2]]);
     for (let i = 1; i + 1 < top.length; i++) {
@@ -477,7 +484,15 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     const bounded = trimDrawingFace(entry.points, viewCuts);
     if (bounded.length < 3) continue;
     const dry = terrainOutsideSiteWater(bounded, [...cutsAt(entry), ...bridgesAt(entry)].map(({ planes }) => planes));
-    for (const piece of dry) siteDistrictDrape(piece, terrain, (patch) => face(patch, (p) => ground(p) + 0.095, paving));
+    for (const piece of dry) siteDistrictDrape(piece, terrain, (patch) => face(patch, (p) => ground(p) + 0.085, shoulder));
+    const at = (left, right, t) => drawingMix(left, right, t),
+      [a,b,c,d] = entry.points, inset = [at(a,d,0.065), at(b,c,0.065), at(c,b,0.065), at(d,a,0.065)],
+      interior = siteDistrictRegion(inset.map(([x, , z]) => [x, z]));
+    if (interior) for (const piece of dry) {
+      const interiorPiece = trimDrawingFace(piece, interior.planes);
+      if (interiorPiece.length >= 3) siteDistrictDrape(interiorPiece, terrain,
+        patch => face(patch, p => ground(p) + 0.104, paving));
+    }
   }
 
   for (const bridge of plan.bridges) {
@@ -485,8 +500,9 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     let visible = false;
     for (const part of bridge.parts) {
       const { station, planes, deck: isDeck } = part;
-      const patches = orangeAt(part).map(({ points }) => trimDrawingFace(points, [...planes, ...viewCuts]))
-        .filter((polygon) => polygon.length >= 3);
+      const surface = part.points.map(([x,z]) => [x,0,z]).reverse(),
+        patches = isDeck ? [trimDrawingFace(surface, viewCuts)].filter(polygon => polygon.length >= 3) :
+          orangeAt(part).map(({ points }) => trimDrawingFace(points, [...planes, ...viewCuts])).filter(polygon => polygon.length >= 3);
       if (!patches.length) continue;
       mesh.mark(isDeck ? 'Site_District_Pedestrian_Bridge_Decks' : 'Site_District_Pedestrian_Bridge_Approaches', id);
       for (const patch of patches) {
@@ -498,6 +514,13 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     }
     if (!visible) continue;
     drawSiteBridgeForm(mesh, bridge, viewCuts);
+    mesh.mark('Site_District_Pedestrian_Bridge_Deck_Joints', id);
+    for (let station = seatFrom + 0.8; station < seatTo; station += bridge.form.kind === 'covered' ? 0.7 : 1.4) {
+      const segment = route.locate(station), y = bridge.height(station) + 0.012,
+        line = [-0.42, 0.42].map(side => { const [x,z] = segment.at(station, side * width); return [x,y,z]; }),
+        visible = clipDrawingLine(...line, viewCuts);
+      if (visible) mesh.line(...visible, rgb('#ae9a7d'));
+    }
     mesh.mark('Site_District_Pedestrian_Bridge_Rails', id);
     for (const part of route.segments) {
       const from = Math.max(seatFrom, part.from), to = Math.min(seatTo, part.to);

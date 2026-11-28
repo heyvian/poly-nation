@@ -240,7 +240,9 @@ function siteAssemblyMesh(
     includeDistrictPaths = includeTerrain,
     includeContextBuildings = includeTerrain || includeDistrictPaths,
     registration = null,
-    includeFoundations = true
+    includeFoundations = true,
+    winter = false,
+    iceOpening = null
   } = {}
 ) {
   const mesh = meshBuilder(), siteMoat = supportPlan?.moat, finishedTerrain = supportPlan?.terrain ?? terrain,
@@ -293,8 +295,9 @@ function siteAssemblyMesh(
     function patch(a, b, c) {
       const mean = (a[1] + b[1] + c[1]) / 3 + datum,
         t = (mean - low) / Math.max(1, high - low);
-      const color = [0.76 + t * 0.1, 0.81 + t * 0.07, 0.73 + t * 0.1];
-      mesh.tri(a, b, c, tintNatural(color, (a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3));
+      const color = winter ? [0.89 + t * 0.08, 0.93 + t * 0.04, 0.94 + t * 0.04] :
+        [0.76 + t * 0.1, 0.81 + t * 0.07, 0.73 + t * 0.1];
+      mesh.tri(a, b, c, winter ? color : tintNatural(color, (a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3));
       if (!showContours) return;
       const triangle = [a, b, c],
         min = Math.min(a[1], b[1], c[1]),
@@ -351,9 +354,9 @@ function siteAssemblyMesh(
     }
     if (siteMoat && moat) {
       addSiteMoat(mesh, finishedTerrain, siteMoat, moat, clipWater(study), supportPlan.water, {
-        showWater, canalDepth, includeTerrain, color: siteMoat.connected ? '#4a939e' : '#79a8b0'
+        showWater, canalDepth, includeTerrain, winter, iceOpening, color: siteMoat.connected ? '#4a939e' : '#79a8b0'
       });
-    } else if (includeTerrain) addSiteWater(mesh, finishedTerrain, clipWater(study), { showWater, canalDepth });
+    } else if (includeTerrain) addSiteWater(mesh, finishedTerrain, clipWater(study), { showWater, canalDepth, winter, iceOpening });
     if (includeDistrictPaths)
       districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, surface, { model, supportPlan, bounds, bridgeTerrain: terrain });
     if (includeTerrain && natural?.trees.length) {
@@ -403,7 +406,7 @@ function siteAssemblyMesh(
   const dryGeometry = siteCanalOpening(supportPlan),
     atriumOpening = supportPlan?.anchor && !supportPlan.canalSpan.raised ? siteCanalOpening(supportPlan, true) : null;
   if (supportPlan && includeFoundations)
-    drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth, dryGeometry);
+    drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth, dryGeometry, winter);
   const relative = relativeToBuilding || buildingCoordinates;
   function toLocal([x, y, z, nx, ny, nz, r, g, b, alpha]) {
     const px = x - siteX, pz = z - siteZ;
@@ -437,7 +440,8 @@ function siteAssemblyMesh(
     if (extendRunway && group.layer === 'Crane_Elevated_Runway_Columns') continue;
     if (siteMoat && /^(Crane_Moat|Crane_Moat_Water|Crane_Moat_Runway_Piers|Crane_Moat_Guards)$/.test(group.layer)) continue;
     mesh.mark(group.layer, group.name, group.pick);
-    const protectElevatedParts = /^(Crane_|Dock(?:ing)?_|Modules?_|Assembly_(?:Open_|Module_|Dock_)|Site_Canal_Lookout_|Atrium_Canal_)/.test(group.layer) &&
+    const protectElevatedParts = (supportPlan?.groundCanalBridge && group.layer === 'Infinite_Rinse_Atrium_Crossing' ||
+      /^(Crane_|Dock(?:ing)?_|Modules?_|Assembly_(?:Open_|Module_|Dock_)|Site_Canal_Lookout_|Atrium_Canal_)/.test(group.layer)) &&
       group.layer !== 'Assembly_Dock_Stack_Supports',
       cut = !protectElevatedParts && (atriumOpening ?? dryGeometry),
       cutHeight = atriumOpening ? supportPlan.atriumSoffit - foundation - 1e-7 : openingTop,

@@ -14,6 +14,7 @@ const materialWorkspace = (() => {
   let study = null,
     mesh = null,
     frame = 0;
+  registerModelMotion(phase, () => mesh ? { mesh, context: materialGL, renderer: materialRenderer, present } : null);
 
   function displayStudy() {
     if (!model) return study;
@@ -170,12 +171,13 @@ const materialWorkspace = (() => {
       } else materialSoftware = createSoftwareRenderer(materialCanvas);
     }
     const display = displayStudy(),
-      view = { ...display.view, showRooms: !study.structureView || study.programColors };
+      view = { ...display.view, craneStage: state.craneStage, craneBearing: state.craneBearing, craneFloor: state.craneFloor,
+        showRooms: !study.structureView || study.programColors };
     // Depth testing hides seams behind overlapping walls. Keep simplified colors on Canvas.
-    const preview = { ...display, finishJoints: Boolean(materialRenderer) };
+    const preview = { ...display, finishJoints: Boolean(materialRenderer), liveMotion: true };
     const placed = siteWorkspace.designModel(display.model);
     mesh = siteWorkspace.composeDesign(buildMesh(placed, false, view, preview), display.model);
-    if (materialRenderer) uploadWebGLMesh(materialGL, materialRenderer, mesh);
+    prepareCompanionMotion(mesh, placed, materialGL, materialRenderer);
     redraw();
   }
   new ResizeObserver(redraw).observe(materialCanvas);
