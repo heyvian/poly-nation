@@ -539,7 +539,8 @@ with serve_lab(root) as url, sync_playwright() as p:
           drawSitePumphouse(mesh, plan.originalTerrain, siteWorkspace.registration);
           drawSiteFirehallJoint(mesh, bay, placed, plan, rgb('#aaaabb'), rgb('#778877'), rgb('#abbaaa'));
           const blocked = model.slots.filter(slot => slot.contextReserved),
-            tall = blocked.some(slot => slot.f > 0),
+            studyRadius = 37.25, studySlots = slotCapacity(studyRadius, state.moduleSpacing),
+            studyFit = siteWorkspace.designConstraints().resolve(studyRadius, studyRadius - 10, studySlots, 'curved'),
             wallAxis = Math.round(mod(model.lobby.angle + Math.PI / 2, TAU) / TAU * model.slotN) % model.slotN,
             reusable = new Set([wallAxis, wallAxis + model.slotN]),
             wall = designClimbing(model.R, model.slotN, model.lobby, model.floorHeight,
@@ -549,10 +550,11 @@ with serve_lab(root) as url, sync_playwright() as p:
             model.rooms.every(room => room.id !== FIREHALL) && model.core[FIREHALL] === bay.area &&
             bay.connection.gap <= SITE_FIREHALL_JOINT_MAX && bay.serviceFloor === plan.floor &&
             Math.abs(bay.roofLevel - (plan.floor + model.floorHeight)) < 1e-6 && model.total <= state.areaCap + 1e-6 &&
-            bay.blockedDocks.length > 1 && bay.blockedDocks.every(id => model.slots[id].blocked) &&
+            bay.blockedDocks.some(id => id >= model.slotN) && bay.blockedDocks.every(id => model.slots[id].blocked) &&
             model.slots[bay.connection.slot].firehallPortal && nav.edges[hall.id].length === 1 &&
             modules.length === model.counts[FIREHALL] && modules.every(node => linked.has(node.id)) &&
-            tall && blocked.every(slot => slot.blocked && slot.p === EMPTY) &&
+            [...studyFit.contextBays].some(id => id >= studySlots) &&
+            blocked.length > 0 && blocked.every(slot => slot.blocked && slot.p === EMPTY) &&
             [...reusable].every(id => wall.blocked.has(id)) &&
             cuts.includes('boat-garage') && cuts.includes('boat-hall-cross') && cuts.includes('boat-core-joint') &&
             volumes.length === 2 && mesh.solid.length > 1800 && mesh.solid.every(Number.isFinite) &&
