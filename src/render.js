@@ -166,9 +166,9 @@ const openRenderWorkspace = (() => {
       finishJoints: Boolean(renderer) && (!district || visible > 0)
     });
     drawRenderFixtures(mesh, placed, lighting, visible);
-    const result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, extent.value, true,
-      { modules: modules.checked, roof: !visible, level: visible || Infinity }) :
-      { mesh, motion: null };
+    const result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, {
+      extent: extent.value, forRender: true, snowOptions: { modules: modules.checked, roof: !visible, level: visible || Infinity }
+    }) : { mesh, motion: null };
     assembly = result.mesh;
     motion = result.motion;
     const plan = district ? placed.sitePlan : null,

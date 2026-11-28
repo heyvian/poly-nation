@@ -1426,7 +1426,7 @@ $('export').onclick = () => {
   if (!model) return;
   const m = model, site = siteWorkspace.designModel(m).sitePlan,
     data = {
-      schemaVersion: 18,
+      schemaVersion: 19,
       crossPollination: {
         live: occupancy
           ? {
@@ -1440,11 +1440,13 @@ $('export').onclick = () => {
       units: 'meters, square meters',
       crane: m.crane,
       state,
+      site: siteWorkspace.exportDesign(),
       ...(m.siteGeometry && { siteGeometry: {
         ...m.siteGeometry,
         wetBays: [...m.siteGeometry.wetBays],
         waterDocks: [...(m.siteGeometry.waterDocks ?? [])],
         contextBays: [...(m.siteGeometry.contextBays ?? [])],
+        insertionBays: [...(m.siteGeometry.insertionBays ?? [])],
         groundFloorElevation: site ? site.terrain.datum + site.floor : null,
         additionalDryArea: site?.lowerRooms.reduce((sum, room) => sum + room.area, 0) ?? 0,
         permanentFirehallArea: m.marineHall?.area ?? 0,
@@ -1761,6 +1763,7 @@ $('importFile').onchange = async () => {
     const data = JSON.parse(await f.text());
     await appWork.run('Restoring the design…', () => {
       applySaved(data);
+      siteWorkspace.restoreDesign(data.site);
       initCrossUI();
       wheelRender();
       update();
@@ -1775,7 +1778,9 @@ $('importFile').onchange = async () => {
 window.addEventListener('pagehide', saveNow);
 // Native Rhino export: shared semantic geometry, meters, right-handed Z-up.
 function exportGeometry(m) {
-  const mesh = siteWorkspace.composeDesign(buildMesh(siteWorkspace.designModel(m), true), m),
+  const mesh = siteWorkspace.hasTerrain ?
+      siteWorkspace.composeExport(buildMesh(siteWorkspace.placedModel(m), true), m, materialWorkspace.assignments()) :
+      buildMesh(m, true),
     groups = mesh.groups,
     objects = [];
   const point = (a, i) => [+a[i].toFixed(5), +(-a[i + 2]).toFixed(5), +a[i + 1].toFixed(5)];

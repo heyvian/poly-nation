@@ -1,5 +1,10 @@
 # Changelog
 
+## Portable West Village placement
+
+- Include the Parcel 4 building pin, orientation, study settings, cached elevations and placed site objects in the project JSON. Loading an older JSON keeps the current site setup.
+- Export the positioned building and the Parcel 4 surroundings to 3DM or the offline Rhino script when terrain is loaded.
+
 ## Site placement, winter patios and the Parcel 4 design record
 
 - Keep walking and cycling routes visible in Place view. Select, move or redraw, and delete individual saved site objects. Place seasonal gardens, fountain plazas, patios, deck chairs and courts.

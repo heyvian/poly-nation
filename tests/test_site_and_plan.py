@@ -1,5 +1,6 @@
 """Exercise the PDF-led West Village study, terrain providers and overhead cameras."""
 
+import json
 import os
 import re
 import shutil
@@ -99,6 +100,10 @@ with serve_lab(root) as url, sync_playwright() as p:
     footprint = page.locator('#siteFootprint')
     expect(svg).to_be_visible()
     expect(page.locator('#siteParcelBoundary')).to_have_attribute('points', re.compile(r'\d'))
+    page.locator('#siteAttractionTool').select_option('select')
+    svg.locator('[data-site-wheel]').click()
+    expect(page.locator('#sitePlacedObjects')).to_have_value('wheel:0')
+    page.locator('#siteAttractionTool').select_option('building')
     expect(page.locator('#sitePlanSource')).to_have_value('combined')
     expect(page.locator('#siteRegistration')).to_contain_text('Three GPS landmarks')
     assert page.evaluate('''() => {
@@ -151,6 +156,13 @@ with serve_lab(root) as url, sync_playwright() as p:
     expect(page.locator('#siteWaterStatus')).to_contain_text('Bow River study level 1040.0 m')
     expect(page.locator('#siteWaterStatus')).to_contain_text('Registered to the three GPS landmarks')
     expect(page.locator('#siteTerrainEmpty')).to_be_hidden()
+    page.get_by_text('Files & export', exact=True).click()
+    with page.expect_download() as project_file:
+        page.get_by_role('button', name='Save JSON').click()
+    exported_site = json.loads(project_file.value.path().read_text())['site']
+    assert exported_site['pin'] == page.evaluate('siteWorkspace.exportDesign().pin')
+    assert exported_site['terrain']['datum'] == 1040 and exported_site['attractions']['wheel']
+    page.get_by_text('Files & export', exact=True).click()
     expect(page.locator('#siteCanvas')).to_be_visible()
     page.wait_for_function("window.paintedGroups.includes('Site_District_Paths') && "
                            "window.paintedGroups.includes('Site_District_Pedestrian_Bridge_Decks')")

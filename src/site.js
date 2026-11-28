@@ -87,52 +87,65 @@ const siteWorkspace = (() => {
   sourcePicker.value = 'combined';
   plazaType.replaceChildren(...Object.entries(SITE_PLAZA_TYPES).map(([value, title]) => new Option(title, value)));
   const fields = { swing: 'swings', dock: 'docks', coaster: 'coasters', juniper: 'forests', plaza: 'plazas' };
+  const validSitePoint = (point) => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite) &&
+    point[0] >= frame[0] && point[0] <= frame[0] + frame[2] && point[1] >= frame[1] && point[1] <= frame[1] + frame[3];
+
+  function applySiteSettings(saved) {
+    directions = null;
+    pin = validSitePoint(saved.pin) && westVillageInside(saved.pin) ? saved.pin : [...defaultPin];
+    if (validSitePoint(saved.pin) && !westVillageInside(saved.pin))
+      directions = 'The saved pin was outside Parcel 4. The current pin starts inside Parcel 4.';
+    condition.value = saved.condition === 'existing' ? 'existing' : 'proposed';
+    season.value = saved.season === 'winter' ? 'winter' : 'summer';
+    sunDate.value = /^\d{4}-\d{2}-\d{2}$/.test(saved.sunDate ?? '') ? saved.sunDate : sunDate.defaultValue;
+    sunTime.value = Number.isFinite(saved.sunTime) ? clamp(saved.sunTime, 0, 1435) : sunTime.defaultValue;
+    animationToggle.checked = saved.motion !== false;
+    visitors.value = Number.isFinite(saved.visitors) ? clamp(Math.round(saved.visitors), 0, 160) : visitors.defaultValue;
+    sourcePicker.value = Object.hasOwn(sources, saved.plan) ? saved.plan : 'combined';
+    depth.value = clamp(Number(saved.depth) || 2, 0.5, 8);
+    bearing.value = mod(Number(saved.bearing) || 0, 360);
+    grade.value = clamp(Number(saved.grade) || 0, -20, 20);
+    lookout.value = ['outdoor', 'both'].includes(saved.lookout) ? saved.lookout : 'atrium';
+    boatCapacity.value = Number(saved.boatCapacity) === 6 ? '6' : '3';
+    linkDesign.checked = saved.linkDesign !== false;
+    contours.checked = saved.contours !== false;
+    waterToggle.checked = saved.water !== false;
+    mode = saved.mode === 'terrain' ? 'terrain' : 'plan';
+    freightPin = validSitePoint(saved.freightPin) ? saved.freightPin : null;
+    const placed = saved.attractions;
+    if (placed) {
+      const points = (items, count) => Array.isArray(items) ? items.filter(validSitePoint).slice(0, count) : [],
+        outlines = (items, count) => Array.isArray(items) ? items.filter(Array.isArray)
+          .map(outline => points(outline, 50)).filter(outline => outline.length >= 3).slice(0, count) : [];
+      attractions = {
+        wheel: validSitePoint(placed.wheel) ? placed.wheel : null,
+        coasters: outlines(placed.coasters ?? [placed.coaster], 5),
+        plazas: Array.isArray(placed.plazas) ? placed.plazas.filter(item => validSitePoint(item?.point))
+          .map(({ point, type }) => ({ point, type: Object.hasOwn(SITE_PLAZA_TYPES, type) ? type : 'auto' })).slice(0, 18) : [],
+        swings: points(placed.swings, 8),
+        docks: points(placed.docks, 12),
+        forests: outlines(placed.forests, 12)
+      };
+    }
+    const fit = westVillageLandmarkRegistration(saved.landmarks);
+    landmarks = fit ? saved.landmarks : defaultLandmarks;
+    registration = fit ?? defaultRegistration;
+  }
+
+  function readSiteTerrain(sample) {
+    if (!sample || ![17, 81].includes(sample.count) || !Number.isFinite(sample.datum) || sample.datum < -500 || sample.datum > 9000 ||
+      !Array.isArray(sample.elevations) || sample.elevations.length !== sample.count ** 2 ||
+      !sample.elevations.every(height => Number.isFinite(height) && height > -500 && height < 9000)) return null;
+    const { count, elevations, datum, provider } = sample;
+    return { count, elevations, datum, provider: typeof provider === 'string' ? provider.slice(0,100) : 'Saved terrain',
+      location: terrainCentre, size: terrainSize, fromCache: true };
+  }
+
   try {
     const saved = JSON.parse(localStorage.getItem(key));
-    if (saved) {
-      if (Array.isArray(saved.pin)) {
-        if (westVillageInside(saved.pin)) pin = saved.pin;
-        else directions = 'The saved pin was outside Parcel 4. The current pin starts inside Parcel 4.';
-      }
-      condition.value = saved.condition === 'existing' ? 'existing' : 'proposed';
-      season.value = saved.season === 'winter' ? 'winter' : 'summer';
-      if (/^\d{4}-\d{2}-\d{2}$/.test(saved.sunDate ?? '')) sunDate.value = saved.sunDate;
-      if (Number.isFinite(saved.sunTime)) sunTime.value = saved.sunTime;
-      animationToggle.checked = saved.motion !== false;
-      if (Number.isFinite(saved.visitors)) visitors.value = clamp(Math.round(saved.visitors), 0, 160);
-      sourcePicker.value = Object.hasOwn(sources, saved.plan) ? saved.plan : 'combined';
-      depth.value = clamp(Number(saved.depth) || 2, 0.5, 8);
-      bearing.value = mod(Number(saved.bearing) || 0, 360);
-      grade.value = clamp(Number(saved.grade) || 0, -20, 20);
-      lookout.value = ['outdoor', 'both'].includes(saved.lookout) ? saved.lookout : 'atrium';
-      boatCapacity.value = Number(saved.boatCapacity) === 6 ? '6' : '3';
-      linkDesign.checked = saved.linkDesign !== false;
-      contours.checked = saved.contours !== false;
-      waterToggle.checked = saved.water !== false;
-      mode = saved.mode === 'terrain' ? 'terrain' : 'plan';
-      const validPair = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
-      freightPin = validPair(saved.freightPin) ? saved.freightPin : null;
-      const savedAttractions = saved.attractions;
-      if (savedAttractions) attractions = {
-        wheel: validPair(savedAttractions.wheel) ? savedAttractions.wheel : null,
-        coasters: (Array.isArray(savedAttractions.coasters) ? savedAttractions.coasters :
-          Array.isArray(savedAttractions.coaster) ? [savedAttractions.coaster] : []).filter(Array.isArray)
-          .map(points => points.filter(validPair).slice(0, 50)).filter(points => points.length >= 3).slice(0, 5),
-        plazas: Array.isArray(savedAttractions.plazas) ? savedAttractions.plazas.filter(item => validPair(item?.point))
-          .map(({ point, type }) => ({ point, type: Object.hasOwn(SITE_PLAZA_TYPES, type) ? type : 'auto' })).slice(0, 18) : [],
-        swings: Array.isArray(savedAttractions.swings) ? savedAttractions.swings.filter(validPair).slice(0, 8) : [],
-        docks: Array.isArray(savedAttractions.docks) ? savedAttractions.docks.filter(validPair).slice(0, 12) : [],
-        forests: Array.isArray(savedAttractions.forests) ? savedAttractions.forests.filter(Array.isArray)
-          .map(points => points.filter(validPair).slice(0,50)).filter(points => points.length >= 3).slice(0,12) : []
-      };
-      const match = westVillageLandmarkRegistration(saved.landmarks);
-      if (match) {
-        landmarks = saved.landmarks;
-        registration = match;
-      }
-    } else {
-      // Keep a prior point if it belongs to the new study. The former GPS form accepted
-      // arbitrary sites, so points outside Parcel 4 leave the starter pin in place.
+    if (saved) applySiteSettings(saved);
+    else {
+      // The former GPS form accepted arbitrary sites. Keep a prior pin if it belongs to this parcel.
       const previous = JSON.parse(localStorage.getItem('poly-nation-site-v1'));
       if (previous) {
         const [latitude, longitude] = (previous.coordinates ?? '').split(',').map(Number);
@@ -146,47 +159,28 @@ const siteWorkspace = (() => {
         grade.value = clamp(Number(previous.grade) || 0, -20, 20);
       }
     }
-    const cached = JSON.parse(localStorage.getItem(terrainKey));
-    if (
-      cached &&
-      [17, 81].includes(cached.count) &&
-      Number.isFinite(cached.datum) &&
-      cached.elevations?.length === cached.count ** 2 &&
-      cached.elevations.every((height) => Number.isFinite(height) && height > -500 && height < 9000)
-    )
-      terrain = { ...cached, location: terrainCentre, size: terrainSize, fromCache: true };
+    terrain = readSiteTerrain(JSON.parse(localStorage.getItem(terrainKey)));
   } catch {
     // Site can also run with browser storage disabled.
   }
 
+  function siteSettings() {
+    return { pin, condition: condition.value, plan: sourcePicker.value, mode, landmarks,
+      depth: depth.value, grade: grade.value, lookout: lookout.value, boatCapacity: Number(boatCapacity.value),
+      linkDesign: linkDesign.checked, bearing: bearing.value, contours: contours.checked, water: waterToggle.checked,
+      season: season.value, sunDate: sunDate.value, sunTime: sunTime.valueAsNumber, motion: animationToggle.checked,
+      visitors: visitors.valueAsNumber, freightPin, attractions };
+  }
+
+  function terrainSample() {
+    if (!terrain) return null;
+    const { count, elevations, datum, provider } = terrain;
+    return { count, elevations, datum, provider };
+  }
+
   function save() {
     try {
-      localStorage.setItem(
-        key,
-        JSON.stringify({
-          pin,
-          condition: condition.value,
-          plan: sourcePicker.value,
-          mode,
-          registration,
-          landmarks,
-          depth: depth.value,
-          grade: grade.value,
-          lookout: lookout.value,
-          boatCapacity: Number(boatCapacity.value),
-          linkDesign: linkDesign.checked,
-          bearing: bearing.value,
-          contours: contours.checked,
-          water: waterToggle.checked,
-          season: season.value,
-          sunDate: sunDate.value,
-          sunTime: sunTime.valueAsNumber,
-          motion: animationToggle.checked,
-          visitors: visitors.valueAsNumber,
-          freightPin,
-          attractions
-        })
-      );
+      localStorage.setItem(key, JSON.stringify(siteSettings()));
     } catch {
       // Positioning still works when the browser blocks storage.
     }
@@ -194,8 +188,7 @@ const siteWorkspace = (() => {
 
   function saveTerrain() {
     try {
-      const { count, elevations, datum, provider } = terrain;
-      localStorage.setItem(terrainKey, JSON.stringify({ count, elevations, datum, provider }));
+      localStorage.setItem(terrainKey, JSON.stringify(terrainSample()));
     } catch {
       // Cached live elevations are a convenience for reopening drawings.
     }
@@ -470,7 +463,7 @@ const siteWorkspace = (() => {
     return { light, clock, date, winter: season.value === 'winter' };
   }
 
-  function composeSeasonalScene(assembly, model, assignments, extent = 'parcel', forRender = false, snowOptions) {
+  function composeSeasonalScene(assembly, model, assignments, { extent = 'parcel', forRender = false, snowOptions, staticScene = false } = {}) {
     if (!terrain) return { mesh: assembly, motion: null };
     const plan = supportPlan(model), placed = placedModel(model), { winter } = renderConditions(),
       features = fittedSiteAttractions(plan),
@@ -479,7 +472,7 @@ const siteWorkspace = (() => {
         ...parcel.map(p => Math.hypot(...sub(westVillageToGround(p, registration), plan.position))) + 50),
       mesh = siteAssemblyMesh(assembly, terrain, {
         ...sceneOptions(), ...(forRender ? { showContours: false, showWater: true, showParcel: false } : {}),
-        model, supportPlan: plan, contextRadius, winter, attractionCuts, animateDistrict: true,
+        model, supportPlan: plan, contextRadius, winter, attractionCuts, animateDistrict: !staticScene,
         iceOpening: winter ? siteIceOpening(features.wheel) : null
       });
     const landscape = siteLandscapeFit(placed, plan, features, registration);
@@ -492,8 +485,9 @@ const siteWorkspace = (() => {
     drawSitePublicRealm(mesh, plan, winter, features.plazas.filter(Boolean));
     drawSiteAttractions(mesh, features, terrain, 0, false, null, winter);
     const motion = { features, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
-      time: 0, phase: attractionTime };
-    drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ);
+      time: 0, phase: staticScene ? 0 : attractionTime };
+    drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter);
+    if (staticScene) return { mesh, motion: null };
     mesh.siteVisitorMotion = { publicCount: state.showPeople ? visitors.valueAsNumber : 0, time: 0, winter };
     mesh.siteVisitorMotion.people = placeDistrictVisitors(mesh.siteTrails, mesh.siteVisitorMotion.publicCount, state.seed);
     mesh.sitePopulation = drawDistrictVisitors(mesh.siteVisitorMotion.people, publicWalkClock, winter);
@@ -783,6 +777,7 @@ const siteWorkspace = (() => {
     const mode = attractionTool.value, overlay = $('siteAttractionOverlay'), ns = 'http://www.w3.org/2000/svg',
       objects = siteObjects(), selected = objects.find(object => object.key === selectedObject),
       support = supportPlan(building), fit = support && fittedSiteAttractions(support);
+    overlay.dataset.tool = mode;
     overlay.replaceChildren();
     function element(name, attrs) {
       const node = document.createElementNS(ns, name);
@@ -1035,7 +1030,7 @@ const siteWorkspace = (() => {
     fitAttractionPlacement(tool, point);
   };
   plan.onpointerdown = event => {
-    if (!event.target.hasAttribute('data-site-wheel')) return;
+    if (attractionTool.value !== 'wheel' || !event.target.hasAttribute('data-site-wheel')) return;
     wheelDrag = eventOnPlan(event);
     plan.setPointerCapture(event.pointerId);
   };
@@ -1272,6 +1267,40 @@ const siteWorkspace = (() => {
       return registration;
     },
     placedModel,
+    exportDesign() {
+      return { ...siteSettings(), terrain: terrainSample(), ...(wheelOBJ && { wheelModel: wheelOBJ }) };
+    },
+    restoreDesign(saved) {
+      if (!saved || !validSitePoint(saved.pin)) return;
+      applySiteSettings(saved);
+      const sample = readSiteTerrain(saved.terrain);
+      if (sample) {
+        terrain = sample;
+        saveTerrain();
+      }
+      const wheel = saved.wheelModel;
+      wheelOBJ = wheel && Array.isArray(wheel.points) && wheel.points.length <= 100000 &&
+        wheel.points.every(p => Array.isArray(p) && p.length === 3 && p.every(value => Number.isFinite(value) && Math.abs(value) < 1000)) &&
+        Array.isArray(wheel.faces) && wheel.faces.length > 0 && wheel.faces.length <= 45000 &&
+        wheel.faces.every(f => Array.isArray(f) && f.length === 3 && f.every(i => Number.isInteger(i) && wheel.points[i])) ? wheel : null;
+      outlineDraft = [];
+      selectedObject = attractionNotice = '';
+      movingObject = attractionCache = assembly = scene = null;
+      focusBuilding = false;
+      attractionTime = 0;
+      attractionTool.value = 'building';
+      terrainError = '';
+      if (terrain) load.textContent = 'Reload live terrain';
+      refreshSurface();
+      lastDesign = designConstraints();
+      revision++;
+      renderRevision++;
+      syncLandmarkFields();
+      visitors.oninput();
+      setMode(mode, false);
+      updatePlan();
+      syncStatus();
+    },
     designModel(model) {
       return linked() ? placedModel(model) : model;
     },
@@ -1287,6 +1316,9 @@ const siteWorkspace = (() => {
       const support = supportPlan(model);
       return siteAssemblyMesh(mesh, terrain, { ...sceneOptions(), relativeToBuilding: true, includeTerrain,
         model, supportPlan: support, contextRadius: Math.max(support.gradeReach, support.contextReach) + 25 });
+    },
+    composeExport(mesh, model, assignments) {
+      return composeSeasonalScene(mesh, model, assignments, { forRender: true, staticScene: true }).mesh;
     },
     sectionStudy(model, assignments) {
       const plan = supportPlan(model);

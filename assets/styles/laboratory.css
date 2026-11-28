@@ -927,8 +927,10 @@ body:not(.dr-open) .header-actions > .file-menu { display: block; }
   .live-project[hidden] { display: none !important; }
 }
 .site-attraction-actions { display: flex; flex-wrap: wrap; gap: 5px; }
-#siteAttractionOverlay [data-site-wheel] { cursor: grab; touch-action: none; pointer-events: all; }
-#siteAttractionOverlay [data-site-wheel]:active { cursor: grabbing; }
+#siteAttractionOverlay [data-site-wheel] { pointer-events: all; }
+#siteAttractionOverlay[data-tool="select"] [data-site-object] { cursor: pointer; }
+#siteAttractionOverlay[data-tool="wheel"] [data-site-wheel] { cursor: grab; touch-action: none; }
+#siteAttractionOverlay[data-tool="wheel"] [data-site-wheel]:active { cursor: grabbing; }
 
 .dr-decision-record {
   display: grid;
