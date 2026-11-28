@@ -1035,6 +1035,28 @@
    <p id="siteCirculationStatus" class="hint" hidden></p>
    <p id="sitePumphouseHeight" class="hint"></p>
   </section>
+  <section class="site-control-group" aria-labelledby="siteAttractionsTitle">
+   <h3 id="siteAttractionsTitle">Site attractions</h3>
+   <label class="drawing-view-field">Plan tool
+    <select id="siteAttractionTool">
+     <option value="building">Move building</option>
+     <option value="wheel">Place or move river wheel</option>
+     <option value="coaster">Draw coaster area</option>
+     <option value="swing">Add canal swing boat</option>
+     <option value="dock">Add boat dock</option>
+    </select>
+   </label>
+   <div class="site-attraction-actions">
+    <button id="siteCloseCoaster" type="button" hidden>Generate coaster</button>
+    <button id="siteCancelPlacement" type="button" hidden>Cancel outline</button>
+    <button id="siteRemoveAttraction" type="button" disabled>Remove selected type</button>
+   </div>
+   <label class="drawing-view-field" id="siteWheelOBJField" hidden>Wheel design OBJ
+    <input id="siteWheelOBJ" type="file" accept=".obj,text/plain">
+   </label>
+   <label class="check"><input id="siteAnimateAttractions" type="checkbox"> Preview attraction motion</label>
+   <p id="siteAttractionStatus" class="hint" role="status">Choose a plan tool to place an attraction.</p>
+  </section>
   <details class="calc-details site-sources">
    <summary>Sources and registration</summary>
    <p id="siteRegistration" class="hint"></p>
@@ -1083,6 +1105,7 @@
      <polygon id="siteParcelBoundary" fill="#ecdb9f" fill-opacity="0.22" stroke="#625527" stroke-width="1.9" stroke-dasharray="5 2" pointer-events="none"></polygon>
      <polygon id="sitePumphouseFootprint" fill="#b29d80" stroke="#745e47" stroke-width="0.8" pointer-events="none"><title>Existing Pumphouse Theatre</title></polygon>
      <text id="siteParcelLabel" fill="#423816" stroke="#fffafa" stroke-width="2.8" paint-order="stroke" font-size="11" font-weight="700" text-anchor="middle" pointer-events="none">Parcel 4</text>
+     <g id="siteAttractionOverlay"></g>
      <g id="siteFootprint" pointer-events="none">
       <circle id="siteFootprintExtent" fill="#397358" fill-opacity="0.16" stroke="#397358" stroke-dasharray="3 2"></circle>
       <circle id="siteFootprintCore" fill="#fbfaf0" fill-opacity="0.72" stroke="#204938" stroke-width="2"></circle>
@@ -1270,6 +1293,7 @@
 <script defer src="src/site-circulation.js"></script>
 <script defer src="src/site-terrain.js"></script>
 <script defer src="src/site-boat-hall.js"></script>
+<script defer src="src/site-attractions.js"></script>
 <script defer src="src/site-foundation.js"></script>
 <script defer src="src/atrium-envelope.js"></script>
 <script defer src="src/site.js"></script>

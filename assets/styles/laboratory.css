@@ -914,3 +914,6 @@ body:not(.dr-open) .header-actions > .file-menu { display: block; }
   .live-project { display: block !important; }
   .live-project[hidden] { display: none !important; }
 }
+.site-attraction-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+#siteAttractionOverlay [data-site-wheel] { cursor: grab; touch-action: none; pointer-events: all; }
+#siteAttractionOverlay [data-site-wheel]:active { cursor: grabbing; }

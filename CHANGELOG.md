@@ -1,5 +1,9 @@
 # Changelog
 
+## Site attractions
+
+- Add a movable Bow River paddle wheel, canal swing boats and canoe docks. Generate a coaster loop, station and cars inside a user-drawn area. Preview motion and import a local wheel OBJ.
+
 ## Canal clearance and district circulation
 
 - Keep the level ground floor across the canal when the deepest transfer girder clears the study water by 3.5 m. Use the first elevated floor and a minimal datum adjustment when the lower span falls short. Preserve the atrium opening.

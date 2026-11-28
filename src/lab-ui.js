@@ -1992,7 +1992,7 @@ function updateBudget(m) {
 }
 const designSettings = $('designSettings');
 for (const nav of document.querySelectorAll('.panel-tabs')) {
-  const bs = [...nav.querySelectorAll('[role=tab]')];
+  const bs = [...nav.querySelectorAll('[role=tab]')], key = 'poly-nation-project-settings-tab';
   const select = (b) => {
     for (const q of bs) {
       const on = q === b;
@@ -2001,7 +2001,12 @@ for (const nav of document.querySelectorAll('.panel-tabs')) {
       $(q.dataset.panel).hidden = !on;
     }
     designSettings.scrollTop = 0;
+    try { sessionStorage.setItem(key, b.id); } catch { /* Keep using the in-memory tab. */ }
   };
+  try {
+    const last = bs.find(button => button.id === sessionStorage.getItem(key));
+    if (last) select(last);
+  } catch { /* Keep the default tab. */ }
   for (const b of bs) b.onclick = () => select(b);
   nav.addEventListener('keydown', (e) => {
     const i = bs.indexOf(document.activeElement);
