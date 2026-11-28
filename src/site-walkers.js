@@ -33,6 +33,7 @@ function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked) {
   }
   for (const bridge of bridges)
     trace(bridge.route, bridge.from, bridge.to, bridge.width, (p, station) => bridge.height(station), () => true);
+  if (plan?.publicCutThrough) add(plan.publicCutThrough, 2.25);
   if (plan?.climbingPlaza) {
     const { at, width, nodes } = plan.climbingPlaza;
     add(nodes.map(([s,y]) => { const [x,z] = at(s); return [x,y,z]; }), width);

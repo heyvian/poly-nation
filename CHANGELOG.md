@@ -1,5 +1,15 @@
 # Changelog
 
+## Site placement, winter patios and the Parcel 4 design record
+
+- Keep walking and cycling routes visible in Place view. Select, move or redraw, and delete individual saved site objects. Place seasonal gardens, fountain plazas, patios, deck chairs and courts.
+- Follow irregular coaster outlines with longer routes, taller drops and site clearance checks. Fit gantry platforms and reserve space for stairs, lift access and supports before landscaping the station.
+- Show deeper snow at roof edges and beside cleared paths. Add temporary glazed winter enclosures on balcony and garden modules.
+- Project existing buildings, planted groves and placed attractions into the Parcel 4 section in Drawings, with adjustable line strength preserved in SVG and print.
+- Remove mapped vegetation and its OpenStreetMap lookup. Juniper groves and path planting are generated from the site design.
+- Use softer aggregate tones and wider joint spacing on district paths, with a muted grass palette for summer terrain.
+- Add a Parcel 4 design rationale and a detailed record of how the designer revised the project and its public spaces.
+
 ## Canal module logistics and district visitors
 
 - Fit a floating canal transfer berth and preview the complete module delivery and removal sequence. Use a swivel spreader to change from the canal angle to the receiving dock. Winter turns off float operations.

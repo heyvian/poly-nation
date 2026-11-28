@@ -10,7 +10,6 @@ const siteWorkspace = (() => {
     depth = $('siteCanalDepth'),
     waterToggle = $('siteShowWater'),
     contours = $('siteContours'),
-    vegetation = $('siteVegetation'),
     bearing = $('siteBearing'),
     grade = $('siteGrade'),
     lookout = $('siteCanalLookout'),
@@ -21,7 +20,7 @@ const siteWorkspace = (() => {
     status = $('siteStatus'),
     dataStatus = $('siteWaterStatus'),
     registrationStatus = $('siteRegistration'),
-    attractionTool = $('siteAttractionTool'), animationToggle = $('siteAnimateAttractions'),
+    attractionTool = $('siteAttractionTool'), placedObjects = $('sitePlacedObjects'), plazaType = $('sitePlazaType'), animationToggle = $('siteAnimateAttractions'),
     season = $('siteSeason'), sunDate = $('siteSunDate'), sunTime = $('siteSunTime'), visitors = $('siteVisitors'),
     landmarkStatus = $('siteLandmarkStatus'),
     landmarkFields = ['siteLandmarkPumpTop', 'siteLandmarkPumpSouth', 'siteLandmarkGreyhound'].map($),
@@ -46,9 +45,6 @@ const siteWorkspace = (() => {
     registration = defaultRegistration,
     terrain = null,
     surface = null,
-    mapped = null,
-    mapLookup = null,
-    natural = null,
     directions = null,
     terrainError = '',
     mode = 'plan',
@@ -65,10 +61,13 @@ const siteWorkspace = (() => {
     design = null,
     lastDesign = null;
   let focusBuilding = false, freightPin = null, publicWalkClock = 0;
-  let attractions = { wheel: [350, 321], coaster: null, swings: [], docks: [], forests: [] }, outlineDraft = [], attractionNotice = '',
+  let attractions = { wheel: [350, 321], coasters: [], swings: [], docks: [], forests: [], plazas: [] }, outlineDraft = [], attractionNotice = '',
+    selectedObject = '', movingObject = null, attractionCache = null,
     wheelOBJ = null, wheelDrag = null, suppressAttractionClick = false, attractionMotion = null, attractionTime = 0;
 
   sourcePicker.value = 'combined';
+  plazaType.replaceChildren(...Object.entries(SITE_PLAZA_TYPES).map(([value, title]) => new Option(title, value)));
+  const fields = { swing: 'swings', dock: 'docks', coaster: 'coasters', juniper: 'forests', plaza: 'plazas' };
   try {
     const saved = JSON.parse(localStorage.getItem(key));
     if (saved) {
@@ -91,14 +90,17 @@ const siteWorkspace = (() => {
       linkDesign.checked = saved.linkDesign !== false;
       contours.checked = saved.contours !== false;
       waterToggle.checked = saved.water !== false;
-      vegetation.checked = saved.vegetation === true;
       mode = saved.mode === 'terrain' ? 'terrain' : 'plan';
       const validPair = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
       freightPin = validPair(saved.freightPin) ? saved.freightPin : null;
       const savedAttractions = saved.attractions;
       if (savedAttractions) attractions = {
         wheel: validPair(savedAttractions.wheel) ? savedAttractions.wheel : null,
-        coaster: Array.isArray(savedAttractions.coaster) ? savedAttractions.coaster.filter(validPair).slice(0, 50) : null,
+        coasters: (Array.isArray(savedAttractions.coasters) ? savedAttractions.coasters :
+          Array.isArray(savedAttractions.coaster) ? [savedAttractions.coaster] : []).filter(Array.isArray)
+          .map(points => points.filter(validPair).slice(0, 50)).filter(points => points.length >= 3).slice(0, 5),
+        plazas: Array.isArray(savedAttractions.plazas) ? savedAttractions.plazas.filter(item => validPair(item?.point))
+          .map(({ point, type }) => ({ point, type: Object.hasOwn(SITE_PLAZA_TYPES, type) ? type : 'auto' })).slice(0, 18) : [],
         swings: Array.isArray(savedAttractions.swings) ? savedAttractions.swings.filter(validPair).slice(0, 8) : [],
         docks: Array.isArray(savedAttractions.docks) ? savedAttractions.docks.filter(validPair).slice(0, 12) : [],
         forests: Array.isArray(savedAttractions.forests) ? savedAttractions.forests.filter(Array.isArray)
@@ -157,7 +159,6 @@ const siteWorkspace = (() => {
           bearing: bearing.value,
           contours: contours.checked,
           water: waterToggle.checked,
-          vegetation: vegetation.checked,
           season: season.value,
           sunDate: sunDate.value,
           sunTime: sunTime.valueAsNumber,
@@ -199,7 +200,6 @@ const siteWorkspace = (() => {
       showWater: waterToggle.checked,
       canalDepth: clamp(Number(depth.value) || 2, 0.5, 8),
       water: surface,
-      natural: vegetation.checked ? natural : null,
       freightHint: freightPin ? westVillageToGround(freightPin, registration) : null
     };
   }
@@ -445,7 +445,7 @@ const siteWorkspace = (() => {
   function composeSeasonalScene(assembly, model, assignments, extent = 'parcel', forRender = false, snowOptions) {
     if (!terrain) return { mesh: assembly, motion: null };
     const plan = supportPlan(model), placed = placedModel(model), { winter } = renderConditions(),
-      features = planSiteAttractions(attractions, terrain, plan.surface, registration, plan),
+      features = fittedSiteAttractions(plan),
       attractionCuts = [...features.docks, ...features.swings].flatMap(ride => ride?.approach.cuts ?? []),
       contextRadius = extent === 'district' ? null : Math.max(plan.contextReach + 32,
         ...parcel.map(p => Math.hypot(...sub(westVillageToGround(p, registration), plan.position))) + 50),
@@ -460,6 +460,8 @@ const siteWorkspace = (() => {
       drawSiteGroves(mesh, plan, registration, attractions.forests, landscape, winter);
       if (winter) drawSiteSnow(mesh, placed, plan, landscape, assignments, state.seed, snowOptions);
     }
+    if (winter) drawWinterPatioEnclosures(mesh, placed, plan, snowOptions);
+    drawSitePublicRealm(mesh, plan, winter, features.plazas.filter(Boolean));
     drawSiteAttractions(mesh, features, terrain, 0, false, null, winter);
     const motion = { features, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
       time: 0, phase: attractionTime };
@@ -468,6 +470,12 @@ const siteWorkspace = (() => {
     mesh.siteVisitorMotion.people = placeDistrictVisitors(mesh.siteTrails, mesh.siteVisitorMotion.publicCount, state.seed);
     mesh.sitePopulation = drawDistrictVisitors(mesh.siteVisitorMotion.people, publicWalkClock, winter);
     return { mesh, motion };
+  }
+
+  function fittedSiteAttractions(plan) {
+    if (attractionCache?.plan !== plan || attractionCache?.revision !== renderRevision)
+      attractionCache = { plan, revision: renderRevision, fit: planSiteAttractions(attractions, terrain, plan.surface, registration, plan) };
+    return attractionCache.fit;
   }
 
   function updateAttractions() {
@@ -583,7 +591,8 @@ const siteWorkspace = (() => {
               : lookout.value !== 'atrium' ? ' This placement needs an available upper dock overlooking the canal for the open-air lookout.' : ''),
           arrivals = supports.accesses.filter((route) => route.arrival).length,
           alignedWalks = supports.accesses.filter(route => route.districtTie?.joined).length,
-          pathNote = supports.reroute ? ' A mapped route has been realigned through both lobbies and the atrium.' : alignedWalks ? ` ${alignedWalks === 2 ? 'Both lobby approaches meet' : 'One lobby approach meets'} mapped walking and cycling routes.` : '',
+          pathNote = supports.reroute ? ' A mapped route has been realigned through both lobbies and the atrium.' :
+            supports.publicCutThrough ? ' Two district paths connect through the ground-floor atrium.' : alignedWalks ? ` ${alignedWalks === 2 ? 'Both lobby approaches meet' : 'One lobby approach meets'} mapped walking and cycling routes.` : '',
           forecourts = building.plaza.arrivals?.length && arrivals < building.plaza.arrivals.length
             ? ` ${arrivals ? 'One walk reaches' : 'An approach needs dry ground to reach'} beyond the elevated track.` : '',
           access = supports.accesses.length === 2 ? ' Both lobbies have step-free walks from grade.' : supports.accesses.length === 1
@@ -632,14 +641,7 @@ const siteWorkspace = (() => {
       const method = registration.method === 'landmarks'
         ? 'Registered to the three GPS landmarks.'
         : 'Approximate plan registration.';
-      const trees = vegetation.checked
-        ? natural?.count
-          ? ' Mapped vegetation is shown.'
-          : mapLookup
-            ? ' Looking up mapped vegetation…'
-            : ' Mapped vegetation is unavailable.'
-        : '';
-      dataStatus.textContent = `Bow River study level ${surface.level.toFixed(1)} m. ${method}${trees}`;
+      dataStatus.textContent = `Bow River study level ${surface.level.toFixed(1)} m. ${method}`;
     }
     for (const [source, mirror] of massingControls) {
       if (!source || !mirror) continue;
@@ -662,10 +664,10 @@ const siteWorkspace = (() => {
     $('sitePlanRiver').style.display = showOverlays ? '' : 'none';
     $('sitePlanCanals').style.display =
       showOverlays && proposed ? '' : 'none';
-    const withPaths = sourcePicker.value === 'combined' || sourcePicker.value === 'circulation',
-      pathKey = $('sitePathKey');
-    $('siteWaterKey').hidden = !showOverlays && !withPaths;
-    if (pathKey) pathKey.hidden = !withPaths;
+    const pathKey = $('sitePathKey');
+    $('siteWaterKey').hidden = false;
+    if (pathKey) pathKey.hidden = false;
+    drawPlanRoutes();
     $('siteProposedKey').hidden = condition.value !== 'proposed';
     $('siteDepthField').hidden = condition.value !== 'proposed';
     const scale = westVillageScale(registration),
@@ -703,77 +705,155 @@ const siteWorkspace = (() => {
     updateAttractionPlan();
   }
 
-  function updateAttractionPlan() {
-    const mode = attractionTool.value, overlay = $('siteAttractionOverlay'), namespace = 'http://www.w3.org/2000/svg';
-    const element = (name, attrs) => {
-      const node = document.createElementNS(namespace, name);
-      for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-      overlay.append(node);
-    };
+  function drawPlanRoutes() {
+    const overlay = $('sitePlanCirculation'), ns = 'http://www.w3.org/2000/svg',
+      support = supportPlan(building), reroute = support?.reroute,
+      vectors = siteDistrictReroutedVectors(siteDistrictVectors(registration, WEST_VILLAGE_CIRCULATION), reroute),
+      scale = westVillageScale(registration);
     overlay.replaceChildren();
-    const polygon = (points, closed, grove = false) => element(closed ? 'polygon' : 'polyline', {
-      points: points.map(p => p.join(',')).join(' '), fill: !closed ? 'none' : grove ? '#4e7b5449' : '#875d9246',
-      stroke: grove ? '#416b47' : '#764e86', 'stroke-width': 2, 'stroke-dasharray': '5 3', 'pointer-events': 'none'
-    });
-    if (attractions.coaster?.length) polygon(attractions.coaster, true);
-    for (const forest of attractions.forests) polygon(forest, true, true);
-    if (outlineDraft.length) polygon(outlineDraft, false, mode === 'juniper');
-    for (const [kind, points] of Object.entries({ wheel: wheelDrag ? [wheelDrag] : attractions.wheel ? [attractions.wheel] : [],
-      swing: attractions.swings, dock: attractions.docks })) {
-      for (const [x, y] of points) {
-        const color = { wheel: '#9f6149', swing: '#546877', dock: '#457973' }[kind];
-        element('circle', { cx: x, cy: y, r: kind === 'wheel' ? 5.4 : 3.8, fill: color,
-          stroke: '#fffcf4', 'stroke-width': 1.2, ...(kind === 'wheel' ? { 'data-site-wheel': '' } : { 'pointer-events': 'none' }) });
+    function line(points, width, color) {
+      const item = document.createElementNS(ns, 'polyline');
+      item.setAttribute('points', points.map(p => westVillageToPage(p, registration).join(',')).join(' '));
+      item.setAttribute('stroke', color);
+      item.setAttribute('stroke-width', Math.max(1.15, width / scale));
+      item.setAttribute('stroke-linecap', 'round');
+      item.setAttribute('stroke-linejoin', 'round');
+      item.setAttribute('fill', 'none');
+      overlay.append(item);
+    }
+    for (const path of vectors.paths) line(path.points, path.width, '#c19059');
+    if (support) {
+      const ties = support.accesses.map(access => access.districtTie).filter(tie => tie?.a);
+      for (const tie of ties) line([tie.a, tie.b], tie.width, '#9a724a');
+      if (support.publicCutThrough) line(support.publicCutThrough.map(([x,,z])=>[x,z]), 2.3, '#9a724a');
+    }
+  }
+
+  function siteObjects() {
+    return [
+      ...(attractions.wheel ? [{ kind: 'wheel', index: 0, point: attractions.wheel }] : []),
+      ...Object.entries(fields).flatMap(([kind, field]) => attractions[field].map((value, index) => ({
+        kind, index, ...(kind === 'coaster' || kind === 'juniper' ? { outline: value } :
+          kind === 'plaza' ? value : { point: value })
+      }))),
+      ...(freightPin ? [{ kind: 'freight', index: 0, point: freightPin }] : [])
+    ].map(object => ({ ...object, key: object.kind + ':' + object.index,
+      label: (object.kind === 'plaza' && object.type !== 'auto' ? SITE_PLAZA_TYPES[object.type] : SITE_ATTRACTION_NAMES[object.kind]) +
+        (['wheel', 'freight'].includes(object.kind) ? '' : ' ' + (object.index + 1)) }));
+  }
+
+  function selectObject(key, switchTool = true) {
+    selectedObject = key;
+    movingObject = null;
+    outlineDraft = [];
+    attractionNotice = '';
+    if (switchTool) attractionTool.value = 'select';
+    updateAttractionPlan();
+  }
+
+  function updateAttractionPlan() {
+    const mode = attractionTool.value, overlay = $('siteAttractionOverlay'), ns = 'http://www.w3.org/2000/svg',
+      objects = siteObjects(), selected = objects.find(object => object.key === selectedObject),
+      support = supportPlan(building), fit = support && fittedSiteAttractions(support);
+    overlay.replaceChildren();
+    function element(name, attrs) {
+      const node = document.createElementNS(ns, name);
+      for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
+      overlay.append(node);
+    }
+    function outline(points, color, fill, key) {
+      element(fill ? 'polygon' : 'polyline', {
+        points: points.map(p=>p.join(',')).join(' '), fill: fill || 'none', stroke: color,
+        'stroke-width': key === selectedObject ? 3.3 : 1.9, 'stroke-dasharray': '5 3',
+        ...(key && mode === 'select' ? { 'data-site-object': key } : { 'pointer-events': 'none' })
+      });
+    }
+    const ink = { wheel:'#9f6149', swing:'#546877', dock:'#457973', plaza:'#9d794f',
+      juniper:'#487750', coaster:'#764e86', freight:'#af874d' };
+    for (const object of objects) {
+      const { kind,key,index } = object, color = ink[kind];
+      if (object.outline) {
+        outline(object.outline, color, kind === 'coaster' ? '#875d922b' : '#4e7b543b', key);
+        const ride = kind === 'coaster' && fit?.coasters[index];
+        if (ride) element('polyline', { points: [...ride.track, ride.track[0]].map(([x,,z])=>westVillageToPage([x,z],registration).join(',')).join(' '),
+          fill:'none', stroke: color, 'stroke-width': 1.65, 'pointer-events':'none' });
+      } else {
+        const point = kind === 'wheel' && wheelDrag ? wheelDrag : object.point;
+        element('circle', { cx:point[0], cy:point[1], r:key === selectedObject ? 5.5 : 4.3, fill:color,
+          stroke:'#fffdf5', 'stroke-width':key === selectedObject ? 2 : 1.2,
+          'data-site-object':key, ...(kind === 'wheel' ? { 'data-site-wheel':'' } : {}) });
       }
     }
-    const berth = supportPlan(building)?.moduleBerth, berthPin = berth ? westVillageToPage(berth.point, registration) : freightPin;
-    if (berthPin) element('circle', { cx: berthPin[0], cy: berthPin[1], r: 4.6, fill: berth ? '#b99252' : 'none',
-      stroke: berth ? '#fffcf4' : '#9e7649', 'stroke-width': 1.25, 'pointer-events': 'none' });
+    if (outlineDraft.length) outline(outlineDraft, ink[mode], null);
+    const berth = support?.moduleBerth;
+    if (berth) {
+      const [x,y] = westVillageToPage(berth.point, registration);
+      element('rect', { x:x-3, y:y-3, width:6, height:6, rx:0.7, fill:'#b99252', stroke:'#fffcf4',
+        'stroke-width':1.15, 'pointer-events':'none' });
+    }
+    const options = [['','Select an object'], ...objects.map(({key,label})=>[key,label])], stamp = JSON.stringify(options);
+    if (placedObjects.dataset.layout !== stamp) {
+      placedObjects.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
+      placedObjects.dataset.layout = stamp;
+    }
+    placedObjects.value = selected?.key ?? '';
+    $('sitePlazaTypeField').hidden = mode !== 'plaza';
     $('siteWheelOBJField').hidden = mode !== 'wheel';
+    $('siteMoveAttraction').disabled = $('siteRemoveAttraction').disabled = !selected;
     $('siteCloseCoaster').hidden = $('siteCancelPlacement').hidden = !['coaster','juniper'].includes(mode);
     $('siteCloseCoaster').textContent = mode === 'juniper' ? 'Plant junipers' : 'Generate coaster';
     $('siteCloseCoaster').disabled = outlineDraft.length < 3;
-    $('siteCancelPlacement').disabled = !outlineDraft.length;
-    const selected = mode === 'swing' ? attractions.swings.length : mode === 'dock' ? attractions.docks.length :
-      mode === 'juniper' ? attractions.forests.length : mode === 'freight' ? freightPin : attractions[mode];
-    $('siteRemoveAttraction').disabled = !selected;
+    $('siteCancelPlacement').disabled = !outlineDraft.length && !movingObject;
     const help = {
-      building: 'Choose a plan tool to place an attraction.',
-      wheel: 'Click near the Bow River’s south bank in Parcel 4. Drag the marker to move the wheel.',
-      coaster: 'Outline an area in Parcel 4. Allow room for a dry station and supports on each side of obstacles.',
-      swing: 'Click near a proposed canal. The ride will fit to a nearby bank.',
-      dock: 'Click near a proposed canal. The dock will snap to a suitable bank.',
-      freight: berth ? 'A marked canal berth fits beneath the gantry. Cycle the load from the Module crane controls.' :
-        'Click a nearby canal reach to fit a floating pickup and return berth beneath the gantry.',
-      juniper: 'Click the corners of a grove and choose Plant junipers. Repeat to add another grove.'
+      building:'Click in Parcel 4 to move the building.',
+      select:selected ? selected.label : 'Choose an object from the list or click it on the plan.',
+      wheel:'Click near the Bow River’s south bank. Drag the marker to move the wheel.',
+      coaster:'Click the corners of the area, then choose Generate coaster.',
+      swing:'Click near a canal to fit a swing boat.',
+      dock:'Click near a canal to fit a dock and shore access.',
+      plaza:'Pick a plaza type, then click near a walking route.',
+      freight:'Click a canal reach to locate a floating transfer berth.',
+      juniper:'Click the corners of the grove, then choose Plant junipers.'
     };
-    $('siteAttractionStatus').textContent = attractionNotice || (terrain ? help[mode] : 'Load terrain to fit attractions to the site.');
+    $('siteAttractionStatus').textContent = attractionNotice || (terrain ? help[mode] : 'Load terrain to fit site objects.');
   }
 
   function fitAttractionPlacement(kind, point) {
     if (!terrain || !building) {
-      attractionNotice = 'Load terrain to fit the attraction to the site.';
+      attractionNotice = 'Load terrain to fit the object to the site.';
       return updateAttractionPlan();
     }
-    const field = kind === 'swing' ? 'swings' : kind === 'dock' ? 'docks' : kind,
-      multiple = kind === 'swing' || kind === 'dock', limit = kind === 'swing' ? 8 : 12,
-      next = { ...attractions, [field]: multiple ? [...attractions[field].slice(-(limit - 1)), point] : point },
-      support = supportPlan(building), settings = planSiteAttractions(next, terrain, support.surface, registration, support),
-      fit = multiple ? settings[field].at(-1) : settings[field];
+    const field = fields[kind], limits = { coasters:5, plazas:18, swings:8, docks:12 },
+      index = field ? movingObject?.kind === kind ? movingObject.index : attractions[field].length : 0,
+      next = { ...attractions };
+    if (field) {
+      if (index >= limits[field]) {
+        attractionNotice = 'Delete an existing object before adding another of this type.';
+        return updateAttractionPlan();
+      }
+      next[field] = attractions[field].slice();
+      next[field][index] = kind === 'plaza' ? { point, type:plazaType.value } : point;
+    } else next[kind] = point;
+    const support = supportPlan(building), settings = planSiteAttractions(next, terrain, support.surface, registration, support),
+      fit = field ? settings[field][index] : settings[kind];
     if (!fit) {
-      attractionNotice = kind === 'coaster' ? 'A route could not fit with a dry boarding station and clear supports. Try a wider outline around the crossing.' :
-        `No nearby bank fits the ${SITE_ATTRACTION_NAMES[kind].toLowerCase()} with dry supports and a clear boarding approach.`;
+      attractionNotice = kind === 'coaster' ? 'The coaster needs a dry station and a clear return path. Widen the narrowest parts of the outline.' :
+        kind === 'plaza' ? 'This location needs a dry, level pocket near a path.' : 'There is no clear bank and shore access at that location.';
       return updateAttractionPlan();
     }
     if (fit.origin) {
       const snapped = westVillageToPage(fit.origin, registration);
-      if (multiple) next[field][next[field].length - 1] = snapped;
-      else next[field] = snapped;
+      if (kind === 'plaza') next[field][index].point = snapped;
+      else if (field) next[field][index] = snapped;
+      else next[kind] = snapped;
     }
     attractions = next;
-    if (kind === 'coaster') outlineDraft = [];
-    attractionNotice = kind === 'coaster' ? `Roller coaster placed with ${fit.inversions} ${fit.inversions === 1 ? 'inversion' : 'inversions'}.` :
-      `${SITE_ATTRACTION_NAMES[kind]} fitted to the bank.`;
+    selectedObject = kind + ':' + index;
+    movingObject = null;
+    outlineDraft = [];
+    attractionTool.value = 'select';
+    attractionNotice = kind === 'coaster' ? `${Math.round(fit.track.length * 1.25)} m of track · ${fit.inversions} inversions` :
+      SITE_ATTRACTION_NAMES[kind] + ' placed.';
     updateAttractions();
   }
 
@@ -824,36 +904,6 @@ const siteWorkspace = (() => {
     save();
   }
 
-  async function lookupMap() {
-    if (mapLookup) return mapLookup;
-    if (!vegetation.checked || mapped) return null;
-    const controller = new AbortController(),
-      timeout = setTimeout(() => controller.abort(), 23000);
-    mapLookup = (async () => {
-      try {
-        mapped = await fetchSiteNaturalFeatures(
-          terrainCentre,
-          terrainSize,
-          false,
-          controller.signal
-        );
-        function applyMap() {
-          if (!vegetation.checked) return;
-          natural = siteNaturalOverlay(mapped, terrain);
-          changed();
-        }
-        if (terrain && vegetation.checked) await appWork.run('Updating mapped vegetation…', applyMap);
-      } catch {
-        // The registered studio sheets still supply the district and waterway geometry.
-      } finally {
-        clearTimeout(timeout);
-        mapLookup = null;
-        if (terrain) syncStatus();
-      }
-    })();
-    return mapLookup;
-  }
-
   load.onclick = async () => {
     if (load.disabled) return;
     load.disabled = true;
@@ -862,12 +912,9 @@ const siteWorkspace = (() => {
     status.textContent = 'Loading live terrain…';
     const controller = new AbortController(),
       timeout = setTimeout(() => controller.abort(), 26000);
-    // Optional vegetation loads separately from the elevations and GPS registration.
-    lookupMap();
     try {
       await appWork.run('Loading terrain and updating the building…', async () => {
         terrain = await loadWestVillageTerrain(controller.signal);
-        natural = mapped && vegetation.checked ? siteNaturalOverlay(mapped, terrain) : null;
         saveTerrain();
         directions = null;
         refreshSurface();
@@ -939,9 +986,14 @@ const siteWorkspace = (() => {
     if (suppressAttractionClick) { suppressAttractionClick = false; return; }
     const point = eventOnPlan(event), tool = attractionTool.value;
     if (!point) return;
-    if (tool === 'building') return place(point);
+    const key = event.target.getAttribute('data-site-object');
+    if (tool === 'select') return key ? selectObject(key, false) : null;
+    if (tool === 'building') return key ? selectObject(key) : place(point);
     if (tool === 'freight') {
       freightPin = point;
+      selectedObject = 'freight:0';
+      movingObject = null;
+      attractionTool.value = 'select';
       attractionNotice = supportPlan(building)?.moduleBerth ? 'Module transfer berth fitted.' :
         'That reach needs more clear water for the transfer float and its approach.';
       return queueChange();
@@ -978,30 +1030,54 @@ const siteWorkspace = (() => {
   };
   attractionTool.onchange = () => {
     outlineDraft = [];
+    movingObject = null;
     attractionNotice = '';
     if (attractionTool.value !== 'building') setMode('plan');
     updatePlan();
   };
+  placedObjects.onchange = () => selectObject(placedObjects.value);
+  $('siteMoveAttraction').onclick = () => {
+    const selected = siteObjects().find(object=>object.key===selectedObject);
+    if (!selected) return;
+    movingObject = selected;
+    attractionTool.value = selected.kind;
+    if (selected.kind === 'plaza') plazaType.value = selected.type;
+    attractionNotice = selected.outline ? 'Draw the replacement outline, then generate it.' : 'Click the new location on the plan.';
+    setMode('plan');
+    updateAttractionPlan();
+  };
   $('siteCloseCoaster').onclick = () => {
     if (attractionTool.value === 'coaster') return fitAttractionPlacement('coaster', outlineDraft);
     if (outlineDraft.length < 3) return;
-    if (attractions.forests.length >= 12) {
-      attractionNotice = 'Remove a grove before adding another.';
+    const index = movingObject?.kind === 'juniper' ? movingObject.index : attractions.forests.length;
+    if (index >= 12) {
+      attractionNotice = 'Delete a grove before adding another.';
       return updateAttractionPlan();
     }
-    attractions.forests.push(outlineDraft);
+    attractions.forests[index] = outlineDraft;
+    selectedObject = 'juniper:' + index;
+    movingObject = null;
     outlineDraft = [];
+    attractionTool.value = 'select';
     attractionNotice = `${attractions.forests.length} juniper ${attractions.forests.length === 1 ? 'grove' : 'groves'} marked.`;
     updateAttractions();
   };
-  $('siteCancelPlacement').onclick = () => { outlineDraft = []; attractionNotice = ''; updateAttractionPlan(); };
-  $('siteRemoveAttraction').onclick = () => {
-    const mode = attractionTool.value;
-    if (mode === 'wheel' || mode === 'coaster') attractions[mode] = null;
-    else if (mode === 'swing' || mode === 'dock') attractions[mode === 'swing' ? 'swings' : 'docks'].pop();
-    else if (mode === 'juniper') attractions.forests.pop();
-    else if (mode === 'freight') { freightPin = null; attractionNotice = ''; return queueChange(); }
+  $('siteCancelPlacement').onclick = () => {
+    outlineDraft = [];
+    movingObject = null;
     attractionNotice = '';
+    updateAttractionPlan();
+  };
+  $('siteRemoveAttraction').onclick = () => {
+    const selected = siteObjects().find(object=>object.key===selectedObject);
+    if (!selected) return;
+    const { kind,index,label } = selected;
+    selectedObject = '';
+    movingObject = null;
+    attractionNotice = label + ' deleted.';
+    if (kind === 'freight') { freightPin = null; return queueChange(); }
+    if (kind === 'wheel') attractions.wheel = null;
+    else attractions[fields[kind]].splice(index,1);
     updateAttractions();
   };
   $('siteWheelOBJ').onchange = async (event) => {
@@ -1100,13 +1176,6 @@ const siteWorkspace = (() => {
         queueChange();
       };
   contours.onchange = waterToggle.onchange = () => queueChange();
-  vegetation.onchange = () => {
-    if (vegetation.checked && terrain) {
-      if (mapped) natural = siteNaturalOverlay(mapped, terrain);
-      else lookupMap();
-    }
-    queueChange();
-  };
   for (const [source, mirror] of massingControls) {
     if (!source || !mirror) continue;
     mirror.onchange = () => {
@@ -1202,7 +1271,7 @@ const siteWorkspace = (() => {
         building = buildAssemblyMesh(placed, layers, Math.min(2, model.layers.length),
           { assignments, view, craneSettings: view }),
         placement = { ...sceneOptions(), relativeToBuilding: true, includeTerrain: false, model, supportPlan: plan },
-        mesh = siteAssemblyMesh(building, terrain, { ...placement, registration, includeDistrictPaths: true }),
+        mesh = siteAssemblyMesh(building, terrain, { ...placement, registration, includeDistrictPaths: true, includeContextBuildings: false }),
         frame = buildAssemblyMesh(placed, { ...layers, facade: false, modules: false }, 0,
           { assignments, view, craneSettings: view }),
         structure = siteAssemblyMesh(frame, terrain, placement),
@@ -1210,8 +1279,26 @@ const siteWorkspace = (() => {
           xray: false, programEditing: false, showRooms: false, showFacade: true, showModules: true,
           roof: true, showRoofDeck: true, supports: false }),
         context = siteAssemblyMesh(overview, terrain, { ...placement, includeContextBuildings: true }),
-        district = siteDistrictCut(plan, plan.surface, registration);
-      return { plan, mesh, structure, context, district, dockStructure, registration,
+        district = siteDistrictCut(plan, plan.surface, registration), districtContext = meshBuilder();
+      if (district) {
+        const features = fittedSiteAttractions(plan), { winter } = renderConditions(),
+          landscape = siteLandscapeFit(placed, plan, features, registration),
+          [x, z] = plan.position;
+        drawSitePumphouse(districtContext, plan.terrain, registration);
+        drawSiteGroves(districtContext, plan, registration, attractions.forests, landscape, winter);
+        drawSitePublicRealm(districtContext, plan, winter, features.plazas.filter(Boolean));
+        drawSiteAttractions(districtContext, features, terrain, 0, false, null, winter);
+        drawSiteAttractions(districtContext, features, terrain, 0, true, wheelOBJ, winter);
+        // Match the study mesh coordinates while keeping the off-cut objects at their modeled elevations.
+        for (const vertices of [districtContext.solid, districtContext.glass, districtContext.lines]) {
+          for (let i = 0; i < vertices.length; i += 10) {
+            vertices[i] -= x;
+            vertices[i + 1] -= plan.foundation;
+            vertices[i + 2] -= z;
+          }
+        }
+      }
+      return { plan, mesh, structure, context, district, districtContext, dockStructure, registration,
         surface: plan.surface, canalDepth: placement.canalDepth };
     },
     open(model, assignments) {
@@ -1237,7 +1324,6 @@ const siteWorkspace = (() => {
       syncStatus();
       applyDaylight();
       setMode(mode);
-      if (terrain && vegetation.checked && !mapped) lookupMap();
     }
   };
 })();

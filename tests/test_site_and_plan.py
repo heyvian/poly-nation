@@ -4,7 +4,6 @@ import os
 import re
 import shutil
 import struct
-import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -26,36 +25,6 @@ def terrarium_tile(elevation):
             + chunk(b'IDAT', zlib.compress(row * 256)) + chunk(b'IEND', b''))
 
 
-def way(tags, *points):
-    return {'type': 'way', 'tags': tags,
-            'geometry': [{'lat': lat, 'lon': lon} for lat, lon in points]}
-
-
-def osm_xml(features):
-    root = ET.Element('osm', version='0.6')
-    node_id = 0
-    for item_id, feature in enumerate(features, 1):
-        kind = feature['type']
-        if kind == 'node':
-            node_id += 1
-            item = ET.SubElement(root, 'node', id=str(node_id),
-                                 lat=str(feature['lat']), lon=str(feature['lon']))
-        else:
-            item = ET.SubElement(root, 'way', id=str(item_id))
-            nodes = {}
-            for point in feature['geometry']:
-                location = (point['lat'], point['lon'])
-                if location not in nodes:
-                    node_id += 1
-                    nodes[location] = str(node_id)
-                    ET.SubElement(root, 'node', id=str(node_id),
-                                  lat=str(point['lat']), lon=str(point['lon']))
-                ET.SubElement(item, 'nd', ref=nodes[location])
-        for key, value in feature['tags'].items():
-            ET.SubElement(item, 'tag', k=key, v=value)
-    return ET.tostring(root, encoding='unicode')
-
-
 def verify_plan(page, selector):
     page.evaluate('window.projectedPlan = null')
     page.locator(selector).click()
@@ -74,21 +43,6 @@ def verify_plan(page, selector):
 
 
 root = Path(__file__).resolve().parents[1]
-features = [
-    way({'waterway': 'river', 'name': 'Bow River'}, (51.049, -114.116), (51.049, -114.113),
-        (51.0495, -114.104), (51.0505, -114.093), (51.051, -114.090)),
-    way({'highway': 'primary', 'bridge': 'yes', 'name': 'Crowchild Trail SW'},
-        (51.048, -114.113), (51.050, -114.113)),
-    way({'highway': 'primary', 'bridge': 'yes', 'name': '14 Street SW'},
-        (51.0495, -114.093), (51.0515, -114.093)),
-    way({'natural': 'wood'}, (51.043, -114.111), (51.046, -114.111), (51.046, -114.107),
-        (51.043, -114.107), (51.043, -114.111)),
-    way({'natural': 'water'}, (51.051, -114.109), (51.053, -114.109), (51.052, -114.107),
-        (51.051, -114.109)),
-    {'type': 'node', 'tags': {'natural': 'tree'}, 'lat': 51.045, 'lon': -114.110},
-    way({'highway': 'residential'}, (51.042, -114.111), (51.053, -114.107)),
-]
-
 with serve_lab(root) as url, sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH')
                                or shutil.which('chromium') or None,
@@ -98,9 +52,6 @@ with serve_lab(root) as url, sync_playwright() as p:
     tile = terrarium_tile(1040)
     page.on('pageerror', lambda error: errors.append(str(error)))
     tiles = 'https://s3.amazonaws.com/elevation-tiles-prod/**'
-    overpass = 'https://overpass-api.de/api/interpreter?*'
-    mirror = 'https://overpass.private.coffee/api/interpreter?*'
-    official = 'https://api.openstreetmap.org/api/0.6/map?*'
     fallback = 'https://api.open-meteo.com/v1/elevation?*'
 
     def primary_terrain(route):
@@ -108,8 +59,6 @@ with serve_lab(root) as url, sync_playwright() as p:
         route.fulfill(body=tile, content_type='image/png')
 
     page.route(tiles, primary_terrain)
-    for endpoint in [overpass, mirror, official]:
-        page.route(endpoint, lambda route: route.abort())
     page.goto(url + '/')
     page.evaluate('''() => {
       state.simRunning = state.animateSwing = false;
@@ -480,6 +429,14 @@ with serve_lab(root) as url, sync_playwright() as p:
     expect(district).to_contain_text('Bow River')
     expect(district.locator('[data-site-parcel-locator="4"] polygon')).to_be_attached()
     expect(district.locator('[data-site-context=overlay] path').first).to_be_attached()
+    context = district.locator('[data-site-landmarks]')
+    expect(context.locator('path').first).to_be_attached()
+    expect(context).to_have_attribute('opacity', '0.55')
+    page.locator('#drawingSiteContext').fill('24')
+    expect(context).to_have_attribute('opacity', '0.24')
+    with page.expect_download() as section_file:
+        district.locator('..').get_by_role('button', name=re.compile('Export .* as SVG')).click()
+    assert 'opacity="0.24"' in section_file.value.path().read_text()
     expect(page.locator('#documentPages svg[data-site-section=piled-detail]')).to_contain_text('Pile lengths are shown schematically')
     loadpath = page.locator('#documentPages svg[data-site-section=structural-axis]')
     expect(loadpath).to_contain_text('Lateral load path')
@@ -506,8 +463,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.locator('#sitePlaceMode').click()
     expect(footprint).to_have_attribute('transform', pin)
 
-    # Try the standards-based OSM XML lookup and the independent elevation fallback.
-    page.route(official, lambda route: route.fulfill(body=osm_xml(features), content_type='application/xml'))
+    # Try the independent elevation fallback.
     page.route(tiles, lambda route: route.abort())
 
     def fallback_terrain(route):
@@ -521,9 +477,6 @@ with serve_lab(root) as url, sync_playwright() as p:
     expect(page.locator('#siteWaterStatus')).to_contain_text('Bow River study level 1042.0 m')
     expect(page.locator('#siteWaterStatus')).to_contain_text('Registered to the three GPS landmarks')
     assert elevation_requests == [100, 100, 89], elevation_requests
-    page.locator('#siteVegetation').check()
-    expect(page.locator('#siteWaterStatus')).to_contain_text('Mapped vegetation is shown.', timeout=30000)
-    page.locator('#siteVegetation').uncheck()
     page.route(fallback, lambda route: route.abort())
     page.locator('#loadSite').click()
     expect(page.locator('#siteStatus')).to_contain_text('previous elevation surface is still shown')
@@ -632,4 +585,4 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.locator('#drNext').press('ArrowRight')
     expect(page.locator('#drSite')).to_be_visible()
     assert not errors, errors
-    print('PDF placement, district bounds, terrain and map fallbacks, canal excavation, drawing toggle and overhead views passed.')
+    print('PDF placement, district bounds, terrain providers, canal excavation, drawing toggle and overhead views passed.')

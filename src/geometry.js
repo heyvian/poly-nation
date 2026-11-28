@@ -3541,7 +3541,7 @@ function drawSharedLobby(mesh, hub, y, seed = 0, assembly = false, drawActivity)
 }
 
 // Translate the derived plan into drawing geometry. Export uses the full model regardless of current cutaway.
-function drawPlazaZone(mesh, q, cx, cz, base, i, prefix = 'Public_Plaza_') {
+function drawPlazaZone(mesh, q, cx, cz, base, i, prefix = 'Public_Plaza_', winter = false) {
   const { box, line, quad, tri, mark } = mesh, a = q.angle, w = q.width,
     T = [-Math.sin(a), Math.cos(a)], D = [Math.cos(a), Math.sin(a)],
     B = (u, v, y, width, height, length, color, outline = false) =>
@@ -3554,7 +3554,7 @@ function drawPlazaZone(mesh, q, cx, cz, base, i, prefix = 'Public_Plaza_') {
     const volley = q.kind === 'volleyball',
       W = volley ? Math.min(16, w - 0.5) : 13.4,
       L = volley ? 8 : 6.1,
-      C = volley ? '#d8bf91' : '#769b8c';
+      C = winter ? (volley ? '#c0bcab' : '#7d9b9f') : volley ? '#d8bf91' : '#769b8c';
     B(0, 0, 0.19, W + 0.65, 0.055, L + 0.65, C);
     const h = 0.25,
       white = '#f7f4e9';
@@ -3584,7 +3584,7 @@ function drawPlazaZone(mesh, q, cx, cz, base, i, prefix = 'Public_Plaza_') {
     const rad = Math.min(3, w * 0.28),
       N = 12,
       pc = rgb('#a2a89e'),
-      water = rgb('#7eafb7');
+      water = rgb(winter ? '#bacfd5' : '#7eafb7');
     for (let k = 0; k < N; k++) {
       const u = (k * TAU) / N,
         v = ((k + 1) * TAU) / N;
@@ -3598,8 +3598,10 @@ function drawPlazaZone(mesh, q, cx, cz, base, i, prefix = 'Public_Plaza_') {
         pc
       );
       tri([cx, base + 0.51, cz], f(v, rad - 0.28, 0.51), f(u, rad - 0.28, 0.51), water);
-      line([cx, base + 0.55, cz], f(u, rad * 0.58, 1.42), rgb('#a3cdd4'));
-      line(f(u, rad * 0.58, 1.42), f(u, rad * 0.9, 0.54), rgb('#a3cdd4'));
+      if (!winter) {
+        line([cx, base + 0.55, cz], f(u, rad * 0.58, 1.42), rgb('#a3cdd4'));
+        line(f(u, rad * 0.58, 1.42), f(u, rad * 0.9, 0.54), rgb('#a3cdd4'));
+      }
     }
     B(0, -5, 0.2, 3, 0.43, 0.52, '#b69b75', true);
   } else if (q.kind === 'patio' || q.kind === 'picnic') {

@@ -525,7 +525,7 @@ function gantrySolarStations(crane) {
 }
 
 function craneCaterpillarPose(crane, heading, boarding = 0) {
-  return [-1, 1].flatMap(side => CATERPILLAR_COLOURS.map((colour, i) => {
+  return [-1, 1].flatMap(side => CATERPILLAR_COLOURS.slice(0, crane.boarding?.cars ?? 5).map((colour, i) => {
     const angle = mod(heading + side * (7.0 + i * 3.95) / crane.tower, TAU), wave = angle * 16, sway = angle * 11 + 0.35,
       clearance = crane.boarding ? clamp((angDist(angle, crane.boarding.angle) * crane.tower - 26) / 7, 0, 1) : 1,
       normalShift = 2.65 * Math.sin(sway) * clearance,

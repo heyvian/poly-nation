@@ -4,6 +4,7 @@
 const siteDistrictVectorCache = new WeakMap();
 const siteDistrictObstacleCache = new WeakMap();
 const SITE_PATH_SURFACE = 0.085;
+const sitePavingColor = (winter = false) => rgb(winter ? '#c4c8c3' : '#afb5a5');
 function siteDistrictVectors(registration, source) {
   const cached = siteDistrictVectorCache.get(registration);
   if (cached?.source === source) return cached.geometry;
@@ -163,7 +164,8 @@ function siteDistrictReservedLand(model, plan, includeModules = true) {
       const left = siteLine(position, azimuth, -0.68), right = siteLine(position, azimuth, 0.68);
       return [left(radius - 0.68), left(radius + 0.68), right(radius + 0.68), right(radius - 0.68)];
     })) ?? [];
-  return [core, ...modules, ...runwayPiers, ...wingJoint, ...(hall ? [hall] : [])].map(siteDistrictRegion).filter(Boolean);
+  return [...[core, ...modules, ...runwayPiers, ...wingJoint, ...(hall ? [hall] : [])].map(siteDistrictRegion),
+    ...(includeModules ? plan.gantryBoarding?.protection ?? [] : [])].filter(Boolean);
 }
 
 // Each segment keeps its original bearing. Station variables are actual metres along the traced path.
@@ -502,7 +504,7 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     viewCuts = [...(bounds ?? []), { x: -1, y: 0, z: 0, level: range }, { x: 1, y: 0, z: 0, level: range },
       { x: 0, y: 0, z: -1, level: range }, { x: 0, y: 0, z: 1, level: range }],
     ground = ([x, , z]) => siteTerrainHeight(terrain, x, z),
-    paving = rgb('#b9b9ae'), deck = rgb('#bea685'), joints = rgb('#96978d'),
+    paving = sitePavingColor(winter), deck = rgb(winter ? '#bcb9ab' : '#b7a988'),
     beam = rgb('#7e7967'), rail = rgb('#5d685e'), concrete = rgb('#9c9f93');
   const face = (points, height, color, depth = 0) => {
     const top = points.map((point) => [point[0], height(point), point[2]]);
@@ -515,7 +517,10 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     }
   };
   const pavement = p => ground(p) + SITE_PATH_SURFACE,
-    pavedColor = (x, z) => paving.map(value => value + 0.022 * Math.sin(x * 0.79 + z * 0.48)),
+    pavedColor = (x, z) => {
+      const grain = 0.006 * Math.sin(x * 0.48 + z * 0.51) + 0.005 * Math.sin(x * 1.77 - z * 2.02);
+      return paving.map(value => value + grain);
+    },
     visible = (p, padding = 0) => viewCuts.every(plane => drawingDistance(p, plane) <= -padding * Math.hypot(plane.x, plane.z)),
     surfaceLine = (a, b, blocked, color) => {
       let sections = [clipDrawingLine(a, b, viewCuts)].filter(Boolean);
@@ -540,14 +545,14 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     if (bounded.length < 3) continue;
     const dry = terrainOutsideSiteWater(bounded, [...cutsAt(entry), ...bridgesAt(entry)].map(({ planes }) => planes));
     for (const piece of dry) siteDistrictDrape(piece, terrain, patch => {
-      const [x, , z] = patch[0];
+      const [x, , z] = patch.reduce((sum, vertex) => sum.map((value, axis) => value + vertex[axis] / patch.length), [0,0,0]);
       face(patch, pavement, pavedColor(x, z));
     });
   }
-  mesh.mark('Site_District_Path_Joints', 'Concrete control joints and fine aggregate');
+  mesh.mark('Site_District_Path_Joints', 'Recessed joints in lightly mottled concrete');
   for (const path of vectors.paths) {
     const route = siteDistrictRoute(path.points), half = path.width / 2;
-    for (let station = 2.2; station < route.length - 1.4; station += 3.8) {
+    for (let station = 9.4; station < route.length - 4; station += 12.6 + 2.6 * Math.sin(station * 0.15)) {
       const [x, z] = route.at(station);
       if (!visible([x, 0, z])) continue;
       const junction = vectors.nearest([x, z], half + 4, path.originalId ?? path.id);
@@ -560,16 +565,7 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
           const [x, z] = route.at(station, offset);
           return [x, 0, z];
         });
-        surfaceLine(...points, blocked, joints);
-      }
-      for (let i = 0; i < Math.ceil(path.width / 2.2); i++) {
-        const t = station + 0.43 + Math.abs(Math.sin(i * 8.22 + station)) * 2.55,
-          offset = (half - 0.24) * Math.sin(i * 5.13 + station * 0.74),
-          points = [t, t + 0.12].map(at => {
-            const [x, z] = route.at(at, offset);
-            return [x, 0, z];
-          });
-        surfaceLine(...points, blocked, rgb('#9fa096'));
+        surfaceLine(...points, blocked, pavedColor(x, z).map(value => value - 0.030));
       }
     }
   }
@@ -593,7 +589,7 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
         return [x,ground([x,0,z])+h,z];
       };
       const a=raised(-3,-1.01,0.22), b=raised(-3,1.01,0.22), c=raised(3,1.01,0.22), d=raised(3,-1.01,0.22),
-        soil = rgb(winter ? '#c3cbd0' : '#889277'), curb = rgb('#a9a38e');
+        soil = rgb(winter ? '#c8cfce' : '#9ba98c'), curb = rgb(winter ? '#b9bdb4' : '#a7ad98');
       mesh.quad(a,b,c,d,soil);
       for (const [p,q] of [[a,b],[b,c],[c,d],[d,a]]) drawAssemblyMember(mesh,p,q,0.13,curb);
       if (Math.round(s/7.5)%2) drawSiteJuniper(mesh,center,y+0.22,2.95+0.55*Math.sin(s*0.13),angle,winter);
@@ -656,11 +652,11 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     if (!renderedDeck) continue;
     drawSiteBridgeForm(mesh, bridge, viewCuts);
     mesh.mark('Site_District_Pedestrian_Bridge_Deck_Joints', id);
-    for (let station = seatFrom + 0.8; station < seatTo; station += bridge.form.kind === 'covered' ? 0.7 : 1.4) {
+    for (let station = seatFrom + 1.4; station < seatTo; station += bridge.form.kind === 'covered' ? 1.1 : 2.1) {
       const segment = route.locate(station), y = bridge.height(station) + 0.012,
         line = [-0.42, 0.42].map(side => { const [x,z] = segment.at(station, side * width); return [x,y,z]; }),
         visible = clipDrawingLine(...line, viewCuts);
-      if (visible) mesh.line(...visible, rgb('#ae9a7d'));
+      if (visible) mesh.line(...visible, deck.map(value => value - 0.041));
     }
     mesh.mark('Site_District_Pedestrian_Bridge_Rails', id);
     for (const part of route.segments) {

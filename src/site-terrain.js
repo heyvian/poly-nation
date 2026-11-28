@@ -5,6 +5,26 @@ const SITE_TILE_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
 const SITE_TILE_SIZE = 256;
 const SITE_EARTH_RADIUS = 6378137;
 
+// Use a local metric frame for the small site extents. Model north is +Z and east is -X.
+function siteCoordinates(location) {
+  const metresPerDegree = (SITE_EARTH_RADIUS * Math.PI) / 180,
+    longitudeScale = metresPerDegree * Math.cos((location.latitude * Math.PI) / 180);
+  return {
+    project({ lat, lon }) {
+      return [
+        (180 - mod(lon - location.longitude + 180, 360)) * longitudeScale,
+        (lat - location.latitude) * metresPerDegree
+      ];
+    },
+    geographic([x, z]) {
+      return {
+        latitude: location.latitude + z / metresPerDegree,
+        longitude: mod(location.longitude - x / longitudeScale + 180, 360) - 180
+      };
+    }
+  };
+}
+
 function siteElevationSampler(signal) {
   const zoom = 15,
     tilesPerSide = 2 ** zoom,
@@ -226,7 +246,6 @@ function siteAssemblyMesh(
     position = [0, 0],
     grade = 0,
     bearing = 0,
-    natural = null,
     water = null,
     showContours = true,
     showWater = true,
@@ -271,7 +290,7 @@ function siteAssemblyMesh(
   }
   if (terrain && (includeTerrain || includeFoundations && siteMoat)) {
     const { size, elevations, datum } = terrain,
-      count = natural?.raster ? Math.max(terrain.count, 81) : terrain.count,
+      count = terrain.count,
       low = Math.min(...elevations),
       high = Math.max(...elevations),
       interval = high - low > 50 ? 5 : 2, step = size / (count - 1),
@@ -293,22 +312,16 @@ function siteAssemblyMesh(
         z = (0.5 - Math.floor(i / count) / (count - 1)) * size;
       return [x, siteTerrainHeight(finishedTerrain, x, z), z];
     });
-    function tintNatural(color, x, z) {
-      if (!natural?.raster) return color;
-      const { raster, resolution } = natural;
-      const col = clamp(Math.floor((0.5 - x / size) * resolution), 0, resolution - 1),
-        row = clamp(Math.floor((0.5 - z / size) * resolution), 0, resolution - 1),
-        at = (row * resolution + col) * 4,
-        alpha = raster[at + 3] / 255;
-      return color.map((channel, i) => (1 - alpha) * channel + (alpha * raster[at + i]) / 255);
-    }
     if (includeTerrain) mesh.mark('Site terrain');
     function patch(a, b, c) {
       const mean = (a[1] + b[1] + c[1]) / 3 + datum,
-        t = (mean - low) / Math.max(1, high - low);
+        t = (mean - low) / Math.max(1, high - low),
+        x = (a[0] + b[0] + c[0]) / 3, z = (a[2] + b[2] + c[2]) / 3,
+        meadow = 0.023 * Math.sin(x * 0.032 + z * 0.017) * Math.cos(z * 0.043 - x * 0.008),
+        grain = 0.009 * Math.sin(x * 0.81 + z * 0.64) * Math.sin(z * 0.57 - x * 0.33);
       const color = winter ? [0.89 + t * 0.08, 0.93 + t * 0.04, 0.94 + t * 0.04] :
-        [0.76 + t * 0.1, 0.81 + t * 0.07, 0.73 + t * 0.1];
-      mesh.tri(a, b, c, winter ? color : tintNatural(color, (a[0] + b[0] + c[0]) / 3, (a[2] + b[2] + c[2]) / 3));
+        [0.678 + t * 0.065 + meadow * 0.62 + grain, 0.756 + t * 0.048 + meadow + grain, 0.626 + t * 0.059 + meadow * 0.53 + grain];
+      mesh.tri(a, b, c, color);
       if (!showContours) return;
       const triangle = [a, b, c],
         min = Math.min(a[1], b[1], c[1]),
@@ -373,37 +386,6 @@ function siteAssemblyMesh(
     if (includeDistrictPaths)
       districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, surface, { model, supportPlan, bounds,
         winter, showParcel, animated: animateDistrict, bankCuts: attractionCuts });
-    if (includeTerrain && natural?.trees.length) {
-      mesh.mark('OpenStreetMap mapped trees');
-      const bark = rgb('#7e7057'),
-        canopy = rgb(SITE_MAP_COLOURS.tree),
-        cells = count - 1,
-        cell = (value) => clamp(Math.floor((0.5 - value / size) * cells), 0, cells - 1);
-      for (const { x, z, height } of natural.trees) {
-        if (bounds && Math.hypot(x - position[0], z - position[1]) > contextRadius) continue;
-        if (districtPaths?.coversGround?.(x, z)) continue;
-        if (
-          waterPlanes(cell(z) * cells + cell(x))?.some((planes) =>
-            planes.every((plane) => plane.x * x + plane.z * z <= plane.level)
-          )
-        )
-          continue;
-        const y = siteTerrainHeight(finishedTerrain, x, z),
-          radius = height * 0.28;
-        mesh.box(x, y, z, 0.28, height * 0.64, 0.28, 0, bark);
-        const ring = (angle) => [
-          x + radius * Math.cos(angle),
-          y + height * 0.65,
-          z + radius * Math.sin(angle)
-        ];
-        for (let i = 0; i < 7; i++) {
-          const a = ring((i * TAU) / 7),
-            b = ring(((i + 1) * TAU) / 7);
-          mesh.tri(a, b, [x, y + height, z], canopy);
-          mesh.tri(b, a, [x, y + height * 0.34, z], canopy);
-        }
-      }
-    }
   }
   if (terrain && includeDistrictPaths && !districtPaths)
     districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, supportPlan?.surface ?? water,

@@ -17,7 +17,7 @@
 | `print-geometry.js`, `print-building.js`, `print-atrium.js`, `print-gantry.js`, `print-package.js`, `print-workspace.js` | Printable part generation, fit and mesh checks, previews, STL and ZIP exports, assembly and clear-sheet guides |
 | `drawing-geometry.js`, `drawing-documents.js`, `drawings.js` | Projected geometry, architectural and Illustrator exports, drawing controls |
 | `connection-details.js` | Scaled connection contexts, exterior fitting profiles and demand annotations shared by both drawing outputs |
-| `site-plan.js`, `site-maps.js`, `site.js` | West Village landmark registration, Parcel 4 placement, optional vegetation, study controls and persistence |
+| `site-plan.js`, `site.js` | West Village landmark registration, Parcel 4 placement, study controls and persistence |
 | `site-terrain.js`, `site-water.js`, `site-circulation.js` | Elevation sources, district mesh, proposed excavation, shared water surface and non-motorized paths and bridges |
 | `site-foundation.js`, `site-boat-hall.js` | Site grades and approach walks, canal transfer spans, fitted marine hall and section geometry |
 | `rationale.js`, `rationale-page.js` | Shared deck controls and the standalone page entry point |

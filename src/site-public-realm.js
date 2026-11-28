@@ -70,6 +70,18 @@ function siteAtriumDistrictReroute(plan, network, context) {
   return choices.sort((a, b) => a.cost - b.cost)[0] ?? null;
 }
 
+function siteAtriumPublicWalk(model, plan) {
+  const { axis, ringRadius } = model.greenhouse, from = axis + plan.angle,
+    c = Math.cos(from), s = Math.sin(from),
+    at = (distance, offset = 0) => [plan.position[0] + distance * c - offset * s, plan.floor + 0.015,
+      plan.position[1] + distance * s + offset * c];
+  return [at(model.R - 0.05), at(model.r), at(ringRadius),
+    ...Array.from({ length: 12 }, (_, i) => {
+      const turn = (i + 1) * Math.PI / 12;
+      return at(ringRadius * Math.cos(turn), ringRadius * Math.sin(turn));
+    }), at(-model.r), at(-model.R + 0.05)];
+}
+
 function siteClimbingPlaza(model, plan, network, context) {
   const climb = model.feature.climbing;
   if (!climb || !network || plan.moat) return null;
@@ -179,33 +191,35 @@ function sitePublicRealm(model, plan, registration, network, context) {
   return zones;
 }
 
-function drawSitePublicRealm(mesh, plan) {
+function drawSitePublicRealm(mesh, plan, winter = false, onlyZones = null) {
   const { terrain } = plan;
-  const paving = rgb('#b9b9ae'), joints = rgb('#a5a499');
-  mesh.mark('Site_Public_Ring_Walk', 'Segmented public promenade around dry portions of the module ring');
-  for (const { corners, grade } of plan.ringWalk ?? []) {
-    const top = corners.map(([x,z], i) => [x, grade[i], z]);
-    mesh.quad(...top, paving);
-    mesh.line([top[0][0], top[0][1] + 0.009, top[0][2]], [top[3][0], top[3][1] + 0.009, top[3][2]], joints);
-  }
-  if (plan.climbingPlaza) {
-    const { at, angle, width, nodes, tie } = plan.climbingPlaza, x = -Math.sin(angle) * width / 2, z = Math.cos(angle) * width / 2,
-      edge = ([s,y], side) => { const [a,b] = at(s); return [a+x*side,y,b+z*side]; };
-    mesh.mark('Site_Climbing_Wall_Public_Plaza', 'Public approach from the district to the climbing wall and ring walk');
-    for (let i=1; i<nodes.length; i++) {
-      const a = nodes[i-1], b = nodes[i];
-      mesh.quad(edge(a,1), edge(b,1), edge(b,-1), edge(a,-1), paving);
+  const paving = sitePavingColor(winter), joints = paving.map(value => value - 0.024);
+  if (!onlyZones) {
+    mesh.mark('Site_Public_Ring_Walk', 'Segmented public promenade around dry portions of the module ring');
+    for (const { corners, grade } of plan.ringWalk ?? []) {
+      const top = corners.map(([x,z], i) => [x, grade[i], z]);
+      mesh.quad(...top, paving);
+      mesh.line([top[0][0], top[0][1] + 0.009, top[0][2]], [top[3][0], top[3][1] + 0.009, top[3][2]], joints);
     }
-    drawSiteLobbyTie(mesh, tie);
-    const { end } = plan.climbingPlaza, seat = rgb('#a8926f'), stone = rgb('#aba99a');
-    for (const side of [-1, 1]) {
-      const [x, y, z] = edge([end - 2.1, nodes.at(-1)[1]], side * 0.74);
-      mesh.box(x, y, z, 0.48, 0.42, 1.64, angle, stone, true);
-      mesh.box(x, y + 0.42, z, 0.55, 0.09, 1.79, angle, seat, true);
+    if (plan.climbingPlaza) {
+      const { at, angle, width, nodes, tie } = plan.climbingPlaza, x = -Math.sin(angle) * width / 2, z = Math.cos(angle) * width / 2,
+        edge = ([s,y], side) => { const [a,b] = at(s); return [a+x*side,y,b+z*side]; };
+      mesh.mark('Site_Climbing_Wall_Public_Plaza', 'Public approach from the district to the climbing wall and ring walk');
+      for (let i=1; i<nodes.length; i++) {
+        const a = nodes[i-1], b = nodes[i];
+        mesh.quad(edge(a,1), edge(b,1), edge(b,-1), edge(a,-1), paving);
+      }
+      drawSiteLobbyTie(mesh, tie, winter);
+      const { end } = plan.climbingPlaza, seat = rgb('#a8926f'), stone = rgb('#aba99a');
+      for (const side of [-1, 1]) {
+        const [x, y, z] = edge([end - 2.1, nodes.at(-1)[1]], side * 0.74);
+        mesh.box(x, y, z, 0.48, 0.42, 1.64, angle, stone, true);
+        mesh.box(x, y + 0.42, z, 0.55, 0.09, 1.79, angle, seat, true);
+      }
     }
   }
-  for (const [index, zone] of (plan.publicZones ?? []).entries()) {
-    const paving = rgb('#c4c3ad'), [x, z] = zone.center, top = zone.level + 0.025,
+  for (const [index, zone] of (onlyZones ?? plan.publicZones ?? []).entries()) {
+    const paving = rgb('#c4c3ad'), top = zone.level + 0.025,
       upper = zone.bounds.map(([x, z]) => [x, top, z]),
       grade = zone.bounds.map(([x, z]) => [x, siteTerrainHeight(terrain, x, z), z]);
     mesh.mark('Site_Public_Realm_Terraces', 'Shallow landings on local grade');
@@ -214,15 +228,14 @@ function drawSitePublicRealm(mesh, plan) {
       const next = (i + 1) % 4;
       mesh.quad(upper[i], upper[next], grade[next], grade[i], paving);
     }
-    if (zone.link) drawSiteLobbyTie(mesh, zone.link);
-    if (zone.small) drawSitePublicPocket(mesh, zone, top);
-    else drawPlazaZone(mesh, zone, x, z, top - 0.18, index, 'Site_Public_Realm_');
+    if (zone.link) drawSiteLobbyTie(mesh, zone.link, winter);
+    drawSeasonalPlazaZone(mesh, zone, top, index, winter);
   }
 }
 
-function drawSitePublicPocket(mesh, zone, base) {
+function drawSitePublicPocket(mesh, zone, base, winter = false) {
   const { angle, center, kind } = zone, wood = rgb('#ae926e'), steel = rgb('#667c70'), green = rgb('#91a780'),
-    stone = rgb('#beb9a5'), water = rgb('#86b2b8'),
+    stone = rgb('#beb9a5'), water = rgb(winter ? '#b8ced3' : '#86b2b8'),
     at = (along, across = 0) => siteLine(center, angle, across)(along),
     box = (along, across, y, width, depth, height, color) => {
       const [x, z] = at(along, across);
@@ -246,7 +259,7 @@ function drawSitePublicPocket(mesh, zone, base) {
   } else {
     box(0.55, 0, 0, 0.17, 0.17, 0.73, steel);
     box(0.55, 0, 0.73, 1.29, 1.26, 0.085, wood);
-    if (kind === 'patio') {
+    if (kind === 'patio' && !winter) {
       box(0.55, 0, 0.79, 0.055, 0.055, 1.51, steel);
       const [x, z] = at(0.55), crown = [x, base + 2.78, z];
       for (let i = 0; i < 8; i++) {
@@ -257,11 +270,11 @@ function drawSitePublicPocket(mesh, zone, base) {
   }
 }
 
-function drawSiteLobbyTie(mesh, tie) {
+function drawSiteLobbyTie(mesh, tie, winter = false) {
   if (!tie?.a) return;
   const { a, b, low, high, width } = tie, dx = b[0] - a[0], dz = b[1] - a[1],
     length = Math.hypot(dx, dz), normal = [-dz / length * width / 2, dx / length * width / 2],
     at = (p, y, side) => [p[0] + side * normal[0], y, p[1] + side * normal[1]];
   mesh.mark('Site_Access_Mapped_Path_Tie', 'At-grade link between lobby plaza and mapped circulation');
-  mesh.quad(at(a, low + 0.02, -1), at(a, low + 0.02, 1), at(b, high, 1), at(b, high, -1), rgb('#b9b9ae'));
+  mesh.quad(at(a, low + 0.012, -1), at(a, low + 0.012, 1), at(b, high + 0.009, 1), at(b, high + 0.009, -1), sitePavingColor(winter));
 }

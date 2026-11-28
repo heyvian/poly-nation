@@ -76,6 +76,7 @@ const openDrawingWorkspace = (() => {
       craneBearing: null,
       craneSetSupport: 'all',
       siteTerrain: null,
+      siteContextStrength: 55,
       planSheet: 'single',
       glazing: false,
       selected: null,
@@ -132,6 +133,7 @@ const openDrawingWorkspace = (() => {
         perspectiveFade: Number.isFinite(saved.perspectiveFade) ? clamp(saved.perspectiveFade, 0, 100) : 55,
         cutFill: saved.cutFill !== false,
         siteTerrain: typeof saved.siteTerrain === 'boolean' ? saved.siteTerrain : saved.showSite === true ? true : null,
+        siteContextStrength: Number.isFinite(saved.siteContextStrength) ? clamp(saved.siteContextStrength, 0, 100) : 55,
         planSheet: saved.planSheet === 'floors' ? 'floors' : 'single',
         azimuth:
           Number.isInteger(saved.azimuth) && compassPoints[saved.azimuth] ? saved.azimuth : 5,
@@ -982,10 +984,10 @@ const openDrawingWorkspace = (() => {
         ...(hasGradeLines || plan.perimeter.runs.length ? [['#b3b1a1', 'Concrete stem walls and piles']] : []),
         ...(crossing ? [['#546e65', 'Canal transfer girders']] : []),
         ...(plan.mastRadius && !plan.mastCrossing ? [['#7f9185', 'Independent mast cap and piles']] : []),
-        ...(plan.accesses.length ? [['#c7c0aa', 'Step-free lobby walks']] : []),
+        ...(plan.accesses.length ? [['#afb5a5', 'Step-free lobby walks']] : []),
         ...(plan.lowerRooms.length ? [['#ac8d6f', 'Dry lower-level programme']] : []),
         ...(plan.boatBay ? [['#c9c8bf', 'Firehall wing']] : []),
-        ...(mesh.groups.some(({ layer }) => layer === 'Site_District_Paths') ? [['#e2a66c', 'Walking and cycling routes']] : []),
+        ...(mesh.groups.some(({ layer }) => layer === 'Site_District_Paths') ? [['#afb5a5', 'Walking and cycling routes']] : []),
         ...(mesh.groups.some(({ layer }) => layer === 'Site_District_Pedestrian_Bridge_Decks') ? [['#edbc87', 'Pedestrian bridge deck']] : []),
         ...(mesh.groups.some(({ layer }) => layer === 'Site Bow River water') ? [['#4a939e', 'Modeled water']] : [])
       ];
@@ -1003,7 +1005,8 @@ const openDrawingWorkspace = (() => {
   function renderSiteSections() {
     const study = siteWorkspace.sectionStudy(sourceModel, sourceAssignments);
     if (!study) return [];
-    const { plan, mesh, structure, context, district, canalDepth, dockStructure } = study, paper = SITE_SECTION_PAPER,
+    const contextLayers = /^(Core_L\d+_Slab|Facade_|Modules_L|Module_Balconies|Roof_(Public_Deck|Lift_|Commercial_Retail)|Atrium_(Glass|Roof_Ridge)|Swing_(Tower|Crown|Boarding)|Crane_(Traveling_Gantry|Roof_|Elevated_Runway|Moat_Runway)|Infinite_Rinse_Water_Slide|Site_District_Pumphouse_Theatre|Site_Firehall_Boat_(?:Garage|Structure|Core_Joint|Floor_Plate))/,
+      { plan, mesh, structure, context, district, districtContext, canalDepth, dockStructure } = study, paper = SITE_SECTION_PAPER,
       geometry = drawingGeometry(mesh, sourceModel),
       marineGeometry = plan.boatBay && drawingGeometry(mesh, sourceModel, {
         include: ({ layer }) => layer.startsWith('Site_Firehall_')
@@ -1012,7 +1015,11 @@ const openDrawingWorkspace = (() => {
         include: ({ layer }) => !/^(?:Crane_Traveling_|Swing_Crown|Site terrain|Site (?:Bow|canal|moat|water))/.test(layer)
       }),
       contextGeometry = drawingGeometry(context, sourceModel, {
-        include: ({ layer }) => /^(Core_L\d+_Slab|Facade_|Modules_L|Module_Balconies|Roof_(Public_Deck|Lift_|Commercial_Retail)|Atrium_(Glass|Roof_Ridge)|Swing_(Tower|Crown|Boarding)|Crane_(Traveling_Gantry|Roof_|Elevated_Runway|Moat_Runway)|Infinite_Rinse_Water_Slide|Site_District_Pumphouse_Theatre|Site_Firehall_Boat_(?:Garage|Structure|Core_Joint|Floor_Plate))/.test(layer)
+        include: ({ layer }) => contextLayers.test(layer)
+      }),
+      landmarkGeometry = district && drawingGeometry(districtContext, sourceModel),
+      districtBuilding = district && drawingGeometry(context, sourceModel, {
+        include: ({ layer }) => !layer.startsWith('Site_District_') && contextLayers.test(layer)
       }),
       cuts = siteSectionCuts(plan, dockStructure),
       contextTop = plan.foundation + contextGeometry.points.reduce((peak, point) => Math.max(peak, point[1]), 0),
@@ -1021,8 +1028,15 @@ const openDrawingWorkspace = (() => {
       scales = [50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 5000],
       pens = drawingPens({ mode: 'component', widths: [0.31, 0.20, 0.13], colors: ['#3b5c51', '#54574e', '#8a9790'],
         components: { core: 0, circulation: 0, docks: 1, modules: 2, rides: 2, site: 2 } }),
-      pale = drawingPens({ widths: [0.14], colors: ['#abb2af'] });
-    if (district) cuts.unshift(district);
+      pale = drawingPens({ widths: [0.14], colors: ['#abb2af'] }),
+      landmarkPen = drawingPens({ widths: [0.16], colors: ['#58685e'] });
+    if (district) {
+      for (const [, , z] of landmarkGeometry.points) {
+        district.from = Math.min(district.from, z - 10);
+        district.to = Math.max(district.to, z + 10);
+      }
+      cuts.unshift(district);
+    }
     const sections = cuts.map((cut, index) => {
       const { title, note, at, angle, from, to, kind } = cut, [cx, cz] = plan.position,
         loadPath = kind === 'structural-axis', mast = kind === 'mast-foundation',
@@ -1038,7 +1052,8 @@ const openDrawingWorkspace = (() => {
         bottom = Math.min(...profile.map(([, y]) => y), plan.floor - 1.5) - (cut.belowGrade ?? 2.2),
         upper = cut.crown ?? plan.floor + Math.min(kind === 'canal-detail' ? 1.55 : 6.4,
           modelFloorPitch(sourceModel) * sourceModel.layers.length),
-        focus = [from, to].flatMap((station) => [bottom, detail || loadPath ? upper : Math.max(upper, contextTop + 3)].map((y) => point(station, y))),
+        landmarkTop = district ? landmarkGeometry.points.reduce((peak, [, y]) => Math.max(peak, y + plan.foundation), contextTop) : contextTop,
+        focus = [from, to].flatMap((station) => [bottom, detail || loadPath ? upper : Math.max(upper, landmarkTop + 3)].map((y) => point(station, y))),
         drawingY = detail ? 414 : 142,
         region = { width: w - 2 * margin - (cut.notes ? 315 : cut.labels ? 280 : 0), height: h - drawingY - 65 },
         frame = renderDrawing(marine ? marineGeometry : loadPath || mast || cut.elevatedArrival ? structureGeometry : geometry, camera, [
@@ -1093,11 +1108,20 @@ const openDrawingWorkspace = (() => {
           stroke: '#517970', 'stroke-width': 1.5, 'stroke-dasharray': '5 3' });
       } else {
         const visiblePlane = Math.abs(offset) > sourceModel.R + MODULE.depth ? [] : [plane],
-          overview = renderDrawing(contextGeometry, camera, visiblePlane, paper, frame.denominator, false,
+          overview = renderDrawing(district ? districtBuilding : contextGeometry, camera, visiblePlane, paper, frame.denominator, false,
             centeredPlacement(), false, pale, { region, focus }),
           contextLayer = floorView(overview, '').children[0];
         contextLayer.dataset.siteContext = 'overlay';
         area.prepend(contextLayer);
+        if (district && landmarkGeometry.points.length) {
+          const projected = renderDrawing(landmarkGeometry, camera, [], paper, frame.denominator, false,
+            centeredPlacement(), false, landmarkPen, { region, focus }),
+            projectedLayer = floorView(projected, '').children[0];
+          markSvgLayer(projectedLayer, 'Projected site context');
+          projectedLayer.dataset.siteLandmarks = '';
+          projectedLayer.setAttribute('opacity', settings.siteContextStrength / 100);
+          area.prepend(projectedLayer);
+        }
       }
       area.prepend(ground);
       svg.append(tile);
@@ -1164,6 +1188,7 @@ const openDrawingWorkspace = (() => {
       text(margin, 40, 'POLY NATION  /  WEST VILLAGE  /  PARCEL 4', 15, { 'font-weight': 700, 'letter-spacing': 1.4 });
       text(margin, 78, title, 32, { 'font-weight': 680 });
       text(margin, 106, note, 15);
+      if (district) text(margin, 165, 'Site features beyond the cut are shown in projection.', 13);
       if (district && cut.avenue === null)
         text(margin, 145, 'The mapped 10 Avenue SW alignment lies outside this section line.', 13);
       text(w - margin, 40, sheetNumber, 16, { 'text-anchor': 'end' });
@@ -1742,6 +1767,9 @@ const openDrawingWorkspace = (() => {
     $('drawingView').value = settings.view;
     const documentMode = Boolean(settings.document);
     $('drawingDocument').value = settings.document;
+    $('siteDrawingControls').hidden = settings.document !== 'site-sections';
+    $('drawingSiteContext').value = settings.siteContextStrength;
+    $('drawingSiteContextValue').value = settings.siteContextStrength + '%';
     syncLobbyControls();
     $('craneDrawingControls').hidden = settings.document !== 'cranes';
     $('drawingCraneSetSupport').value = settings.craneSetSupport;
@@ -1883,6 +1911,13 @@ const openDrawingWorkspace = (() => {
     stopPlacing();
     syncSettings();
     queueDrawing();
+  };
+  $('drawingSiteContext').oninput = (event) => {
+    settings.siteContextStrength = event.target.valueAsNumber;
+    $('drawingSiteContextValue').value = settings.siteContextStrength + '%';
+    for (const layer of $('documentPages').querySelectorAll('[data-site-landmarks]'))
+      layer.setAttribute('opacity', settings.siteContextStrength / 100);
+    saveDrawing();
   };
   $('drawingCraneSetSupport').onchange = (event) => {
     settings.craneSetSupport = event.target.value;

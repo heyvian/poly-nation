@@ -94,8 +94,9 @@ function siteLandscapeFit(model, plan, features, registration) {
     use = [...siteDistrictReservedLand(model,plan), ...siteLobbyGroundRegions(plan.accesses),
       ...plan.publicZones.map(zone=>siteDistrictRegion(zone.bounds)),
       ...[...features.docks,...features.swings].flatMap(ride => ride?.approach.cuts ?? []),
-      ...(features.coaster?.structure.bents ?? []).flatMap(bent => bent.feet.map(([x,,z]) =>
-        siteDistrictRegion(siteFootprintAt([x,z],1.8))))],
+      ...(features.coasters ?? [features.coaster]).filter(Boolean).flatMap(ride => ride.structure.bents.flatMap(bent =>
+        bent.feet.map(([x,,z]) => siteDistrictRegion(siteFootprintAt([x,z],1.8))))),
+      ...(features.plazas ?? []).filter(Boolean).map(zone => siteDistrictRegion(zone.bounds))],
     reserved = siteDistrictIndex(use),
     clear = (p,r) => {
       const near = network.nearest(p,Math.max(12,r+5)), foot = siteFootprintAt(p,r*2),
@@ -239,7 +240,7 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
       onLand(p,1.6+sample()*2.1,0.28+sample()*0.64);
     }
   }
-  for (let i=0; i<120; i++) {
+  for (let i=0; i<176; i++) {
     const p = siteLine(plan.position,sample()*TAU)(model.R+sample()*125);
     onLand(p, 1.1+sample()*3.3, 0.18+sample()*0.41);
   }
@@ -266,16 +267,29 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
       if (right - left < 0.035) continue;
       const position = ([along, , across]) => {
         const width = moduleHalfAt(form, along), [x, z] = siteLine(foot, axis, width * across)(along),
-          thickness = 0.063 + 0.032 * Math.sin(along * 0.50 + slot.j) * Math.cos(across * 3.2),
+          thickness = 0.088 + 0.118 * Math.sin(along * 0.58 + slot.j + across * 2.5) ** 2 +
+            0.063 * Math.cos(along * 0.31 - 2 * across) ** 2,
           roof = moduleRoofAt(form, low + (high - low) * (across - left) / (right - left), along);
         return [x, top + roof + thickness, z];
       };
       for (let i = 1; i < cuts.length; i++) {
         const a = cuts[i - 1], b = cuts[i], tile = [[a,0,left],[a,0,right],[b,0,right],[b,0,left]],
-          ink = snow.map(value => value + 0.012 * Math.sin(i * 1.34 + facet * 1.17));
+          ink = snow.map(value => value + 0.016 * Math.sin(i * 1.34 + facet * 1.17));
         for (const polygon of terrainOutsideSiteWater(tile, gaps)) {
           const vertices = polygon.map(position);
           for (let k = 1; k + 1 < vertices.length; k++) mesh.tri(vertices[0], vertices[k], vertices[k + 1], ink);
+        }
+      }
+      // At exposed eaves, close the snow layer down to the pitch below it.
+      const eaves = [[1, left, low, true], [form.profile.length - 1, right, high, false]];
+      for (const [index, edge, height, first] of eaves) {
+        if (facet !== index) continue;
+        const shade = rgb('#c9d9e1');
+        for (let i = 1; i < cuts.length; i++) {
+          const a = cuts[i - 1], b = cuts[i], p = position([a,0,edge]), q = position([b,0,edge]),
+            lip = (vertex, station) => [vertex[0], top + moduleRoofAt(form, height, station) + 0.03, vertex[2]];
+          if (first) mesh.quad(p, q, lip(q,b), lip(p,a), shade);
+          else mesh.quad(q, p, lip(p,a), lip(q,b), shade);
         }
       }
     }
@@ -292,8 +306,16 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
     for (let i = 0; i < count; i++) {
       const a = start + (end - start) * i / count, b = start + (end - start) * (i + 1) / count,
         inner = r0 + 0.06 + 0.035 * Math.cos(a * 27), outer = r1 - 0.10 + 0.08 * Math.cos(b * 23),
-        high = roofY + 0.09 + 0.024 * Math.sin(a * 17 + 3);
+        high = roofY + 0.12 + 0.071 * Math.sin(a * 17 + 3) ** 2;
       mesh.sector(inner, outer, a + plan.angle, b + plan.angle, roofY + 0.012, high - roofY - 0.012, snow);
+    }
+  }
+  if (r1 > r0 + 0.58) for (const [start, end] of openArcs(reserved)) {
+    const radius = r1 - 0.63;
+    for (let angle = start + 0.7 / radius; angle < end - 0.6 / radius; angle += (2.1 + sample() * 1.8) / radius) {
+      const center = siteLine(plan.position, angle + plan.angle)(radius);
+      drawSnowDrift(mesh, center, () => roofY + 0.14,
+        0.92 + sample() * 0.56, 0.56 + sample() * 0.45, 0.17 + sample() * 0.26, angle);
     }
   }
   const { garden,y } = model.roofPlan;
@@ -414,4 +436,43 @@ function drawSiteSeasonFixtures(mesh, model, plan, attractions, layout, winter, 
     for (const end of [-1, 1]) box(along + end * 0.52, across + side * 0.82, top + 0.38, 0.66, 0.05, 0.5, steel);
   }
   box(along - 1.40, across, top, 0.45, 0.93, 0.41, red);
+}
+
+function drawWinterPatioEnclosures(mesh, model, plan, options = { modules: true, level: Infinity }) {
+  if (!options.modules) return;
+  const frame = rgb('#637975'), glass = rgb('#b3c8c8'), snow = rgb('#e0ecf1'), wood = rgb('#bbab93');
+  for (const slot of model.slots) {
+    if (slot.blocked || slot.f >= options.level || !['garden','balcony'].includes(slot.use)) continue;
+    const angle = plan.angle + slot.angle, floor = plan.foundation + buildStorey(model,slot.f).base,
+      start = dockFootRadius(model) + 0.74, end = start + (slot.use === 'garden' ? 10.2 : 12.1),
+      half = 1.88, eave = floor + 2.36, ridge = floor + 2.78,
+      at = (r,w,y) => { const [x,z] = siteLine(plan.position,angle,w)(r); return [x,y,z]; },
+      pane = (...vertices) => mesh.quad(...vertices,glass,mesh.glass,0.30), member = (a,b) => drawAssemblyMember(mesh,a,b,0.055,frame);
+    mesh.mark('Site_Winter_Module_Patio_Shelter', 'Removable clear panels and a snow-bearing winter shelter');
+    for (const side of [-1,1]) {
+      const edge = side * half, count = Math.ceil((end-start)/2.15);
+      for (let i=0; i<count; i++) {
+        const a=start+(end-start)*i/count, b=start+(end-start)*(i+1)/count;
+        pane(at(a,edge,floor+0.15),at(b,edge,floor+0.15),at(b,edge,eave),at(a,edge,eave));
+        member(at(a,edge,floor),at(a,edge,eave));
+        member(at(a,edge,eave),at(b,edge,eave));
+        member(at(a,0,ridge),at(a,edge,eave));
+        const p=[at(a,0,ridge+0.075),at(b,0,ridge+0.075),at(b,edge,eave+0.105),at(a,edge,eave+0.105)];
+        mesh.quad(...(side===1 ? p : p.reverse()),snow);
+      }
+      member(at(end,edge,floor),at(end,edge,eave));
+    }
+    for (const r of [start,end]) {
+      for (const [a,b] of r===start ? [[-half,-0.56],[0.56,half]] : [[-half,half]]) {
+        pane(at(r,a,floor+0.15),at(r,b,floor+0.15),at(r,b,eave),at(r,a,eave));
+        member(at(r,a,floor),at(r,a,eave));
+        member(at(r,b,floor),at(r,b,eave));
+      }
+      member(at(r,-half,eave),at(r,half,eave));
+    }
+    pane(at(start,-0.59,floor+0.025),at(start,0.59,floor+0.025),at(start,0.59,floor+2.13),at(start,-0.59,floor+2.13));
+    member(at(start,-0.59,floor+2.13),at(start,0.59,floor+2.13));
+    const [x,,z] = at(start+1.08,1.18,floor);
+    mesh.box(x,floor,z,0.42,0.42,1.2,angle,wood,true);
+  }
 }

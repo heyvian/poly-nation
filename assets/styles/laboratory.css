@@ -652,6 +652,8 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 .drawing-view-field { display: grid; gap: 4px; }
 #lobbyDrawingControls:not([hidden]) { display: grid; gap: 9px; margin-top: 9px; }
 #lobbyDrawingControls .drawing-compass, #lobbyDrawingControls .hint { margin: 0; }
+#siteDrawingControls { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+#drawingSiteContextValue { color: var(--muted); font-variant-numeric: tabular-nums; }
 #drawingLobbyCut, #drawingLobbyPlan { min-width: 0; }
 .drawing-pen-settings { display: grid; gap: 7px; }
 .drawing-colours { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px; align-items: end; }

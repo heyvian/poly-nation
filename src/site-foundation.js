@@ -348,21 +348,18 @@ function siteRunwaySupports(crane, position, angle, water, pitch, wing = null, c
 
 function siteLobbyPathTie(route, network, terrain, water, context) {
   if (!network || route.innerWalk) return null;
-  const [end, height] = route.nodes.at(-1), start = route.nodes[0][0];
-  for (let station = Math.max(route.threshold, start - 2); station <= end; station += 2.4) {
-    const near = network.nearest(route.at(station), Math.max(5, route.width / 2 + 1));
-    if (near && near.distance <= (near.width + route.width) / 2 - 0.30 &&
-      !water.overlaps(near.point) && Math.abs(siteTerrainHeight(terrain, ...near.point) - siteWalkHeight(route.nodes, station)) < 0.24)
-      return { joined: true };
+  const [end] = route.nodes.at(-1), start = route.nodes[0][0];
+  let best = null;
+  for (let station = Math.max(route.threshold, start - 1); station < end + 1; station += 1.65) {
+    const a = route.at(station), low = siteWalkHeight(route.nodes, station), near = network.nearest(a, 20);
+    if (!near) continue;
+    if (near.distance <= (near.width + route.width) / 2 - 0.33 && !water.overlaps(near.point) &&
+      Math.abs(siteTerrainHeight(terrain, ...near.point) + SITE_PATH_SURFACE - low) < 0.18) return { joined: true };
+    const link = sitePublicPathLink(a, near.point, Math.min(3.1, route.width, near.width), terrain, water, context, low),
+      cost = near.distance + 0.14 * Math.abs(station - end);
+    if (link && (!best || cost < best.cost)) best = { ...link, cost };
   }
-  const a = route.at(end), near = network.nearest(a, 18);
-  if (!near) return null;
-  const b = near.point, length = near.distance, angle = Math.atan2(b[1] - a[1], b[0] - a[0]),
-    target = siteTerrainHeight(terrain, ...b) + 0.095,
-    rails = siteFootprintAt(a.map((value, i) => (value + b[i]) / 2), 2.8, length, angle);
-  if (length < 0.7 || Math.abs(target - height) > length * 0.05 + 0.055 || water.overlapsFootprint(rails) ||
-    context?.(rails, Math.min(height, target) - 0.2, Math.max(height, target) + 2.5, false)) return null;
-  return { joined: true, a, b, low: height, high: target, width: 2.8, outline: rails };
+  return best;
 }
 
 function siteLowerRooms(model, terrain, position, floor, perimeter, rows, water, accessAngle, moat, bearing, innerRing) {
@@ -523,7 +520,7 @@ function sitePlacementModel(model, plan) {
     }) : model.slots,
     crane = plan.runway?.lift || plan.gantryBoarding ? { ...model.crane,
       groundRail: model.crane.groundRail + (plan.runway?.lift ?? 0), boarding: plan.gantryBoarding ? {
-        angle: plan.gantryBoarding.localAngle, platformInner: plan.gantryBoarding.platformInside
+        angle: plan.gantryBoarding.localAngle, platformInner: plan.gantryBoarding.platformInside, cars: plan.gantryBoarding.cars
       } : null } : model.crane;
   const cos = Math.cos(plan.angle), sin = Math.sin(plan.angle), [x, z] = plan.position;
   return { ...model, crane, greenhouse, slots, sitePlan: plan, siteWetBays: plan.wetBays, siteTransferredColumns: plan.transferredColumns,
@@ -791,6 +788,9 @@ function siteFoundationPlan(model, terrain, {
   plan.gantryBoarding = siteGantryBoarding(model, plan, network, context);
   plan.reroute = siteAtriumDistrictReroute(plan, network, context);
   if (plan.reroute) plan.accesses.forEach((access, i) => { access.districtTie = plan.reroute.ends[i].tie; });
+  if (model.greenhouse && (!plan.anchor || plan.groundCanalBridge) && plan.accesses.length === 2 &&
+    plan.accesses.every(access => access.districtTie?.joined && !access.innerWalk))
+    plan.publicCutThrough = siteAtriumPublicWalk(model, plan);
   plan.climbingPlaza = siteClimbingPlaza(model, plan, network, context);
   plan.ringWalk = registration ? siteRingPublicWalk(model, plan, context) : [];
   plan.publicZones = sitePublicRealm(model, plan, registration, network, context);
@@ -857,7 +857,7 @@ function drawSitePiledWall(mesh, at, tangent, run, terrain, top, concrete, cap, 
 
 function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = 2, dryGeometry = null, winter = false) {
   const { floor, foundation, terrain, water, radius, position, columns, foundationRings } = plan,
-    concrete = rgb('#b3b1a1'), stone = rgb('#a6a28f'), steel = rgb('#546e65'), paving = rgb('#c7c0aa'),
+    concrete = rgb('#b3b1a1'), stone = rgb('#a6a28f'), steel = rgb('#546e65'), paving = sitePavingColor(winter),
     rail = rgb('#475e57'), beamTop = floor - SITE_PLATFORM_BEAM_TOP;
   function pier([x, z], angle, top, piled = false, width = 0.56, ground = siteTerrainHeight(terrain, x, z)) {
     const footing = Math.min(ground - 0.58, top - 0.18), cap = piled ? 0.48 : 0.34, size = width + 0.62;
@@ -1062,9 +1062,9 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
     }
     for (const [court, geometry] of access.courts ?? [])
       drawElevatedArrivalCourt(mesh, geometry, (station) => siteWalkHeight(access.nodes, station), plan.position, 'Site_Entrance_Plaza', court);
-    drawSiteLobbyTie(mesh, access.districtTie);
+    drawSiteLobbyTie(mesh, access.districtTie, winter);
   }
-  drawSitePublicRealm(mesh, plan);
+  drawSitePublicRealm(mesh, plan, winter);
   const extraAccess = plan.lowerRooms.map(({ route }) => route);
   for (const route of extraAccess) {
     const [[start, top], ...nodes] = route.nodes, [end] = nodes.at(-1),
@@ -1130,7 +1130,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
   if (plan.groundCanalBridge) drawGroundCanalBridge(mesh, model, plan);
   drawCanalAtriumEnclosure(mesh, plan, winter);
   drawSiteModuleBerth(mesh, plan, winter);
-  if (showRunwaySupports) drawSiteGantryBoarding(mesh, plan);
+  if (showRunwaySupports) drawSiteGantryBoarding(mesh, plan, winter);
 }
 
 function siteFoundationAxo(model, plan, surface, canalDepth, registration) {

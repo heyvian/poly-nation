@@ -7,14 +7,15 @@ function siteGantryBoarding(model, plan, network, context) {
     waiting = [], canStand = (p, angle) => !water.overlaps(p, 0.58) &&
       !context?.(siteFootprintAt(p, 0.87, 0.87, angle), siteTerrainHeight(terrain, ...p) - 0.24, deck),
     angles = Array.from({ length: 72 }, (_, i) => i * TAU / 72 + plan.angle);
-  for (const angle of angles) {
-    const at = (along, r) => siteLine(position, angle + along / tower)(r),
+  for (const angle of angles) for (const cars of [5, 4, 3]) {
+    const limit = 9.55 + (cars - 1) * 3.95,
+      at = (along, r) => siteLine(position, angle + along / tower)(r),
       landing = at(0, platformOutside - 0.30), path = network.nearest(landing, 35);
     if (!path || water.overlaps(landing, 1.2)) continue;
-    const supported = [-24, -16, -8, 0, 8, 16, 24].map(s => [s, at(s, platformOutside - 0.95)])
+    const supported = [-0.94, -0.63, -0.32, 0, 0.32, 0.63, 0.94].map(t => [t * limit, at(t * limit, platformOutside - 0.95)])
       .filter(([, p]) => canStand(p, angle));
-    if (supported.length < 5 || Math.abs(supported[0][0]) < 16 || supported.at(-1)[0] < 16) continue;
-    if ([-22, -12, 0, 12, 22].some(s => water.overlaps(at(s, platformInside + 0.24), 0.60))) continue;
+    if (supported.length < 5 || supported[0][0] > -0.61 * limit || supported.at(-1)[0] < 0.61 * limit) continue;
+    if ([-0.92, -0.45, 0, 0.45, 0.92].some(t => water.overlaps(at(t * limit, platformInside + 0.24), 0.60))) continue;
     for (const offset of [0, -6, 6, -13, 13]) for (const reach of [13, 18, 23, 29]) {
       const start = at(offset, platformOutside + reach);
       if (water.overlaps(start, 1.2)) continue;
@@ -30,30 +31,38 @@ function siteGantryBoarding(model, plan, network, context) {
         liftDoor = siteLine(footing, angle)(1.18),
         liftPath = network.nearest(liftDoor, 25), liftTie = liftPath && canStand(footing, angle) ?
           sitePublicPathLink(liftDoor, liftPath.point, 1.85, terrain, water, context) : null;
+      const stairRun = stair.levels.at(-1)[0], protection = [
+        siteFootprintAt(stair.at(stairRun / 2), stair.width + 1.10, stairRun + 1.4, stair.axis),
+        ...supported.map(([,p]) => siteFootprintAt(p, 1.60)),
+        ...(liftTie ? [siteFootprintAt(footing, 3.15, 3.25, angle), ...(liftTie.outline ? [liftTie.outline] : [])] : []),
+        ...(tie.outline ? [tie.outline] : [])
+      ].map(siteDistrictRegion);
       waiting.push({ angle, localAngle: mod(angle - plan.angle, TAU), at, deck, lift: liftTie ? footing : null, liftTie, supported, stair, tie,
-        platformInside, platformOutside, cost: nearest.distance + reach * 0.57 + path.distance * 0.18 });
+        cars, limit, protection, platformInside, platformOutside,
+        cost: nearest.distance + reach * 0.57 + path.distance * 0.18 + (5 - cars) * 16 });
       break;
     }
   }
   return waiting.sort((a, b) => a.cost - b.cost)[0] ?? null;
 }
 
-function drawSiteGantryBoarding(mesh, plan) {
+function drawSiteGantryBoarding(mesh, plan, winter = false) {
   const station = plan.gantryBoarding;
   if (!station) return;
-  const { deck, at, angle, supported, stair, tie, lift, platformInside: inner, platformOutside: outer } = station,
+  const { deck, at, angle, supported, stair, tie, lift, limit, platformInside: inner, platformOutside: outer } = station,
     steel = rgb('#597069'), wood = rgb('#b3a388'), rail = rgb('#61756a'), concrete = rgb('#a8ad9f'),
     p = (s,r,y = deck) => { const [x,z] = at(s,r); return [x,y,z]; };
   mesh.mark('Site_Gantry_Ride_Boarding', 'Two elevated boarding platforms connected to a ground-level public approach');
-  for (let i = -25; i < 25; i += 1) {
+  const ends = Math.floor(limit);
+  for (let i = -ends; i < ends; i += 1) {
     const edge = i < -4 || i >= 4 ? inner : outer - 1.67;
     mesh.quad(p(i,edge), p(i+1,edge), p(i+1,outer), p(i,outer), wood);
     drawAssemblyMember(mesh, p(i,outer,deck - 0.13), p(i+1,outer,deck - 0.13), 0.18, steel);
   }
-  for (let i = -25; i < 25; i += 2.5) {
+  for (let i = -ends; i < ends; i += 2.5) {
     if (i > -2.8 && i < 2.8) continue;
     drawAssemblyMember(mesh, p(i,outer), p(i,outer,deck+1.10), 0.066, rail);
-    drawAssemblyMember(mesh, p(i,outer,deck+1.10), p(i+2.5,outer,deck+1.10), 0.063, rail);
+    drawAssemblyMember(mesh, p(i,outer,deck+1.10), p(Math.min(i+2.5,ends),outer,deck+1.10), 0.063, rail);
     if (Math.abs(i) > 4.5) {
       const landing = 7 + Math.round((Math.abs(i) - 7) / 3.95) * 3.95;
       if (Math.abs(Math.abs(i) - landing) > 0.8) drawAssemblyMember(mesh,
@@ -82,8 +91,8 @@ function drawSiteGantryBoarding(mesh, plan) {
       const [a,b] = siteLine(lift, angle)(1.14);
       mesh.box(a, y + 0.03, b, 1.22, 2.03, 0.043, angle, rgb('#b5bbb0'), true);
     }
-    drawSiteLobbyTie(mesh, station.liftTie);
+    drawSiteLobbyTie(mesh, station.liftTie, winter);
   }
-  drawSiteRideAccess(mesh, stair, wood, steel);
-  drawSiteLobbyTie(mesh, tie);
+  drawSiteRideAccess(mesh, stair, wood, steel, winter);
+  drawSiteLobbyTie(mesh, tie, winter);
 }
