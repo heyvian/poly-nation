@@ -306,8 +306,8 @@ with serve_lab(root) as url, sync_playwright() as p:
       const lower = clipped.solid.slice(0, clipped.groups[1].solid), placed = sitePlacementModel(model, plan);
       const exactModules = placed.slots.every((slot, i) => plan.omitted.has(slot.i)
         ? slot.f === 0 && slot.blocked && slot.p === EMPTY : slot === model.slots[i]);
-      const railStacks = model.crane.supports.every((azimuth) => plan.grid.axes.some(({ angle, active }) =>
-        azimuth === angle && active.inner && active.outer));
+      const railStacks = model.crane.roofBents.every(bent => plan.grid.axes.some(({ j, angle, active }) =>
+        j === bent.j && angle === bent.angle && (!bent.inner || active.inner) && (!bent.outer || active.outer)));
       const bearingGeometry = plan.columns.every(({ at, angle, side }) => {
         const r = plan.grid[side];
         return Math.hypot(at[0] - Math.cos(angle) * r, at[1] - Math.sin(angle) * r) < 1e-6;
