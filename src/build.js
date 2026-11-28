@@ -15,18 +15,57 @@ function buildRingFrame(model) {
 
 function buildSupportGrid(model, inner = model.crane?.roofInner ?? buildRingFrame(model).inside) {
   const { inside, outside } = buildRingFrame(model), lobby = lobbyHoles(model.lobby, 0),
-    slide = model.feature.slide?.connections ?? [],
     landings = model.circulation.regions.filter(({ kind }) => kind === 'bridgeAccess' || kind === 'elevator'),
-    width = Math.min(0.38, (model.R - model.r) * 0.30), pitch = TAU / model.slotN;
-  const axes = Array.from({ length: model.slotN }, (_, j) => {
-    const angle = (j + 0.5) * pitch, inLobby = lobby.some(([a, half]) => angDist(a, angle) < half + 0.30 / inner),
-      active = {
-        inner: !inLobby && !landings.some((zone) => craneTouchesZone(zone, inner, angle, 0.29)),
-        outer: !inLobby && !slide.some((portal) => angDist(portal.angle, angle) * outside < 2.50)
-      };
-    return { j, angle, active };
-  });
-  return { inside, inner, outer: outside, axes, width, pitch };
+    width = Math.min(0.38, (model.R - model.r) * 0.30), pitch = TAU / model.slotN,
+    blockedInner = (angle) => landings.some(zone => craneTouchesZone(zone, inner, angle, zone.kind === 'elevator' ? 0.29 : 0.14)),
+    axes = Array.from({ length: model.slotN }, (_, j) => {
+      const angle = (j + 0.5) * pitch;
+      const arch = lobby.findIndex(([a, half]) => angDist(a, angle) < half + 0.34 / inner),
+        blocked = blockedInner(angle), active = { inner: arch < 0 && !blocked, outer: arch < 0 };
+      return { j, angle, arch, blockedInner: blocked, active, lintel: {} };
+    }),
+    lobbyTransfers = [];
+  if (model.lobby.levels && model.roofPlan) {
+    const top = Math.min(model.roofPlan.y, buildStorey(model, model.lobby.levels).base),
+      bottom = Math.max(buildStorey(model, 0).base + 2.48, top - 1.36);
+    if (top - bottom > 0.38) for (const side of ['inner', 'outer']) {
+      for (const [arch, [axis, half]] of lobby.entries()) {
+        const overhead = axes.filter(a => a.arch === arch && (side === 'outer' || !a.blockedInner));
+        if (!overhead.length) continue;
+        const relative = a => Math.atan2(Math.sin(a.angle - axis), Math.cos(a.angle - axis)),
+          supports = axes.filter(a => a.active[side]).map(relative),
+          left = supports.filter(d => d < -half), right = supports.filter(d => d > half);
+        if (!left.length || !right.length) continue;
+        const from = axis + Math.max(...left), to = axis + Math.min(...right),
+          lintel = { side, from, to, bottom, top, radius: side === 'inner' ? inner : outside };
+        lobbyTransfers.push(lintel);
+        for (const a of overhead) a.lintel[side] = lintel;
+      }
+    }
+  }
+  return { inside, inner, outer: outside, axes, width, pitch, lobbyTransfers };
+}
+
+function drawCoreLobbyTransfers(mesh, model, grid, cut, color, showJambs = false) {
+  for (const { side, from, to, bottom, top, radius } of grid.lobbyTransfers) {
+    const height = Math.min(top, cut) - bottom;
+    if (height <= 0.04) continue;
+    const half = side === 'outer' ? 0.48 : 0.36;
+    mesh.mark('Assembly_Lobby_Transfer_Lintels', `Curved ${side} lintel carries roof bearing loads to the adjacent columns`);
+    mesh.sector(radius - half, radius + half, from - 0.20 / radius, to + 0.20 / radius, bottom, height, color);
+    if (!showJambs) continue;
+    mesh.mark('Crane_Lobby_Transfer_Jambs', 'Continuous pilasters beneath the runway transfer lintel');
+    for (const edge of [from, to]) {
+      const axis = grid.axes.find(({ angle }) => angDist(angle, edge) < 1e-6);
+      if (!axis) continue;
+      const base = model.siteTransferredColumns?.has(`${axis.j}/${side}`) ? buildStorey(model, 1).underside : 0,
+        head = Math.min(bottom + 0.12, cut);
+      if (head > base) {
+        const [x, , z] = coreSupportPoint(grid, axis, side, 0), size = coreColumnSize(grid, model.crane, axis, side);
+        mesh.box(x, base, z, size, head - base, size, edge, color, true);
+      }
+    }
+  }
 }
 
 function dockSupportAxis(grid, slot, side) {
@@ -867,9 +906,10 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       if (f) floorFrame(y, openings, f === 1 ? model.lobby.gallery : null, f);
       mark('Assembly_Columns_' + (f + 1));
       for (const axis of grid.axes) for (const side of ['inner', 'outer']) {
-        if (!axis.active[side] || !f && model.siteTransferredColumns?.has(`${axis.j}/${side}`)) continue;
-        const bottom = f ? y : 0, size = coreColumnSize(grid, model.crane, axis, side);
-        at(grid[side], axis.angle, bottom, size, soffit - bottom, size, coreFrame);
+        const lintel = axis.lintel[side];
+        if ((!axis.active[side] && !lintel) || !f && model.siteTransferredColumns?.has(`${axis.j}/${side}`)) continue;
+        const bottom = Math.max(f ? y : 0, lintel?.top ?? 0), size = coreColumnSize(grid, model.crane, axis, side);
+        if (soffit > bottom) at(grid[side], axis.angle, bottom, size, soffit - bottom, size, coreFrame);
       }
       // Reserve the rear line of each lift for the lateral system and keep its public approach open.
       const lateralBays = coreLateralBays(model, f).filter(({ key }) => f || !model.siteTransferredLifts?.has(key)),
@@ -1085,6 +1125,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   if (layers.docks && (dockStructure === 'roof-hung' || dockStructure === 'columns'))
     drawSharedDockSupports(mesh, model, dockStructure === 'columns' && model.siteWetBays
       ? dockSlots.filter((slot) => !model.siteWetBays.has(slot.j)) : dockSlots, dockStructure, slabThickness, grid);
+
+  if (layers.frame) drawCoreLobbyTransfers(mesh, model, grid, cutY, coreFrame);
 
   // The guard glazing belongs to the walking surfaces, independent of façade visibility.
   if (layers.slabs) {

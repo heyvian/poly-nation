@@ -99,7 +99,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       const atDistance = meters => axis + meters / (moat.tower - moat.moatHalf), full = moatLiftFullyOpenAt(moat);
       return {
         spanClear,
-        tiedAcrossOpenings: [elevated, moat].every(crane => crane.roofTies.length > crane.supports.length &&
+        tiedAcrossOpenings: [elevated, moat].every(crane => crane.roofTies.length >= crane.supports.length &&
           crane.supports.every(angle => crane.roofTies.includes(angle)) &&
           crane.roofTies.every((angle, i, ties) => mod(ties[(i + 1) % ties.length] - angle, TAU) <= 2 * TAU / m.slotN + 1e-6)) &&
           layerData(open, 'Crane_Roof_Ties').length === 360 * moat.roofTies.length,
@@ -107,7 +107,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
           const grid = buildSupportGrid(m, crane.roofInner);
           return crane.roofTies.length === grid.axes.length && crane.roofBents.some(({ j }) => j % 2 === 1) &&
             crane.roofBents.every(bent => bent.angle === grid.axes[bent.j].angle &&
-              ['inner', 'outer'].every(side => !bent[side] || grid.axes[bent.j].active[side])) &&
+              ['inner', 'outer'].every(side => !bent[side] || grid.axes[bent.j].active[side] || grid.axes[bent.j].lintel[side])) &&
             crane.roofTransfers.every(span => [span.from, span.to].every(angle =>
               crane.roofBents.some(bent => bent[span.side] && angDist(bent.angle, angle) < 1e-6)));
         }),

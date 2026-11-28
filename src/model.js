@@ -741,8 +741,7 @@ function designAtriumStairs(r, slotN, bridges, regions, lobby, pitch, site) {
             let blocked = false;
             for (let i = -1; i <= 17; i++) {
               const t = i / 16, angle = top + t * (bottom - top);
-              if ((f === 1 && site && state.canalAtriumSeal === 'glazed' && !site.dryWalk(angle, r - width - 0.08, r + 0.04, 0.50)) ||
-                  (t < 0.64 && overlapsDeck(bridge, angle)) ||
+              if ((t < 0.64 && overlapsDeck(bridge, angle)) ||
                   (t > 0.24 && overlapsDeck(lowerBridge, angle))) {
                 blocked = true;
                 break;
@@ -1861,27 +1860,28 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
     return Math.max(base, base + w * Math.max(0, target - base));
   };
   const inside = R - Math.min(OUTER_WALL_THICKNESS, (R - r) * 0.45) - 0.3;
+  const bayPitch = TAU / slotN, bearingRadius = R - Math.min(0.48, (R - r) * 0.16),
+    bearingClearance = tubeRadius + 0.68,
+    slideBearing = (start, arc, t) => start + arc * clamp((t - 0.085) / 0.83, 0, 1);
   function slidePoint(start, arc, t) {
-    const angle = start + arc * t,
+    const angle = slideBearing(start, arc, t),
       base = inside + (radius - inside) * Math.min(1, Math.sin(Math.PI * t) * 4),
       rad = bulge(angle, base);
     return [rad * Math.cos(angle), 0, rad * Math.sin(angle)];
   }
   let best = null;
   // Prefer a launch in a large upper Rinse cluster, then match a lower Rinse facade room and desired travel length.
-  const rooms = outer.map((room) => ({
-    ...room,
-    angle: (room.start + room.end) / 2,
-    cluster: outer.reduce(
-      (a, q) =>
-        a +
-        (Math.abs(q.f - room.f) <= 1 &&
-        angDist((q.start + q.end) / 2, (room.start + room.end) / 2) < 0.48
-          ? q.area
-          : 0),
-      0
-    )
-  }));
+  const rooms = outer.flatMap((room) => {
+    const margin = Math.min(layout.circulation.width / room.R, (room.end - room.start) * 0.21) +
+        (tubeRadius + 0.23) / bearingRadius,
+      first = Math.ceil((room.start + margin) / bayPitch), last = Math.floor((room.end - margin) / bayPitch),
+      midpoint = (room.start + room.end) / 2,
+      bearings = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => (i + first) * bayPitch)
+        .sort((a, b) => Math.abs(a - midpoint) - Math.abs(b - midpoint)).slice(0, 2),
+      cluster = outer.reduce((sum, q) => sum + (Math.abs(q.f - room.f) <= 1 &&
+        angDist((q.start + q.end) / 2, (room.start + room.end) / 2) < 0.48 ? q.area : 0), 0);
+    return bearings.map(angle => ({ ...room, angle, cluster }));
+  });
   for (const a of rooms)
     for (const b of rooms) {
       if (a.f <= b.f) continue;
@@ -1904,7 +1904,7 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
             (t) =>
               topY - drop * t < lobby.levels * floorH + 1.8 &&
               lobbyBays(lobby).some(
-                (bay) => angDist(a.angle + arc * t, bay.angle) < bay.span / 2 + 0.1
+                (bay) => angDist(slideBearing(a.angle, arc, t), bay.angle) < bay.span / 2 + 0.1
               )
           )
         )
@@ -1915,26 +1915,24 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
           0.45 * Math.min(1, a.cluster / 850) -
           (0.18 * a.f) / Math.max(1, state.floors - 1);
         if (best && score >= best.score) continue;
-        if (site) {
-          const steps = Math.max(24, Math.ceil(approx)),
-            route = Array.from({ length: steps + 1 }, (_, i) => slidePoint(a.angle, arc, i / steps)),
-            stations = slideStations(route), end = stations.at(-1);
-          if (route.some(([x, , z], i) => {
-            const y = topY - drop * stations[i] / end;
-            return site.foundation + y - tubeRadius < site.surfaceBelow(x, z, tubeRadius) + 0.2 ||
-              site.clearsPoint?.(x, z, tubeRadius + 0.15, y) === false;
-          })) continue;
-        }
-        best = { a, b, arc, topY, bottomY, drop, score };
+        const n = Math.max(40, Math.ceil((Math.abs(arc) * (radius + 3) + 12) / 0.35)),
+          points = Array.from({ length: n + 1 }, (_, i) => slidePoint(a.angle, arc, i / n)),
+          distances = slideStations(points), run = distances.at(-1);
+        if (points.some(([x, , z], i) => {
+          const radius = Math.hypot(x, z), angle = Math.atan2(z, x),
+            divider = (Math.floor(angle / bayPitch) + 0.5) * bayPitch,
+            offset = 2 * Math.sqrt(radius * bearingRadius) * Math.sin((angle - divider) / 2);
+          if (Math.hypot(radius - bearingRadius, offset) < bearingClearance) return true;
+          if (!site) return false;
+          const y = topY - drop * distances[i] / run;
+          return site.foundation + y - tubeRadius < site.surfaceBelow(x, z, tubeRadius) + 0.2 ||
+            site.clearsPoint?.(x, z, tubeRadius + 0.15, y) === false;
+        })) continue;
+        best = { a, b, arc, topY, bottomY, drop, score, points, distances, run };
       }
     }
   if (!best) return none();
-  const { a, b, arc, topY, bottomY, drop } = best;
-  // Continuous sloped centreline: exit and entry at the facade, curving out over the dock band.
-  const n = Math.max(40, Math.ceil((Math.abs(arc) * (radius + 3) + 12) / 0.35)),
-    points = [];
-  for (let i = 0; i <= n; i++) points.push(slidePoint(a.angle, arc, i / n));
-  const distances = slideStations(points), run = distances.at(-1);
+  const { a, b, arc, topY, bottomY, drop, points, distances, run } = best;
   points.forEach((p, i) => (p[1] = topY - (drop * distances[i]) / run));
   const blocked = new Set();
   for (let f = 0; f < state.floors; f++)
@@ -2214,7 +2212,7 @@ function connectSlide(layout, feature, R, slotN) {
         q.id === 0 &&
         q.f === e.f &&
         q.band === layout.bandN - 1 &&
-        angDist((q.start + q.end) / 2, e.a) < 1e-6
+        e.a > q.start && e.a < q.end
     );
     if (!q || !moveRoom(q, true)) throw Error('Slide landing missing');
   }
@@ -2754,7 +2752,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
   let marineHall = null;
   let max = availableBays;
   if (marineDock) {
-    const probe = { R, r, width, slots, slotN, circulation, blocked, lobby, feature, roofPlan, floorHeight,
+    const probe = { R, r, width, slots, slotN, circulation, blocked, lobby, feature, layers, roofPlan, floorHeight,
       slabThickness: state.slabThickness, coreEnvelope: state.coreEnvelope };
     probe.crane = planModuleCrane(probe, state.craneRunway);
     probe.plaza = designPlaza(R, lobby, slots, feature.climbing, probe.crane);

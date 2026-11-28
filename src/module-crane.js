@@ -79,13 +79,13 @@ function planModuleCrane(model, runway = 'elevated') {
       cantilever && (approaches.some((zone) => craneTouchesZone(zone, radius, angle, 0.52)) ||
         model.circulation.doors.some((door) => Math.abs(door.r - radius) < 0.72 && angDist(door.angle, angle) * radius < 1.40));
   if (roofOuter - roofInner < 1.8 || roofInner < 3.18) return null;
-  for (const { j, angle, active } of buildSupportGrid(model, roofInner).axes) {
-    const inner = active.inner && angDist(angle, swingAngle) >= swingHalf && !blockedPost(roofInner, angle),
-      outer = active.outer && !blockedPost(roofOuter, angle);
+  for (const { j, angle, active, lintel } of buildSupportGrid(model, roofInner).axes) {
+    const inner = (active.inner || lintel.inner) && angDist(angle, swingAngle) >= swingHalf && !blockedPost(roofInner, angle),
+      outer = (active.outer || lintel.outer) && !blockedPost(roofOuter, angle);
     roofTies.push(angle);
     if (inner || outer) {
       supports.push(angle);
-      roofBents.push({ j, angle, inner, outer });
+      roofBents.push({ j, angle, inner: Boolean(inner), outer: Boolean(outer), lintel });
     }
   }
   if (['inner', 'outer'].some(side => roofBents.filter(bent => bent[side]).length < 3)) return null;
@@ -194,6 +194,7 @@ function drawCraneInfrastructure(mesh, model, crane, paint, roofVisible, cutY = 
   // The full Build frame already contains these column stacks. Massing shows only the crane's stacks.
   if (cantilever) drawCantileverAnchorage(mesh, model, crane, paint, cutY, showCore);
   else if (showCore) {
+    drawCoreLobbyTransfers(mesh, model, buildSupportGrid(model, roofInner), cutY, paint, true);
     mark('Crane_Core_Piers', 'Runway load path to the core foundations');
     for (const axis of bents) {
       const { angle } = axis;
@@ -201,7 +202,7 @@ function drawCraneInfrastructure(mesh, model, crane, paint, roofVisible, cutY = 
       for (const side of ['inner', 'outer']) {
         if (!axis[side]) continue;
         const radius = side === 'inner' ? roofInner : roofOuter;
-        const bottom = model.siteTransferredColumns?.has(`${axis.j}/${side}`) ? buildStorey(model, 1).underside : 0,
+        const bottom = axis.lintel?.[side]?.top ?? (model.siteTransferredColumns?.has(`${axis.j}/${side}`) ? buildStorey(model, 1).underside : 0),
           top = Math.min(model.roofPlan.y, cutY);
         if (top > bottom) block(radius, 0, bottom, 0.54, top - bottom, 0.54, paint);
       }
@@ -277,14 +278,16 @@ function drawCantileverAnchorage(mesh, model, crane, paint, cutY, showCore) {
       block(radius, side * 0.46, -2.50, 0.42, 1.85, 0.42, concrete);
   }
   if (!showCore) return;
+  drawCoreLobbyTransfers(mesh, model, buildSupportGrid(model, roofInner), cutY, paint, true);
   mesh.mark('Crane_Cantilever_Core_Frames', 'Outer compression piers and inner tension frames tied into the floor levels');
   const top = Math.min(model.roofPlan.y, cutY);
   if (top <= 0) return;
   for (const axis of bents) {
     const { angle } = axis;
     const { block, member } = craneFrame(mesh, angle);
-    const inner = model.siteTransferredColumns?.has(`${axis.j}/inner`) ? buildStorey(model, 1).underside : 0,
-      outer = model.siteTransferredColumns?.has(`${axis.j}/outer`) ? buildStorey(model, 1).underside : 0;
+    const bottom = side => axis.lintel?.[side]?.top ??
+      (model.siteTransferredColumns?.has(`${axis.j}/${side}`) ? buildStorey(model, 1).underside : 0),
+      inner = bottom('inner'), outer = bottom('outer');
     if (axis.outer && top > outer) block(roofOuter, 0, outer, 0.83, top - outer, 0.83, paint, true);
     if (axis.inner && top > inner) {
       block(roofInner, 0, inner, 0.62, top - inner, 0.62, paint, true);

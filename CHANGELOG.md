@@ -1,5 +1,11 @@
 # Changelog
 
+## Runway load paths
+
+- Route the water slide between permanent columns. Continue roof runway posts above lobbies and transfer their reactions through curved lintels to jamb columns. Preserve necessary lift, bridge and stair openings.
+
+## Site and Render
+
 - Render now follows Site in the workspace bar. It opens on Parcel 4 with the same terrain, attractions, season and Calgary sunlight. It can also frame the full study district or the building, and download the current frame as a PNG.
 
 ## Seasonal landscape and bank access
