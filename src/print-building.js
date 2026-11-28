@@ -168,7 +168,7 @@ function printBuildingRing(ctx, floor, active, cuts, grid) {
     wall = Math.max(minWall, mm(facadeThickness(model))),
     rim = Math.max(inner + minWall, outer - socket.depth - clearance),
     supportZones = grid.axes.flatMap((axis) => ['inner', 'outer'].flatMap((side) => {
-      if (!axis.active[side]) return [];
+      if (!axis.active[side] && !(axis.lintel[side] && floor + 1 >= model.lobby.levels)) return [];
       const radius = mm(grid[side]), half = Math.max(minWall, mm(coreColumnSize(grid, model.crane, axis, side))) / 2,
         start = Math.max(inner, radius - half), end = Math.min(outer, radius + half);
       return end - start < minWall / 2 ? [] : [{ angle: axis.angle, half: half / radius, start, end }];

@@ -16,6 +16,7 @@ function siteDaylight(date, minutes) {
     mix = (a, b, f) => a + (b - a) * f;
   return { ...sun, zone: daylightSaving ? 'MDT' : 'MST',
     direction: [-Math.sin(azimuth) * flat, up, Math.cos(azimuth) * flat],
+    darkness: clamp(1 - (altitude * 180 / Math.PI + 9) / 12, 0, 1),
     ambient: mix(0.31, 0.63, twilight), direct: 0.43 * Math.pow(Math.max(up, 0), 0.52),
     color: [1 + 0.21 * warm, 1 - 0.04 * warm, 1 - 0.33 * warm],
     sky: [mix(0.085, 0.88 + 0.1 * warm, twilight), mix(0.11, 0.91 - 0.12 * warm, twilight),
@@ -33,9 +34,39 @@ function siteSolarPreset(date, name) {
 
 function siteIceOpening(wheel) {
   if (!wheel) return null;
-  const { at, center } = wheel;
-  return siteDistrictRegion([at(-13, center - 4.5), at(13, center - 4.5),
-    at(13, center + 5.5), at(-13, center + 5.5)]).planes;
+  const { at, center } = wheel, outline = [
+    [-15.7, -0.8], [-14.5, -3.4], [-11.8, -4.1], [-8.8, -3.65], [-5.1, -4.7],
+    [-1.3, -4.3], [1.6, -5.15], [4.4, -4.20], [7.5, -4.75], [10.5, -3.95], [13.9, -4.05],
+    [15.9, -1.25], [15.2, 1.95], [13.85, 4.4], [11.4, 4.9], [8.3, 5.95], [4.2, 5.05],
+    [1.9, 6.2], [-1.45, 5.55], [-4.75, 6.3], [-8.3, 5.2], [-11.7, 5.65], [-14.9, 3.85]
+  ].map(([along, across]) => at(along, center + across)), pivot = at(0, center);
+  return outline.map((point, i) => siteDistrictRegion([pivot, point, outline[(i + 1) % outline.length]]));
+}
+
+function drawSiteWheelIceProtection(mesh, wheel, terrain) {
+  const { at, center, water, normal } = wheel,
+    upstream = at(-12, center)[0] > at(12, center)[0] ? -1 : 1,
+    steel = rgb('#626f67'), ridge = rgb('#a6a69a'), ice = rgb('#c5d8dc'),
+    point = (u, v, y) => { const [x, z] = at(u * upstream, center + v); return [x, y, z]; },
+    bottom = water - 0.48, top = water + 0.36, outline = [[16.5, -3.65], [18.1, -0.95], [17.6, 1.9], [16.5, 4.7]];
+  mesh.mark('Site_Wheel_Upstream_Ice_Deflector', 'Concept ice fender set outside the wheel and boarding area');
+  for (let i = 1; i < outline.length; i++) {
+    const a = outline[i - 1], b = outline[i];
+    mesh.quad(point(...a, bottom), point(...b, bottom), point(...b, top), point(...a, top), steel);
+    mesh.quad(point(...b, bottom), point(...a, bottom), point(...a, top), point(...b, top), steel);
+    drawAssemblyMember(mesh, point(...a, top), point(...b, top), 0.16, ridge);
+  }
+  for (const [u, v] of outline) {
+    const [x, z] = at(u * upstream, center + v), base = Math.min(water - 1.35, siteTerrainHeight(terrain, x, z));
+    mesh.box(x, base, z, 0.31, top - base + 0.22, 0.33, normal, steel);
+  }
+  mesh.mark('Site_Wheel_Broken_Ice', 'Small irregular floes held outside the operating sweep');
+  for (const [u, v] of [[13.75, 4.38], [12.0, 5.05], [8.73, 5.37], [15.05, 0.85], [14.64, -2.6]]) {
+    const a = point(u, v, water + 0.035), b = point(u - 0.34, v - 0.31, water + 0.035),
+      c = point(u + 0.24, v - 0.24, water + 0.055), d = point(u + 0.30, v + 0.13, water + 0.04);
+    if (upstream < 0) mesh.quad(a, d, c, b, ice);
+    else mesh.quad(a, b, c, d, ice);
+  }
 }
 
 function drawSiteJuniper(mesh, [x,z], ground, height, phase, winter) {
@@ -76,27 +107,108 @@ function siteLandscapeFit(model, plan, features, registration) {
   return { network, clear };
 }
 
-function drawSiteGroves(mesh, plan, registration, forests, layout, winter) {
-  if (!forests.length) return;
-  const planted = [];
-  mesh.mark('Site_Landscape_Juniper_Groves', 'User-drawn native juniper groves');
-  for (const [index, boundary] of forests.entries()) {
-    const outline = boundary.map(p=>westVillageToGround(p,registration)), seed = 4557+index*193,
-      sample = random(seed), pitch = 3.65,
-      box = [Math.min(...outline.map(p=>p[0])),Math.max(...outline.map(p=>p[0])),
-        Math.min(...outline.map(p=>p[1])),Math.max(...outline.map(p=>p[1]))];
-    for (let x=box[0]+0.75; x<box[1] && planted.length<420; x+=pitch) {
-      for (let z=box[2]+0.75; z<box[3] && planted.length<420; z+=pitch) {
-        const p = [x+sample()*1.55,z+sample()*1.55], h = 2.0+sample()*3.35;
-        if (!siteInsideOutline(p,outline) || !westVillageInside(westVillageToPage(p,registration)) ||
-          !layout.clear(p,h*0.26) || planted.some(q=>Math.hypot(...sub(p,q))<2.75)) continue;
-        planted.push(p);
-        drawSiteJuniper(mesh,p,siteTerrainHeight(plan.terrain,...p),h,sample()*TAU,winter);
+function siteBerryDepot(plan, registration, outlines, layout) {
+  const parcelOne = westVillageToGround([122, 462], registration), distance = (a, b) => Math.hypot(...sub(a, b)),
+    banks = siteWaterStudy(plan.originalTerrain, plan.surface, 1)?.banks.filter(({ kind }) => kind === 'proposed')
+      .map(({ line }) => line.map(([x, , z]) => [x, z])) ?? [],
+    groves = outlines.flatMap(({ points }) => points);
+  let best = null;
+  for (const [width, length] of [[5.1, 8.2], [4.2, 6.1]]) {
+    for (const path of layout.network.paths) {
+      const route = siteDistrictRoute(path.points);
+      for (let station = 4; station < route.length - 4; station += 3.1) {
+        const center = route.at(station), heading = route.locate(station).angle;
+        if (!westVillageInside(westVillageToPage(center, registration))) continue;
+        for (const side of [-1, 1]) {
+          const offset = side * (path.width / 2 + width / 2 + 1.7), point = route.at(station, offset),
+            corners = siteFootprintAt(point, width + 0.24, length + 0.24, heading),
+            approach = route.at(station, side * (path.width / 2 - 0.10)),
+            inParcel = corners.every(p => westVillageInside(westVillageToPage(p, registration)));
+          if (!inParcel || ![point, ...corners].every(p => layout.clear(p, 0.8))) continue;
+          const ground = [point, ...corners].map(p => siteTerrainHeight(plan.terrain, ...p)),
+            near = outlines.some(({ points }) => siteInsideOutline(point, points)) ? 0 : Math.min(...groves.map(p => distance(p, point))),
+            canal = Math.min(80, ...banks.map(bank => canalWalkDistance(point, bank).distance)),
+            toward = unit(sub(parcelOne, point)),
+            westward = Math.abs(toward[0] * Math.cos(heading) + toward[1] * Math.sin(heading)),
+            score = canal + near * 0.44 + (1 - westward) * 13;
+          if (near > 115 || Math.max(...ground) - Math.min(...ground) > 1.35 || best && score >= best.score) continue;
+          best = { point, approach, heading, width, length, grade: Math.max(...ground), side, score };
+        }
       }
     }
+    if (best) return best;
+  }
+  return null;
+}
+
+function drawSiteBerryDepot(mesh, depot, terrain, winter) {
+  const { point, approach, heading, width, length, grade, side } = depot, [x, z] = point,
+    timber = rgb('#a49372'), green = rgb('#5e7566'), steel = rgb('#5c6965'), concrete = rgb('#a9aba2'),
+    at = (u, v, y) => { const [x, z] = siteLine(point, heading, v)(u); return [x, grade + y, z]; };
+  mesh.mark('Site_Juniper_Berry_Depot', 'Juniper collection, sorting, storage and Parcel 1 dispatch');
+  mesh.box(x, grade - 0.19, z, width + 0.22, 0.24, length + 0.26, heading, concrete, true);
+  mesh.box(x, grade + 0.05, z, width, 2.68, length, heading, timber, true);
+  for (const edge of [-1, 1]) {
+    const start = -length / 2 - 0.22, end = length / 2 + 0.22, eave = edge * (width / 2 + 0.27),
+      roof = [at(start, 0, 3.52), at(end, 0, 3.52), at(end, eave, 2.70), at(start, eave, 2.70)];
+    mesh.quad(...(edge === 1 ? roof : roof.reverse()), winter ? rgb('#e1edf0') : green);
+    drawAssemblyMember(mesh, at(start, eave, 2.70), at(end, eave, 2.70), 0.11, steel);
+  }
+  const facade = -side * (width / 2 + 0.014);
+  mesh.quad(at(-1.09, facade, 0.05), at(1.09, facade, 0.05), at(1.09, facade, 2.31), at(-1.09, facade, 2.31), green);
+  for (let i = 0; i < 6; i++) {
+    const h = 0.34 + i * 0.30;
+    mesh.line(at(-1.02, facade - side * 0.016, h), at(1.02, facade - side * 0.016, h), steel);
+  }
+  const pathAxis = Math.atan2(approach[1] - z, approach[0] - x), run = Math.hypot(...sub(approach, point)),
+    landing = siteLine(point, pathAxis)(width / 2),
+    start = siteLine(landing, pathAxis), span = run - width / 2,
+    step = (s, offset) => {
+      const [x, z] = siteLine(start(0), pathAxis, offset)(s),
+        t = clamp(s / Math.max(span, 0.1), 0, 1);
+      return [x, (grade + 0.05) * (1 - t) + (siteTerrainHeight(terrain, x, z) + SITE_PATH_SURFACE) * t, z];
+    };
+  if (span > 0.1) mesh.quad(step(0,-1.13), step(span,-1.13), step(span,1.13), step(0,1.13), concrete);
+  for (const u of [-length * 0.33, length * 0.33]) {
+    const [x, y, z] = at(u, facade - side * 0.44, 0.06);
+    mesh.box(x, y, z, 0.58, 0.47, 0.73, heading, rgb('#aa795e'), true);
   }
 }
 
+function drawSiteGroves(mesh, plan, registration, forests, layout, winter) {
+  if (!forests.length) return;
+  const outlines = forests.map(boundary => {
+    const points = boundary.map(p => westVillageToGround(p, registration)),
+      [xs, zs] = [points.map(p => p[0]), points.map(p => p[1])];
+    return { points, box: [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] };
+  }), depot = siteBerryDepot(plan, registration, outlines, layout),
+    area = outlines.reduce((sum, { points }) => sum + Math.abs(points.reduce((a, [x,z], i) => {
+      const [nx,nz] = points[(i + 1) % points.length];
+      return a + x * nz - z * nx;
+    }, 0)) / 2, 0),
+    pitch = Math.max(3.65, Math.sqrt(area / 740)), planted = new Map();
+  if (depot) drawSiteBerryDepot(mesh, depot, plan.terrain, winter);
+  mesh.mark('Site_Landscape_Juniper_Groves', 'Junipers across the full usable extent of each drawn grove');
+  for (const [index, { points, box }] of outlines.entries()) {
+    const sample = random(4557 + index * 193);
+    for (let x = box[0] + 0.28; x < box[1]; x += pitch) for (let z = box[2] + 0.28; z < box[3]; z += pitch) {
+      const p = [x + sample() * pitch * 0.48, z + sample() * pitch * 0.48], h = 2.0 + sample() * 3.35,
+        col = Math.floor(p[0] / 2.75), row = Math.floor(p[1] / 2.75), key = col + '/' + row;
+      if (!siteInsideOutline(p, points) || !westVillageInside(westVillageToPage(p, registration)) ||
+        !layout.clear(p, h * 0.26) || depot &&
+          (Math.hypot(...sub(p, depot.point)) < depot.length * 0.68 ||
+           canalWalkDistance(p, [depot.point, depot.approach]).distance < 1.8)) continue;
+      let crowded = false;
+      for (let u = col - 1; u <= col + 1; u++) for (let v = row - 1; v <= row + 1; v++) {
+        const other = planted.get(u + '/' + v);
+        if (other && Math.hypot(...sub(p, other)) < 2.75) crowded = true;
+      }
+      if (crowded) continue;
+      planted.set(key, p);
+      drawSiteJuniper(mesh, p, siteTerrainHeight(plan.terrain, ...p), h, sample() * TAU, winter);
+    }
+  }
+}
 function drawSnowDrift(mesh, [x,z], grade, width, depth, height, phase) {
   const pale = rgb('#eef3f6'), shaded = rgb('#d8e5eb'), ridge = rgb('#e7eef2'),
     at = (i, fraction, y) => {
@@ -112,7 +224,7 @@ function drawSnowDrift(mesh, [x,z], grade, width, depth, height, phase) {
   }
 }
 
-function drawSiteSnow(mesh, model, plan, layout, assignments, seed) {
+function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { modules: true, roof: true, level: Infinity }) {
   const sample = random((seed ^ 0xf73af29) >>> 0), ground = (x,z) => siteTerrainHeight(plan.terrain,x,z),
     onLand = (p, width, height) => {
       if (!layout.clear(p,width/2)) return;
@@ -136,27 +248,54 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed) {
     if (slot.blocked || slot.p === EMPTY && slot.use !== 'retail') continue;
     if (!roofs.has(slot.j) || roofs.get(slot.j).f < slot.f) roofs.set(slot.j,slot);
   }
-  mesh.mark('Site_Snow_On_Top_Modules', 'Small drifts on exposed module roofs');
-  for (const slot of roofs.values()) {
-    const details = moduleMaterialSelection(model,slot,assignments,seed), { form,solar,skylight } = details,
-      top = plan.foundation + buildStorey(model,slot.f).base,
-      axis=slot.angle+plan.angle, along=(form.length*0.67), tail=along + dockFootRadius(model),
-      c = Math.cos(axis), s = Math.sin(axis), foot = siteLine(plan.position,axis)(dockFootRadius(model)),
-      width = Math.min(form.half*0.45,0.56);
-    if (solar.some(panel=>along > panel.start-0.7 && along < panel.end+0.7) ||
-      skylight && along>skylight.start-0.7 && along<skylight.end+0.7) continue;
-    const p = siteLine(plan.position,axis,(slot.j % 2 ? -1 : 1)*form.half*0.33)(tail),
-      slope = (x,z) => {
-        if (!assignments.moduleDesign?.enabled) return top+MODULE.height;
-        const [a,b] = sub([x,z],foot), station = a*c+b*s,
-          u = clamp((b*c-a*s) / moduleHalfAt(form,station),-1,1),
-          i = Math.max(1,form.profile.findIndex(([across]) => across>=u)),
-          [left, right] = form.profile.slice(i-1,i+1);
-        return top + moduleRoofAt(form,left[1]+(right[1]-left[1])*(u-left[0])/(right[0]-left[0]),station);
+  mesh.mark('Site_Snow_On_Top_Modules', 'Continuous roof snow with clear photovoltaic and skylight openings');
+  const snow = rgb('#e5eef2');
+  if (options.modules) for (const slot of roofs.values()) {
+    if (slot.f >= options.level) continue;
+    const { form, solar, skylight } = moduleMaterialSelection(model, slot, assignments, seed),
+      top = plan.foundation + buildStorey(model, slot.f).base,
+      axis = slot.angle + plan.angle, foot = siteLine(plan.position, axis)(dockFootRadius(model)),
+      gaps = [...solar, ...(skylight ? [skylight] : [])].map(({ start, end, left, right }) =>
+        siteDistrictRegion([[start - 0.06,left - 0.035], [end + 0.06,left - 0.035],
+          [end + 0.06,right + 0.035], [start - 0.06,right + 0.035]]).planes),
+      cuts = [...new Set([0.03, ...form.stations.filter(station => station > 0 && station < form.length),
+        ...Array.from({ length: Math.ceil(form.length / 2.2) - 1 }, (_, i) => (i + 1) * 2.2), form.length - 0.04])]
+        .filter(station => station > 0 && station < form.length).sort((a,b) => a-b);
+    for (let facet = 1; facet < form.profile.length; facet++) {
+      const [left, low] = form.profile[facet - 1], [right, high] = form.profile[facet];
+      if (right - left < 0.035) continue;
+      const position = ([along, , across]) => {
+        const width = moduleHalfAt(form, along), [x, z] = siteLine(foot, axis, width * across)(along),
+          thickness = 0.063 + 0.032 * Math.sin(along * 0.50 + slot.j) * Math.cos(across * 3.2),
+          roof = moduleRoofAt(form, low + (high - low) * (across - left) / (right - left), along);
+        return [x, top + roof + thickness, z];
       };
-    drawSnowDrift(mesh,p,slope,width,width*0.9,0.10+sample()*0.11,sample()*TAU);
+      for (let i = 1; i < cuts.length; i++) {
+        const a = cuts[i - 1], b = cuts[i], tile = [[a,0,left],[a,0,right],[b,0,right],[b,0,left]],
+          ink = snow.map(value => value + 0.012 * Math.sin(i * 1.34 + facet * 1.17));
+        for (const polygon of terrainOutsideSiteWater(tile, gaps)) {
+          const vertices = polygon.map(position);
+          for (let k = 1; k + 1 < vertices.length; k++) mesh.tri(vertices[0], vertices[k], vertices[k + 1], ink);
+        }
+      }
+    }
   }
-  mesh.mark('Site_Roof_Promenade_Snow', 'Cleared walks with drifts in roof planting pockets');
+  if (!options.roof) return;
+  mesh.mark('Site_Roof_Promenade_Snow', 'Continuous roof snow outside the shoveled walk and entrance routes');
+  const roof = model.roofPlan, roofY = plan.foundation + roof.y,
+    r0 = model.r + 0.16, r1 = model.R - roof.walk - 0.12,
+    reserved = [[model.circulation.bridgeAngle, 1.42 / r0], [model.circulation.bridgeAngle + Math.PI, 1.42 / r0],
+      ...[...roof.lifts, ...roof.pavilions, ...roof.garden.filter(zone => zone.kind === 'gazebo')]
+        .map(({ start, end }) => [(start + end) / 2, (end - start) / 2 + 0.92 / r0])];
+  if (r1 > r0) for (const [start, end] of openArcs(reserved)) {
+    const count = Math.max(1, Math.ceil((end - start) * r1 / 1.3));
+    for (let i = 0; i < count; i++) {
+      const a = start + (end - start) * i / count, b = start + (end - start) * (i + 1) / count,
+        inner = r0 + 0.06 + 0.035 * Math.cos(a * 27), outer = r1 - 0.10 + 0.08 * Math.cos(b * 23),
+        high = roofY + 0.09 + 0.024 * Math.sin(a * 17 + 3);
+      mesh.sector(inner, outer, a + plan.angle, b + plan.angle, roofY + 0.012, high - roofY - 0.012, snow);
+    }
+  }
   const { garden,y } = model.roofPlan;
   for (const zone of garden) {
     if (zone.kind === 'gazebo' || (zone.R-zone.r)<0.65) continue;
@@ -168,18 +307,26 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed) {
   }
 }
 
-function drawSiteSeasonFixtures(mesh, plan, attractions, winter) {
+function drawSiteSeasonFixtures(mesh, model, plan, attractions, layout, winter, options = { modules: true, roof: true, level: Infinity }) {
   const steel = rgb('#4d645e'), glow = [1.34, 0.93, 0.51], groundGlow = [1.19, 0.92, 0.60];
-  function pool(x, y, z, radius) {
-    const point = (i, f = 1) => [x + f * radius * Math.cos(i * TAU / 12), y + 0.014,
-      z + f * radius * Math.sin(i * TAU / 12)];
-    for (let i = 0; i < 12; i++) mesh.tri([x, y + 0.016, z], point(i + 1), point(i), groundGlow, mesh.glass, 0.18);
+  function pool(x, y, z, radius, ground) {
+    const point = (i) => {
+      const px = x + radius * Math.cos(i * TAU / 12), pz = z + radius * Math.sin(i * TAU / 12);
+      return [px, (ground ? ground(px, pz) : y) + 0.024, pz];
+    };
+    for (let i = 0; i < 12; i++) mesh.tri([x, y + 0.027, z], point(i + 1), point(i), groundGlow, mesh.glass, 0.13);
   }
-  function lamp(x, y, z, angle) {
-    mesh.box(x, y, z, 0.12, 2.7, 0.12, angle, steel);
-    mesh.box(x, y + 2.64, z, 0.31, 0.13, 0.31, angle, glow);
-    mesh.box(x, y + 2.77, z, 0.37, 0.06, 0.37, angle, steel);
-    pool(x, y, z, 2.4);
+  function lamp(x, y, z, angle, height = 2.65, spread = 2.0, lit = [x,z], ground) {
+    mesh.box(x, y, z, 0.094, height - 0.14, 0.094, angle, steel);
+    mesh.box(x, y + height - 0.14, z, 0.17, 0.042, 0.17, angle, glow);
+    mesh.box(x, y + height - 0.10, z, 0.36, 0.12, 0.36, angle, steel);
+    if (spread) pool(lit[0], ground ? ground(...lit) : y, lit[1], spread, ground);
+  }
+  function heater(x, y, z, angle, height = 1.85) {
+    mesh.box(x, y, z, 0.38, 0.09, 0.38, angle, steel);
+    mesh.box(x, y + 0.09, z, 0.068, height - 0.19, 0.068, angle, steel);
+    mesh.box(x, y + height - 0.16, z, 0.16, 0.065, 0.16, angle, [1.18, 0.48, 0.26]);
+    mesh.box(x, y + height - 0.09, z, 0.47, 0.08, 0.47, angle, steel);
   }
   mesh.mark('Site_Public_Path_Lighting', 'Warm luminaires at lobby walks and public terraces');
   for (const walk of plan.accesses) {
@@ -199,6 +346,47 @@ function drawSiteSeasonFixtures(mesh, plan, attractions, winter) {
     mesh.box(a, y, b, 0.74, 0.35, 0.74, zone.angle, steel);
     mesh.box(a, y + 0.32, b, 0.51, 0.09, 0.51, zone.angle, glow);
     pool(a, y, b, 1.55);
+  }
+  const pathSurface = (x, z) => siteTerrainHeight(plan.terrain, x, z) + SITE_PATH_SURFACE;
+  mesh.mark('Site_District_Shielded_Path_Lights', 'Low warm luminaires on the landward side of walking routes');
+  for (const path of layout.network.paths) {
+    const route = siteDistrictRoute(path.points);
+    for (let station = 11; station < route.length - 6; station += 30) {
+      const side = Math.floor(station / 30) % 2 ? 1 : -1,
+        p = route.at(station, side * (path.width / 2 + 0.83)), center = route.at(station, side * Math.max(0, path.width / 2 - 1.26));
+      if (Math.hypot(...sub(p, plan.position)) > plan.contextReach + 225 || !layout.clear(p, 0.28)) continue;
+      lamp(p[0], siteTerrainHeight(plan.terrain, ...p), p[1], route.locate(station).angle, 2.39, 1.26, center, pathSurface);
+    }
+  }
+  if (options.modules) {
+    mesh.mark('Site_Module_Terrace_Lighting', 'Task lights and shielded winter heaters for exposed decks');
+    for (const slot of model.slots) {
+      if (slot.blocked || slot.f >= options.level || !['garden', 'balcony', 'retail'].includes(slot.use)) continue;
+      const angle = slot.angle + plan.angle, at = siteLine(plan.position, angle, (slot.j % 2 ? 1 : -1) * 1.53),
+        reach = dockFootRadius(model) + (slot.use === 'garden' ? 7.5 : 9.5),
+        y = plan.foundation + buildStorey(model, slot.f).base + 0.06, [x, z] = at(reach),
+        center = siteLine(plan.position, angle)(reach);
+      lamp(x, y, z, angle, 1.72, 1.36, center);
+      if (winter && slot.use !== 'retail') {
+        const [x, z] = at(reach + 2.5);
+        heater(x, y, z, angle);
+      }
+    }
+  }
+  if (options.roof) {
+    mesh.mark('Site_Core_Roof_Lighting', 'Downward roof-walk luminaires and sheltered heaters');
+    const { roofPlan: roof } = model, level = plan.foundation + roof.y + 0.08,
+      edge = model.R - 0.48, walk = model.R - roof.walk * 0.55, count = Math.max(8, Math.ceil(TAU * edge / 8.5));
+    for (let i = 0; i < count; i++) {
+      const angle = (i + 0.4) * TAU / count, azimuth = angle + plan.angle,
+        at = siteLine(plan.position, azimuth), [x, z] = at(edge);
+      if ([0, Math.PI].some(turn => angDist(angle, model.circulation.bridgeAngle + turn) * edge < 1.5)) continue;
+      lamp(x, level, z, azimuth, 1.34, Math.min(1.2, roof.walk * 0.46), at(walk));
+      if (winter && i % 5 === 2) {
+        const [x, z] = siteLine(plan.position, azimuth + 1.38 / edge)(edge);
+        heater(x, level, z, azimuth, 1.63);
+      }
+    }
   }
   const wheel = attractions.wheel;
   if (wheel) for (const s of [-1, 1]) {

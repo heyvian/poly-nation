@@ -142,20 +142,20 @@ const openRenderWorkspace = (() => {
 
   function fitView() {
     if (!assembly) return;
-    if (extent.value === 'parcel' && motion) siteWorkspace.fitParcel(assembly, source, camera, canvas, motion);
+    if (motion) siteWorkspace.fitParcel(assembly, source, camera, canvas, motion, false, extent.value === 'district');
     else fitModel(assembly, camera, canvas);
   }
 
   function rebuild(fit = false) {
     const visible = Number(level.value),
+      district = siteWorkspace.hasTerrain && extent.value !== 'building',
       layers = {
         ...buildViewLayers(),
         frame: true, walls: true, slabs: true, facade: true,
-        docks: modules.checked, modules: modules.checked, moduleInteriors: true, moduleRoofs: true,
+        docks: modules.checked, modules: modules.checked, moduleInteriors: !district || visible > 0, moduleRoofs: true,
         slide: true, swings: true, crane: true, roofRetail: true
       };
-    const district = siteWorkspace.hasTerrain && extent.value !== 'building',
-      placed = district ? siteWorkspace.placedModel(source) : siteWorkspace.designModel(source);
+    const placed = district ? siteWorkspace.placedModel(source) : siteWorkspace.designModel(source);
     envelope = climateEnvelope(placed, siteWorkspace.renderConditions().winter);
     lightStamp = null;
     syncConditions();
@@ -163,10 +163,11 @@ const openRenderWorkspace = (() => {
       assignments,
       view: { seed: state.seed },
       craneSettings: state, liveMotion: true,
-      finishJoints: Boolean(renderer)
+      finishJoints: Boolean(renderer) && (!district || visible > 0)
     });
     drawRenderFixtures(mesh, placed, lighting, visible);
-    const result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, extent.value, true) :
+    const result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, extent.value, true,
+      { modules: modules.checked, roof: !visible, level: visible || Infinity }) :
       { mesh, motion: null };
     assembly = result.mesh;
     motion = result.motion;
@@ -184,7 +185,7 @@ const openRenderWorkspace = (() => {
   }
   bindModelCamera({
     canvas, getCamera: () => camera, getMesh: () => assembly, onChange: present,
-    minimumZoom: 0.018,
+    minimumZoom: 0.018, panLimit: WEST_VILLAGE_PLAN.terrainSize,
     buttons: { axo: 'renderAxo', plan: 'renderPlan', side: 'renderSide' }
   });
   new ResizeObserver(present).observe(canvas);

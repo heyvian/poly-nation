@@ -241,6 +241,7 @@ function siteAssemblyMesh(
     includeContextBuildings = includeTerrain || includeDistrictPaths,
     registration = null,
     includeFoundations = true,
+    showParcel = true,
     winter = false,
     iceOpening = null,
     attractionCuts = []
@@ -370,7 +371,7 @@ function siteAssemblyMesh(
     } else if (includeTerrain) addSiteWater(mesh, finishedTerrain, clipWater(study), { showWater, canalDepth, winter, iceOpening });
     if (includeDistrictPaths)
       districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, surface, { model, supportPlan, bounds,
-        bridgeTerrain: terrain, winter, bankCuts: attractionCuts });
+        winter, showParcel, bankCuts: attractionCuts });
     if (includeTerrain && natural?.trees.length) {
       mesh.mark('OpenStreetMap mapped trees');
       const bark = rgb('#7e7057'),
@@ -405,7 +406,7 @@ function siteAssemblyMesh(
   }
   if (terrain && includeDistrictPaths && !districtPaths)
     districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, supportPlan?.surface ?? water,
-      { model, supportPlan, bounds, bridgeTerrain: terrain });
+      { model, supportPlan, bounds, showParcel });
   if (terrain && registration && includeContextBuildings) drawSitePumphouse(mesh, terrain, registration, bounds);
   const [siteX, siteZ] = position,
     foundation = supportPlan?.foundation ?? (terrain ? siteTerrainHeight(terrain, siteX, siteZ) : 0) + grade,

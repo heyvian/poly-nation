@@ -1825,6 +1825,7 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
     speedKmh = 40;
   const ride = {
     towerRadius,
+    solarMast: state.solarMast === true,
     boardingRadius,
     platformRadius,
     glassInnerRadius: platformRadius,
@@ -2630,7 +2631,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
       roofPlan
     };
     if (site) result.siteGeometry = {
-      wetBays: site.wetBays, waterDocks: site.waterDocks, contextBays: site.contextBays, insertionBays: site.insertionBays,
+      wetBays: site.wetBays, waterDocks: site.waterDocks, contextBays: site.contextBays, insertionBays: site.insertionBays, terrainLanes: site.terrainLanes,
       canalArea: site.cutRing + site.cutCourt,
       ringCutArea: site.cutRing, atriumCutArea: site.cutCourt,
       ground: siteContext.ground, floor: site.floor, gradeFloor: site.gradeFloor, span: site.span,

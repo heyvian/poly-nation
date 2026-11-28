@@ -418,6 +418,55 @@ function siteModuleInsertionFootprint(model, slot, position, bearing) {
   return [left(from), left(to), right(to), right(from)];
 }
 
+// Check the full cassette travel lane against native grade. Regrade only where a
+// local cut can fit on dry land, outside circulation and existing structures.
+function siteModuleTerrainLane(core, slot, position, bearing, terrain, water, context, floor) {
+  const { angle, from: dockFrom, width: dockWidth } = siteModuleFootprint(core, slot, position, bearing),
+    { liftOuter } = craneStagingEnvelope(core.R),
+    to = liftOuter + 0.55, half = Math.max(dockWidth, craneCassetteRig().jawHalfWidth + 0.48),
+    clearance = floor - MODULE_CASSETTE_DEPTH - 0.19,
+    stations = Math.ceil((to - dockFrom) / 1.65), step = (to - dockFrom) / stations,
+    lanes = [], c = Math.cos(angle), s = Math.sin(angle),
+    at = (station, offset) => [position[0] + station * c - offset * s, position[1] + station * s + offset * c];
+  for (let i = 0; i < stations; i++) {
+    const from = dockFrom + i * step, end = from + step,
+      ground = [from, (from + end) / 2, end].flatMap(station => [-half, 0, half]
+        .map(offset => at(station, offset))).filter(p => !water.overlaps(p))
+        .reduce((highest, p) => Math.max(highest, siteTerrainHeight(terrain, ...p)), -Infinity);
+    if (ground <= clearance + 0.015) continue;
+    const height = Math.max(0, ground - clearance), shoulder = Math.max(1.05, height * 1.60),
+      corners = [at(from - shoulder, -half - shoulder), at(end + shoulder, -half - shoulder),
+        at(end + shoulder, half + shoulder), at(from - shoulder, half + shoulder)];
+    if (height > 2.6 || water.overlapsFootprint(corners) || context?.(corners)) return { blocked: true, lanes: [] };
+    const previous = lanes.at(-1);
+    if (previous && Math.abs(previous.to - from) < 1e-6 && previous.level === clearance) {
+      previous.to = end;
+      previous.shoulder = Math.max(previous.shoulder, shoulder);
+    } else lanes.push({ angle, from, to: end, width: half, shoulder, level: clearance });
+  }
+  return { blocked: false, lanes };
+}
+
+function siteModuleLaneProfile(profile, position, lanes) {
+  const runsAt = siteDistrictIndex(lanes.map(lane => {
+    const { angle, from, to, width, shoulder } = lane,
+      bounds = siteDistrictRegion(siteFootprintAt(siteLine(position, angle)((from + to) / 2),
+        2 * (width + shoulder), to - from + 2 * shoulder, angle));
+    return { ...lane, ...bounds, c: Math.cos(angle), s: Math.sin(angle) };
+  }), 12);
+  return (x, z, natural) => {
+    const height = profile?.(x, z, natural) ?? natural, dx = x - position[0], dz = z - position[1];
+    let grade = height;
+    for (const { from, to, width, level, shoulder, c, s } of runsAt({ minX: x, maxX: x, minZ: z, maxZ: z })) {
+      if (height <= level) continue;
+      const along = dx * c + dz * s, across = Math.abs(-dx * s + dz * c),
+        edge = Math.max(from - along, along - to, across - width, 0);
+      if (edge < shoulder) grade = Math.min(grade, level + (height - level) * edge / shoulder);
+    }
+    return grade;
+  };
+}
+
 function siteGroundStorey(model, terrain, position, angle, radius, water) {
   const omitted = new Set(), wetBays = new Set(), land = [], perimeter = [], footprints = [];
   if (water.overlaps(position, radius)) {
@@ -650,9 +699,18 @@ function siteFoundationPlan(model, terrain, {
       const radius = grid[side], length = TAU * radius, at = (station) => siteLine(position, station / radius + angle)(radius);
       return { side, radius, length, at, runs: siteLandwardRuns(at, 0, length, water) };
     }),
-    perimeter = foundationRings[1],
-    accesses = [],
-    terrace = ground && crosses ? { ...terrain, groundProfile: siteTerraceProfile(ground, position, radius, floor) } : terrain;
+    perimeter = foundationRings[1], accesses = [],
+    terrainExcluded = new Set(), moduleLanes = [];
+  for (const slot of model.slots) {
+    if (slot.blocked || !dockInUse(slot)) continue;
+    const id = slot.i, fitted = matchedDesign && model.siteGeometry.terrainLanes?.get(id) ||
+      siteModuleTerrainLane(model, slot, position, angle, terrain, water, context, floor + slot.f * pitch);
+    if (fitted.blocked) terrainExcluded.add(id);
+    else moduleLanes.push(...fitted.lanes);
+  }
+  const basicProfile = ground && crosses ? siteTerraceProfile(ground, position, radius, floor) : null,
+    terrace = basicProfile || moduleLanes.length ? { ...terrain,
+      groundProfile: siteModuleLaneProfile(basicProfile, position, moduleLanes) } : terrain;
   if (outdoor) lookouts.push(outdoor);
   if (boatBay && Math.abs(boatBay.serviceFloor - floor) > 1e-8) {
     const shift = floor - boatBay.serviceFloor;
@@ -684,7 +742,8 @@ function siteFoundationPlan(model, terrain, {
     }
   }
   const finishedTerrain = accesses.length ? { ...terrace, groundProfile: siteLobbyGrade(terrace, accesses, position) } : terrace,
-    gradeReach = Math.max(terrace === terrain ? 0 : envelope + 6, ...accesses.map(({ nodes }) => nodes.at(-1)[0] + 5));
+    gradeReach = Math.max(terrace === terrain ? 0 : envelope + 6,
+      ...moduleLanes.map(lane => lane.to + lane.shoulder + 4), ...accesses.map(({ nodes }) => nodes.at(-1)[0] + 5));
   for (const access of accesses) access.districtTie = siteLobbyPathTie(access, network, finishedTerrain, water, context);
   const runway = crane?.runway === 'elevated'
     ? siteRunwaySupports(crane, position, angle, water, 12, wingSupportClearance, context, siteLobbyGroundRegions(accesses)) : null;
@@ -713,7 +772,8 @@ function siteFoundationPlan(model, terrain, {
   }
   const plan = { position, angle, radius, foundation, floor, pitch, roofLevel: model.roofPlan.y, rideHeight: model.feature.ride.height, dockFloors, groundAtPin, water, rows, transfers,
     crossingOffset, anchor, crossingDeck, crossingSoffit, atriumSoffit, atriumRadius: model.r, canalSpan: span, lookouts,
-    omitted: matchedDesign ? (model.siteGeometry.waterDocks ?? model.siteGeometry.wetBays) : ground?.omitted ?? new Set(),
+    omitted: new Set([...(matchedDesign ? model.siteGeometry.waterDocks ?? model.siteGeometry.wetBays : ground?.omitted ?? []),
+      ...terrainExcluded]), moduleLanes,
     wetBays: matchedDesign ? model.siteGeometry.wetBays : ground?.wetBays ?? new Set(), mastCrossing, mastRadius, mastSeats,
     grid, columns, lateralBays, transferredColumns, foundationRings, crane,
     terrain: finishedTerrain, originalTerrain: terrain, gradeReach, surface, accesses, accessAngle, moat, perimeter, runway, boatBay, lowerRooms,
@@ -724,6 +784,10 @@ function siteFoundationPlan(model, terrain, {
       mastCrossing && mastSeats.length < 2 };
   plan.canalAtrium = planCanalAtriumEnclosure(model, plan, districtSurface, rowAngle);
   plan.groundCanalBridge = Boolean(plan.canalAtrium && !plan.canalSpan.raised && model.greenhouse);
+  plan.reroute = siteAtriumDistrictReroute(plan, network, context);
+  if (plan.reroute) plan.accesses.forEach((access, i) => { access.districtTie = plan.reroute.ends[i].tie; });
+  plan.climbingPlaza = siteClimbingPlaza(model, plan, network, context);
+  plan.ringWalk = registration ? siteRingPublicWalk(model, plan, context) : [];
   plan.publicZones = sitePublicRealm(model, plan, registration, network, context);
   plan.contextReach = Math.max(plan.contextReach, ...plan.publicZones.map(zone => zone.r + zone.depth));
   return plan;

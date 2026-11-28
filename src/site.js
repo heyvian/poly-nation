@@ -305,7 +305,8 @@ const siteWorkspace = (() => {
           span = siteCanalSpan(anchor, channel?.depth ?? 0, level, gradeFloor, pitch, state.slabThickness),
           floor = span.floor,
           floorHigh = state.craneRunway === 'moat' ? Math.max(floor, level + base + 0.65) : floor,
-          contextBays = new Set(), insertionBays = new Set();
+          siteGradePeak = siteTerrainMaximum(terrain, position, craneStagingEnvelope(R).liftOuter + 5),
+          contextBays = new Set(), insertionBays = new Set(), terrainLanes = new Map();
         for (const [j, footprint] of dockFootprints.entries()) {
           if (reachesWater && water.overlapsFootprint(footprint.corners)) {
             for (let f = 0; f < state.floors; f++) {
@@ -317,7 +318,6 @@ const siteWorkspace = (() => {
           }
           const swept = siteModuleInsertionFootprint(core, groundSlots[j], position, angle),
             installedObstruction = context(footprint.corners), sweptObstruction = context(swept);
-          if (!installedObstruction && !sweptObstruction) continue;
           const cosDock = Math.cos(footprint.angle), sinDock = Math.sin(footprint.angle);
           for (let f = 0; f < state.floors; f++) {
             const y = floor + f * pitch,
@@ -331,11 +331,17 @@ const siteWorkspace = (() => {
             else if (sweptObstruction && context(swept, y - MODULE_CASSETTE_DEPTH - 0.13, upper + 0.32)) {
               contextBays.add(id);
               insertionBays.add(id);
+            } else if (!waterDocks.has(id) && y < siteGradePeak + MODULE_CASSETTE_DEPTH + 0.20) {
+              const lane = siteModuleTerrainLane(core, groundSlots[j], position, angle, terrain, water, context, y);
+              if (lane.blocked) {
+                contextBays.add(id);
+                insertionBays.add(id);
+              } else if (lane.lanes.length) terrainLanes.set(id, lane);
             }
           }
         }
         const fit = {
-          wetBays, waterDocks, contextBays, insertionBays, cutRing: wetArea(r, R), cutCourt: wetArea(0, r), dryArcs, wetArea,
+          wetBays, waterDocks, contextBays, insertionBays, terrainLanes, cutRing: wetArea(r, R), cutCourt: wetArea(0, r), dryArcs, wetArea,
           pathHeading: routes.nearest(position, Math.max(10, R * 0.38))?.heading - angle,
           pathAlignment(heading) {
             return [heading, heading + Math.PI].reduce((score, axis) => {
@@ -431,7 +437,7 @@ const siteWorkspace = (() => {
     return { light, clock, date, winter: season.value === 'winter' };
   }
 
-  function composeSeasonalScene(assembly, model, assignments, extent = 'parcel', forRender = false) {
+  function composeSeasonalScene(assembly, model, assignments, extent = 'parcel', forRender = false, snowOptions) {
     if (!terrain) return { mesh: assembly, motion: null };
     const plan = supportPlan(model), placed = placedModel(model), { winter } = renderConditions(),
       features = planSiteAttractions(attractions, terrain, plan.surface, registration, plan),
@@ -439,15 +445,15 @@ const siteWorkspace = (() => {
       contextRadius = extent === 'district' ? null : Math.max(plan.contextReach + 32,
         ...parcel.map(p => Math.hypot(...sub(westVillageToGround(p, registration), plan.position))) + 50),
       mesh = siteAssemblyMesh(assembly, terrain, {
-        ...sceneOptions(), ...(forRender ? { showContours: false, showWater: true } : {}),
+        ...sceneOptions(), ...(forRender ? { showContours: false, showWater: true, showParcel: false } : {}),
         model, supportPlan: plan, contextRadius, winter, attractionCuts,
         iceOpening: winter ? siteIceOpening(features.wheel) : null
       });
-    drawSiteSeasonFixtures(mesh, plan, features, winter);
+    const landscape = siteLandscapeFit(placed, plan, features, registration);
+    drawSiteSeasonFixtures(mesh, placed, plan, features, landscape, winter, snowOptions);
     if (winter || attractions.forests.length) {
-      const landscape = siteLandscapeFit(placed, plan, features, registration);
       drawSiteGroves(mesh, plan, registration, attractions.forests, landscape, winter);
-      if (winter) drawSiteSnow(mesh, placed, plan, landscape, assignments, state.seed);
+      if (winter) drawSiteSnow(mesh, placed, plan, landscape, assignments, state.seed, snowOptions);
     }
     drawSiteAttractions(mesh, features, terrain, 0, false, null, winter);
     const motion = { features, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
@@ -494,12 +500,15 @@ const siteWorkspace = (() => {
     fitParcel(scene, building, view, canvas, attractionMotion, focusBuilding);
   }
 
-  function fitParcel(mesh, model, camera, canvas, motion, focusBuilding = false) {
+  function fitParcel(mesh, model, camera, canvas, motion, focusBuilding = false, district = false) {
     const plan = supportPlan(model), outline = meshBuilder(), pen = [0, 0, 0],
       radius = Math.max(model.crane?.extent ?? 0, model.R + MODULE.depth);
     outline.mark('Parcel 4 camera bounds');
     const include = (a, b, p, y) => outline.line([a, b, p], [a, y, p], pen);
-    if (!focusBuilding) for (const p of parcel) {
+    const area = district ? limits.slice(0, 2).flatMap((_, i) => [
+      [limits[i * 2], limits[1]], [limits[i * 2], limits[3]]
+    ]) : parcel;
+    if (!focusBuilding) for (const p of area) {
       const [x, z] = westVillageToGround(p, registration), grade = siteTerrainHeight(plan.terrain, x, z);
       include(x, grade, z, grade + 0.02);
     }
@@ -530,11 +539,11 @@ const siteWorkspace = (() => {
         ? `Ground at pin ${elevation.toFixed(1)} m · ground floor ${(terrain.datum + supports.floor).toFixed(1)} m.`
         : `Ground at pin ${elevation.toFixed(1)} m.`;
       if (supports) {
-        const spans = supports.rows.reduce((count, row) => count + row.transfers.length, 0),
+        const spans = supports.transfers.length,
           piled = supports.perimeter.runs.length || supports.rows.some((row) => row.landward.length),
           landward = piled ? ' Landward stem walls bear on schematic piles.' : '',
-          clearance = spans ? Math.min(...supports.rows.flatMap((row) => row.transfers.map(({ depth }) =>
-            supports.crossingSoffit - depth - supports.water.level))) : 0,
+          clearance = spans ? Math.min(...supports.transfers.map(({ depth }) =>
+            supports.crossingSoffit - depth - supports.water.level)) : 0,
           structure = spans ? `${supports.canalSpan.raised ? 'The first elevated floor' : 'The level ground floor'} spans the canal with ${clearance.toFixed(1)} m minimum study clearance.` +
             (supports.canalSpan.lift > 0.005 ? ` The core datum rises ${supports.canalSpan.lift.toFixed(2)} m to achieve 3.5 m clear.` : '') + landward
             : piled ? 'Landward stem walls bear on schematic piles.' : 'Footings follow the local grade.',
@@ -547,7 +556,7 @@ const siteWorkspace = (() => {
               : lookout.value !== 'atrium' ? ' This placement needs an available upper dock overlooking the canal for the open-air lookout.' : ''),
           arrivals = supports.accesses.filter((route) => route.arrival).length,
           alignedWalks = supports.accesses.filter(route => route.districtTie?.joined).length,
-          pathNote = alignedWalks ? ` ${alignedWalks === 2 ? 'Both lobby approaches meet' : 'One lobby approach meets'} mapped walking and cycling routes.` : '',
+          pathNote = supports.reroute ? ' A mapped route has been realigned through both lobbies and the atrium.' : alignedWalks ? ` ${alignedWalks === 2 ? 'Both lobby approaches meet' : 'One lobby approach meets'} mapped walking and cycling routes.` : '',
           forecourts = building.plaza.arrivals?.length && arrivals < building.plaza.arrivals.length
             ? ` ${arrivals ? 'One walk reaches' : 'An approach needs dry ground to reach'} beyond the elevated track.` : '',
           access = supports.accesses.length === 2 ? ' Both lobbies have step-free walks from grade.' : supports.accesses.length === 1
@@ -560,14 +569,15 @@ const siteWorkspace = (() => {
               ? ` The fireboat hall needs at least ${SITE_MIN_FIREBOAT_DEPTH.toFixed(2)} m of modeled water for draft and under-keel clearance.`
               : !linked() ? ' Link the site to the design to fit the Firehall and its core connection.'
                 : ` The ${boatCapacity.value}-boat Firehall needs a usable canal bank beside the core.`,
-          clearBays = supports.omitted.size ? ` ${supports.omitted.size} dock positions reserved for canal clearance.` : '',
+          clearBays = supports.omitted.size ? ` ${supports.omitted.size} dock positions reserved for local water or terrain clearance.` : '',
           contextDocks = building.siteGeometry?.contextBays?.size ?? 0,
           insertionDocks = building.siteGeometry?.insertionBays?.size ?? 0,
           contextNote = contextDocks ? ` ${contextDocks} dock positions are unavailable at mapped paths, bridges or buildings.` +
             (insertionDocks ? ` ${insertionDocks} of those installations have a blocked slide-in and withdrawal path.` : '') : '',
           moat = supports.moat?.connected ? ' The moat shares the district water level.' : '',
           runway = (supports.runway ?? supports.moat?.runway)?.unresolved ? ' Long runway crossings need a separate span study.' : '',
-          realm = supports.publicZones?.length ? ` ${supports.publicZones.length} outdoor programme areas fit on dry land.` : '',
+          realm = (supports.publicZones?.length ? ` ${supports.publicZones.length} outdoor programme areas fit on dry land.` : '') +
+            (supports.climbingPlaza ? ' The climbing wall has a public approach from the ring walk.' : ''),
           theatreDistance = westVillagePumphouseDistance(position, registration),
           theatre = theatreDistance < building.R + 0.35 ? ' The core overlaps Pumphouse Theatre at this pin.'
             : theatreDistance < (building.crane?.extent ?? building.R + MODULE.depth)

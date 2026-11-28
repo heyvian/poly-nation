@@ -96,13 +96,19 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
       z
     ],
     atGround = ([x, , z]) => [x, siteTerrainHeight(terrain, x, z), z];
-  function faces(kind, name, color, project, clip = null, exclude = false) {
+  const openingAt = siteDistrictIndex(iceOpening ?? []);
+  function faces(kind, name, color, project, opening = false, exclude = false) {
     const fill = rgb(color), ice = winter && name.includes('ice'), water = !project && !ice,
       highlights = [];
     mesh.mark(name);
     for (const { kind: faceKind, polygon } of study.faces) {
       if (faceKind !== kind) continue;
-      const parts = clip ? (exclude ? terrainOutsideSiteWater(polygon, [clip]) : [trimDrawingFace(polygon, clip)]) : [polygon];
+      const clip = opening ? openingAt({
+        minX: Math.min(...polygon.map(p => p[0])), maxX: Math.max(...polygon.map(p => p[0])),
+        minZ: Math.min(...polygon.map(p => p[2])), maxZ: Math.max(...polygon.map(p => p[2]))
+      }).map(({ planes }) => planes) : [],
+        parts = !opening ? [polygon] : exclude ? terrainOutsideSiteWater(polygon, clip) :
+          clip.map(planes => trimDrawingFace(polygon, planes));
       for (const part of parts) {
         const p = project ? part.map(project) : part,
           variance = ice && p.length ? 0.015 * Math.sin(p[0][0] * 0.37 + p[0][2] * 0.28) : 0,
@@ -135,8 +141,8 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
     faces('proposed', moat ? 'Site moat bed' : 'Site canal bed', '#a59b7c', proposedBed);
   if (showWater) {
     if (!moat && winter) {
-      faces('existing', 'Site Bow River ice', '#bdcfd3', null, iceOpening, true);
-      if (iceOpening) faces('existing', 'Site Bow River wheel opening', '#578f9e', null, iceOpening);
+      faces('existing', 'Site Bow River ice', '#bdcfd3', null, Boolean(iceOpening), true);
+      if (iceOpening) faces('existing', 'Site Bow River wheel opening', '#578f9e', null, true);
     } else if (!moat) faces('existing', 'Site Bow River water', waterColour ?? '#578f9e');
     if (study.faces.some(({ kind }) => kind === 'proposed'))
       faces('proposed', winter ? (moat ? 'Site moat ice' : 'Site canal ice') : (moat ? 'Site moat water' : 'Site canal water'),

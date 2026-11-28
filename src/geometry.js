@@ -578,8 +578,9 @@ function buildSwing(b, ride, pose) {
     rail = rgb('#e2af61'),
     low = pose.crown,
     rise = 2.72,
-    hub = ride.towerRadius + Math.min(0.24, (crownR - ride.towerRadius) * 0.25);
-  sector(ride.towerRadius, hub, 0, TAU, low, rise, rail);
+    inner = ride.towerRadius + (ride.solarMast ? Math.min(0.18, (crownR - ride.towerRadius) * 0.3) : 0),
+    hub = inner + Math.min(0.24, (crownR - inner) * 0.25);
+  sector(inner, hub, 0, TAU, low, rise, rail);
   sector(Math.max(hub, crownR - 0.56), crownR, 0, TAU, low, 0.14, rail);
   // Schematic radial trusses. The top chords fall from the mast to the chain ring.
   function brace(a, z) {
@@ -597,6 +598,11 @@ function buildSwing(b, ride, pose) {
     const a = pose.angle + (i * TAU) / 18,
       heading = a + Math.PI / 2,
       [x, y, z] = ringPoint(pose.rad, a, pose.seatY);
+    if (i % 3 === 0) {
+      const [px, , pz] = ringPoint(crownR - 0.63, a, low);
+      box(px, low - 0.088, pz, 0.088, 0.035, 0.14, a, [1.15, 0.76, 0.44]);
+      box(px, low - 0.052, pz, 0.16, 0.093, 0.19, a, frame);
+    }
     const truss = (span, upper = false) =>
       ringPoint(hub + (crownR - hub) * span, a, low + (upper ? rise * (1 - span) : 0));
     brace(truss(0), truss(1));
@@ -1737,15 +1743,25 @@ function drawSwingMast(mesh, model, height, preview) {
   if (collar < height) sector(radial - chord, radius, 0, TAU, collar, Math.min(0.74, height - collar), color);
   if (height >= ride.height - 1e-6) sector(0, radius, 0, TAU, height - 0.17, 0.17, color);
   if (model.solarMast && height >= ride.height - 1e-6) {
-    mesh.mark('Swing_Mast_Photovoltaics', 'Flush panel ribbons on the fixed mast clear of the moving crown');
     const sides = mastSolarLayout(ride);
-    for (const { y, angle, width } of sides) {
-      const a = mesh.ringPoint(radius + 0.17, angle, y), at = (side, rise) =>
-        [a[0] - Math.sin(angle) * side * width/2, a[1]+rise, a[2]+Math.cos(angle)*side*width/2];
-      drawPhotovoltaicPanel(mesh, [at(-1,0),at(-1,1.54),at(1,1.54),at(1,0)]);
-      for (const end of [0.18,1.36]) drawAssemblyMember(mesh, at(0,end),
-        mesh.ringPoint(radial,angle,y+end),0.078,color);
+    if (!sides.length) return;
+    const low = sides[0].y, high = sides.at(-1).y + 1.54,
+      plane = radial * Math.cos(Math.PI / posts) + 0.12, corner = Math.PI / posts,
+      point = (angle, width, side, y) => {
+        const [x, , z] = ringPoint(plane, angle, y);
+        return [x - Math.sin(angle) * side * width / 2, y, z + Math.cos(angle) * side * width / 2];
+      };
+    mesh.mark('Swing_Mast_Photovoltaic_Frames', 'Continuous side rails supported from the corner posts');
+    for (const { angle, width } of sides.slice(0, posts)) for (const side of [-1, 1]) {
+      drawAssemblyMember(mesh, point(angle, width, side, low), point(angle, width, side, high), 0.069, color);
+      for (let y = low + 0.26; y < high; y += 3.64) drawAssemblyMember(mesh,
+        ringPoint(radial, angle + side * corner, y), point(angle, width, side, y), 0.080, color);
     }
+    mesh.mark('Swing_Mast_Photovoltaics', 'Panel faces kept within the expanded moving collar');
+    for (const { y, angle, width } of sides)
+      drawPhotovoltaicPanel(mesh, [point(angle,width,-1,y), point(angle,width,-1,y+1.54),
+        point(angle,width,1,y+1.54), point(angle,width,1,y)]);
+
   }
 }
 

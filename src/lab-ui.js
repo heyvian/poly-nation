@@ -205,7 +205,7 @@ function paintSoftware(
       const highlight =
         a[i + 9] > 1 ? (a[i + 9] - 1) * Math.max(0, dot(normal, reflection)) ** 14 : 0;
       const district = m.siteLighting, emissive = district && a[i + 6] > 1.1;
-      let fill = color(a, i, district ? (emissive ? 1 : district.ambient + district.direct * Math.max(0, dot(normal, sun))) : shade, highlight);
+      let fill = color(a, i, district ? (emissive ? 0.39 + 0.61 * district.darkness : district.ambient + district.direct * Math.max(0, dot(normal, sun))) : shade, highlight);
       if (district && !emissive) fill = fill.map((channel, j) => Math.round(clamp(channel * district.color[j], 0, 255)));
       if (m.renderLighting) {
         const center = [0, 1, 2].map(axis => (a[i + axis] + a[i + 10 + axis] + a[i + 20 + axis]) / 3),
@@ -216,7 +216,7 @@ function paintSoftware(
         z: (p[2] + q[2] + r[2]) / 3,
         pts: [p, q, r],
         fill,
-        alpha: Math.min(1, a[i + 9])
+        alpha: emissive && a[i + 9] < 1 ? a[i + 9] * district.darkness : Math.min(1, a[i + 9])
       });
     }
   }
@@ -300,12 +300,13 @@ function createWebGLRenderer(gl) {
       vec3 base = aColor.rgb * mix(1., shade, step(.1, length(aNormal)));
       if (uSiteSun.w > 0.) {
         float direct = uSiteLight.y * max(0., dot(n,sun)) * step(.1, length(aNormal));
-        base = aColor.r > 1.1 ? aColor.rgb : aColor.rgb * (uSiteLight.x + direct) * uSiteColor;
+        base = aColor.r > 1.1 ? aColor.rgb * mix(.39,1.,uSiteLight.z) : aColor.rgb * (uSiteLight.x + direct) * uSiteColor;
       }
       // Opaque surfaces can store sheen above 1.0 without changing the vertex format or blend.
       float gloss = max(0., aColor.a - 1.);
       float highlight = gloss * pow(max(0., dot(n, normalize(sun + uBack))), 14.);
-      vColor = vec4(mix(mix(base, vec3(1.), highlight), uTint.rgb, uTint.a), min(aColor.a, 1.));
+      float opacity = (uSiteSun.w > 0. && aColor.r > 1.1 && aColor.a < 1.) ? aColor.a * uSiteLight.z : min(aColor.a, 1.);
+      vColor = vec4(mix(mix(base, vec3(1.), highlight), uTint.rgb, uTint.a), opacity);
     }`;
   const f = `
     precision mediump float;
@@ -943,7 +944,7 @@ function paintWebGL(
     { back, right, up, target, half } = modelProjection(gpu.mesh, camera, aspect);
   const u = gpu.u;
   gl.uniform4f(u.uSiteSun, ...(district?.direction ?? [0, 1, 0]), district ? 1 : 0);
-  gl.uniform4f(u.uSiteLight, district?.ambient ?? 1, district?.direct ?? 0, 0, 0);
+  gl.uniform4f(u.uSiteLight, district?.ambient ?? 1, district?.direct ?? 0, district?.darkness ?? 0, 0);
   gl.uniform3fv(u.uSiteColor, district?.color ?? [1, 1, 1]);
   if (!light) gl.uniform4f(u.uLightControls, 0, 0, 0, 1);
   if (light) {

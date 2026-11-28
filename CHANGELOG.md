@@ -9,6 +9,20 @@
 
 - Route the water slide between permanent columns. Continue roof runway posts above lobbies and transfer their reactions through curved lintels to jamb columns. Preserve necessary lift, bridge and stair openings.
 
+## Public ring, rooftops and winter evenings
+
+- Fit an at-grade district route through both lobbies when a mapped path can be reconnected at both ends. Restore dry promenade links, climbing-wall seating and compact public terraces.
+- Check every module insertion and withdrawal lane against terrain. Excavate and grade dry, unobstructed lanes and reserve the affected docks when the cut cannot fit.
+- Cover exposed module and annular core roofs with continuous snow. Keep the roof paths, skylights and photovoltaic surfaces clear.
+- Distribute junipers over each full region and fit a canal-side berry collection and storage building near circulation toward Parcel 1.
+- Mount mast photovoltaics on edge rails inside an expanded swing collar. Add hooded lights and winter heaters to public routes and decks, with dim ride markers and downward light pools after dusk.
+
+## District paths, bridges and Ferris wheel
+
+- Build terrain-following concrete walks from the mapped centerlines and widths, with surface joints, native trees, seating and no outline borders. Fit full-width abutments and continuous approaches to both bridge ends.
+- Cut a continuous stair recess for each fitted dock. Add a short connector to the district walk where it can fit on dry ground.
+- Board the river wheel from the side with a retractable threshold. Add irregular ice edges and an upstream ice deflector.
+
 ## Site and Render
 
 - Render now follows Site in the workspace bar. It opens on Parcel 4 with the same terrain, attractions, season and Calgary sunlight. It can also frame the full study district or the building, and download the current frame as a PNG.

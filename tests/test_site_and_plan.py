@@ -305,9 +305,10 @@ with serve_lab(root) as url, sync_playwright() as p:
         { bearing: 0, supportPlan: plan, model, includeTerrain: false, includeFoundations: false });
       const lower = clipped.solid.slice(0, clipped.groups[1].solid), placed = sitePlacementModel(model, plan);
       const exactModules = placed.slots.every((slot, i) => plan.omitted.has(slot.i)
-        ? slot.f === 0 && slot.blocked && slot.p === EMPTY : slot === model.slots[i]);
-      const railStacks = model.crane.roofBents.every(bent => plan.grid.axes.some(({ j, angle, active }) =>
-        j === bent.j && angle === bent.angle && (!bent.inner || active.inner) && (!bent.outer || active.outer)));
+        ? slot.blocked && slot.p === EMPTY : slot === model.slots[i]);
+      const railStacks = model.crane.roofBents.every(bent => plan.grid.axes.some(({ j, angle, active, lintel }) =>
+        j === bent.j && angle === bent.angle && (!bent.inner || active.inner || lintel.inner) &&
+        (!bent.outer || active.outer || lintel.outer)));
       const bearingGeometry = plan.columns.every(({ at, angle, side }) => {
         const r = plan.grid[side];
         return Math.hypot(at[0] - Math.cos(angle) * r, at[1] - Math.sin(angle) * r) < 1e-6;
@@ -317,7 +318,7 @@ with serve_lab(root) as url, sync_playwright() as p:
         mesh.groups.some(({ layer }) => layer === 'Site_Mast_Transfer') &&
         plan.columns.some(({ wet, transfer }) => wet && transfer) &&
         plan.columns.filter(({ wet }) => wet).every(({ key }) => placed.siteTransferredColumns.has(key)) &&
-        exactModules && plan.omitted.size > 0 && spans.length > 0 && lower.length > 0 &&
+        exactModules && plan.wetBays.size > 0 && spans.length > 0 && lower.length > 0 &&
         plan.runway.lift > 0 && Math.abs(placed.crane.groundRail + plan.foundation - plan.runway.head) < 1e-6 &&
         lower.every((x, i) => i % 10 || Math.abs(x) >= 6 - 1e-6 || lower[i + 1] >= plan.crossingSoffit - 1e-6) &&
         clipped.solid.length - lower.length === source.solid.length - source.groups[1].solid &&
@@ -412,6 +413,23 @@ with serve_lab(root) as url, sync_playwright() as p:
         JSON.stringify(model.layers) === layers;
     }''')
 
+    assert page.evaluate('''() => {
+      const source = derive(0, null), terrain = { size: 400, count: 17, datum: 1040, elevations: Array(289).fill(1040) },
+        water = { level: 1034, existing: [], proposed: [[[-8,-150],[8,-150],[8,150]], [[-8,-150],[8,150],[-8,150]]] },
+        options = { position: [0,0], bearing: 0, grade: 0, water },
+        sealed = { ...source, atriumEnvelope: { ...source.atriumEnvelope, canalMode: 'floor-glass' } },
+        plan = siteFoundationPlan(sealed, terrain, options), canal = plan.canalAtrium,
+        mesh = meshBuilder();
+      drawSiteFoundations(mesh, sealed, plan, false, 6, siteCanalOpening(plan));
+      const count = name => mesh.groups.filter(({ layer }) => layer === name).length,
+        index = mesh.groups.findIndex(({ layer }) => layer === 'Site_Canal_Atrium_Walk_On_Glass'),
+        y = mesh.glass.slice(mesh.groups[index].glass, mesh.groups[index + 1].glass).filter((_, i) => i % 10 === 1);
+      return canal.portal.dockLength > 12 && canal.otherPortal && canal.portal.moorings.length >= 2 &&
+        canal.portal.stair.side !== canal.otherPortal.stair.side &&
+        count('Site_Canal_Atrium_Public_Door') === 2 && count('Site_Canal_Atrium_Walk_Connector') === 2 &&
+        count('Site_Transfer_Girders') === plan.transfers.length && y.length && y.every(level => level === y[0]);
+    }''')
+
     page.locator('#siteBearing').fill('22')
     page.locator('#siteBearing').press('Tab')
     for phase, canvas_id in [('Massing', 'canvas'), ('Materials', 'materialsCanvas'),
@@ -420,6 +438,7 @@ with serve_lab(root) as url, sync_playwright() as p:
         page.wait_for_function('''id => designScenes[id]?.layers.includes('Site terrain') &&
           designScenes[id].layers.includes('Site_Foundation_Platform') &&
           Math.abs(designScenes[id].north + Math.PI / 2 + 22 * Math.PI / 180) < 1e-6''', arg=canvas_id)
+    page.locator('#openSite').click()
     page.locator('#siteSeason').select_option('winter')
     page.locator('[data-sun="night"]').click()
     page.locator('#openRender').click()

@@ -3,6 +3,7 @@
 // Plan coordinates and widths are in PDF points. Use the same geographic fit as the water.
 const siteDistrictVectorCache = new WeakMap();
 const siteDistrictObstacleCache = new WeakMap();
+const SITE_PATH_SURFACE = 0.085;
 function siteDistrictVectors(registration, source) {
   const cached = siteDistrictVectorCache.get(registration);
   if (cached?.source === source) return cached.geometry;
@@ -178,7 +179,15 @@ function siteDistrictRoute(points) {
     length += run;
   }
   const locate = (station) => segments.find(({ to }) => station <= to) ?? segments.at(-1);
-  return { segments, length, locate, at: (station, offset) => locate(station).at(station, offset) };
+  function at(station, offset = 0) {
+    const part = locate(station);
+    if (!offset || Math.abs(station - part.to) > 1e-6) return part.at(station, offset);
+    const next = locate(station + 0.001),
+      a = [-Math.sin(part.angle), Math.cos(part.angle)], b = [-Math.sin(next.angle), Math.cos(next.angle)],
+      scale = offset / Math.max(0.62, 1 + dot(a, b));
+    return part.at(station).map((value, i) => value + (a[i] + b[i]) * scale);
+  }
+  return { segments, length, locate, at };
 }
 
 function siteDistrictWetSpans(route, water) {
@@ -245,16 +254,9 @@ function siteDistrictBridgeParts(bridge) {
       split = [start, ...cuts.filter((cut) => cut > start + 1e-5 && cut < finish - 1e-5), finish],
       regions = [];
     for (let i = 1; i < split.length; i++) {
-      const a = split[i - 1], b = split[i], half = bridge.width * 0.5 + 0.28,
-        anchor = (station, offset) => {
-          const next = Math.abs(station - segment.to) < 1e-6 ? bridge.route.locate(station + 0.001) :
-            Math.abs(station - segment.from) < 1e-6 ? bridge.route.locate(station - 0.001) : segment,
-            point = segment.at(station),
-            a = [-Math.sin(segment.angle), Math.cos(segment.angle)], b = [-Math.sin(next.angle), Math.cos(next.angle)],
-            scale = offset / Math.max(0.62, 1 + dot(a, b));
-          return point.map((value, axis) => value + (a[axis] + b[axis]) * scale);
-        },
-        outline = siteDistrictRegion([anchor(a, -half), anchor(b, -half), anchor(b, half), anchor(a, half)]);
+      const a = split[i - 1], b = split[i], half = bridge.width / 2,
+        at = bridge.route.at,
+        outline = siteDistrictRegion([at(a, -half), at(b, -half), at(b, half), at(a, half)]);
       if (outline) regions.push({ ...outline, station, deck: a >= bridge.seatFrom - 1e-5 && b <= bridge.seatTo + 1e-5 });
     }
     return regions;
@@ -288,27 +290,38 @@ function drawSiteBridgeForm(mesh, bridge, viewCuts) {
       const bounded = trimDrawingFace(polygon, viewCuts);
       for (let i = 1; i + 1 < bounded.length; i++) mesh.tri(bounded[0], bounded[i], bounded[i + 1], canopy);
     },
-    top = t => form.kind === 'arch' ? 0.23 + 4 * t * (1 - t) * form.height : form.height;
+    top = t => form.kind === 'arch' ? 0.23 + 4 * t * (1 - t) * form.height : form.height,
+    tower = form.phase ? 0.34 : 0.66,
+    cable = t => {
+      const leg = t <= tower ? t / tower : (1 - t) / (1 - tower);
+      return 0.22 + (form.height - 0.22) * leg ** 1.26;
+    };
   mesh.mark('Site_District_Pedestrian_Bridge_Character', `${id} · ${form.kind}`);
-  for (let i = 0; i < form.panels; i++) {
-    const a = i / form.panels, b = (i + 1) / form.panels;
+  const stations = [...Array.from({ length: form.panels + 1 }, (_, i) => i / form.panels),
+    ...(form.kind === 'cable' ? [tower] : []),
+    ...route.segments.map(({ to }) => (to - seatFrom) / span).filter(t => t > 0.002 && t < 0.998)]
+    .sort((a, b) => a - b).filter((value, i, all) => !i || value - all[i - 1] > 1e-5);
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
     for (const side of [-1, 1]) {
       if (form.kind === 'cable') {
-        const tower = form.phase ? 0.38 : 0.62;
-        member(at(a, side, 0.1), at(tower, side, form.height), 0.077);
-        if (!i) member(at(tower, side, -bridge.depth), at(tower, side, form.height), 0.30);
+        member(at(a, side, cable(a)), at(b, side, cable(b)), 0.093);
+        if (a > 0.035 && cable(a) > 0.62) member(at(a, side, 0.13), at(a, side, cable(a)), 0.060);
+        if (i === 1) member(at(tower, side, -bridge.depth), at(tower, side, form.height), 0.31);
       } else if (form.kind !== 'beam') {
         const upperA = at(a, side, top(a)), upperB = at(b, side, top(b));
         member(upperA, upperB, form.kind === 'arch' ? 0.26 : 0.16);
         member(at(a, side, 0.10), form.kind === 'truss' && (i + form.phase) % 2 ? upperB : upperA,
           form.kind === 'covered' ? 0.18 : 0.095);
         if (form.kind === 'truss' && !(i % 2)) member(upperA, at(b, side, 0.12), 0.10);
+        if (i === stations.length - 1 && form.kind === 'covered') member(at(b, side, 0), upperB, 0.18);
       } else {
         const bottom = at(a, side, -bridge.depth + 0.055);
         member(bottom, at(b, side, -bridge.depth + 0.055), 0.19);
         if (form.phase) member(at(a, side, 0.14), at(b, side, 0.14), 0.16);
       }
     }
+    if (i === 1 && form.kind === 'cable') member(at(tower, -1, form.height), at(tower, 1, form.height), 0.18);
     if (form.kind === 'covered') for (const side of [-1, 1]) {
       const base = top(a), crest = base + form.roofRise;
       roof([at(a, side, base), at(b, side, base), at(b, 0, crest), at(a, 0, crest)]);
@@ -321,7 +334,6 @@ function siteDistrictBridgeCandidates(vectors, terrain, surface, reserved, moat)
   const reach = terrain.size * Math.SQRT1_2,
     proposedWater = { ...surface, garage: [] },
     water = siteFoundationWater(proposedWater, [0, 0], reach),
-    orange = siteFoundationWater({ existing: vectors.triangles }, [0, 0], reach),
     elevation = (point) => siteTerrainHeight(terrain, ...point),
     waterLevel = surface.level - terrain.datum,
     occupied = siteDistrictIndex([...reserved, ...(moat?.triangles ?? []).map(siteDistrictRegion).filter(Boolean)]),
@@ -336,20 +348,16 @@ function siteDistrictBridgeCandidates(vectors, terrain, surface, reserved, moat)
       if (span < 1.1 || wetFrom < 0.25 || wetTo > route.length - 0.25 ||
           center < traceFrom - 0.02 || center > traceTo + 0.02) continue;
       const lower = wet[i - 1]?.[1] ?? 0, upper = wet[i + 1]?.[0] ?? route.length,
-        midpoint = route.at(center), bearing = route.locate(center).angle, reach = Math.max(5, path.width * 0.8),
-        across = orange.spans(siteLine(midpoint, bearing + Math.PI / 2), -reach, reach)
-          .find(([from, to]) => from <= 0 && to >= 0),
-        width = across ? Math.min(path.width * 1.5, across[1] - across[0]) : path.width;
+        midpoint = route.at(center), bearing = route.locate(center).angle, width = path.width;
       if (bridges.some((bridge) => Math.hypot(midpoint[0] - bridge.midpoint[0], midpoint[1] - bridge.midpoint[1]) <
         Math.max(1.6, width * 0.35) && Math.abs(Math.sin(bridge.bearing - bearing)) < 0.32)) continue;
-      const leftLimit = Math.max(lower + 0.1, wetFrom - Math.max(6.5, width * 1.2)),
-        rightLimit = Math.min(upper - 0.1, wetTo + Math.max(6.5, width * 1.2));
+      const leftLimit = Math.max(lower + 0.1, wetFrom - Math.max(9, width * 1.7)),
+        rightLimit = Math.min(upper - 0.1, wetTo + Math.max(9, width * 1.7));
       const abutment = (edge, direction, limit) => {
         for (let run = 0.42; direction * (edge + direction * run - limit) <= 1e-6; run += 0.24) {
           const station = edge + direction * run,
-            probes = [0, -0.37, 0.37].map((offset) => route.at(station, offset * width)),
-            dry = probes.map((p) => terrainContains(p) && !water.overlaps(p, 0.20));
-          if (dry[0] && (dry[1] || dry[2])) return station;
+            probes = [-0.49, -0.24, 0, 0.24, 0.49].map(offset => route.at(station, offset * width));
+          if (probes.every(p => terrainContains(p) && !water.overlaps(p, 0.34))) return station;
         }
         return null;
       };
@@ -358,14 +366,16 @@ function siteDistrictBridgeCandidates(vectors, terrain, surface, reserved, moat)
       const depth = Math.min(1.25, Math.max(0.27, span / 27)),
         soffit = waterLevel + (span > 45 ? 1.65 : 0.82),
         target = soffit + depth,
-        desiredA = Math.max(elevation(route.at(seatFrom)) + 0.055, target),
-        desiredB = Math.max(elevation(route.at(seatTo)) + 0.055, target),
+        bankHeight = (station) => Math.max(...[-0.49, -0.25, 0, 0.25, 0.49]
+          .map(side => elevation(route.at(station, side * width)))) + SITE_PATH_SURFACE,
+        bankA = bankHeight(seatFrom), bankB = bankHeight(seatTo),
+        desiredA = Math.max(bankA, target), desiredB = Math.max(bankB, target),
         minDeck = waterLevel + depth + 0.25;
       const approach = (seat, end, direction, desired) => {
-        let station = end, natural = elevation(route.at(end)) + 0.055,
+        let station = end, natural = elevation(route.at(end)) + SITE_PATH_SURFACE,
           attainable = natural + Math.abs(seat - end) * 0.05;
         for (let run = 0.5; direction * (seat + direction * run - end) < 0; run += 0.5) {
-          const at = seat + direction * run, height = elevation(route.at(at)) + 0.055, canMeet = height + run * 0.05;
+          const at = seat + direction * run, height = elevation(route.at(at)) + SITE_PATH_SURFACE, canMeet = height + run * 0.05;
           if (canMeet >= desired) return { station: at, height, available: canMeet };
           if (canMeet > attainable) [station, natural, attainable] = [at, height, canMeet];
         }
@@ -374,7 +384,8 @@ function siteDistrictBridgeCandidates(vectors, terrain, surface, reserved, moat)
       const a = approach(seatFrom, Math.max(lower + 0.12, seatFrom - 110), -1, desiredA),
         b = approach(seatTo, Math.min(upper - 0.12, seatTo + 110), 1, desiredB),
         from = a.station, to = b.station, pitch = (seatTo - seatFrom) * 0.05;
-      let endA = Math.max(minDeck, Math.min(desiredA, a.available)), endB = Math.max(minDeck, Math.min(desiredB, b.available));
+      let endA = Math.max(minDeck, bankA, Math.min(desiredA, a.available)),
+        endB = Math.max(minDeck, bankB, Math.min(desiredB, b.available));
       endA = Math.max(endA, endB - pitch);
       endB = Math.max(endB, endA - pitch);
       const bridge = {
@@ -392,9 +403,15 @@ function siteDistrictBridgeCandidates(vectors, terrain, surface, reserved, moat)
       bridge.form = siteBridgeForm(bridge.id, seatTo - seatFrom, width);
       bridge.parts = siteDistrictBridgeParts(bridge);
       if (bridge.parts.some(({ deck, ...part }) => {
-        if (!deck) return false;
         const points = part.points.map(([x, z]) => [x, 0, z]);
-        return occupied(part).some(({ planes }) => trimDrawingFace(points, planes).length >= 3);
+        return occupied(part).some(({ planes }) => {
+          const overlap = trimDrawingFace(points, planes);
+          if (overlap.length < 3) return false;
+          return deck || Math.abs(overlap.reduce((area, point, i) => {
+            const next = overlap[(i + 1) % overlap.length];
+            return area + point[0] * next[2] - point[2] * next[0];
+          }, 0)) > 1.1;
+        });
       })) {
         interruptions.push(bridge.id);
         continue;
@@ -443,19 +460,32 @@ function siteDistrictDrape(polygon, terrain, add) {
   }
 }
 
+function siteDistrictReroutedVectors(vectors, reroute) {
+  if (!reroute) return vectors;
+  const paths = vectors.paths.flatMap(path => {
+    if (path.id !== reroute.id) return [path];
+    const route = siteDistrictRoute(path.points), stops = route.segments.map(part => part.to);
+    return [[0, reroute.from], [reroute.to, route.length]].map(([from, to], i) => ({
+      ...path, id: path.id + '-atrium-' + (i + 1), originalId: path.id,
+      points: [from, ...stops.filter(station => station > from && station < to), to].map(station => route.at(station))
+    }));
+  });
+  return { ...vectors, paths, ribbons: paths.flatMap(siteDistrictRibbon) };
+}
+
 function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
-  model = null, supportPlan = null, bounds = null, bridgeTerrain = terrain,
+  model = null, supportPlan = null, bounds = null, showParcel = true,
   winter = false, bankCuts = [],
   source = typeof WEST_VILLAGE_CIRCULATION === 'undefined' ? null : WEST_VILLAGE_CIRCULATION
 } = {}) {
   if (!terrain || !registration || !source || !surface) return { bridges: [], interruptions: [] };
-  const vectors = siteDistrictVectors(registration, source), reserved = siteDistrictReservedLand(model, supportPlan, false),
+  const vectors = siteDistrictReroutedVectors(siteDistrictVectors(registration, source), supportPlan?.reroute), reserved = siteDistrictReservedLand(model, supportPlan, false),
     moat = supportPlan?.moat,
-    plan = siteDistrictBridgeCandidates(vectors, bridgeTerrain, surface, siteDistrictReservedLand(model, supportPlan, false), moat),
+    plan = siteDistrictBridgeCandidates(vectors, terrain, surface, reserved, moat),
     waterRegions = [...(surface.existing ?? []), ...(surface.proposed ?? []), ...(surface.garage ?? []),
       ...(moat?.triangles ?? [])].map(siteDistrictRegion).filter(Boolean),
     cutsAt = siteDistrictIndex([...waterRegions, ...reserved, ...bankCuts]),
-    orange = vectors.ribbons.map((ribbon) => {
+    routes = vectors.ribbons.map((ribbon) => {
       const outline = siteDistrictRegion(ribbon);
       if (!outline) return null;
       const points = ribbon.map(([x, z]) => [x, 0, z]);
@@ -463,14 +493,14 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
           (points[1][2] - points[0][2]) * (points[2][0] - points[0][0]) > 0) points.reverse();
       return { ...outline, points };
     }).filter(Boolean),
-    orangeAt = siteDistrictIndex(orange),
+    routesAt = siteDistrictIndex(routes),
     bridgesAt = siteDistrictIndex(plan.bridges.flatMap(({ parts }) => parts)),
     range = terrain.size / 2,
     viewCuts = [...(bounds ?? []), { x: -1, y: 0, z: 0, level: range }, { x: 1, y: 0, z: 0, level: range },
       { x: 0, y: 0, z: -1, level: range }, { x: 0, y: 0, z: 1, level: range }],
     ground = ([x, , z]) => siteTerrainHeight(terrain, x, z),
-    paving = rgb('#c2b59d'), shoulder = rgb('#aa9e87'), landing = rgb('#c5b394'), deck = rgb('#cab18a'),
-    beam = rgb('#7e7967'), rail = rgb('#5d685e'), concrete = rgb('#a69d88');
+    paving = rgb('#b9b9ae'), deck = rgb('#bea685'), joints = rgb('#96978d'),
+    beam = rgb('#7e7967'), rail = rgb('#5d685e'), concrete = rgb('#9c9f93');
   const face = (points, height, color, depth = 0) => {
     const top = points.map((point) => [point[0], height(point), point[2]]);
     for (let i = 1; i + 1 < top.length; i++) {
@@ -481,41 +511,62 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
       if (depth) mesh.tri(...tri.reverse().map(([x, y, z]) => [x, y - depth, z]), beam);
     }
   };
-  mesh.mark('Site_District_Paths', 'Terrain-following, full-width walking and cycling routes');
-  for (const entry of orange) {
+  const pavement = p => ground(p) + SITE_PATH_SURFACE,
+    pavedColor = (x, z) => paving.map(value => value + 0.022 * Math.sin(x * 0.79 + z * 0.48)),
+    visible = (p, padding = 0) => viewCuts.every(plane => drawingDistance(p, plane) <= -padding * Math.hypot(plane.x, plane.z)),
+    surfaceLine = (a, b, blocked, color) => {
+      let sections = [clipDrawingLine(a, b, viewCuts)].filter(Boolean);
+      for (const { planes } of blocked) sections = sections.flatMap(([p, q]) => {
+        const cut = clipDrawingLine(p, q, planes);
+        return cut ? [[p, cut[0]], [cut[1], q]].filter(([u, v]) => Math.hypot(...sub(u, v)) > 0.015) : [[p, q]];
+      });
+      for (const section of sections) {
+        const count = Math.max(1, Math.ceil(Math.hypot(...sub(...section)) / 0.65));
+        for (let i = 0; i < count; i++) {
+          const ends = [i, i + 1].map(j => {
+            const p = drawingMix(...section, j / count);
+            return [p[0], pavement(p) + 0.012, p[2]];
+          });
+          mesh.line(...ends, color);
+        }
+      }
+    };
+  mesh.mark('Site_District_Paths', 'Cast concrete walking and cycling surfaces following the terrain');
+  for (const entry of routes) {
     const bounded = trimDrawingFace(entry.points, viewCuts);
     if (bounded.length < 3) continue;
     const dry = terrainOutsideSiteWater(bounded, [...cutsAt(entry), ...bridgesAt(entry)].map(({ planes }) => planes));
-    for (const piece of dry) siteDistrictDrape(piece, terrain, (patch) => face(patch, (p) => ground(p) + 0.085, shoulder));
-    const at = (left, right, t) => drawingMix(left, right, t),
-      [a,b,c,d] = entry.points, inset = [at(a,d,0.065), at(b,c,0.065), at(c,b,0.065), at(d,a,0.065)],
-      interior = siteDistrictRegion(inset.map(([x, , z]) => [x, z]));
-    if (interior) for (const piece of dry) {
-      const interiorPiece = trimDrawingFace(piece, interior.planes);
-      if (interiorPiece.length >= 3) siteDistrictDrape(interiorPiece, terrain,
-        patch => {
-          const [x,,z] = patch[0], grain = 0.014 * Math.sin(x*0.20+z*0.18);
-          face(patch, p => ground(p) + 0.104, paving.map(value => value + grain));
-        });
-    }
-  }
-  mesh.mark('Site_District_Path_Edges', 'Raised pavement edges, gravel shoulders and exposed curb faces');
-  for (const entry of orange) for (const [a,b] of [[entry.points[0],entry.points[1]], [entry.points[3],entry.points[2]]]) {
-    const candidates = [...cutsAt(entry), ...bridgesAt(entry), ...orangeAt(entry).filter(other => other !== entry)];
-    let sections = [clipDrawingLine(a,b,viewCuts)].filter(Boolean);
-    for (const { planes } of candidates) sections = sections.flatMap(([p,q]) => {
-      const cut = clipDrawingLine(p,q,planes);
-      return cut ? [[p,cut[0]],[cut[1],q]].filter(([u,v])=>Math.hypot(...sub(u,v))>0.015) : [[p,q]];
+    for (const piece of dry) siteDistrictDrape(piece, terrain, patch => {
+      const [x, , z] = patch[0];
+      face(patch, pavement, pavedColor(x, z));
     });
-    for (const [p,q] of sections) {
-      const tessellation = Math.max(1,Math.ceil(Math.hypot(...sub(p,q))/1.55));
-      for (let i=0; i<tessellation; i++) {
-        const a = drawingMix(p,q,i/tessellation), b = drawingMix(p,q,(i+1)/tessellation),
-          height = (v,y) => [v[0],ground(v)+y,v[2]],
-          lowA = height(a,0.015), highA = height(a,0.108), lowB = height(b,0.015), highB = height(b,0.108);
-        mesh.quad(lowA,highA,highB,lowB,shoulder);
-        mesh.quad(lowA,lowB,highB,highA,shoulder);
-        mesh.line(highA,highB,beam);
+  }
+  mesh.mark('Site_District_Path_Joints', 'Concrete control joints and fine aggregate');
+  for (const path of vectors.paths) {
+    const route = siteDistrictRoute(path.points), half = path.width / 2;
+    for (let station = 2.2; station < route.length - 1.4; station += 3.8) {
+      const [x, z] = route.at(station);
+      if (!visible([x, 0, z])) continue;
+      const junction = vectors.nearest([x, z], half + 4, path.originalId ?? path.id);
+      if (junction && junction.distance < junction.width / 2 + Math.min(half, 1.7)) continue;
+      const area = { minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half },
+        blocked = [...cutsAt(area), ...bridgesAt(area)];
+      for (const [left, right] of path.width >= 10.2 ? [[-half + 0.10, -1.05], [1.05, half - 0.10]] :
+        [[-half + 0.10, half - 0.10]]) {
+        const points = [left, right].map(offset => {
+          const [x, z] = route.at(station, offset);
+          return [x, 0, z];
+        });
+        surfaceLine(...points, blocked, joints);
+      }
+      for (let i = 0; i < Math.ceil(path.width / 2.2); i++) {
+        const t = station + 0.43 + Math.abs(Math.sin(i * 8.22 + station)) * 2.55,
+          offset = (half - 0.24) * Math.sin(i * 5.13 + station * 0.74),
+          points = [t, t + 0.12].map(at => {
+            const [x, z] = route.at(at, offset);
+            return [x, 0, z];
+          });
+        surfaceLine(...points, blocked, rgb('#9fa096'));
       }
     }
   }
@@ -530,7 +581,7 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     if (path.width < 10.2) continue;
     const route = siteDistrictRoute(path.points);
     for (let s=6; s<route.length-6; s+=7.5) {
-      const center = route.at(s), [x,z] = center, angle = route.locate(s).angle, p=[x,0,z], junction=vectors.nearest(center,12,path.id);
+      const center = route.at(s), [x,z] = center, angle = route.locate(s).angle, p=[x,0,z], junction=vectors.nearest(center,12,path.originalId ?? path.id);
       if (viewCuts.some(plane=>drawingDistance(p,plane)>-2.6) ||
         junction && junction.distance < junction.width/2+2.15 ||
         [-2.45,0,2.45].some(offset=>inReserved(siteLine(center,angle)(offset)))) continue;
@@ -546,24 +597,60 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     }
   }
 
+  mesh.mark('Site_District_Path_Furniture', 'Low-poly bench bays and junipers along clear landward edges');
+  const wood = rgb('#938169'), base = rgb('#a5a59a'), placed = [];
+  for (const path of vectors.paths) {
+    const route = siteDistrictRoute(path.points);
+    for (let s = 8; s < route.length - 6; s += 16.5) {
+      const center = route.at(s), bearing = route.locate(s).angle, side = Math.floor(s / 15) % 2 ? 1 : -1,
+        edge = path.width / 2, p = route.at(s, side * (edge + 1.20)), q = route.at(s + 2.80, side * (edge + 1.85)),
+        nearest = vectors.nearest(p, 14, path.originalId ?? path.id);
+      if (!visible([p[0], 0, p[1]], 2.4) || inReserved(p) || inReserved(q) ||
+        nearest && nearest.distance < nearest.width / 2 + 2.1 ||
+        placed.some(other => Math.hypot(...sub(p, other)) < 6.0)) continue;
+      const y = ground([p[0], 0, p[1]]), local = siteLine(p, bearing),
+        corners = [local(-1.17), local(1.17)];
+      if (corners.some(point => inReserved(point) || Math.abs(ground([point[0], 0, point[1]]) - y) > 0.20)) continue;
+      placed.push(p);
+      const seat = siteDistrictRegion(siteFootprintAt(p, 2.45, 2.65, bearing)),
+        extension = siteFootprintAt(route.at(s, side * (edge + 0.49)), 1.24, 2.0, bearing),
+        pad = points => siteDistrictDrape(points.map(([x,z]) => [x,0,z]).reverse(), terrain, patch => face(patch, pavement, paving));
+      pad(seat.points);
+      pad(extension);
+      for (const [x, z] of corners.map((_, i) => local(i ? 0.72 : -0.72)))
+        mesh.box(x, y + SITE_PATH_SURFACE, z, 0.47, 0.39, 0.13, bearing, base);
+      mesh.box(p[0], y + 0.44, p[1], 0.48, 0.092, 1.92, bearing, wood);
+      const back = route.at(s, side * (edge + 1.44));
+      mesh.box(back[0], y + 0.55, back[1], 0.086, 0.34, 1.92, bearing, wood);
+      drawSiteJuniper(mesh, q, ground([q[0], 0, q[1]]), 2.8 + 0.4 * Math.sin(s), bearing, winter);
+    }
+  }
+
   for (const bridge of plan.bridges) {
     const { id, route, width, depth, seatFrom, seatTo } = bridge;
-    let visible = false;
+    const approachHeight = (point, station) => {
+      const y = bridge.height(station);
+      if (station >= seatFrom && station <= seatTo) return y;
+      const [end, seat] = station < seatFrom ? [bridge.from, seatFrom] : [bridge.to, seatTo],
+        blend = Math.min(1, Math.abs(station - end) / Math.max(0.01, Math.min(3.5, Math.abs(seat - end)))),
+        natural = pavement(point);
+      return Math.max(natural, natural + (y - natural) * blend);
+    };
+    let renderedDeck = false;
     for (const part of bridge.parts) {
-      const { station, planes, deck: isDeck } = part;
-      const surface = part.points.map(([x,z]) => [x,0,z]).reverse(),
-        patches = isDeck ? [trimDrawingFace(surface, viewCuts)].filter(polygon => polygon.length >= 3) :
-          orangeAt(part).map(({ points }) => trimDrawingFace(points, [...planes, ...viewCuts])).filter(polygon => polygon.length >= 3);
+      const { station, deck: isDeck } = part;
+      const surface = part.points.map(([x, z]) => [x, 0, z]).reverse(),
+        patches = [trimDrawingFace(surface, viewCuts)].filter(polygon => polygon.length >= 3);
       if (!patches.length) continue;
       mesh.mark(isDeck ? 'Site_District_Pedestrian_Bridge_Decks' : 'Site_District_Pedestrian_Bridge_Approaches', id);
       for (const patch of patches) {
         if (isDeck) face(patch, (p) => bridge.height(station(p)), deck, depth);
         else for (const dry of terrainOutsideSiteWater(patch, cutsAt(part).map(({ planes }) => planes)))
-          siteDistrictDrape(dry, terrain, (piece) => face(piece, (p) => Math.max(ground(p) + 0.055, bridge.height(station(p))), landing));
+          siteDistrictDrape(dry, terrain, piece => face(piece, p => approachHeight(p, station(p)), paving));
       }
-      visible ||= isDeck;
+      renderedDeck ||= isDeck;
     }
-    if (!visible) continue;
+    if (!renderedDeck) continue;
     drawSiteBridgeForm(mesh, bridge, viewCuts);
     mesh.mark('Site_District_Pedestrian_Bridge_Deck_Joints', id);
     for (let station = seatFrom + 0.8; station < seatTo; station += bridge.form.kind === 'covered' ? 0.7 : 1.4) {
@@ -574,32 +661,23 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     }
     mesh.mark('Site_District_Pedestrian_Bridge_Rails', id);
     for (const part of route.segments) {
-      const from = Math.max(seatFrom, part.from), to = Math.min(seatTo, part.to);
+      const from = Math.max(bridge.from, part.from), to = Math.min(bridge.to, part.to);
       if (to - from < 0.02) continue;
       const count = Math.max(1, Math.ceil((to - from) / 3.2));
       for (const side of [-1, 1]) {
-        // Use the mapped orange edge so guard lines stay inside the deck.
-        const edge = (station, y) => {
-          const center = part.at(station), across = siteLine(center, part.angle + Math.PI / 2),
-            span = Math.max(2.5, width * 0.85), hits = orangeAt({
-              minX: center[0] - span, maxX: center[0] + span, minZ: center[1] - span, maxZ: center[1] + span
-            });
-          const steps = Math.ceil(span / 0.20);
-          let offset = side * Math.min(width / 2 + 0.18, span);
-          for (let i = 0; i <= steps; i++, offset -= side * 0.20) {
-            const [x, z] = across(offset);
-            if (hits.some(({ planes }) => planes.every((plane) => plane.x * x + plane.z * z <= plane.level + 1e-6)))
-              return [x, y, z];
-          }
-          const [x, z] = across(side * Math.max(0.22, width * 0.41));
-          return [x, y, z];
+        const edge = (station) => {
+          const [x, z] = route.at(station, side * (width / 2 - 0.12));
+          return [x, approachHeight([x, 0, z], station), z];
         };
         for (let i = 0; i < count; i++) {
           const a = from + (to - from) * i / count, b = from + (to - from) * (i + 1) / count,
-            start = edge(a, bridge.height(a)), end = edge(b, bridge.height(b)), rise = ([x, y, z], d) => [x, y + d, z],
+            start = edge(a), end = edge(b), deck = (a + b) / 2 >= seatFrom && (a + b) / 2 <= seatTo,
+            exposed = Math.max(start[1] - ground(start), end[1] - ground(end)),
+            rise = ([x, y, z], d) => [x, y + d, z],
             railTop = clipDrawingLine(rise(start, 1.13), rise(end, 1.13), viewCuts),
             midRail = clipDrawingLine(rise(start, 0.57), rise(end, 0.57), viewCuts),
             girder = clipDrawingLine(rise(start, -depth / 2), rise(end, -depth / 2), viewCuts);
+          if (!deck && exposed < 0.55) continue;
           if (railTop) drawAssemblyMember(mesh, ...railTop, 0.073, rail);
           if (midRail) mesh.line(...midRail, rail);
           if (girder) drawAssemblyMember(mesh, ...girder, 0.13, beam, depth);
@@ -615,9 +693,10 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
       mesh.box(x, footing, z, size, top - footing, size * 0.85, route.locate(station).angle, concrete);
     };
     for (const station of [seatFrom, seatTo]) {
-      const [x, z] = route.at(station);
-      pier(station, siteTerrainHeight(terrain, x, z) - 0.6, Math.max(0.80, width * 0.32), -width * 0.27);
-      pier(station, siteTerrainHeight(terrain, x, z) - 0.6, Math.max(0.80, width * 0.32), width * 0.27);
+      const [x, z] = route.at(station), grade = siteTerrainHeight(terrain, x, z) - 0.55,
+        top = bridge.height(station) - depth;
+      if (top > grade && visible([x, 0, z])) mesh.box(x, grade, z, width - 0.18, top - grade + 0.06, 0.94,
+        route.locate(station).angle, concrete, true);
     }
     const count = Math.ceil((seatTo - seatFrom) / 32);
     for (let i = 1; i < count; i++) {
@@ -626,21 +705,23 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
       for (const side of [-1, 1]) pier(station, bed, 0.68, side * width * 0.24);
     }
   }
-  mesh.mark('Site_District_Parcel_4_Outline', 'Parcel 4 project boundary');
-  const parcel = westVillageParcel(registration), boundary = rgb('#5d795f');
-  for (const [i, a] of parcel.entries()) {
-    const b = parcel[(i + 1) % parcel.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    const point = (t) => {
-      const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
-      return [x, ground([x, 0, z]) + 0.14, z];
-    };
-    for (let from = 0; from < length; from += 6) {
-      const line = clipDrawingLine(point(from / length), point(Math.min(length, from + 3.8) / length), viewCuts);
-      if (line) mesh.line(...line, boundary);
+  if (showParcel) {
+    mesh.mark('Site_District_Parcel_4_Outline', 'Parcel 4 project boundary');
+    const parcel = westVillageParcel(registration), boundary = rgb('#5d795f');
+    for (const [i, a] of parcel.entries()) {
+      const b = parcel[(i + 1) % parcel.length], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const point = (t) => {
+        const x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
+        return [x, ground([x, 0, z]) + 0.14, z];
+      };
+      for (let from = 0; from < length; from += 6) {
+        const line = clipDrawingLine(point(from / length), point(Math.min(length, from + 3.8) / length), viewCuts);
+        if (line) mesh.line(...line, boundary);
+      }
     }
   }
   return { ...plan, coversGround(x, z) {
-    return orangeAt({ minX: x, maxX: x, minZ: z, maxZ: z }).some(({ planes }) =>
+    return routesAt({ minX: x, maxX: x, minZ: z, maxZ: z }).some(({ planes }) =>
       planes.every((plane) => plane.x * x + plane.z * z <= plane.level));
   } };
 }
