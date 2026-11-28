@@ -56,7 +56,7 @@ with serve_lab(root) as url, sync_playwright() as p:
  baseline=page.evaluate("({cap:state.areaCap,area:model.total,seed:state.seed,rooms:model.rooms.length,modules:model.count,score:crossRate(occupancy),state:JSON.stringify(state),geometry:exportGeometry(model).objects.length})")
  print('baseline', {k:v for k,v in baseline.items() if k!='state'},flush=True)
  page.locator('#openRationale').click(); page.wait_for_timeout(200)
- assert page.locator('#designRationale').is_visible() and not page.locator('.layout').is_visible()
+ assert page.locator('#designRationale').is_visible() and not page.locator('#massingPhase').is_visible()
  assert page.locator('.dr-svg').count()>=8
  assert page.locator('.dr-slide').evaluate_all('(slides) => slides.every(slide => slide.querySelector("svg, img"))')
  assert page.locator('.dr-hero-image img').evaluate('(im)=>im.complete && im.naturalWidth>0')
@@ -81,7 +81,7 @@ with serve_lab(root) as url, sync_playwright() as p:
  after=page.evaluate("({cap:state.areaCap,area:model.total,seed:state.seed,rooms:model.rooms.length,modules:model.count,score:crossRate(occupancy),state:JSON.stringify(state),geometry:exportGeometry(model).objects.length})")
  assert baseline==after,(baseline,after)
  page.locator('#openMaterials').click()
- assert page.locator('#materialsPhase').is_visible() and not page.locator('.layout').is_visible()
+ assert page.locator('#materialsPhase').is_visible() and not page.locator('#massingPhase').is_visible()
  assert page.locator('.material-rationale summary').is_visible()
  assert page.locator('#openMaterials').get_attribute('aria-current') == 'page'
  page.locator('#openRationale').click()

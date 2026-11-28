@@ -16,7 +16,7 @@ const materialWorkspace = (() => {
     frame = 0;
 
   function displayStudy() {
-    if (!siteWorkspace.linked || !model?.siteGeometry) return study;
+    if (!model) return study;
     return { ...study, model, view: { ...study.view, floors: model.layers.length, seed: state.seed } };
   }
 
@@ -91,7 +91,7 @@ const materialWorkspace = (() => {
   function captureMassing() {
     if (pending) update();
     study ??= { assignments: {}, programColors: false, structureView: false, notes: '' };
-    study.model = model.siteGeometry ? derive(state.dockVariant, null) : structuredClone(model);
+    study.model = model;
     study.view = {
       floors: state.floors,
       seed: state.seed,
@@ -626,8 +626,10 @@ const materialWorkspace = (() => {
   function applyModuleDesign() {
     syncModuleDesign();
     saveStudy();
-    refreshAssemblies();
-    rebuild();
+    if (!phase.hidden) {
+      refreshAssemblies();
+      rebuild();
+    } else document.dispatchEvent(new Event('poly-nation-appearance-change'));
   }
   uniqueModules.onchange = () => {
     (study.assignments.moduleDesign ||= {}).enabled = uniqueModules.checked;
@@ -641,7 +643,7 @@ const materialWorkspace = (() => {
   function syncStudy() {
     const { model, view } = displayStudy();
     $('materialSnapshot').textContent =
-      (model.siteGeometry ? 'West Village design' : 'Massing snapshot') + ' · Seed ' +
+      (model.siteGeometry ? 'Live West Village design' : 'Live project') + ' · Seed ' +
       view.seed +
       ' · ' +
       view.floors +
@@ -741,10 +743,8 @@ const materialWorkspace = (() => {
     saveStudy();
   });
   $('updateMaterials').addEventListener('click', () => appWork.run('Updating materials…', () => {
-    captureMassing();
     syncStudy();
-    $('materialStatus').textContent =
-      'Updated from massing. Matching material assignments were kept.';
+    $('materialStatus').textContent = 'Material estimates refreshed from the current project.';
   }));
   const snapshotButton = $('saveMaterialSnapshot');
   snapshotButton.addEventListener('click', async () => {
@@ -776,6 +776,11 @@ const materialWorkspace = (() => {
   });
 
   return {
+    settings() {
+      if (!study) restoreStudy();
+      if (!study) captureMassing();
+      syncModuleDesign();
+    },
     open() {
       if (!study) restoreStudy();
       if (!study) captureMassing();

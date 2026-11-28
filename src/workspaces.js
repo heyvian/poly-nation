@@ -46,6 +46,29 @@ requestAnimationFrame(animateSwingFrame);
       rationale: { panel: rationale, button: $('openRationale') }
     },
     pageScroll = { massing: 0, materials: 0, drawings: 0, build: 0, render: 0, site: 0, climate: 0, print: 0, rationale: 0 };
+  const project = document.createElement('div'), views = document.createElement('div'),
+    settings = $('design-panel'), toggle = $('projectSettingsToggle');
+  project.className = 'layout live-project';
+  views.className = 'live-project-views';
+  workspaces.massing.panel.before(project);
+  project.append(settings, views);
+  workspaces.massing.panel.classList.remove('layout');
+  $('design-panel-1').prepend($('uniqueModules').closest('fieldset'));
+  for (const [name, { panel }] of Object.entries(workspaces)) if (name !== 'rationale') views.append(panel);
+  let settingsVisible = true;
+  function syncSettings() {
+    settings.hidden = !settingsVisible;
+    project.classList.toggle('settings-collapsed', !settingsVisible);
+    toggle.setAttribute('aria-expanded', String(settingsVisible));
+  }
+  toggle.onclick = () => {
+    settingsVisible = !settingsVisible;
+    syncSettings();
+    if (settingsVisible && window.matchMedia('(max-width: 899px)').matches)
+      settings.scrollIntoView({ block: 'start' });
+  };
+  syncSettings();
+  materialWorkspace.settings();
   let activeWorkspace = 'massing',
     lastStudyWorkspace = 'massing';
 
@@ -58,6 +81,8 @@ requestAnimationFrame(animateSwingFrame);
       if (name === workspace) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     }
+    project.hidden = workspace === 'rationale';
+    toggle.hidden = project.hidden;
     document.body.classList.toggle('materials-open', workspace === 'materials');
     document.body.classList.toggle('dr-open', workspace === 'rationale');
     document.body.classList.toggle('drawings-open', workspace === 'drawings');
@@ -93,7 +118,7 @@ requestAnimationFrame(animateSwingFrame);
       printWorkspace.open(model);
     }
     if (workspace === 'massing') {
-      if (massingSiteRevision !== siteWorkspace.revision) upload(model);
+      if (massingMeshDirty || massingSiteRevision !== siteWorkspace.revision) upload(model);
       else requestAnimationFrame(draw);
     }
     window.scrollTo(0, pageScroll[workspace]);
@@ -111,6 +136,21 @@ requestAnimationFrame(animateSwingFrame);
   document.addEventListener('west-village-change', () => {
     if (activeWorkspace === 'massing' && massingSiteRevision !== siteWorkspace.revision) upload(model);
   });
+  function refreshActiveView() {
+    const materials = () => materialWorkspace.assignments();
+    if (activeWorkspace === 'site') siteWorkspace.open(model, materials());
+    if (activeWorkspace === 'materials') materialWorkspace.open();
+    if (activeWorkspace === 'build') openBuildWorkspace(model, materials(), false);
+    if (activeWorkspace === 'render') openRenderWorkspace(model, materials(), false);
+    if (activeWorkspace === 'drawings') openDrawingWorkspace(model, materials());
+    if (activeWorkspace === 'climate') climateWorkspace.open(model);
+    if (activeWorkspace === 'print') printWorkspace.open(model);
+  }
+  document.addEventListener('poly-nation-design-change', () => {
+    if (activeWorkspace !== 'materials') materialWorkspace.settings();
+    refreshActiveView();
+  });
+  document.addEventListener('poly-nation-appearance-change', refreshActiveView);
   for (const id of ['drBack', 'drBottomBack'])
     $(id).addEventListener('click', () => showWorkspace(lastStudyWorkspace));
   initRationaleSlides(rationale);

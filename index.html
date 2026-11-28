@@ -33,22 +33,18 @@
   </svg>
   <h1><span class="app-brand-name">Poly Nation</span> <span class="app-brand-caption">Cross Pollination Laboratory</span></h1>
  </div><div class="header-actions">
-<nav class="workspace-nav" aria-label="Project workspaces">
+<nav class="workspace-nav" aria-label="Project views">
  <button id="openMassing" type="button" aria-controls="massingPhase" aria-current="page">Massing</button>
- <span class="workspace-arrow" aria-hidden="true">→</span>
  <button id="openMaterials" type="button" aria-controls="materialsPhase">Materials</button>
- <span class="workspace-arrow" aria-hidden="true">→</span>
  <button id="openBuild" type="button" aria-controls="buildPhase">Build</button>
- <span class="workspace-arrow" aria-hidden="true">→</span>
  <button id="openRender" type="button" aria-controls="renderPhase">Render</button>
- <span class="workspace-arrow" aria-hidden="true">→</span>
  <button id="openSite" type="button" aria-controls="sitePhase">Site</button>
- <span class="workspace-arrow" aria-hidden="true">→</span>
  <button id="openDrawings" type="button" aria-controls="drawingsPhase">Drawings</button>
  <button id="openClimate" type="button" aria-controls="climatePhase">Heat &amp; daylight</button>
  <button id="openPrint" type="button" aria-controls="printPhase">3D Print</button>
  <button id="openRationale" type="button" aria-controls="designRationale">Design rationale</button>
 </nav>
+<button id="projectSettingsToggle" type="button" aria-controls="design-panel" aria-expanded="true">Project settings</button>
 <details class="file-menu"><summary>Files &amp; export</summary><div class="file-menu-content"><button id="import">Load JSON</button><input accept=".json,application/json" hidden="" id="importFile" type="file"/><button id="export">Save JSON</button><div class="menu-label">3D geometry</div><button id="export3DM">Export 3DM</button><button id="exportRhinoScript" title="Offline alternative: run this generated Python script inside Rhino">Rhino script</button></div></details><span aria-live="polite" id="exportStatus" role="status"></span><span class="credit" id="saveStatus" style="align-self:center"></span></div></header>
 <div class="layout" id="massingPhase"><aside id="design-panel"><div class="topology-persistent" id="program-panel-0">
 <div class="topology-heading">
@@ -532,7 +528,7 @@
   <h2 id="materialsTitle" tabindex="-1">Materials</h2>
   <div class="material-source">
    <p id="materialSnapshot" class="hint"></p>
-   <button id="updateMaterials" type="button">Update from massing</button>
+   <button id="updateMaterials" type="button">Refresh material estimates</button>
    <p id="materialStatus" class="hint" role="status"></p>
   </div>
   <fieldset class="material-display module-design">

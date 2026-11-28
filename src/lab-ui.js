@@ -791,11 +791,12 @@ function initProgrammingEditor() {
   });
 }
 // Replace model meshes and retain occupants for view-only changes that reuse the same derived model.
-let massingSiteRevision;
+let massingSiteRevision, massingMeshDirty = false;
 function upload(m) {
   const placed = siteWorkspace.designModel(m);
   $('canalAtriumInfo').textContent = canalAtriumDescription(placed.sitePlan?.canalAtrium);
   massingSiteRevision = siteWorkspace.revision;
+  massingMeshDirty = false;
   if (
     !occupancy ||
     occupancy.m !== placed ||
@@ -1061,7 +1062,7 @@ function update(options) {
 }
 
 // Recalculate the model, synchronize the controls and readouts, and schedule an autosave.
-function rebuildDesign({ preserveAllocation = false } = {}) {
+function rebuildDesign({ preserveAllocation = false, notifyViews = true } = {}) {
   const R = Math.sqrt(state.footprint / Math.PI);
   $('ringWidth').max = state.autoCore
     ? 35
@@ -1301,7 +1302,9 @@ function rebuildDesign({ preserveAllocation = false } = {}) {
       .join(' ')
   );
   updateBudget(m);
-  upload(m);
+  if ($('massingPhase').hidden) massingMeshDirty = true;
+  else upload(m);
+  if (notifyViews) document.dispatchEvent(new Event('poly-nation-design-change'));
   queueSave();
 }
 // Combine bursts of form and pointer changes and paint the status before deriving.
@@ -1359,6 +1362,7 @@ $('export').onclick = () => {
       ...(m.siteGeometry && { siteGeometry: {
         ...m.siteGeometry,
         wetBays: [...m.siteGeometry.wetBays],
+        waterDocks: [...(m.siteGeometry.waterDocks ?? [])],
         contextBays: [...(m.siteGeometry.contextBays ?? [])],
         groundFloorElevation: site ? site.terrain.datum + site.floor : null,
         additionalDryArea: site?.lowerRooms.reduce((sum, room) => sum + room.area, 0) ?? 0,

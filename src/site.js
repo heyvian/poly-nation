@@ -516,7 +516,7 @@ const siteWorkspace = (() => {
     if (refreshWater) refreshSurface();
     revision++;
     const activeDesign = designConstraints();
-    if (lastDesign !== activeDesign && model) update({ preserveAllocation: true });
+    if (lastDesign !== activeDesign && model) update({ preserveAllocation: true, notifyViews: false });
     building = model ?? building;
     lastDesign = activeDesign;
     updatePlan();

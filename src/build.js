@@ -1268,7 +1268,6 @@ const openBuildWorkspace = (() => {
   slabThickness.onchange = () => appWork.run('Updating the structure…', () => {
     state.slabThickness = Number(slabThickness.value);
     update();
-    openBuildWorkspace(model, assignments, false);
   });
   waterDepth.oninput = () => {
     if (copy) updateEstimate();
@@ -1320,7 +1319,7 @@ const openBuildWorkspace = (() => {
     source = model;
     assignments = materialAssignments;
     signature = next;
-    copy = structuredClone(model);
+    copy = model;
     updateEstimate();
     level.replaceChildren(
       new Option('All levels', '0'),

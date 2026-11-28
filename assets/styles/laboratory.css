@@ -895,3 +895,22 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 @media print {
   .app-working { display: none !important; }
 }
+
+.live-project { min-height: 0; flex: 1; }
+.live-project[hidden], .live-project #design-panel[hidden], #projectSettingsToggle[hidden] { display: none !important; }
+.live-project-views { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--paper); }
+.live-project-views > #massingPhase { flex: 1; min-height: 0; }
+.live-project-views #massingPhase .center { grid-column: 1; }
+.live-project.settings-collapsed { grid-template-columns: minmax(0, 1fr); }
+body:not(.dr-open) .header-actions > #projectSettingsToggle { display: inline-flex; }
+body:not(.dr-open) .header-actions > .file-menu { display: block; }
+@media (max-width: 899px) {
+  .live-project-views { order: 0; width: 100%; }
+  .live-project-views > #massingPhase { width: 100%; }
+  .live-project #design-panel { scroll-margin-top: 10px; }
+}
+@media print {
+  .live-project #design-panel { display: none !important; }
+  .live-project { display: block !important; }
+  .live-project[hidden] { display: none !important; }
+}
