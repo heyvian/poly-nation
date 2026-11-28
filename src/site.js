@@ -216,7 +216,7 @@ const siteWorkspace = (() => {
       marineReserve: marineStudy && canalDepth >= SITE_MIN_FIREBOAT_DEPTH ? siteFirehallReserve(boatCapacity) : 0,
       fitFirehall(building, floor) {
         const bay = siteFirehallBoatBay(building, position, districtWater, terrain,
-          building.lobby.angle + angle, boatCapacity, { floor, context });
+          building.lobby.angle + angle, boatCapacity, { floor, context: (corners, bottom, top) => context(corners, bottom, top, false) });
         if (!bay) return null;
         const { at, point, ...geometry } = bay;
         return { ...geometry, blockedDocks: siteFirehallDockConflicts(bay, building, position, angle) };
@@ -230,18 +230,15 @@ const siteWorkspace = (() => {
             const station = cutRadius(radius, azimuth);
             return point(station * Math.cos(azimuth), station * Math.sin(azimuth));
           },
-          wetBays = new Set(), coreReach = cutRadius(R, Math.PI / slotN),
+          wetBays = new Set(), waterDocks = new Set(), coreReach = cutRadius(R, Math.PI / slotN),
           reachesWater = water.overlaps(position, R + MODULE.depth + BUILD_SECTION.dockGap + 3),
           cutsCore = reachesWater && water.overlaps(position, coreReach),
           arcCache = new Map(),
           areaCache = new Map();
         const dockFootprints = Array.from({ length: slotN }, (_, j) =>
           siteModuleFootprint(core, { angle: TAU * j / slotN }, position, angle));
-        if (reachesWater) for (const [j, footprint] of dockFootprints.entries()) {
-          if (water.overlapsFootprint(footprint.corners)) wetBays.add(j);
-        }
         function dryArcs(lo, hi, start, end) {
-          if (!cutsCore) return [[start, end]];
+          if (!cutsCore || !span.raised && lo >= r - 1e-7) return [[start, end]];
           const key = [lo, hi, start, end].join('/');
           if (arcCache.has(key)) return arcCache.get(key);
           const steps = Math.max(1, Math.ceil((end - start) * hi / 1.25)), dry = [];
@@ -256,7 +253,7 @@ const siteWorkspace = (() => {
           return dry;
         }
         function wetArea(lo, hi, start = 0, end = TAU) {
-          if (!cutsCore) return 0;
+          if (!cutsCore || !span.raised && lo >= r - 1e-7) return 0;
           const key = [lo, hi, start, end].join('/');
           if (areaCache.has(key)) return areaCache.get(key);
           const strips = Math.max(1, Math.ceil((end - start) * hi / 0.75)), step = (end - start) / strips;
@@ -270,17 +267,29 @@ const siteWorkspace = (() => {
           areaCache.set(key, area);
           return area;
         }
-        const crosses = reachesWater && Boolean(water.anchor(R + 3.15)),
+        const anchor = reachesWater && water.anchor(R + 3.15), crosses = Boolean(anchor),
           base = BUILD_SECTION.slabBase + BUILD_SECTION.slabThickness,
           envelope = Math.max(R + 3.15, Math.hypot(R + BUILD_SECTION.dockGap + MODULE.depth + 2.05, MODULE.width / 2 + 0.4)),
           groundSlots = dockFootprints.map((_, j) => ({ f: 0, j, i: j, angle: TAU * j / slotN })),
           gradeFit = reachesWater ? siteGroundStorey({ ...core, slots: groundSlots }, terrain, position, angle, R + 3.15, water) : null,
-          floor = Math.max((gradeFit && crosses ? gradeFit.near + 0.22 : ground + base) + grade,
+          gradeFloor = Math.max((gradeFit && crosses ? gradeFit.near + 0.22 : ground + base) + grade,
             gradeFit && crosses ? gradeFit.peak - 2 : (gradeFit?.peak ?? siteTerrainMaximum(terrain, position, envelope)) + 0.24,
             crosses ? level + 0.25 : -Infinity),
+          pitch = floorPitch(state.slabThickness),
+          channel = crosses ? siteChannelStructure(position, R + 3.15, swingMastRadius(r), water, terrain, angle, anchor) : null,
+          span = siteCanalSpan(anchor, channel?.depth ?? 0, level, gradeFloor, pitch, state.slabThickness),
+          floor = span.floor,
           floorHigh = state.craneRunway === 'moat' ? Math.max(floor, level + base + 0.65) : floor,
-          contextBays = new Set(), pitch = floorPitch(state.slabThickness);
+          contextBays = new Set();
         for (const [j, footprint] of dockFootprints.entries()) {
+          if (reachesWater && water.overlapsFootprint(footprint.corners)) {
+            for (let f = 0; f < state.floors; f++) {
+              const bottom = floor + f * pitch - BUILD_SECTION.rootDepth - 0.15;
+              if (bottom >= level + SITE_CANAL_MINIMUM_CLEARANCE && (f || !span.raised)) continue;
+              waterDocks.add(f * slotN + j);
+              if (!f) wetBays.add(j);
+            }
+          }
           if (!context(footprint.corners)) continue;
           const cosDock = Math.cos(footprint.angle), sinDock = Math.sin(footprint.angle);
           for (let f = 0; f < state.floors; f++) {
@@ -293,7 +302,7 @@ const siteWorkspace = (() => {
           }
         }
         const fit = {
-          wetBays, contextBays, cutRing: wetArea(r, R), cutCourt: wetArea(0, r), dryArcs, wetArea,
+          wetBays, waterDocks, contextBays, cutRing: wetArea(r, R), cutCourt: wetArea(0, r), dryArcs, wetArea,
           clearContext(azimuth, from, to, width, low, high) {
             const left = siteLine(position, angle + azimuth, -width / 2), right = siteLine(position, angle + azimuth, width / 2);
             return !context([left(from), left(to), right(to), right(from)], floor - base + low, floorHigh - base + high);
@@ -313,7 +322,7 @@ const siteWorkspace = (() => {
               }));
           },
           // The detailed foundation may raise this datum to clear the highest bank.
-          floor, foundation: floor - base
+          floor, gradeFloor, span, foundation: floor - base
         };
         if (fits.size >= 80) fits.clear();
         fits.set(fitKey, fit);
@@ -390,7 +399,8 @@ const siteWorkspace = (() => {
           landward = piled ? ' Landward stem walls bear on schematic piles.' : '',
           clearance = spans ? Math.min(...supports.rows.flatMap((row) => row.transfers.map(({ depth }) =>
             supports.crossingSoffit - depth - supports.water.level))) : 0,
-          structure = spans ? `The level above spans the canal with ${clearance.toFixed(1)} m minimum study clearance.${landward}`
+          structure = spans ? `${supports.canalSpan.raised ? 'The first elevated floor' : 'The level ground floor'} spans the canal with ${clearance.toFixed(1)} m minimum study clearance.` +
+            (supports.canalSpan.lift > 0.005 ? ` The core datum rises ${supports.canalSpan.lift.toFixed(2)} m to achieve 3.5 m clear.` : '') + landward
             : piled ? 'Landward stem walls bear on schematic piles.' : 'Footings follow the local grade.',
           atrium = supports.lookouts.filter(({ type }) => type !== 'dock').length,
           openAir = supports.lookouts.some(({ type }) => type === 'dock'),

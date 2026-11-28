@@ -140,7 +140,7 @@ function planCanalAtriumEnclosure(model, plan, districtSurface, crossDirection) 
     });
     return clipDrawingLine(...ends, planes) ? [span.depth] : [];
   })),
-    top = plan.crossingSoffit - Math.max(0, ...affectedTransfers) - 0.08,
+    top = (plan.atriumSoffit ?? plan.crossingSoffit) - Math.max(0, ...affectedTransfers) - 0.08,
     bottom = Math.max(plan.floor + 2.22, study.level + plan.water.clearance + 0.15);
   if (model.layers.length < 2 || top - bottom < 0.15)
     return { ...unsealed, reason: 'The enclosure needs a second floor and room above the study navigation clearance.' };
@@ -180,7 +180,7 @@ function planCanalAtriumEnclosure(model, plan, districtSurface, crossDirection) 
     upperStair = canalAtriumUpperStair(model, plan, portal),
     glazingArea = openingArea * Math.hypot(1, slope) + banks.reduce((sum, { a, b, length }) =>
       sum + length * ((roof(a) + roof(b)) / 2 - plan.floor), 0) + returns.reduce((sum, [a, b]) =>
-      sum + Math.hypot(a[0] - b[0], a[2] - b[2]) * (plan.crossingSoffit - (roof(a) + roof(b)) / 2), 0);
+      sum + Math.hypot(a[0] - b[0], a[2] - b[2]) * ((plan.atriumSoffit ?? plan.crossingSoffit) - (roof(a) + roof(b)) / 2), 0);
   return { mode, fitted: true, openingArea, glazingArea, residualOpenArea: 0, faces, banks, roof, returns, portal, upperStair, crossDirection,
     normalBearing: mod(crossDirection - Math.PI / 2, TAU) };
 }
@@ -268,7 +268,7 @@ function canalAtriumUpperStair(model, plan, portal) {
         for (let i = -2; i <= 30; i++) {
           const t = i / 28, angle = top + direction * turn * t,
             [x, z] = siteLine(plan.position, angle + plan.angle)(radius),
-            depth = plan.pitch * clamp(t, 0, 1), localY = plan.crossingDeck - depth;
+            depth = plan.pitch * clamp(t, 0, 1), localY = plan.floor + plan.pitch - depth;
           if (!dry(angle) || conflicts(angle)) {
             clear = false;
             break;
@@ -293,7 +293,7 @@ function canalAtriumUpperStair(model, plan, portal) {
               station = dx * Math.cos(row.angle) + dz * Math.sin(row.angle);
             return Math.abs(cross) < 1.12 && row.transfers.some(({ from, to, depth }) =>
               station > from - 0.65 && station < to + 0.65 &&
-              localY - 0.25 < plan.crossingSoffit && localY + 2.25 > plan.crossingSoffit - depth);
+              localY - 0.25 < (plan.atriumSoffit ?? plan.crossingSoffit) && localY + 2.25 > (plan.atriumSoffit ?? plan.crossingSoffit) - depth);
           });
           if (underTransfer) {
             clear = false;
@@ -335,7 +335,7 @@ function drawCanalAtriumEnclosure(mesh, plan) {
       mesh.line(upper(p), upper(q), metal);
     }
   }
-  for (const [a, b] of returns) pane(a, b, roof(a), roof(b), plan.crossingSoffit, plan.crossingSoffit);
+  for (const [a, b] of returns) pane(a, b, roof(a), roof(b), (plan.atriumSoffit ?? plan.crossingSoffit), (plan.atriumSoffit ?? plan.crossingSoffit));
   // The existing crossing rows take the glazed span to bank bearings. Keep new steel out of the water.
   mesh.mark('Site_Canal_Atrium_Rafters', 'Glazing rails and hangers at the raised crossing frame');
   const planes = faces.map(canalGlassEdges), reach = plan.radius * 1.01,
@@ -355,7 +355,7 @@ function drawCanalAtriumEnclosure(mesh, plan) {
       const count = Math.ceil(Math.hypot(a[0] - b[0], a[2] - b[2]) / 2.12);
       for (let i = 0; i < count; i++) {
         const p = drawingMix(a, b, (i + 0.5) / count);
-        drawAssemblyMember(mesh, upper(p), at(p, plan.crossingSoffit - depth), 0.045, metal);
+        drawAssemblyMember(mesh, upper(p), at(p, (plan.atriumSoffit ?? plan.crossingSoffit) - depth), 0.045, metal);
       }
     }
   }

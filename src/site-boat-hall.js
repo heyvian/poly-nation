@@ -15,9 +15,12 @@ function siteFirehallReserve(capacity) {
 function siteFirehallPortals(model, position, bearing, water) {
   const pitch = TAU / model.slotN, portals = [];
   for (let slot = 0; slot < model.slotN; slot++) {
-    if (model.blocked.has(slot)) continue;
     const angle = slot * pitch, radius = coreBoundaryRadius(model, model.R, angle),
-      at = siteLine(position, angle + bearing);
+      at = siteLine(position, angle + bearing), candidate = model.slots[slot],
+      frontage = model.circulation.regions.some(q => q.f === 0 && q.R >= model.R - 1e-6 &&
+        q.kind !== 'elevator' && q.kind !== 'lobbyDivider' && angDist(angle, (q.start + q.end) / 2) <= (q.end - q.start) / 2 + 1e-7);
+    if (model.blocked.has(slot) && (!candidate.contextReserved && !candidate.siteReserved || !frontage ||
+        model.lobby.blocked.has(slot) || model.feature.blocked.has(slot) || model.feature.climbing?.blocked.has(slot))) continue;
     if (siteDryWalk(water, position, angle + bearing, radius - 1.25, radius + 0.4, 4.3))
       portals.push({ slot, angle, at, radius });
   }

@@ -2297,7 +2297,7 @@ function autoGeometry(coreTotal, rinseCore) {
 // Regenerate the architectural model from state. Fit floor area, reserve features, and then place the inventory.
 function derive(dockVariant = state.dockVariant, siteContext =
   typeof siteWorkspace === 'undefined' ? null : siteWorkspace.designConstraints?.(), reserveMarine = true,
-  inventoryLimit = state.modules) {
+  inventoryLimit = state.modules, marineAttempts = 0) {
   const floorHeight = floorPitch(state.slabThickness),
     sum = (a) => a.reduce((x, y) => x + y, 0),
     retailWant = (n) => apportion(state.vacancy, Math.max(0, n))[3],
@@ -2398,7 +2398,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
     }
     const { R, r, width } = geom,
       site = siteContext?.resolve(R, r, slotN, state.coreEnvelope),
-      siteBlocks = new Set([...(site?.wetBays ?? []), ...(site?.contextBays ?? [])]),
+      siteBlocks = new Set([...(site?.waterDocks ?? site?.wetBays ?? []), ...(site?.contextBays ?? [])]),
       court = Math.PI * r * r - (site?.cutCourt ?? 0),
       ringArea = ringPer * state.floors - lobby.voidArea - (site?.cutRing ?? 0),
       programRing = ringArea - l,
@@ -2609,9 +2609,10 @@ function derive(dockVariant = state.dockVariant, siteContext =
       roofPlan
     };
     if (site) result.siteGeometry = {
-      wetBays: site.wetBays, contextBays: site.contextBays, canalArea: site.cutRing + site.cutCourt,
+      wetBays: site.wetBays, waterDocks: site.waterDocks, contextBays: site.contextBays, canalArea: site.cutRing + site.cutCourt,
       ringCutArea: site.cutRing, atriumCutArea: site.cutCourt,
-      ground: siteContext.ground, floor: site.floor, position: siteContext.position, angle: siteContext.angle
+      ground: siteContext.ground, floor: site.floor, gradeFloor: site.gradeFloor, span: site.span,
+      position: siteContext.position, angle: siteContext.angle
     };
     const max = rawMax - blocked.size;
     if (count + k > max - marineDock) return null;
@@ -2734,7 +2735,11 @@ function derive(dockVariant = state.dockVariant, siteContext =
     probe.crane = planModuleCrane(probe, state.craneRunway);
     probe.plaza = designPlaza(R, lobby, slots, feature.climbing, probe.crane);
     marineHall = siteContext.fitFirehall(probe, siteGeometry.floor);
-    if (!marineHall) return derive(dockVariant, siteContext, false);
+    if (!marineHall) {
+      if (marineAttempts < 3 && count > 4)
+        return derive(dockVariant, siteContext, true, count - 3, marineAttempts + 1);
+      return derive(dockVariant, siteContext, false);
+    }
     for (const id of marineHall.blockedDocks) {
       if (!blocked.has(id)) max--;
       blocked.add(id);
@@ -2742,7 +2747,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
     }
     if (count + k > max) {
       const nextLimit = Math.max(0, max - k);
-      return derive(dockVariant, siteContext, nextLimit < inventoryLimit, nextLimit < inventoryLimit ? nextLimit : state.modules);
+      return derive(dockVariant, siteContext, nextLimit < inventoryLimit, nextLimit < inventoryLimit ? nextLimit : state.modules, marineAttempts);
     }
     slots[marineHall.connection.slot].firehallPortal = true;
     core[FIREHALL] = marineHall.area;

@@ -1,5 +1,10 @@
 # Changelog
 
+## Canal clearance and district circulation
+
+- Keep the level ground floor across the canal when the deepest transfer girder clears the study water by 3.5 m. Use the first elevated floor and a minimal datum adjustment when the lower span falls short. Preserve the atrium opening.
+- Fit terrain-following walking and cycling routes before allocating docks. Give mapped bridges distinct arch, covered, truss, beam and cable configurations.
+
 ## Firehall core wing
 
 - Extend the lower core directly along the canal for the marine workshop and berths. Continue the first elevated slab and match the opaque façade thickness. Reserve intersecting docks and move elevated runway supports clear of the wing.

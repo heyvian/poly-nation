@@ -8,6 +8,7 @@ const SITE_PILE_CAP_WIDTH = 0.90;
 const SITE_PILE_CAP_COVER = 0.33;
 const SITE_PILE_CAP_DEPTH = 0.48;
 const SITE_PILE_DISPLAY_LENGTH = 3.2;
+const SITE_CANAL_MINIMUM_CLEARANCE = 3.5;
 
 function siteDiskPlanes([x, z], radius) {
   // Tangent half-planes enclose the full circular footprint.
@@ -151,6 +152,33 @@ function siteGirderRow(position, angle, offset, radius, water, terrain, reach) {
     supports.push({ at: span.from, bank: true }, { at: span.to, bank: true });
   }
   return { at, angle, offset, half, transfers, supports, unresolved };
+}
+
+function siteChannelStructure(position, radius, mast, water, terrain, bearing, anchor) {
+  const reach = Math.max(110, radius * 2.6), angle = siteCrossingAngle(water, anchor, bearing + Math.PI / 2, reach),
+    offsets = [-0.7, -0.35, 0, 0.35, 0.7].map(fraction => radius * fraction);
+  let offset = 0;
+  if (anchor) {
+    offset = clamp((anchor[1] - position[1]) * Math.cos(angle) - (anchor[0] - position[0]) * Math.sin(angle),
+      -radius * 0.98, radius * 0.98);
+    const nearest = offsets.reduce((a, b) => Math.abs(a - offset) <= Math.abs(b - offset) ? a : b);
+    if (Math.abs(nearest - offset) < radius * 0.16) offsets[offsets.indexOf(nearest)] = offset;
+    else offsets.push(offset);
+  }
+  const mastCrossing = mast > 0 && water.overlaps(position, mast + 1.65);
+  if (mastCrossing) for (const edge of [-mast, mast])
+    if (!offsets.some(station => Math.abs(station - edge) < 0.5)) offsets.push(edge);
+  const rows = (anchor ? offsets : [0]).map(station => siteGirderRow(position, angle, station, radius, water, terrain, reach));
+  return { angle, offset, mastCrossing, rows, depth: Math.max(0.46, ...rows.flatMap(row => row.transfers.map(span => span.depth))) };
+}
+
+function siteCanalSpan(anchor, depth, waterLevel, gradeFloor, pitch, slabDepth) {
+  const levelClearance = gradeFloor - slabDepth - depth - waterLevel,
+    raised = Boolean(anchor && levelClearance < SITE_CANAL_MINIMUM_CLEARANCE - 1e-8),
+    lift = raised ? Math.max(0, SITE_CANAL_MINIMUM_CLEARANCE - levelClearance - pitch) : 0,
+    floor = gradeFloor + lift, deck = floor + (raised ? pitch : 0), soffit = deck - slabDepth;
+  return { raised, lift, floor, deck, soffit, levelClearance,
+    clearance: anchor ? soffit - depth - waterLevel : null };
 }
 
 function siteLandwardRuns(at, from, to, water, transfers = []) {
@@ -538,29 +566,17 @@ function siteFoundationPlan(model, terrain, {
     boatBay = matchedDesign && canalDepth >= SITE_MIN_FIREBOAT_DEPTH && districtSurface?.proposed?.length
       ? siteHydrateFirehall(model.marineHall) : null,
     surface = boatBay ? { ...districtSurface, garage: boatBay.triangles } : districtSurface,
-    water = siteFoundationWater(surface, position, Math.max(270 + radius, reach + radius)),
+    water = Object.assign(siteFoundationWater(surface, position, Math.max(270 + radius, reach + radius)), {
+      level: (surface?.level ?? terrain.datum) - terrain.datum,
+      clearance: SITE_CANAL_MINIMUM_CLEARANCE
+    }),
     district = boatBay ? siteFoundationWater(districtSurface, position, reach + radius) : water,
     districtAnchor = district.anchor(radius), anchor = districtAnchor ?? water.anchor(radius),
     lookouts = districtAnchor && lookout !== 'outdoor' ? siteCanalLookouts(model, district, position, angle) : [],
     outdoor = lookout !== 'atrium' ? siteOutdoorCanalLookout(model, district, position, angle) : null,
-    rowAngle = siteCrossingAngle(districtAnchor ? district : water, anchor, accessAngle + Math.PI / 2, reach),
-    offsets = [-0.7, -0.35, 0, 0.35, 0.7].map((fraction) => radius * fraction);
-  if (outdoor) lookouts.push(outdoor);
-  water.level = (surface?.level ?? terrain.datum) - terrain.datum;
-  water.clearance = Math.max(1.8, pitch - (storey.base - storey.underside) - 1.0);
-  let crossingOffset = 0;
-  if (anchor) {
-    crossingOffset = clamp((anchor[1] - position[1]) * Math.cos(rowAngle) -
-      (anchor[0] - position[0]) * Math.sin(rowAngle), -radius * 0.98, radius * 0.98);
-    const nearest = offsets.reduce((a, b) => Math.abs(a - crossingOffset) <= Math.abs(b - crossingOffset) ? a : b);
-    if (Math.abs(nearest - crossingOffset) < radius * 0.16) offsets[offsets.indexOf(nearest)] = crossingOffset;
-    else offsets.push(crossingOffset);
-  }
-  const mastRadius = model.feature.ride?.towerRadius ?? 0,
-    mastCrossing = mastRadius > 0 && water.overlaps(position, mastRadius + 1.65);
-  if (mastCrossing) for (const offset of [-mastRadius, mastRadius])
-    if (!offsets.some((station) => Math.abs(station - offset) < 0.5)) offsets.push(offset);
-  const rows = (anchor ? offsets : [0]).map((offset) => siteGirderRow(position, rowAngle, offset, radius, water, terrain, reach)),
+    mastRadius = model.feature.ride?.towerRadius ?? 0,
+    channel = siteChannelStructure(position, radius, mastRadius, districtAnchor ? district : water, terrain, angle, anchor),
+    { rows, angle: rowAngle, offset: crossingOffset, mastCrossing } = channel,
     { grid, columns, lateralBays, transferredColumns } = siteCoreBearings(model, terrain, position, angle, water, radius, rows, rowAngle, reach),
     crosses = Boolean(anchor),
     ground = water.overlaps(position, envelope) ? siteGroundStorey(model, terrain, position, angle, radius, water) : null,
@@ -572,13 +588,13 @@ function siteFoundationPlan(model, terrain, {
     runway = crane?.runway === 'elevated' ? siteRunwaySupports(crane, position, angle, water, 12, wingSupportClearance) : null,
     moatBounds = craneMoatBounds(crane),
     moatContact = siteMoatPlan(moatBounds, position, surface, terrain, water, Infinity),
-    floor = Math.max(matchedDesign ? model.siteGeometry.floor : Math.max((ground && crosses ? ground.near + 0.22 : groundAtPin + base) + grade,
+    gradeFloor = Math.max(matchedDesign ? (model.siteGeometry.gradeFloor ?? model.siteGeometry.floor) : Math.max((ground && crosses ? ground.near + 0.22 : groundAtPin + base) + grade,
       ground && crosses ? ground.peak - 2.0 : (ground ? ground.peak : siteTerrainMaximum(terrain, position, envelope)) + 0.24,
       crosses ? water.level + 0.25 : -Infinity),
       moatContact?.connected ? water.level + base + 0.65 : -Infinity),
-    foundation = floor - base,
-    crossingDeck = floor + (crosses ? pitch : 0),
-    crossingSoffit = crossingDeck - (storey.base - storey.underside),
+    span = siteCanalSpan(anchor, channel.depth, water.level, gradeFloor, pitch, storey.base - storey.underside),
+    { floor, deck: crossingDeck, soffit: crossingSoffit } = span,
+    foundation = floor - base, atriumSoffit = floor + pitch - (storey.base - storey.underside),
     moat = moatContact && { ...moatContact, level: moatContact.connected ? water.level : Math.min(moatContact.level, foundation + MOAT_WATER_LEVEL),
       runway: siteRunwaySupports(crane, position, angle, water, 4.8) },
     coreRadius = grid.outer,
@@ -589,6 +605,12 @@ function siteFoundationPlan(model, terrain, {
     perimeter = foundationRings[1],
     accesses = [],
     terrace = ground && crosses ? { ...terrain, groundProfile: siteTerraceProfile(ground, position, radius, floor) } : terrain;
+  if (outdoor) lookouts.push(outdoor);
+  if (boatBay && Math.abs(boatBay.serviceFloor - floor) > 1e-8) {
+    const shift = floor - boatBay.serviceFloor;
+    Object.assign(boatBay, { serviceFloor: floor, roofLevel: boatBay.roofLevel + shift,
+      ceiling: boatBay.ceiling + shift, deck: Math.min(floor, boatBay.level + 0.84) });
+  }
   if (runway) {
     const naturalHead = foundation + crane.groundRail,
       headroom = siteTerrainMaximum(terrain, position, runway.radii[1] + 0.7) + 2.6 + CRANE_ELEVATED_GIRDER_DEPTH,
@@ -638,8 +660,9 @@ function siteFoundationPlan(model, terrain, {
     dockFloors.set(slot.j, floors);
   }
   const plan = { position, angle, radius, foundation, floor, pitch, roofLevel: model.roofPlan.y, dockFloors, groundAtPin, water, rows,
-    crossingOffset, anchor, crossingDeck, crossingSoffit, lookouts,
-    omitted: ground?.omitted ?? new Set(), wetBays: ground?.wetBays ?? new Set(), mastCrossing, mastRadius, mastSeats,
+    crossingOffset, anchor, crossingDeck, crossingSoffit, atriumSoffit, atriumRadius: model.r, canalSpan: span, lookouts,
+    omitted: matchedDesign ? (model.siteGeometry.waterDocks ?? model.siteGeometry.wetBays) : ground?.omitted ?? new Set(),
+    wetBays: matchedDesign ? model.siteGeometry.wetBays : ground?.wetBays ?? new Set(), mastCrossing, mastRadius, mastSeats,
     grid, columns, lateralBays, transferredColumns, foundationRings, crane,
     terrain: finishedTerrain, originalTerrain: terrain, gradeReach, surface, accesses, accessAngle, moat, perimeter, runway, boatBay, lowerRooms,
     contextReach: Math.max(envelope, model.crane?.extent ?? 0, boatBay?.contextReach ?? 0,
@@ -1097,7 +1120,9 @@ function siteSectionCuts(plan, dockStructure = 'side-truss') {
     foundation = {
       kind: 'foundation',
       title: channel ? 'Canal crossing and foundations' : 'Core foundations and site grade',
-      note: channel ? 'The first elevated deck bridges the canal. The ground storey remains open where the water passes through.'
+      note: channel ? (plan.canalSpan.raised
+        ? 'The first elevated deck carries the crossing where a level ground-floor span would have less than 3.5 m clear.'
+        : 'The ground-floor slab spans on dry-bank bearings at the same level as the rest of the core.')
         : plan.anchor ? 'The section shows the water crossing where dry-bank supports are unresolved.'
           : 'Pile-supported concrete walls follow the grade beneath the level ground floor.',
       at: row.at, angle: row.angle, from: Math.min(-radius - 9, ...row.transfers.map((span) => span.from - 7)),

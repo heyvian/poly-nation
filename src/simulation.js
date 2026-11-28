@@ -601,13 +601,15 @@ function buildNavigation(m, includeBridgeSeats = true) {
 }
 
 function sitePathOverWater(site, a, b) {
-  const low = site.crossingSoffit - site.foundation - 1e-6;
+  const level = site.canalSpan && !site.canalSpan.raised,
+    low = (level ? site.atriumSoffit : site.crossingSoffit) - site.foundation - 1e-6;
   if (Math.min(a[1], b[1]) >= low) return false;
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2],
     c = Math.cos(site.angle), s = Math.sin(site.angle), [x, z] = site.position,
     reach = Math.hypot(dx, dz), steps = Math.max(1, Math.ceil(reach / 0.7));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps, px = a[0] + dx * t, pz = a[2] + dz * t;
+    if (level && Math.hypot(px, pz) >= site.atriumRadius - 0.04) continue;
     if (a[1] + dy * t < low && site.water.overlaps([x + px * c - pz * s, z + px * s + pz * c], 0.15)) return true;
   }
   return false;

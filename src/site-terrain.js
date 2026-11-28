@@ -163,12 +163,13 @@ function siteMoatFootprint(moat, [x, z]) {
   return triangles;
 }
 
-function siteCanalOpening(plan) {
+function siteCanalOpening(plan, atriumOnly = false) {
   if (!plan?.anchor) return null;
-  const { terrain, surface, crossingSoffit: soffit } = plan,
+  const { terrain, surface } = plan, soffit = atriumOnly ? plan.atriumSoffit : plan.crossingSoffit,
     cells = Math.max(terrain.count - 1, 32), study = siteWaterStudy(terrain, surface, cells),
     cell = (coordinate) => clamp(Math.floor((0.5 - coordinate / terrain.size) * cells), 0, cells - 1),
-    roof = { x: 0, y: 1, z: 0, level: soffit };
+    roof = { x: 0, y: 1, z: 0, level: soffit },
+    interior = atriumOnly ? siteDiskPlanes(plan.position, plan.atriumRadius - 0.035) : [];
   function dryParts(points, stripMast = false) {
     if (points.every((p) => p[1] >= soffit)) return [points];
     if (stripMast) {
@@ -181,7 +182,7 @@ function siteCanalOpening(plan) {
       for (let j = Math.min(...columns); j <= Math.max(...columns); j++)
         for (const planes of study.index[i * cells + j]) candidates.add(planes);
     if (!candidates.size) return [points];
-    const volumes = [...candidates].map((planes) => [...planes, roof]);
+    const volumes = [...candidates].map((planes) => [...planes, roof, ...interior]);
     if (points.length === 3) return terrainOutsideSiteWater(points, volumes);
     let segments = [points];
     for (const volume of volumes) segments = segments.flatMap(([a, b]) => {
@@ -399,7 +400,8 @@ function siteAssemblyMesh(
     extendRunway = supportPlan && model.crane?.runway === 'elevated' &&
       assembly.groups.some(({ layer }) => layer === 'Crane_Elevated_Runway_Columns'),
     supportMoat = siteMoat && assembly.groups.some(({ layer }) => layer === 'Crane_Moat_Runway');
-  const dryGeometry = siteCanalOpening(supportPlan);
+  const dryGeometry = siteCanalOpening(supportPlan),
+    atriumOpening = supportPlan?.anchor && !supportPlan.canalSpan.raised ? siteCanalOpening(supportPlan, true) : null;
   if (supportPlan && includeFoundations)
     drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth, dryGeometry);
   const relative = relativeToBuilding || buildingCoordinates;
@@ -435,9 +437,10 @@ function siteAssemblyMesh(
     if (extendRunway && group.layer === 'Crane_Elevated_Runway_Columns') continue;
     if (siteMoat && /^(Crane_Moat|Crane_Moat_Water|Crane_Moat_Runway_Piers|Crane_Moat_Guards)$/.test(group.layer)) continue;
     mesh.mark(group.layer, group.name, group.pick);
-    const protectElevatedParts = /^(Crane_|Dock(?:ing)?_|Modules?_|Assembly_(?:Open_|Module_|Dock_)|Site_Canal_Lookout_)/.test(group.layer) &&
+    const protectElevatedParts = /^(Crane_|Dock(?:ing)?_|Modules?_|Assembly_(?:Open_|Module_|Dock_)|Site_Canal_Lookout_|Atrium_Canal_)/.test(group.layer) &&
       group.layer !== 'Assembly_Dock_Stack_Supports',
-      cut = dryGeometry && !protectElevatedParts,
+      cut = !protectElevatedParts && (atriumOpening ?? dryGeometry),
+      cutHeight = atriumOpening ? supportPlan.atriumSoffit - foundation - 1e-7 : openingTop,
       stripMast = supportPlan?.mastCrossing && group.layer === 'Swing_Tower';
     for (const kind of ['solid', 'glass', 'lines']) {
       const vertices = assembly[kind],
@@ -445,9 +448,9 @@ function siteAssemblyMesh(
         limit = next?.[kind] ?? vertices.length, count = kind === 'lines' ? 2 : 3;
       for (let i = group[kind]; i < limit; i += count * 10) {
         const start = target.length;
-        if (cut && Math.min(vertices[i + 1], vertices[i + 11], count === 3 ? vertices[i + 21] : Infinity) < openingTop) {
+        if (cut && Math.min(vertices[i + 1], vertices[i + 11], count === 3 ? vertices[i + 21] : Infinity) < cutHeight) {
           const points = Array.from({ length: count }, (_, j) => world(vertices.slice(i + j * 10, i + (j + 1) * 10)));
-          dryGeometry.append(target, points, stripMast, relative ? toLocal : null);
+          cut.append(target, points, stripMast, relative ? toLocal : null);
         } else if (buildingCoordinates) {
           for (let j = 0; j < count * 10; j++) target.push(vertices[i + j]);
         } else {
