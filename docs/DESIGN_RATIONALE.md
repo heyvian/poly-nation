@@ -6,6 +6,16 @@ ARCH 606 · SAPL · University of Calgary · November 2026
 
 Poly Nation pairs a permanent civic ring with removable rooms at its edge. At the former Canada Creosote site in West Village, Calgary, Infinite Rinse makes repair part of the public experience. The project tests whether programme, routes and shared spaces can create more opportunities for people and other occupants to meet.
 
+## The current direction for Parcel 4
+
+The designer wants the district's routes to lead through the two lobbies and the atrium where nearby approaches can be joined. The ring walk, climbing-wall arrival, dry terraces and planted boulevards keep public life around the building as well as inside it. The canal can remain open, close with flat glazing, or change by season. A public stair descends to a mooring dock where it clears the structure, and the bridge and upper-level lookouts bring the water into view.
+
+The gantry clears Pumphouse Theatre and existing circulation, maintains a load path past lobby openings and serves as a public ride between module transfers. Modules arrive and depart by canal, with a cassette tested through the whole travel lane. The modular edge can include dimensionally compatible reused vehicles, changing programmes and owner-selected energy systems.
+
+Winter is part of the civic proposition. The atrium can be temperate, while enclosed spaces have independent comfort requirements. Plowed roof walks, volumetric snow, winter patio shelters, protected seating, atmospheric but shielded lighting, a working ride network and a seasonally adapted Firehall keep different kinds of public activity visible.
+
+The separate record follows all the design changes in detail. [Parcel 4 design decision record](PARCEL4_DESIGN_RECORD.md)
+
 ## Repair as a public project.
 
 Poly Nation places civic life above a ground in repair. Infinite Rinse brings pumping, filtration, cultivation and public education into the architectural programme.

@@ -114,6 +114,8 @@ In **Drawings**, **Show West Village terrain** controls the landscape around the
 
 Use **Design rationale** to open the illustrated ARCH 606 jury deck. Navigate with Previous and Next, the topic links, or the left and right arrow keys. Print shows the complete architectural record. Refreshing the same browser tab reopens the active workspace. Export JSON to carry a saved design to another browser or machine.
 
+The [Parcel 4 design record](docs/PARCEL4_DESIGN_RECORD.md) traces the decisions behind the public approaches, modular waterfront, winter comfort, rides and landscape. The deck includes the same record under **How the design changed**.
+
 ## Files
 - `index.html` — app markup and entry point. No bundler or build step. WebGL with software Canvas fallback. Native Rhino 3DM uses an optional network CDN and an offline Rhino Python export is also available.
 - `src/` — model, rendering, simulation, workspace controls, drawing exports and site processing. See `docs/CODE_MAP.md` for the entry points.

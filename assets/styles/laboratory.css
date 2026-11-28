@@ -921,3 +921,28 @@ body:not(.dr-open) .header-actions > .file-menu { display: block; }
 .site-attraction-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 #siteAttractionOverlay [data-site-wheel] { cursor: grab; touch-action: none; pointer-events: all; }
 #siteAttractionOverlay [data-site-wheel]:active { cursor: grabbing; }
+
+.dr-decision-record {
+  display: grid;
+  gap: 0.55rem;
+  margin: 1.25rem 0;
+}
+.dr-decision-entry {
+  padding: 0.85rem 1rem;
+  background: #f6f6ef;
+  border: 1px solid #d7ded3;
+  border-radius: 0.42rem;
+}
+.dr-decision-entry summary {
+  color: #36574b;
+  font-weight: 650;
+  cursor: pointer;
+}
+.dr-decision-entry p {
+  max-width: 82ch;
+  margin: 0.7rem 0 0;
+}
+@media print {
+  .dr-decision-entry::details-content { content-visibility: visible !important; }
+  .dr-decision-entry { break-inside: avoid; }
+}
