@@ -505,9 +505,8 @@ const siteWorkspace = (() => {
       radius = Math.max(model.crane?.extent ?? 0, model.R + MODULE.depth);
     outline.mark('Parcel 4 camera bounds');
     const include = (a, b, p, y) => outline.line([a, b, p], [a, y, p], pen);
-    const area = district ? limits.slice(0, 2).flatMap((_, i) => [
-      [limits[i * 2], limits[1]], [limits[i * 2], limits[3]]
-    ]) : parcel;
+    const area = district ? [[limits[0], limits[1]], [limits[2], limits[1]],
+      [limits[2], limits[3]], [limits[0], limits[3]]] : parcel;
     if (!focusBuilding) for (const p of area) {
       const [x, z] = westVillageToGround(p, registration), grade = siteTerrainHeight(plan.terrain, x, z);
       include(x, grade, z, grade + 0.02);

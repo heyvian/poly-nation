@@ -449,8 +449,11 @@ function siteDistrictDrape(polygon, terrain, add) {
         if (planar.length < 3) continue;
         if (divisions === 1) add(planar);
         else {
-          const size = span / divisions;
-          for (let u = 0; u < divisions; u++) for (let v = 0; v < divisions; v++) {
+          const size = span / divisions,
+            range = (minimum, maximum, start) => [Math.max(0, Math.floor((minimum - start) / size)),
+              Math.min(divisions - 1, Math.floor((maximum - start) / size))],
+            [left, right] = range(minX, maxX, x), [far, near] = range(minZ, maxZ, z);
+          for (let u = left; u <= right; u++) for (let v = far; v <= near; v++) {
             const piece = clip(planar, x + u * size, z + v * size, size);
             if (piece.length >= 3) add(piece);
           }

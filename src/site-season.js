@@ -24,7 +24,7 @@ function siteDaylight(date, minutes) {
 }
 
 function siteSolarPreset(date, name) {
-  if (name === 'night') return 1320;
+  if (name === 'night') return siteDaylight(date, 1320).altitude <= -8 * Math.PI / 180 ? 1320 : 1430;
   const samples = Array.from({ length: 288 }, (_, i) => siteDaylight(date, i * 5).altitude);
   if (name === 'noon') return samples.indexOf(Math.max(...samples)) * 5;
   const horizon = -0.833 * Math.PI / 180;
