@@ -5,6 +5,7 @@ const CLIMATE_GLAZING = {
   triple: { label: 'Triple low-e', u: 1.0, solar: 0.36, visible: 0.55 }
 };
 const CLIMATE_HEAT_SETPOINT = 20, CLIMATE_COOL_SETPOINT = 26;
+const CLIMATE_ATRIUM_MINIMUM_AIR = 8;
 const AIR_HEAT_CAPACITY = 1206; // J/(m³·K)
 const CLIMATE_GROUND_TEMPERATURE = 7;
 const CLIMATE_STEPS = 6; // Ten-minute substeps under an hourly reporting clock.
@@ -76,7 +77,9 @@ function climateEnvelope(model, winter = false) {
         polygonLength = TAU * R * Math.sqrt(Math.tan(facet) / facet),
         perimeter = model.coreEnvelope === 'faceted' ? polygonLength : TAU * R,
         coreWall = Math.max(1, perimeter * pitch - lobbyWall),
-        roomEdge = model.rooms.filter(q => q.f === f && q.r <= r + 0.001).reduce((sum, q) => sum + q.end - q.start, 0),
+        floorRooms = model.rooms.filter(q => q.f === f),
+        enclosedArea = clamp(floorRooms.reduce((sum,q) => sum + q.area, 0), area * 0.12, area),
+        roomEdge = floorRooms.filter(q => q.r <= r + 0.001).reduce((sum, q) => sum + q.end - q.start, 0),
         edge = clamp(1 - (roomEdge - voidSpan * 0.4) / TAU, 0.08, 1),
         bays = model.slots.filter(slot => slot.f === f && !slot.blocked);
       let shutter = 0, glazed = lobbyWall * 0.55, module = 0, open = 0;
@@ -96,11 +99,13 @@ function climateEnvelope(model, winter = false) {
           if (sealMode === 'summer') open += closure;
         }
       }
-      return { area, volume: area * pitch, edge, opaque: Math.max(0, coreWall + lobbyWall - (shutter + glazed + module + open)),
+      return { area: enclosedArea, ringArea: area, volume: enclosedArea * pitch, edge,
+        opaque: Math.max(0, coreWall + lobbyWall - (shutter + glazed + module + open)),
         shutter, glazed, module, open, glazedFaces };
     });
   const seasonalGlazing = winter && canal?.floorGlass && canal.mode === 'seasonal';
   return { floors, pitch, r, R, court, roofArea, deckArea: Math.PI * inner ** 2, slope, bearing, geometry, sealMode, ...options,
+    atriumHeat: model.atriumHeat ?? 'off',
     openingArea: canal?.openingArea ?? 0, glazingArea: seasonalGlazing ? canal.openingArea : canal?.glazingArea ?? 0,
     residualOpenArea: seasonalGlazing ? 0 : canal?.residualOpenArea ?? canal?.openingArea ?? 0,
     canalOrientation: canal?.normalBearing ?? null, placed: Boolean(site) };
@@ -168,8 +173,11 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
     roofU = glazing.u * (1 - opaqueFraction) + 0.22 * opaqueFraction,
     canalGlass = CLIMATE_GLAZING.double,
     top = count - 1, roofHeight = floors * pitch,
+    tempering = day === 'cold' && envelope.atriumHeat === 'tempered',
+    atriumHeater = geometry.map((zone, f) => 45 * Math.max(0, zone.ringArea-zone.area) + court * (!f ? 0.18 : 0.075) * 1000),
     capacities = [...geometry.map(q => q.area * 112000 + q.volume * AIR_HEAT_CAPACITY),
-      ...geometry.map((_, f) => court * (f ? 26000 : 69000) + court * pitch * AIR_HEAT_CAPACITY)];
+      ...geometry.map((q, f) => court * (f ? 26000 : 69000) +
+        (court + q.ringArea - q.area) * pitch * AIR_HEAT_CAPACITY)];
   const solar = Array.from({ length: 24 * CLIMATE_STEPS }, (_, step) => {
     const met = climateWeatherAt(weather, (step + 0.5) / CLIMATE_STEPS), roof = climateRoofSun(envelope, met, glazing),
       wall = geometry.map(q => q.glazedFaces.reduce((sum, face) => {
@@ -185,7 +193,7 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
       hours = [];
       for (const [step, met] of solar.entries()) {
         const at = (step + 0.5) / CLIMATE_STEPS, occupied = at >= 8 && at < 20,
-          outside = met.temperature, moduleAir = day === 'hot' ? 26 : 18,
+          outside = met.temperature, moduleAir = day === 'hot' ? 26 : 20,
           capacity = capacities.map(cap => cap / dt), diagonal = [...capacity],
           rhs = capacity.map((cap, i) => cap * temperatures[i]), adjacent = Array.from({ length: count }, () => []);
         const connect = (i, j, ua) => {
@@ -209,8 +217,8 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
           rhs[f] += zone.area * (occupied ? 8 : 2) + met.wall[f];
           ambient(atrium, AIR_HEAT_CAPACITY * court * pitch * 0.24 / 3600, outside);
           const openPerimeter = zone.edge * r * TAU;
-          connect(f, atrium, AIR_HEAT_CAPACITY * openPerimeter * pitch * 0.012 *
-            (1 + 0.2 * Math.sqrt(Math.abs(air - atriumAir))) + (1 - zone.edge) * r * TAU * pitch * 0.6);
+          connect(f, atrium, AIR_HEAT_CAPACITY * openPerimeter * pitch * 0.0045 *
+            (1 + 0.15 * Math.sqrt(Math.abs(air - atriumAir))) + (1 - zone.edge) * r * TAU * pitch * 0.42);
           if (f) {
             connect(f - 1, f, zone.area * 0.32);
             connect(atrium - 1, atrium, AIR_HEAT_CAPACITY * court * pitch * 1.7 / 3600);
@@ -239,7 +247,8 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
           let error = 0;
           for (let i = 0; i < count; i++) {
             const steady = equation(i) / diagonal[i],
-              value = conditioned && i < floors ? clamp(steady, CLIMATE_HEAT_SETPOINT, CLIMATE_COOL_SETPOINT) : steady;
+              value = !conditioned ? steady : i < floors ? clamp(steady, CLIMATE_HEAT_SETPOINT, CLIMATE_COOL_SETPOINT) :
+                tempering ? Math.min(Math.max(steady, CLIMATE_ATRIUM_MINIMUM_AIR), steady + atriumHeater[i-floors] / diagonal[i]) : steady;
             error = Math.max(error, Math.abs(next[i] - value));
             next[i] = value;
           }
@@ -256,7 +265,8 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
               radiant = coreAir + glazingRadiant * Math.min(0.45, zone.glazed / zone.area) + (atriumAir - coreAir) * zone.edge * 0.27;
             return { core: (coreAir + radiant) / 2, atrium: (atriumAir + atriumRadiant) / 2,
               atriumAir, coreAir, lux: met.roof.daylight * skyFactor * 0.68,
-              heat: Math.max(0, loads[f]), cool: Math.max(0, -loads[f]) };
+              heat: Math.max(0, loads[f]), cool: Math.max(0, -loads[f]),
+              atriumHeat: conditioned && tempering ? Math.max(0, (diagonal[floors+f] * atriumAir - equation(floors+f)) / 1000) : 0 };
           });
         hours.push(zoneHours);
       }
@@ -269,7 +279,8 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
         zones = sample.map((zone, f) => ({ ...zone,
           lux: (zone.lux + steps[CLIMATE_STEPS / 2][f].lux) / 2,
           heat: steps.reduce((sum, hourStep) => sum + hourStep[f].heat, 0) / CLIMATE_STEPS,
-          cool: steps.reduce((sum, hourStep) => sum + hourStep[f].cool, 0) / CLIMATE_STEPS }));
+          cool: steps.reduce((sum, hourStep) => sum + hourStep[f].cool, 0) / CLIMATE_STEPS,
+          atriumHeat: steps.reduce((sum, hourStep) => sum + hourStep[f].atriumHeat, 0) / CLIMATE_STEPS }));
       return { outside: midpoint.temperature, roofSolar, zones };
     });
   }
@@ -328,6 +339,7 @@ function climateInterpretation(result, hour, floor) {
       : `The core feels close to the unconditioned case at this hour. Without heating or cooling, it is estimated at ${climateTemp(noHVAC)}.`,
     peakHeat = Math.max(...controlled.map(item => climateSum(item.zones, 'heat'))),
     peakCool = Math.max(...controlled.map(item => climateSum(item.zones, 'cool'))),
+    atriumHeat = climateSum(row.zones, 'atriumHeat'), lowAtriumAir = Math.min(...row.zones.map(reading => reading.atriumAir)),
     demand = peakHeat >= peakCool ? peakHeat : peakCool, usage = peakHeat >= peakCool ? 'heating' : 'cooling',
     area = envelope.geometry.reduce((sum, item) => sum + item.area, 0),
     alternateRow = result.canalComparison?.controlled[hour],
@@ -341,9 +353,12 @@ function climateInterpretation(result, hour, floor) {
     canalComparison = alternative ? ` ${alternateOpen ? 'Opening' : 'Sealing'} the canal in the comparison run ` +
       (Math.abs(change) < 0.3 ? 'makes little difference to this spot at this hour.' :
         `makes this floor’s atrium edge feel about ${Math.abs(change).toFixed(1)} °C ${change > 0 ? 'warmer' : 'cooler'}.`) +
-      (Math.abs(largerChange) >= 1 ? ` It ${largerChange > 0 ? 'adds' : 'reduces'} about ${climateQuantity(Math.abs(largerChange))} kW ${largerChange > 0 ? 'of' : 'from'} the core’s ${loadKind} demand at this hour.` : '') : '';
+      (Math.abs(largerChange) >= 1 ? ` The core needs about ${climateQuantity(Math.abs(largerChange))} kW ${largerChange > 0 ? 'more' : 'less'} ${loadKind} at this hour.` : '') : '';
   return [
-    ['Beside the atrium', `${climateLevel(floor)} feels like ${climateTemp(zone.atrium)}. ${note}${affected}`],
+    ['Beside the atrium', `${climateLevel(floor)} feels like ${climateTemp(zone.atrium)}. ${note}${affected}` +
+      (result.weather.date === CLIMATE_DAYS.cold.date && envelope.atriumHeat === 'tempered' ?
+        ` Background heat aims for 8 °C air in this semi-outdoor space. ${atriumHeat > 0.5 ? `It uses about ${climateQuantity(atriumHeat)} kW at this hour.` :
+          'It is idle at this hour.'}${lowAtriumAir < CLIMATE_ATRIUM_MINIMUM_AIR - 0.3 ? ` The coldest modeled floor only reaches ${climateTemp(lowAtriumAir)} air.` : ''}` : '')],
     ['Inside the core', controls],
     ['Canal and energy', (envelope.residualOpenArea > 0.5 ? `About ${climateQuantity(envelope.residualOpenArea)} m² is open to canal air. That gives outdoor air a direct route into the atrium. ` :
       envelope.glazingArea > 0.5 ? 'Glazing closes the modeled canal opening to direct outdoor air. ' : '') +
@@ -351,6 +366,28 @@ function climateInterpretation(result, hour, floor) {
         `Peak ${usage} for the core is ${climateQuantity(demand)} kW, or ${climateQuantity(demand * 1000 / area)} W per m² of core floor area.`) +
       canalComparison]
   ].map(([title, text]) => `<p><strong>${title}</strong> ${text}</p>`).join('');
+}
+
+function climatePhotovoltaics(model, assignments, seed) {
+  const bearing = model.sitePlan?.angle ?? model.siteGeometry?.angle ?? 0,
+    occupied = model.slots.filter(slot => !slot.blocked && (slot.p !== EMPTY || slot.use === 'retail')),
+    highest = new Map(), modules = [], mast = [], gantry = [];
+  for (const slot of occupied) highest.set(slot.j, Math.max(highest.get(slot.j) ?? 0, slot.f));
+  if (assignments.moduleDesign?.enabled && assignments.moduleDesign.solar !== false) for (const slot of occupied) {
+    const { solar } = moduleMaterialSelection(model, slot, assignments, seed),
+      overhang = highest.get(slot.j) > slot.f ? 0.32 : 1,
+      north = Math.sin(slot.angle+bearing) > 0.25;
+    for (const panel of solar) modules.push({ ...panel, factor: overhang * (north ? 0.73 : 1), north });
+  }
+  if (model.solarMast) for (const { angle, width } of mastSolarLayout(model.feature.ride))
+    mast.push({ azimuth: angle + bearing - Math.PI / 2, tilt: Math.PI / 2, area: width*1.54, factor: 0.87 });
+  const area = gantrySolarStations(model.crane).length * 2 * 1.2 * 1.31;
+  if (area) gantry.push({ azimuth: 0, tilt: 0, area, factor: 0.96 });
+  const output = (panels, met) => panels.reduce((watts, panel) => {
+    const { beam, diffuse } = climateIncident(met, panel.azimuth, panel.tilt);
+    return watts + (beam + diffuse) * panel.area * panel.factor * 0.20 * 0.86;
+  }, 0) / 1000;
+  return { modules, mast, gantry, output };
 }
 
 function climateChart(result, floor, hour) {
@@ -475,7 +512,8 @@ function climateDiagrams(result, context, row, floor, sun, hour) {
     <path d="M${x(-r)} ${y(roofY)}H${x(-R)}M${x(r)} ${y(roofY)}H${x(R)}" stroke="#4c665f" stroke-width="4"/>
     ${hasOpening ? `<rect x="${x(opening[0])}" y="${y(waterLevel)}" width="${x(opening[1])-x(opening[0])}" height="14" fill="#7db1bd"/>
       <path d="M${x(opening[0])} ${y(waterLevel)}V228M${x(opening[1])} ${y(waterLevel)}V228" stroke="#526f6a"/>
-      <path data-canal-envelope="${envelope.glazingArea > 0 ? 'glazed' : 'open'}" d="M${x(opening[0])} 228L${x(opening[0]+Math.min(4,r*0.18))} ${y(pitch)}"
+      <path data-canal-envelope="${envelope.glazingArea > 0 ? 'glazed' : 'open'}" d="M${x(opening[0])} 228${site.canalAtrium.floorGlass && envelope.glazingArea > 0 ?
+        'H'+x(opening[1]) : 'L'+x(opening[0]+Math.min(4,r*0.18))+' '+y(pitch)}"
         stroke="${envelope.glazingArea > 0 ? '#368897' : '#3d748b'}" stroke-dasharray="${envelope.glazingArea > 0 ? '0' : '3 3'}" stroke-width="2.4"/>` : ''}
     ${sun.altitude > 0 ? `<path d="M${cutX+side*arrowSpan} ${cutY-arrowRise}L${cutX} ${cutY}" stroke="#9b5b22" stroke-width="2.3" marker-end="url(#climateSectionArrow)"/>` : ''}
     <text x="225" y="18" text-anchor="middle">Canopy · ${climateQuantity(envelope.opaqueFraction * 100)}% insulated · ${result.roofU.toFixed(2)} W/(m²·K)</text>
@@ -492,9 +530,10 @@ const climateWorkspace = (() => {
       ['climateOpaque', 'atriumOpaquePct'],
       ['climateFins', 'atriumFinMode'],
       ['climateDocks', 'dockSeal'],
-      ['climateCanal', 'canalAtriumSeal']
+      ['climateCanal', 'canalAtriumSeal'],
+      ['climateAtriumHeat', 'atriumHeat']
     ];
-  let result, diagrams;
+  let result, diagrams, solarPanels;
 
   function saveSelection() {
     try {
@@ -509,7 +548,11 @@ const climateWorkspace = (() => {
     const { floor, hour } = climateSelection, row = result.controlled[hour], zone = row.zones[floor],
       sun = climateStudySun(), altitude = sun.altitude * 180 / Math.PI,
       heat = result.controlled.map(entry => climateSum(entry.zones, 'heat')),
-      cool = result.controlled.map(entry => climateSum(entry.zones, 'cool'));
+      cool = result.controlled.map(entry => climateSum(entry.zones, 'cool')),
+      tempering = result.controlled.map(entry => climateSum(entry.zones, 'atriumHeat')),
+      met = climateWeatherAt(result.weather, hour + 0.5),
+      commonPV = solarPanels.output([...solarPanels.mast, ...solarPanels.gantry], met),
+      modulePV = solarPanels.output(solarPanels.modules, met);
     $('climateTime').textContent = climateClock(hour) + ' MST';
     hourControl.setAttribute('aria-valuetext', climateClock(hour) + ' MST');
     $('climateMetrics').innerHTML = [
@@ -522,8 +565,14 @@ const climateWorkspace = (() => {
     climateDiagrams(result, diagrams, row, floor, sun, hour);
     $('climateInterpretation').innerHTML = climateInterpretation(result, hour, floor);
     $('climateLoads').innerHTML = [
-      ['Core heating', heat], ['Core cooling', cool]
+      ['Core heating', heat], ['Core cooling', cool], ['Atrium background heat', tempering]
     ].map(([label, data]) => `<div><strong>${label}</strong><span>${climateQuantity(Math.max(...data))} kW peak · ${climateQuantity(data.reduce((sum, value) => sum + value, 0))} kWh over 24 h</span></div>`).join('');
+    $('climateSolarStatus').textContent = solarPanels.modules.length || solarPanels.mast.length || solarPanels.gantry.length ?
+      `Clear-sky solar at this hour · ${modulePV.toFixed(1)} kW from modules and ${commonPV.toFixed(1)} kW from the shared mast and gantry. ` +
+      (solarPanels.modules.some(panel => panel.north) ? 'North-side panels receive diffuse light and lose more direct sun to the building. ' : '') +
+      (tempering[hour] > 0.5 ? `Shared solar equals about ${Math.round(commonPV/tempering[hour]*100)}% of the atrium’s ${climateQuantity(tempering[hour])} kW heat demand if used directly for electric heat. ` : '') +
+      'Module power stays with the individual unit. The estimate omits snow cover and storage.' :
+      'Enable module, mast or gantry solar panels to compare their estimated output here.';
     $('climateFloorReadings').innerHTML = row.zones.map((value, f) => `<tr ${f === floor ? 'class="climate-selected"' : ''}>
       <th scope="row">${climateLevel(f)}</th><td>${climateTemp(value.coreAir)}</td><td>${climateTemp(value.core)}</td>
       <td>${climateTemp(value.atrium)}</td><td>${climateQuantity(value.lux)} lx</td></tr>`).join('');
@@ -532,6 +581,7 @@ const climateWorkspace = (() => {
   function open(modelToStudy) {
     const placed = modelToStudy.sitePlan ? modelToStudy : siteWorkspace.designModel(modelToStudy);
     result = runClimateStudy(placed, climateSelection);
+    solarPanels = climatePhotovoltaics(placed, materialWorkspace.assignments(), state.seed);
     diagrams = climateDiagramContext(placed);
     const { envelope, weather, roofU } = result;
     const canal = placed.sitePlan?.canalAtrium;
@@ -602,12 +652,12 @@ const climateWorkspace = (() => {
   });
   $('climateCsv').addEventListener('click', () => {
     if (!result) return;
-    const rows = ['date,time_mst,level,outdoor_air_c,core_air_hvac_c,core_operative_hvac_c,core_operative_free_c,atrium_edge_operative_c,atrium_edge_lux,core_heating_kw,core_cooling_kw,roof_solar_kw'];
+    const rows = ['date,time_mst,level,outdoor_air_c,core_air_hvac_c,core_operative_hvac_c,core_operative_free_c,atrium_edge_operative_c,atrium_edge_lux,core_heating_kw,core_cooling_kw,roof_solar_kw,atrium_background_heat_kw'];
     const date = result.weather.date;
     for (const [h, row] of result.controlled.entries())
       for (const [f, entry] of row.zones.entries())
         rows.push([date, climateClock(h), f + 1, ...[row.outside, entry.coreAir, entry.core, result.free[h].zones[f].core,
-          entry.atrium, entry.lux, entry.heat, entry.cool, row.roofSolar].map(value => value.toFixed(3))].join(','));
+          entry.atrium, entry.lux, entry.heat, entry.cool, row.roofSolar, entry.atriumHeat].map(value => value.toFixed(3))].join(','));
     downloadBlob(rows.join('\r\n') + '\r\n', 'text/csv;charset=utf-8', 'poly-nation-climate-' + date + '.csv');
   });
   document.addEventListener('west-village-change', () => {

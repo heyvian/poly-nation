@@ -577,7 +577,19 @@ function drawCanalAtriumDockStair(mesh, { point, stair }, angle, floor, metal, d
 }
 
 function canalAtriumSectionCut(plan) {
-  if (!plan.canalAtrium?.roof) return null;
+  const canal = plan.canalAtrium;
+  if (!canal?.roof && canal?.portal?.stair) {
+    const { portal } = canal, { run, side, dockLevel } = portal.stair,
+      p = portal.point(0, 0.75), q = portal.point(side, 0.75),
+      angle = Math.atan2(q[2]-p[2], q[0]-p[0]), at = siteLine([p[0], p[2]], angle);
+    return { kind: 'canal-envelope', title: 'Atrium and canal · Public water access',
+      note: canal.mode === 'floor-glass' ? 'Walk-on glass sits at ground floor. The glazed vestibule keeps the water stair within the sealed boundary.' :
+        canal.mode === 'seasonal' ? 'The summer section shows the open canal. In winter, glazed panels close this opening at ground floor.' :
+          'A guarded landing from the atrium links to a public dock at the study water level.',
+      at, angle, from: -5, to: run + 6, crown: plan.floor + 3.25, recede: 2.2,
+      labels: [[0, plan.floor, 'Atrium public landing'], [run + 2.0, dockLevel, 'Canal dock'], [run + 1.4, plan.water.level - 0.08, 'Study water level']] };
+  }
+  if (!canal?.roof) return null;
   const { portal, roof, faces, crossDirection } = plan.canalAtrium,
     points = faces.flat(), p = portal ? portal.point(0, 0) : points.reduce((sum, q) => sum.map((value, i) =>
       value + q[i] / points.length), [0, 0, 0]),

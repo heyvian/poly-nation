@@ -86,6 +86,9 @@ const UNASSIGNED = { id: 'unused', name: 'Unassigned', short: '—', goal: 0, co
     atriumOpaquePct: 0,
     atriumFinMode: 'none',
     canalAtriumSeal: 'open',
+    atriumHeat: 'tempered',
+    solarMast: false,
+    solarGantry: false,
     craneStage: 'parked',
     craneRunway: 'elevated',
     craneBearing: 316,
@@ -423,9 +426,15 @@ $('atriumBridges').onchange = () => {
   state.atriumBridges = $('atriumBridges').value;
   scheduleUpdate();
 };
-for (const key of ['coreEnvelope', 'dockSeal', 'atriumFinMode', 'canalAtriumSeal']) {
+for (const key of ['coreEnvelope', 'dockSeal', 'atriumFinMode', 'canalAtriumSeal', 'atriumHeat']) {
   $(key).onchange = () => {
     state[key] = $(key).value;
+    scheduleUpdate();
+  };
+}
+for (const key of ['solarMast', 'solarGantry']) {
+  $(key).onchange = () => {
+    state[key] = $(key).checked;
     scheduleUpdate();
   };
 }
@@ -464,6 +473,9 @@ function syncControls() {
   $('atriumOpaqueOut').value = `${state.atriumOpaquePct}%`;
   $('atriumFinMode').value = state.atriumFinMode;
   $('canalAtriumSeal').value = state.canalAtriumSeal;
+  $('atriumHeat').value = state.atriumHeat;
+  $('solarMast').checked = state.solarMast;
+  $('solarGantry').checked = state.solarGantry;
   $('bridgeSeatSetting').hidden = state.atriumBridges === 'off';
   $('bridgeSeating').checked = state.bridgeSeating;
   $('buildSlabThickness').value = String(state.slabThickness);
@@ -2834,6 +2846,9 @@ function derive(dockVariant = state.dockVariant, siteContext =
     slotN,
     coreEnvelope: state.coreEnvelope,
     dockSeal: state.dockSeal,
+    atriumHeat: state.atriumHeat,
+    solarMast: state.solarMast,
+    solarGantry: state.solarGantry,
     moduleEntranceGap: moduleEntranceGap(R, slotN),
     max,
     count,

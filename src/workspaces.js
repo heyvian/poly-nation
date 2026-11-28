@@ -150,7 +150,10 @@ requestAnimationFrame(animateSwingFrame);
     if (activeWorkspace !== 'materials') materialWorkspace.settings();
     refreshActiveView();
   });
-  document.addEventListener('poly-nation-appearance-change', refreshActiveView);
+  document.addEventListener('poly-nation-appearance-change', () => {
+    if (activeWorkspace === 'massing') upload(model);
+    else refreshActiveView();
+  });
   for (const id of ['drBack', 'drBottomBack'])
     $(id).addEventListener('click', () => showWorkspace(lastStudyWorkspace));
   initRationaleSlides(rationale);

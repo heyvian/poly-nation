@@ -39,6 +39,9 @@ with serve_lab(root) as url, sync_playwright() as p:
       const hazy = runClimateStudy({ ...bare, atriumEnvelope: { ...bare.atriumEnvelope, finMode: 'shade',
         opaqueFraction: 0.6 } }, { day: 'hot' });
       const hot = runClimateStudy(bare, { day: 'hot' });
+      const largerOpening = { openingArea: 550, glazingArea: 0, residualOpenArea: 550 },
+        exposed = runClimateStudy(makeCanal(largerOpening)),
+        tempered = runClimateStudy({ ...makeCanal(largerOpening), atriumHeat: 'tempered' });
       const ground = 0, afternoon = 13;
       const heating = rows => rows.reduce((daily, hour) => daily + climateSum(hour.zones, 'heat'), 0);
       const traces = [open, shut, hazy, hot].flatMap(result => [result.free, result.controlled]);
@@ -56,10 +59,25 @@ with serve_lab(root) as url, sync_playwright() as p:
           (model.layers.length === 1 || open.controlled[afternoon].zones.at(-1).atrium >
             open.controlled[afternoon].zones[ground].atrium),
         shade: hazy.controlled[afternoon].roofSolar < hot.controlled[afternoon].roofSolar &&
-          hazy.controlled[afternoon].zones[ground].lux < hot.controlled[afternoon].zones[ground].lux
+          hazy.controlled[afternoon].zones[ground].lux < hot.controlled[afternoon].zones[ground].lux,
+        tempering: tempered.controlled.some((hour, i) => climateSum(hour.zones, 'atriumHeat') > 0 &&
+          hour.zones[ground].atriumAir > exposed.controlled[i].zones[ground].atriumAir + 0.1) &&
+          hot.controlled.every(hour => climateSum(hour.zones, 'atriumHeat') === 0)
       };
     }''')
     assert all(checks.values()), (checks, errors)
+    panels = page.evaluate('''() => {
+      const config = { ...model, solarMast: true, solarGantry: true, crane: { ...model.crane, solar: true } },
+        assignments = { moduleDesign: { enabled: true } },
+        pv = climatePhotovoltaics(config, assignments, state.seed),
+        weather = climateWeatherDay('cold'), noon = climateWeatherAt(weather, 13), night = climateWeatherAt(weather, 0),
+        units = config.slots.filter(slot => !slot.blocked && slot.p !== EMPTY),
+        unitsWithPanels = units.filter(slot => moduleMaterialSelection(config, slot, assignments, state.seed).solar.length);
+      return [pv.mast.length > 0, pv.gantry.length > 0, unitsWithPanels.length > units.length * 0.25,
+        pv.output(pv.modules.filter(panel => panel.north), noon) > 0,
+        pv.output([...pv.mast, ...pv.gantry], noon) > 0, pv.output(pv.modules, night) === 0];
+    }''')
+    assert all(panels), panels
 
     page.locator('#climateDay').select_option('hot')
     expect(page.locator('#climateWeather')).to_contain_text('15.8 °C to 36.5 °C')

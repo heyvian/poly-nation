@@ -1,5 +1,10 @@
 # Changelog
 
+## Solar panels and a tempered atrium
+
+- Generate flush roof photovoltaics on compatible module roofs, with separate controls for the fixed swing mast and traveling gantry.
+- Apply independent comfort targets to enclosed rooms and optional low background heat to the atrium and its open circulation. Compare clear-sky photovoltaic output with the simultaneous background heating load.
+
 ## Site seasons, accessible climate readouts and fitted attractions
 
 - Fit the Site plan and 3D view to Parcel 4. Add Calgary solar angles for a selected date and time, summer and winter terrain, river ice with a wheel opening, and lights and heaters at public terraces.

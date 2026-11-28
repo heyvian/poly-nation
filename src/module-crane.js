@@ -93,7 +93,7 @@ function planModuleCrane(model, runway = 'elevated') {
     dockTip, liftInner, liftOuter, liftCenter: (liftInner + liftOuter) / 2,
     tower, runway, extent: tower + (runway === 'moat' ? 7.1 : runway === 'elevated' ? 6 : 3.2), groundRail, groundGauge: 3.1, roofRail, head, supports, roofTies,
     moatHalf: 4.25, gateAngles: [model.lobby.angle, model.lobby.angle + Math.PI],
-    roofInner, roofOuter, atriumClearRadius,
+    roofInner, roofOuter, atriumClearRadius, solar: model.solarGantry === true,
     width: 5.7, depth: cantilever ? clamp((tower - rings.outside) / 5.6, 6.5, 9.0) :
       clamp((tower - rings.outside) / 10, 3.75, 5.75)
   };
@@ -363,11 +363,27 @@ function drawCraneGantry(mesh, crane, pose, paint) {
       block(r + width * 0.45, at, y - 0.052, 0.31, 0.315, 0.09, dark);
     }
   }
+  if (crane.solar) {
+    mark('Crane_Gantry_Photovoltaics', 'Panels seated above the traveling truss top chords');
+    const { point } = craneFrame(mesh, angle);
+    for (const r of gantrySolarStations(crane)) {
+      const at = (distance, cross) => point(distance, cross, top(distance) + 0.12);
+      for (const [left, right] of [[-1.66, -0.35], [0.35, 1.66]])
+        drawPhotovoltaicPanel(mesh, [at(r,left), at(r,right), at(r+1.2,right), at(r+1.2,left)]);
+      for (const s of [r + 0.08, r + 1.12]) member([s,-cross,top(s)+0.05], [s,cross,top(s)+0.05], 0.10, steel);
+    }
+  }
   drawCraneHoist(mesh, block, member, crane, pose, dark, steel, amber);
 
   if (pose.slot) drawCraneCassette(mesh, angle, pose, amber);
   mark('Crane_Motion_End');
   if (pose.stage === 'caterpillar' && crane.runway === 'elevated') drawCraneCaterpillar(mesh, crane, angle);
+}
+
+function gantrySolarStations(crane) {
+  if (!crane?.solar) return [];
+  return Array.from({length:Math.max(0,Math.floor((crane.tower - crane.roofOuter - 3.4)/1.52))},
+    (_,i) => crane.roofOuter + 1.8 + i*1.52);
 }
 
 function craneCaterpillarPose(crane, heading) {

@@ -881,7 +881,9 @@ function upload(m) {
       (boatBay ? ` The connected marine hall supplies ${fmt(boatBay.area)} m² of permanent Firehall programme.` : '') +
       (extra > 0.5 ? ` ${fmt(extra)} m² of additional site programme outside the area budget.` : '');
   }
-  const mesh = siteWorkspace.composeDesign(buildMesh(placed, false, massingView()), m);
+  const view = massingView(), assignments = materialWorkspace.assignments(),
+    variations = assignments.moduleDesign?.enabled ? { assignments, view, programColors: true, liveMotion: true } : null,
+    mesh = siteWorkspace.composeDesign(buildMesh(placed, false, view, variations), m);
   if (programEditing) prepareProgramTargets(mesh);
   if (software) {
     softwareMesh = mesh;
@@ -1595,6 +1597,7 @@ function applySaved(data) {
   if (DOCK_SEASONS.includes(s.dockSeal)) d.dockSeal = s.dockSeal;
   if (ATRIUM_FIN_MODES.includes(s.atriumFinMode)) d.atriumFinMode = s.atriumFinMode;
   if (CANAL_ATRIUM_MODES.includes(s.canalAtriumSeal)) d.canalAtriumSeal = s.canalAtriumSeal;
+  if (['off', 'tempered'].includes(s.atriumHeat)) d.atriumHeat = s.atriumHeat;
   d.atriumOpaquePct = Math.round(d.atriumOpaquePct);
   if (s.craneStage === 'ride') d.craneStage = 'travel';
   else if (Object.hasOwn(CRANE_STAGES, s.craneStage)) d.craneStage = s.craneStage;
@@ -1619,6 +1622,8 @@ function applySaved(data) {
     'showFacade',
     'animateSwing',
     'bridgeSeating',
+    'solarMast',
+    'solarGantry',
     'simRunning'
   ])
     if (typeof s[k] === 'boolean') d[k] = s[k];

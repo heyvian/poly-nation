@@ -1736,6 +1736,24 @@ function drawSwingMast(mesh, model, height, preview) {
   const collar = ride.roofLevel - 0.56;
   if (collar < height) sector(radial - chord, radius, 0, TAU, collar, Math.min(0.74, height - collar), color);
   if (height >= ride.height - 1e-6) sector(0, radius, 0, TAU, height - 0.17, 0.17, color);
+  if (model.solarMast && height >= ride.height - 1e-6) {
+    mesh.mark('Swing_Mast_Photovoltaics', 'Flush panel ribbons on the fixed mast clear of the moving crown');
+    const sides = mastSolarLayout(ride);
+    for (const { y, angle, width } of sides) {
+      const a = mesh.ringPoint(radius + 0.17, angle, y), at = (side, rise) =>
+        [a[0] - Math.sin(angle) * side * width/2, a[1]+rise, a[2]+Math.cos(angle)*side*width/2];
+      drawPhotovoltaicPanel(mesh, [at(-1,0),at(-1,1.54),at(1,1.54),at(1,0)]);
+      for (const end of [0.18,1.36]) drawAssemblyMember(mesh, at(0,end),
+        mesh.ringPoint(radial,angle,y+end),0.078,color);
+    }
+  }
+}
+
+function mastSolarLayout(ride) {
+  const low = Math.max(ride.roofLevel+12, ride.height*0.42), high = ride.height - 9,
+    width = clamp(ride.towerRadius * 0.86, 0.48, 1.62);
+  return Array.from({length:Math.max(0,Math.floor((high-low)/1.82))}, (_, i) =>
+    Array.from({length:6}, (_, j) => ({ y: low + i*1.82, angle: (j+0.5)*TAU/6, width }))).flat();
 }
 
 // The bridge edges and swing stairs use the same glass guards.

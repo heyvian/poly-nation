@@ -137,9 +137,29 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
         mesh.quad(...(at === 0 ? points : points.reverse()), appearance.skin);
       }
       if (skylight) drawModuleSkylight(mesh, skylight, profile, roofPoint, atEave, appearance.trim);
+      if (plan.solar?.length) {
+        mesh.mark('Module_Solar_Panels', reference);
+        for (const { left, right, start, end, edge } of plan.solar) {
+          const at = (u, s) => {
+            const p = roofPoint([u, edge[0] + (edge[1]-edge[0])*(u-left)/(right-left)],s);
+            p[1] += 0.022;
+            return p;
+          };
+          drawPhotovoltaicPanel(mesh, [at(left,start),at(right,start),at(right,end),at(left,end)]);
+        }
+      }
     }
   }
   if (interiors) drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference);
+}
+
+function drawPhotovoltaicPanel(mesh, [a,b,c,d]) {
+  const ink = rgb('#3f5f74'), line = rgb('#799097');
+  mesh.quad(a,b,c,d,ink,mesh.solid,1.06);
+  for (const t of [0.08,0.34,0.67,0.92])
+    mesh.line(drawingMix(a,b,t),drawingMix(d,c,t),line);
+  mesh.line(a,b,line);
+  mesh.line(c,d,line);
 }
 
 function drawModuleSkylight(mesh, skylight, profile, roofPoint, atEave, trim) {

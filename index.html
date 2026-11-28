@@ -129,7 +129,14 @@
    <option value="seasonal">Open summer · glass in winter</option>
    <option value="glazed" hidden>Sloped glass enclosure</option>
   </select>
+  <label for="atriumHeat">Atrium background heat</label>
+  <select id="atriumHeat">
+   <option value="off">Off · let it follow outdoor conditions</option>
+   <option value="tempered">Low heat · aim for 8 °C air in winter</option>
+  </select>
  </div>
+ <label class="check"><input type="checkbox" id="solarMast"> Solar panels on the fixed swing mast</label>
+ <label class="check"><input type="checkbox" id="solarGantry"> Solar panels on the traveling gantry</label>
  <p class="hint" id="canalAtriumInfo" role="status"></p>
 </details>
 <details class="calc-details">
@@ -540,6 +547,7 @@
    <div id="moduleExteriorOptions" hidden>
     <label><input type="checkbox" id="moduleWindowShades" checked> Window awnings and shades</label>
     <label><input type="checkbox" id="moduleSkylights" checked> Skylights</label>
+    <label><input type="checkbox" id="moduleSolar" checked> Generate solar-ready modules</label>
    </div>
    <p class="hint" id="moduleSimilarityHint" hidden>As similarity rises, shapes match first. Finishes and window patterns stay varied longer.</p>
    <p class="hint" id="moduleDesignArea"></p>
@@ -1204,6 +1212,8 @@
     <option value="glazed" hidden>Sloped glass enclosure</option>
    </select>
    <p id="climateCanalStatus"></p>
+   <label for="climateAtriumHeat">Atrium background heat</label>
+   <select id="climateAtriumHeat"><option value="off">Off</option><option value="tempered">Low heat · aim for 8 °C air</option></select>
   </aside>
   <div class="climate-results">
    <div class="climate-reading">
@@ -1234,6 +1244,7 @@
     <svg id="climateChart" viewBox="0 0 820 305" role="img" aria-label="Temperature throughout the day"></svg>
    </figure>
    <div class="climate-loads" id="climateLoads"></div>
+   <p class="hint" id="climateSolarStatus"></p>
    <div class="climate-table">
     <table>
      <caption>Conditions by floor at the selected hour</caption>
@@ -1244,7 +1255,7 @@
    <details class="climate-method">
     <summary>Weather data and modeling assumptions</summary>
     <p>Dates come from 3,377 Calgary International Airport daily records from December 2016 to February 2026. Hourly temperatures are modeled between the station’s observed daily bounds, with assumed wind and clear skies. Hours are shown in Mountain Standard Time year-round. <a id="climateWeatherSource" target="_blank" rel="noopener">ECCC station records</a> · <a href="https://github.com/RyMcQueen/Calgary-Traffic-Incident-Prediction/blob/HEAD/Data/Climate%2C%20aggregated%202016-2026%281%29.csv" target="_blank" rel="noopener">Daily data mirror</a></p>
-    <p>The model estimates heat flow between the stacked atrium and occupied ring, including envelope conduction, air exchange and solar gain. Ideal heating and cooling keep core air between 20 and 26 °C. The atrium floats in both runs. Operative temperatures combine estimated mean radiant and air temperatures. Daylight is an indicative horizontal illuminance at each atrium edge.</p>
+    <p>The model estimates heat flow between the atrium, its open circulation and enclosed core rooms. Ideal heating and cooling keep enclosed core air between 20 and 26 °C. Optional winter background heat aims for 8 °C air in the atrium with a limited heating allowance. Module interiors have their own assumed temperatures. Daylight is indicative horizontal illuminance beside the atrium.</p>
     <p>Use these results for envelope comparisons. The study approximates airflow and omits localized drafts, humidity, HVAC equipment and detailed light reflections. <a href="docs/CLIMATE.md" target="_blank" rel="noopener">Model notes</a></p>
    </details>
   </div>

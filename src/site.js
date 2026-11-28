@@ -454,7 +454,7 @@ const siteWorkspace = (() => {
     if (!animationToggle.checked || !attractionMotion || !scene) return false;
     if (now - motionTime < (renderer ? 100 : 300)) return;
     const { features, starts } = attractionMotion;
-    const elapsed = motionTime ? Math.min(0.65, (now - motionTime) / 1000) : 0;
+    const elapsed = motionTime ? Math.min(1.75, (now - motionTime) / 1000) : 0;
     motionTime = now;
     if (!features.wheel && !features.coaster && !features.swings.some(Boolean)) return false;
     attractionTime += elapsed;
@@ -743,6 +743,7 @@ const siteWorkspace = (() => {
   }
 
   function setMode(value, draw = true) {
+    if (mode !== value) motionTime = 0;
     mode = value;
     const showPlan = mode === 'plan';
     $('sitePlaceMode').setAttribute('aria-pressed', String(showPlan));

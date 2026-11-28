@@ -585,7 +585,7 @@ const materialWorkspace = (() => {
     syncAssignment();
   }
   const uniqueModules = $('uniqueModules'),
-    exteriorOptions = [['windowShades', $('moduleWindowShades')], ['skylights', $('moduleSkylights')]];
+    exteriorOptions = [['windowShades', $('moduleWindowShades')], ['skylights', $('moduleSkylights')], ['solar', $('moduleSolar')]];
   const similarityFields = PROGRAMS.map((program) => {
     const label = document.createElement('label'),
       readout = document.createElement('output'), slider = document.createElement('input');

@@ -78,7 +78,10 @@ function moduleMaterialSelection(model, slot, assignments, seed) {
     shade = unique && style() < 0.52 && kind !== 'streamliner'
       ? choose(['awning', 'visor', 'louvers'], style) : null,
     patioDoor = !unique ? 'sliding' : kind === 'cabin' ? choose(['half-glazed', 'solid'], style) : choose(MODULE_PATIO_DOORS, style),
-    skylight = unique && style() < 0.38 ? moduleSkylight(form, style) : null;
+    skylight = unique && style() < 0.38 ? moduleSkylight(form, style) : null,
+    fittedSkylight = settings?.skylights === false ? null : skylight,
+    sun = random(localSeed ^ 0x291e758c),
+    solar = unique && settings?.solar !== false && sun() < 0.67 ? moduleSolarFit(form, fittedSkylight, slot, model, sun) : [];
   // Preserve individual overrides. The shared finish inherits the current
   // palette assignment, with the remaining units exploring lightweight skins.
   if (unique && !followsFinish && !assignments['module:' + key]?.facade) values.facade = generatedFinish;
@@ -90,9 +93,37 @@ function moduleMaterialSelection(model, slot, assignments, seed) {
   return {
     values, program, unique, form, length, broad, detail, windowStyle, palette, tint, paintIndex, patioDoor,
     shade: settings?.windowShades === false ? null : shade,
-    skylight: settings?.skylights === false ? null : skylight,
+    skylight: fittedSkylight, solar,
     finishSeed: unique && followsFinish ? commonSeed : localSeed
   };
+}
+
+function moduleSolarFit(form, skylight, slot, model, rng) {
+  const heading = slot.angle + (model.sitePlan?.angle ?? model.siteGeometry?.angle ?? 0),
+    southern = -Math.sin(heading), band = rng() < 0.42 ? 0.48 : 0.62,
+    from = form.kind === 'hip' ? 1.32 : 0.72,
+    to = Math.min(form.length - Math.max(0.55, form.nose), form.kind === 'stepped' ? form.length * 0.54 : form.length - 1.48),
+    facets = form.profile.slice(1).flatMap(([b,h], i) => {
+      const [a,y] = form.profile[i], width = (b-a)*form.half, tilt = Math.atan2(Math.abs(h-y),width);
+      if (width < (form.kind === 'streamliner' ? 0.37 : 0.62) || tilt > 0.92) return [];
+      const left = a + (b-a)*0.10, right = a + (b-a)*(width > 2.5 ? 0.75 : 0.92),
+        height = u => y + (h-y) * (u-a)/(b-a),
+        horizontalNormal = Math.sign(y-h),
+        azimuth = heading + (horizontalNormal < 0 ? Math.PI : 0),
+        southing = -Math.cos(azimuth), orientation = 0.78 + Math.sin(tilt)*southing*0.42,
+        rooms = Math.max(1,Math.floor((to-from)*band / 1.53)),
+        candidates = Array.from({length:rooms+3}, (_,j) => {
+          const start = from+j*1.51, end = start+1.42;
+          if (end > to || skylight?.facet === i && end > skylight.start-0.13 && start < skylight.end+0.13) return null;
+          const high = Math.max(...[left,right].flatMap(u => [start,end].map(at => moduleRoofAt(form,height(u),at))));
+          return high + 0.022 <= MODULE.height + 1e-6 ?
+            {left,right,start,end,tilt,azimuth,edge:[height(left),height(right)],
+              area:(end-start)*(right-left)*form.half / Math.cos(tilt)} : null;
+        }).filter(Boolean).slice(0,rooms);
+      const score = orientation + 0.08*southern + 0.035*Math.min(6,candidates.reduce((sum,p)=>sum+p.area,0));
+      return candidates.length ? [{score,candidates}] : [];
+    });
+  return facets.sort((a,b)=>b.score-a.score)[0]?.candidates ?? [];
 }
 
 function moduleSkylight(form, sample) {
