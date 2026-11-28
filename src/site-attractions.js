@@ -140,7 +140,8 @@ function siteCoasterFit(outline, terrain, clear, clearance = point => siteTerrai
   return best;
 }
 
-function siteRideAccess(terrain, water, start, finish, high, width, clear = () => true) {
+function siteRideAccess(terrain, water, start, finish, high, width, clear = () => true, context = null) {
+  const bankCut = Boolean(context);
   const axis = Math.atan2(finish[1] - start[1], finish[0] - start[0]), run = Math.hypot(...sub(finish, start)),
     at = siteLine(start, axis), startLevel = Math.max(...[-0.45, 0, 0.45].map(side =>
       siteTerrainHeight(terrain, ...siteLine(start, axis, side * width)(0)))) + 0.09,
@@ -148,7 +149,7 @@ function siteRideAccess(terrain, water, start, finish, high, width, clear = () =
   if (run < 1.4) return null;
   // Keep the first landing level until the gangway clears the bank, then fit the flight.
   let land = 1.05;
-  while (water && land < run - 1.35 && ![-0.44, 0, 0.44].every(side =>
+  while (!bankCut && water && land < run - 1.35 && ![-0.44, 0, 0.44].every(side =>
     water.overlaps(siteLine(start, axis, side * width)(land)))) land += 0.32;
   const stair = Math.abs(rise) > (run - land) * 0.063,
     n = stair ? Math.ceil(Math.abs(rise) / 0.168) : 1, usable = run - land,
@@ -167,21 +168,37 @@ function siteRideAccess(terrain, water, start, finish, high, width, clear = () =
       const station = a[0] + (s - a[0]) * t, y = a[1] + (h - a[1]) * t;
       return [-0.46, 0, 0.46].every(side => {
         const p = siteLine(start, axis, side * width)(station);
-        return (!water || !water.overlaps(p) ? siteTerrainHeight(terrain, ...p) <= y + 0.025 : true) && clear(p, 0.12);
+        const ground = siteTerrainHeight(terrain, ...p);
+        if (!clear(p, 0.12)) return false;
+        if (!water || !water.overlaps(p)) {
+          if (ground > y + (bankCut ? 9.5 : 0.025)) return false;
+          if (bankCut && ground - y > 0.22 && context(siteFootprintAt(p,0.68), y, ground + 0.65)) return false;
+        }
+        return true;
       });
     });
   });
-  return checks ? { at, width, axis, levels, stair } : null;
+  if (!checks) return null;
+  const cuts = bankCut ? levels.slice(1).flatMap(([end, high], i) => {
+    const [start, low] = levels[i];
+    if (end-start < 1e-5) return [];
+    const mid = (start+end)/2, grade = (low+high)/2,
+      outline = siteFootprintAt(at(mid), width + 0.48, end-start+0.045, axis),
+      requiresCut = [...outline,at(mid)].some(p=>!water.overlaps(p) && siteTerrainHeight(terrain,...p)>grade+0.035);
+    return requiresCut ? [siteDistrictRegion(outline)] : [];
+  }) : [];
+  return { at, width, axis, levels, stair, cuts, terrain: bankCut ? terrain : null, water };
 }
 
-function siteWaterRideApproach(terrain, water, geometry, width, elevation, clear) {
+function siteWaterRideApproach(terrain, water, geometry, width, elevation, clear, context = null) {
   const { at, from, to, center, bank, kind } = geometry,
-    fixed = kind === 'wheel' ? center - 1.4 : kind === 'swing' ? (from + to) / 2 - 1.25 : from + Math.min(2.5, (to - from) * 0.45);
-  for (const shore of [bank - 0.35, from - 1.25, bank - 1.8, bank - 4.4]) {
+    cutBank = kind !== 'wheel',
+    fixed = kind === 'wheel' ? center - 1.4 : from + (kind === 'swing' ? 1.10 : 0.81);
+  for (const shore of cutBank ? [bank-1.4, bank-3.4, bank-6.75, bank-11, bank-16, bank-23] : [bank - 0.35, from - 1.25, bank - 1.8, bank - 4.4]) {
     for (const along of [0, -3, 3, -5.5, 5.5, -8, 8, -11, 11, -15, 15, -19, 19]) {
       const start = at(along, shore), finish = at(0, fixed);
       if (water.overlaps(start, 0.68)) continue;
-      const approach = siteRideAccess(terrain, water, start, finish, elevation, width, clear);
+      const approach = siteRideAccess(terrain, water, start, finish, elevation, width, clear, cutBank ? context : null);
       if (approach) return { approach, landing: finish };
     }
   }
@@ -226,12 +243,13 @@ function siteWaterRideFit(kind, point, terrain, water, surface, registration, cl
     }
     if (!supports.every(p => dry(p, 0.65))) continue;
     if (kind === 'swing' && (to - from > 32 || ![-width, width].every(side => dry(at(side, to + 2.1), 0.85)))) continue;
-    const center = at(0, (from+to)/2);
+    if (kind === 'dock' && (to-from < 4.25 || ![-3.6,0,3.6].every(station => water.overlaps(at(station,from+2.05))))) continue;
+    const center = at(0, kind === 'dock' ? from + 1.05 : (from+to)/2);
     if (context(siteFootprintAt(center, Math.min(to-from, 5.2), kind === 'swing' ? 13.3 : 6.5, tangent),
       level - 0.2, level + (kind === 'swing' ? 13 : 2.4), false)) continue;
     const position = { kind, origin, normal, tangent, from, to, bank, water: level, at, supports },
       access = siteWaterRideApproach(terrain, water, position, kind === 'swing' ? 1.95 : 1.62,
-        level + (kind === 'swing' ? 0.64 : 0.35), clear);
+        level + (kind === 'swing' ? 0.64 : 0.35), clear, context);
     if (access) return { ...position, ...access };
   }
   return null;
@@ -341,12 +359,13 @@ function siteBoarding(mesh, a, b, low, high, width, wood, steel) {
 
 function drawSiteRideAccess(mesh, access, wood, steel) {
   if (!access) return;
-  const { at, width, axis, levels, stair } = access,
+  const { at, width, axis, levels, stair, terrain, water } = access,
     edge = ([station, y], side, raise = 0) => {
       const [x,z] = at(station);
       return [x - Math.sin(axis) * side * width / 2, y + raise, z + Math.cos(axis) * side * width / 2];
     };
-  mesh.mark(stair ? 'Site_Attraction_Fitted_Stairs' : 'Site_Attraction_Fitted_Gangway', 'Site-fitted access and guardrails');
+  mesh.mark(terrain ? 'Site_Attraction_Cut_Bank_Stairs' : stair ? 'Site_Attraction_Fitted_Stairs' : 'Site_Attraction_Fitted_Gangway',
+    terrain ? 'Recessed access following the bank cut' : 'Site-fitted access and guardrails');
   for (let i = 1; i < levels.length; i++) {
     const previous = levels[i - 1], next = levels[i];
     mesh.quad(edge(previous, -1), edge(previous, 1), edge(next, 1), edge(next, -1), wood);
@@ -355,6 +374,23 @@ function drawSiteRideAccess(mesh, access, wood, steel) {
       drawAssemblyMember(mesh, edge(previous, side, -0.12), edge(next, side, -0.12), 0.13, steel);
       if (i === 1 || i === levels.length - 1 || i % 4 === 0) drawAssemblyMember(mesh,
         edge(previous, side), edge(previous, side, 1.04), 0.061, steel);
+    }
+  }
+  if (terrain) {
+    const wall = rgb('#adab96'), cap = rgb('#777f70');
+    mesh.mark('Site_Attraction_Bank_Retaining_Walls', 'Stone cheek walls from tread to local grade');
+    for (let i = 1; i < levels.length; i++) for (const side of [-1,1]) {
+      const a = levels[i-1], b = levels[i];
+      if (b[0] - a[0] < 1e-6) continue;
+      const atEdge = station => edge(station, side * (1 + 0.48 / width)),
+        p = atEdge(a), q = atEdge(b), top = ([x,y,z]) => [x,
+          water.overlaps([x,z]) ? y : Math.max(y, siteTerrainHeight(terrain,x,z)), z],
+        upperA = top(p), upperB = top(q);
+      if (Math.max(upperA[1]-p[1],upperB[1]-q[1]) < 0.015) continue;
+      mesh.quad(p,q,upperB,upperA,wall);
+      mesh.quad(upperA,upperB,q,p,wall);
+      drawAssemblyMember(mesh, upperA, upperB, 0.11, cap);
+      mesh.quad(edge(a,side),edge(b,side),q,p,wall);
     }
   }
   for (const side of [-1, 1]) {
@@ -578,7 +614,9 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       }
       member(pivot(-1), pivot(1), 0.37, dark);
       drawSiteRideAccess(mesh, p.approach, wood, steel);
-      siteRideBox(mesh, p.landing, p.water + 0.45, 1.65, 0.19, 7.3, p.tangent, wood);
+      const end = p.at(0, middle - 1.30), reach = Math.hypot(...sub(end,p.landing));
+      if (reach > 0.35) siteBoarding(mesh, p.landing, end, p.water + 0.64, p.water + 0.64, 1.70, wood, steel);
+      siteRideBox(mesh, end, p.water + 0.45, 1.55, 0.19, 7.3, p.tangent, wood);
       const control = p.at(3.3,p.bank-0.8);
       siteRideBox(mesh, control, siteTerrainHeight(terrain,...control), 1.75, 2.25, 1.8, p.tangent, steel);
     } else {
@@ -597,8 +635,8 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
     drawSiteRideAccess(mesh, p.approach, wood, steel);
     siteRideBox(mesh, float, y - 0.27, 1.68, 0.27, 6.1, p.tangent, wood);
     for (const [i, kind] of ['rowboat','canoe','kayak'].entries()) {
-      const along = (i-1)*2.0, across = p.from + Math.min(2.5, (p.to-p.from)*0.45),
-        boat = winter ? p.at(along*1.6,p.bank-1.55) : p.at(along,across + (i===1 ? -1.28 : 1.63));
+      const along = (i-1)*3.12, across = p.from + 2.24,
+        boat = winter ? p.at(along*1.3,p.bank-1.55) : p.at(along,across + (i===1 ? 0.52 : 0));
       drawSiteSmallBoat(mesh, boat, winter ? siteTerrainHeight(terrain, ...boat) + 0.22 : p.water + 0.15,
         p.tangent, i === 0 ? 2.9 : i === 1 ? 3.8 : 2.9, [steel,accent,orange][i], cream, 0, kind);
     }

@@ -1776,6 +1776,32 @@ function glassGuards({ quad, glass, line, ringPoint }) {
   return { glassGuard, curvedGlassGuard };
 }
 
+function drawRoofPromenadeGuards(mesh, model) {
+  const y = model.roofPlan.y + 0.075, outer = coreOutline(model), steel = rgb('#657b6e'),
+    stair = Math.max(model.feature.ride.roofPitch?.stairHalfAngle ?? 0, 1.44 / model.r),
+    entry = model.circulation.bridgeAngle;
+  mesh.mark('Roof_Railings', 'Continuous steel safety guard at the roof promenade');
+  const rings = [{ radius: model.R, outline: outer, openings: [] },
+    { radius: model.r, outline: null, openings: [[entry, stair]] }];
+  for (const { radius, outline, openings } of rings) {
+    const point = (a, level) => outline ? outline.point(radius, a, level) : mesh.ringPoint(radius, a, level);
+    for (const [start, end] of openArcs(openings)) {
+      const divisions = coreBoundaryAngles(outline, start, end), boundaries = [divisions[0]];
+      for (let i = 1; i < divisions.length; i++) {
+        const from = divisions[i-1], to = divisions[i], count = Math.ceil((to - from) * radius / 1.65);
+        for (let k = 1; k <= count; k++) boundaries.push(from + (to-from) * k / count);
+      }
+      for (let i = 1; i < boundaries.length; i++) {
+        const a = boundaries[i-1], b = boundaries[i];
+        drawAssemblyMember(mesh, point(a,y+1.07), point(b,y+1.07), 0.069, steel);
+        mesh.line(point(a,y+0.51), point(b,y+0.51), steel);
+        drawAssemblyMember(mesh, point(a,y), point(a,y+1.09), 0.065, steel);
+        if (i === boundaries.length-1 && openings.length) drawAssemblyMember(mesh, point(b,y), point(b,y+1.09), 0.065, steel);
+      }
+    }
+  }
+}
+
 // The ground promenade is the receiving level of the lowest public stair.
 // Use the same basin and crossing positions in both massing and assemblies.
 function drawGreenhouseGround(mesh, model, top) {
@@ -4115,8 +4141,7 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
     const p = m.roofPlan,
       y = p.y,
       walk = rgb('#dedbd0'),
-      green = rgb('#a3b79a'),
-      rail = rgb('#75897b');
+      green = rgb('#a3b79a');
     mark('Roof_Public_Deck');
     sector(m.r, m.R, 0, TAU, y - slabThickness, slabThickness, green, null, false, null, outline);
     mark('Roof_Public_Walking_Loop');
@@ -4126,23 +4151,7 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
       mark('Roof_Pedestrian_Links');
       sector(m.r, m.R - p.walk, a - half, a + half, y + 0.01, 0.066, walk);
     }
-    mark('Roof_Railings');
-    for (const radius of [m.r, m.R]) {
-      const bounds = coreBoundaryAngles(radius === m.R ? outline : null, 0, TAU);
-      const point = radius === m.R && outline ? outline.point : ringPoint;
-      for (let i = 1; i < bounds.length; i++) {
-        const a = bounds[i - 1], d = bounds[i],
-          stairOpening = m.feature.ride.roofPitch?.stairHalfAngle ?? 0;
-        if (
-          radius === m.r &&
-          angDist((a + d) / 2, m.circulation.bridgeAngle) <
-            Math.max(stairOpening, 1.65 / Math.max(1, radius)) + TAU / 100
-        )
-          continue;
-        line(point(radius, a, y + 1.12), point(radius, d, y + 1.12), rail);
-        if (i % 2 === 1) line(point(radius, a, y + 0.03), point(radius, a, y + 1.12), rail);
-      }
-    }
+    drawRoofPromenadeGuards(b, m);
     for (const q of p.lifts) {
       mark('Roof_Lift_Access_' + (q.block + 1));
       sector(q.r, q.R, q.start, q.end, y, q.accessHeight, rgb('#777a91'));

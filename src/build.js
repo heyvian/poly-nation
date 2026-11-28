@@ -1011,6 +1011,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     }
   }
   if (full && layers.roofRetail) drawCommercialPavilions(mesh, model.roofPlan, preview);
+  if (full && layers.slabs) drawRoofPromenadeGuards(mesh, model);
   if (full && layers.slabs && preview.assignments.moduleDesign?.enabled)
     drawVariedRoofGardens(mesh, model.roofPlan, preview.view.seed);
 

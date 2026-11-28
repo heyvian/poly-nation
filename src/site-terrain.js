@@ -242,11 +242,13 @@ function siteAssemblyMesh(
     registration = null,
     includeFoundations = true,
     winter = false,
-    iceOpening = null
+    iceOpening = null,
+    attractionCuts = []
   } = {}
 ) {
   const mesh = meshBuilder(), siteMoat = supportPlan?.moat, finishedTerrain = supportPlan?.terrain ?? terrain,
-    bounds = contextRadius ? siteDiskPlanes(position, contextRadius) : null;
+    bounds = contextRadius ? siteDiskPlanes(position, contextRadius) : null,
+    bankCutsFor = siteDistrictIndex(attractionCuts);
   let districtPaths = null;
   function clipWater(study) {
     if (!bounds || !study) return study;
@@ -254,7 +256,14 @@ function siteAssemblyMesh(
       .filter(({ polygon }) => polygon.length >= 3),
       banks = study.banks.flatMap(({ line, kind }) => {
         const clipped = clipDrawingLine(...line, bounds);
-        return clipped ? [{ line: clipped, kind }] : [];
+        if (!clipped) return [];
+        const [a,b] = clipped, base = {minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0]),minZ:Math.min(a[2],b[2]),maxZ:Math.max(a[2],b[2])};
+        let pieces = [clipped];
+        for (const cut of bankCutsFor(base)) pieces = pieces.flatMap(([p,q]) => {
+          const inside = clipDrawingLine(p,q,cut.planes);
+          return inside ? [[p,inside[0]],[inside[1],q]].filter(([a,b]) => Math.hypot(...sub(a,b)) > 0.015) : [[p,q]];
+        });
+        return pieces.map(line => ({ line, kind }));
       });
     return { ...study, faces, banks };
   }
@@ -324,7 +333,9 @@ function siteAssemblyMesh(
         const [x, , z] = points[i];
         if (bounds && Math.hypot(x - step / 2 - position[0], z - step / 2 - position[1]) >
           contextRadius * 1.01 + step * Math.SQRT1_2) continue;
-        const candidates = waterPlanes(row * (count - 1) + col);
+        const water = waterPlanes(row * (count - 1) + col),
+          cuts = bankCutsFor({ minX: x-step, maxX: x, minZ: z-step, maxZ: z }).map(area => area.planes),
+          candidates = cuts.length ? [...(water ?? []), ...cuts] : water;
         const emit = (triangle) => {
           const local = bounds && triangle.some(([x, , z]) => Math.hypot(x - position[0], z - position[1]) > contextRadius)
             ? trimDrawingFace(triangle, bounds) : triangle;
@@ -358,7 +369,8 @@ function siteAssemblyMesh(
       });
     } else if (includeTerrain) addSiteWater(mesh, finishedTerrain, clipWater(study), { showWater, canalDepth, winter, iceOpening });
     if (includeDistrictPaths)
-      districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, surface, { model, supportPlan, bounds, bridgeTerrain: terrain });
+      districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, surface, { model, supportPlan, bounds,
+        bridgeTerrain: terrain, winter, bankCuts: attractionCuts });
     if (includeTerrain && natural?.trees.length) {
       mesh.mark('OpenStreetMap mapped trees');
       const bark = rgb('#7e7057'),

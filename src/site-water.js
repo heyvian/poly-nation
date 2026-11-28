@@ -97,7 +97,8 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
     ],
     atGround = ([x, , z]) => [x, siteTerrainHeight(terrain, x, z), z];
   function faces(kind, name, color, project, clip = null, exclude = false) {
-    const fill = rgb(color), ice = winter && name.includes('ice');
+    const fill = rgb(color), ice = winter && name.includes('ice'), water = !project && !ice,
+      highlights = [];
     mesh.mark(name);
     for (const { kind: faceKind, polygon } of study.faces) {
       if (faceKind !== kind) continue;
@@ -107,6 +108,26 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
           variance = ice && p.length ? 0.015 * Math.sin(p[0][0] * 0.37 + p[0][2] * 0.28) : 0,
           ink = variance ? fill.map(value => value + variance) : fill;
         for (let i = 1; i + 1 < p.length; i++) mesh.tri(p[0], p[i], p[i + 1], ink);
+        if ((water || ice) && p.length >= 3) {
+          const cx = p.reduce((sum,v)=>sum+v[0],0)/p.length, cz = p.reduce((sum,v)=>sum+v[2],0)/p.length,
+            span = Math.max(...p.map(v=>Math.hypot(v[0]-cx,v[2]-cz))),
+            planes = siteDistrictRegion(p.map(([x,,z])=>[x,z]))?.planes;
+          if (planes && span > 1.8) highlights.push({ cx, cz, y:p[0][1]+0.018, span, planes });
+        }
+      }
+    }
+    if (!highlights.length) return;
+    mesh.mark(ice ? 'Site_Ice_Surface_Cracks' : 'Site_Water_Surface_Ripples', ice ? 'Fine seams in the continuous ice' : 'Surface glints on the connected water');
+    const glint = rgb(ice ? '#a8c1cb' : '#85b1b9');
+    for (const {cx,cz,y,span,planes} of highlights) {
+      const angle = (ice ? 0.72 : 0.18) + 0.55*Math.sin(cx*0.13+cz*0.07),
+        reach = Math.min(ice ? 11 : 4, span*0.62), count = span > 16 ? 3 : 1,
+        p = (r,v) => [cx + Math.cos(angle)*r - Math.sin(angle)*v,y,cz+Math.sin(angle)*r+Math.cos(angle)*v];
+      for (let i = 0; i<count; i++) {
+        const v = i*1.4, a=p(-reach,v), b=p(ice ? 0.21 : reach,v),
+          center=clipDrawingLine(a,b,planes), branch=ice && clipDrawingLine(b,p(reach,v+reach*0.23),planes);
+        if (center) mesh.line(...center,glint);
+        if (branch) mesh.line(...branch,glint);
       }
     }
   }
@@ -114,12 +135,12 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
     faces('proposed', moat ? 'Site moat bed' : 'Site canal bed', '#a59b7c', proposedBed);
   if (showWater) {
     if (!moat && winter) {
-      faces('existing', 'Site Bow River ice', '#b7d0d9', null, iceOpening, true);
-      if (iceOpening) faces('existing', 'Site Bow River wheel opening', '#4a8294', null, iceOpening);
-    } else if (!moat) faces('existing', 'Site Bow River water', waterColour ?? '#7cb2c4');
+      faces('existing', 'Site Bow River ice', '#bdcfd3', null, iceOpening, true);
+      if (iceOpening) faces('existing', 'Site Bow River wheel opening', '#578f9e', null, iceOpening);
+    } else if (!moat) faces('existing', 'Site Bow River water', waterColour ?? '#578f9e');
     if (study.faces.some(({ kind }) => kind === 'proposed'))
       faces('proposed', winter ? (moat ? 'Site moat ice' : 'Site canal ice') : (moat ? 'Site moat water' : 'Site canal water'),
-        winter ? '#bdcfd3' : waterColour ?? '#4a939e');
+        winter ? '#bdcfd3' : waterColour ?? '#578f9e');
   }
   mesh.mark('Site water banks');
   const clay = rgb('#9d9d81'),

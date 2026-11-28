@@ -20,9 +20,10 @@ function siteDistrictVectors(registration, source) {
       minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]) }];
   }));
   const nearby = siteDistrictIndex(segments);
-  geometry.nearest = ([x, z], reach = 14) => {
+  geometry.nearest = ([x, z], reach = 14, except = null) => {
     let best = null;
     for (const segment of nearby({ minX: x - reach, maxX: x + reach, minZ: z - reach, maxZ: z + reach })) {
+      if (segment.id === except) continue;
       const { a, vector, squared } = segment, t = clamp(dot([x - a[0], z - a[1]], vector) / squared, 0, 1),
         point = a.map((coord, axis) => coord + vector[axis] * t), distance = Math.hypot(x - point[0], z - point[1]);
       if (distance <= reach && (!best || distance < best.distance)) best = { ...segment, point, distance };
@@ -444,6 +445,7 @@ function siteDistrictDrape(polygon, terrain, add) {
 
 function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
   model = null, supportPlan = null, bounds = null, bridgeTerrain = terrain,
+  winter = false, bankCuts = [],
   source = typeof WEST_VILLAGE_CIRCULATION === 'undefined' ? null : WEST_VILLAGE_CIRCULATION
 } = {}) {
   if (!terrain || !registration || !source || !surface) return { bridges: [], interruptions: [] };
@@ -452,7 +454,7 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     plan = siteDistrictBridgeCandidates(vectors, bridgeTerrain, surface, siteDistrictReservedLand(model, supportPlan, false), moat),
     waterRegions = [...(surface.existing ?? []), ...(surface.proposed ?? []), ...(surface.garage ?? []),
       ...(moat?.triangles ?? [])].map(siteDistrictRegion).filter(Boolean),
-    cutsAt = siteDistrictIndex([...waterRegions, ...reserved]),
+    cutsAt = siteDistrictIndex([...waterRegions, ...reserved, ...bankCuts]),
     orange = vectors.ribbons.map((ribbon) => {
       const outline = siteDistrictRegion(ribbon);
       if (!outline) return null;
@@ -467,7 +469,7 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     viewCuts = [...(bounds ?? []), { x: -1, y: 0, z: 0, level: range }, { x: 1, y: 0, z: 0, level: range },
       { x: 0, y: 0, z: -1, level: range }, { x: 0, y: 0, z: 1, level: range }],
     ground = ([x, , z]) => siteTerrainHeight(terrain, x, z),
-    paving = rgb('#c9bca3'), shoulder = rgb('#aa9e87'), landing = rgb('#c5b394'), deck = rgb('#cab18a'),
+    paving = rgb('#c2b59d'), shoulder = rgb('#aa9e87'), landing = rgb('#c5b394'), deck = rgb('#cab18a'),
     beam = rgb('#7e7967'), rail = rgb('#5d685e'), concrete = rgb('#a69d88');
   const face = (points, height, color, depth = 0) => {
     const top = points.map((point) => [point[0], height(point), point[2]]);
@@ -491,7 +493,56 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     if (interior) for (const piece of dry) {
       const interiorPiece = trimDrawingFace(piece, interior.planes);
       if (interiorPiece.length >= 3) siteDistrictDrape(interiorPiece, terrain,
-        patch => face(patch, p => ground(p) + 0.104, paving));
+        patch => {
+          const [x,,z] = patch[0], grain = 0.014 * Math.sin(x*0.20+z*0.18);
+          face(patch, p => ground(p) + 0.104, paving.map(value => value + grain));
+        });
+    }
+  }
+  mesh.mark('Site_District_Path_Edges', 'Raised pavement edges, gravel shoulders and exposed curb faces');
+  for (const entry of orange) for (const [a,b] of [[entry.points[0],entry.points[1]], [entry.points[3],entry.points[2]]]) {
+    const candidates = [...cutsAt(entry), ...bridgesAt(entry), ...orangeAt(entry).filter(other => other !== entry)];
+    let sections = [clipDrawingLine(a,b,viewCuts)].filter(Boolean);
+    for (const { planes } of candidates) sections = sections.flatMap(([p,q]) => {
+      const cut = clipDrawingLine(p,q,planes);
+      return cut ? [[p,cut[0]],[cut[1],q]].filter(([u,v])=>Math.hypot(...sub(u,v))>0.015) : [[p,q]];
+    });
+    for (const [p,q] of sections) {
+      const tessellation = Math.max(1,Math.ceil(Math.hypot(...sub(p,q))/1.55));
+      for (let i=0; i<tessellation; i++) {
+        const a = drawingMix(p,q,i/tessellation), b = drawingMix(p,q,(i+1)/tessellation),
+          height = (v,y) => [v[0],ground(v)+y,v[2]],
+          lowA = height(a,0.015), highA = height(a,0.108), lowB = height(b,0.015), highB = height(b,0.108);
+        mesh.quad(lowA,highA,highB,lowB,shoulder);
+        mesh.quad(lowA,lowB,highB,highA,shoulder);
+        mesh.line(highA,highB,beam);
+      }
+    }
+  }
+  mesh.mark('Site_District_Boulevard_Medians', 'Planted medians in the broadest walking and cycling boulevards');
+  const inReserved = p => {
+    const [x,z] = p, bounds = {minX:x-1.5,maxX:x+1.5,minZ:z-1.5,maxZ:z+1.5},
+      point = [x,0,z];
+    return [...cutsAt(bounds),...bridgesAt(bounds)].some(({planes}) => planes.every(plane =>
+      drawingDistance(point,plane) <= 0.65*Math.hypot(plane.x,plane.z)));
+  };
+  for (const path of vectors.paths) {
+    if (path.width < 10.2) continue;
+    const route = siteDistrictRoute(path.points);
+    for (let s=6; s<route.length-6; s+=7.5) {
+      const center = route.at(s), [x,z] = center, angle = route.locate(s).angle, p=[x,0,z], junction=vectors.nearest(center,12,path.id);
+      if (viewCuts.some(plane=>drawingDistance(p,plane)>-2.6) ||
+        junction && junction.distance < junction.width/2+2.15 ||
+        [-2.45,0,2.45].some(offset=>inReserved(siteLine(center,angle)(offset)))) continue;
+      const y=ground(p), raised = (station,offset,h) => {
+        const [x,z] = siteLine(center,angle,offset)(station);
+        return [x,ground([x,0,z])+h,z];
+      };
+      const a=raised(-3,-1.01,0.22), b=raised(-3,1.01,0.22), c=raised(3,1.01,0.22), d=raised(3,-1.01,0.22),
+        soil = rgb(winter ? '#c3cbd0' : '#889277'), curb = rgb('#a9a38e');
+      mesh.quad(a,b,c,d,soil);
+      for (const [p,q] of [[a,b],[b,c],[c,d],[d,a]]) drawAssemblyMember(mesh,p,q,0.13,curb);
+      if (Math.round(s/7.5)%2) drawSiteJuniper(mesh,center,y+0.22,2.95+0.55*Math.sin(s*0.13),angle,winter);
     }
   }
 

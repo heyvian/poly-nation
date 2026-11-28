@@ -1,5 +1,11 @@
 # Changelog
 
+## Seasonal landscape and bank access
+
+- Add seasonal snow drifts beside cleared paths and on upper modules and the rooftop promenade. Give the river and canals a shared water and ice palette, with ripples in open water and fine seams in ice.
+- Draw continuous roof promenade guards in Massing and the full assembly views. Recess dock stairs into retained banks and place the floats against the shore.
+- Add pavement edges and planted medians to broad shared-use routes. Draw and save multiple juniper groves in the Site plan.
+
 ## Roof runway bearings and converted vehicles
 
 - Support both roof rails from every available stacked column. Show independently supported sides and high ring transfers at roof openings.
