@@ -1815,10 +1815,9 @@ const SWING_SEAT_WIDTH = 0.85;
 const SWING_SEAT_DEPTH = 0.52;
 
 // The swing makes the atrium a destination. The slide connects Infinite Rinse rooms directly.
-// Fit its tube around the façade structure and reserve the docks along its descent.
-// Fillet the radial sleeves into the outside run. Each circular elbow meets its neighbors tangentially.
-function slideRoundedRoute(start, arc, inside, radius) {
-  const direction = Math.sign(arc), sweep = Math.abs(arc), bend = clamp((radius-inside)*0.62,3.55,6.6),
+// Ease the sleeve into a broad circular run. The straight at each wall stays centered between columns.
+function slideRoundedRoute(start, arc, inside, radius, bend) {
+  const direction = Math.sign(arc), sweep = Math.abs(arc),
     tangent = Math.sqrt(radius*(radius-2*bend)), turn = Math.atan2(bend,tangent), elbow = Math.PI/2+turn;
   if (tangent < inside+0.12 || sweep <= 2*turn+0.038) return null;
   const points = [], rotate = ([x,z], angle) => [x*Math.cos(angle)-z*Math.sin(angle),0,x*Math.sin(angle)+z*Math.cos(angle)];
@@ -1832,7 +1831,19 @@ function slideRoundedRoute(start, arc, inside, radius) {
   leg((sweep-2*turn)*radius,t=>rotate([radius,0],start+direction*(turn+(sweep-2*turn)*t)));
   leg(bend*elbow,t=>rotate([tangent+bend*Math.sin(elbow*(1-t)),-direction*bend*(1-Math.cos(elbow*(1-t)))],end));
   leg(tangent-inside,t=>rotate([tangent+(inside-tangent)*t,0],end));
-  return points;
+  // Blend curvature across the joins over several tube sections. Keep the sleeve ends straight for the wall apertures.
+  return points.map((point,i) => {
+    const reach = Math.min(5,i-5,points.length-6-i);
+    if (reach<=0) return point;
+    return point.map((value,axis)=>(points[i-reach][axis]+4*value+points[i+reach][axis])/6);
+  });
+}
+
+function slideElevation(distance, run, top, drop) {
+  const ramp = Math.min(5.5,run*0.13),
+    ease = d => (d-ramp*Math.sin(Math.PI*d/ramp)/Math.PI)/2,
+    along = distance<ramp ? ease(distance) : distance>run-ramp ? run-ramp-ease(run-distance) : distance-ramp/2;
+  return top-drop*along/(run-ramp);
 }
 
 function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
@@ -1869,9 +1880,8 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
   );
   const desired = 20 + state.slideLength * 1.45,
     preferredRadius = R + Math.min(5.5,Math.max(3.5,R*0.18)),
-    radius = R + clamp(R*0.18,4.8,6.2),
-    tubeRadius = 1.15;
-  // Carry the outside run around the climbing wall with a gradual shoulder to either side.
+    tubeRadius = 1.15, bends = [10.5,9.2,8.0,7.25];
+  // Keep both wall sleeves away from the reserved climbing face and its approaches.
   const expanded = climbing ? climbing.half + (tubeRadius + 0.5) / climbing.face : 0,
     shoulder = 6 / R;
   const inside = R - Math.min(OUTER_WALL_THICKNESS, (R - r) * 0.45) - 0.3;
@@ -1912,39 +1922,45 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
           0.45 * Math.min(1, a.cluster / 850) -
           (0.52 * a.f) / Math.max(1, state.floors - 1);
         if (best && score >= best.score) continue;
-        // Hold the column grid fixed. Test the tube's sweep before reserving its dock crossings.
-        // On the climbing side, keep the whole outside run wide enough for the wall. This avoids a local kink.
+        // Give the two turns a wider envelope before changing the facade opening or the column grid.
         const crossesClimb = climbing && mod(dir*(climbing.angle-a.angle),TAU)<Math.abs(arc),
-          clearanceRadius = crossesClimb ? climbing.face+climbing.clearance+tubeRadius+0.24 : radius,
-          outside = Math.max(radius,clearanceRadius),
-          points = slideRoundedRoute(a.angle,arc,inside,outside);
-        if (!points) continue;
-        const distances = slideStations(points), run = distances.at(-1);
-        if (drop/run < 0.052 || drop/run > 0.29) continue;
-        if (points.some(([x, , z], i) => {
-          const radius = Math.hypot(x, z), angle = Math.atan2(z, x),
-            divider = (Math.floor(angle / bayPitch) + 0.5) * bayPitch,
-            offset = 2 * Math.sqrt(radius * bearingRadius) * Math.sin((angle - divider) / 2),
-            y = topY - drop * distances[i] / run;
-          if (Math.hypot(radius - bearingRadius, offset) < bearingClearance ||
-              (crossesClimb && angDist(angle,climbing.angle)<=expanded && radius<clearanceRadius-0.12)) return true;
-          if (lobby.area && y < lobby.levels*floorH+1.8 &&
-              lobbyBays(lobby).some(bay=>angDist(angle,bay.angle)<bay.span/2+0.1)) return true;
-          if (i>0 && i+1<points.length) {
-            const u = sub(points[i],points[i-1]), v = sub(points[i+1],points[i]),
-              length = (Math.hypot(...u)+Math.hypot(...v))/2,
-              change = Math.atan2(Math.hypot(...cross(u,v)),dot(u,v));
-            if (change*3.25 > length) return true;
-          }
-          return site && (site.foundation + y - tubeRadius < site.surfaceBelow(x, z, tubeRadius) + 0.2 ||
-            site.clearsPoint?.(x, z, tubeRadius + 0.15, y) === false);
-        })) continue;
-        best = { a, b, arc, topY, bottomY, drop, score, points, distances, run, outside };
+          clearanceRadius = crossesClimb ? climbing.face+climbing.clearance+tubeRadius+0.24 : 0,
+          sleeve = R+1.45;
+        for (const bend of bends) {
+          const fitScore = score+(bends[0]-bend)*0.105;
+          if (best && fitScore>=best.score) break;
+          const outside = Math.max(clearanceRadius,bend+Math.hypot(sleeve,bend)),
+            points = slideRoundedRoute(a.angle,arc,inside,outside,bend);
+          if (!points) continue;
+          const distances = slideStations(points), run = distances.at(-1),
+            peakGrade = drop/(run-Math.min(5.5,run*0.13));
+          if (peakGrade<0.052 || peakGrade>0.28) continue;
+          if (points.some(([x,,z],i) => {
+            const radius = Math.hypot(x,z), angle = Math.atan2(z,x),
+              divider = (Math.floor(angle/bayPitch)+0.5)*bayPitch,
+              offset = 2*Math.sqrt(radius*bearingRadius)*Math.sin((angle-divider)/2),
+              y = slideElevation(distances[i],run,topY,drop);
+            if (Math.hypot(radius-bearingRadius,offset)<bearingClearance ||
+                (crossesClimb && angDist(angle,climbing.angle)<=expanded && radius<clearanceRadius-0.12)) return true;
+            if (lobby.area && y<lobby.levels*floorH+1.8 &&
+                lobbyBays(lobby).some(bay=>angDist(angle,bay.angle)<bay.span/2+0.1)) return true;
+            if (i>0 && i+1<points.length) {
+              const u = sub(points[i],points[i-1]), v = sub(points[i+1],points[i]),
+                step = (Math.hypot(...u)+Math.hypot(...v))/2,
+                change = Math.atan2(Math.hypot(...cross(u,v)),dot(u,v));
+              if (change*7.0>step) return true;
+            }
+            return site && (site.foundation+y-tubeRadius<site.surfaceBelow(x,z,tubeRadius)+0.2 ||
+              site.clearsPoint?.(x,z,tubeRadius+0.15,y)===false);
+          })) continue;
+          best = { a,b,arc,topY,bottomY,drop,score:fitScore,points,distances,run,outside,bend,peakGrade };
+          break;
+        }
       }
     }
   if (!best) return none();
-  const { a, b, arc, topY, bottomY, drop, points, distances, run, outside } = best;
-  points.forEach((p, i) => (p[1] = topY - (drop * distances[i]) / run));
+  const { a,b,arc,topY,bottomY,drop,points,distances,run,outside,bend,peakGrade } = best;
+  points.forEach((p,i) => { p[1] = slideElevation(distances[i],run,topY,drop); });
   // Pick up the tube at facade columns. Reserve the bracket sweeps ahead of assigning modular bays.
   const brackets = [], supportSweep = [], supportGap = 7.4;
   let lastSupport = -Infinity;
@@ -1953,9 +1969,9 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
     if (radial < R+2.45 || distances[i]-lastSupport<supportGap) continue;
     const heading = (Math.floor(angle/bayPitch)+0.5)*bayPitch,
       knee = y-tubeRadius-0.22, upper = Math.floor((knee+0.95)/floorH)*floorH+0.28,
-      lower = upper-1.55, atWall = h => [bearingRadius*Math.cos(heading),h,bearingRadius*Math.sin(heading)],
+      reach = radial-bearingRadius, lower = Math.max(0.31,upper-clamp(reach*0.34,1.55,4.8)), atWall = h => [bearingRadius*Math.cos(heading),h,bearingRadius*Math.sin(heading)],
       top = atWall(upper), bottom = atWall(lower), saddle = [x,knee,z];
-    if (lower < 0.28 || (climbing && angDist(heading,climbing.angle)<expanded+0.09) ||
+    if (upper-lower<1.10 || (climbing && angDist(heading,climbing.angle)<expanded+0.09) ||
         (lobby.area && lower<lobby.levels*floorH+0.8 &&
           lobbyBays(lobby).some(bay=>angDist(heading,bay.angle)<bay.span/2+0.06))) continue;
     const segments = [top,bottom].flatMap(anchor => Array.from({length:13},(_,j)=>drawingMix(anchor,saddle,j/12)));
@@ -1988,6 +2004,8 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
     endAngle: b.angle,
     arc,
     radius: outside,
+    bendRadius: bend,
+    peakGrade,
     tubeRadius,
     topY,
     bottomY,

@@ -1,5 +1,10 @@
 # Changelog
 
+## Wider Infinite Rinse slide turns
+
+- Take the exterior run farther out to fit broad turns and ease their curvature into the wall sleeves. Ramp the grade at the launch and receiving pool.
+- Deepen the column-mounted brackets for the longer reach and keep their members clear of the modular bay envelopes.
+
 ## Site rides and waterslide bearings
 
 - Fit a coaster around its station, chain lift, first drop, lower course and brakes. Use an infield return where the footprint allows and a terrain-following profile in constrained canal reaches.

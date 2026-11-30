@@ -51,12 +51,17 @@ with serve_lab(root) as url, sync_playwright() as p:
  print('program balconies, senior laundry, cutaway and exports passed', flush=True)
  dock_checks = page.evaluate('''() => {
    const preview = { assignments: {}, view: state };
-   const build = buildAssemblyMesh(model, { walls: true, docks: true, modules: true }, 0, preview);
-   const braced = buildAssemblyMesh(model, { frame: true }, 0,
+   // The wider slide may change the generated inventory of empty docks. Exercise a closed bay explicitly.
+   const available = model.slots.filter(slot=>!slot.blocked),
+     closed = available.find(slot=>slot.p===EMPTY&&slot.use==='empty') ??
+       available.find(slot=>slot.p===EMPTY) ?? available[0],
+     drawing = { ...model, slots:model.slots.map(slot=>slot===closed ? {...slot,p:EMPTY,use:'empty'} : slot) };
+   const build = buildAssemblyMesh(drawing, { walls: true, docks: true, modules: true }, 0, preview);
+   const braced = buildAssemblyMesh(drawing, { frame: true }, 0,
      { ...preview, assignments: {core: {structure: 'space-frame'}} });
-   const openBays = model.slots.filter(slot => !slot.blocked);
+   const openBays = drawing.slots.filter(slot => !slot.blocked);
    const sealedBays = openBays.filter(slot => slot.p === EMPTY && slot.use === 'empty');
-   const massing = buildMesh(model, true);
+   const massing = buildMesh(drawing, true);
    const { cases, slabSpan, slabMoment } = buildGravityStudy(model, {});
    const count = (mesh, prefix) => mesh.groups.filter(group => group.layer.startsWith(prefix)).length;
    const vertices = (mesh, prefix) => mesh.groups.flatMap((group, i) => {
@@ -104,12 +109,15 @@ with serve_lab(root) as url, sync_playwright() as p:
    const count = (name) => mesh.groups.filter(group => group.layer === name).length;
    const paint = modulePaint({}, PROGRAMS.findIndex(program => program.id === 'day'));
    const greys = new Set(Array.from({length: 64}, (_, i) => finishColor(EXTERIOR_FINISHES.corrugated, 0, {}, i)[0]));
-   const { points, brackets } = model.feature.slide;
+   const { points, brackets, bendRadius, peakGrade } = model.feature.slide;
    const tangentBends = points.slice(1, -1).every((b, i) => {
-     const a = points[i], c = points[i + 2], u = sub(b, a), v = sub(c, b);
-     return Math.atan2(Math.hypot(...cross(u, v)), dot(u, v)) < 0.17;
+     const a = points[i], c = points[i + 2],
+       u = [b[0]-a[0],0,b[2]-a[2]], v = [c[0]-b[0],0,c[2]-b[2]],
+       span = (Math.hypot(...u)+Math.hypot(...v))/2;
+     return Math.atan2(Math.hypot(...cross(u, v)),dot(u,v))*6.95 <= span;
    });
-   return brackets.length > 0 && tangentBends && count('Infinite_Rinse_Slide_Brackets') === 1 &&
+   return bendRadius>=7.25 && peakGrade<=0.28 && brackets.length>0 && tangentBends &&
+     count('Infinite_Rinse_Slide_Brackets') === 1 &&
      count('Infinite_Rinse_Slide_Wall_Sleeve') === 2 &&
      count('Infinite_Rinse_Slide_Boarding_Platform') === 1 &&
      count('Infinite_Rinse_Slide_Receiving_Pool') === 1 &&

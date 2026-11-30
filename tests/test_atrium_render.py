@@ -39,8 +39,9 @@ with serve_lab(root) as url, sync_playwright() as p:
         separates = flights => flights.some((s,i)=>i>0 && angDist(s.top,flights[i-1].top)>Math.PI/2);
       // The fitted slide can change the room and column grid. Test separated stairs on a layout with room for them.
       let separated = separates(stairs);
-      for (const [mode, seed] of [['off', 606], ['aligned', 607], ['aligned', 608]]) {
-        Object.assign(state, { atriumBridges: mode, seed });
+      const originalSlide = state.slideLength;
+      for (const [mode, seed, slideLength] of [['off',606,originalSlide], ['aligned',607,originalSlide], ['aligned',610,0]]) {
+        Object.assign(state, { atriumBridges: mode, seed, slideLength });
         const alternative = derive();
         separated ||= separates(alternative.circulation.stairs);
         if (alternative.circulation.hubs.length >= 2)
@@ -48,7 +49,7 @@ with serve_lab(root) as url, sync_playwright() as p:
             if (h.access?.connected) junctionTypes.add(h.access.type);
           });
       }
-      Object.assign(state, { atriumBridges: 'aligned', seed: 606 });
+      Object.assign(state, { atriumBridges: 'aligned', seed: 606, slideLength: originalSlide });
       const paperLamps = makeRenderLighting(model, state.seed).lamps.flat()
         .filter(lamp => lamp.fixture === 'paper');
       const benchFitsWalls = hubs.every(hub => {

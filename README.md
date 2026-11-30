@@ -114,7 +114,7 @@ In **Site attractions**, drag the river wheel pin, outline a roller coaster or c
 
 Choose **Add bumper hovercraft dock** and click near a canal bank. The dock fits shore access and launches a fleet into the connected canal. The craft roam and bump one another over water in summer and ice in winter. Move or remove a dock under **Select object**.
 
-The Infinite Rinse slide turns through tangent curves at its wall crossings. Cantilever brackets carry the exterior tube back to the column grid. The ride arrangements and support details are architectural studies.
+The Infinite Rinse slide fits broad, eased turns outside the facade before passing through the wall sleeves. The descent eases in at the launch and flattens at the pool. Deep cantilever brackets carry the tube back to the column grid. The ride arrangements and support details are architectural studies.
 
 For the coaster, the OpenRCT2 reference separates track elements, ride operation, train configuration and visible support details. Poly Nation uses that same separation with its own site-adapted geometry. [Twister track groups](https://github.com/OpenRCT2/OpenRCT2/blob/develop/src/openrct2/ride/rtd/coaster/TwisterRollerCoaster.h) · [Track rendering](https://github.com/OpenRCT2/OpenRCT2/blob/develop/src/openrct2/paint/track/coaster/TwisterRollerCoaster.cpp) · [Saved layouts](https://github.com/OpenRCT2/OpenRCT2/blob/develop/src/openrct2/ride/TrackDesign.cpp) · [Train configuration](https://github.com/OpenRCT2/objects/blob/master/objects/rct2/ride/rct2.ride.bmrb.json)
 

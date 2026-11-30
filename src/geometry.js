@@ -2215,8 +2215,9 @@ function drawWaterSlide(
     mark('Infinite_Rinse_Slide_Brackets', 'Wall-column brackets and tube saddles');
     for (const {top,bottom,saddle,tube,tangent} of slide.brackets) {
       if (Math.max(top[1],bottom[1],tube[1]+slide.tubeRadius)>maxY) continue;
-      drawAssemblyMember(mesh,top,saddle,0.24,steel,0.37);
-      drawAssemblyMember(mesh,bottom,saddle,0.19,steel,0.25);
+      const span = Math.hypot(saddle[0]-top[0],saddle[2]-top[2]), member = clamp(0.22+span*0.017,0.26,0.45);
+      drawAssemblyMember(mesh,top,saddle,member,steel,member*1.48);
+      drawAssemblyMember(mesh,bottom,saddle,member*0.81,steel,member*1.12);
       for (const anchor of [top,bottom]) {
         const angle = Math.atan2(anchor[2],anchor[0]);
         mesh.box(anchor[0]+0.43*Math.cos(angle),anchor[1]-0.22,anchor[2]+0.43*Math.sin(angle),
