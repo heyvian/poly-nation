@@ -1,11 +1,13 @@
 'use strict';
 
 // The dock starts the fleet. Only the modeled canal, banks and obstructions bound its movement.
-function siteBumperFit(dock, canal, context, fixedObjects, freight) {
+function siteBumperFit(dock, canal, context, fixedObjects, freight, dockBlocked = () => false) {
   if (!dock) return null;
   const { at, from, to, water, landing } = dock, ownDock = at(0,from+0.70),
     cache = new Map(), boatRadius = 1.30;
   const open = point => {
+    // Seasonal dock equipment fits after launch positions. Keep its exact footprint out of the route cache.
+    if (dockBlocked(point)) return false;
     const key = point.map(v=>Math.round(v*4)).join('/');
     if (cache.has(key)) return cache.get(key);
     const [x,z] = point, room = [-boatRadius,0,boatRadius].every(dx =>

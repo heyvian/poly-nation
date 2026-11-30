@@ -276,18 +276,11 @@ function planCanalWaterDock(model, plan, banks) {
     otherPortal = second;
     best = score;
   }
-  portal.moorings = [
-    { kind: 'canoe', length: 4.3, color: '#c39d58' }, { kind: 'kayak', length: 3.4, color: '#598d92' },
-    { kind: 'rowboat', length: 3.25, color: '#a7735a' }
-  ].flatMap((boat, i) => {
-    const along = 2.65 + i * 4.75, offset = 2.32, side = portal.stair.side;
-    if (along + boat.length / 2 > portal.dockLength - 0.18) return [];
-    const station = (portal.near + along) * side;
-    return [-0.5, 0, 0.5].every(f => [offset - 0.55, offset + 0.73, offset + 1.30].every(across => {
-      const p = portal.point(station + boat.length * f, across);
-      return wetAt(p) && clear(ground(p), dockLevel, 0.45, 0.20);
-    })) ? [{ ...boat, station, offset }] : [];
-  });
+  const at = (along, across) => ground(portal.point((portal.near + along) * portal.stair.side, across)),
+    a = at(0,0), b = at(1,0), angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+  portal.fleet = fitSiteDockFleet({ at, angle, start: 0, end: portal.dockLength, edge: 1.58, water: water.level,
+    wet: point => water.overlaps(point), clear: (footprint, y, height) =>
+      footprint.every(p => clear(p, y, height, 0.20)) });
   return { portal, otherPortal };
 }
 
@@ -501,13 +494,7 @@ function drawCanalMooringDock(mesh, plan, portal, otherPortal, winter) {
       drawAssemblyMember(mesh, point(stop, offset, dockLevel), point(stop, offset, dockLevel + 1.05), 0.068, metal);
     drawAssemblyMember(mesh, point(stop, 0.08, dockLevel + 1.05), point(stop, 1.50, dockLevel + 1.05), 0.06, metal);
   }
-  if (winter) return;
-  mesh.mark('Site_Canal_Atrium_Moored_Boats', 'Paddlecraft berthed beside the water-level quay');
-  for (const { kind, color, length, station, offset } of portal.moorings) {
-    const [bx, , bz] = point(station, offset);
-    drawSiteSmallBoat(mesh, [bx, bz], plan.water.level + 0.11, angle, length, rgb(color), timber, 0, kind);
-    mesh.line(point(station - length * 0.36, offset, plan.water.level + 0.30), point(station - 0.70, 1.49, dockLevel + 0.035), metal);
-  }
+  drawSiteDockFleet(mesh, portal.fleet, winter, dockLevel, 'Site_Canal_Atrium', timber, metal);
 }
 
 function canalAtriumSectionCut(plan) {

@@ -189,7 +189,9 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
       (!wing || !wing.planes.every(plane => drawingDistance([p[0], 0, p[1]], plane) <= padding * Math.hypot(plane.x, plane.z))) &&
       westVillagePumphouseDistance(p, registration) > padding + 1.2,
     // Reuse the fitted waterfront and coaster envelopes as context for later placements.
-    rideZones = [], coasterObstacles = [],
+    rideZones = [], coasterObstacles = [], dockObstacles = [],
+    overlapsDockRegion = (region, [x,z], pad) => region.planes.every(plane =>
+      drawingDistance([x,0,z], plane) <= pad * Math.hypot(plane.x, plane.z)),
     avoidsRides = (p, pad) => rideZones.every(({ point, radius }) => Math.hypot(...sub(point,p)) > radius + pad),
     pierClear = (p, padding) => {
       if (!clear(p, padding) || !avoidsRides(p, padding)) return false;
@@ -215,7 +217,8 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
       const fixed = [...docks,...swings].filter(Boolean).map(ride=>ride.landing),
         fit = siteWaterRideFit('dock',convert(p),terrain,water,surface,registration,
           (q,pad)=>clear(q,pad)&&avoidsRides(q,pad),pierClear,context,network,
-          dock=>siteBumperFit(dock,proposed,context,fixed,project?.moduleBerth));
+          dock=>siteBumperFit(dock,proposed,context,fixed,project?.moduleBerth,
+            point => dockObstacles.some(region => overlapsDockRegion(region, point, 1.18))));
       if (fit) rideZones.push({point:fit.landing,radius:4.2,top:fit.water+1.2});
       return fit;
     }),
@@ -303,6 +306,31 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
         matchesCoaster(footprint, typeof height[0] === 'number' ? height[0] : Math.min(...grades) - 0.15,
           height[1] ?? Math.max(...grades) + 2.7).length > 0;
     });
+  // Fit the dock furniture against accepted rides and bridges. Never move a saved landing to make room for a vessel.
+  const berth = project?.moduleBerth,
+    floatRoute = berth ? siteCoasterVolume([berth.point[0], berth.deck, berth.point[1]], [berth.launch[0], berth.deck, berth.launch[1]],
+      MODULE_FLOAT.width / 2 + 0.16, 1.1, 4.2) : null,
+    reserves = [
+      ...docks.filter(Boolean).map(dock => [dock, siteFootprintAt(dock.landing, 1.8, 6.25, dock.tangent)]),
+      ...bumpers.filter(Boolean).map(ride => [ride, siteFootprintAt(ride.at(0, ride.from + 1.18), 2.25, 6.25, ride.tangent)]),
+      ...swings.filter(Boolean).map(ride => [ride, siteFootprintAt(ride.at(0, (ride.from + ride.to) / 2), ride.to - ride.from, 19.6, ride.tangent)]),
+      ...(floatRoute ? [[null, floatRoute.footprint], ...[berth.point, berth.launch].map(point =>
+        [null, siteFootprintAt(point, MODULE_FLOAT.width + 0.2, MODULE_FLOAT.length + 0.2, berth.heading)])] : [])
+    ].map(([owner, corners]) => ({ owner, region: siteDistrictRegion(corners) }));
+  for (const [index, dock] of docks.entries()) if (dock) {
+    const clearFleet = (footprint, y, height) => {
+      const region = siteDistrictRegion(footprint), vertices = footprint.map(([x,z]) => [x,0,z]);
+      return !context(footprint, y - 0.17, y + height, false) && !matchesCoaster(region, y - 0.17, y + height).length &&
+        !reserves.some(reserve => reserve.owner !== dock && trimDrawingFace(vertices, reserve.region.planes).length >= 3) &&
+        !bumpers.some(ride => ride?.launch.some(point => overlapsDockRegion(region, point, 1.25)));
+    };
+    dock.float = siteDockFloatFit(dock, clearFleet, terrain, index);
+    for (const corners of [dock.float.footprint, ...Object.values(dock.float.fleet).flatMap(fleet => fleet.map(item => item.footprint))]) {
+      const region = siteDistrictRegion(corners);
+      reserves.push({ owner: dock, region });
+      dockObstacles.push(region);
+    }
+  }
   return { wheel, swings, docks, bumpers, coaster: coasters.find(Boolean) ?? null, coasters, plazas };
 }
 
@@ -428,20 +456,37 @@ function drawSiteSmallBoat(mesh, point, y, angle, length, color, wood, pitch = 0
   const at = (u, v, h) => {
     const [x, z] = siteLine(point, angle, v)(u * c - h * s);
     return [x, y + u * s + h * c, z];
-  }, half = length / 2, beam = length * (kind === 'rowboat' ? 0.17 : kind === 'kayak' ? 0.073 : 0.11),
-    stern = kind === 'rowboat' ? beam * 0.62 : 0,
+  }, half = length / 2, electric = kind === 'electric',
+    beam = length * (electric ? 0.181 : kind === 'rowboat' ? 0.17 : kind === 'kayak' ? 0.073 : 0.11),
+    stern = electric ? beam * 0.78 : kind === 'rowboat' ? beam * 0.62 : 0, gunwale = electric ? 0.38 : 0.19,
+    liner = kind === 'kayak' ? color : wood.map(value => value * 0.83),
     rim = [[-half, -stern], [-half * 0.62, -beam], [half * 0.54, -beam], [half, 0],
       [half * 0.54, beam], [-half * 0.62, beam], [-half, stern]];
   for (let i = 0; i < rim.length; i++) {
     const a = rim[i], b = rim[(i + 1) % rim.length];
-    mesh.quad(at(a[0], a[1], 0.19), at(b[0], b[1], 0.19), at(b[0] * 0.82, b[1] * 0.56, -0.04), at(a[0] * 0.82, a[1] * 0.56, -0.04), color);
-    mesh.tri(at(a[0], a[1], 0.15), at(b[0], b[1], 0.15), at(0, 0, kind === 'kayak' ? 0.18 : 0.02), kind === 'kayak' ? color : wood);
-    mesh.line(at(a[0],a[1],0.2),at(b[0],b[1],0.2),wood);
+    mesh.quad(at(a[0], a[1], gunwale), at(b[0], b[1], gunwale), at(b[0] * 0.82, b[1] * 0.56, -0.08), at(a[0] * 0.82, a[1] * 0.56, -0.08), color);
+    mesh.tri(at(b[0], b[1], gunwale - 0.04), at(a[0], a[1], gunwale - 0.04),
+      at(0, 0, kind === 'kayak' ? 0.18 : electric ? 0.19 : 0.02), liner);
+    mesh.line(at(a[0],a[1],gunwale + 0.01),at(b[0],b[1],gunwale + 0.01),wood);
+  }
+  if (electric) {
+    // A shallow electric launch has a square transom, stern drive and a compact helm.
+    const trim = rgb('#e3d7bb'), motor = rgb('#424d4e'), screen = rgb('#9bb8bb');
+    for (const u of [-0.69, 0.68]) drawAssemblyMember(mesh, at(u,-0.46,0.38), at(u,0.46,0.38), 0.22, trim, 0.14);
+    drawAssemblyMember(mesh, at(-1.70,0,0.05), at(-1.70,0,0.47), 0.25, motor, 0.19);
+    drawAssemblyMember(mesh, at(0.31,0.22,0.22), at(0.31,0.22,0.63), 0.30, color, 0.25);
+    mesh.quad(at(0.43,-0.10,0.56), at(0.43,0.49,0.56), at(0.24,0.44,0.85), at(0.24,-0.04,0.85), screen);
+    mesh.quad(at(0.24,-0.04,0.85), at(0.24,0.44,0.85), at(0.43,0.49,0.56), at(0.43,-0.10,0.56), screen);
+    drawAssemblyMember(mesh, at(0.24,-0.04,0.85), at(0.24,0.44,0.85), 0.027, trim);
+    return;
   }
   if (kind === 'kayak') {
     const ink = rgb('#424e4d'), point = (i, scale = 1) => at(0.44 * scale * Math.cos(i * TAU / 10), beam * 0.68 * scale * Math.sin(i * TAU / 10), 0.22);
     for (let i = 0; i < 10; i++) mesh.tri(at(0,0,0.222),point(i+1),point(i),ink);
-    drawAssemblyMember(mesh, at(0.35,-0.76,0.26), at(0.67,0.75,0.26), 0.029, wood);
+    const paddle = rgb('#cf9d60');
+    drawAssemblyMember(mesh, at(-0.84,0.15,0.26), at(0.87,0.10,0.26), 0.029, wood);
+    drawAssemblyMember(mesh, at(-1.08,0.14,0.26), at(-0.82,0.15,0.26), 0.105, paddle, 0.027);
+    drawAssemblyMember(mesh, at(0.85,0.10,0.26), at(1.11,0.09,0.26), 0.105, paddle, 0.027);
     return;
   }
   for (const station of [-0.24, 0.25]) {
@@ -449,9 +494,9 @@ function drawSiteSmallBoat(mesh, point, y, angle, length, color, wood, pitch = 0
     mesh.quad(at(u - 0.10, -v, 0.22), at(u - 0.10, v, 0.22), at(u + 0.10, v, 0.22), at(u + 0.10, -v, 0.22), wood);
   }
   if (kind === 'rowboat') for (const side of [-1, 1]) {
-    drawAssemblyMember(mesh, at(0.43,side*0.18,0.29), at(-0.33,side*(beam+0.34),0.20), 0.036, wood);
-    mesh.quad(at(-0.29,side*(beam+0.3),0.208),at(-0.42,side*(beam+0.27),0.208),
-      at(-0.69,side*(beam+0.52),0.194),at(-0.52,side*(beam+0.56),0.194),wood);
+    drawAssemblyMember(mesh, at(0.82,side*0.18,0.25), at(-0.65,side*0.24,0.25), 0.035, wood);
+    mesh.quad(at(-0.59,side*0.21,0.26),at(-0.59,side*0.27,0.26),
+      at(-0.99,side*0.31,0.26),at(-0.99,side*0.18,0.26),wood);
   }
 }
 
@@ -827,17 +872,21 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
     }
   }
   if (!moving) for (const p of plans.docks ?? []) if (p) {
-    mesh.mark('Site_Attraction_Canal_Dock', 'Hinged bank gangway, float and low-poly canoes');
-    // Keep the float beside the bank with boats on its open-water side.
-    const float = p.landing, y = p.water + 0.35;
+    const { center, width, length, fleet } = p.float, y = p.water + 0.35;
+    mesh.mark('Site_Attraction_Canal_Dock', 'Bank gangway and seasonal public float');
     footing(p.supports[0], 0.62); footing(p.supports[1], 0.62);
     drawSiteRideAccess(mesh, p.approach, wood, steel, winter);
-    siteRideBox(mesh, float, y - 0.27, 1.68, 0.27, 6.1, p.tangent, wood);
-    for (const [i, kind] of ['rowboat','canoe','kayak'].entries()) {
-      const along = (i-1)*3.12, across = p.from + 2.24,
-        boat = winter ? p.at(along*1.3,p.bank-1.55) : p.at(along,across + (i===1 ? 0.52 : 0));
-      drawSiteSmallBoat(mesh, boat, winter ? siteTerrainHeight(terrain, ...boat) + 0.22 : p.water + 0.15,
-        p.tangent, i === 0 ? 2.9 : i === 1 ? 3.8 : 2.9, [steel,accent,orange][i], cream, 0, kind);
+    mesh.mark('Site_Attraction_Canal_Dock', 'Seasonal boarding float');
+    siteRideBox(mesh, center, y - 0.27, width, 0.27, length, p.tangent, wood);
+    for (const side of [-1, 1]) {
+      const pontoon = siteLine(center, p.tangent, side * 0.56)(0);
+      siteRideBox(mesh, pontoon, p.water - 0.14, 0.40, 0.24, length - 0.24, p.tangent, dark);
     }
+    for (let station = -length / 2 + 0.30; station < length / 2; station += 0.36) {
+      const a = siteLine(center, p.tangent, -width / 2 + 0.04)(station),
+        b = siteLine(center, p.tangent, width / 2 - 0.04)(station);
+      mesh.line(at3(a, y + 0.008), at3(b, y + 0.008), rgb('#9b825e'));
+    }
+    drawSiteDockFleet(mesh, fleet, winter, y, 'Site_Attraction_Canal_Dock', cream, steel);
   }
 }

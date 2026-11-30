@@ -330,6 +330,24 @@ with serve_lab(root) as url, sync_playwright() as p:
         winter.solid.every(Number.isFinite);
     }''')
     assert page.evaluate('''() => {
+      const water = {overlaps: ([x,z]) => Math.abs(x) <= 20 && z >= 0 && z <= 8},
+        terrain = {size: 80, count: 3, datum: 0, elevations: Array(9).fill(0)},
+        dock = {at: (along, across) => [along, across], tangent: 0, water: 0, from: 0,
+          landing: [0,0.81], approach: {water}},
+        fitted = siteDockFloatFit(dock, () => true, terrain),
+        summer = meshBuilder(), winter = meshBuilder();
+      drawSiteDockFleet(summer, fitted.fleet, false, 0.35, 'Dock', rgb('#b89a70'), rgb('#54746a'));
+      drawSiteDockFleet(winter, fitted.fleet, true, 0.35, 'Dock', rgb('#b89a70'), rgb('#54746a'));
+      return fitted.fleet.summer.map(({kind})=>kind).join(',') === 'electric,rowboat,kayak,canoe' &&
+        fitted.fleet.winter.map(({kind})=>kind).join(',') === 'sled,iceBike,snowmobile' &&
+        Object.values(fitted.fleet).every(items => items.every(({footprint}, i) =>
+          footprint.every(p => water.overlaps(p) && p[1] > 1.65) &&
+          (!i || footprint[0][0] > items[i-1].footprint[1][0]))) &&
+        summer.groups.length === 4 && summer.groups.every(g => g.layer === 'Dock_Moored_Boats') &&
+        winter.groups.length === 3 && winter.groups.every(g => g.layer === 'Dock_Winter_Equipment') &&
+        summer.solid.every(Number.isFinite) && winter.solid.every(Number.isFinite);
+    }''')
+    assert page.evaluate('''() => {
       const terrain = {size: 480, count: 9, datum: 1040, elevations: Array(81).fill(1040)};
       const mesh = siteAssemblyMesh({...meshBuilder(), H: 10, extent: 65, craneMoat: { inner: 60, outer: 68.5 }},
         terrain, { position: [24, -19], showWater: false, showContours: false });
@@ -495,7 +513,8 @@ with serve_lab(root) as url, sync_playwright() as p:
       const count = name => mesh.groups.filter(({ layer }) => layer === name).length,
         index = mesh.groups.findIndex(({ layer }) => layer === 'Site_Canal_Atrium_Walk_On_Glass'),
         y = mesh.glass.slice(mesh.groups[index].glass, mesh.groups[index + 1].glass).filter((_, i) => i % 10 === 1);
-      return canal.portal.dockLength > 12 && canal.otherPortal && canal.portal.moorings.length >= 2 &&
+      return canal.portal.dockLength > 12 && canal.otherPortal && canal.portal.fleet.summer.length >= 2 &&
+        canal.portal.fleet.winter.length >= 2 &&
         canal.portal.stair.side !== canal.otherPortal.stair.side &&
         count('Site_Canal_Atrium_Public_Door') === 2 && count('Site_Canal_Atrium_Walk_Connector') === 2 &&
         count('Site_Transfer_Girders') === plan.transfers.length && y.length && y.every(level => level === y[0]);

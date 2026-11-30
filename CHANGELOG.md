@@ -1,5 +1,10 @@
 # Changelog
 
+## Seasonal public docks
+
+- Fit electric launches, rowboats, kayaks and canoes beside public docks and the atrium quay in summer. Stage sleds, ice bicycles and electric snowmobiles at the same edges in winter.
+- Extend floats along clear reaches as needed. Keep the gangway and walkable deck open, and route bumper hovercraft around the parked equipment.
+
 ## Site placement editor
 
 - Keep the tool, placed-object list and selected-object actions beside the plan. Match numbered markers to the list. Add plan zoom, drag-to-pan and Locate.

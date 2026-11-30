@@ -14,6 +14,8 @@ The gantry clears Pumphouse Theatre and existing circulation, maintains a load p
 
 Winter is part of the civic proposition. The atrium can be temperate, while enclosed spaces have independent comfort requirements. Plowed roof walks, volumetric snow, winter patio shelters, protected seating, atmospheric but shielded lighting, a working ride network and a seasonally adapted Firehall keep different kinds of public activity visible.
 
+The designer carries that seasonal change to the public docks. Electric launches, rowboats, kayaks and canoes give people several ways to travel at water level in summer. Sleds, ice bicycles and electric snowmobiles bring winter activity to the same edge. The equipment stages alongside the float or quay so people can still use the deck and its approaches on foot.
+
 The designer wants people to find entrances, bridge landings, seating and ride queues at night while the surrounding landscape stays dark. Warm recessed fixtures light those specific routes and thresholds. Along the canals the walking side receives light, leaving the water and planted banks quieter.
 
 The design decision record traces the project from the first sketches and linked radial clusters to the inhabited annulus, waterborne module exchange, public gantry ride and seasonal landscape. [Illustrated record](../Design_Rationale.html#drEvolution) · [Text record](PARCEL4_DESIGN_RECORD.md)
