@@ -456,7 +456,19 @@ async function phase3PresentationSheet(slide, index, total, images) {
 }
 
 async function buildPhase3DrawingSet(model, site, assignments, photos, renderPens, current, onSheet) {
-  const sheets = [], design = site.model, images = projectImageSet(model, assignments, site), bearing = site.bearing * Math.PI / 180,
+  const sheets = [], design = site.model, images = projectImageSet(model, assignments, site);
+  // The parcel scenes use dense terrain and landscape meshes. Keep their stills before
+  // building the section and elevation geometry for the packet.
+  if (site.hasTerrain) {
+    for (const kind of ['urban','site','boarding','summer','winter']) {
+      await new Promise(resolve => setTimeout(resolve,0));
+      if (!current()) break;
+      images.get(kind);
+    }
+    images.releaseScene();
+    if (!current()) return [];
+  }
+  const bearing = site.bearing * Math.PI / 180,
     view = { ...state, floors: design.layers.length, inspect: 0, grid: false, xray: false, showRooms: true,
       programEditing: false, supports: true, showFacade: true, showModules: true, showRoofDeck: true, roof: true, craneStage: 'parked' },
     preview = { assignments, view, craneSettings: view, programColors: false, finishJoints: false },

@@ -179,7 +179,7 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
       : 'The active Poly Nation building and its surroundings in Parcel 4.';
     return { url, source: 'live', note, alt };
   }
-  cachedProjectImages = { model, key, get };
+  cachedProjectImages = { model, key, get, releaseScene: () => meshes.clear() };
   return cachedProjectImages;
 }
 

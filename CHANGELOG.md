@@ -4,6 +4,7 @@
 
 - Give the canal swing ship bank-side A-frames, a clear overhead axle and a hinged boarding threshold. Show guide collars and seat suspension on the tower swings and captured running wheels and articulated mounts on the gantry cars.
 - Make drawing details readable at phone and desktop sizes. Add keyed structural cuts, a site section legend, and the fitted district arrival route to the presentation and review packet.
+- Capture the placed site views before building the Phase 3 sections, and release the terrain meshes once the still images are ready.
 
 ## Coaster turns and trains
 

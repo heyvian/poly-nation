@@ -1980,6 +1980,10 @@ const openDrawingWorkspace = (() => {
   };
   function selectDocument(documentName) {
     if (settings.document === documentName) return;
+    if (documentName === 'phase3') {
+      // The packet builds independent drawings from the current model.
+      geometry = rendered = null;
+    }
     settings.document = documentName;
     stopPlacing();
     syncSettings();
