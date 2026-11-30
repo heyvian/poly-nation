@@ -479,6 +479,7 @@ function climateDiagrams(result, context, row, floor, sun, hour) {
     <circle cx="210" cy="148" r="${R * scale}" fill="${coreInk}" stroke="#425349" stroke-width="1.4"/>
     <circle cx="210" cy="148" r="${r * scale}" fill="${atriumInk}" stroke="#425349" stroke-width="1.2"/>
     <path d="M${a} ${b}L${c} ${d}" stroke="#455b57" stroke-width="1.3" stroke-dasharray="4 4"/>
+    ${[[a,b],[c,d]].map(([x,y])=>`<text x="${x}" y="${y-5}" text-anchor="middle" font-weight="700" paint-order="stroke" stroke="#fffefa" stroke-width="4">A</text>`).join('')}
     ${sun.altitude > 0 ? `<path d="M${sx} ${sy}L${ex} ${ey}" stroke="#9b5b22" stroke-width="2.6" marker-end="url(#climatePlanArrow)"/>` : ''}
     </g>
     <path d="M37 37l${13 * Math.cos(north)} ${13 * Math.sin(north)}" stroke="#263e39" stroke-width="2"/>
@@ -510,30 +511,32 @@ function climateDiagrams(result, context, row, floor, sun, hour) {
     waterLevel = site ? Math.min(0, site.water.level - site.floor) : 0,
     hasOpening = envelope.openingArea > 0 && site,
     channel = hasOpening && section ? site.water.spans(section.at, -R, R).sort((a,b) => b[1]-b[0]-a[1]+a[0])[0] : null,
-    opening = channel ?? [-r * 0.65, r * 0.65],
+    opening = channel,
     side = Math.sign(Math.cos(sunAngle - azimuth)) || 1, direction = Math.max(0.25, Math.abs(Math.cos(sunAngle - azimuth))),
     arrowSpan = 46 * Math.cos(Math.max(0, sun.altitude)) * direction, arrowRise = 46 * Math.sin(Math.max(0, sun.altitude)),
     cutX = x(side * r * 0.65), cutY = y(roofY + 0.55 * roofRise) - 4;
   $('climateSection').innerHTML = `
-    <title>Atrium section diagram · ${climateClock(hour)} MST</title>
+    <title>Atrium section A–A · ${climateClock(hour)} MST</title>
     <defs><marker id="climateSectionArrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0l7 3.5-7 3.5Z" fill="#9b5b22"/></marker></defs>
     <rect x="22" y="224" width="406" height="42" fill="#e7e5d9"/>
     ${floorBands}
     ${[-1,1].flatMap(s => Array.from({length:16}, (_,i) => roof(s,i))).join('')}
     <path d="M${x(-roofInner)} ${y(roofY+roofRise)}H${x(roofInner)}" stroke="#4c665f" stroke-width="4"/>
     <path d="M${x(-r)} ${y(roofY)}H${x(-R)}M${x(r)} ${y(roofY)}H${x(R)}" stroke="#4c665f" stroke-width="4"/>
-    ${hasOpening ? `<rect x="${x(opening[0])}" y="${y(waterLevel)}" width="${x(opening[1])-x(opening[0])}" height="14" fill="#7db1bd"/>
+    ${opening ? `<rect x="${x(opening[0])}" y="${y(waterLevel)}" width="${x(opening[1])-x(opening[0])}" height="14" fill="#7db1bd"/>
       <path d="M${x(opening[0])} ${y(waterLevel)}V228M${x(opening[1])} ${y(waterLevel)}V228" stroke="#526f6a"/>
-      <path data-canal-envelope="${envelope.glazingArea > 0 ? 'glazed' : 'open'}" d="M${x(opening[0])} 228${site.canalAtrium.floorGlass && envelope.glazingArea > 0 ?
-        'H'+x(opening[1]) : 'L'+x(opening[0]+Math.min(4,r*0.18))+' '+y(pitch)}"
-        stroke="${envelope.glazingArea > 0 ? '#368897' : '#3d748b'}" stroke-dasharray="${envelope.glazingArea > 0 ? '0' : '3 3'}" stroke-width="2.4"/>` : ''}
+      ${site.canalAtrium.floorGlass && envelope.glazingArea > 0 ?
+        `<path data-canal-envelope="glazed" d="M${x(opening[0])} 228H${x(opening[1])}" stroke="#368897" stroke-width="2.4"/>` : ''}
+      ` : ''}
     ${sun.altitude > 0 ? `<path d="M${cutX+side*arrowSpan} ${cutY-arrowRise}L${cutX} ${cutY}" stroke="#9b5b22" stroke-width="2.3" marker-end="url(#climateSectionArrow)"/>` : ''}
-    <text x="225" y="18" text-anchor="middle">Canopy · ${climateQuantity(envelope.opaqueFraction * 100)}% insulated · ${result.roofU.toFixed(2)} W/(m²·K)</text>
+    <text x="225" y="18" text-anchor="middle">A–A · Canopy ${climateQuantity(envelope.opaqueFraction * 100)}% insulated · ${result.roofU.toFixed(2)} W/(m²·K)</text>
     <text x="225" y="284" text-anchor="middle">${hasOpening ? climateQuantity(envelope.residualOpenArea) + ' m² open air · ' +
-      climateQuantity(envelope.glazingArea) + ' m² canal glazing' : 'Ground floor · no canal exposure at the atrium'}</text>`;
+      climateQuantity(envelope.glazingArea) + ' m² canal glazing in the model' : 'Ground floor · no canal exposure at the atrium'}</text>`;
   const light = sun.altitude > 0 ?
     `Sun ${Math.round(sun.altitude * 180 / Math.PI)}° above the horizon · ${climateQuantity(row.roofSolar)} kW through the canopy` : 'Sun below the horizon';
-  $('climateDiagramNote').textContent = `${light}. Colours represent the modeled temperature of each zone. The section shows the canopy and canal envelope schematically.`;
+  $('climateTemperatureKey').innerHTML = [-24, 4.5, 33].map(temperature =>
+    `<li><i class="dot" style="background-color:${climateTemperatureColor(temperature)}"></i>${climateQuantity(temperature)} °C</li>`).join('');
+  $('climateDiagramNote').textContent = `${light}. The dashed line on the plan locates section A–A. Broad colour bands show the estimated zone temperatures. The segmented roof line distinguishes insulation from glazing.${hasOpening && !opening ? ' The canal opening lies outside this cut.' : ''}`;
 }
 
 const climateWorkspace = (() => {

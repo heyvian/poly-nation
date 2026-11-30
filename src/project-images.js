@@ -37,7 +37,7 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
 
   function drawingSection(kind) {
     const dock = kind === 'dock-section' || kind === 'module-frame', frame = kind === 'structure-axo',
-      atrium = kind === 'atrium-section',
+      assembled = kind === 'assembly-axo', atrium = kind === 'atrium-section',
       layers = { slabs: true, frame: true, facade: !frame, docks: true, modules: !frame,
         greenhouse: atrium, swings: atrium, crane: false, dockStructure, slabThickness,
         moduleInteriors: kind === 'module-frame' },
@@ -53,11 +53,11 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
     const mesh = atrium ? siteWorkspace.composeDesign(assembly, model, {
       includeTerrain: true, includeCanalBanks: true, canalGraffiti: false }) : assembly,
       az = dock ? bay.angle + 0.95 : selected.lobby.angle + Math.PI / 2,
-      el = dock ? 0.48 : frame ? 0.48 : 0, basis = orbitBasis({ az, el }),
+      el = dock || frame || assembled ? 0.48 : 0, basis = orbitBasis({ az, el }),
       sectionNormal = dock ? [-Math.sin(bay.angle), 0, Math.cos(bay.angle)] : basis.back,
       along = dock ? [Math.cos(bay.angle), 0, Math.sin(bay.angle)] : basis.right,
       storey = dock ? buildStorey(selected, bay.f).base : 0,
-      clip = frame ? [] : [{ normal: sectionNormal, offset: 0.45 }],
+      clip = frame || assembled ? [] : [{ normal: sectionNormal, offset: 0.45 }],
       extent = selected.R + (dock ? 0 : MODULE.depth + 5),
       side = (station, y) => [along[0] * station, y, along[2] * station];
     if (dock) clip.push({ normal: along, offset: extent - 4, flip: true },
@@ -65,49 +65,61 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
       { normal: [0, 1, 0], offset: storey + MODULE.height + 0.48 },
       { normal: sectionNormal, offset: -MODULE.width / 2 - 0.34, flip: true });
     const ridge = selected.feature.ride.roofPitch?.canopyRidgeY ?? modelFloorPitch(selected) * selected.layers.length + 5,
-      focus = atrium ? [side(-extent, -6), side(extent, ridge + 3)] : undefined,
+      focus = atrium ? [side(-extent, -6), side(extent, ridge + 3)] : frame || assembled
+        ? [side(-extent, -selected.R * 0.36), side(extent, selected.roofPlan.y + selected.R * 0.36)] : undefined,
       geometry = drawingGeometry(mesh, selected, { include: ({ layer }) =>
         !/^Reference|^Crane_|^Site_(Canal_Graffiti|District_Path_Grain)/.test(layer) }),
-      title = frame ? 'Permanent ring, columns and dock supports'
+      title = frame ? 'Permanent ring, columns and dock supports' : assembled ? 'Ring, enclosure and removable modules'
         : dock ? 'Section through a fitted dock and its permanent supports' : 'Section through the opposed lobby entries and greenhouse',
       rect = { x: 0, y: 0, width: 1080, height: atrium ? 420 : 480 },
       figure = studySVG(rect.width, rect.height, title);
+    const keys = atrium ? [
+      ['Lobby approach', side(-selected.R + 3, 1.4)], ['Glazed atrium canopy', side(-selected.r * 0.56, ridge - 3.3)],
+      ['Swing mast', [0, ridge * 0.57, 0]], ['Opposite lobby', side(selected.R - 3, 1.4)]
+    ] : dock ? [
+      ['Permanent ring', side(extent - 2, storey + 1.4)], ['Dock threshold', side(extent + 0.85, storey + 0.40)],
+      [bay.p === EMPTY && bay.use === 'empty' ? 'Vacant dock' : 'Removable bay', side(extent + MODULE.depth * 0.60, storey + 1.15)]
+    ] : [];
     phase3Projection('', title, '', geometry, openDrawingWorkspace.renderPens, {
-      az, el, planes: clip, color: true, rect, focus, page: figure });
+      az, el, planes: clip, color: true, rect, focus, keys, page: figure });
     return diagram(figure, title + '.');
   }
 
   function draw(kind) {
-    if (kind === 'site-plan' || kind === 'gantry-plan' || (kind === 'site' && !site.hasTerrain)) {
-      const transfer = kind === 'gantry-plan', note = transfer
+    if (kind === 'site-plan' || kind === 'gantry-plan' || kind === 'walk-plan' || (kind === 'site' && !site.hasTerrain)) {
+      const transfer = kind === 'gantry-plan', walk = kind === 'walk-plan', note = transfer
         ? site.plan?.moduleBerth
           ? 'Fitted module berth' + (site.plan.gantryBoarding ? ' and public boarding.' : '. No public platform fits this layout.')
           : site.hasTerrain ? 'Registered gantry alignment. No module berth is fitted in this placement.'
             : 'Registered gantry alignment. Load terrain to fit the berth and boarding station.'
-        : 'Registered site plan with the Bow River, circulation and current ring placement.';
-      return diagram(phase3SitePlan(selected, site, transfer ? 'transfer' : 'presentation'), note,
+        : walk ? site.plan?.publicCutThrough ? 'The fitted district route crosses the atrium between the marked lobbies.'
+          : 'The plan shows the district paths and the current building approaches.'
+          : 'Registered site plan with the Bow River, circulation and current ring placement.';
+      return diagram(phase3SitePlan(selected, site, transfer ? 'transfer' : walk ? 'walk' : 'presentation'), note,
         site.hasTerrain ? 'live' : 'plan');
     }
-    if (kind === 'programme-axo')
-      return diagram(studyModelFigure(selected, 'program', { exploded: true }),
-        'Current floor plates and docked programmes.');
-    if (kind === 'circulation-axo' || kind === 'circulation-plan') {
-      const exploded = kind === 'circulation-axo', svg = studySVG(780, 563, 'Circulation and public access');
-      const drawing = studyModelFigure(selected, 'circulation', exploded ? { exploded } : { floor: 0 });
+    if (kind === 'programme-area')
+      return diagram(programmeAreaFigure(selected), 'Allocated core and module areas with the original studio targets marked.');
+    if (kind === 'programme-axo' || kind === 'circulation-axo' || kind === 'circulation-plan') {
+      const programme = kind === 'programme-axo', exploded = kind !== 'circulation-plan',
+        crossing = !exploded && selected.sitePlan?.publicCutThrough,
+        entries = programme ? PROGRAMME_LEGEND : [...CIRCULATION_LEGEND,
+          ...(!exploded && selected.sitePlan ? [['Canal below floor', '#c0dce2']] : []),
+          ...(crossing ? [['Fitted way through', '#855b2e']] : [])],
+        svg = studySVG(780, 516 + Math.ceil(entries.length / 3) * 22, programme ? 'Programme allocation' : 'Circulation and public access'),
+        drawing = studyModelFigure(selected, programme ? 'program' : 'circulation', exploded ? { exploded } : { floor: 0 });
       drawing.setAttribute('width', '780');
       drawing.setAttribute('height', '510');
       svg.append(drawing);
-      CIRCULATION_LEGEND.forEach(([name, color], i) => {
-        const x = 43 + i % 3 * 249, y = 528 + Math.floor(i / 3) * 23;
-        studyMark(svg, 'rect', { x, y: y - 9, width: 12, height: 10, fill: color, stroke: '#829185', 'stroke-width': 0.4 });
-        studyMark(svg, 'text', { x: x + 19, y, fill: STUDY_INK, 'font-size': 13 }, name);
-      });
-      return diagram(svg, exploded ? 'Circulation and fitted bridge-end stair flights across the levels.' : 'The current ground-floor circulation.');
+      studyFigureKey(svg, entries);
+      return diagram(svg, programme ? 'Colour identifies each use. Inner plates are fixed and radial modules can change.'
+        : exploded ? 'Follow each plum flight from the bridge on one floor to its landing on the floor below.'
+        : 'Paths and landings at the current ground floor.');
     }
     if (kind === 'firehall-plan')
       return diagram(studyModelFigure(selected, 'program', { floor: 0 }), selected.sitePlan?.boatBay
         ? 'Ground floor and fitted Firehall canal wing.' : 'Ground floor. This placement has no fitted Firehall canal wing.');
-    if (['atrium-section', 'dock-section', 'structure-axo', 'module-frame'].includes(kind)) return drawingSection(kind);
+    if (['atrium-section', 'dock-section', 'structure-axo', 'assembly-axo', 'module-frame'].includes(kind)) return drawingSection(kind);
     if (!site.hasTerrain) return reference(kind);
 
     const station = site.plan.gantryBoarding, boarding = kind === 'boarding' && station,

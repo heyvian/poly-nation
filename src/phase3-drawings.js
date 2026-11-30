@@ -137,9 +137,11 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
   const sheet = view === 'sheet',
     page = sheet ? phase3Sheet('2A', 'Parcel 4 · Orthographic site plan',
       'Bow River and West Village public routes · 1:500 at A0 · Parcel 4, the civic ring and adjacent district connections.')
-      : studySVG(1112, 704, view === 'transfer' ? 'Freight and public access at the gantry' : 'Registered Parcel 4 site plan');
+      : studySVG(1112, 704, view === 'transfer' ? 'Freight and public access at the gantry' : view === 'walk' ? 'District routes and atrium entrances' : 'Registered Parcel 4 site plan');
+  const detail = view === 'transfer' || view === 'walk',
+    keyHeight = detail ? 0 : 42, rect = { ...PHASE3_FRAME, height: PHASE3_FRAME.height - keyHeight };
   if (!sheet) page.setAttribute('viewBox', '38 99 1112 704');
-  const parcel = westVillageParcel(registration), rect = PHASE3_FRAME,
+  const parcel = westVillageParcel(registration),
     bounds = [0, 1].map(axis => {
       const coordinates = parcel.map(point => point[axis]);
       return [Math.min(...coordinates), Math.max(...coordinates)];
@@ -162,23 +164,27 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
     points: points(vertices), fill: 'none', stroke, 'stroke-width': width,
     'stroke-linejoin': 'round', 'stroke-linecap': 'round', ...attrs
   });
-  const mapLabel = (point, name, color = PHASE3_INK) => {
+  const mapLabel = (point, name, priority = 0, color = PHASE3_INK) => {
     const [x, y] = project(point);
-    phase3Text(layer, x + 7, y - 6, name, 9, { fill: color, stroke: '#fff', 'stroke-width': 2, 'paint-order': 'stroke' });
+    labels.push({ x, y, name, color, priority });
+  };
+  const labels = [], styles = {
+    river: '#82aab8', canal: '#b9dce0', paths: '#c9b492', building: '#bdcabe', parcel: '#506b49',
+    through: '#855b2e', leisure: '#805c54'
   };
   polygon(parcel, '#e1e7d9');
-  function water(triangles) {
+  function water(triangles, fill) {
     const d = triangles.map(([ax, ay, bx, by, cx, cy]) =>
       'M' + [[ax, ay], [bx, by], [cx, cy]].map(point => project(ground(point)).join(',')).join('L') + 'Z').join('');
-    studyMark(layer, 'path', { d, fill: '#9bc1c5' });
+    studyMark(layer, 'path', { d, fill });
   }
-  water(WEST_VILLAGE_WATER.river);
+  water(WEST_VILLAGE_WATER.river, styles.river);
   if (condition === 'proposed') {
-    water(WEST_VILLAGE_WATER.canals);
+    water(WEST_VILLAGE_WATER.canals, styles.canal);
     for (const bank of westVillagePlanCanalBanks()) route(bank.map(ground), 1.0, '#818a86');
   }
   const network = siteDistrictReroutedVectors(siteDistrictVectors(registration, WEST_VILLAGE_CIRCULATION), plan?.reroute);
-  for (const path of network.paths) route(path.points, path.width * 2, '#c9bba3');
+  for (const path of network.paths) route(path.points, path.width * 2, styles.paths);
   for (const access of plan?.accesses ?? []) {
     const tie = access.districtTie;
     if (tie?.a) route([tie.a, tie.b], tie.width * 2, '#b49b74');
@@ -189,19 +195,36 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
   for (const forest of attractions.forests ?? [])
     polygon(forest.map(ground), '#c2d6b9', { stroke: '#6d8f66', 'stroke-width': 0.7, 'stroke-dasharray': '3 2' });
   polygon(westVillagePumphouse(registration), '#ad9b84', { stroke: '#746c58', 'stroke-width': 0.8 });
-  mapLabel(westVillagePumphouse(registration)[0], 'Pumphouse Theatre');
-  polygon(parcel, 'none', { stroke: '#7a8968', 'stroke-width': 1.0, 'stroke-dasharray': '6 4' });
+  const theatre = westVillagePumphouse(registration);
+  mapLabel(theatre[0], 'Pumphouse Theatre', 3);
+  polygon(parcel, 'none', { stroke: styles.parcel, 'stroke-width': 2, 'stroke-dasharray': '6 4' });
   const [cx, cy] = project(position);
   for (const [r, color] of [[model.crane?.tower, '#52685e'], [model.R, '#41594c'], [model.r, '#7d9d90']])
-    if (r) studyMark(layer, 'circle', { cx, cy, r: r * 2, fill: r === model.crane?.tower ? 'none' : '#d1dfd2',
+    if (r) studyMark(layer, 'circle', { cx, cy, r: r * 2, fill: r === model.crane?.tower ? 'none' : styles.building,
       stroke: color, 'stroke-width': 1.45 });
   for (const shape of studyFloor(model, 0, 'program').filter(shape => !shape.base))
-    polygon(shape.points.map(located), shape.color, { stroke: '#6c8175', 'stroke-width': 0.38 });
-  if (plan?.publicCutThrough)
-    route(plan.publicCutThrough.map(([x, , z]) => [x, z]), 4.6, '#b49b74');
+    polygon(shape.points.map(located), shape.role === 'module' ? '#d6dfd2' : styles.building,
+      { stroke: '#6c8175', 'stroke-width': 0.5 });
+  if (plan?.publicCutThrough) {
+    const connection = plan.publicCutThrough.map(([x, , z]) => [x, z]);
+    route(connection, 7.3, '#fffaf1');
+    route(connection, 4, styles.through);
+  }
+  if (view !== 'transfer') mapLabel(position, 'Poly Nation', 7);
+  if (view === 'walk') for (const [i, access] of (plan?.accesses ?? []).entries()) {
+    const tie = access.districtTie;
+    if (tie?.a && tie?.b) route([tie.a, tie.b], 4.2, styles.through);
+    const door = located([model.R * Math.cos(model.lobby.angle + i * Math.PI), model.R * Math.sin(model.lobby.angle + i * Math.PI)]);
+    const [x, y] = project(door);
+    studyMark(layer, 'circle', { cx: x, cy: y, r: 4.4, fill: '#fffaf2', stroke: styles.through, 'stroke-width': 2 });
+    mapLabel(door, 'Lobby ' + (i + 1), 9);
+  }
   for (const [i, region] of (attractions.coasters ?? []).entries()) {
     const fit = fitted?.coasters[i];
-    if (fit) route(fit.track.map(([x, , z]) => [x, z]), 2.3, '#805c54');
+    if (fit) {
+      route([...fit.track, fit.track[0]].map(([x, , z]) => [x, z]), 2.3, styles.leisure);
+      mapLabel(fit.station, 'Roller coaster', 2);
+    }
     else if (!fitted) polygon(region.map(ground), 'none', { stroke: '#805c54', 'stroke-width': 1.1, 'stroke-dasharray': '5 4' });
   }
   const atRide = ride => ride?.at(0, ride.center ?? (ride.from + ride.to) / 2),
@@ -218,35 +241,69 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
     if (!where) continue;
     const [x, y] = project(where);
     studyMark(layer, 'circle', { cx: x, cy: y, r: 2.8, fill: '#79594f', stroke: '#fff', 'stroke-width': 0.7 });
-    mapLabel(where, name);
+    if (view !== 'transfer' && view !== 'walk') mapLabel(where, name, name === 'Ferris wheel' ? 2 : 0);
   }
-  const labelPoint = parcel[0].map((_, axis) => parcel.reduce((total, p) => total + p[axis], 0) / parcel.length);
-  mapLabel(labelPoint, 'Parcel 4');
-  if (view === 'transfer') {
-    const reach = (model.crane?.tower ?? model.R) * 2 + 35, berth = plan?.moduleBerth, boarding = plan?.gantryBoarding,
-      south = Math.min(803, cy + reach);
-    const height = south - cy + reach;
-    page.setAttribute('viewBox', [cx - reach, cy - reach, reach * 2, height].join(' '));
-    page.setAttribute('width', 900);
-    page.setAttribute('height', Math.round(450 * height / reach));
-    if (berth) mapLabel(berth.point, 'Canal module transfer', '#783f4d');
-    if (boarding) mapLabel(boarding.at(0, boarding.platformOutside), 'Public gantry boarding', '#633f52');
-    phase3NorthArrow(page, cx + reach - 27, cy - reach + 34, sideways ? 90 : 0);
+  let window = rect;
+  if (detail) {
+    const reach = view === 'transfer' ? (model.crane?.tower ?? model.R) * 2 + 28 : (model.R + MODULE.depth + 20) * 2,
+      minimumX = Math.max(rect.x, cx - reach), minimumY = Math.max(rect.y, cy - reach * 0.72),
+      maximumX = Math.min(rect.x + rect.width, cx + reach), maximumY = Math.min(rect.y + rect.height, cy + reach * 0.72);
+    if (maximumX > minimumX && maximumY > minimumY)
+      window = { x: minimumX, y: minimumY, width: maximumX - minimumX, height: maximumY - minimumY };
+    page.setAttribute('viewBox', [window.x, window.y, window.width, window.height].join(' '));
+    page.setAttribute('width', '900');
+    page.setAttribute('height', Math.round(900 * window.height / window.width));
+    if (view === 'transfer') {
+      const berth = plan?.moduleBerth, boarding = plan?.gantryBoarding;
+      for (const [point, name, color] of [
+        [berth?.point, 'Module transfer berth', '#873d4d'],
+        [boarding?.at(0, boarding.platformOutside), 'Gantry passenger boarding', '#3d4f80']
+      ]) {
+        if (!point) continue;
+        const [x, y] = project(point);
+        studyMark(layer, 'circle', { cx: x, cy: y, r: 5.2, fill: color, stroke: 'white', 'stroke-width': 1.6 });
+        mapLabel(point, name, 10, color);
+      }
+    }
   } else {
-    phase3NorthArrow(page, 1103, 151, sideways ? 90 : 0);
-    if (sheet) {
-      phase3ScaleBar(page, 500, 50, 50);
-      phase3Text(page, 1140, 792, plan ? 'District paths, fitted crossings and fitted attractions'
-        : 'Registered plan geometry · markers and outlines show saved placement requests', 9, { 'text-anchor': 'end' });
+    const edge = [...parcel].sort((a, b) => project(a)[1] - project(b)[1])[0];
+    mapLabel(edge, 'Parcel 4 boundary', 5);
+    const entries = [['Bow River', styles.river], ...(condition === 'proposed' ? [['Proposed canals', styles.canal]] : []),
+      ['Public paths', styles.paths, 'line'], ['Project footprint', styles.building], ['Parcel boundary', styles.parcel, 'dash'],
+      plan?.publicCutThrough ? ['Through the atrium', styles.through, 'line'] : ['Site destination', styles.leisure, 'point']];
+    phase3Legend(page, entries, 779);
+    if (sheet) phase3ScaleBar(page, 500, 50, 50, 733);
+    phase3Text(page, 1140, 795, plan ? 'Destinations shown where they fit the active site' :
+      'Placement markers show saved locations before terrain fitting', 10, { 'text-anchor': 'end' });
+  }
+  const northX = window.x + window.width - 43, northY = window.y + 48,
+    occupied = [[northX - 22, northY - 24, northX + 30, northY + 21]], seen = new Set(), font = detail ? 10.5 : 13;
+  // Keep labels next to the feature where possible, moving them off nearby labels and sheet edges.
+  for (const { x, y, name, color, priority } of labels.sort((a, b) => b.priority - a.priority)) {
+    if (seen.has(name) || x < window.x || x > window.x + window.width || y < window.y || y > window.y + window.height) continue;
+    const width = name.length * font * 0.57;
+    for (const [px, py] of [[x + 8, y - 6], [x - width - 8, y - 6], [x + 8, y + 15], [x - width - 8, y + 15]]) {
+      const box = [px - 2, py - font - 3, px + width + 2, py + 4];
+      if (box[0] < window.x + 4 || box[1] < window.y + 4 || box[2] > window.x + window.width - 4 ||
+        box[3] > window.y + window.height - 4 || occupied.some(([a, b, c, d]) => a < box[2] && b < box[3] && c > box[0] && d > box[1])) continue;
+      phase3Text(layer, px, py, name, font, { fill: color, stroke: '#fff', 'stroke-width': 2.5,
+        'paint-order': 'stroke', ...(priority >= 5 ? { 'font-weight': 700 } : {}) });
+      occupied.push(box);
+      seen.add(name);
+      break;
     }
   }
+  phase3NorthArrow(page, northX, northY, sideways ? 90 : 0);
   return page;
 }
 
 function phase3Legend(page, entries, y = 772) {
-  entries.forEach(([name, color], i) => {
-    const x = 49 + 1090 / entries.length * i;
-    studyMark(page, 'rect', { x, y: y - 9, width: 13, height: 10, fill: color, stroke: '#9aa79f', 'stroke-width': 0.35 });
+  entries.forEach(([name, color, kind], i) => {
+    const x = 49 + (entries.length < 3 ? 207 : 1090 / entries.length) * i;
+    if (kind === 'dash' || kind === 'line') phase3Rule(page, x, y - 4, x + 14, y - 4, color,
+      { 'stroke-width': 2.2, ...(kind === 'dash' ? { 'stroke-dasharray': '4 2' } : {}) });
+    else if (kind === 'point') studyMark(page, 'circle', { cx: x + 6.5, cy: y - 4, r: 3.7, fill: color });
+    else studyMark(page, 'rect', { x, y: y - 9, width: 13, height: 10, fill: color, stroke: '#9aa79f', 'stroke-width': 0.35 });
     phase3Text(page, x + 20, y, name, 12);
   });
 }
@@ -254,19 +311,7 @@ function phase3Legend(page, entries, y = 772) {
 function phase3Programme(model) {
   const page = phase3Sheet('2B1', 'Programme · Permanent rooms and removable modules',
     'Floor area in square metres. The permanent ring and the cassette stock offer different ways for uses to change.');
-  const rows = PROGRAMS.map(({ name, color }, id) => ({
-    name, color, permanent: model.core[id],
-    modules: model.slots.filter(slot => !slot.blocked && slot.p === id).length * MODULE.area
-  }));
-  const max = Math.max(1, ...rows.map(({ permanent, modules }) => permanent + modules));
-  rows.forEach(({ name, color, permanent, modules }, i) => {
-    const y = 190 + 95 * i, core = 580 * permanent / max, dock = 580 * modules / max;
-    phase3Text(page, 54, y + 11, name, 17, { 'font-weight': 650 });
-    studyMark(page, 'rect', { x: 300, y: y - 13, width: core, height: 19, fill: color });
-    studyMark(page, 'rect', { x: 300 + core, y: y - 13, width: dock, height: 19, fill: color, opacity: 0.48 });
-    phase3Text(page, 300, y + 30, fmt(permanent) + ' m² permanent  /  ' + fmt(modules) + ' m² modular', 12);
-    phase3Rule(page, 54, y + 48, 1135, y + 48);
-  });
+  phase3Inset(page, programmeAreaFigure(model), { x: 45, y: 145, width: 1095, height: 505 });
   phase3Lines(page, 54, 720, [
     fmt(model.total) + ' m² total enclosed area in the project schedule. The diagram compares the five assigned programmes.',
     'Shared circulation, service and retail are accounted for separately from these five programme groups.'
@@ -290,9 +335,52 @@ function phase3NorthArrow(page, x, y, rotation = 0) {
   phase3Text(page, ...label, 'N', 11, { 'text-anchor': 'middle', 'font-weight': 700 });
 }
 
+function phase3SectionLines(graphic, frame, lines) {
+  const { basis, scale, originX, originY } = frame, ink = '#784e3b',
+    project = ([x, z]) => [originX + dot([x, 0, z], basis.right) * scale, originY - dot([x, 0, z], basis.up) * scale],
+    linework = studyMark(graphic, 'g', { 'data-section-locators': '' });
+  for (const { name, az, span } of lines) {
+    const points = [-1, 1].map(sign => project([sign * span * -Math.sin(az), sign * span * Math.cos(az)])),
+      [cx, cy] = project([0, 0]), [ax, ay] = project([-Math.cos(az), -Math.sin(az)]),
+      length = Math.hypot(ax - cx, ay - cy), dx = (ax - cx) / length, dy = (ay - cy) / length;
+    if (points.some(([x, y]) => x < 32 || y < 32 || x > frame.width - 32 || y > frame.height - 32)) continue;
+    const [[x, y], [u, v]] = points;
+    phase3Rule(linework, x, y, u, v, ink, { 'stroke-width': 2, 'stroke-dasharray': '13 8 2 8' });
+    for (const [x, y] of points) {
+      const tip = [x + dx * 18, y + dy * 18], label = [x + dx * 34, y + dy * 34];
+      studyMark(linework, 'polygon', { points: [[x - dy * 5, y + dx * 5], tip, [x + dy * 5, y - dx * 5]]
+        .map(pair => pair.join(',')).join(' '), fill: ink });
+      phase3Text(linework, label[0], label[1] + 5, name, 18,
+        { fill: ink, 'font-weight': 700, 'text-anchor': 'middle', stroke: '#fff', 'paint-order': 'stroke', 'stroke-width': 4 });
+    }
+  }
+}
+
+// Numbered leaders tie each key to a model-space position in the cut or assembly.
+function phase3DrawingKeys(graphic, frame, keys) {
+  const { basis, scale, originX, originY, width, height } = frame, ink = '#314d46',
+    group = studyMark(graphic, 'g', { 'data-drawing-keys': '' }),
+    usable = keys.map(([label, point]) => ({
+      label, x: originX + dot(point, basis.right) * scale, y: originY - dot(point, basis.up) * scale
+    })).filter(({ x, y }) => x > 12 && x < width - 12 && y > 12 && y < height - 50);
+  if (!usable.length) return;
+  const band = height - 45;
+  studyMark(group, 'rect', { x: 8, y: band, rx: 4, width: width - 16, height: 40, fill: '#f5f7f2', stroke: '#d5ded5' });
+  usable.forEach(({ label, x, y }, i) => {
+    const number = i + 1, u = Math.max(18, Math.min(width - 18, x + (i % 2 ? -32 : 33))),
+      v = Math.max(18, Math.min(band - 14, y - 28 - i % 3 * 7));
+    phase3Rule(group, x, y, u, v, 'white', { 'stroke-width': 4 });
+    phase3Rule(group, x, y, u, v, ink, { 'stroke-width': 1.3 });
+    studyMark(group, 'circle', { cx: u, cy: v, r: 11, fill: ink, stroke: 'white', 'stroke-width': 1.3 });
+    phase3Text(group, u, v + 4.7, String(number), 14, { 'text-anchor': 'middle', fill: 'white', 'font-weight': 700 });
+    const entryX = 24 + (width - 40) / usable.length * i;
+    phase3Text(group, entryX, band + 25, number + '  ' + label, 15, { fill: ink, 'font-weight': 650 });
+  });
+}
+
 // All scaled projections use the same metric sheet frame. The lighter preview raster affects colour only.
 function phase3Projection(code, title, note, geometry, renderPens, { az, el = 0, planes = [],
-  denominator, color = false, perspective = false, north = false, focus, rect = PHASE3_FRAME, page } = {}) {
+  denominator, color = false, perspective = false, north = false, focus, rect = PHASE3_FRAME, page, sectionLines, keys } = {}) {
   page ??= phase3Sheet(code, title, note);
   const pixelsPerMillimetre = 1.5, width = Math.round(rect.width * pixelsPerMillimetre),
     height = Math.round(rect.height * pixelsPerMillimetre), camera = { az, el }, placement = { x: 0, y: 0 },
@@ -307,6 +395,8 @@ function phase3Projection(code, title, note, geometry, renderPens, { az, el = 0,
   phase3Inset(page, graphic, rect);
   const ink = studyMark(graphic, 'g', {});
   renderPens(ink, frame);
+  if (sectionLines) phase3SectionLines(graphic, frame, sectionLines);
+  if (keys) phase3DrawingKeys(graphic, frame, keys);
   if (denominator) phase3ScaleBar(page, denominator, denominator === 25 ? 2 : 10, rect.x + 7, rect.y + rect.height - 16);
   if (frame.cropped && denominator)
     phase3Text(page, rect.x + rect.width - 7, rect.y + rect.height - 12, 'Extent clipped at the stated scale', 9, { 'text-anchor': 'end' });
@@ -408,19 +498,22 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
     () => phase3SitePlan(design, site),
     () => phase3Programme(design),
     () => phase3Axonometric('2B2', 'Programme · Exploded axonometric', 'Programme colours stay consistent across floors and docked modules.',
-      design, 'program', PROGRAMS.map(({ name, color }) => [name, color])),
+      design, 'program', PROGRAMME_LEGEND),
     archive('2C1', 'Physical massing model · 1:500', 'Photographs from the earlier massing study. The updated model can be documented in the photo appendix.', 30)
   ];
+  const lobbyCut = design.lobby.angle + Math.PI / 2,
+    sections = [{ name: 'A', az: lobbyCut, span: design.R + MODULE.depth + 5 },
+      { name: 'B', az: lobbyCut + Math.PI / 2, span: design.R + MODULE.depth + 5 }];
   const floors = [...new Set([0, Math.floor(design.layers.length / 2)])];
   for (const floor of floors) jobs.push(() => {
     const level = buildStorey(design, floor);
     return project('2D1 / ' + (floor === 0 ? '01' : '02'), studyFloorName(floor, design) + ' · Building plan',
-      'Plan cut 1.2 m above the finished floor. The heavy line marks cut construction.',
-      { az: planCamera, el: Math.PI / 2, denominator: 200, north: true, color: true,
+      floor === 0 ? 'The arrows locate and orient sections AA and BB. The heavy line marks construction cut 1.2 m above the floor.'
+        : 'Plan cut 1.2 m above the finished floor. The heavy line marks cut construction.',
+      { az: planCamera, el: Math.PI / 2, denominator: 200, north: true, color: true, sectionLines: floor === 0 ? sections : null,
         planes: [{ normal: [0, 1, 0], offset: level.base + 1.2 },
           { normal: [0, 1, 0], offset: level.underside - 0.03, flip: true }] }, materialGeometry());
   });
-  const lobbyCut = design.lobby.angle + Math.PI / 2;
   jobs.push(
     () => project('2D2 / AA', 'Section AA · Opposed lobby entries',
       'A longitudinal cut through the public approach, atrium and central swing mast.',
@@ -468,8 +561,8 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
       const frameMesh = buildAssemblyMesh(design, frameLayers, 0, preview);
       const structure = drawingGeometry(site.plan ? siteWorkspace.composeDesign(frameMesh, model, { includeTerrain: false }) : frameMesh, design,
         { include: ({ layer }) => /^(Assembly_|Crane_|Swing_(Tower|Crown|Boarding)|Site_Foundation_)/.test(layer) });
-      const page = phase3Sheet('3A2', 'Structure · Gravity and lateral load paths',
-        'The ring collects floor and dock loads. Braced lift and stair bays provide the lateral stability strategy.');
+      const page = phase3Sheet('3A2', 'Structure · Gravity paths and support grid',
+        'The axonometric shows the frame. The section traces gravity loads and the plan locates the radial supports.');
       project('3A2', 'Structural axonometric', '', { az: axo, el: 0.55, color: true, page,
         rect: { x: 43, y: 104, width: 690, height: 692 } }, structure);
       phase3Inset(page, structuralStudyFigure(design, frameLayers, true), { x: 743, y: 137, width: 401, height: 258 });

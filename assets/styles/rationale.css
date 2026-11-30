@@ -78,3 +78,36 @@
  .dr-decision-entry { break-inside: auto; }
  .dr-decision-entry summary { break-after: avoid; }
 }
+
+/* The folio uses text for reading sequences and leaves precise lines and symbols to the architectural plates. */
+.dr-figure-notes { max-width: 80ch; margin: 14px 0; }
+.dr-diagram-card { margin: 16px 0; min-width: 0; }
+.dr-diagram-card :is(dl, ol, ul) { margin: 0; }
+.dr-relationship-key > div, .dr-journey-step, .dr-journey-choices li, .dr-process li, .dr-score-example {
+  background: #f4f6ef; border: 1px solid #d6ded3; border-radius: 5px; padding: 11px 15px;
+}
+.dr-relationship-key { display: grid; gap: 8px; }
+.dr-relationship-key > div { display: grid; grid-template-columns: 90px 1fr; gap: 10px; }
+.dr-relationship-key dt { font-weight: 700; }
+.dr-relationship-key dd { margin: 0; }
+.dr-relation-swatch { display: inline-block; width: 17px; height: 5px; margin-right: 6px; vertical-align: middle; }
+.dr-relation-swatch.attract { border-top: 3px solid #577b60; }
+.dr-relation-swatch.repel { border-top: 3px dashed #a2656a; }
+.dr-relation-swatch.cluster { border-block: 1px solid #647a91; }
+.dr-journey { display: grid; max-width: 590px; gap: 16px; }
+.dr-journey-step, .dr-journey-choices li, .dr-process li { display: grid; position: relative; font-size: 13px; }
+.dr-journey > :not(:last-child)::after { content: '↓'; position: absolute; left: 50%; bottom: -17px; color: #576f61; }
+.dr-journey-choices { display: grid; position: relative; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0; list-style: none; }
+.dr-journey-choices li { background: #eaf0e8; }
+.dr-process { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; padding: 0; list-style: none; }
+.dr-process li:not(:last-child)::after { content: '→'; position: absolute; top: 38%; right: -15px; color: #576f61; }
+.dr-score-example h3 { margin: 0; }
+.dr-score-example dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 0; border-top: 1px solid #cfdbd0; }
+.dr-score-example dd { margin: 0; font-weight: 650; white-space: nowrap; }
+.dr-score-total { font-weight: 700; }
+.dr-gantry-views img { object-fit: contain; object-position: center; }
+.dr-evidence-links a { color: #315445; }
+@media (max-width: 700px) {
+  .dr-process { grid-template-columns: 1fr; }
+  .dr-process li:not(:last-child)::after { content: '↓'; top: auto; bottom: -17px; right: 50%; }
+}

@@ -1,5 +1,11 @@
 # Changelog
 
+## Diagram legibility and cross-reference
+
+- Separate water, paths, project footprint and site limits on the registered plan. Plot the actual atrium through-route and show where the two building sections are cut.
+- Use one measured chart for programme allocations and studio targets. Key the circulation axonometrics, atrium and docking sections, and pair the frame and enclosure at the same view.
+- Rewrite the visitor, topology and score examples as readable diagrams, including a worked encounter. Match the heat and daylight plan to its section and label the temperature scale.
+
 ## Wider Infinite Rinse slide turns
 
 - Take the exterior run farther out to fit broad turns and ease their curvature into the wall sleeves. Ramp the grade at the launch and receiving pool.

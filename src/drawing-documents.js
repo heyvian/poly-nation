@@ -34,6 +34,53 @@ const CIRCULATION_LEGEND = [
   ['Modules', CIRCULATION_COLOURS.module]
 ];
 
+const PROGRAMME_LEGEND = [
+  ...PROGRAMS.map(({name,color}) => [name,color]),
+  ['Retail', '#ad91c7'], ['Public lobbies', CIRCULATION_COLOURS.lobby]
+];
+
+// Compare the studio brief with the occupied floor area without counting the same module twice.
+function programmeStudyRows(model) {
+  return PROGRAMS.map(({ name, color, goal }, id) => ({
+    name, color, goal, permanent: model.core[id],
+    modules: model.slots.filter(slot => !slot.blocked && slot.p === id).length * MODULE.area
+  }));
+}
+
+function programmeAreaFigure(model) {
+  const rows = programmeStudyRows(model), width = 870, height = 365,
+    figure = studySVG(width, height, 'Studio area targets and allocated programme area'),
+    x = 200, max = Math.ceil(Math.max(...rows.map(r => Math.max(r.goal, r.permanent + r.modules))) / 2000) * 2000,
+    at = metres => x + metres * 580 / max;
+  studyFigureKey(figure, [['Permanent rooms', '#566c62'], ['Removable modules', '#abbab2']], { x: 28, y: 33, width: 585 });
+  studyMark(figure, 'line', { x1: 421, x2: 421, y1: 19, y2: 33, stroke: '#374c42', 'stroke-width': 2 });
+  studyMark(figure, 'text', { x: 432, y: 32, fill: STUDY_INK, 'font-size': 13 }, 'Studio brief target');
+  for (let value = 0; value <= max; value += max / 4) {
+    const u = at(value);
+    studyMark(figure, 'line', { x1: u, x2: u, y1: 59, y2: 329, stroke: '#d6ded5' });
+    studyMark(figure, 'text', { x: u, y: 350, fill: STUDY_INK, 'font-size': 12, 'text-anchor': 'middle' }, fmt(value) + ' m²');
+  }
+  rows.forEach(({ name, color, goal, permanent, modules }, i) => {
+    const y = 83 + i * 53;
+    studyMark(figure, 'text', { x: 28, y, fill: STUDY_INK, 'font-size': 15, 'font-weight': 650 }, name);
+    studyMark(figure, 'rect', { x, y: y - 14, width: at(permanent) - x, height: 16, fill: color });
+    studyMark(figure, 'rect', { x: at(permanent), y: y - 14, width: at(modules) - x, height: 16, fill: color, opacity: 0.46 });
+    studyMark(figure, 'line', { x1: at(goal), x2: at(goal), y1: y - 18, y2: y + 6,
+      stroke: '#374c42', 'stroke-width': 2.2, 'stroke-dasharray': '4 2' });
+    studyMark(figure, 'text', { x, y: y + 19, fill: STUDY_INK, 'font-size': 11.5 },
+      fmt(permanent) + ' m² permanent + ' + fmt(modules) + ' m² modular · ' + fmt(goal) + ' m² target');
+  });
+  return figure;
+}
+
+function studyFigureKey(svg, entries, { x = 44, y = 528, width = 690, columns = 3 } = {}) {
+  for (const [i, [name, color]] of entries.entries()) {
+    const u = x + i % columns * width / columns, v = y + Math.floor(i / columns) * 22;
+    studyMark(svg, 'rect', { x: u, y: v - 11, width: 12, height: 11, fill: color, stroke: '#829185', 'stroke-width': 0.4 });
+    studyMark(svg, 'text', { x: u + 18, y: v - 1, fill: STUDY_INK, 'font-size': 13 }, name);
+  }
+}
+
 function craneStudyUpperBay(model, bay) {
   return model.slots.some((slot) => slot.f === bay.f + 1 && slot.j === bay.j &&
     !slot.blocked && (slot.p !== EMPTY || slot.use === 'retail'));
@@ -496,9 +543,10 @@ function studyCanalPlan(svg, model, project, radius) {
 // The document figures use analytical volumes. All footprints and floor assignments come from the plan.
 function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded = false, planRadius, range } = {}) {
   const top = model.layers.length;
-  if (exploded && kind === 'circulation' && !range && top >= 6) {
-    // Repeat the middle floor so long stacks can be read at a larger size without hiding the joining stair.
-    const figure = studySVG(780, 510, 'Lower and upper circulation stacks'), middle = Math.ceil(top / 2);
+  if (exploded && !range && top >= 6) {
+    // A shared floor gives tall stacks a waypoint between the two views.
+    const figure = studySVG(780, 510, 'Lower and upper ' + (kind === 'program' ? 'programme' : kind) + ' stacks'),
+      middle = Math.ceil(top / 2);
     for (const [i, start, end] of [[0, 0, middle], [1, middle, top]]) {
       const part = studyModelFigure(model, kind, { azimuth, exploded, range: [start, end, middle] });
       part.setAttribute('x', i * 391);
@@ -668,6 +716,15 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
       );
     }
   }
+  if (plan && floor === 0 && kind === 'circulation' && model.sitePlan?.publicCutThrough) {
+    const { position: [px, pz], publicCutThrough } = model.sitePlan,
+      trace = publicCutThrough.map(([x, , z]) => project([(x - px) * cos + (z - pz) * sin, (z - pz) * cos - (x - px) * sin], 0)),
+      coordinates = trace.map(point => point.join(',')).join(' ');
+    studyMark(svg, 'polyline', { points: coordinates, fill: 'none', stroke: 'white', 'stroke-width': 7,
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    studyMark(svg, 'polyline', { points: coordinates, fill: 'none', stroke: '#855b2e', 'stroke-width': 3.8,
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'data-ground-crossing': '' });
+  }
   if (plan) {
     const x = width - 53;
     studyMark(svg, 'path', {
@@ -691,7 +748,7 @@ function structuralStudyFigure(model, layers, section) {
   const svg = studySVG(
     780,
     420,
-    section ? 'Radial section showing gravity load paths' : 'Plan showing the radial span grid'
+    section ? 'Schematic gravity path through a typical dock' : 'Plan of the radial support grid and roof transfers'
   );
   const green = '#3f6f62',
     red = '#a25541';
@@ -800,9 +857,9 @@ function structuralStudyFigure(model, layers, section) {
     box(xInner + 65, wetBayY - 20, 96, 17, '#b7d9d8');
     arrow(xInner + 113, wetBayY - 35, xInner + 113, wetBayY - 2);
     arrow(xInner + 63, wetBayY + 7, xInner + 8, wetBayY + 7, green);
-    label(27, 367, 'Gravity loads', 650);
+    label(27, 367, 'Applied gravity', 650);
     line(120, 362, 146, 362, red, 2.2);
-    label(181, 367, 'Load path through structure', 650);
+    label(181, 367, 'Transfer through the frame', 650);
     line(383, 362, 409, 362, green, 2.2);
     label(
       27,
@@ -819,14 +876,22 @@ function structuralStudyFigure(model, layers, section) {
     studyMark(svg, 'polygon', { points: coreBoundaryAngles(outline, 0, TAU)
       .map((angle) => at(coreBoundaryRadius(model, model.R, angle), angle).join(',')).join(' '),
       fill: 'none', stroke: STUDY_INK, 'stroke-width': 1.8 });
+    const roofBents = model.crane ? runwayRoofBents(model.crane, model) : [];
     for (const axis of grid.axes) {
       const [x1, y1] = at(inner, axis.angle), [x2, y2] = at(outer, axis.angle),
         [sx, sy] = at(grid.inside, axis.angle + grid.pitch / 2), [ex, ey] = at(outer, axis.angle + grid.pitch / 2),
-        bent = model.crane && runwayRoofBents(model.crane, model).find(({ j }) => j === axis.j);
+        bent = roofBents.find(({ j }) => j === axis.j);
       line(sx, sy, ex, ey, '#c4cec4', 0.55);
-      line(x1, y1, x2, y2, green, axis.active.inner && axis.active.outer ? 1.1 : 0.65, axis.active.inner && axis.active.outer ? 'none' : '3 2');
+      const continuous = axis.active.inner && axis.active.outer;
+      line(x1, y1, x2, y2, continuous ? green : '#a5aea4', continuous ? 1.1 : 0.75, continuous ? 'none' : '3 2');
       for (const [side, x, y] of [['inner', x1, y1], ['outer', x2, y2]])
         if (axis.active[side]) studyMark(svg, 'circle', { cx: x, cy: y, r: bent?.[side] ? 3.6 : 2.1, fill: bent?.[side] ? red : green });
+    }
+    for (const { from, to, side } of model.crane?.roofTransfers ?? []) {
+      const radius = side === 'inner' ? model.crane.roofInner : model.crane.roofOuter,
+        vertices = Array.from({ length: 17 }, (_, i) => at(radius, from + (to - from) * i / 16));
+      studyMark(svg, 'polyline', { points: vertices.map(p => p.join(',')).join(' '), fill: 'none', stroke: '#9b7645',
+        'stroke-width': 2.3, 'data-roof-transfer': side });
     }
     const a = grid.axes.find((axis) => axis.active.inner && axis.active.outer)?.angle ?? Math.PI,
       [aX, aY] = at(inner, a),
@@ -835,17 +900,24 @@ function structuralStudyFigure(model, layers, section) {
       [dX, dY] = at(model.R + dockLength, a);
     line(aX, aY, bX, bY, green, 3);
     line(cX, cY, dX, dY, red, 3, '5 3');
-    label(488, 98, 'Typical support grid', 650);
-    label(488, 128, 'Dots mark stacked column positions.');
-    label(488, 155, `${radialSpan.toFixed(2)} m radial beam between ring supports`);
+    label(470, 91, 'Radial bays and roof transfers', 650);
+    label(470, 120, 'Green dots mark the column stacks.');
+    label(470, 155, `${radialSpan.toFixed(2)} m radial beam between ring supports`);
     label(
-      488,
+      470,
       182,
       `${((Math.PI * model.R) / model.slotN).toFixed(2)} m outer slab strip between radial beams`
     );
-    label(488, 234, `${dockLength.toFixed(2)} m dock projection`);
-    label(488, 269, 'Red dots also carry the roof runway.');
-    label(488, 301, 'Dashed lines mark local ring transfers.');
+    line(470, 228, 487, 228, red, 2.5, '5 3');
+    label(495, 232, `${dockLength.toFixed(2)} m dock projection`);
+    if (model.crane) {
+      studyMark(svg, 'circle', { cx: 478, cy: 259, r: 3.3, fill: red });
+      label(495, 263, 'Column supporting a roof rail.');
+      line(470, 289, 487, 289, '#9b7645', 2.3);
+      label(495, 293, 'Roof rail transfer span.');
+    }
+    line(470, 320, 487, 320, '#a5aea4', 1.3, '3 2');
+    label(495, 324, 'Interrupted radial axis.');
   }
   return svg;
 }
