@@ -69,7 +69,7 @@ function siteRideAccess(terrain, water, start, finish, high, width, clear = () =
 function siteWaterRideApproach(terrain, water, geometry, width, elevation, clear, context, network) {
   const { at, from, to, center, bank, kind } = geometry,
     cutBank = kind !== 'wheel',
-    fixed = kind === 'wheel' ? center - 3.12 : from + (kind === 'swing' ? 1.10 : 0.81);
+    fixed = kind === 'wheel' ? center - 3.12 : kind === 'swing' ? (from + to) / 2 - 2.11 : from + 0.81;
   let best = null;
   for (const shore of cutBank ? [bank-1.4, bank-3.4, bank-6.75, bank-11, bank-16, bank-23] : [bank - 0.35, from - 1.25, bank - 1.8, bank - 4.4]) {
     for (const along of [0, -3, 3, -5.5, 5.5, -8, 8, -11, 11, -15, 15, -19, 19]) {
@@ -133,10 +133,10 @@ function siteWaterRideFit(kind, point, terrain, water, surface, registration, cl
       continue;
     }
     if (!supports.every(p => dry(p, 0.65))) continue;
-    if (kind === 'swing' && (to - from > 32 || ![-width, width].every(side => dry(at(side, to + 2.1), 0.85)))) continue;
+    if (kind === 'swing' && (to - from < 4.8 || to - from > 32 || ![-width, width].every(side => dry(at(side, to + 2.1), 0.85)))) continue;
     if (kind === 'dock' && (to-from < 4.25 || ![-3.6,0,3.6].every(station => water.overlaps(at(station,from+2.05))))) continue;
     const center = at(0, kind === 'dock' ? from + 1.05 : (from+to)/2);
-    if (context(siteFootprintAt(center, Math.min(to-from, 5.2), kind === 'swing' ? 13.3 : 6.5, tangent),
+    if (context(siteFootprintAt(center, Math.min(to-from, 5.2), kind === 'swing' ? 19.6 : 6.5, tangent),
       level - 0.2, level + (kind === 'swing' ? 13 : 2.4), false)) continue;
     const position = { kind, origin, normal, tangent, from, to, bank, water: level, at, supports },
       access = siteWaterRideApproach(terrain, water, position, kind === 'swing' ? 1.95 : 1.62,
@@ -461,17 +461,20 @@ function drawOceanMotionBoat(mesh, point, height, axis, pitch, shell, steel, woo
       const [x,z] = siteLine(point, axis, v)(u*c-h*s);
       return [x, height + u*s+h*c,z];
     },
-    profile = [[-4.1,0.21,1.16],[-3.15,0.93,0.89],[-1.95,1.08,0.69],
-      [0,1.13,0.62],[1.85,1.02,0.68],[3.10,0.78,0.93],[4.45,0.025,1.38]];
+    profile = [[-4.1,0.21,1.16],[-3.15,0.93,0.89],[-1.95,1.08,0.69],[-0.82,1.13,0.62],
+      [0.82,1.11,0.62],[1.85,1.02,0.68],[3.10,0.78,0.93],[4.45,0.025,1.38]];
   for (let i = 1; i < profile.length; i++) {
     const [a, wa, ha] = profile[i-1], [b, wb, hb] = profile[i];
     for (const side of [-1,1]) {
-      mesh.quad(at(a,side*wa,ha),at(b,side*wb,hb),at(b,side*wb*0.55,0.12),at(a,side*wa*0.55,0.12),shell);
-      drawAssemblyMember(mesh, at(a,side*wa,ha),at(b,side*wb,hb),0.11,wood);
+      const doorway = side > 0 && Math.abs(a + b) < 0.04;
+      mesh.quad(at(a,side*wa,doorway ? 0.43 : ha),at(b,side*wb,doorway ? 0.43 : hb),
+        at(b,side*wb*0.55,0.12),at(a,side*wa*0.55,0.12),shell);
+      if (!doorway)
+        drawAssemblyMember(mesh, at(a,side*wa,ha),at(b,side*wb,hb),0.11,wood);
     }
     mesh.quad(at(a,-wa*0.87,0.42),at(b,-wb*0.87,0.42),at(b,wb*0.87,0.42),at(a,wa*0.87,0.42),wood);
   }
-  for (const u of [-2.9,-1.9,-0.92,0.09,1.05,2.03,2.94]) {
+  for (const u of [-2.9,-1.9,-0.94,0.94,1.95,2.94]) {
     const facing = u < 0 ? 1 : -1;
     mesh.quad(at(u-0.27,-0.88,0.77),at(u+0.24,-0.88,0.77),at(u+0.24,0.88,0.77),at(u-0.27,0.88,0.77),wood);
     for (const side of [-1,1]) {
@@ -749,24 +752,46 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
   }
   drawSiteBumpers(mesh, plans.bumpers, time, moving, winter);
   for (const p of plans.swings ?? []) if (p) {
-    const middle = (p.from + p.to) / 2, y = Math.max(p.water + 7.8, siteTerrainHeight(terrain, ...p.at(0, p.bank)) + 5.2),
-      pivot = side => at3(p.at(0, middle + side * 0.96), y);
+    const middle = (p.from + p.to) / 2, banks = [p.bank, p.to + 2.1],
+      y = Math.max(p.water + 7.8, ...banks.map(bank => siteTerrainHeight(terrain, ...p.at(0, bank)) + 5.2)),
+      pivot = side => at3(p.at(0, middle + side * 0.86), y), landing = p.landing;
     if (!moving) {
-      mesh.mark('Site_Attraction_Canal_Swing_Structure', 'Bank-supported X frame and canal loading deck');
-      for (const side of [-1, 1]) for (const end of [-4.9, 4.9]) {
-        const foot = footing(p.at(end, side < 0 ? p.bank : p.to + 2.1), 1.27), head = pivot(side);
-        member(foot, head, 0.36);
-        member(foot, [head[0], head[1] - 1.02, head[2]], 0.15);
+      // Keep the side frames on dry ground. The axle spans between them above the boat's sweep.
+      mesh.mark('Site_Attraction_Canal_Swing_Structure', 'Two bank-side A-frames and an overhead axle');
+      for (const bank of banks) {
+        const head = at3(p.at(0,bank), y), shoulders = [];
+        for (const end of [-4.9,4.9]) {
+          const foot = footing(p.at(end,bank),1.27), shoulder = drawingMix(foot,head,0.67);
+          member(foot,head,0.43);
+          shoulders.push(shoulder);
+          siteRideBox(mesh,p.at(end,bank),foot[1]-0.03,0.72,0.14,0.78,p.tangent,dark);
+          member(shoulder,at3(p.at(0,bank),y-0.64),0.17,dark);
+        }
+        member(shoulders[0],shoulders[1],0.23,dark);
+        siteRideBox(mesh,p.at(0,bank),y-0.44,0.63,0.90,0.84,p.tangent,dark);
       }
-      member(pivot(-1), pivot(1), 0.37, dark);
+      const axle = bank => at3(p.at(0,bank),y),
+        chord = (bank, side) => at3(p.at(side*0.65,bank),y+1.25);
+      member(axle(banks[0]),axle(banks[1]),0.42,dark);
+      for (const side of [-1,1]) member(chord(banks[0],side),chord(banks[1],side),0.24,steel);
+      for (let i = 0, bays = Math.max(4,Math.ceil((banks[1]-banks[0])/2.3)); i < bays; i++) {
+        const a = banks[0] + (banks[1]-banks[0])*i/bays, b = banks[0] + (banks[1]-banks[0])*(i+1)/bays;
+        for (const side of [-1,1]) member(chord(i % 2 ? a : b,side),axle(i % 2 ? b : a),0.15,steel);
+        member(chord(a,-1),chord(a,1),0.15,dark);
+        member(chord(a,i % 2 ? -1 : 1),chord(b,i % 2 ? 1 : -1),0.12,steel);
+      }
+      member(chord(banks[1],-1),chord(banks[1],1),0.15,dark);
       drawSiteRideAccess(mesh, p.approach, wood, steel, winter);
-      const end = p.at(0, middle - 1.30), reach = Math.hypot(...sub(end,p.landing));
-      if (reach > 0.35) siteBoarding(mesh, p.landing, end, p.water + 0.64, p.water + 0.64, 1.70, wood, steel);
-      siteRideBox(mesh, end, p.water + 0.45, 1.55, 0.19, 7.3, p.tangent, wood);
+      siteRideBox(mesh, landing, p.water + 0.45, 1.55, 0.19, 7.3, p.tangent, wood);
+      const gateSide = middle - 1.35, top = p.water + 1.62;
+      for (const [from,to] of [[-3.50,-0.89],[0.89,3.50]]) {
+        member(at3(p.at(from,gateSide),top),at3(p.at(to,gateSide),top),0.065,dark);
+        for (const end of [from,to]) member(at3(p.at(end,gateSide),p.water+0.64),at3(p.at(end,gateSide),top),0.08,dark);
+      }
       const control = p.at(3.3,p.bank-0.8);
       mesh.mark('Site_Attraction_Swing_Boat_Shielded_Lights', 'Low boarding markers recessed behind their hoods');
       for (const s of [-3.1, 3.1]) {
-        const marker = siteLine(end, p.tangent, 0.58)(s);
+        const marker = siteLine(landing, p.tangent, 0.58)(s);
         siteRideBox(mesh, marker, p.water + 0.67, 0.11, 0.046, 0.17, p.tangent, [1.16, 0.73, 0.41]);
         siteRideBox(mesh, marker, p.water + 0.715, 0.23, 0.085, 0.28, p.tangent, dark);
       }
@@ -777,10 +802,28 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       // Board at rest, build the swing over several passes, then coast back to the same boarding level.
       const phase = mod(time,34), amplitude = coasterEase((phase-5)/9)*(1-coasterEase((phase-23)/6)),
         a = Math.sin((phase-5)*TAU/6.4)*amplitude*0.91,
-        swingArm = y - p.water - 0.72, center = p.at(swingArm * Math.sin(a), middle),
-        base = y - swingArm * Math.cos(a);
-      for (const side of [-1, 1]) member(pivot(side), at3(p.at(swingArm * Math.sin(a), middle + side * 0.72), base + 0.12), 0.22);
-      drawOceanMotionBoat(mesh, center, base, p.tangent, a * 0.86, accent, steel, cream);
+        swingArm = y - p.water - 0.35, c = Math.cos(a), s = Math.sin(a),
+        center = p.at(swingArm*s,middle), base = y - swingArm*c,
+        boat = (along, across, height) => at3(p.at((swingArm-height)*s + along*c,middle+across),base + along*s + height*c);
+      for (const side of [-1,1]) {
+        siteRideBox(mesh,p.at(0,middle+side*0.86),y-0.25,0.38,0.50,0.52,p.tangent,dark);
+        const joint = boat(0,side*0.92,swingArm*0.36);
+        member(pivot(side),joint,0.26,dark);
+        for (const u of [-1.55,1.55]) member(joint,boat(u,side*0.91,0.57),0.21,steel);
+      }
+      drawOceanMotionBoat(mesh, center, base, p.tangent, a, accent, steel, cream);
+      // The dock stays outside the hull. Only the hinged threshold reaches across during boarding.
+      const gate = coasterEase(Math.min(Math.abs(phase-5), Math.abs(phase-29))/0.8);
+      const open = phase < 5 || phase >= 29 ? gate : 0, atGate = (u,v,h) => at3(p.at(u,middle+v),p.water+h);
+      mesh.quad(atGate(-0.68,-1.36,0.66),atGate(0.68,-1.36,0.66),
+        atGate(0.68,-1.36+0.30*open,0.96-0.18*open),atGate(-0.68,-1.36+0.30*open,0.96-0.18*open),wood);
+      // The side gates swing back over the fixed dock as the threshold comes down.
+      for (const side of [-1,1]) {
+        const angle = open*Math.PI/2, atLeaf = (reach,h) =>
+          atGate(side*(0.89-reach*Math.cos(angle)),-1.35-reach*Math.sin(angle),h);
+        for (const h of [1.16,1.60]) member(atLeaf(0,h),atLeaf(0.87,h),0.056,dark);
+        member(atLeaf(0.87,1.16),atLeaf(0.87,1.60),0.048,dark);
+      }
     }
   }
   if (!moving) for (const p of plans.docks ?? []) if (p) {

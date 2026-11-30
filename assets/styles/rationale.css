@@ -33,6 +33,22 @@
 
 .dr-model-figure { min-width: 0; margin: 0; }
 .dr-model-figure img { display: block; width: 100%; height: auto; border: 1px solid #dce2d8; border-radius: 7px; background: #eef0e8; }
+.dr-enlarge-drawing { padding: 2px 7px; font-size: inherit; margin-block-start: 4px; }
+.dr-drawing-viewer {
+  width: min(1180px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 12px;
+  border: 1px solid #c9d3c8;
+  border-radius: 8px;
+  background: #fff;
+}
+.dr-drawing-viewer::backdrop { background: #172a24b8; }
+.dr-drawing-viewer form { display: flex; justify-content: end; margin-bottom: 8px; }
+.dr-drawing-scroll { overflow: auto; max-height: calc(100dvh - 95px); }
+.dr-drawing-scroll img { display: block; width: 100%; min-width: 900px; height: auto; }
+@media print {
+  .dr-enlarge-drawing, .dr-drawing-viewer { display: none !important; }
+}
 .dr-visual-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: clamp(18px, 3vw, 34px); align-items: start; }
 .dr-visual-notes { display: grid; gap: 8px; }
 .dr-visual-notes h3 { margin: 0 0 4px; }

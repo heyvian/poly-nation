@@ -499,7 +499,7 @@ function climateDiagrams(result, context, row, floor, sun, hour) {
       return `<g data-level="${f}" stroke="${stroke}" stroke-width="${floor === f ? 1.6 : 0.7}">
         <title>${climateLevel(f)} · ${climateTemp(zone.core)} core · ${climateTemp(zone.atrium)} atrium edge</title>
         <rect x="${x(-R)}" y="${upper}" width="${x(-r)-x(-R)}" height="${h}" fill="${core}"/>
-        <rect x="${x(-r)}" y="${upper}" width="${x(r)-x(-r)}" height="${h}" fill="${climateTemperatureColor(zone.atrium)}" fill-opacity=".69"/>
+        <rect x="${x(-r)}" y="${upper}" width="${x(r)-x(-r)}" height="${h}" fill="${climateTemperatureColor(zone.atrium)}" fill-opacity=".69" stroke="none"/>
         <rect x="${x(r)}" y="${upper}" width="${x(R)-x(r)}" height="${h}" fill="${core}"/>
         </g>`;
     }).join(''),

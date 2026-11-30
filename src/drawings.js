@@ -1208,6 +1208,15 @@ const openDrawingWorkspace = (() => {
       const elevations = (marine ? `Crew quay ${(plan.boatBay.deck + plan.terrain.datum).toFixed(2)} m` :
         `Ground floor ${(plan.floor + plan.terrain.datum).toFixed(2)} m`) +
         (surfaces.length ? `  ·  District study water level ${(plan.water.level + plan.terrain.datum).toFixed(2)} m` : '');
+      const key = [['Heavy line', '#3b5c51', 'Cut construction'], ['Fine line', '#797f79', 'Projection behind the cut'],
+        ...(surfaces.length ? [['Blue fill', water, 'Water']] : [])];
+      for (const [i, [kind, color, label]] of key.entries()) {
+        const x = margin + i * 195, y = h - 53;
+        if (kind === 'Blue fill') studyMark(svg, 'rect', { x, y: y - 7, width: 16, height: 8, fill: color });
+        else studyMark(svg, 'line', { x1: x, x2: x + 16, y1: y - 2, y2: y - 2,
+          stroke: color, 'stroke-width': kind === 'Heavy line' ? 2.5 : 1 });
+        text(x + 22, y, label, 11.5);
+      }
       text(margin, h - 38, `${elevations}  ·  Schematic site grades`, 14);
       const indicator = studyMark(svg, 'g', { fill: ink, 'font-size': 13 });
       drawScaleIndicator(indicator, frame.denominator, w - margin, h - 37, ink);
@@ -1261,13 +1270,19 @@ const openDrawingWorkspace = (() => {
     }
     function tile(svg, geometry, camera, { title, note, x, y, w, h, planes = [], focus, compass = false, scales }) {
       const frame = renderDrawing(geometry, camera, planes, paper, 'auto', false, centeredPlacement(), false, pens,
-        { region: { width: w, height: h - 34 }, focus, scales });
+        { region: { width: w, height: h - 65 }, focus, scales });
       const drawing = floorView(frame, '', x, y + 20), area = drawing.children[0];
       drawing.replaceChildren(area);
       studyMark(svg, 'rect', { x, y, width: w, height: h, fill: 'none', stroke: '#dce5df' });
       svg.append(drawing);
       text(svg, x + 13, y + 25, title, 17, { 'font-weight': 650 });
-      text(svg, x + 13, y + h - 19, note, 13, { fill: muted });
+      const noteWidth = Math.floor((w - 180) / 6.4), rows = [''];
+      for (const word of note.split(' ')) {
+        const i = rows.length - 1, joined = rows[i] ? rows[i] + ' ' + word : word;
+        if (joined.length > noteWidth && rows[i]) rows.push(word);
+        else rows[i] = joined;
+      }
+      rows.forEach((row, i) => text(svg, x + 13, y + h - 18 - (rows.length - 1 - i) * 15, row, 13, { fill: muted }));
       const indicator = studyMark(svg, 'g', { fill: ink, 'font-size': 13 });
       drawScaleIndicator(indicator, frame.denominator, x + w - 14, y + h - 17, ink, compass ? frame.basis : null);
       if (!frame.populated) text(svg, x + 13, y + 52, 'No geometry in this view', 13, { fill: muted });

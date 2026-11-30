@@ -214,7 +214,7 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
   if (view === 'walk') for (const [i, access] of (plan?.accesses ?? []).entries()) {
     const tie = access.districtTie;
     if (tie?.a && tie?.b) route([tie.a, tie.b], 4.2, styles.through);
-    const door = located([model.R * Math.cos(model.lobby.angle + i * Math.PI), model.R * Math.sin(model.lobby.angle + i * Math.PI)]);
+    const a = model.lobby.angle + i * Math.PI, door = located([model.R * Math.cos(a), model.R * Math.sin(a)]);
     const [x, y] = project(door);
     studyMark(layer, 'circle', { cx: x, cy: y, r: 4.4, fill: '#fffaf2', stroke: styles.through, 'stroke-width': 2 });
     mapLabel(door, 'Lobby ' + (i + 1), 9);
@@ -270,7 +270,7 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
     mapLabel(edge, 'Parcel 4 boundary', 5);
     const entries = [['Bow River', styles.river], ...(condition === 'proposed' ? [['Proposed canals', styles.canal]] : []),
       ['Public paths', styles.paths, 'line'], ['Project footprint', styles.building], ['Parcel boundary', styles.parcel, 'dash'],
-      plan?.publicCutThrough ? ['Through the atrium', styles.through, 'line'] : ['Site destination', styles.leisure, 'point']];
+      ...(plan?.publicCutThrough ? [['Through the atrium', styles.through, 'line']] : []), ['Site destination', styles.leisure, 'point']];
     phase3Legend(page, entries, 779);
     if (sheet) phase3ScaleBar(page, 500, 50, 50, 733);
     phase3Text(page, 1140, 795, plan ? 'Destinations shown where they fit the active site' :
@@ -492,7 +492,24 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
   const jobs = [
     () => phase3Index(model, site, photos),
     archive('1A1', 'Conceptual collage', 'The earliest visual argument for a district that supports care, pleasure, refuge and exchange.', 7),
-    archive('1A2', '3D study artefact · Assembly proposal', 'Design for the study artefact. Photographs of the physical piece belong in the appendix.', 8),
+    () => {
+      const page = phase3Sheet('1A2', '3D study artefact · Permanent ring and removable bay',
+        'Current model reference for the study artefact. Photographs of the physical piece appear in the appendix when supplied.');
+      const detail = images.get('module-frame');
+      studyMark(page, 'image', { href: detail.url, x: 42, y: 134, width: 772, height: 554 });
+      phase3Text(page, 848, 244, 'Model parts', 20, { 'font-weight': 700 });
+      phase3Lines(page, 848, 277, [
+        '1  Permanent ring and floor plate',
+        '2  Dock frame and fixed threshold',
+        '3  Removable cassette',
+        '',
+        'The frame stays in place as',
+        'a room leaves or returns.',
+        'The open bay can take another',
+        'cassette or stay in public use.'
+      ], 13, 24);
+      return page;
+    },
     archive('1B1 / 01', 'Urban site analysis · History and geology', archiveReference, 9),
     archive('1B1 / 02', 'Urban site analysis · Water and soil risks', archiveReference, 10),
     () => phase3SitePlan(design, site),
@@ -514,13 +531,25 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
         planes: [{ normal: [0, 1, 0], offset: level.base + 1.2 },
           { normal: [0, 1, 0], offset: level.underside - 0.03, flip: true }] }, materialGeometry());
   });
+  const onAxis = (a, r, y) => [r * Math.cos(a), y, r * Math.sin(a)],
+    atriumFloor = design.roofPlan.y,
+    atriumCanopy = design.feature.ride.roofPitch?.canopyRidgeY ?? atriumFloor;
   jobs.push(
     () => project('2D2 / AA', 'Section AA · Opposed lobby entries',
-      'A longitudinal cut through the public approach, atrium and central swing mast.',
-      { az: lobbyCut, planes: section(lobbyCut), denominator: 200 }),
+      'Follow cut A–A on the ground plan. The heavy cut passes through the two public thresholds.',
+      { az: lobbyCut, planes: section(lobbyCut), denominator: 200, keys: [
+        ['Lobby threshold', onAxis(design.lobby.angle, design.R - 2.5, 1.1)],
+        ['Glazed canopy', onAxis(design.lobby.angle, design.r * 0.54, atriumCanopy - 2.3)],
+        ['Swing mast', [0, atriumCanopy + 24, 0]],
+        ['Opposite threshold', onAxis(design.lobby.angle, -design.R + 2.5, 1.1)]
+      ] }),
     () => project('2D2 / BB', 'Section BB · Ring and cassette bays',
-      'The perpendicular cut shows the permanent floor plates, atrium crossings and removable rooms.',
-      { az: lobbyCut + Math.PI / 2, planes: section(lobbyCut + Math.PI / 2), denominator: 200 }),
+      'Follow cut B–B on the ground plan. It crosses the permanent ring perpendicular to the lobby axis.',
+      { az: lobbyCut + Math.PI / 2, planes: section(lobbyCut + Math.PI / 2), denominator: 200, keys: [
+        ['Permanent floor plates', onAxis(lobbyCut, (design.R + design.r) / 2, atriumFloor * 0.46)],
+        ['Public roof deck', onAxis(lobbyCut, -(design.R + design.r) / 2, atriumFloor)],
+        ['Central atrium', [0, atriumFloor * 0.43, 0]]
+      ] }),
     async () => {
       const { url, note, source } = images.get('urban'), page = phase3Sheet('3A1 / URBAN', 'Urban materials · 1:1000 axonometric', note);
       await phase3Image(url);
@@ -550,7 +579,11 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
           { normal: vertical, offset: base - 1.35, flip: true }, { normal: vertical, offset: base + 4.15 }];
       return project('3A1 / TECTONIC', 'Dock connection · Sectional axonometric',
         'A short cut through the permanent ring, dock and removable cassette. Connection geometry is schematic.',
-        { az: angle + 1.02, el: 0.52, planes, denominator: 25, color: true }, materialGeometry());
+        { az: angle + 1.02, el: 0.52, planes, denominator: 25, color: true, keys: [
+          ['Core structure', onAxis(angle, design.R - 2.8, base + 1.15)],
+          ['Threshold', onAxis(angle, design.R + 0.24, base + 0.38)],
+          [slot.p === EMPTY && slot.use === 'empty' ? 'Vacant dock' : 'Docked cassette', onAxis(angle, design.R + 5.7, base + 1.30)]
+        ] }, materialGeometry());
     },
     () => project('3A1 / MODELS', 'Material study models · 1:200 assembly reference',
       'Use the current ring, frame, and material divisions as the reference for the physical studies recorded in the photo appendix.',
@@ -582,9 +615,11 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
       const page = project('3B2 / EX 01', 'Exterior perspective · District arrival',
         'The civic ring, docked rooms and gantry alongside the current Parcel 4 placement.',
         { az: axo, el: 0.16, color: true, perspective: true, rect: { x: 38, y: 99, width: 746, height: 704 } });
-      const { url } = images.get('site');
-      studyMark(page, 'image', { x: 802, y: 466, width: 348, height: 247, href: url });
-      phase3Text(page, 802, 727, 'Parcel 4 · ' + (site.hasTerrain ? 'Placement and terrain' : 'Registered site plan'), 10);
+      const { url } = images.get('walk-plan');
+      studyMark(page, 'image', { x: 806, y: 462, width: 342, height: 247, href: url });
+      phase3Text(page, 806, 727, 'Approach plan · Related drawing 2A', 12);
+      phase3Text(page, 806, 742, site.plan?.publicCutThrough ? 'The brown line follows the fitted route through the atrium.'
+        : 'The pale routes show the mapped district paths.', 10);
       return page;
     },
     () => project('3B2 / EX 02', 'Exterior perspective · Roof and mast',
@@ -616,8 +651,8 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
     phase3Lines(page, 790, 436, ['Canal walks, planted plazas and play make room for neighbours and visitors.',
       'Winter changes the water, roofs, planting and sheltered outdoor rooms.',
       'Pollination studies explore where people and other species might meet.'], 9.7, 18);
-    phase3Inset(page, studyModelFigure(design, 'circulation', { floor: 0 }),
-      { x: 790, y: 495, width: 360, height: 295 });
+    studyMark(page, 'image', { x: 790, y: 495, width: 360, height: 283, href: images.get('walk-plan').url });
+    phase3Text(page, 790, 792, 'District paths and the building approaches', 11);
     return page;
   });
   const slides = [...$('designRationale').querySelectorAll('.dr-hero, article.dr-section:not(#drEvolution)')];

@@ -31,6 +31,11 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
 
   function diagram(figure, note, source = 'live') {
     figure.setAttribute('xmlns', figure.namespaceURI);
+    const viewBox = figure.viewBox.baseVal;
+    if (!figure.hasAttribute('width')) {
+      figure.setAttribute('width', viewBox.width);
+      figure.setAttribute('height', viewBox.height);
+    }
     return { url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(figure)),
       note: liveNote + ' · ' + note, source };
   }
@@ -116,9 +121,16 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
         : exploded ? 'Follow each plum flight from the bridge on one floor to its landing on the floor below.'
         : 'Paths and landings at the current ground floor.');
     }
-    if (kind === 'firehall-plan')
-      return diagram(studyModelFigure(selected, 'program', { floor: 0 }), selected.sitePlan?.boatBay
-        ? 'Ground floor and fitted Firehall canal wing.' : 'Ground floor. This placement has no fitted Firehall canal wing.');
+    if (kind === 'firehall-plan') {
+      const svg = studySVG(780, 590, 'Ground floor programme and canal');
+      const plan = studyModelFigure(selected, 'program', { floor: 0 });
+      plan.setAttribute('width', '780');
+      plan.setAttribute('height', '510');
+      svg.append(plan);
+      studyFigureKey(svg, [...PROGRAMME_LEGEND, ...(selected.sitePlan ? [['Canal water', '#c0dce2']] : [])]);
+      return diagram(svg, selected.sitePlan?.boatBay ? 'The fitted canal wing uses the Marine firehall colour.'
+        : 'Ground floor. This placement has no fitted Firehall canal wing.');
+    }
     if (['atrium-section', 'dock-section', 'structure-axo', 'assembly-axo', 'module-frame'].includes(kind)) return drawingSection(kind);
     if (!site.hasTerrain) return reference(kind);
 

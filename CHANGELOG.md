@@ -1,5 +1,10 @@
 # Changelog
 
+## Ride structure and drawing review
+
+- Give the canal swing ship bank-side A-frames, a clear overhead axle and a hinged boarding threshold. Show guide collars and seat suspension on the tower swings and captured running wheels and articulated mounts on the gantry cars.
+- Make drawing details readable at phone and desktop sizes. Add keyed structural cuts, a site section legend, and the fitted district arrival route to the presentation and review packet.
+
 ## Coaster turns and trains
 
 - Compose the plan with straight, eased-radius and reverse turns fitted to the outline. Roll the running rails gradually into banks and keep the station level.

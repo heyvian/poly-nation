@@ -13,6 +13,7 @@ function initRationaleSlides(root, onSlide) {
   let current = 0;
   slides.forEach((slide) => slide.classList.add('dr-slide'));
   root.classList.add('dr-slide-deck');
+  addRationaleDrawingViewer(root);
   // Keep the active heading, topic link and slide count in step during a presentation.
   function show(index, focus) {
     current = Math.min(slides.length - 1, Math.max(0, index));
@@ -78,7 +79,7 @@ function initRationaleSlides(root, onSlide) {
       End: slides.length - 1
     };
     if (!Object.hasOwn(positions, event.key) || event.altKey || event.ctrlKey || event.metaKey ||
-      event.target.closest('.dr-decision-entry, .dr-record-controls, .dr-wide-scroll'))
+      event.target.closest('.dr-decision-entry, .dr-record-controls, .dr-wide-scroll, .dr-drawing-viewer'))
       return;
     event.preventDefault();
     show(positions[event.key], true);
@@ -97,4 +98,31 @@ function initRationaleSlides(root, onSlide) {
   }
   if (!showFragment()) show(0, false);
   window.addEventListener('hashchange', showFragment);
+}
+
+// Give plan and section lettering enough room on a phone while keeping the slide in place.
+function addRationaleDrawingViewer(root) {
+  const diagrams = [...root.querySelectorAll('.dr-model-figure img[data-project-image]')]
+    .filter(({ dataset }) => !['site','boarding','summer','winter'].includes(dataset.projectImage));
+  if (!diagrams.length) return;
+  const viewer = document.createElement('dialog');
+  viewer.className = 'dr-drawing-viewer';
+  viewer.setAttribute('aria-label', 'Enlarged drawing');
+  viewer.innerHTML = `<form method="dialog"><button autofocus>Close drawing</button></form>
+    <div class="dr-drawing-scroll" tabindex="0" aria-label="Scrollable drawing"><img alt=""></div>`;
+  root.append(viewer);
+  const enlarged = viewer.querySelector('img'), scroll = viewer.querySelector('.dr-drawing-scroll');
+  for (const img of diagrams) {
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'dr-enlarge-drawing';
+    open.textContent = 'Enlarge drawing';
+    open.addEventListener('click', () => {
+      enlarged.src = img.currentSrc || img.src;
+      enlarged.alt = img.alt;
+      viewer.showModal();
+      scroll.scrollTo(0,0);
+    });
+    img.closest('figure').querySelector('figcaption').append(' ',open);
+  }
 }

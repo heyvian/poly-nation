@@ -1006,7 +1006,8 @@ function drawingSetPages(name, model, assignments) {
       pair.className = 'study-grid study-plan-pair';
       for (let floor = first; floor <= last; floor++)
         pair.append(captionedStudy(studyFloorName(floor, model), studyModelFigure(model, 'program', { floor, planRadius })));
-      plans.append(pair, legend(programmes));
+      plans.append(pair, legend(first === 0 && model.sitePlan?.surface
+        ? [...programmes, ['Canal below floor', '#c0dce2']] : programmes));
     }
 
     const views = add(
@@ -1028,10 +1029,16 @@ function drawingSetPages(name, model, assignments) {
       'Follow the amber lobbies and the plum stairs from atrium bridge landings to the level below. Modules appear as pale outlines.'
     ).append(studyModelFigure(model, 'circulation', { exploded: true }), legend(routes));
     for (let floor = 0; floor <= model.layers.length; floor++) {
-      add(`${studyFloorName(floor, model)} · Circulation plan`, floor === 0
-        ? model.sitePlan?.anchor ? 'Ground routes follow the dry sides of the canal opening.' : 'Opposing lobbies lead through the biofiltration atrium.'
-        : 'Shared lobbies, corridors, lifts, bridges and stair landings at this level.').append(
-        studyModelFigure(model, 'circulation', { floor }), legend(routes));
+      const canal = floor === 0 && model.sitePlan?.surface, crossing = floor === 0 && model.sitePlan?.publicCutThrough,
+        description = crossing ? 'Trace the ochre path through the atrium between its two public lobbies.'
+          : canal ? 'The canal opening shows the water below the ground-floor plate.'
+          : floor === 0 ? 'Opposing lobbies lead through the biofiltration atrium.'
+          : floor === model.layers.length ? 'The public walk follows the open roof ring.'
+          : 'Shared lobbies, corridors, lifts, bridges and stair landings at this level.';
+      add(`${studyFloorName(floor, model)} · Circulation plan`, description).append(
+        studyModelFigure(model, 'circulation', { floor }), legend([...routes,
+          ...(canal ? [['Canal below floor', '#c0dce2']] : []),
+          ...(crossing ? [['Fitted way through', '#855b2e']] : [])]));
     }
   } else {
     const layers = buildViewLayers();

@@ -42,8 +42,12 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
         assert sum(code.startswith(prefix) for code in codes) == count
     expect(sheets.first).to_contain_text('Awaiting photographs')
     expect(sheets.first).to_contain_text('variation 606')
+    expect(sheets.locator('xpath=self::*[@data-phase3-code="1A2"]')).to_contain_text('Dock frame and fixed threshold')
+    section_marks = sheets.locator('xpath=self::*[@data-phase3-code="2D1 / 01"]').locator('[data-section-locators]')
+    expect(section_marks).to_contain_text('A')
+    expect(section_marks).to_contain_text('B')
     expect(sheets.locator('xpath=self::*[@data-phase3-code="3A1 / URBAN"]').locator('image')).to_have_attribute('data-project-source', 'reference')
-    expect(sheets.locator('xpath=self::*[@data-phase3-code="3C / PANEL"]').locator('image')).to_have_attribute('data-project-source', 'plan')
+    expect(sheets.locator('xpath=self::*[@data-phase3-code="3C / PANEL"]').locator('image[data-project-source]')).to_have_attribute('data-project-source', 'plan')
 
     page.locator('#phase3EvidenceCategory').select_option('materials')
     page.locator('#phase3EvidenceFiles').set_input_files(ROOT / 'assets/rationale/design-sketches.webp')

@@ -156,9 +156,15 @@ The designer’s early sketches treat pleasure as a reason to share a district. 
 
 Modules arrive by canal on a float. The gantry picks one up, turns the cassette and feeds it into a radial dock. Departing units take the same route in reverse. Between transfers, cars on both sides of the gantry carry passengers along the level elevated runway. A station linked to the district path by stairs and a lift where feasible provides public boarding. The structure that makes it possible to change the building becomes one of the reasons to visit it. [Fitted berth and boarding plan from variation 609](../assets/rationale/gantry-plan.webp)
 
+The model shows the wheels captive on the rails and the articulated mounts that let the cars rise, dip and shift above them. The designer asked for readable ride structures and moving parts throughout Parcel 4. OpenRCT2 informed how the model distinguishes the frame, vehicle and station. [OpenRCT2 swing ship drawings](https://github.com/OpenRCT2/OpenRCT2/blob/develop/src/openrct2/paint/track/thrill/SwingingShip.cpp)
+
 ### A swing through the atrium
 
-The Prater-inspired ride puts the mast at the centre of occupied space. Its boarding platform sits at the ridge of the greenhouse roof. Stairs rise over the glazing, and the moving crown is drawn with tapered radial trusses inspired by the designer’s section sketch.
+The Prater-inspired ride puts the mast at the centre of occupied space. Its boarding platform sits at the ridge of the greenhouse roof. Stairs rise over the glazing. Tapered radial trusses carry the chair suspension back to the rotating collar, following the designer’s section sketch.
+
+### Play along the canal
+
+The swing ship hangs from a truss between dry-bank frames. People board from a fixed deck beside the hull when it returns to rest. The designer wanted a coaster proportionate to the ground available. Its route reaches across the drawn area where water, buildings and public paths leave room. Broad bends and a level station are fitted first. A longer boarding straight permits up to seven cars, finished in the colours of the ring and its programmes.
 
 ### A slide with two rooms
 

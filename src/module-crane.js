@@ -549,8 +549,17 @@ function craneCaterpillarPose(crane, heading, boarding = 0) {
 
 function drawCraneCaterpillar(mesh, crane, heading, boarding = 0) {
   const { tower, groundRail: track, groundGauge } = crane, steel = rgb('#50635b'), dark = rgb('#394a43'),
-    pale = rgb('#d5bd91'), cars = craneCaterpillarPose(crane, heading, boarding),
+    pale = rgb('#d5bd91'), bronze = rgb('#a78c61'), cars = craneCaterpillarPose(crane, heading, boarding),
     at = (angle, along) => craneFrame(mesh, angle).point(tower, along, track + 0.40);
+  function wheel(point, radius, along, y, size, width, paint) {
+    const rim = (side, i) => point(radius + width * side / 2,
+      along + size * Math.cos(i * TAU / 10), y + size * Math.sin(i * TAU / 10));
+    for (let i = 0; i < 10; i++) {
+      mesh.quad(rim(-1,i),rim(1,i),rim(1,i+1),rim(-1,i+1),paint);
+      mesh.tri(point(radius-width/2,along,y),rim(-1,i),rim(-1,i+1),paint);
+      mesh.tri(point(radius+width/2,along,y),rim(1,i+1),rim(1,i),paint);
+    }
+  }
   mesh.mark('Crane_Caterpillar_Pusher', 'Passenger cars coupled on both sides of the gantry');
   for (const [i, car] of cars.entries()) {
     const previous = cars[i - 1], side = car.side;
@@ -561,18 +570,27 @@ function drawCraneCaterpillar(mesh, crane, heading, boarding = 0) {
     const { angle, shift, lift, pitch, roll } = car, { block, point } = craneFrame(mesh, angle),
       frame = track + 0.48, height = track + lift;
     mesh.mark('Crane_Caterpillar_Bogies', `Car ${i + 1} · captured rail chassis`);
-    block(tower, 0, track + 0.29, groundGauge + 0.54, 0.19, 2.72, steel);
+    block(tower, 0, track + 0.29, 2.72, 0.19, groundGauge + 0.54, steel);
+    // Show the running wheel, axle and keepers as separate pieces so the moving load reads at the rail.
     for (const radius of [tower - groundGauge / 2, tower + groundGauge / 2]) for (const t of [-0.96, 0.96]) {
       const r = Math.sqrt(radius ** 2 - t ** 2);
-      block(r, t, track, 0.26, 0.32, 0.42, dark);
-      block(r + 0.19, t, track - 0.13, 0.13, 0.411, 0.42, steel);
+      wheel(point,r,t,track+0.18,0.18,0.17,dark);
+      wheel(point,r,t,track+0.18,0.061,0.32,bronze);
+      for (const side of [-1,1]) {
+        block(r+side*0.182,t,track-0.13,0.30,0.44,0.087,steel);
+        wheel(point,r+side*0.117,t,track-0.11,0.046,0.11,dark);
+      }
     }
     mesh.mark('Crane_Caterpillar_Linkages', `Car ${i + 1} · lift and cross-slide`);
     for (const side of [-1, 1]) {
       const t = side * 0.68, joint = point(tower + shift * 0.45, t, (frame + height) / 2);
+      block(tower,t,frame-0.02,0.22,0.14,1.10,dark);
       for (const r of [-0.45, 0.45])
         drawAssemblyMember(mesh, point(tower + r, t, frame), joint, 0.15, steel);
-      drawAssemblyMember(mesh, joint, point(tower + shift, t, height + Math.sin(pitch) * t + 0.08), 0.18, dark);
+      const pin = point(tower + shift, t, height + Math.sin(pitch) * t + 0.08),
+        cylinderEnd = drawingMix(joint,pin,0.57);
+      drawAssemblyMember(mesh, joint, cylinderEnd, 0.24, dark);
+      drawAssemblyMember(mesh, cylinderEnd, pin, 0.13, bronze);
     }
     const cp = Math.cos(pitch), sp = Math.sin(pitch), cr = Math.cos(roll), sr = Math.sin(roll),
       cabin = (u, y, t) => point(tower + shift + u * cr - (y * cp + t * sp) * sr,
@@ -582,7 +600,8 @@ function drawCraneCaterpillar(mesh, crane, heading, boarding = 0) {
     mesh.mark('Crane_Caterpillar_Cars', `Car ${i + 1} · articulated cabin`);
     for (let k = 0; k < hull.length; k++) {
       const [u, t] = hull[k], [v, q] = hull[(k + 1) % hull.length];
-      mesh.quad(cabin(u * 0.89, 0, t * 0.90), cabin(v * 0.89, 0, q * 0.90), cabin(v, 0.51, q), cabin(u, 0.51, t), shell);
+      mesh.quad(cabin(u*0.89,0,t*0.90),cabin(v*0.89,0,q*0.90),cabin(v*0.94,0.24,q*0.95),cabin(u*0.94,0.24,t*0.95),steel);
+      mesh.quad(cabin(u*0.94,0.24,t*0.95),cabin(v*0.94,0.24,q*0.95),cabin(v,0.51,q),cabin(u,0.51,t),shell);
       mesh.tri(cabin(0, 0.51, 0), cabin(u, 0.51, t), cabin(v, 0.51, q), pale);
     }
     for (const row of [-0.63, 0.56]) {
