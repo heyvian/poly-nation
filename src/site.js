@@ -61,7 +61,7 @@ const siteWorkspace = (() => {
     design = null,
     lastDesign = null;
   let focusBuilding = false, freightPin = null, publicWalkClock = 0;
-  let attractions = { wheel: [350, 321], coasters: [], swings: [], docks: [], forests: [], plazas: [] }, outlineDraft = [], attractionNotice = '',
+  let attractions = { wheel: [350, 321], coasters: [], swings: [], docks: [], bumpers: [], forests: [], plazas: [] }, outlineDraft = [], attractionNotice = '',
     selectedObject = '', movingObject = null, attractionCache = null,
     wheelOBJ = null, wheelDrag = null, suppressAttractionClick = false, attractionMotion = null, attractionTime = 0;
 
@@ -86,7 +86,7 @@ const siteWorkspace = (() => {
 
   sourcePicker.value = 'combined';
   plazaType.replaceChildren(...Object.entries(SITE_PLAZA_TYPES).map(([value, title]) => new Option(title, value)));
-  const fields = { swing: 'swings', dock: 'docks', coaster: 'coasters', juniper: 'forests', plaza: 'plazas' };
+  const fields = { swing: 'swings', dock: 'docks', bumper: 'bumpers', coaster: 'coasters', juniper: 'forests', plaza: 'plazas' };
   const validSitePoint = (point) => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite) &&
     point[0] >= frame[0] && point[0] <= frame[0] + frame[2] && point[1] >= frame[1] && point[1] <= frame[1] + frame[3];
 
@@ -124,6 +124,7 @@ const siteWorkspace = (() => {
           .map(({ point, type }) => ({ point, type: Object.hasOwn(SITE_PLAZA_TYPES, type) ? type : 'auto' })).slice(0, 18) : [],
         swings: points(placed.swings, 8),
         docks: points(placed.docks, 12),
+        bumpers: points(placed.bumpers, 5),
         forests: outlines(placed.forests, 12)
       };
     }
@@ -469,8 +470,8 @@ const siteWorkspace = (() => {
   }
 
   // Retaining walls stop where the quay and ride stairs open to the water.
-  function siteBankAccessCuts({ docks, swings }) {
-    return [...docks, ...swings].flatMap(ride => ride?.approach.cuts ?? []);
+  function siteBankAccessCuts({ docks, swings, bumpers }) {
+    return [...docks, ...swings, ...bumpers].flatMap(ride => ride?.approach.cuts ?? []);
   }
 
   // Site, Render, and export assemble the same placed district. Exports freeze ride motion at a reproducible pose.
@@ -497,7 +498,7 @@ const siteWorkspace = (() => {
     drawSitePublicRealm(mesh, plan, winter, features.plazas.filter(Boolean));
     drawSiteAttractions(mesh, features, terrain, 0, false, null, winter);
     const motion = { features, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
-      time: 0, phase: staticScene ? 0 : attractionTime };
+      time: 0, phase: staticScene ? 0 : attractionTime, winter };
     drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter);
     if (staticScene) return { mesh, motion: null };
     // District pedestrians have their own population control alongside the building's occupancy simulation.
@@ -544,10 +545,10 @@ const siteWorkspace = (() => {
     const { features, starts } = motion,
       elapsed = motion.time ? Math.min(1.75, (now - motion.time) / 1000) : 0;
     motion.time = now;
-    if (!features.wheel && !features.coaster && !features.swings.some(Boolean)) return false;
+    if (!features.wheel && !features.coaster && !features.swings.some(Boolean) && !features.bumpers.some(Boolean)) return false;
     attractionTime = (motion.phase += elapsed);
     const moving = meshBuilder();
-    drawSiteAttractions(moving, features, terrain, motion.phase, true, wheelOBJ);
+    drawSiteAttractions(moving, features, terrain, motion.phase, true, wheelOBJ, motion.winter);
     for (const kind of ['solid', 'glass', 'lines']) {
       const vertices = mesh[kind], start = starts[kind];
       if (vertices.length - start !== moving[kind].length) continue;
@@ -845,7 +846,7 @@ const siteWorkspace = (() => {
       });
     }
     const ink = { wheel:'#9f6149', swing:'#546877', dock:'#457973', plaza:'#9d794f',
-      juniper:'#487750', coaster:'#764e86', freight:'#af874d' };
+      juniper:'#487750', bumper:'#9c624b', coaster:'#764e86', freight:'#af874d' };
     for (const object of objects) {
       const { kind,key,index } = object, color = ink[kind];
       if (object.outline) {
@@ -886,6 +887,7 @@ const siteWorkspace = (() => {
       wheel:'Click near the Bow River’s south bank. Drag the marker to move the wheel.',
       coaster:'Click the corners of the area, then choose Generate coaster.',
       swing:'Click near a canal to fit a swing boat.',
+      bumper:'Click near a canal bank to fit the hovercraft launch dock.',
       dock:'Click near a canal to fit a dock and shore access.',
       plaza:'Pick a plaza type, then click near a walking route.',
       freight:'Click a canal reach to locate a floating transfer berth.',
@@ -900,7 +902,7 @@ const siteWorkspace = (() => {
       attractionNotice = 'Load terrain to fit the object to the site.';
       return updateAttractionPlan();
     }
-    const field = fields[kind], limits = { coasters:5, plazas:18, swings:8, docks:12 },
+    const field = fields[kind], limits = { coasters:5, plazas:18, swings:8, docks:12, bumpers:5 },
       index = field ? movingObject?.kind === kind ? movingObject.index : attractions[field].length : 0,
       next = { ...attractions };
     if (field) {
@@ -915,6 +917,7 @@ const siteWorkspace = (() => {
       fit = field ? settings[field][index] : settings[kind];
     if (!fit) {
       attractionNotice = kind === 'coaster' ? 'No supported circuit fits this outline. Give the station, turns and dry foundations more room.' :
+        kind === 'bumper' ? 'This reach needs a usable bank landing and room to launch the fleet.' :
         kind === 'plaza' ? 'This location needs a dry, level pocket near a path.' : 'There is no clear bank and shore access at that location.';
       return updateAttractionPlan();
     }

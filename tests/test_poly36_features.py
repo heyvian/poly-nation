@@ -104,7 +104,13 @@ with serve_lab(root) as url, sync_playwright() as p:
    const count = (name) => mesh.groups.filter(group => group.layer === name).length;
    const paint = modulePaint({}, PROGRAMS.findIndex(program => program.id === 'day'));
    const greys = new Set(Array.from({length: 64}, (_, i) => finishColor(EXTERIOR_FINISHES.corrugated, 0, {}, i)[0]));
-   return count('Infinite_Rinse_Slide_Wall_Sleeve') === 2 &&
+   const { points, brackets } = model.feature.slide;
+   const tangentBends = points.slice(1, -1).every((b, i) => {
+     const a = points[i], c = points[i + 2], u = sub(b, a), v = sub(c, b);
+     return Math.atan2(Math.hypot(...cross(u, v)), dot(u, v)) < 0.17;
+   });
+   return brackets.length > 0 && tangentBends && count('Infinite_Rinse_Slide_Brackets') === 1 &&
+     count('Infinite_Rinse_Slide_Wall_Sleeve') === 2 &&
      count('Infinite_Rinse_Slide_Boarding_Platform') === 1 &&
      count('Infinite_Rinse_Slide_Receiving_Pool') === 1 &&
      count('Roof_Commercial_Retail') === model.roofPlan.pavilions.length &&

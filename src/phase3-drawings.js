@@ -208,10 +208,11 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
     locatedPoints = fitted ? [
       ['Ferris wheel', atRide(fitted.wheel)], ...fitted.swings.map(ride => ['Boat ride', atRide(ride)]),
       ...fitted.docks.map(dock => ['Dock', dock?.at(0, dock.from + 1.05)]),
+      ...fitted.bumpers.map(ride=>['Bumper hovercraft',ride?.landing]),
       ...fitted.plazas.map(plaza => ['Plaza', plaza?.center])
     ] : [
       ['Ferris wheel', attractions.wheel], ...(attractions.swings ?? []).map(p => ['Boat ride', p]),
-      ...(attractions.docks ?? []).map(p => ['Dock', p]), ...(attractions.plazas ?? []).map(p => ['Plaza', p.point])
+      ...(attractions.docks ?? []).map(p => ['Dock', p]), ...(attractions.bumpers ?? []).map(p => ['Bumper hovercraft',p]), ...(attractions.plazas ?? []).map(p => ['Plaza', p.point])
     ].map(([name, point]) => [name, point && ground(point)]);
   for (const [name, where] of locatedPoints) {
     if (!where) continue;

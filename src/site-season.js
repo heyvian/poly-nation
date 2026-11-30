@@ -96,7 +96,7 @@ function siteLandscapeFit(model, plan, features, registration) {
     context = siteDistrictObstacles(registration,plan.originalTerrain,plan.surface),
     use = [...siteDistrictReservedLand(model,plan), ...siteLobbyGroundRegions(plan.accesses),
       ...plan.publicZones.map(zone=>siteDistrictRegion(zone.bounds)),
-      ...[...features.docks,...features.swings].flatMap(ride => ride?.approach.cuts ?? []),
+      ...[...features.docks,...features.swings,...(features.bumpers ?? [])].flatMap(ride => ride?.approach.cuts ?? []),
       ...(features.coasters ?? [features.coaster]).filter(Boolean).flatMap(ride => ride.structure.bents.flatMap(bent =>
         bent.feet.map(([x,,z]) => siteDistrictRegion(siteFootprintAt([x,z],1.8))))),
       ...(features.plazas ?? []).filter(Boolean).map(zone => siteDistrictRegion(zone.bounds))],

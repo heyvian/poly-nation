@@ -46,7 +46,7 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
     let result = null;
     if (height >= 0.26 && height <= 48 && Math.abs(frame.forward[1]) < 0.85 && frame.up[1] > 0.38) {
       const axis = unit([frame.forward[0], 0, frame.forward[2]]), side = [axis[2], 0, -axis[0]],
-        tower = height > 7.4, leg = clamp(0.25 + height * 0.024, 0.26, 1.10),
+        tower = height > 7.4, leg = clamp(0.30 + height * 0.021, 0.31, 1.08),
         brace = Math.max(0.13, leg * 0.47), cap = Math.max(0.26, leg * 1.08),
         footingWidth = clamp(0.90 + height * 0.075, 0.92, 3.85),
         footPadding = footingWidth * Math.SQRT1_2,
@@ -66,8 +66,8 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
         if (minRise < 0.06 || maxRise > (tower ? 47.8 : 8.75) || maxRise - minRise > Math.max(2.6, maxRise * 0.25)) continue;
         const members = bases.map((base, i) => member(base, heads[i], leg, 'leg', index));
         if (tower) {
-          // Splayed legs frame a rectangular pad layout. Brace each face between steel tiers.
-          const tiers = clamp(Math.ceil(maxRise / 5.5), 2, 9),
+          // The tapered steel tower opens up below the high track. Wide bays have triangulated braces.
+          const tiers = clamp(Math.ceil(maxRise / 8.6), 2, 6),
             rings = Array.from({ length: tiers + 1 }, (_, layer) => bases.map((base, i) =>
               drawingMix(base, heads[i], (layer + 0.15) / (tiers + 0.15))));
           for (let layer = 0; layer < tiers; layer++) {
@@ -107,7 +107,7 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
     // Transfer spans carry the rail between two fitted bearings. A double lower chord follows an inversion's outside.
     const divisions = Math.ceil(length / 3.85),
       nodes = Array.from({ length: divisions + 1 }, (_, i) => mod(index + Math.round(steps * i / divisions), count)),
-      targetDepth = clamp((invert ? length * 0.037 : length * 0.066), 0.9, 2.6);
+      targetDepth = invert ? clamp(length*0.027,0.88,1.58) : clamp(length*0.066,0.9,2.6);
     for (const ratio of [1, 0.76, 0.58]) {
       const depth = targetDepth * ratio;
       if (depth < Math.min(1.15, chord / 22)) continue;

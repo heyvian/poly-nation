@@ -2210,6 +2210,27 @@ function drawWaterSlide(
       clippedQuad([previous[j], previous[next], ring[next], ring[j]]);
     }
   }
+  if (slide.brackets?.length) {
+    const steel = rgb('#56706b'), shoe = rgb('#3d5c57');
+    mark('Infinite_Rinse_Slide_Brackets', 'Wall-column brackets and tube saddles');
+    for (const {top,bottom,saddle,tube,tangent} of slide.brackets) {
+      if (Math.max(top[1],bottom[1],tube[1]+slide.tubeRadius)>maxY) continue;
+      drawAssemblyMember(mesh,top,saddle,0.24,steel,0.37);
+      drawAssemblyMember(mesh,bottom,saddle,0.19,steel,0.25);
+      for (const anchor of [top,bottom]) {
+        const angle = Math.atan2(anchor[2],anchor[0]);
+        mesh.box(anchor[0]+0.43*Math.cos(angle),anchor[1]-0.22,anchor[2]+0.43*Math.sin(angle),
+          0.56,0.44,0.22,angle,shoe);
+      }
+      const across = unit(cross([0,1,0],tangent)), radius = slide.tubeRadius+0.045,
+        arc = Array.from({length:9},(_,j) => {
+          const t = (j-4)*Math.PI/13;
+          return [tube[0]+across[0]*radius*Math.sin(t),tube[1]-radius*Math.cos(t),tube[2]+across[2]*radius*Math.sin(t)];
+        });
+      arc.slice(1).forEach((point,j)=>drawAssemblyMember(mesh,arc[j],point,0.10,shoe,0.26));
+      drawAssemblyMember(mesh,saddle,arc[4],0.26,steel);
+    }
+  }
   if (flangeMinRadius < Infinity)
     drawSlideJoints(mesh, slide.points, slide.tubeRadius, color, maxY, flangeMinRadius);
 }

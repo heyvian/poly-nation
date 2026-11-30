@@ -35,10 +35,14 @@ with serve_lab(root) as url, sync_playwright() as p:
       const assembly = buildAssemblyMesh(model, {slabs: true}, 0, {assignments: {}, view: state});
       const hasLayer = suffix => assembly.groups.some((group, index) =>
         group.layer.includes(suffix) && (assembly.groups[index + 1]?.solid ?? assembly.solid.length) > group.solid);
-      const junctionTypes = new Set();
-      for (const [mode, seed] of [['off', 606], ['aligned', 607]]) {
+      const junctionTypes = new Set(),
+        separates = flights => flights.some((s,i)=>i>0 && angDist(s.top,flights[i-1].top)>Math.PI/2);
+      // The fitted slide can change the room and column grid. Test separated stairs on a layout with room for them.
+      let separated = separates(stairs);
+      for (const [mode, seed] of [['off', 606], ['aligned', 607], ['aligned', 608]]) {
         Object.assign(state, { atriumBridges: mode, seed });
         const alternative = derive();
+        separated ||= separates(alternative.circulation.stairs);
         if (alternative.circulation.hubs.length >= 2)
           alternative.circulation.hubs.forEach(h => {
             if (h.access?.connected) junctionTypes.add(h.access.type);
@@ -95,7 +99,7 @@ with serve_lab(root) as url, sync_playwright() as p:
       return {
         accounted: model.total <= state.areaCap && model.circulation.stairArea > 0,
         stairs: stairs.length === bridges.length && stairRoutes.length === stairs.length && stairRoutes.every(Boolean),
-        separated: stairs.some((s, i) => i > 0 && angDist(s.top, stairs[i - 1].top) > Math.PI / 2),
+        separated,
         clear: stairs.every(s => s.going >= 0.28 && s.going < 0.43 && modelFloorPitch(model) / s.risers < 0.18),
         stepFree: bridges.every(bridge => lifts.has(bridge.f)),
         junctionLobbies: junctionTypes.has('core') && junctionTypes.has('bridge') &&

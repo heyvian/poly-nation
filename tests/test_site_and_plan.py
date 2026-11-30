@@ -300,13 +300,32 @@ with serve_lab(root) as url, sync_playwright() as p:
       if (!open || !crossing || !crossing.track.some(([x]) => Math.abs(x) < 6)) return false;
       const inverted = open.frames.filter(({ up }, i) => up[1] < 0 &&
         open.frames[mod(i-1,open.frames.length)].up[1] >= 0).length;
-      return inverted > 0 && open.inversions === inverted && Math.abs(open.frames[0].forward[1]) < 0.01 &&
+      const { speeds } = siteCoasterTiming(open.track,open.sections);
+      return open.infield && open.sections.length === open.track.length &&
+        ['station','lift','first-drop','brakes'].every(kind => open.sections.includes(kind)) &&
+        open.sections.every((kind,i) => kind!=='lift' || speeds[i]<=3.2) &&
+        Math.max(...speeds)>9 &&
+        inverted > 0 && open.inversions === inverted && Math.abs(open.frames[0].forward[1]) < 0.01 &&
         open.metrics.height < 40 && open.structure.bents.some(({ feet, members }) =>
           feet.length === 4 && members.some(({ role }) => role === 'brace')) &&
         crossing.structure.spans.length > 0 && crossing.structure.bents.every(({ feet, footingWidth }) =>
           feet.every(foot => clear([foot[0],foot[2]],footingWidth/2))) &&
         [...crossing.structure.bents,...crossing.structure.spans].every(({ members }) =>
           members.every(({ a,b,width }) => clearsWalk(a,b,width/2)));
+    }''')
+    assert page.evaluate('''() => {
+      const canal = {overlaps: ([x,z]) => x >= -70 && x <= 70 && z >= 0 && z <= 12},
+        dock = {at: (x,z) => [x,z], from:0, to:12, water:0, landing:[0,0.81], tangent:0},
+        fleet = siteBumperFit(dock,canal,()=>false,[],null);
+      if (!fleet) return false;
+      const start = siteBumperFleet(fleet,0).map(({x,z})=>[x,z]), after = siteBumperFleet(fleet,33),
+        summer = meshBuilder(), winter = meshBuilder();
+      drawSiteBumpers(summer,[fleet],33,true,false);
+      drawSiteBumpers(winter,[fleet],33,true,true);
+      return after.every(({x,z})=>fleet.open([x,z])) &&
+        after.some(({x,z},i)=>Math.hypot(x-start[i][0],z-start[i][1])>12) &&
+        summer.solid.length>0 && summer.solid.length===winter.solid.length &&
+        winter.solid.every(Number.isFinite);
     }''')
     assert page.evaluate('''() => {
       const terrain = {size: 480, count: 9, datum: 1040, elevations: Array(81).fill(1040)};

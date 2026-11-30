@@ -1,5 +1,12 @@
 # Changelog
 
+## Site rides and waterslide bearings
+
+- Fit a coaster around its station, chain lift, first drop, lower course and brakes. Use an infield return where the footprint allows and a terrain-following profile in constrained canal reaches.
+- Draw conspicuous lift and brake equipment, longer trains and a roof over the side-loading platform. Open up the splayed tower supports and time the train from the modeled track sections.
+- Fit a shore-connected bumper hovercraft launch dock. Let the craft roam the canal and animate cushioned collisions over water and winter ice. Ease the river wheel between boarding positions and bring the swing boat back to a rest at its dock.
+- Join the waterslide sleeves to the exterior run with tangent bends. Fit steel saddles and brackets to the facade columns and reserve their sweeps before assigning docks.
+
 ## Current drawings and canal wall artwork
 
 - Lay out photographs and historical evidence on the final Phase 3 sheets. Use current building views for the assembly references and show the self-reflection text in the appendix.

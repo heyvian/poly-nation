@@ -2,7 +2,7 @@
 
 const SITE_WHEEL_RADIUS = 31;
 const SITE_ATTRACTION_NAMES = { wheel: 'River wheel', coaster: 'Roller coaster', swing: 'Swing boat', dock: 'Boat dock',
-  juniper: 'Juniper grove', plaza: 'Public plaza', freight: 'Module transfer berth' };
+  bumper: 'Bumper hovercraft dock', juniper: 'Juniper grove', plaza: 'Public plaza', freight: 'Module transfer berth' };
 
 function siteInsideOutline(point, outline) {
   return outline.reduce((inside, [ax, az], i) => {
@@ -95,7 +95,7 @@ function siteWaterRideApproach(terrain, water, geometry, width, elevation, clear
   return best;
 }
 
-function siteWaterRideFit(kind, point, terrain, water, surface, registration, clear, pierClear, context, network) {
+function siteWaterRideFit(kind, point, terrain, water, surface, registration, clear, pierClear, context, network, accept = ride => ride) {
   // The river wheel boards from the Bow River bank. The smaller rides use the proposed canal branches.
   const river = kind === 'wheel', proposed = river ? surface?.existing : surface?.proposed;
   if (!proposed?.length) return null;
@@ -141,7 +141,8 @@ function siteWaterRideFit(kind, point, terrain, water, surface, registration, cl
     const position = { kind, origin, normal, tangent, from, to, bank, water: level, at, supports },
       access = siteWaterRideApproach(terrain, water, position, kind === 'swing' ? 1.95 : 1.62,
         level + (kind === 'swing' ? 0.64 : 0.35), clear, context, network);
-    if (access) return { ...position, ...access };
+    const fit = access && accept({ ...position, ...access });
+    if (fit) return fit;
   }
   return null;
 }
@@ -159,7 +160,7 @@ function siteCoasterOccupied(fit) {
     y = track[0][1], stationLine = siteLine(station, stationAngle),
     at = (point, height) => [point[0], height, point[1]],
     occupied = track.map((point, i) => siteCoasterVolume(point, track[(i + 1) % track.length], 1.30, 1.2, 1.85));
-  occupied.push(siteCoasterVolume(at(stationLine(-stationLength / 2), y), at(stationLine(stationLength / 2), y), 1.45, 0.7, 2.8));
+  occupied.push(siteCoasterVolume(at(stationLine(-stationLength / 2), y), at(stationLine(stationLength / 2), y), 1.52, 0.75, 3.25));
   for (let i = 1; i < approach.levels.length; i++) {
     const [s, a] = approach.levels[i - 1], [t, b] = approach.levels[i];
     occupied.push(siteCoasterVolume(at(approach.at(s), a), at(approach.at(t), b), approach.width / 2 + 0.15, 0.22, 2.35));
@@ -172,10 +173,10 @@ function siteCoasterOccupied(fit) {
 }
 
 function planSiteAttractions(options, terrain, surface, registration, project = null) {
-  const empty = { swings: [], docks: [], coasters: [], plazas: [] };
+  const empty = { swings: [], docks: [], bumpers: [], coasters: [], plazas: [] };
   if (!terrain || !surface || !options) return empty;
   const outlines = options.coasters ?? (options.coaster ? [options.coaster] : []);
-  if (!options.wheel && !outlines.length && !options.swings?.length && !options.docks?.length && !options.plazas?.length) return empty;
+  if (!options.wheel && !outlines.length && !options.swings?.length && !options.docks?.length && !options.bumpers?.length && !options.plazas?.length) return empty;
   const water = siteFoundationWater(surface, [0, 0], terrain.size * Math.SQRT1_2),
     waterLevel = surface.level - terrain.datum,
     convert = p => westVillageToGround(p, registration),
@@ -209,6 +210,15 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
     wheel = options.wheel && waterfront('wheel', options.wheel),
     swings = options.swings?.map(p => waterfront('swing', p)) ?? [],
     docks = options.docks?.map(p => waterfront('dock', p)) ?? [],
+    proposed = options.bumpers?.length && siteFoundationWater({proposed:surface.proposed ?? []},[0,0],terrain.size*Math.SQRT1_2),
+    bumpers = (options.bumpers ?? []).map(p => {
+      const fixed = [...docks,...swings].filter(Boolean).map(ride=>ride.landing),
+        fit = siteWaterRideFit('dock',convert(p),terrain,water,surface,registration,
+          (q,pad)=>clear(q,pad)&&avoidsRides(q,pad),pierClear,context,network,
+          dock=>siteBumperFit(dock,proposed,context,fixed,project?.moduleBerth));
+      if (fit) rideZones.push({point:fit.landing,radius:4.2,top:fit.water+1.2});
+      return fit;
+    }),
     fitTerrain = project?.terrain ?? terrain,
     gradeAt = p => siteTerrainHeight(fitTerrain, ...p),
     publicRegions = [
@@ -285,7 +295,7 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
       if (fit) coasterObstacles.push(siteCoasterOccupied(fit));
       return fit;
     }),
-    waterfrontCuts = siteDistrictIndex([...docks, ...swings, wheel].flatMap(ride => ride?.approach.cuts ?? [])),
+    waterfrontCuts = siteDistrictIndex([...docks, ...swings, ...bumpers, wheel].flatMap(ride => ride?.approach.cuts ?? [])),
     plazas = sitePlacedPlazas(options.plazas, project, fitTerrain, registration, network, (foot, ...height) => {
       if (context(foot, ...height)) return true;
       const footprint = siteDistrictRegion(foot), points = foot.map(([x,z]) => [x,0,z]), grades = foot.map(gradeAt);
@@ -293,7 +303,7 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
         matchesCoaster(footprint, typeof height[0] === 'number' ? height[0] : Math.min(...grades) - 0.15,
           height[1] ?? Math.max(...grades) + 2.7).length > 0;
     });
-  return { wheel, swings, docks, coaster: coasters.find(Boolean) ?? null, coasters, plazas };
+  return { wheel, swings, docks, bumpers, coaster: coasters.find(Boolean) ?? null, coasters, plazas };
 }
 
 function readSiteWheelOBJ(source) {
@@ -490,7 +500,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
     member = (a, b, width = 0.18, paint = steel) => drawAssemblyMember(mesh, a, b, width, paint);
   if (plans.wheel) {
     const p = plans.wheel, rotor = (x, y, depth = 0) => at3(p.at(x, p.center + depth), p.y + y),
-      r = SITE_WHEEL_RADIUS, spokes = 22, phase = mod(time, 31), turn = Math.floor(time / 31) + clamp((phase - 5) / 26, 0, 1),
+      r = SITE_WHEEL_RADIUS, spokes = 22, phase = mod(time, 31), turn = Math.floor(time / 31) + coasterEase((phase - 5) / 26),
       angle = turn * TAU / spokes;
     if (!moving) {
       mesh.mark('Site_Attraction_River_Wheel_Structure', 'Dry south-bank trussed cantilever and axle');
@@ -568,9 +578,9 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
     }
   }
   for (const coaster of (plans.coasters ?? [plans.coaster]).filter(Boolean)) {
-    const { track, frames, structure, approach, station, stationAngle, stationLength } = coaster,
+    const { track, frames, sections, structure, approach, station, stationAngle, stationLength } = coaster,
       count = track.length, at = i => track[mod(i, count)],
-      rail = rgb('#b97b63'), spine = rgb('#435754'), framePaint = rgb('#526d68'),
+      rail = rgb('#cd7058'), spine = rgb('#354951'), framePaint = rgb('#56716d'),
       project = (p, { forward, side, up }, length, width, height) => p.map((value, i) =>
         value + forward[i] * length + side[i] * width + up[i] * height),
       circle = Array.from({ length: 6 }, (_, i) => [Math.cos(i * TAU / 6), Math.sin(i * TAU / 6)]),
@@ -606,6 +616,26 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         member(railPoint(-0.55,-0.08), railPoint(0.55,-0.08), 0.11, framePaint);
         for (const side of [-1,1]) member(railPoint(side * 0.46,-0.1), weld, 0.11, framePaint);
       }
+      // A visible chain trough and service stair distinguish the lift from the gravity-driven rails.
+      for (const kind of ['lift','brakes']) {
+        const lift = kind==='lift';
+        mesh.mark(lift ? 'Site_Attraction_Coaster_Lift' : 'Site_Attraction_Coaster_Brakes',
+          lift ? 'Chain trough and inspection walkway on the lift hill' : 'Return brake fins and friction drives');
+        for (let i=0;i<count;i++) {
+          const j = (i+1)%count;
+          if (sections[i]!==kind || sections[j]!==kind) continue;
+          const p = (k,v,y) => project(track[k],frames[k],0,v,y);
+          if (lift) {
+            member(p(i,0,-0.14),p(j,0,-0.14),0.22,spine);
+            member(p(i,0,0.04),p(j,0,0.04),0.071,cream);
+            mesh.quad(p(i,0.76,-0.25),p(j,0.76,-0.25),p(j,1.28,-0.25),p(i,1.28,-0.25),framePaint);
+            member(p(i,1.27,0.45),p(j,1.27,0.45),0.055,framePaint);
+            if (i%2===0) member(p(i,1.27,-0.25),p(i,1.27,0.45),0.060,framePaint);
+          } else {
+            for (const side of [-0.13,0.13]) member(p(i,side,0.055),p(j,side,0.055),0.12,spine);
+          }
+        }
+      }
       const supportMember = ({ a, b, width, role }) => {
         if (role === 'leg' || role === 'brace') tube(a, b, width, framePaint, role === 'leg');
         else member(a, b, width, spine);
@@ -629,13 +659,20 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         gate = dot(sub(approach.at(accessEnd), station), [heading[0], heading[2]]), gateHalf = approach.width / 2 + 0.23;
       mesh.mark('Site_Attraction_Coaster_Station', 'Covered side-loading platform and fitted approach');
       siteRideBox(mesh, station, level - 0.25, 2.0, 0.25, length, stationAngle, wood);
-      siteRideBox(mesh, station, y + 2.51, 2.28, 0.16, length, stationAngle, spine);
+      siteRideBox(mesh, siteLine(station,stationAngle,-side*0.91)(0),level,0.12,0.022,length,stationAngle,cream);
+      // A raised ridge and a shallow overhang identify the boarding shed from the path.
+      const roof = (u,v,h) => at3(siteLine(station,stationAngle,v)(u),y+h), eave=length/2+0.23;
+      for (const side of [-1,1]) {
+        mesh.quad(roof(-eave,side*1.19,2.68),roof(eave,side*1.19,2.68),roof(eave,0,3.12),roof(-eave,0,3.12),spine);
+        member(roof(-eave,side*1.19,2.66),roof(eave,side*1.19,2.66),0.083,framePaint);
+      }
+      member(roof(-eave,0,3.12),roof(eave,0,3.12),0.12,framePaint);
       for (const along of [-length * 0.43, 0, length * 0.43]) {
         if (Math.abs(along - gate) < gateHalf) continue;
-        const base = outer(along), head = at3(base, y + 2.55), ground = siteTerrainHeight(terrain, ...base);
+        const base = outer(along), head = at3(base, y + 2.65), ground = siteTerrainHeight(terrain, ...base);
         member(at3(base, level - 0.22), head, 0.17, framePaint);
         member(at3(base, level - 0.28), at3(base, Math.min(ground, level - 0.29)), 0.19, framePaint);
-        member(head, at3(siteLine(station, stationAngle, -side * 0.89)(along), y + 2.50), 0.13, framePaint);
+        member(head, at3(siteLine(station, stationAngle, -side * 0.89)(along), y + 2.65), 0.13, framePaint);
       }
       const edge = length * 0.47;
       for (const [from,to] of [[-edge, Math.min(edge, gate - gateHalf)], [Math.max(-edge, gate + gateHalf), edge]]) {
@@ -645,23 +682,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       }
       drawSiteRideAccess(mesh, approach, wood, steel, winter);
     } else {
-      // Time the display by track distance. Ease out of the station and show a slower lift before the fast sections.
-      if (!coaster.trainTiming) {
-        const distances = [0], times = [0], highest = Math.max(...track.map(point => point[1]));
-        for (let i = 0; i < count; i++) distances.push(distances[i] + Math.hypot(...sub(at(i + 1), at(i))));
-        const total = distances.at(-1);
-        for (let i = 0; i < count; i++) {
-          const length = distances[i + 1] - distances[i], distance = (distances[i] + distances[i + 1]) / 2,
-            grade = (at(i + 1)[1] - at(i)[1]) / Math.max(0.01, length),
-            hill = Math.max(0, highest - (at(i)[1] + at(i + 1)[1]) / 2),
-            free = clamp(4.6 + Math.sqrt(hill * 6), 5.2, 23),
-            lift = distance < total * 0.30 ? clamp((grade - 0.10) * 3.3, 0, 0.94) : 0,
-            brake = clamp(Math.min(distance, total - distance) / 15, 0, 1),
-            speed = 1.8 + brake * (free * (1 - lift) + 4.1 * lift - 1.8);
-          times.push(times[i] + length / speed);
-        }
-        coaster.trainTiming = { distances, times, total };
-      }
+      coaster.trainTiming ??= siteCoasterTiming(track,sections);
       function interval(values, value) {
         let a = 0, b = values.length - 1;
         while (b - a > 1) {
@@ -677,8 +698,9 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
           (elapsed - times[segment]) / Math.max(1e-6, times[segment + 1] - times[segment]);
       mesh.mark('Site_Attraction_Coaster_Cars', 'Linked cars with visible wheel bogies and open seats');
       let previousHitch;
-      for (let i = 0; i < 3; i++) {
-        const carDistance = mod(distance + (1 - i) * 1.72, total), k = interval(distances, carDistance), next = (k + 1) % count,
+      const cars = clamp(Math.floor((stationLength-1.1)/2.65),3,6);
+      for (let i = 0; i < cars; i++) {
+        const carDistance = mod(distance + ((cars-1)/2 - i) * 1.82, total), k = interval(distances, carDistance), next = (k + 1) % count,
           t = (carDistance - distances[k]) / Math.max(1e-6, distances[k + 1] - distances[k]),
           p = drawingMix(at(k), at(k + 1), t), forward = unit(drawingMix(frames[k].forward, frames[next].forward, t)),
           blended = drawingMix(frames[k].side, frames[next].side, t),
@@ -703,6 +725,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       }
     }
   }
+  drawSiteBumpers(mesh, plans.bumpers, time, moving, winter);
   for (const p of plans.swings ?? []) if (p) {
     const middle = (p.from + p.to) / 2, y = Math.max(p.water + 7.8, siteTerrainHeight(terrain, ...p.at(0, p.bank)) + 5.2),
       pivot = side => at3(p.at(0, middle + side * 0.96), y);
@@ -729,7 +752,9 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       siteRideBox(mesh, control, siteTerrainHeight(terrain,...control), 1.75, 2.25, 1.8, p.tangent, steel);
     } else {
       mesh.mark('Site_Attraction_Canal_Swing_Boat', 'Swing boat and pivot arms');
-      const phase = mod(time, 19), a = phase < 4 ? 0 : Math.sin((phase - 4) * TAU / 5) * Math.sin((phase - 4) * Math.PI / 15) * 0.91,
+      // Board at rest, build the swing over several passes, then coast back to the same boarding level.
+      const phase = mod(time,34), amplitude = coasterEase((phase-5)/9)*(1-coasterEase((phase-23)/6)),
+        a = Math.sin((phase-5)*TAU/6.4)*amplitude*0.91,
         swingArm = y - p.water - 0.72, center = p.at(swingArm * Math.sin(a), middle),
         base = y - swingArm * Math.cos(a);
       for (const side of [-1, 1]) member(pivot(side), at3(p.at(swingArm * Math.sin(a), middle + side * 0.72), base + 0.12), 0.22);
