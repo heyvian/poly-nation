@@ -120,8 +120,14 @@ const openRenderWorkspace = (() => {
     lighting.daylight = exposure * light.direct / 0.43;
     const { direction } = light;
     const [x, y, z] = direction, angle = assembly.renderBearing;
-    assembly.siteLighting = angle === undefined ? light :
-      { ...light, direction: [x * Math.cos(angle) + z * Math.sin(angle), y, -x * Math.sin(angle) + z * Math.cos(angle)] };
+    // Keep night adaptation local to Render. Amber fixtures mark occupied routes within the darker landscape.
+    assembly.siteLighting = { ...light, ambient: light.ambient * (1 - light.darkness * 0.34),
+      direction: angle === undefined ? direction : [x * Math.cos(angle) + z * Math.sin(angle), y, -x * Math.sin(angle) + z * Math.cos(angle)] };
+    const stamp = conditions.date + conditions.clock;
+    if (assembly.sunMapStamp !== stamp) {
+      assembly.sunMapStamp = stamp;
+      assembly.renderSunMap = makeRenderSunMap(assembly,assembly.siteLighting.direction,assembly.renderShadowRadius);
+    }
     lighting.interior = Number(interior.value) / 100;
     $('renderDaylightValue').textContent = daylight.value + '%';
     $('renderInteriorValue').textContent = interior.value + '%';
@@ -171,6 +177,7 @@ const openRenderWorkspace = (() => {
       finishJoints: Boolean(renderer) && (!district || visible > 0)
     });
     drawRenderFixtures(mesh, placed, lighting, visible);
+    if (!district) drawSiteCoreWallLights(mesh, placed, { position: [0,0], angle: 0, foundation: 0 });
     // In the building study, keep just the canal banks near a linked crossing.
     const localCanal = placed.sitePlan?.anchor && placed.sitePlan.surface?.proposed?.length;
     const result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, {
@@ -188,6 +195,8 @@ const openRenderWorkspace = (() => {
     assembly.renderBearing = district ? undefined : angle;
     lighting.siteLit = true;
     assembly.renderLighting = lighting;
+    assembly.renderShadowRadius = Math.max(district ? 168 : 55,placed.R+MODULE.depth+(district ? 114 : 13));
+    prepareRenderSurfaces(assembly,placed,assignments,conditions.winter);
     cut = visible ? (plan?.foundation ?? 0) + buildStorey(placed, visible - 1, layers.slabThickness).soffit : Infinity;
     prepareCompanionMotion(assembly, placed, context, renderer, cut, district);
     if (fit) fitView();
@@ -213,7 +222,7 @@ const openRenderWorkspace = (() => {
     if (!assembly) return;
     present();
     const { winter, date } = conditions, status = $('renderSnapshotStatus');
-    canvas.toBlob((image) => {
+    (fallback?.canvas ?? canvas).toBlob((image) => {
       if (!image) {
         status.textContent = 'The browser could not capture this view.';
         return;

@@ -336,21 +336,14 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
 }
 
 function drawSiteSeasonFixtures(mesh, model, plan, attractions, layout, winter, options = { modules: true, roof: true, level: Infinity }) {
-  const steel = rgb('#4d645e'), glow = [1.34, 0.93, 0.51], groundGlow = [1.19, 0.92, 0.60];
-  function pool(x, y, z, radius, ground) {
-    const point = (i) => {
-      const px = x + radius * Math.cos(i * TAU / 12), pz = z + radius * Math.sin(i * TAU / 12);
-      return [px, (ground ? ground(px, pz) : y) + 0.024, pz];
-    };
-    for (let i = 0; i < 12; i++) mesh.tri([x, y + 0.027, z], point(i + 1), point(i), groundGlow, mesh.glass, 0.13);
+  const steel = rgb('#4d645e'), glow = SITE_LAMP_AMBER, radius = options.contextRadius ?? plan.contextReach+330,
+    dry = point => !plan.water.overlaps(point,0.12),
+    atGrade = (x,z) => siteTerrainHeight(plan.terrain,x,z),
+    pathSurface = (x,z) => atGrade(x,z) + SITE_PATH_SURFACE;
+  function lamp(x,y,z,angle,height = 2.45,spread = 1.31,target = [x,z],surface = () => y,accepts) {
+    drawSiteCutoffLight(mesh,[x,y,z],target,{height,angle,width:spread,length:spread*1.42,surface,accepts});
   }
-  // Represent a shielded fixture with a lit underside and a small pool at the receiving surface.
-  function lamp(x, y, z, angle, height = 2.65, spread = 2.0, lit = [x,z], ground) {
-    mesh.box(x, y, z, 0.094, height - 0.14, 0.094, angle, steel);
-    mesh.box(x, y + height - 0.14, z, 0.17, 0.042, 0.17, angle, glow);
-    mesh.box(x, y + height - 0.10, z, 0.36, 0.12, 0.36, angle, steel);
-    if (spread) pool(lit[0], ground ? ground(...lit) : y, lit[1], spread, ground);
-  }
+  drawSiteCoreWallLights(mesh,model,plan);
   function heater(x, y, z, angle, height = 1.85) {
     mesh.box(x, y, z, 0.38, 0.09, 0.38, angle, steel);
     mesh.box(x, y + 0.09, z, 0.068, height - 0.19, 0.068, angle, steel);
@@ -363,30 +356,62 @@ function drawSiteSeasonFixtures(mesh, model, plan, attractions, layout, winter, 
     for (let r = walk.nodes[0][0] + 6; r < last; r += 9) {
       const offset = walk.width / 2 + 0.65, [a, b] = walk.at(r),
         x = a - Math.sin(walk.angle) * offset, z = b + Math.cos(walk.angle) * offset;
-      if (!plan.water.overlaps([x, z], 0.6)) lamp(x, siteTerrainHeight(plan.terrain, x, z), z, walk.angle);
+      if (!plan.water.overlaps([x, z], 0.6)) lamp(x, siteTerrainHeight(plan.terrain, x, z), z, walk.angle, 2.45, 1.35, [a,b],
+        (x,z) => siteWalkHeight(walk.nodes, r + (x-a)*Math.cos(walk.angle) + (z-b)*Math.sin(walk.angle))+0.035,dry);
     }
   }
-  for (const zone of plan.publicZones ?? []) {
-    const at = siteLine(zone.center, zone.angle, zone.width * 0.37), [x, z] = at(-zone.depth * 0.24);
-    lamp(x, zone.level + 0.032, z, zone.angle);
-    if (!winter || !['patio', 'picnic'].includes(zone.kind)) continue;
-    const [a, b] = at(zone.depth * 0.24), y = zone.level + 0.038;
-    mesh.mark('Site_Winter_Fire_Pits_and_Heaters', 'Outdoor winter heat at seating terraces');
-    mesh.box(a, y, b, 0.74, 0.35, 0.74, zone.angle, steel);
-    mesh.box(a, y + 0.32, b, 0.51, 0.09, 0.51, zone.angle, glow);
-    pool(a, y, b, 1.55);
+  mesh.mark('Site_Public_Promenade_Downlights','Low cutoff lights along the fitted ring promenade');
+  const promenadeLights = [];
+  for (const { corners,grade } of plan.ringWalk ?? []) {
+    const outer = drawingMix(corners[2],corners[3],0.5), inner = drawingMix(corners[0],corners[1],0.5),
+      target = drawingMix(outer,inner,0.46), direction = unit(sub(outer,inner)),
+      p = [outer[0]+direction[0]*0.38,outer[1]+direction[1]*0.38],
+      tangent = Math.atan2(corners[2][1]-corners[3][1],corners[2][0]-corners[3][0]);
+    if (!dry(target) || !layout.clear(p,0.20) || promenadeLights.some(q => Math.hypot(...sub(q,p)) < 11.6)) continue;
+    promenadeLights.push(p);
+    const y = (grade[0]+grade[1]+grade[2]+grade[3])/4;
+    lamp(p[0],atGrade(...p),p[1],tangent,1.26,0.96,target,()=>y,dry);
   }
-  const pathSurface = (x, z) => siteTerrainHeight(plan.terrain, x, z) + SITE_PATH_SURFACE;
-  mesh.mark('Site_District_Shielded_Path_Lights', 'Low warm luminaires on the landward side of walking routes');
-  for (const path of layout.network.paths) {
-    const route = siteDistrictRoute(path.points);
-    for (let station = 11; station < route.length - 6; station += 30) {
-      const side = Math.floor(station / 30) % 2 ? 1 : -1,
-        p = route.at(station, side * (path.width / 2 + 0.83)), center = route.at(station, side * Math.max(0, path.width / 2 - 1.26));
-      if (Math.hypot(...sub(p, plan.position)) > plan.contextReach + 225 || !layout.clear(p, 0.28)) continue;
-      lamp(p[0], siteTerrainHeight(plan.terrain, ...p), p[1], route.locate(station).angle, 2.39, 1.26, center, pathSurface);
+  for (const zone of [...(plan.publicZones ?? []),...(attractions.plazas ?? []).filter(Boolean)]) {
+    mesh.mark('Site_Plaza_Downlights','Warm, low-height lighting at seating and arrival edges');
+    const at = siteLine(zone.center,zone.angle,zone.width*0.38);
+    for (const side of [-1,1]) {
+      const [x,z] = at(side*zone.depth*0.33),
+        target = siteLine(zone.center,zone.angle,zone.width*0.22)(side*zone.depth*0.24);
+      lamp(x,zone.level+0.090,z,zone.angle,1.85,1.15,target);
+    }
+    if (!winter || !['patio','picnic'].includes(zone.kind)) continue;
+    const [a,b] = at(zone.depth*0.05), y = zone.level+0.038;
+    mesh.mark('Site_Winter_Fire_Pits_and_Heaters','Outdoor winter heat at seating terraces');
+    mesh.box(a,y,b,0.74,0.35,0.74,zone.angle,steel);
+    mesh.box(a,y+0.32,b,0.51,0.09,0.51,zone.angle,glow);
+    drawSiteLightPool(mesh,[a,b],zone.angle,()=>y,1.36,1.32,0.17);
+  }
+  mesh.mark('Site_District_Shielded_Path_Lights','Warm full-cutoff streetlights on clear landward path edges');
+  const installed = [];
+  for (const path of siteDistrictReroutedVectors(layout.network,plan.reroute).paths) {
+    const route = siteDistrictRoute(path.points), boulevard = path.width >= 7.5;
+    for (let s = 7.5; s < route.length-4;) {
+      const station = s, center = route.at(station), bearing = route.locate(station).angle,
+        distance = Math.hypot(...sub(center,plan.position)),
+        nearCore = distance < plan.contextReach+92,
+        side = installed.length%2 ? 1 : -1;
+      s += boulevard ? 23 : nearCore ? 18 : 30;
+      if (distance > radius-5) continue;
+      for (const edge of [side,-side]) {
+        const p = route.at(station,edge*(path.width/2+0.88)),
+          target = route.at(station,edge*Math.max(0,path.width/2-(boulevard ? 1.66 : 1.18)));
+        if (!layout.clear(p,0.29) || !dry(target) || installed.some(q=>Math.hypot(...sub(q,p))<8.5)) continue;
+        installed.push(p);
+        drawSiteCutoffLight(mesh,[p[0],atGrade(...p),p[1]],target,{ angle:bearing,height:boulevard ? 3.48 : 2.72,
+          width:boulevard ? 1.95 : 1.46,length:boulevard ? 3.45 : 2.81,opacity:nearCore ? 0.32 : 0.24,
+          surface:pathSurface,accepts:dry });
+        break;
+      }
     }
   }
+  drawSiteBridgeLandingLights(mesh,plan,radius);
+  drawSiteRideBoardingLights(mesh,plan,attractions);
   if (options.modules) {
     mesh.mark('Site_Module_Terrace_Lighting', 'Task lights and shielded winter heaters for exposed decks');
     for (const slot of model.slots) {
@@ -420,7 +445,7 @@ function drawSiteSeasonFixtures(mesh, model, plan, attractions, layout, winter, 
   const wheel = attractions.wheel;
   if (wheel) for (const s of [-1, 1]) {
     const [x, z] = wheel.at(s * 2.8, wheel.bank - 1.1);
-    lamp(x, siteTerrainHeight(plan.terrain, x, z), z, wheel.normal);
+    lamp(x, atGrade(x,z), z, wheel.normal, 2.1, 1.25, [x,z], pathSurface, dry);
   }
   const bay = plan.boatBay;
   if (!winter || !bay) return;

@@ -489,7 +489,9 @@ const siteWorkspace = (() => {
         iceOpening: winter ? siteIceOpening(features.wheel) : null
       });
     const landscape = siteLandscapeFit(placed, plan, features, registration);
-    drawSiteSeasonFixtures(mesh, placed, plan, features, landscape, winter, snowOptions);
+    drawSiteSeasonFixtures(mesh, placed, plan, features, landscape, winter, {
+      modules: true, roof: true, level: Infinity, ...snowOptions, contextRadius
+    });
     if (winter || attractions.forests.length) {
       drawSiteGroves(mesh, plan, registration, attractions.forests, landscape, winter);
       if (winter) drawSiteSnow(mesh, placed, plan, landscape, assignments, state.seed, snowOptions);

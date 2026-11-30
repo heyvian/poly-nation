@@ -110,8 +110,8 @@ const softwareInk = (color, opacity = 1) => `rgba(${color.join(',')},${opacity})
 function paintSoftwareWithDepth(ctx, paint, width, height, scale, lineDraw) {
   const depth = new Float32Array(width * height).fill(-Infinity);
   let pixels = ctx.getImageData(0, 0, width, height);
-  const face = ({ pts: [a, b, c], fill, alpha }) =>
-    rasterDrawingFace(depth, width, height, a, b, c, pixels.data, fill, null, 0, null, alpha);
+  const face = ({ pts: [a, b, c], fill, alpha, detail, opacity, shadow }) =>
+    rasterDrawingFace(depth, width, height, a, b, c, pixels.data, fill, null, 0, null, alpha, detail, opacity, shadow);
   for (const triangle of paint) if (triangle.alpha === 1) face(triangle);
   ctx.putImageData(pixels, 0, 0);
 
@@ -196,6 +196,7 @@ function paintSoftware(
     sun = m.siteLighting?.direction ?? unit([-0.4, 1, 0.65]),
     reflection = unit(sun.map((value, i) => value + back[i]));
   function tris(a, start = 0) {
+    const finishes = a === m.solid ? m.renderSurfaces?.solid : a === m.glass ? m.renderSurfaces?.glass : null;
     for (let i = start; i < a.length; i += 30) {
       const normal = [a[i + 3], a[i + 4], a[i + 5]];
       if (a[i + 9] >= 1 && dot(normal, back) < 0.00001) continue;
@@ -204,23 +205,35 @@ function paintSoftware(
         r = point(a, i + 20);
       if (Math.max(p[0], q[0], r[0]) < -2 || Math.min(p[0], q[0], r[0]) > w + 2 ||
           Math.max(p[1], q[1], r[1]) < -2 || Math.min(p[1], q[1], r[1]) > h + 2) continue;
-      const shade = 0.74 + 0.26 * Math.abs(dot(normal, sun));
-      const highlight =
-        a[i + 9] > 1 ? (a[i + 9] - 1) * Math.max(0, dot(normal, reflection)) ** 14 : 0;
-      const district = m.siteLighting, emissive = district && a[i + 6] > 1.1;
-      let fill = color(a, i, district ? (emissive ? 0.39 + 0.61 * district.darkness : district.ambient + district.direct * Math.max(0, dot(normal, sun))) : shade, highlight);
+      const incidence = dot(normal,sun), facing = Math.max(0,incidence), shade = 0.74 + 0.26 * Math.abs(incidence);
+      const finish = finishes?.[i/10], surfaceSpec = finish === RENDER_SURFACE.water ? 0.27
+        : finish === RENDER_SURFACE.glass ? 0.13 : finish === RENDER_SURFACE.steel || finish === RENDER_SURFACE.sheet ? 0.14 : 0,
+        district = m.siteLighting, emissive = district && a[i + 6] > 1.1,
+        highlight = (Math.max(0, a[i + 9] - 1) + surfaceSpec * (district?.direct ?? 0)) *
+          Math.max(0, dot(normal, reflection)) ** (finish === RENDER_SURFACE.water ? 5 : 14);
+      const direct = (district?.direct ?? 0) * facing;
+      let fill = color(a, i, district ? (emissive ? 0.21 + 0.79 * district.darkness : district.ambient + direct) : shade, highlight);
       if (district && !emissive) fill = fill.map((channel, j) => Math.round(clamp(channel * district.color[j], 0, 255)));
+      if (finish === RENDER_SURFACE.grass) fill = [fill[0]*0.80,fill[1]*0.90,fill[2]*0.73];
       if (m.renderLighting) {
         const center = [0, 1, 2].map(axis => (a[i + axis] + a[i + 10 + axis] + a[i + 20 + axis]) / 3),
           light = renderSurfaceLight(m.renderLighting, ...center);
         fill = fill.map((channel, index) => Math.round(clamp(channel * light[index], 0, 255)));
       }
-      paint.push({
+      const opacity = emissive && a[i+9] < 1 && (a[i+9] !== a[i+19] || a[i+9] !== a[i+29])
+        ? [a[i+9]*district.darkness,a[i+19]*district.darkness,a[i+29]*district.darkness] : null;
+      const triangle = {
         z: (p[2] + q[2] + r[2]) / 3,
         pts: [p, q, r],
         fill,
-        alpha: emissive && a[i + 9] < 1 ? a[i + 9] * district.darkness : Math.min(1, a[i + 9])
-      });
+        alpha: opacity ? Math.max(...opacity) : emissive && a[i + 9] < 1 ? a[i + 9] * district.darkness : Math.min(1, a[i + 9])
+      };
+      if (opacity) triangle.opacity = opacity;
+      if (finish && Math.abs((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])) > 4)
+        triangle.detail = renderSurfaceDetail(finish,a,i,normal,scale);
+      if (m.renderSunMap && !emissive && direct > 0.014)
+        triangle.shadow = renderShadowTriangle(m.renderSunMap,a,i,facing,direct/(district.ambient+direct));
+      paint.push(triangle);
     }
   }
   function lineDraw(p, q, col) {
@@ -282,10 +295,12 @@ function paintSoftware(
 // Set up reusable depth-tested rendering for the massing and Materials canvases.
 function createWebGLRenderer(gl) {
   if (!gl) return null;
+  const coordinatePrecision = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT)?.precision ? 'highp' : 'mediump';
   const v = `
     attribute vec3 aPosition;
     attribute vec3 aNormal;
     attribute vec4 aColor;
+    attribute float aFinish;
     uniform vec3 uTarget,uRight,uUp,uBack;
     uniform vec2 uScale;
     uniform float uDepth;
@@ -293,34 +308,81 @@ function createWebGLRenderer(gl) {
     uniform vec4 uSiteLight;
     uniform vec3 uSiteColor;
     varying vec4 vColor;
-    varying mediump vec3 vWorld;
+    varying ${coordinatePrecision} vec3 vWorld;
+    varying mediump vec3 vNormal;
+    varying mediump float vFinish, vDirect;
     void main() {
       vWorld = aPosition;
       vec3 p = aPosition - uTarget;
       gl_Position = vec4(dot(p,uRight)*uScale.x, dot(p,uUp)*uScale.y, -dot(p,uBack)/uDepth, 1.0);
       vec3 n = normalize(aNormal + vec3(.00001));
+      vNormal = n;
+      vFinish = aColor.r > 1.1 ? 0. : aFinish;
+      vDirect = 0.;
       vec3 sun = uSiteSun.w > 0. ? uSiteSun.xyz : normalize(vec3(-.4,1.,.65));
       float shade = .74 + .26 * abs(dot(n, sun));
       vec3 base = aColor.rgb * mix(1., shade, step(.1, length(aNormal)));
       if (uSiteSun.w > 0.) {
         float direct = uSiteLight.y * max(0., dot(n,sun)) * step(.1, length(aNormal));
-        base = aColor.r > 1.1 ? aColor.rgb * mix(.39,1.,uSiteLight.z) : aColor.rgb * (uSiteLight.x + direct) * uSiteColor;
+        base = aColor.r > 1.1 ? aColor.rgb * mix(.21,1.,uSiteLight.z) : aColor.rgb * (uSiteLight.x + direct) * uSiteColor;
+        if (aColor.r <= 1.1) vDirect = direct/max(.001,uSiteLight.x+direct);
       }
       // Opaque surfaces can store sheen above 1.0 without changing the vertex format or blend.
       float gloss = max(0., aColor.a - 1.);
-      float highlight = gloss * pow(max(0., dot(n, normalize(sun + uBack))), 14.);
+      float sheen = vFinish == 8. ? .27 : vFinish == 10. ? .13 : (vFinish == 5. || vFinish == 12.) ? .14 : 0.;
+      float highlight = (gloss + sheen*uSiteLight.y) * pow(max(0., dot(n, normalize(sun + uBack))), vFinish == 8. ? 5. : 14.);
       float opacity = (uSiteSun.w > 0. && aColor.r > 1.1 && aColor.a < 1.) ? aColor.a * uSiteLight.z : min(aColor.a, 1.);
       vColor = vec4(mix(mix(base, vec3(1.), highlight), uTint.rgb, uTint.a), opacity);
     }`;
   const f = `
     precision mediump float;
     varying vec4 vColor;
-    varying mediump vec3 vWorld;
+    varying ${coordinatePrecision} vec3 vWorld;
+    varying mediump vec3 vNormal;
+    varying mediump float vFinish, vDirect;
     uniform sampler2D uLightField;
+    uniform sampler2D uFinishAtlas,uSunDepth;
+    uniform float uSurfaceScale;
     uniform vec4 uLightGeometry, uLightData, uLightControls;
     uniform vec3 uLightOrigin, uLightFrame;
+    uniform ${coordinatePrecision} vec3 uShadowOrigin,uShadowRight,uShadowUp,uShadowSun;
+    uniform ${coordinatePrecision} vec4 uShadowData;
+    vec2 finishSample(${coordinatePrecision} vec2 p, float id) {
+      return texture2D(uFinishAtlas,(vec2(0.,id*128.)+.5+fract(p)*127.)/vec2(128.,2048.)).rg;
+    }
+    float blocksSun(${coordinatePrecision} vec2 uv, ${coordinatePrecision} float depth) {
+      return step(depth,dot(texture2D(uSunDepth,uv).ra,vec2(1.,.00390625)));
+    }
     void main() {
       vec3 ink = vColor.rgb;
+      if (uShadowData.x > 0. && vDirect > .025) {
+        ${coordinatePrecision} vec3 local = vWorld-uShadowOrigin;
+        ${coordinatePrecision} vec2 uv = .5+vec2(dot(local,uShadowRight),dot(local,uShadowUp))*uShadowData.x;
+        ${coordinatePrecision} float pixel = uShadowData.y;
+        if (all(greaterThan(uv,vec2(pixel))) && all(lessThan(uv,vec2(1.-pixel)))) {
+          float bias = .22+.66*(1.-clamp(dot(vNormal,uShadowSun),0.,1.));
+          ${coordinatePrecision} float depth = .0000153186+1.00389*(.5+(dot(local,uShadowSun)+bias)*uShadowData.z);
+          vec2 offset = vec2(pixel*.80,0.);
+          float obscured = blocksSun(uv,depth)+blocksSun(uv-offset.xy,depth)+blocksSun(uv+offset.xy,depth)
+            +blocksSun(uv-offset.yx,depth)+blocksSun(uv+offset.yx,depth);
+          ink *= 1.-.17*vDirect*obscured;
+        }
+      }
+      if (vFinish > 0.5 && uSurfaceScale > 0.) {
+        float id = floor(vFinish+.5);
+        float tile = 3.8;
+        ${RENDER_SURFACE_TILES.slice(1).map((span,i) => `if (id == ${(i+1).toFixed(1)}) tile = ${span.toFixed(2)};`).join('\n        ')}
+        ${coordinatePrecision} vec2 p = abs(vNormal.y) > .59
+          ? vec2(.86*vWorld.x+.51*vWorld.z,.86*vWorld.z-.51*vWorld.x)
+          : vec2(abs(vNormal.x) > abs(vNormal.z) ? vWorld.z : vWorld.x,vWorld.y);
+        float detailed = smoothstep(8.,57.,uSurfaceScale*tile);
+        vec2 close = detailed > 0. ? finishSample(p/tile,id)-.502 : vec2(0.);
+        float broad = finishSample(p/(tile*12.),id).r-.502,
+          mottle = finishSample(vec2(.8*p.x+.6*p.y,.8*p.y-.6*p.x)/(tile*4.7)+vec2(.37,.13),id).r-.502;
+        float strength = id == 1. ? .33 : id == 8. ? .16 : .25;
+        ink *= 1. + strength*(broad*.71+mottle*.48+close.r*.50*detailed)+close.g*.29*detailed;
+        if (id == 1.) ink *= vec3(.80,.90,.73);
+      }
       if (uLightControls.x > 0.) {
         vec3 translated = vWorld - uLightOrigin;
         vec2 local = vec2(dot(translated.xz, uLightFrame.xy), dot(translated.xz, vec2(-uLightFrame.y, uLightFrame.x)));
@@ -363,10 +425,11 @@ function createWebGLRenderer(gl) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
     gl.useProgram(p);
     const at = {};
-    for (const name of ['aPosition', 'aNormal', 'aColor']) at[name] = gl.getAttribLocation(p, name);
+    for (const name of ['aPosition', 'aNormal', 'aColor', 'aFinish']) at[name] = gl.getAttribLocation(p, name);
     const u = {};
     for (const name of ['uTarget', 'uRight', 'uUp', 'uBack', 'uScale', 'uDepth', 'uTint',
-      'uLightField', 'uLightGeometry', 'uLightData', 'uLightControls', 'uLightOrigin', 'uLightFrame', 'uSiteSun', 'uSiteLight', 'uSiteColor'])
+      'uLightField', 'uLightGeometry', 'uLightData', 'uLightControls', 'uLightOrigin', 'uLightFrame', 'uSiteSun', 'uSiteLight', 'uSiteColor',
+      'uFinishAtlas', 'uSurfaceScale', 'uSunDepth', 'uShadowOrigin', 'uShadowRight', 'uShadowUp', 'uShadowSun', 'uShadowData'])
       u[name] = gl.getUniformLocation(p, name);
     const renderer = {
       p,
@@ -374,7 +437,7 @@ function createWebGLRenderer(gl) {
       u,
       buffers: { solid: gl.createBuffer(), lines: gl.createBuffer(), glass: gl.createBuffer() },
       lengths: {},
-      lightField: gl.createTexture()
+      lightField: gl.createTexture(), surfaceBuffers: {}, preciseCoordinates: coordinatePrecision === 'highp'
     };
     gl.bindTexture(gl.TEXTURE_2D, renderer.lightField);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -406,6 +469,7 @@ function uploadWebGLMesh(gl, renderer, mesh) {
   const light = mesh.renderLighting;
   if (light && renderer.lightSource !== light) {
     renderer.lightSource = light;
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, renderer.lightField);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -413,6 +477,23 @@ function uploadWebGLMesh(gl, renderer, mesh) {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, light.size, light.size * light.levels,
       0, gl.LUMINANCE, gl.UNSIGNED_BYTE, light.field);
+  }
+  if (mesh.renderSurfaces) {
+    if (!renderer.finishAtlas) {
+      renderer.finishAtlas = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, renderer.finishAtlas);
+      for (const name of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,name,gl.LINEAR);
+      for (const name of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,name,gl.CLAMP_TO_EDGE);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,RENDER_SURFACE_SIZE,RENDER_SURFACE_SIZE*RENDER_SURFACE_ROWS,
+        0,gl.RGBA,gl.UNSIGNED_BYTE,getRenderSurfaceAtlas());
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    for (const kind of ['solid','glass']) {
+      const buffer = renderer.surfaceBuffers[kind] ??= gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      gl.bufferData(gl.ARRAY_BUFFER,mesh.renderSurfaces[kind],gl.STATIC_DRAW);
+    }
   }
   for (const kind of ['solid', 'lines', 'glass']) {
     gl.bindBuffer(gl.ARRAY_BUFFER, renderer.buffers[kind]);
@@ -975,6 +1056,31 @@ function paintWebGL(
   const aspect = w / h,
     { back, right, up, target, half } = modelProjection(gpu.mesh, camera, aspect);
   const u = gpu.u;
+  gl.uniform1f(u.uSurfaceScale,gpu.mesh.renderSurfaces ? h/(2*half) : 0);
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D,gpu.finishAtlas ?? null);
+  gl.uniform1i(u.uFinishAtlas,1);
+  const shadow = gpu.preciseCoordinates && gpu.mesh.renderSunMap;
+  gl.activeTexture(gl.TEXTURE2);
+  if (shadow && gpu.sunMap !== shadow) {
+    gpu.sunMap = shadow;
+    gpu.sunDepth ??= gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,gpu.sunDepth);
+    for (const name of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,name,gl.NEAREST);
+    for (const name of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,name,gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE_ALPHA,shadow.size,shadow.size,
+      0,gl.LUMINANCE_ALPHA,gl.UNSIGNED_BYTE,shadow.packed);
+  }
+  gl.bindTexture(gl.TEXTURE_2D,shadow ? gpu.sunDepth : null);
+  gl.uniform1i(u.uSunDepth,2);
+  if (shadow) {
+    gl.uniform3fv(u.uShadowOrigin,shadow.origin);
+    gl.uniform3fv(u.uShadowRight,shadow.right);
+    gl.uniform3fv(u.uShadowUp,shadow.up);
+    gl.uniform3fv(u.uShadowSun,shadow.sun);
+    gl.uniform4f(u.uShadowData,shadow.scale/shadow.size,1/shadow.size,1/(2*shadow.range),0);
+  } else gl.uniform4f(u.uShadowData,0,0,0,0);
+  gl.activeTexture(gl.TEXTURE0);
   gl.uniform4f(u.uSiteSun, ...(district?.direction ?? [0, 1, 0]), district ? 1 : 0);
   gl.uniform4f(u.uSiteLight, district?.ambient ?? 1, district?.direct ?? 0, district?.darkness ?? 0, 0);
   gl.uniform3fv(u.uSiteColor, district?.color ?? [1, 1, 1]);
@@ -1003,6 +1109,15 @@ function paintWebGL(
   gl.uniform4f(u.uTint, 0, 0, 0, 0);
   function batch(k, mode, offset = 0, count = gpu.lengths[k]) {
     if (!count) return;
+    const finish = gpu.mesh.renderSurfaces && gpu.surfaceBuffers[k];
+    if (finish) {
+      gl.bindBuffer(gl.ARRAY_BUFFER,finish);
+      gl.enableVertexAttribArray(gpu.at.aFinish);
+      gl.vertexAttribPointer(gpu.at.aFinish,1,gl.UNSIGNED_BYTE,false,0,0);
+    } else {
+      gl.disableVertexAttribArray(gpu.at.aFinish);
+      gl.vertexAttrib1f(gpu.at.aFinish,0);
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffers[k]);
     for (const [key, size, offset] of [
       ['aPosition', 3, 0],

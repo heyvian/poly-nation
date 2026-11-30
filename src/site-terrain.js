@@ -476,7 +476,7 @@ function siteAssemblyMesh(
     ...(districtPaths ? { siteTrails: districtPaths.walks, districtCirculation: {
       bridges: districtPaths.bridges.length, interrupted: districtPaths.interruptions.length,
       steepApproaches: districtPaths.bridges.filter((bridge) => bridge.grade > 0.051).length
-    } } : {}),
+    }, siteBridges: districtPaths.bridges } : {}),
     H: assembly.H + (relative ? 0 : Math.max(0, foundation)),
     extent: contextRadius || !includeTerrain ? assembly.extent : Math.max(assembly.extent, (terrain?.size ?? 0) / 2),
     ...(assembly.craneLogistics ? { craneLogistics: assembly.craneLogistics } : {}),

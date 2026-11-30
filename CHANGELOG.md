@@ -1,5 +1,11 @@
 # Changelog
 
+## Render finishes and shielded exterior lighting
+
+- Give grass, paving, concrete, timber cladding, painted steel, water and snow procedural finishes at world scale. Fade fine texture at distance and cast directional daylight shadows from the permanent structures and landscape.
+- Fit warm cutoff streetlights to dry path edges. Add recessed lighting to lobby entries, the ring promenade, terraces, bridge landings and ride boarding areas. Keep each light pool on its receiving surface.
+- Apply the material and light treatment in both WebGL and software Render, including PNG snapshots.
+
 ## Ride structure and drawing review
 
 - Give the canal swing ship bank-side A-frames, a clear overhead axle and a hinged boarding threshold. Show guide collars and seat suspension on the tower swings and captured running wheels and articulated mounts on the gantry cars.

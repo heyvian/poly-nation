@@ -1,0 +1,171 @@
+'use strict';
+
+// The renderer adds world-scale finishes without tessellating the terrain or replacing the selected material colours.
+const RENDER_SURFACE = {
+  grass: 1, paving: 2, concrete: 3, timber: 4, steel: 5, roof: 6, snow: 7,
+  water: 8, foliage: 9, glass: 10, masonry: 11, sheet: 12
+};
+const RENDER_SURFACE_SIZE = 128;
+const RENDER_SURFACE_ROWS = 16;
+let renderSurfaceAtlas;
+
+// Each repeatable tile stores larger colour variation and fine grain in separate channels.
+function getRenderSurfaceAtlas() {
+  if (renderSurfaceAtlas) return renderSurfaceAtlas;
+  const size = RENDER_SURFACE_SIZE, data = new Uint8Array(size ** 2 * RENDER_SURFACE_ROWS * 4),
+    hash = (x, y, seed) => {
+      const n = Math.imul(x + 67 * seed, 374761393) ^ Math.imul(y + 79 * seed, 668265263);
+      return ((Math.imul(n ^ (n >>> 13), 1274126177) >>> 0) / 4294967295) - 0.5;
+    },
+    noise = (u, v, columns, rows, seed) => {
+      const x = u * columns, y = v * rows, i = Math.floor(x), j = Math.floor(y),
+        a = x - i, b = y - j, s = a * a * (3 - 2 * a), t = b * b * (3 - 2 * b),
+        h = (dx, dy) => hash((i + dx) % columns, (j + dy) % rows, seed),
+        low = h(0,0) * (1-s) + h(1,0) * s, high = h(0,1) * (1-s) + h(1,1) * s;
+      return low * (1-t) + high * t;
+    };
+  for (let id = 0; id < RENDER_SURFACE_ROWS; id++) {
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const u = x / size, v = y / size, n = (a,b,seed = 0) => noise(u,v,a,b,id * 3 + seed),
+        spots = hash(x,y,id), clouds = 0.7*n(5,5) + 0.4*n(12,12,1);
+      let patch = clouds, grain = 0.55*spots;
+      switch (id) {
+        case RENDER_SURFACE.grass:
+          patch = clouds * 1.55 + n(22,19,2) * 0.48;
+          grain = 0.47*n(52,76,1) + 0.40*n(78,23,2) + 0.34*spots;
+          break;
+        case RENDER_SURFACE.paving:
+          patch = clouds * 0.82 + n(7,30,2)*0.12;
+          grain = 0.68*n(77,75,1) + (spots > 0.44 ? 0.39 : spots < -0.40 ? -0.39 : 0.15*spots);
+          break;
+        case RENDER_SURFACE.concrete:
+        case RENDER_SURFACE.masonry:
+          patch = clouds + 0.33*n(15,26,1);
+          grain = 0.58*n(67,63,1) + (spots < -0.41 ? -0.30 : 0.20*spots);
+          break;
+        case RENDER_SURFACE.timber: {
+          const w = v*TAU*19 + n(4,7)*3.4 + n(12,13,1)*0.55;
+          patch = 0.29*Math.sin(w) + n(5,18,2)*0.48;
+          grain = 0.17*Math.sin(3*w) + 0.48*n(9,76,2) + 0.15*spots;
+          break;
+        }
+        case RENDER_SURFACE.steel:
+          patch = clouds*0.47;
+          grain = 0.40*n(15,78,2) + 0.27*spots;
+          break;
+        case RENDER_SURFACE.sheet:
+          patch = n(6,14)*0.30 + Math.cos(TAU*v*13)*0.19;
+          grain = 0.31*n(9,75,2) + 0.16*spots;
+          break;
+        case RENDER_SURFACE.roof:
+          patch = clouds*0.91;
+          grain = 0.78*n(49,65,1) + 0.48*spots;
+          break;
+        case RENDER_SURFACE.snow:
+          patch = clouds*0.89 + n(19,23,2)*0.18;
+          grain = n(63,65,2)*0.36 + (spots > 0.46 ? 0.38 : 0.18*spots);
+          break;
+        case RENDER_SURFACE.water:
+          patch = 0.16*Math.sin(TAU*(u*2+v*8) + n(5,5)*4.9) + n(6,20,2)*0.57;
+          grain = 0.14*Math.sin(TAU*(u*3-v*15) + 3.8*n(9,8,2));
+          break;
+        case RENDER_SURFACE.foliage:
+          patch = clouds * 1.05;
+          grain = 0.62*n(51,69,1) + 0.23*spots;
+          break;
+        case RENDER_SURFACE.glass:
+          patch = clouds*0.40;
+          grain = 0;
+          break;
+      }
+      const k = ((id*size + y)*size + x)*4;
+      data[k] = Math.round(128 + 245*clamp(patch,-0.50,0.50));
+      data[k+1] = Math.round(128 + 245*clamp(grain,-0.50,0.50));
+      data[k+3] = 255;
+    }
+  }
+  renderSurfaceAtlas = data;
+  return data;
+}
+
+function renderFacadeSurface(finish) {
+  const family = EXTERIOR_FINISHES[finish]?.group;
+  if (/wood|timber/i.test(family)) return RENDER_SURFACE.timber;
+  if (/corrugated|standing|panel|sheet/.test(finish)) return RENDER_SURFACE.sheet;
+  if (family === 'Metal') return RENDER_SURFACE.steel;
+  if (/brick|stone|terracotta|earth/.test(finish)) return RENDER_SURFACE.masonry;
+  return RENDER_SURFACE.concrete;
+}
+
+// Named assembly and district layers identify receiving surfaces, including the user-assigned cladding of each cassette.
+function prepareRenderSurfaces(mesh, model, assignments, winter) {
+  const F = RENDER_SURFACE, core = materialValues(assignments,'core'),
+    coreFrame = /wood|timber/i.test(STRUCTURAL_SYSTEMS[core.structure]?.group) ? F.timber :
+      /metal/i.test(STRUCTURAL_SYSTEMS[core.structure]?.group) ? F.steel : F.concrete,
+    moduleFinish = new Map(model.slots.map(slot => [
+      `${slot.f + 1}/Slot_${slot.j}`, renderFacadeSurface(materialValues(assignments,'module',slot.p,materialSlotKey(model,slot)).facade)
+    ]));
+  function material(layer, name) {
+    if (layer === 'Reference' || /Graffiti|Lights|Lighting|Joints|Cracks|Ripples|Visitors|Downlights|Foundation_Grid/i.test(layer)) return 0;
+    if (layer === 'Site terrain') return winter ? F.snow : F.grass;
+    if (/Snow|\bice\b|Broken_Ice/i.test(layer)) return F.snow;
+    if (/^Site (Bow River|canal|moat).*water|Wheel_Opening|Moat_Water|Open_Water|Fountain_Water|Bow River wheel opening/i.test(layer)) return F.water;
+    if (/Site water banks/i.test(layer)) return mesh.groups.some(({ layer }) => layer === 'Site_Canal_Concrete_Walls') ? F.concrete : F.masonry;
+    if (/Juniper|Medians|Planting|Roof_Gardens|Grove/.test(layer) && !/Depot/.test(layer)) return F.foliage;
+    if (/Path_Grain|Paving_Grain/.test(layer)) return 0;
+    if (/Path|Ring_Walk|Promenade|Climbing_Wall_Public_Plaza|Public_Realm_Terrace|Lobby_Walk|Bridge_Approach/.test(layer)) return F.paving;
+    if (/Bank_Retaining|Concrete|Footings|Abutments|Foundation|Shear_Wall/.test(layer)) return F.concrete;
+    if (/Bridge_Deck|Deck_Chair|Canal_Dock|Gantry_Ride_Boarding|Module_Terrace|_Open_|_Gazebo/.test(layer)) return F.timber;
+    if (layer.startsWith('Assembly_Exterior_Walls')) return renderFacadeSurface(core.facade);
+    if (layer === 'Assembly_Module_Skin') return moduleFinish.get(name) ?? F.sheet;
+    if (/Module_Roof|Solar_Panel/.test(layer)) return F.roof;
+    if (/^Assembly_(Ring_Beams|Columns|Roof_Framing)/.test(layer)) return coreFrame;
+    if (/^Crane_|^Swing_|^Site_Attraction_|Slide|Rail|_Frame|_Beams|_Columns|_Chassis|_Fittings|_Receivers/.test(layer)) return F.steel;
+    if (/Deck|Floor|Circulation|Terrace/.test(layer)) return F.paving;
+    return F.concrete;
+  }
+  const styles = { solid: new Uint8Array(mesh.solid.length / 10), glass: new Uint8Array(mesh.glass.length / 10) };
+  for (const [i, { layer, name, solid, glass }] of mesh.groups.entries()) {
+    const next = mesh.groups[i+1], id = material(layer,name),
+      end = next?.solid ?? mesh.solid.length, glassEnd = next?.glass ?? mesh.glass.length;
+    styles.solid.fill(id,solid / 10,end / 10);
+    for (let p = glass; p < glassEnd; p += 30) {
+      // Recessed luminous panels and pools keep their own colour and transparency.
+      if (mesh.glass[p+6] <= 1.1) styles.glass.fill(F.glass,p / 10,p / 10 + 3);
+    }
+  }
+  mesh.renderSurfaces = styles;
+}
+
+// Use the principal plane of the face, so grain runs along walls as well as horizontal surfaces.
+function renderSurfaceUV(x,y,z, nx,ny,nz) {
+  if (Math.abs(ny) > 0.59) return [x * 0.86 + z * 0.51, z * 0.86 - x * 0.51];
+  return [Math.abs(nx) > Math.abs(nz) ? z : x, y];
+}
+
+const RENDER_SURFACE_TILES = [1, 5.4, 2.6, 3.8, 3.6, 2.3, 2.9, 5.1, 6.7, 3.1, 5.6, 3.5, 2.8];
+
+// Sample the same material atlas for the canvas fallback and the hardware renderer.
+function renderSurfaceDetail(style, vertices, offset, normal, scale) {
+  const points = [0,10,20].map(d => renderSurfaceUV(
+    vertices[offset+d],vertices[offset+d+1],vertices[offset+d+2],...normal)),
+    [[x,y], [bx,by], [cx,cy]] = points, tile = RENDER_SURFACE_TILES[style],
+    nearby = clamp((scale*tile - 8) / 49,0,1), close = nearby*nearby*(3-2*nearby),
+    strength = style === RENDER_SURFACE.grass ? 0.33 : style === RENDER_SURFACE.water ? 0.16 : 0.25;
+  return { data: getRenderSurfaceAtlas(), row: style * RENDER_SURFACE_SIZE, x, y,
+    bx: bx-x, by: by-y, cx: cx-x, cy: cy-y, tile, detail: close, strength };
+}
+
+function renderSurfaceTone({ data, row, x, y, bx, by, cx, cy, tile, detail, strength }, u, v) {
+  const a = (x + bx*u + cx*v) / tile, b = (y + by*u + cy*v) / tile,
+    broad = renderSurfaceTexel(row,a/12,b/12),
+    mottling = renderSurfaceTexel(row,(a*0.80+b*0.60)/4.7+0.37,(b*0.80-a*0.60)/4.7+0.13),
+    close = detail > 0 ? renderSurfaceTexel(row,a,b) : broad;
+  return 1 + strength*((data[broad]-128)*0.71 + (data[mottling]-128)*0.48 +
+    detail*(data[close]-128)*0.50)/255 + (data[close+1]-128)*detail*0.29/255;
+}
+
+function renderSurfaceTexel(row,x,y) {
+  const size = RENDER_SURFACE_SIZE;
+  return ((row + Math.floor((y-Math.floor(y))*size))*size + Math.floor((x-Math.floor(x))*size))*4;
+}

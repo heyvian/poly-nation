@@ -166,7 +166,8 @@ function clipDrawingLine(start, end, planes) {
 }
 
 // The depth buffer hides linework behind the geometry while the strokes remain vector paths.
-function rasterDrawingFace(depth, width, height, a, b, c, pixels, color, outline, body, gradient, alpha = 1) {
+function rasterDrawingFace(depth, width, height, a, b, c, pixels, color, outline, body, gradient, alpha = 1,
+  detail, opacity, shadow) {
   const bx = b[0] - a[0],
     by = b[1] - a[1],
     cx = c[0] - a[0],
@@ -203,16 +204,17 @@ function rasterDrawingFace(depth, width, height, a, b, c, pixels, color, outline
         gradient.y[i] = dzDy;
       }
       if (pixels) {
-        const offset = i * 4;
+        const offset = i * 4, tone = (detail ? renderSurfaceTone(detail,u,v) : 1) *
+          (shadow ? renderShadowTone(shadow,u,v) : 1);
         if (alpha === 1) {
-          pixels[offset] = color[0];
-          pixels[offset + 1] = color[1];
-          pixels[offset + 2] = color[2];
+          pixels[offset] = color[0]*tone;
+          pixels[offset + 1] = color[1]*tone;
+          pixels[offset + 2] = color[2]*tone;
         } else {
-          const remaining = 1 - alpha;
-          pixels[offset] = alpha * color[0] + remaining * pixels[offset];
-          pixels[offset + 1] = alpha * color[1] + remaining * pixels[offset + 1];
-          pixels[offset + 2] = alpha * color[2] + remaining * pixels[offset + 2];
+          const coverage = opacity ? opacity[0]*(1-u-v)+opacity[1]*u+opacity[2]*v : alpha, remaining = 1 - coverage;
+          pixels[offset] = coverage * color[0]*tone + remaining * pixels[offset];
+          pixels[offset + 1] = coverage * color[1]*tone + remaining * pixels[offset + 1];
+          pixels[offset + 2] = coverage * color[2]*tone + remaining * pixels[offset + 2];
         }
         pixels[offset + 3] = 255;
       }

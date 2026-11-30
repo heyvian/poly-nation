@@ -181,7 +181,12 @@ function meshBuilder() {
   }
   function tri(a, b, c, col, out = solid, alpha = 1) {
     const normal = unit(cross(sub(b, a), sub(c, a)));
-    for (const p of [a, b, c]) vertex(out, p, normal, col, alpha);
+    if (Array.isArray(alpha)) {
+      // A feathered light pool fades to the surface at its outer vertices.
+      vertex(out,a,normal,col,alpha[0]);
+      vertex(out,b,normal,col,alpha[1]);
+      vertex(out,c,normal,col,alpha[2]);
+    } else for (const p of [a, b, c]) vertex(out, p, normal, col, alpha);
   }
   function quad(a, b, c, d, col, out = solid, alpha = 1) {
     tri(a, b, c, col, out, alpha);
