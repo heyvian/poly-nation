@@ -1,5 +1,6 @@
 'use strict';
 
+// Use the modeled route and deck elevations for district visitors. Break the trails where the paving is interrupted.
 function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked) {
   const trails = [];
   function add(points, width) {
@@ -51,6 +52,7 @@ function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked) {
     ring.push(p);
   }
   add(ring, 2.8);
+  // Include the ride platform as part of public movement around the site.
   if (plan?.gantryBoarding) {
     const { at, deck, platformOutside } = plan.gantryBoarding;
     for (const side of [-1, 1]) add(Array.from({ length: 10 }, (_, i) => {

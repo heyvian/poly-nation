@@ -1,4 +1,5 @@
 """Check derived assembly details and trial behavior independently of screen layout."""
+# The study links inhabited docks, public play and encounter comparisons to the same layout.
 
 from pathlib import Path
 import os, shutil

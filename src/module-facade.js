@@ -1,5 +1,7 @@
 'use strict';
 
+// Keep timber tones and metal sheen legible through colour variation. Vehicle
+// retrofits carry their own livery, with room for an owner-selected paint palette.
 function moduleFacadeAppearance(plan, paint, programColour) {
   if (plan.retrofit) programColour = null;
   const finish = EXTERIOR_FINISHES[plan.values.facade],
@@ -221,6 +223,7 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
   }
 }
 
+// Fit the chosen shade to its opening to give the window its own sheltered edge.
 function drawModuleWindowShade(mesh, at, part, style, a, b, top, backY, projection, color, trim) {
   const center = (a + b) / 2, width = b - a;
   if (style === 'louvers') {
@@ -239,6 +242,7 @@ function drawModuleWindowShade(mesh, at, part, style, a, b, top, backY, projecti
     drawAssemblyMember(mesh, at(side, -0.012, top - 0.15), at(side, front, frontY - pitch), 0.022, trim);
 }
 
+// Door type changes the visible threshold between the enclosed room and its outdoor deck.
 function drawModulePatioDoor(mesh, at, part, aperture, wall, skin, trim, glass) {
   const { center, width, top, doorStyle } = aperture, left = center - width / 2 + 0.051,
     right = center + width / 2 - 0.051, span = right - left,

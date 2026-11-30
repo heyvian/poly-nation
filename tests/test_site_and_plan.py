@@ -1,4 +1,5 @@
 """Exercise the PDF-led West Village study, terrain providers and overhead cameras."""
+# The digitized plan sets the location and width of routes and canals before the terrain fit.
 
 import json
 import os
@@ -121,6 +122,32 @@ with serve_lab(root) as url, sync_playwright() as p:
           westVillageWaterFromPlan(flat, fit, proposed), [], null).bridges;
       return bridges(false).length === 2 && bridges(true).length === 38;
     }''')
+    assert page.evaluate('''() => {
+      // Seasonal paving keeps its grain and joint positions in model units.
+      const terrain = {size:60, count:3, datum:1040, elevations:Array(9).fill(1040)},
+        registration = {a:1, b:0, page:[0,0], ground:[0,0]},
+        water = {level:1040}, source = {triangles:[], paths:[{id:'walk', width:4, points:[[-20,0],[20,0]]}]},
+        scene = winter => {
+          const mesh = meshBuilder();
+          drawSiteDistrictPaths(mesh, terrain, registration, water, {source, winter, showParcel:false,
+            bounds:[{x:1, y:0, z:0, level:16}]});
+          return mesh;
+        },
+        layer = (mesh, name) => {
+          const i = mesh.groups.findIndex(group => group.layer === name), a = mesh.groups[i], b = mesh.groups[i+1];
+          return {solid:mesh.solid.slice(a.solid, b?.solid ?? mesh.solid.length),
+            lines:(b?.lines ?? mesh.lines.length)-a.lines};
+        },
+        summer = scene(false), winter = scene(true), positions = vertices => vertices.filter((_, i) => i % 10 < 3),
+        joints = layer(summer, 'Site_District_Path_Joints').solid, grain = layer(summer, 'Site_District_Path_Grain');
+      return joints.length > 0 && grain.solid.length > 0 && grain.lines === 0 &&
+        layer(summer, 'Site_District_Path_Joints').lines === 0 &&
+        Array.from({length:joints.length/30}, (_, i) => [joints[i*30], joints[i*30+10], joints[i*30+20]])
+          .every(xs => Math.max(...xs) - Math.min(...xs) <= 0.03201) &&
+        grain.solid.every((value, i) => i % 10 !== 0 || value <= 16.00001) &&
+        positions(grain.solid).join() === positions(layer(winter, 'Site_District_Path_Grain').solid).join() &&
+        grain.solid[6] !== layer(winter, 'Site_District_Path_Grain').solid[6];
+    }''')
 
     def pick(x, y):
         point = svg.evaluate('(node, [x, y]) => {const p = new DOMPoint(x, y).matrixTransform(node.getScreenCTM()); return [p.x, p.y]}',
@@ -228,6 +255,58 @@ with serve_lab(root) as url, sync_playwright() as p:
       return span.filter((_, i) => i % 10 === 1).every(y => y === -2) &&
         outlines.lines.length > changed.lines.length && outlines.solid.join() === changed.solid.join() &&
         changed.solid[bay.solid + 1] > asDrawing.solid[origin + 1];
+    }''')
+    assert page.evaluate('''() => {
+      // The engineered lining and its paint stay put across water and seasonal display changes.
+      const terrain = { size:100, count:6, datum:1040, elevations:Array(36).fill(1044.8) },
+        rectangle = (west,east,south,north) => [
+          [[west,south],[east,south],[east,north]], [[west,south],[east,north],[west,north]]
+        ],
+        water = { level:1040, existing:rectangle(-34,-12,-11,11), proposed:rectangle(-14,25,-3,3) },
+        cut = siteDistrictRegion([[4,2.4],[9,2.4],[9,4.8],[4,4.8]]),
+        scene = (options = {}) => siteAssemblyMesh({ ...meshBuilder(), H:6, extent:34 }, terrain, {
+          water, showContours:false, includeDistrictPaths:false, attractionCuts:[cut], ...options
+        }),
+        full = scene(), plain = scene({ canalWallDetail:false, canalGraffiti:false }),
+        faces = (mesh, keep) => mesh.groups.flatMap(({ layer, solid }, index) =>
+          keep(layer) ? mesh.solid.slice(solid, mesh.groups[index + 1]?.solid ?? mesh.solid.length) : []),
+        paint = (mesh) => faces(mesh, layer => layer.startsWith('Site_Canal_Graffiti')),
+        wall = faces(full, layer => layer === 'Site_Canal_Concrete_Walls'),
+        base = faces(full, layer => layer === 'Site_Canal_Concrete_Footings');
+      for (let i = 0; i < wall.length; i += 30) {
+        if ([wall[i],wall[i+10],wall[i+20]].some(x => x < -12.02)) return false;
+        const x = (wall[i]+wall[i+10]+wall[i+20])/3, z = (wall[i+2]+wall[i+12]+wall[i+22])/3;
+        if (z > 2.8 && x > 4.02 && x < 8.98) return false;
+      }
+      const artwork = paint(full).join();
+      return wall.length && base.length && artwork.length &&
+        full.groups.some(({ layer }) => layer.startsWith('Site_Canal_Graffiti_Buff')) &&
+        !paint(plain).length && !plain.groups.some(({ layer }) => layer === 'Site_Canal_Concrete_Footings') &&
+        paint(scene({ showWater:false })).join() === artwork && paint(scene({ winter:true })).join() === artwork;
+    }''')
+    assert page.evaluate('''() => {
+      // A wide pedestrian corridor can sit under the coaster without a footing or brace in headroom.
+      const terrain = { size:800, count:17, datum:1040, elevations:Array(289).fill(1040) },
+        rectangle = (x,z) => [[-x,-z],[x,-z],[x,z],[-x,z]],
+        open = siteCoasterFit(rectangle(65,40), terrain, () => true),
+        clear = ([x], pad) => Math.abs(x) >= 7 + pad,
+        clearsWalk = (a,b,pad) => {
+          const steps = Math.max(1,Math.ceil(Math.hypot(...sub(a,b))/0.5));
+          return Array.from({ length:steps+1 }, (_,i) => drawingMix(a,b,i/steps))
+            .every(([x,y]) => Math.abs(x) >= 7 + pad || y >= 4.4 + pad);
+        },
+        crossing = siteCoasterFit(rectangle(70,55), terrain, clear,
+          ([x]) => Math.abs(x) <= 8.5 ? 8 : 1.1, clear, clearsWalk);
+      if (!open || !crossing || !crossing.track.some(([x]) => Math.abs(x) < 6)) return false;
+      const inverted = open.frames.filter(({ up }, i) => up[1] < 0 &&
+        open.frames[mod(i-1,open.frames.length)].up[1] >= 0).length;
+      return inverted > 0 && open.inversions === inverted && Math.abs(open.frames[0].forward[1]) < 0.01 &&
+        open.metrics.height < 40 && open.structure.bents.some(({ feet, members }) =>
+          feet.length === 4 && members.some(({ role }) => role === 'brace')) &&
+        crossing.structure.spans.length > 0 && crossing.structure.bents.every(({ feet, footingWidth }) =>
+          feet.every(foot => clear([foot[0],foot[2]],footingWidth/2))) &&
+        [...crossing.structure.bents,...crossing.structure.spans].every(({ members }) =>
+          members.every(({ a,b,width }) => clearsWalk(a,b,width/2)));
     }''')
     assert page.evaluate('''() => {
       const terrain = {size: 480, count: 9, datum: 1040, elevations: Array(81).fill(1040)};

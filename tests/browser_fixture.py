@@ -1,4 +1,5 @@
 """Serve the static app so browser checks exercise the same asset URLs as Pages."""
+# Serving the published paths exercises the same district and drawing assets a local studio session uses.
 
 from contextlib import contextmanager
 from functools import partial

@@ -9,6 +9,7 @@
         return;
     }
 
+    // These IDs come from vectorPage in src/drawings.js and carry the sheet's paint order.
     function stageDrawing(svg) {
         var entries = [];
         // Read the numbered groups from the SVG itself. Some Illustrator versions discard their
@@ -66,6 +67,7 @@
         source.close();
         var staged = stageDrawing(svg);
 
+        // Stage the markers in a separate file so the exported architectural drawing stays intact.
         var stamp = new Date().getTime() + '-' + Math.floor(Math.random() * 1000000);
         tempFolder = new Folder(Folder.temp.fsName + '/Poly-Nation-' + stamp);
         if (!tempFolder.create()) throw new Error('A temporary folder could not be created.');

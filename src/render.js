@@ -1,5 +1,8 @@
 'use strict';
 
+// Render applies a qualitative light field to the shared assembly. When
+// terrain is available, the scene can include Parcel 4 or the wider district.
+
 // Distribute light pools along occupied circulation, over the lobby seating, and
 // in room bays. Store a plan of the pools per storey for interactive rendering.
 function makeRenderLighting(model, seed = 0) {
@@ -125,6 +128,8 @@ const openRenderWorkspace = (() => {
     if (renderer) paintWebGL(canvas, context, renderer, camera);
     else if (fallback) paintSoftware(assembly, fallback, camera);
   }
+  // Site supplies the date, local clock and season. Use its sun to estimate
+  // the glazed roof's daylight transmission and set the scene lighting.
   function syncConditions() {
     conditions = siteWorkspace.renderConditions();
     const { light, clock, date, winter } = conditions, next = date + clock;
@@ -166,11 +171,16 @@ const openRenderWorkspace = (() => {
       finishJoints: Boolean(renderer) && (!district || visible > 0)
     });
     drawRenderFixtures(mesh, placed, lighting, visible);
+    // In the building study, keep just the canal banks near a linked crossing.
+    const localCanal = placed.sitePlan?.anchor && placed.sitePlan.surface?.proposed?.length;
     const result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, {
       extent: extent.value, forRender: true, snowOptions: { modules: modules.checked, roof: !visible, level: visible || Infinity }
-    }) : { mesh, motion: null };
+    }) : { mesh: localCanal ? siteWorkspace.composeDesign(mesh, source, { includeTerrain: false, includeCanalBanks: true }) : mesh,
+      motion: null };
     assembly = result.mesh;
     motion = result.motion;
+    // Fixtures are planned in building coordinates even when the rendered
+    // mesh is in site coordinates. Keep the placement with the light field.
     const plan = district ? placed.sitePlan : null,
       angle = placed.sitePlan?.angle ?? siteWorkspace.drawingBearing * Math.PI / 180;
     lighting.placement = plan ? { origin: [plan.position[0], plan.foundation, plan.position[1]],

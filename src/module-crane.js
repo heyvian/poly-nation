@@ -1,5 +1,8 @@
 'use strict';
 
+// The gantry moves reference modules between the canal and the core.
+// Between transfers, the elevated version carries public ride cars on both sides.
+
 const CRANE_STAGES = {
   idle: 'Public ride when idle', parked: 'Parked', pickup: '1 · Pick up at grade', hoist: '2 · Hoist beyond the stack',
   transfer: '3 · Engage the dock guides', insert: '4 · Feed into the dock', travel: 'Unloaded gantry travel',
@@ -92,6 +95,8 @@ function planModuleCrane(model, runway = 'elevated') {
     }
   }
   if (['inner', 'outer'].some(side => roofBents.filter(bent => bent[side]).length < 3)) return null;
+  // Each rail uses the available stack or lobby lintel below it. Where a roof
+  // obstruction interrupts the posts, a ring truss spans between adjacent legs.
   const roofTransfers = ['inner', 'outer'].flatMap(side => {
     const legs = roofBents.filter(bent => bent[side]), pitch = TAU / slotN;
     return legs.flatMap(({ angle: from }, i) => {
@@ -136,6 +141,8 @@ function craneDockClear(model, crane, slot) {
   });
 }
 
+// Resolve the selected operating mode to a pose. Freight previews choose the
+// closest eligible dock by bearing on the requested floor.
 function moduleCranePose(model, crane, settings = {}) {
   const requested = settings.craneStage, stage = requested === 'caterpillar' && crane.runway !== 'elevated'
       ? 'travel' : Object.hasOwn(CRANE_STAGES, requested) ? requested : 'parked',
@@ -173,6 +180,8 @@ function moduleCranePose(model, crane, settings = {}) {
   };
 }
 
+// Delivery phases are float approach, lift beyond the stack, rotation, alignment
+// and radial insertion. Removal runs through the same poses in reverse.
 function craneBerthPose(crane, logistics, elapsed) {
   const { stage, berth, slot, dockFloor, carry, installed } = logistics,
     value = clamp(elapsed / CRANE_TRANSFER_SECONDS, 0, 1), progress = stage === 'removal' ? 1 - value : value,
@@ -853,16 +862,20 @@ function initCraneControls() {
     change();
   };
   $('focusCrane').onclick = () => {
-    const mesh = software ? softwareMesh : gpu?.mesh, crane = model?.crane;
-    if (!mesh || !crane) return;
     if (state.inspect || !state.showRoofDeck) {
       state.inspect = 0;
       state.showRoofDeck = true;
       syncControls();
-      upload(model);
+      massingMeshDirty = true;
     }
+    // This camera belongs to Massing. Open its view before fitting the crane.
+    if ($('massingPhase').hidden) $('openMassing').click();
+    if (pending) update();
+    else if (massingMeshDirty) upload(model);
+    const current = software ? softwareMesh : gpu?.mesh, crane = model?.crane;
+    if (!current || !crane) return;
     const design = craneLogisticsStage(state.craneStage) ? siteWorkspace.placedModel(model) : model,
-      pose = moduleCranePose(design, design.crane, state), current = software ? softwareMesh : gpu?.mesh,
+      pose = moduleCranePose(design, design.crane, state),
       angle = pose.angle + (craneTravelStage(pose.stage) ? craneAnimation.angle : 0),
       { point } = craneFrame(current, angle), aspect = canvas.clientWidth / canvas.clientHeight,
       pivot = modelViewPivot(current), corners = [], ride = craneRideStage(pose.stage) && crane.runway === 'elevated';
@@ -883,6 +896,8 @@ function initCraneControls() {
   };
 }
 
+// Record the traveling geometry's spans within the mesh buffers so animation
+// can update them in place while the rails and permanent building stay fixed.
 function prepareCraneMotion(mesh, crane = model?.crane) {
   if (!(state.craneStage === 'parked' || craneTravelStage(state.craneStage) || mesh.craneLogistics) || !crane) return;
   const start = mesh.groups.find((g) => g.layer === 'Crane_Traveling_Gantry'),
@@ -937,6 +952,8 @@ function animateCraneMotion(mesh, dt, gl, renderer) {
   const period = state.craneStage === 'idle' ? 82 : 58, advance = dt * TAU / period,
     start = state.craneBearing * Math.PI / 180,
     station = craneRideStage(state.craneStage) ? mesh.cranePlan.boarding : null;
+  // Pause at the fitted boarding station and bring the cars toward its deck
+  // during the dwell, then return them to their travel motion before departure.
   if (station) {
     const distance = mod(station.angle - (start + craneAnimation.angle), TAU);
     if (craneAnimation.dwell > 0) {
@@ -1129,6 +1146,8 @@ function moatLiftFullyOpenAt(crane) {
   return MOAT_BRIDGE_WIDTH / 2 + crane.width / 2 + 2.4;
 }
 
+// The modeled approach barrier closes ahead of the rising bridge and reopens
+// after the gantry passes and the leaf returns to its seat.
 function gateLift(crane, axis, angle) {
   const distance = angDist(axis, angle) * (crane.tower - crane.moatHalf),
     t = clamp((moatLiftFullyOpenAt(crane) + 12 - distance) / 12, 0, 1);

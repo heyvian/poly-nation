@@ -1,9 +1,11 @@
 'use strict';
 
+// Use the live design as the source of a physical model for inspection and dry fitting.
 const printWorkspace = (() => {
   const phase = $('printPhase'), canvas = $('printCanvas'), scale = $('printScale'), detail = $('printDetail'),
     generate = $('printGenerate'), download = $('printDownloadKit'), partSelect = $('printPartList'),
     downloadPart = $('printDownloadPart'), status = $('printStatus'),
+    readyMessage = 'Kit ready. Review the assembly notes and slicer preview before printing.',
     view = { az: -0.84, el: 0.57, zoom: 1, pan: 0, panX: 0 },
     descriptions = {
       massing: 'Solid architectural volumes, simplified docks, mast and crane.',
@@ -13,7 +15,7 @@ const printWorkspace = (() => {
     colors = Object.fromEntries(Object.entries({ Core: '#c5b087', Modules: '#80a9a0', 'Dock supports': '#82938a',
       Base: '#cdd6bd', Mast: '#a3694d', Swings: '#c48d72', Atrium: '#88a9b4', Gantry: '#507366', Rail: '#647d6d',
       'Test pieces': '#9284a4' }).map(([group, color]) => [group, rgb(color)]));
-  let source, siteRevision, kit, mesh, context, renderer, software, version = 0, onBed = false;
+  let source, geometryInputs, kit, mesh, context, renderer, software, version = 0, onBed = false;
 
   function report(text, error = false) {
     status.textContent = text;
@@ -31,11 +33,19 @@ const printWorkspace = (() => {
     report(message);
   }
 
+  function printGeometryInputs(assignments) {
+    return JSON.stringify([siteWorkspace.revision, assignments.moduleDesign,
+      state.craneStage, state.craneBearing, state.craneFloor]);
+  }
+
   function open(modelToPrint) {
-    if (source !== modelToPrint || siteRevision !== siteWorkspace.revision) {
+    if (phase.hidden) return;
+    const inputs = printGeometryInputs(materialWorkspace.assignments());
+    // Invalidate on entry or an active edit. Kit geometry is generated only by the print action.
+    if (source !== modelToPrint || geometryInputs !== inputs) {
       const hadKit = Boolean(kit);
       source = modelToPrint;
-      siteRevision = siteWorkspace.revision;
+      geometryInputs = inputs;
       clearKit(hadKit ? 'The project changed. Generate the kit again.' : '');
     }
     $('printSource').textContent = `${modelToPrint.layers.length} occupied levels · ${siteWorkspace.linked ?
@@ -76,6 +86,7 @@ const printWorkspace = (() => {
       renderer = createWebGLRenderer(context);
       if (!renderer) software = createSoftwareRenderer(canvas);
     }
+    // Show the same part on the print bed or at its designed place in the assembly.
     const scene = meshBuilder(), parts = onBed ? [selected] : kit.parts.filter(part => !part.guide),
       low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
     if (onBed) {
@@ -136,19 +147,25 @@ const printWorkspace = (() => {
     try {
       await appWork.run('Generating the 3D print kit…', () => {
         if (request !== version) return;
-        if (phase.hidden) return report('');
-        if (pending) update();
+        if (phase.hidden) return report(kit ? readyMessage : '');
+        if (pending) update({ notifyViews: false });
         source = model;
+        const assignments = materialWorkspace.assignments();
+        geometryInputs = printGeometryInputs(assignments);
+        // A linked model keeps the terrain and canal relationships of the building being studied.
         const placed = siteWorkspace.designModel(source),
-          result = generatePrintKit(placed, { denominator, detail: quality }, materialWorkspace.assignments());
+          result = generatePrintKit(placed, { denominator, detail: quality }, assignments);
         showKit(result);
-        report('Kit ready. Review the assembly notes and slicer preview before printing.');
+        report(readyMessage);
       });
     } catch (error) {
       clearKit();
       report(error.message, true);
     } finally {
-      if (request === version) generate.disabled = false;
+      if (request === version) {
+        generate.disabled = false;
+        download.disabled = downloadPart.disabled = !kit;
+      }
     }
   };
 

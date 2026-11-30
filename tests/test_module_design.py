@@ -1,4 +1,5 @@
 """Verify that varied modules use one dock interface and give Build real room layouts."""
+# Different occupant and vehicle-derived forms should still fit the shared removable dock interface.
 
 import os
 from pathlib import Path

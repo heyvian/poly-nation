@@ -53,6 +53,7 @@ function printBuildingLocalAxis(radius, angle, elevation) {
   };
 }
 
+// Use one print-scale socket so a tray or one-piece module can be removed from its numbered bay.
 function printKitSocket(ctx) {
   const { minWall, clearance } = ctx;
   return { depth: 2.8 * minWall, half: 1.8 * minWall, height: minWall,
@@ -91,6 +92,7 @@ function printBuildingWet(model, x, z) {
   return plan.water.overlaps([east + c * x - s * z, north + s * x + c * z]);
 }
 
+// Use the base tiles to show the canal cut and foundation datum around the ring.
 function printBuildingTerrain(ctx, outer) {
   const { model, mm, limit, minWall } = ctx, metres = mm(1),
     mate = Math.max(mm(model.feature.ride.towerRadius + 1.8), minWall * 4),
@@ -124,6 +126,7 @@ function printBuildingTerrain(ctx, outer) {
     }
 }
 
+// Split large rings into bed-sized sectors. Prefer seams between bay centres to keep sockets intact.
 function printBuildingRingCuts(ctx) {
   const { model, limit, mm } = ctx, R = mm(model.R),
     facet = model.coreEnvelope === 'faceted' ? R / Math.cos(Math.PI / model.slotN) : R,
@@ -289,6 +292,7 @@ function printModuleTop(form, normalized, station) {
   return moduleRoofAt(form, low + (high - low) * (normalized - a) / (b - a), station);
 }
 
+// Give the clear insert a printable shoulder and a shallow recess to show enclosure depth.
 function printModulePane(ctx, form) {
   const { mm, minWall, clearance } = ctx, front = form.length,
     actualHalf = mm(moduleHalfAt(form, front)),
@@ -307,6 +311,7 @@ function printModulePane(ctx, form) {
     height: head - sill - clearance, seat: mm(front) - rebate, recess: mm(front) - rebate - relief };
 }
 
+// Combine the dock and shell for a simpler model while keeping the same removable tongue.
 function printMassingModule(ctx, slot, id, form, label) {
   const { mm, minWall } = ctx,
     { socket, sourceRadius, seat, tongueEnd, low, deck, width, length } = printDockShape(ctx, slot),
@@ -370,6 +375,7 @@ function printBuildingModule(ctx, slot, id, usePane) {
   return Boolean(pane);
 }
 
+// In the structure kit, separate the transfer beams so the span from bank to bank can be inspected.
 function printCanalTransferBeams(ctx) {
   const { model, mm, limit, minWall, detail } = ctx, plan = model.sitePlan;
   if (detail !== 'structure' || !plan?.anchor || model.layers.length < 2) return;

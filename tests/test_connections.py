@@ -1,4 +1,5 @@
 """Exercise exterior fitting sheets, vector export, and depth-tested architectural linework."""
+# Small exterior fittings and dock connections need to read at both detail and district scales.
 
 import os
 import shutil

@@ -1,6 +1,6 @@
 'use strict';
 
-const DRAWING_DOCUMENTS = ['programme', 'circulation', 'lobbies', 'structure', 'cranes', 'site-sections'];
+const DRAWING_DOCUMENTS = ['programme', 'circulation', 'lobbies', 'structure', 'cranes', 'site-sections', 'phase3'];
 const PROGRAMME_DRAWING_PAPER = { width: 17, height: 11 };
 const SITE_SECTION_PAPER = { width: 17, height: 11 };
 const LOBBY_DRAWING_SCALES = [25, 50, 75, 100, 125, 150, 200, 250, 500];
@@ -29,6 +29,7 @@ function craneStudyUpperBay(model, bay) {
     !slot.blocked && (slot.p !== EMPTY || slot.use === 'retail'));
 }
 
+// Try to use the same clear docking bay when comparing different runway arrangements.
 function craneStudyModels(model, support, view) {
   const options = (support === 'all' ? Object.keys(CRANE_RUNWAYS) : [support]).flatMap((runway) => {
     const crane = planModuleCrane(model, runway);
@@ -194,6 +195,7 @@ function drawLobbyDrawingFigure(mesh, origin, facing, pose, colours) {
   return at;
 }
 
+// Stage a visitor passing through and others using the seating to show how the lobby is occupied.
 function drawLobbyDrawingActivity(mesh, hub, seed, { shelves, seatTop, canopy }) {
   const { arch, passage, tableRadius, couchInner } = hub.layout, edge = passage / 2,
     point = (along, across, y) => sharedLobbyPoint(hub, along, across, y),
@@ -266,6 +268,21 @@ function studyMark(svg, type, attributes, text) {
   return element;
 }
 
+// Combined sheets share a document. Keep clipping, hatch patterns and arrowheads local to each copy.
+function namespaceDrawingIds(root, prefix) {
+  const ids = new Set([...root.querySelectorAll('[id]')].map(node => {
+    const old = node.id;
+    node.id = prefix + old;
+    return old;
+  }));
+  for (const name of ['clip-path', 'fill', 'stroke', 'marker-start', 'marker-mid', 'marker-end', 'mask', 'filter', 'href']) {
+    for (const node of root.querySelectorAll('[' + name + ']')) {
+      const value = node.getAttribute(name), match = value.match(/^url\(#([^)]*)\)$/) ?? value.match(/^#(.+)$/);
+      if (match && ids.has(match[1])) node.setAttribute(name, value.replace('#' + match[1], '#' + prefix + match[1]));
+    }
+  }
+}
+
 function studyArc(r, R, start = 0, end = TAU, outline = null) {
   const angles = coreBoundaryAngles(outline, start, end);
   const at = (radius, angle) => {
@@ -300,6 +317,7 @@ function studyFloorName(floor, model) {
       : 'Level ' + (floor + 1);
 }
 
+// Build both programme and circulation diagrams from the same floor, rooms and module positions.
 function studyFloor(model, floor, kind) {
   const shapes = [],
     rooms = model.rooms.filter((room) => room.f === floor),
@@ -439,6 +457,7 @@ function studyFloor(model, floor, kind) {
 
 let studyCanalClipID = 0;
 
+// Register the water to the building plan so the ground opening reads against the occupied ring.
 function studyCanalPlan(svg, model, project, radius) {
   const site = model.sitePlan;
   if (!site?.surface) return svg;
@@ -608,6 +627,7 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
   return svg;
 }
 
+// Pair the schematic load path with a plan of the live support grid and local transfers.
 function structuralStudyFigure(model, layers, section) {
   const svg = studySVG(
     780,
@@ -771,6 +791,7 @@ function structuralStudyFigure(model, layers, section) {
   return svg;
 }
 
+// Use consistent legends in the plans and axonometrics so readers can follow a programme or route across levels.
 function drawingSetPages(name, model, assignments) {
   const pages = [];
   function add(title, note) {
@@ -819,6 +840,8 @@ function drawingSetPages(name, model, assignments) {
       'Poly Nation · Programme schedule',
       `${fmt(model.total)} m² enclosed area · ${model.count} primary modules · ${model.layers.length} occupied floor levels plus roof`
     );
+    // Reuse the displayed area schedule so the document carries the same numbers as the dashboard.
+    syncMassingSchedule(model);
     const wrapper = document.createElement('div'),
       table = $('schedule').closest('table').cloneNode(true),
       units = document.createElement('p');

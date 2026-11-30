@@ -93,14 +93,17 @@ const openDrawingWorkspace = (() => {
     lobbyPages = [],
     sitePages = [],
     cranePages = [],
-    craneRender = 0,
+    phase3Pages = [],
+    phase3Photos = {},
+    phase3Title = null,
+    drawingRevision = 0,
     materialSignature = '',
     geometry = null,
     renderedGeometryMode = null,
     rendered = null,
     timer = 0,
     finishDrawing,
-    printingFloorSet = false,
+    printPreparation = null,
     placing = false,
     drag = null;
   try {
@@ -404,6 +407,7 @@ const openDrawingWorkspace = (() => {
     return dot(rgb(paper), [0.21, 0.72, 0.07]) < 0.45 ? '#ebeee8' : '#243c30';
   }
 
+  // Relate the 1:25 dock section to its service routes, fitting studies and reference loads.
   function renderConnectionSheet(paper) {
     const denominator = 25,
       width = paper.width * DRAWING_PIXELS_PER_INCH,
@@ -572,6 +576,7 @@ const openDrawingWorkspace = (() => {
     if (mapBasis) indicator.prepend(drawingDirectionArrow(mapBasis, end - 178, baseline - 4, ink));
   }
 
+  // Keep wash, textures, cut fills and pen weights editable as distinct SVG groups.
   function renderPens(target, frame, identified = false, colourOnly = false) {
     const { pens, ink, perspective, construction, heaviest, denominator } = frame;
     const strokes = perspective
@@ -599,7 +604,7 @@ const openDrawingWorkspace = (() => {
         d,
         fill: 'none',
         stroke,
-        'stroke-width': (width * DRAWING_PIXELS_PER_INCH) / 25.4,
+        'stroke-width': width * frame.pixelsPerMillimetre,
         'stroke-linecap': 'round',
         'stroke-linejoin': 'round'
       });
@@ -896,6 +901,7 @@ const openDrawingWorkspace = (() => {
     });
   }
 
+  // Export the same section artwork used in the preview, including its current context opacity.
   function siteDrawingPreview(svg, title, index) {
     const preview = document.createElement('figure'), button = document.createElement('button'), vector = () => svg.cloneNode(true);
     preview.className = 'lobby-axo-page';
@@ -908,6 +914,7 @@ const openDrawingWorkspace = (() => {
     return { preview, vector };
   }
 
+  // Put the north–south section line back on its mapped parcel for orientation.
   function renderSiteParcelLocator(svg, cut, left, top) {
     const width = 238, height = 150, padding = 16, parcel = cut.polygon,
       eastWest = parcel.map(([x]) => x), northSouth = parcel.map(([, z]) => z),
@@ -931,11 +938,12 @@ const openDrawingWorkspace = (() => {
     studyMark(group, 'text', { x: cutX + 5, y: top + height - 5 }, 'Section');
   }
 
+  // Show the foundation cutaway beside a small view of the building above it.
   function renderSiteFoundationAxo(study, context, scales, pale, index) {
-    const paper = SITE_SECTION_PAPER, { plan, surface, canalDepth, registration } = study,
+    const paper = SITE_SECTION_PAPER, { plan, surface, canalDepth, registration, attractionCuts } = study,
       w = paper.width * DRAWING_PIXELS_PER_INCH, h = paper.height * DRAWING_PIXELS_PER_INCH,
       margin = 48, right = 1070, ink = '#223b35', rule = '#a9b9b3', top = 143,
-      { mesh, reach } = siteFoundationAxo(sourceModel, plan, surface, canalDepth, registration),
+      { mesh, reach } = siteFoundationAxo(sourceModel, plan, surface, canalDepth, registration, attractionCuts),
       layers = drawingGeometry(mesh, sourceModel, {
         include: ({ layer }) => !/^(Site_Foundation_Platform|Site_Atrium_)/.test(layer)
       }),
@@ -982,6 +990,7 @@ const openDrawingWorkspace = (() => {
     const hasGradeLines = plan.foundationRings.some((ring) => ring.runs.length),
       legend = [
         ...(hasGradeLines || plan.perimeter.runs.length ? [['#b3b1a1', 'Concrete stem walls and piles']] : []),
+        ...(mesh.groups.some(({ layer }) => layer === 'Site_Canal_Concrete_Walls') ? [['#b9bbb4', 'Concrete canal lining']] : []),
         ...(crossing ? [['#546e65', 'Canal transfer girders']] : []),
         ...(plan.mastRadius && !plan.mastCrossing ? [['#7f9185', 'Independent mast cap and piles']] : []),
         ...(plan.accesses.length ? [['#afb5a5', 'Step-free lobby walks']] : []),
@@ -1037,6 +1046,7 @@ const openDrawingWorkspace = (() => {
       }
       cuts.unshift(district);
     }
+    // A shared camera and station datum align the building, terrain profile and water on each sheet.
     const sections = cuts.map((cut, index) => {
       const { title, note, at, angle, from, to, kind } = cut, [cx, cz] = plan.position,
         loadPath = kind === 'structural-axis', mast = kind === 'mast-foundation',
@@ -1090,6 +1100,7 @@ const openDrawingWorkspace = (() => {
       const text = (x, y, content, size, options = {}) => studyMark(svg, 'text', {
         x, y, fill: ink, 'font-size': size, ...options
       }, content);
+      // Use an inset to locate the enlarged section in the full building.
       if (detail) {
         const overviewY = 134, overviewRegion = { width: w - 2 * margin, height: drawingY - overviewY - 6 },
           overview = renderDrawing(contextGeometry, camera, [], paper, 'auto', false, centeredPlacement(), false, pale,
@@ -1113,6 +1124,7 @@ const openDrawingWorkspace = (() => {
           contextLayer = floorView(overview, '').children[0];
         contextLayer.dataset.siteContext = 'overlay';
         area.prepend(contextLayer);
+        // Keep projected site objects on their own adjustable layer behind the primary cut linework.
         if (district && landmarkGeometry.points.length) {
           const projected = renderDrawing(landmarkGeometry, camera, [], paper, frame.denominator, false,
             centeredPlacement(), false, landmarkPen, { region, focus }),
@@ -1206,6 +1218,7 @@ const openDrawingWorkspace = (() => {
     return sections;
   }
 
+  // Generate the runway and handling sheets in stages so the document can update between views.
   async function renderCraneDocument(revision) {
     const target = $('documentPages'), feedback = $('craneSetStatus'),
       paper = CRANE_DRAWING_PAPER,
@@ -1217,7 +1230,7 @@ const openDrawingWorkspace = (() => {
         components: { docks: 0, modules: 1, core: 2, circulation: 3, rides: 4, site: 2 }
       }),
       view = { ...state, craneBearing: settings.craneBearing ?? state.craneBearing },
-      current = () => revision === craneRender && !timer && settings.document === 'cranes' && !panel.hidden,
+      current = () => revision === drawingRevision && !panel.hidden,
       step = () => new Promise((resolve) => setTimeout(resolve, 0));
     cranePages = [];
     target.replaceChildren();
@@ -1413,10 +1426,33 @@ const openDrawingWorkspace = (() => {
     }
   }
 
-  function render() {
+  async function renderPhase3(revision) {
+    const feedback = $('phase3DrawingStatus'), stage = $('drawingDocumentStage');
+    const current = () => revision === drawingRevision && !panel.hidden && settings.document === 'phase3';
+    stage.scrollTop = 0;
+    $('documentPages').replaceChildren();
+    feedback.textContent = 'Preparing the Phase 3 packet…';
+    try {
+      const site = siteWorkspace.phase3Plan(sourceModel);
+      const pages = await buildPhase3DrawingSet(sourceModel, site, sourceAssignments, phase3Photos, renderPens, current,
+        (ready, total) => { feedback.textContent = `Preparing the Phase 3 packet · ${ready} of ${total} sheets`; });
+      if (!current()) return;
+      phase3Pages = pages;
+      $('documentPages').replaceChildren(...pages);
+      $('printDocument').disabled = $('phase3EvidenceFiles').disabled;
+      feedback.textContent = `${pages.length} sheets · A0 landscape`;
+    } catch (error) {
+      if (!current()) return;
+      console.error('Phase 3 deliverables could not be prepared', error);
+      feedback.textContent = 'The Phase 3 packet could not be prepared. Reopen the document set to try again.';
+    }
+  }
+
+  function render(revision) {
     timer = 0;
     if (!sourceModel || panel.hidden) return;
-    const revision = ++craneRender;
+    phase3Pages = [];
+    if (settings.document === 'phase3') return renderPhase3(revision);
     if (settings.document === 'cranes') {
       $('drawingDocumentStage').scrollTop = 0;
       return renderCraneDocument(revision);
@@ -1555,7 +1591,7 @@ const openDrawingWorkspace = (() => {
       drawScaleIndicator(footerScale, denominator, width - margin, textY, sheetText, mapBasis);
       syncPenScaleNote(denominator);
       exportButton.disabled = printButton.disabled = !rendered.populated;
-      $('printFloorSet').disabled = printingFloorSet;
+      $('printFloorSet').disabled = false;
       resizePaperPreview();
       showStatus();
     } catch (error) {
@@ -1583,8 +1619,12 @@ const openDrawingWorkspace = (() => {
             ? 'Floor plans share a drawing scale.'
             : 'Drag the drawing or use the arrow keys to reposition it.';
   }
+  // Defer rendering so a sequence of drawing control changes can share one redraw.
   function queueDrawing() {
+    if (panel.hidden) return;
     saveDrawing();
+    drawingRevision++;
+    resetPrintPreparation();
     exportButton.disabled = printButton.disabled = true;
     $('printDocument').disabled = true;
     $('printFloorSet').disabled = true;
@@ -1593,17 +1633,30 @@ const openDrawingWorkspace = (() => {
     timer = setTimeout(renderPending, 45);
   }
   async function renderPending() {
-    const finish = finishDrawing;
-    finishDrawing = null;
+    const revision = drawingRevision;
     try {
-      await render();
+      await render(revision);
     } finally {
-      finish?.();
+      if (revision === drawingRevision) {
+        finishDrawing?.();
+        finishDrawing = null;
+      }
     }
   }
-  new ResizeObserver(() => {
+  const paperObserver = new ResizeObserver(() => {
     if (!panel.hidden) resizePaperPreview();
-  }).observe(paperFrame);
+  });
+
+  function close() {
+    // Invalidate in-flight crane sheets and stop a scheduled redraw as soon as the view closes.
+    drawingRevision++;
+    clearTimeout(timer);
+    timer = 0;
+    finishDrawing?.();
+    finishDrawing = null;
+    resetPrintPreparation();
+    paperObserver.disconnect();
+  }
 
   function syncOffset(plane) {
     const [min, max] = offsetLimits(plane);
@@ -1767,6 +1820,10 @@ const openDrawingWorkspace = (() => {
     $('drawingView').value = settings.view;
     const documentMode = Boolean(settings.document);
     $('drawingDocument').value = settings.document;
+    const phase3 = settings.document === 'phase3';
+    $('openPhase3Deliverables').setAttribute('aria-pressed', String(phase3));
+    $('phase3DrawingControls').hidden = $('phase3DrawingStatus').hidden = !phase3;
+    $('printDocument').textContent = phase3 ? 'Print / save Phase 3 PDF' : 'Print / save PDF';
     $('siteDrawingControls').hidden = settings.document !== 'site-sections';
     $('drawingSiteContext').value = settings.siteContextStrength;
     $('drawingSiteContextValue').value = settings.siteContextStrength + '%';
@@ -1906,12 +1963,42 @@ const openDrawingWorkspace = (() => {
     syncSettings();
     queueDrawing();
   };
-  $('drawingDocument').onchange = (event) => {
-    settings.document = event.target.value;
+  function selectDocument(documentName) {
+    if (settings.document === documentName) return;
+    settings.document = documentName;
     stopPlacing();
     syncSettings();
     queueDrawing();
+  }
+  $('drawingDocument').onchange = (event) => selectDocument(event.target.value);
+  $('openPhase3Deliverables').onclick = () => selectDocument('phase3');
+  function syncPhase3Photos(message = '') {
+    const count = phase3Photos[$('phase3EvidenceCategory').value]?.length ?? 0;
+    $('phase3ClearEvidence').disabled = !count;
+    $('phase3EvidenceStatus').textContent = message || `${count} ${count === 1 ? 'photo' : 'photos'} in this category.`;
+  }
+  $('phase3EvidenceCategory').onchange = () => syncPhase3Photos();
+  $('phase3EvidenceFiles').onchange = async (event) => {
+    const input = event.target, files = [...input.files], category = $('phase3EvidenceCategory').value;
+    input.value = '';
+    if (!files.length) return;
+    input.disabled = $('phase3EvidenceCategory').disabled = true;
+    $('printDocument').disabled = true;
+    syncPhase3Photos('Adding photographs…');
+    $('phase3ClearEvidence').disabled = true;
+    const results = await Promise.allSettled(files.map(phase3ReadPhoto));
+    const added = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+    phase3Photos = { ...phase3Photos, [category]: [...(phase3Photos[category] ?? []), ...added] };
+    input.disabled = $('phase3EvidenceCategory').disabled = false;
+    syncPhase3Photos(added.length === files.length ? '' : `${added.length} of ${files.length} photos could be opened.`);
+    if (settings.document === 'phase3') queueDrawing();
   };
+  $('phase3ClearEvidence').onclick = () => {
+    phase3Photos = { ...phase3Photos, [$('phase3EvidenceCategory').value]: [] };
+    syncPhase3Photos();
+    queueDrawing();
+  };
+  syncPhase3Photos();
   $('drawingSiteContext').oninput = (event) => {
     settings.siteContextStrength = event.target.valueAsNumber;
     $('drawingSiteContextValue').value = settings.siteContextStrength + '%';
@@ -2368,15 +2455,7 @@ const openDrawingWorkspace = (() => {
 
   // Inline SVG is printed at the same physical size as the downloaded sheets.
   function prepareVectorPrint(sheets, { width, height }) {
-    for (const [page, sheet] of sheets.entries()) {
-      // All printed pages live in one document, so their clip IDs must be unique.
-      const prefix = `print-${page + 1}-`;
-      for (const node of sheet.querySelectorAll('[id]')) node.id = prefix + node.id;
-      for (const node of sheet.querySelectorAll('[clip-path]')) {
-        const clip = node.getAttribute('clip-path');
-        node.setAttribute('clip-path', clip.replace('url(#', `url(#${prefix}`));
-      }
-    }
+    for (const [page, sheet] of sheets.entries()) namespaceDrawingIds(sheet, `print-${page + 1}-`);
     $('floorPrintPages').replaceChildren(...sheets);
     document.body.classList.add('printing-floor-set');
     pageStyle.textContent = `@page { size: ${width}in ${height}in; margin: 0; }`;
@@ -2389,6 +2468,25 @@ const openDrawingWorkspace = (() => {
     );
     document.body.classList.add('printing-document-set');
     pageStyle.textContent = `@page { size: ${width}in ${height}in; margin: 0; }`;
+  }
+
+  function preparePhase3Print() {
+    prepareVectorPrint(phase3Pages.map(page => page.cloneNode(true)), PHASE3_PAPER);
+    phase3Title = document.title;
+    document.title = 'Poly Nation – ARCH 606 Phase 3 Deliverables';
+  }
+
+  function beginPrintPreparation(button, pendingLabel) {
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = pendingLabel;
+    printPreparation = () => { button.textContent = label; };
+    return printPreparation;
+  }
+
+  function resetPrintPreparation() {
+    printPreparation?.();
+    printPreparation = null;
   }
 
   exportButton.onclick = () => {
@@ -2412,6 +2510,12 @@ const openDrawingWorkspace = (() => {
   $('printDocument').onclick = async () => {
     const pages = $('documentPages');
     if (!settings.document || !pages.childElementCount) return;
+    if (settings.document === 'phase3') {
+      if (!phase3Pages.length) return;
+      preparePhase3Print();
+      window.print();
+      return;
+    }
     if (settings.document === 'cranes') {
       if (!cranePages.length) return;
       prepareVectorPrint(cranePages.map(({ vector }) => vector()), CRANE_DRAWING_PAPER);
@@ -2427,14 +2531,13 @@ const openDrawingWorkspace = (() => {
     if (settings.document === 'lobbies') {
       const button = $('printDocument'),
         prepared = lobbyPages,
-        paper = paperDimensions();
-      button.disabled = true;
-      button.textContent = 'Preparing lobby sheets…';
+        paper = paperDimensions(),
+        preparation = beginPrintPreparation(button, 'Preparing lobby sheets…');
       try {
         const sheets = [];
         for (const { vector } of prepared) {
           await new Promise((resolve) => setTimeout(resolve, 0));
-          if (panel.hidden || timer || lobbyPages !== prepared) return;
+          if (panel.hidden || printPreparation !== preparation) return;
           sheets.push(vector());
         }
         if (!sheets.length) return;
@@ -2443,8 +2546,10 @@ const openDrawingWorkspace = (() => {
       } catch (error) {
         console.error('Lobby set print failed', error);
       } finally {
-        button.disabled = Boolean(timer) || (settings.document === 'lobbies' && !lobbyPages.length);
-        button.textContent = 'Print / save PDF';
+        if (printPreparation === preparation) {
+          resetPrintPreparation();
+          button.disabled = !lobbyPages.length;
+        }
       }
       return;
     }
@@ -2458,13 +2563,13 @@ const openDrawingWorkspace = (() => {
       plans = floorPlans(),
       model = geometry,
       camera = viewCamera(),
-      { scale, glazing, mode, pens, cutFill } = settings;
-    printingFloorSet = button.disabled = true;
-    button.textContent = 'Preparing floor set…';
+      { scale, glazing, mode, pens, cutFill } = settings,
+      preparation = beginPrintPreparation(button, 'Preparing floor set…');
     try {
       const sheets = [];
       for (const { planes, label } of plans) {
         await new Promise((resolve) => setTimeout(resolve, 0));
+        if (panel.hidden || printPreparation !== preparation) return;
         const frame = renderDrawing(
           model,
           camera,
@@ -2479,16 +2584,16 @@ const openDrawingWorkspace = (() => {
         );
         sheets.push(vectorFloorPage(paper, frame, 'Poly Nation · ' + label));
       }
-      if (panel.hidden) return;
       prepareVectorPrint(sheets, paper);
       window.print();
     } catch (error) {
       console.error('Floor set failed', error);
       status.textContent = 'The floor set could not be prepared.';
     } finally {
-      printingFloorSet = false;
-      button.disabled = Boolean(timer);
-      button.textContent = 'Print floor set';
+      if (printPreparation === preparation) {
+        resetPrintPreparation();
+        button.disabled = false;
+      }
     }
   };
   window.addEventListener('beforeprint', () => {
@@ -2503,7 +2608,10 @@ const openDrawingWorkspace = (() => {
       clearTimeout(timer);
       renderPending();
     }
-    if (settings.document === 'cranes') {
+    if (settings.document === 'phase3') {
+      if (phase3Pages.length && !$('printDocument').disabled) preparePhase3Print();
+    }
+    else if (settings.document === 'cranes') {
       if (cranePages.length && !$('printDocument').disabled)
         prepareVectorPrint(cranePages.map(({ vector }) => vector()), CRANE_DRAWING_PAPER);
     }
@@ -2519,13 +2627,20 @@ const openDrawingWorkspace = (() => {
     else if (rendered?.populated) prepareVectorPrint([vectorDrawingSheet()], paperDimensions());
   });
   window.addEventListener('afterprint', () => {
+    if (!document.body.matches('.printing-floor-set, .printing-document-set')) return;
     pageStyle.textContent = '';
     document.body.classList.remove('printing-floor-set');
     document.body.classList.remove('printing-document-set');
     $('floorPrintPages').replaceChildren();
     $('documentPrintPages').replaceChildren();
+    if (phase3Title !== null) {
+      document.title = phase3Title;
+      phase3Title = null;
+    }
   });
-  return (model, assignments) => {
+  function open(model, assignments) {
+    if (panel.hidden) return;
+    paperObserver.observe(paperFrame);
     const signature = JSON.stringify([assignments, buildViewLayers(), climateFinStamp(model)]);
     if (sourceModel !== model || materialSignature !== signature) {
       sourceModel = model;
@@ -2555,5 +2670,8 @@ const openDrawingWorkspace = (() => {
     stopPlacing();
     syncSettings();
     queueDrawing();
-  };
+  }
+
+  open.close = close;
+  return open;
 })();

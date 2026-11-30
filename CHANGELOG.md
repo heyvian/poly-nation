@@ -1,5 +1,41 @@
 # Changelog
 
+## Site path finishes
+
+- Give the district paving, bridge approaches, promenade and local ties a muted concrete finish with fine aggregate and seasonal tones. Use narrow surface joints on the walking routes and bridge decks. Keep finish details in the drawing wash and out of the cut linework.
+
+## Current project images for Drawings and Design Rationale
+
+- Render the current placement, terrain, materials, district objects and seasons for Phase 3 sheets and presentation images. Use the registered plan where terrain is unavailable and label supplied variation 609 reference captures.
+- Refresh the programme schedule from the active model when opening its document set, including after changes made outside Massing.
+
+## ARCH 606 Phase 3 drawing packet
+
+- Add **All deliverables · Phase 3** to the Drawings document sets. Print or save one A0 landscape PDF with the assignment index, scaled live drawings, earlier studies, review slides and appendices.
+- Include the registered Parcel 4 plan, representative building plans, two sections, four elevations and current perspective studies. Attach photographs under the applicable physical model or process requirement.
+
+## Roller coaster profile and structure
+
+- Fit a smooth, banked circuit to the drawn region. Scale the lift and drop with the available space, and add upright loops where the profile has room for broad entrances and exits.
+- Use low steel portals, founded braced towers, and fitted transfer trusses. Check whole members as well as footings against canals, public routes, buildings, and earlier rides.
+- Report the fitted track length, height, and inversion count. Preview the train slowing at the station and lift and picking up speed on the descents.
+
+## Engineered canal edge
+
+- Model the proposed canals with concrete retaining stems, footings, and coping. Continue that finish at recessed access stairs, and keep the walls open at water connections.
+- Use seed-stable graffiti and painted-over patches on exposed canal walls in the detailed site and building views and their drawings. Massing uses a plain concrete face.
+- Show coping on the overhead plan. Add casting seams, layered graffiti styles and wave pieces, and a **Canal walls** close-up in 3D Site.
+
+## On-demand workspaces and Massing trials
+
+- Defer geometry, drawings and study calculations until their workspace opens. Keep the shared project settings and apply them to the selected view on entry.
+- Run Pollination Trials and layout searches from the programme and circulation model. Record lightweight programme thumbnails and reuse the circulation graph across matched seeds.
+- Cancel pending drawing preparation when leaving Drawings. Invalidate Print kit downloads when the project geometry inputs change and generate a replacement on request.
+
+## Source comments for the architectural studies
+
+- Explain the architectural intent behind the active model, simulation, site, assembly, drawings, climate, and fabrication code. Document design constraints and study assumptions beside the code that applies them.
+
 ## Poly Nation design rationale and decision record
 
 - Reframe the jury deck around the original civic proposition and the decisions visible in the current building and district. Give the public gantry and canal module transfer their own illustrated treatment in Play.

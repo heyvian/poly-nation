@@ -21,11 +21,9 @@ function rememberWorkspace(workspace) {
 // Start after every workspace and its helpers have loaded.
 initProgrammingEditor();
 initCraneControls();
-initGL();
 restoreSaved();
 initCrossUI();
 wheelRender();
-update();
 document.addEventListener('visibilitychange', () => {
   swingLast = 0;
 });
@@ -46,6 +44,7 @@ requestAnimationFrame(animateSwingFrame);
       rationale: { panel: rationale, button: $('openRationale') }
     },
     pageScroll = { massing: 0, materials: 0, drawings: 0, build: 0, render: 0, site: 0, climate: 0, print: 0, rationale: 0 };
+  // A single settings rail keeps the authored project shared across the architectural studies.
   const project = document.createElement('div'), views = document.createElement('div'),
     settings = $('design-panel'), toggle = $('projectSettingsToggle');
   project.className = 'layout live-project';
@@ -56,6 +55,12 @@ requestAnimationFrame(animateSwingFrame);
   $('design-panel-1').prepend($('uniqueModules').closest('fieldset'));
   for (const [name, { panel }] of Object.entries(workspaces)) if (name !== 'rationale') views.append(panel);
   let settingsVisible = true;
+  let activeWorkspace, lastStudyWorkspace = 'massing';
+
+  function syncSharedModuleSettings() {
+    if (model && !settings.hidden && !project.hidden && !$('design-panel-1').hidden)
+      materialWorkspace.settings();
+  }
   function syncSettings() {
     settings.hidden = !settingsVisible;
     project.classList.toggle('settings-collapsed', !settingsVisible);
@@ -64,17 +69,16 @@ requestAnimationFrame(animateSwingFrame);
   toggle.onclick = () => {
     settingsVisible = !settingsVisible;
     syncSettings();
+    syncSharedModuleSettings();
     if (settingsVisible && window.matchMedia('(max-width: 899px)').matches)
       settings.scrollIntoView({ block: 'start' });
   };
   syncSettings();
-  materialWorkspace.settings();
-  let activeWorkspace = 'massing',
-    lastStudyWorkspace = 'massing';
 
-  function showWorkspace(workspace) {
+  function showWorkspace(workspace, focus = true) {
     if (workspace === activeWorkspace) return;
-    pageScroll[activeWorkspace] = window.scrollY;
+    if (activeWorkspace) pageScroll[activeWorkspace] = window.scrollY;
+    if (activeWorkspace === 'drawings') openDrawingWorkspace.close();
     if (workspace !== 'rationale') lastStudyWorkspace = workspace;
     for (const [name, { panel, button }] of Object.entries(workspaces)) {
       panel.hidden = name !== workspace;
@@ -92,72 +96,72 @@ requestAnimationFrame(animateSwingFrame);
     document.body.classList.toggle('climate-open', workspace === 'climate');
     document.body.classList.toggle('print-open', workspace === 'print');
     activeWorkspace = workspace;
-    if (workspace === 'materials') materialWorkspace.open();
-    if (workspace === 'drawings') {
-      if (pending) update();
-      openDrawingWorkspace(model, materialWorkspace.assignments());
-    }
-    if (workspace === 'build') {
-      if (pending) update();
-      openBuildWorkspace(model, materialWorkspace.assignments());
-    }
-    if (workspace === 'render') {
-      if (pending) update();
-      openRenderWorkspace(model, materialWorkspace.assignments());
-    }
-    if (workspace === 'site') {
-      if (pending) update();
-      siteWorkspace.open(model, materialWorkspace.assignments());
-    }
-    if (workspace === 'climate') {
-      if (pending) update();
-      climateWorkspace.open(model);
-    }
-    if (workspace === 'print') {
-      if (pending) update();
-      printWorkspace.open(model);
-    }
+    // Commit the shared design before drawing the selected study once with its latest inputs.
+    const needsUpdate = !model || pending;
+    if (needsUpdate) update({ notifyViews: false });
+    syncSharedModuleSettings();
     if (workspace === 'massing') {
-      if (massingMeshDirty || massingSiteRevision !== siteWorkspace.revision) upload(model);
-      else requestAnimationFrame(draw);
-    }
+      if (!needsUpdate && !refreshDeferredMassing()) requestAnimationFrame(draw);
+    } else refreshActiveView(true);
     window.scrollTo(0, pageScroll[workspace]);
-    const { title, button } = workspaces[workspace];
-    // Returning to the deck should focus the visible slide and enable its keyboard controls.
-    const currentSlide =
-      workspace === 'rationale' && rationale.querySelector('.dr-slide[data-current-slide] h2');
-    if (currentSlide) currentSlide.tabIndex = -1;
-    (currentSlide || title || button).focus({ preventScroll: true });
+    if (focus) {
+      const { title, button } = workspaces[workspace];
+      // Returning to the deck should focus the visible slide and enable its keyboard controls.
+      const currentSlide =
+        workspace === 'rationale' && rationale.querySelector('.dr-slide[data-current-slide] h2');
+      if (currentSlide) currentSlide.tabIndex = -1;
+      (currentSlide || title || button).focus({ preventScroll: true });
+    }
     rememberWorkspace(workspace);
   }
 
   for (const [name, { button }] of Object.entries(workspaces))
     button.addEventListener('click', () => showWorkspace(name));
   document.addEventListener('west-village-change', () => {
-    if (activeWorkspace === 'massing' && massingSiteRevision !== siteWorkspace.revision) upload(model);
+    syncSharedModuleSettings();
+    if (activeWorkspace === 'massing') refreshDeferredMassing();
   });
-  function refreshActiveView() {
+  document.addEventListener('poly-nation-settings-tab-change', syncSharedModuleSettings);
+  // Refresh the study people are looking at. Other studies take current inputs when they open.
+  function refreshActiveView(fit = false) {
     const materials = () => materialWorkspace.assignments();
     if (activeWorkspace === 'site') siteWorkspace.open(model, materials());
     if (activeWorkspace === 'materials') materialWorkspace.open();
-    if (activeWorkspace === 'build') openBuildWorkspace(model, materials(), false);
-    if (activeWorkspace === 'render') openRenderWorkspace(model, materials(), false);
+    if (activeWorkspace === 'build') openBuildWorkspace(model, materials(), fit);
+    if (activeWorkspace === 'render') openRenderWorkspace(model, materials(), fit);
     if (activeWorkspace === 'drawings') openDrawingWorkspace(model, materials());
     if (activeWorkspace === 'climate') climateWorkspace.open(model);
     if (activeWorkspace === 'print') printWorkspace.open(model);
+    if (activeWorkspace === 'rationale') refreshRationaleSlide(rationale.querySelector('[data-current-slide]'));
   }
   document.addEventListener('poly-nation-design-change', () => {
-    if (activeWorkspace !== 'materials') materialWorkspace.settings();
+    syncSharedModuleSettings();
     refreshActiveView();
   });
-  document.addEventListener('poly-nation-crane-change', refreshActiveView);
+  document.addEventListener('poly-nation-crane-change', () => refreshActiveView());
   document.addEventListener('poly-nation-appearance-change', () => {
-    if (activeWorkspace === 'massing') upload(model);
+    massingMeshDirty = true;
+    if (activeWorkspace === 'massing') refreshDeferredMassing();
     else refreshActiveView();
   });
+  // The jury presentation has its own reading sequence and returns to the live study it came from.
   for (const id of ['drBack', 'drBottomBack'])
     $(id).addEventListener('click', () => showWorkspace(lastStudyWorkspace));
-  initRationaleSlides(rationale);
-  $('drPrint').addEventListener('click', () => window.print());
-  if (Object.hasOwn(workspaces, initialWorkspace)) showWorkspace(initialWorkspace);
+  function refreshRationaleSlide(slide) {
+    if (rationale.hidden || !slide?.querySelector('[data-project-image]')) return;
+    requestAnimationFrame(() => {
+      if (!rationale.hidden && slide.hasAttribute('data-current-slide'))
+        updateProjectFigures(slide, projectImageSet(model, materialWorkspace.assignments()));
+    });
+  }
+  initRationaleSlides(rationale, refreshRationaleSlide);
+  $('drPrint').addEventListener('click', async () => {
+    await appWork.run('Preparing project images…', async () => {
+      updateProjectFigures(rationale, projectImageSet(model, materialWorkspace.assignments()));
+      await Promise.allSettled([...rationale.querySelectorAll('[data-project-image]')].map(image => image.decode()));
+    });
+    if (!rationale.hidden) window.print();
+  });
+  const startupWorkspace = Object.hasOwn(workspaces, initialWorkspace) ? initialWorkspace : 'massing';
+  showWorkspace(startupWorkspace, startupWorkspace !== 'massing');
 })();

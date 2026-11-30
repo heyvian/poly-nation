@@ -7,6 +7,8 @@ const MODULE_FORM_KINDS = [
   'cabin', 'gambrel', 'clerestory', 'lantern', 'folded'
 ];
 
+// Vary the roof and body within the shared dock limits. Mirroring asymmetric
+// profiles makes neighboring units read as individual buildings.
 function moduleEnvelope(kind, length, sample, varied, roofHand, retrofit = null) {
   const depth = MODULE.height, half = retrofit ? retrofit.width / 2 : varied ? 2.00 + sample() * 0.185 : MODULE.width / 2,
     defaultHand = sample() < 0.5 ? -1 : 1, hand = roofHand ?? defaultHand, variation = sample(),
@@ -51,6 +53,7 @@ function moduleEnvelope(kind, length, sample, varied, roofHand, retrofit = null)
   if (kind === 'hip') stations.push(1.04, length - 1.34);
   if (kind === 'stepped') stations.push(length * 0.57, length * 0.61);
   stations.sort((a, b) => a - b);
+  // Integrate the enclosure at its shape changes so tapered tips count at their actual width.
   const envelope = { kind, half, profile, stations, nose, noseScale, eave: finish, variation, length };
   let area = 0, side = 0;
   for (let i = 1; i < stations.length; i++) {

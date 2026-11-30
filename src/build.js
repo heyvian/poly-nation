@@ -1,5 +1,8 @@
 'use strict';
 
+// Build assembles the permanent frame and reusable docks, then adds walls,
+// fitted modules and public circulation from the solved design.
+
 function buildGirderDepth(model) {
   return clamp((model.R - model.r) / 16, 0.35, 0.82);
 }
@@ -13,6 +16,8 @@ function buildRingFrame(model) {
   };
 }
 
+// Bay dividers align the dock jambs, radial beams, stacked columns and gantry
+// posts. Lintels carry the modeled upper stacks to either side of a lobby opening.
 function buildSupportGrid(model, inner = model.crane?.roofInner ?? buildRingFrame(model).inside) {
   const { inside, outside } = buildRingFrame(model), lobby = lobbyHoles(model.lobby, 0),
     landings = model.circulation.regions.filter(({ kind }) => kind === 'bridgeAccess' || kind === 'elevator'),
@@ -90,6 +95,8 @@ function coreLateralBays(model, floor) {
   });
 }
 
+// Use the same floor datum for the corridor, cassette entry and detail drawings.
+// The slab variant sets the depth beneath that walking surface.
 function buildStorey(model, floor, thickness = model.slabThickness ?? BUILD_SECTION.slabThickness) {
   const { slabBase, slabThickness } = BUILD_SECTION,
     floorHeight = modelFloorPitch(model);
@@ -194,7 +201,8 @@ function stayCollectorAxes(model, dockSlots) {
   return axesByFloor;
 }
 
-// Compare gravity service loads for the reusable dock. All dimensions are metres and forces kN.
+// Compare schematic service loads for an enclosed unit, public deck, saturated
+// garden and vacant dock. Dimensions are in metres and forces are in kN.
 function buildGravityStudy(
   model,
   assignments,
@@ -674,6 +682,8 @@ function drawDockClosure(mesh, model, slot, storey, installed = dockInUse(slot))
     point(hinge + 0.039, width / 2, floor + leaf), seam);
 }
 
+// The flush sill continues the public corridor into a module or open deck.
+// Enclosed units get a fitted collar, and public decks get guards at exposed sides.
 function drawDockPassage(mesh, model, slot, storey, enclosed, enclosure) {
   const { coreWidth, coreHeight } = DOCK_ENTRY, clear = coreWidth / 2,
     floor = dockWalkLevel(storey), foot = dockFootRadius(model), bay = dockBayOpening(model, slot),
@@ -746,7 +756,8 @@ function drawDockWeatherScreen(mesh, model, slot, storey, enclosed) {
   }
 }
 
-// Generate a separate assembly view from the same floor, opening and dock geometry.
+// Cutaways use the same solved floors, openings and bay eligibility as the full
+// assembly. Render and drawings choose which layers of that assembly to show.
 function buildAssemblyMesh(model, layers, levels, preview) {
   const mesh = meshBuilder(),
     { box, quad, line, sector, ringPoint, mark } = mesh,
@@ -1314,10 +1325,10 @@ const openBuildWorkspace = (() => {
     updateEstimate();
     rebuild(true);
   };
-  slabThickness.onchange = () => appWork.run('Updating the structure…', () => {
+  slabThickness.onchange = () => {
     state.slabThickness = Number(slabThickness.value);
-    update();
-  });
+    scheduleUpdate();
+  };
   waterDepth.oninput = () => {
     if (copy) updateEstimate();
   };

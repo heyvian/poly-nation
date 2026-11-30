@@ -1,3 +1,4 @@
+/* Keep fabrication controls and the assembly preview together for the removable physical kit. */
 body.print-open .header-actions > :not(.workspace-nav) { display: none; }
 
 #printPhase {
@@ -51,6 +52,7 @@ body.print-open .header-actions > :not(.workspace-nav) { display: none; }
 .print-empty[hidden] { display: none; }
 .print-preview-heading { margin-bottom: 8px; }
 .print-preview-heading p { font-size: 12px; }
+/* Isolate individual parts so dock and gantry interfaces are easier to inspect. */
 .print-viewport { position: relative; height: clamp(250px, 54vh, 565px); overflow: hidden; }
 .print-viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .print-part-card, .print-guide { margin-top: 12px; }

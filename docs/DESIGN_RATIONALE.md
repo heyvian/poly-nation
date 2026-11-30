@@ -24,6 +24,8 @@ Poly Nation places civic life above a ground in repair. Infinite Rinse brings pu
 
 The studio project addresses the former Canada Creosote site in Calgary’s West Village. Its drawings propose contained groundwater circulation, treatment and controlled floodwater storage. The greenhouse makes parts of that work visible from a separate public route.
 
+The designer specifies built concrete edges for the public canals. The wall, footing, and coping are represented schematically. Graffiti and painted-over patches show successive uses and maintenance on the exposed wall panels.
+
 ### The public proposition
 
 Putting care, recreation and a working remediation landscape in close proximity asks who gets to spend time on a site in transition. The river, the treatment system and the civic building operate at different scales and on different time horizons.

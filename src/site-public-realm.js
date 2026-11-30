@@ -12,6 +12,7 @@ function siteLobbyGroundRegions(accesses) {
   });
 }
 
+// Aim for a short, dry ground connection that can follow nearby grades.
 function sitePublicPathLink(a, b, width, terrain, water, context, low = null) {
   const length = Math.hypot(...sub(b, a)), angle = Math.atan2(b[1] - a[1], b[0] - a[0]),
     start = low ?? siteTerrainHeight(terrain, ...a) + SITE_PATH_SURFACE,
@@ -28,6 +29,7 @@ function sitePublicPathLink(a, b, width, terrain, water, context, low = null) {
   return { joined: true, a, b, low: start, high, width, outline };
 }
 
+// A district route can pass through the atrium where it can reconnect to the same network at both lobbies.
 function siteAtriumDistrictReroute(plan, network, context) {
   if (!network || plan.accesses.length !== 2 || plan.moat || plan.anchor && !plan.groundCanalBridge) return null;
   const { accesses, terrain, water, position } = plan, choices = [];
@@ -82,6 +84,7 @@ function siteAtriumPublicWalk(model, plan) {
     }), at(-model.r), at(-model.R + 0.05)];
 }
 
+// Give the climbing wall a public arrival and leave room for the route around the core.
 function siteClimbingPlaza(model, plan, network, context) {
   const climb = model.feature.climbing;
   if (!climb || !network || plan.moat) return null;
@@ -105,6 +108,7 @@ function siteClimbingPlaza(model, plan, network, context) {
   return null;
 }
 
+// Retain dry stretches of the ring promenade where water or nearby structures divide the loop.
 function siteRingPublicWalk(model, plan, context) {
   if (!model.plaza) return [];
   const { water, terrain, position, angle } = plan, r = model.plaza.mouth + 1.2, width = 2.8,
@@ -146,6 +150,7 @@ function sitePublicRealm(model, plan, registration, network, context) {
       relief = level - Math.min(...levels), near = network.nearest(center, 21);
     return relief <= (sport ? 0.85 : 1.4) && near ? { bounds, level, relief, near } : null;
   }
+  // Reserve room for the full courts first. Use smaller gathering spaces where the preferred programme cannot fit.
   for (const original of sorted) {
     let best = null;
     const sports = original.kind === 'volleyball' || original.kind === 'pickleball',
@@ -193,13 +198,16 @@ function sitePublicRealm(model, plan, registration, network, context) {
 
 function drawSitePublicRealm(mesh, plan, winter = false, onlyZones = null) {
   const { terrain } = plan;
-  const paving = sitePavingColor(winter), joints = paving.map(value => value - 0.024);
+  const paving = sitePavingColor(winter), grain = [];
+  const concrete = top => {
+    const color = sitePavingTone(top, paving);
+    mesh.quad(...top, color);
+    grain.push({ top, color });
+  };
   if (!onlyZones) {
     mesh.mark('Site_Public_Ring_Walk', 'Segmented public promenade around dry portions of the module ring');
     for (const { corners, grade } of plan.ringWalk ?? []) {
-      const top = corners.map(([x,z], i) => [x, grade[i], z]);
-      mesh.quad(...top, paving);
-      mesh.line([top[0][0], top[0][1] + 0.009, top[0][2]], [top[3][0], top[3][1] + 0.009, top[3][2]], joints);
+      concrete(corners.map(([x, z], i) => [x, grade[i], z]));
     }
     if (plan.climbingPlaza) {
       const { at, angle, width, nodes, tie } = plan.climbingPlaza, x = -Math.sin(angle) * width / 2, z = Math.cos(angle) * width / 2,
@@ -207,7 +215,7 @@ function drawSitePublicRealm(mesh, plan, winter = false, onlyZones = null) {
       mesh.mark('Site_Climbing_Wall_Public_Plaza', 'Public approach from the district to the climbing wall and ring walk');
       for (let i=1; i<nodes.length; i++) {
         const a = nodes[i-1], b = nodes[i];
-        mesh.quad(edge(a,1), edge(b,1), edge(b,-1), edge(a,-1), paving);
+        concrete([edge(a, 1), edge(b, 1), edge(b, -1), edge(a, -1)]);
       }
       drawSiteLobbyTie(mesh, tie, winter);
       const { end } = plan.climbingPlaza, seat = rgb('#a8926f'), stone = rgb('#aba99a');
@@ -217,6 +225,8 @@ function drawSitePublicRealm(mesh, plan, winter = false, onlyZones = null) {
         mesh.box(x, y + 0.42, z, 0.55, 0.09, 1.79, angle, seat, true);
       }
     }
+    mesh.mark('Site_Public_Path_Grain', 'Concrete aggregate on public promenades and climbing approaches');
+    for (const { top, color } of grain) drawSitePavingGrain(mesh, top, color);
   }
   for (const [index, zone] of (onlyZones ?? plan.publicZones ?? []).entries()) {
     const paving = rgb('#c4c3ad'), top = zone.level + 0.025,
@@ -275,6 +285,11 @@ function drawSiteLobbyTie(mesh, tie, winter = false) {
   const { a, b, low, high, width } = tie, dx = b[0] - a[0], dz = b[1] - a[1],
     length = Math.hypot(dx, dz), normal = [-dz / length * width / 2, dx / length * width / 2],
     at = (p, y, side) => [p[0] + side * normal[0], y, p[1] + side * normal[1]];
+  if (length < 0.015) return;
+  const top = [at(a, low + 0.012, -1), at(a, low + 0.012, 1), at(b, high + 0.009, 1), at(b, high + 0.009, -1)],
+    paving = sitePavingTone(top, sitePavingColor(winter));
   mesh.mark('Site_Access_Mapped_Path_Tie', 'At-grade link between lobby plaza and mapped circulation');
-  mesh.quad(at(a, low + 0.012, -1), at(a, low + 0.012, 1), at(b, high + 0.009, 1), at(b, high + 0.009, -1), sitePavingColor(winter));
+  mesh.quad(...top, paving);
+  mesh.mark('Site_Public_Path_Grain', 'Concrete aggregate continuing across the approach');
+  drawSitePavingGrain(mesh, top, paving);
 }

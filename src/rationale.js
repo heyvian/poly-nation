@@ -1,7 +1,7 @@
 'use strict';
 
 // Keep the jury deck's navigation independent of the lab. Print CSS reveals every topic.
-function initRationaleSlides(root) {
+function initRationaleSlides(root, onSlide) {
   const slides = [...root.querySelectorAll('.dr-hero, article.dr-section')],
     previous = root.querySelector('#drPrevious'),
     next = root.querySelector('#drNext'),
@@ -13,6 +13,7 @@ function initRationaleSlides(root) {
   let current = 0;
   slides.forEach((slide) => slide.classList.add('dr-slide'));
   root.classList.add('dr-slide-deck');
+  // Keep the active heading, topic link and slide count in step during a presentation.
   function show(index, focus) {
     current = Math.min(slides.length - 1, Math.max(0, index));
     for (const [i, slide] of slides.entries())
@@ -25,6 +26,7 @@ function initRationaleSlides(root) {
     previous.disabled = current === 0;
     next.disabled = current === slides.length - 1;
     status.value = `${current + 1} / ${slides.length}`;
+    onSlide?.(slides[current]);
     if (focus) {
       const heading = slides[current].querySelector('h2');
       heading.tabIndex = -1;
@@ -54,6 +56,7 @@ function initRationaleSlides(root) {
       syncDecisionToggle();
     };
     for (const entry of decisions) entry.addEventListener('toggle', syncDecisionToggle);
+    // Include the full decision record in print, then restore the reader's open entries.
     let closedForPrint;
     window.addEventListener('beforeprint', () => {
       if (root.hidden || closedForPrint) return;
@@ -66,6 +69,7 @@ function initRationaleSlides(root) {
       closedForPrint = null;
     });
   }
+  // Keep the decision archive and wide figures available to their own keyboard interactions.
   root.addEventListener('keydown', (event) => {
     const positions = {
       ArrowLeft: current - 1,
@@ -79,6 +83,7 @@ function initRationaleSlides(root) {
     event.preventDefault();
     show(positions[event.key], true);
   });
+  // A citation can point to a whole topic, a chapter or an individual design decision.
   function showFragment() {
     const fragment = location.hash.slice(1),
       target = document.getElementById(fragment),

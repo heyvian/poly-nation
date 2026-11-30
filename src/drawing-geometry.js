@@ -53,6 +53,7 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
   const groups = mesh.groups,
     first = groups.findIndex((group) => group.layer !== 'Reference'),
     parts = groups.map((group) => include(group) ? component(group.layer) : null),
+    surfaceFinish = groups.map(({ layer }) => /^Site_(?:Canal_Graffiti|District_Path_(?:Grain|Joints)|Public_Path_Grain|District_Pedestrian_Bridge_Deck_Joints)/.test(layer)),
     points = [],
     faces = [],
     edges = new Map(),
@@ -100,12 +101,14 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
         component: parts[group],
         body: bodyIds[group],
         glazing: kind === 'glass',
-        cutGroup: kind === 'solid' && !groups[group].layer.startsWith('Site ') ? group : null
+        cutGroup: kind === 'solid' && !surfaceFinish[group] && !groups[group].layer.startsWith('Site ') ? group : null
       };
+      if (surfaceFinish[group]) face.surfaceFinish = true;
       faces.push(face);
       // DEM triangles occlude geometry and carry color. Their contours and shoreline
       // strokes are supplied by Site, so the triangulation never becomes drawing ink.
-      if (groups[group].layer.startsWith('Site ')) continue;
+      // Painted and cast surface details contribute to the wash without outlining every fleck.
+      if (surfaceFinish[group] || groups[group].layer.startsWith('Site ')) continue;
       for (const [start, end] of [
         [a, b],
         [b, c],
@@ -249,6 +252,7 @@ function rasterDrawingPolygon(depth, width, height, polygon, pixels, color, outl
     );
 }
 
+// Use the visible faces to distinguish an exterior silhouette from a seam between assemblies.
 function drawingBoundary(owner, width, height, from, to, bodies) {
   function bodyAt(x, y) {
     const column = Math.floor(x),
@@ -531,6 +535,7 @@ function drawingCutContours(segments) {
   return contours;
 }
 
+// Keep the intersections by solid group so adjacent assemblies trace their own cut profiles.
 function collectDrawingCut(triangle, plane, groups, group) {
   const distances = triangle.map((point) => drawingDistance(point, plane));
   let start, end;
@@ -656,13 +661,14 @@ function renderDrawing(
   placement,
   hybrid,
   pens,
-  { region, sectionLens, floorSet, focus, cutFill, washLightness = 0.49, scales = DRAWING_SCALES } = {}
+  { region, sectionLens, floorSet, focus, cutFill, washLightness = 0.49, scales = DRAWING_SCALES,
+    pixelsPerMillimetre = DRAWING_PIXELS_PER_INCH / 25.4 } = {}
 ) {
   const width = region?.width ?? paper.width * DRAWING_PIXELS_PER_INCH,
     height = region?.height ?? paper.height * DRAWING_PIXELS_PER_INCH,
-    pixelsPerMillimetre = DRAWING_PIXELS_PER_INCH / 25.4,
     margin = region ? DRAWING_TILE_MARGIN : 10 * pixelsPerMillimetre,
     drawingHeight = height - (region ? DRAWING_TILE_RESERVED_HEIGHT : margin * 3.2);
+  // Use the same camera axes for the geometry, the cut planes and the paper frame.
   const basis = orbitBasis(camera),
     { right, up, back } = basis,
     projectToView = (point) => [dot(point, right), -dot(point, up), dot(point, back)],
@@ -718,8 +724,8 @@ function renderDrawing(
         : clamp(-sectionLens.eyeLevel, bounds.top, bounds.bottom),
     focalDistance =
       sectionLens &&
-      (sectionLens.millimetres * (width - margin * 2) * fittedDenominator) /
-        (36 * 1000 * pixelsPerMillimetre),
+      (sectionLens.focalDistance ?? (sectionLens.millimetres * (width - margin * 2) * fittedDenominator) /
+        (36 * 1000 * pixelsPerMillimetre)),
     optics =
       sectionLens &&
       sectionLensProjection(
@@ -765,6 +771,8 @@ function renderDrawing(
         gradient
       );
     }
+    // The section cuts the wall or deck substrate beneath the finish.
+    if (face.surfaceFinish) continue;
     for (const plane of clips) {
       if (
         !triangle.some((p) => drawingDistance(p, plane) > 1e-7) ||
@@ -933,6 +941,7 @@ function renderDrawing(
     componentInk: [],
     section: cuts
   });
+  // Separate receding ink so the section can soften its background while keeping the cut legible.
   const front = penPaths(section),
     behind = optics && penPaths(recedingSection);
   let far = Infinity,
@@ -1055,6 +1064,7 @@ function renderDrawing(
       : null,
     width,
     height,
+    pixelsPerMillimetre,
     denominator,
     margin,
     drawingHeight,

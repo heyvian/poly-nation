@@ -1,7 +1,7 @@
 'use strict';
 
-// Occupancy simulation: conceptual navigation graph derived from actual circulation sectors.
-// Navigation and display are separate from area / geometry generation.
+// Derive a conceptual walking graph from the building's rooms, thresholds and circulation.
+// The graph drives visible visitors and encounter studies from the same routes.
 let occupancy = null,
   simLast = 0,
   simDrawLast = 0;
@@ -444,6 +444,8 @@ function buildNavigation(m, includeBridgeSeats = true) {
   const p = m.plaza,
     axis = l.angle, outerWild = [];
   if (site) {
+    // In the linked study, lobby approaches supply the building graph's exterior entries.
+    // District walkers use separate trails in Site and Render.
     for (const route of site.accesses) {
       const lobby = lobbyNodes[route.entrance];
       if (lobby == null) continue;
@@ -557,7 +559,7 @@ function buildNavigation(m, includeBridgeSeats = true) {
       dest.push(base);
     }
   }
-  // Connected public destinations only. Rooms are terminal nodes, never shortcuts.
+  // Collect connected destinations. Route finding also applies limits on which spaces can be crossed.
   const reachable = new Set();
   if (entry != null) {
     const queue = [entry];
@@ -636,10 +638,10 @@ function dwellPoint(n, a) {
   }
   return [base[0] + dx, base[1], base[2] + dz];
 }
-// Create a fresh simulation with its own seeded random stream and counters. Trials call this independently.
-function makeOccupancy(m, seed = state.seed) {
-  const graph = buildNavigation(m),
-    rng = random((seed ^ 0x74b33ac) >>> 0),
+// Give each live run or trial its own seeded population and counters. People and dogs need an entrance.
+// Birds, rabbits and squirrels draw from the modeled exterior and roof pools.
+function makeOccupancy(m, seed = state.seed, graph = buildNavigation(m)) {
+  const rng = random((seed ^ 0x74b33ac) >>> 0),
     people = [],
     animals = [],
     skin = ['#e9c5a2', '#c39371', '#9e6b50', '#755039'],
@@ -848,6 +850,7 @@ function shortestPath(g, start, goal, kind, stairsAllowed = true) {
   return path.reverse();
 }
 function rememberDeparture(a, sim) {
+  // Carry the last room's identity into subsequent encounters in shared spaces.
   const n = sim.graph.nodes[a.node];
   if (['room', 'module', 'slideStart', 'slideEnd', 'retail'].includes(n.kind)) {
     a.lastRoom = n.id;
@@ -960,6 +963,7 @@ function chooseAgent(a, sim) {
       ['room', 'module', 'slideStart', 'slideEnd'].includes(n.kind) &&
       n.program != null
     ) {
+      // A nearby shared lobby can draw a visitor out of a program room if a route exists.
       const hubs = g.dest
         .filter((id) => {
           const h = g.nodes[id];
@@ -1161,7 +1165,8 @@ function advanceOccupancy(s, dt) {
     }
   }
 }
-// Cross-pollination: bounded pair encounters, measured in simulation time, not render frames.
+// Cross-pollination scores time that nearby agents share eligible spaces.
+// This tracks modeled opportunities for contact using simulation time.
 const CP_LABELS = {
   hub: 'Shared lobby',
   room: 'Same room / module',
@@ -1221,7 +1226,8 @@ function scoreCategory(k) {
     }[k] || 'corridor'
   );
 }
-// Identify the spatial context used when crediting a nearby pair of agents.
+// Use each visitor's destination or current route segment to identify their space.
+// Shared geometry and floor checks keep proximity across walls or levels from scoring on its own.
 function agentZone(a, s) {
   const g = s.graph;
   if (!a.path) return g.nodes[a.node];
@@ -1281,7 +1287,8 @@ function compatibleZones(a, b, g) {
     return false;
   return g.edges[a.id].some((e) => e.to === b.id && e.kind !== 'lift');
 }
-// Credit eligible pair encounters up to the duration cap and accumulate active-agent time for normalization.
+// Bound the credit for a lingering pair so one long encounter cannot dominate the score.
+// The time denominator includes all active human and non-human agents.
 function scoreSample(s, dt) {
   const q = s.score,
     agents = [...s.people, ...s.animals].filter((a) => a.active),
@@ -1397,7 +1404,7 @@ let cpHistory = [],
   cpTrialNotice = '',
   cpOptimization = null,
   cpOptimizationChoice = null;
-// Identify comparable trial settings while allowing the architecture to vary between trials.
+// Compare the configured seed, population, scoring and site settings while the layout varies.
 function cpSignature() {
   return JSON.stringify({
     seed: state.seed,
@@ -1455,7 +1462,7 @@ function trialLayout(model, trial) {
     lobby: lobby.area,
     bridges: circulation.bridges.length,
     stairs: circulation.stairs?.length ?? 0,
-    bridgeLounges: circulation.bridges.length ? bridgeLounges(model).length : null,
+    bridgeLounges: circulation.bridges.length ? bridgeLounges(trial.m).length : null,
     junctionLobbies: circulation.hubs.filter((hub) => hub.access).length,
     entry: trial.graph.entry != null,
     corridors: circulation.corridorArea,
@@ -1470,26 +1477,47 @@ function trialLayout(model, trial) {
   };
 }
 
-// Render the whole model with consistent framing and camera angle for each trial.
+// Draw a program massing preview directly from the solved rooms and docks.
 function captureTrialThumbnail(model) {
   try {
     const image = document.createElement('canvas');
     const renderer = createSoftwareRenderer(image);
     if (!renderer) return null;
-    const view = {
-      ...state,
-      inspect: 0,
-      xray: false,
-      grid: false,
-      showRooms: true,
-      showModules: true,
-      showFacade: true,
-      showRoofDeck: true,
-      roof: true
-    };
-    const mesh = buildMesh(model, false, view);
-    const viewCamera = { az: -0.84, el: 0.57, zoom: 0.86, pan: -12 };
-    paintSoftware(mesh, renderer, viewCamera, { clientWidth: 384, clientHeight: 216 }, 1);
+    const { R, r, rooms, slots, layers, lobby, roofPlan } = model,
+      H = roofPlan.y,
+      extent = R + BUILD_SECTION.dockGap + MODULE.depth + 4,
+      mesh = { ...meshBuilder(), H, extent },
+      outline = coreOutline(model), slab = rgb('#c8cec2'), colors = P.map(({ color }) => rgb(color));
+    // The software renderer reserves the first quad for its background plane.
+    mesh.quad([-extent, 0, -extent], [-extent, 0, extent], [extent, 0, extent], [extent, 0, -extent], slab);
+    mesh.mark('Program_Massing');
+    for (let f = 0; f < layers.length; f++) {
+      const { underside, base, soffit } = buildStorey(model, f);
+      for (const [start, end] of openArcs(f ? lobbyHoles(lobby, f) : []))
+        mesh.sector(r, R, start, end, underside, base - underside, slab, null, false, null, outline);
+      for (const room of rooms) {
+        if (room.f !== f) continue;
+        const gap = Math.min(0.14 / room.R, (room.end - room.start) * 0.14);
+        mesh.sector(room.r, room.R, room.start + gap, room.end - gap, base, soffit - base,
+          colors[room.id], null, false, null, outline);
+      }
+    }
+    mesh.sector(r, R, 0, TAU, H - 0.3, 0.3, slab, null, false, null, outline);
+    mesh.sector(0, r, 0, TAU, 0, 0.15, rgb('#aebfaa'));
+    const pitch = modelFloorPitch(model);
+    for (const { f, angle, p, blocked } of slots) {
+      if (blocked || p === EMPTY) continue;
+      const reach = coreBoundaryRadius(model, R, angle) + BUILD_SECTION.dockGap + MODULE.depth / 2;
+      mesh.box(reach * Math.cos(angle), f * pitch + BUILD_SECTION.slabBase,
+        reach * Math.sin(angle), MODULE.width, MODULE.height, MODULE.depth, angle, colors[p]);
+    }
+    const viewCamera = { az: -0.84, el: 0.57 }, viewport = { clientWidth: 384, clientHeight: 216 },
+      aspect = viewport.clientWidth / viewport.clientHeight,
+      { minX, maxX, minY, maxY } = projectedModelBounds(mesh, orbitBasis(viewCamera));
+    viewCamera.pan = (minY + maxY) / 2;
+    viewCamera.panX = (minX + maxX) / 2;
+    viewCamera.zoom = Math.max((maxX - minX) / aspect, maxY - minY) / (1.6 * baseViewHalf(mesh, viewCamera, aspect));
+    paintSoftware(mesh, renderer, viewCamera, viewport, 1);
     return image.toDataURL('image/webp', 0.82);
   } catch (error) {
     console.warn('Trial thumbnail unavailable', error);
@@ -1833,6 +1861,13 @@ function finishTrial(notice = '') {
   cpTrialActive = null;
   cpTrialNotice = notice;
   renderTrials();
+  refreshMassingAfterStudy();
+}
+
+function refreshMassingAfterStudy() {
+  requestAnimationFrame(() => {
+    if (!pending && !cpTrialActive && !cpOptimization) refreshDeferredMassing();
+  });
 }
 
 // Yield during fixed-step trials so both the regular trial and the layout search can be cancelled.
@@ -1858,7 +1893,7 @@ async function toggleTrial() {
   }
   try {
     // Clicking a trial button can commit a number field and queue a layout on the same click.
-    if (pending) update();
+    if (pending) update({ deferMassing: true, notifyViews: false });
     if (!model) return;
     const trialModel = model,
       signature = cpSignature(),
@@ -1896,7 +1931,7 @@ async function toggleTrial() {
       visitors: state.visitorCount,
       settings: JSON.parse(JSON.stringify(state)),
       layout: trialLayout(trialModel, trial),
-      thumbnail: captureTrialThumbnail(trialModel),
+      thumbnail: captureTrialThumbnail(trial.m),
       breakdown: score.by
     });
     cpHistory = cpHistory.slice(0, 8);
@@ -2003,15 +2038,19 @@ function finishLayoutSearch(message) {
   cpOptimization = null;
   setOptimizationStatus(message);
   refreshTrialDashboard();
+  refreshMassingAfterStudy();
 }
 
 async function meanLayoutRate(layout, seeds, isCurrent) {
+  // Score each eligible layout against the same seeds using the placed graph when the site is linked.
+  if (!isCurrent()) return null;
   let sum = 0;
-  const placed = siteWorkspace.designModel(layout);
+  const placed = siteWorkspace.designModel(layout), graph = buildNavigation(placed);
+  if (graph.entry == null) return null;
   for (const seed of seeds) {
     if (!isCurrent()) return null;
-    const trial = makeOccupancy(placed, seed);
-    if (trial.graph.entry == null || !(await advanceTrialBatches(trial, isCurrent))) return null;
+    const trial = makeOccupancy(placed, seed, graph);
+    if (!(await advanceTrialBatches(trial, isCurrent))) return null;
     sum += crossRate(trial);
   }
   return sum / seeds.length;
@@ -2024,7 +2063,7 @@ function showLayoutSuggestion(search, best, currentRate, seedCount) {
   $('cpApplyLayout').textContent = allocation ? 'Apply allocation' : 'Apply layout';
   const image = $('cpOptimizationThumbnail');
   image.alt = title;
-  const thumbnail = trialThumbnailSource(captureTrialThumbnail(best.layout));
+  const thumbnail = trialThumbnailSource(captureTrialThumbnail(siteWorkspace.designModel(best.layout)));
   if (thumbnail) image.src = thumbnail;
   image.hidden = !thumbnail;
   $('cpOptimizationScores').textContent =
@@ -2063,7 +2102,7 @@ async function optimizeDesign(mode) {
   let search = null;
   let message = 'Layout search stopped because the settings changed.';
   try {
-    if (pending) update();
+    if (pending) update({ deferMassing: true, notifyViews: false });
     if (!model?.count) {
       message = 'The model needs modules to search for alternate placements.';
       return;
@@ -2149,7 +2188,7 @@ $('cpApplyLayout').onclick = () => {
   $('cpOptimizationResult').hidden = true;
   if (choice.move) state.allocationMoves = [...state.allocationMoves, choice.move];
   else state.dockVariant = choice.variant;
-  update();
+  update({ deferMassing: true, notifyViews: false });
   setOptimizationStatus(
     choice.move ? 'Suggested allocation applied.' : 'Suggested module layout applied.'
   );

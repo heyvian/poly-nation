@@ -12,7 +12,7 @@
 .dr-atrium-decisions p + p { margin-top: 8px; }
 @media (max-width: 760px) { .dr-atrium-decisions { grid-template-columns: 1fr; } }
 
-/* The jury view presents one topic at a time and prints the full architectural record. */
+/* Screen pacing follows the architectural argument. Print keeps the decisions together for reference. */
 /* Wide jury diagrams keep their labels readable on a phone without expanding the slide. */
 .dr-wide-figure { margin: 0 0 18px; }
 .dr-wide-scroll:focus:not(:focus-visible) { outline: none; }

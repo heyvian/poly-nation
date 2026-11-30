@@ -652,6 +652,7 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 .drawing-view-field { display: grid; gap: 4px; }
 #lobbyDrawingControls:not([hidden]) { display: grid; gap: 9px; margin-top: 9px; }
 #lobbyDrawingControls .drawing-compass, #lobbyDrawingControls .hint { margin: 0; }
+/* The quiet context controls let the parcel and its rides stay legible behind the primary section. */
 #siteDrawingControls { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 #drawingSiteContextValue { color: var(--muted); font-variant-numeric: tabular-nums; }
 #drawingLobbyCut, #drawingLobbyPlan { min-width: 0; }
@@ -682,6 +683,13 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 .drawing-stage[hidden] { display: none !important; }
 #drawingDocumentStage { overflow: auto; }
 .study-pages { display: grid; gap: 16px; }
+#documentPages > .phase3-sheet { display: block; width: 100%; height: auto; background: #fff; }
+#phase3EvidenceFiles { max-width: 100%; }
+#phase3DrawingStatus { color: #53675d; font-size: 12px; }
+.phase3-slide-measurement { position: fixed; left: -1200px; top: 0; visibility: hidden; }
+.phase3-slide-body { background: white; overflow: visible; }
+.phase3-slide-body :is(.dr-section, .dr-hero) { padding: 0; border: 0; }
+.phase3-slide-body .dr-gantry-stacked { display: none; }
 .lobby-axo-page { display: grid; justify-items: center; gap: 6px; margin: 0; }
 .lobby-axo-page button { justify-self: end; }
 .lobby-axo-page > svg { height: auto; cursor: default; }
@@ -927,6 +935,7 @@ body:not(.dr-open) .header-actions > .file-menu { display: block; }
   .live-project[hidden] { display: none !important; }
 }
 .site-attraction-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+/* Objects remain discoverable on the plan while the same drawing serves as the placement surface. */
 #siteAttractionOverlay [data-site-wheel] { pointer-events: all; }
 #siteAttractionOverlay[data-tool="select"] [data-site-object] { cursor: pointer; }
 #siteAttractionOverlay[data-tool="wheel"] [data-site-wheel] { cursor: grab; touch-action: none; }

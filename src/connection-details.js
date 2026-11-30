@@ -1,5 +1,8 @@
 'use strict';
 
+// Schematic drawings of the structural and service interfaces at a reusable
+// dock. Paired views locate each fitting in the assembly and show it enlarged.
+
 const CONNECTION_DETAIL_TITLES = {
   support: 'Dock support',
   root: 'Dock to core',
@@ -277,7 +280,8 @@ function columnBase(pen) {
 }
 
 function serviceFittings(pen) {
-  // The three row elevations show the visible collar, housing and release hardware.
+  // Power, water and drainage have separate releases so the service collar
+  // can be disconnected before a module leaves its permanent dock.
   const power = fittingPen(pen, 0, 0.108);
   const water = fittingPen(pen);
   const drain = fittingPen(pen, 0, -0.112);
@@ -388,6 +392,8 @@ const CONNECTION_FITTINGS = {
   ]
 };
 
+// Report the service demand at the attachment and name the connection checks
+// that would be needed to size its hardware.
 function connectionDemandCopy(detail, structure, demand) {
   const kN = (force) => Math.round(force).toLocaleString('en-CA') + ' kN',
     MNm = (moment) => (moment / 1000).toFixed(2) + ' MN·m',
@@ -737,6 +743,8 @@ function drawConnectionContext(detail, model, layers, demand, pen) {
   callout('Lower chord to permanent frame', 2.25, -1.24, 1.09, -1.1);
 }
 
+// Choose enlarged views for the components that carry each support option's
+// reactions. The stay collector face shares the depth used in the section.
 function fittingPanels(detail, structure, demand) {
   if (detail === 'services') return CONNECTION_FITTINGS.services;
   if (detail === 'root') {

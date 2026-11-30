@@ -25,6 +25,7 @@ function atriumFinTilt(mode, altitude, radialSun = 1) {
   return direction * (mode === 'shade' ? clamp(section - Math.PI / 2, -limit, 0) : Math.min(section, limit));
 }
 
+// Distribute insulated cassettes across the canopy, with movable fins below glazed bays.
 function drawAtriumRoofPanels(mesh, model, { inner, outer, point, glazeLayer, alpha, cap = null }) {
   const { opaqueFraction, finMode } = atriumEnvelopeOptions(model), sectors = 96,
     opaque = Math.round(sectors * opaqueFraction), glass = rgb('#c4dfde'),
@@ -112,6 +113,8 @@ function canalGlassEdges(polygon) {
   });
 }
 
+// Measure the exposed canal inside the atrium and check whether glazing can close
+// it at floor level while preserving the modeled navigation opening.
 function planCanalAtriumEnclosure(model, plan, districtSurface, crossDirection) {
   if (!districtSurface || !plan.anchor || !plan.water.overlaps(plan.position, model.r)) return null;
   const mode = atriumEnvelopeOptions(model).canalMode, radius = model.r + 0.01,
@@ -162,6 +165,8 @@ function canalWalkDistance([x, z], [a, b]) {
   return { nearest, distance: Math.hypot(x - nearest[0], z - nearest[1]) };
 }
 
+// Test stair, landing, and dock samples against the plan and height of nearby
+// girders, supports, bridges, and the public crossing.
 function canalDockObstacles(model, plan, routes) {
   const { position: [x, z], floor, angle, crossingSoffit, transfers, columns, lateralBays } = plan,
     deck = (f) => plan.foundation + buildStorey(model, f).base,
@@ -226,6 +231,7 @@ function planCanalWaterDock(model, plan, banks) {
           siteLine(plan.position, radial + turn)(model.r - 0.79)),
         anchors = [...routes.map(route => canalWalkDistance(dry, route).nearest),
           siteLine(plan.position, radial)(model.greenhouse.ringRadius), ...perimeter];
+      // Bring visitors to the water from an existing atrium walk via a dry connector.
       const connections = anchors.flatMap(approach => {
         const distance = Math.hypot(...sub(approach, dry)), count = Math.max(1, Math.ceil(distance / 0.36));
         if (distance > Math.min(24, model.r * 0.86) || water.overlaps(approach, 0.60)) return [];
@@ -260,6 +266,7 @@ function planCanalWaterDock(model, plan, banks) {
   if (!choices.length) return {};
   choices.sort((a, b) => a.score - b.score);
   let portal = choices[0], otherPortal = null, best = portal.score;
+  // A second entrance can share the quay when the two stairs face each other along the bank.
   for (const first of choices.filter(p => p.stair.side === 1)) for (const second of choices.filter(p => p.stair.side === -1 && p.bank === first.bank)) {
     const length = second.station - first.station - first.near - second.near;
     if (length < 4 || length > first.dockLength || length > second.dockLength) continue;
@@ -315,6 +322,7 @@ function siteAtriumWalkBeds(model, plan) {
   }) };
 }
 
+// Add deck depth and guards where the existing atrium promenade crosses the canal.
 function drawGroundCanalBridge(mesh, model, plan) {
   const { approaches, ringRadius, width } = model.greenhouse, level = plan.floor,
     metal = rgb('#57716a'), glass = rgb('#a8cfd4'),
@@ -360,6 +368,8 @@ function drawGroundCanalBridge(mesh, model, plan) {
   }
 }
 
+// When the opening is glazed, visitors can reach the mooring dock through
+// glazed vestibules over the public stairs.
 function drawCanalAtriumEnclosure(mesh, plan, winter = false) {
   const canal = plan.canalAtrium;
   if (!canal) return;
@@ -388,6 +398,7 @@ function drawCanalDockVestibule(mesh, plan, portal) {
   mesh.quad(...corners.map(top), glass, mesh.glass, 0.23);
 }
 
+// Cut the stair enclosures out of the level glazing and its panel frame grid.
 function drawCanalGlassDeck(mesh, plan) {
   const { faces, portal, otherPortal } = plan.canalAtrium, y = plan.floor - 0.022,
     colour = rgb('#a8cfd4'), frame = rgb('#667c78'), point = (p) => [p[0], y, p[2]],

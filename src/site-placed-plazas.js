@@ -5,6 +5,7 @@ const SITE_PLAZA_TYPES = {
   lounge: 'Deck chairs', pickleball: 'Pickleball court', volleyball: 'Volleyball court', patio: 'Patio'
 };
 
+// Fit each request near a public route while leaving existing terraces, lobby approaches, and boarding space available.
 function sitePlacedPlazas(requests, plan, terrain, registration, network, context) {
   if (!plan || !requests?.length) return requests?.map(() => null) ?? [];
   const types = ['green', 'fountain', 'lounge', 'patio'],
@@ -59,6 +60,7 @@ function drawSeasonalPlazaZone(mesh, zone, top, index, winter) {
     }
   } else if (zone.small || winter) drawSitePublicPocket(mesh, zone, top, winter);
   else drawPlazaZone(mesh, zone, ...zone.center, top - 0.18, index, 'Site_Public_Realm_', winter);
+  // Keep the terrace use visible in winter with edge snow storage and sheltered warmth at seating.
   if (winter) {
     mesh.mark('Site_Plaza_Winter_Storage_and_Heat', 'Snow kept along terrace edges and hooded warmth at seating');
     for (const side of [-1,1]) {

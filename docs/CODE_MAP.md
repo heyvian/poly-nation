@@ -1,6 +1,6 @@
 # Code map
 
-`index.html` holds the workspace markup and loads the JavaScript in dependency order with deferred scripts. The source lives in `src/`, with no build step. `workspaces.js` starts the app after the model, tools and workspace controls are available. The stylesheets and digitized site plan live under `assets/`.
+`index.html` holds the workspace markup and loads the JavaScript in dependency order with deferred scripts. The source lives in `src/`, with no build step. `workspaces.js` starts the app after the model, tools and workspace controls are available. The stylesheets and digitized site plan live under `assets/`. Source comments explain the design intent at the point where the model applies it. The [design rationale](DESIGN_RATIONALE.md) and [Parcel 4 design record](PARCEL4_DESIGN_RECORD.md) explain how the design decisions developed. The archived lab versions preserve the state of earlier studies.
 
 | Source | Responsibility |
 | --- | --- |
@@ -8,7 +8,7 @@
 | `geometry.js`, `lab-ui.js` | Shared mesh and projection, rendering, camera input, Massing controls and geometry export |
 | `simulation.js` | Circulation graph, occupancy, scoring, trials and optimization |
 | `materials-catalog.js`, `materials.js` | Material assignments, estimates, snapshot controls and the Materials canvas |
-| `workspaces.js` | Startup and workspace navigation |
+| `workspaces.js` | Startup, workspace navigation and visible-view refresh |
 | `module-design.js`, `module-envelope.js`, `module-facade.js`, `module-mesh.js` | Seeded forms and finishes, shared enclosure profiles and takeoff, fitted façades and module interiors |
 | `module-crane.js` | Gantry and runway geometry, cassette transfer stages, load study and travel preview |
 | `build.js` | Experimental assembly, dock support and slab studies |
@@ -19,16 +19,19 @@
 | `connection-details.js` | Scaled connection contexts, exterior fitting profiles and demand annotations shared by both drawing outputs |
 | `site-plan.js`, `site.js` | West Village landmark registration, Parcel 4 placement, study controls and persistence |
 | `site-terrain.js`, `site-water.js`, `site-circulation.js` | Elevation sources, district mesh, proposed excavation, shared water surface and non-motorized paths and bridges |
+| `site-canal-graffiti.js` | Seeded paint and buffed patches on the detailed concrete canal lining |
+| `site-coaster.js`, `site-coaster-supports.js` | Outline-fitted track, ride profile and frames, with founded supports and transfer spans |
 | `site-foundation.js`, `site-boat-hall.js` | Site grades and approach walks, canal transfer spans, fitted marine hall and section geometry |
 | `rationale.js`, `rationale-page.js` | Shared deck controls and the standalone page entry point |
 
-- `defaults`, `state`, `PROGRAMS`, `MODULE`, `applySaved`: controls/defaults and backward-compatible persistence. Storage key `poly-nation-massing-lab-v2.5`; current exported JSON schema 17.
+- `defaults`, `state`, `PROGRAMS`, `MODULE`, `applySaved`: controls/defaults and backward-compatible persistence. Storage key `poly-nation-massing-lab-v2.5`; the current portable export uses schema 19.
 - `derive`, `circulationPlan`, `roomLayout`, `clusterAngle`, `clusterRoomBias`, `place`: annular area sizing, program inventory, room/threshold arrangement and seeded topology. `refineRoomPlacement` prioritizes same-floor separation, then angular concentration and attraction. `place` keeps module counts fixed and rewards stacks for selected programs. `relationMode` defaults to neutral.
 - `designRideAndSlide`, `designClimbing`, `connectSlide`, `designPlaza`, `designRoof`: features, physical reservations, public spaces and area accounting. Slide/room modifications affect layout before slot assignment.
 - `meshBuilder`, `buildMesh`, `buildSwing`, `swingPose`, `prepareSwingMesh`, `rotateSwingMesh`, `animateSwingFrame`: geometry and animation. `draw`, `drawSoftware`, `upload`, `refreshView`: renderer and view-only state. Software fallback depth-sorts triangles; it can exhibit overlap artifacts.
 - `buildNavigation`, `makeOccupancy`, `advanceOccupancy`, `advanceRide`: visitor paths, memory and behavior. `advanceScored`, `scoreSample`, `crossRate`, `renderCrossScore`, `renderTrials`, `cpSignature`: scoring and comparisons.
 - `exportGeometry`: full mesh/line groups, meter units and Rhino Z-up coordinate conversion. Native 3DM loader uses pinned rhino3dm 8.17.0 CDN; offline Python script export retained. Inspect actual code for options and error handling.
 - `update`: design regeneration, readouts, model upload and state save. `applyProgramEdit` validates a trial layout before committing a manual room or dock assignment. `refreshView` should not reset the score on display changes.
+- A workspace builds its presentation when opened. Shared inputs remain available to the active view. Independent pollination trials use the programme and navigation model and draw a small programme thumbnail for the record.
 - Materials uses the current linked design or a captured standalone model. `materialValues` resolves inherited assignments from separate browser storage and `buildMesh` adds the schematic material preview. The embedded design record preserves massing state. Update the embedded `designRationale` view and standalone Design_Rationale.html together when documenting decisions; no runtime external dependencies for rationale.
 - `slideSurface` resolves tube paint and sheen and supplies both 3D renderers through the mesh. `receivingPoolPlan` fits the basin along the terminal tube heading inside the annular room. These details belong to the assembly and drawing study.
 - `floorPitch` adds slab depth while preserving typical clear height. `derive` shares that pitch with the level-dependent model features, and `buildStorey` computes slab and soffit datums from it. `buildGravityStudy` compares dock reactions and the core slab strip. `drawSharedDockSupports` places the roof-hung return below the deck.

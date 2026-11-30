@@ -1,4 +1,5 @@
 """Check that live material assignments and model-pointer edits persist through reload."""
+# Local room and material choices let the designer refine the permanent core and individual modules.
 
 from pathlib import Path
 import os

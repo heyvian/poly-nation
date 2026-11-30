@@ -36,6 +36,8 @@ function printAtriumCircle(radius, stations, profile = (_, r) => r) {
   });
 }
 
+// Key the stacked tower to its foundation and keep its bore open. Slide each
+// deck or collar onto the appropriate section before adding the section above.
 function printAtriumMast(ctx, ride) {
   const { mm, model, detail, minWall, clearance, limit, add, warnings, instructions } = ctx,
     height = mm(ride.height), nominal = mm(ride.towerRadius), shaft = Math.max(nominal, 4.8),
@@ -86,6 +88,7 @@ function printAtriumMast(ctx, ride) {
   return { shaft, profile, stations };
 }
 
+// Use a fixed ride pose to show the swings' place within the atrium at model scale.
 function printAtriumSwings(ctx, ride, mast) {
   const { mm, minWall, clearance, add, instructions, limit } = ctx, pose = swingPose(ride, 0),
     count = 8, armRadius = Math.max(mast.shaft + 4 * minWall, mm(pose.attach)),
@@ -128,6 +131,8 @@ function printAtriumSwings(ctx, ride, mast) {
   if (drop > 6 * grip) instructions.push('The eight swing seats represent a fixed ride pose. Assemble after the tall mast has been stood on its base.');
 }
 
+// End shoes sit on the floor ledges and a separate collar marks the mast-side bearing.
+// Stepped laps align spans that need to be printed in pieces.
 function printAtriumBridge(ctx, bridge, mast) {
   const { model, mm, limit, minWall, clearance, add, warnings } = ctx, r = mm(model.r),
     width = Math.max(mm(bridge.width), minWall * 2), offset = mm(bridge.offset), level = bridge.f + 1,

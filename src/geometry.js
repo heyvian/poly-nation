@@ -1,8 +1,9 @@
 'use strict';
 
-// WEBGL RENDERER — true depth-tested geometry; no network dependency.
+// Shared camera and mesh primitives, followed by reusable building elements
+// and the Massing mesh. Workspaces draw from the same project geometry.
 const canvas = $('canvas');
-let gl = canvas.getContext('webgl', { antialias: true, alpha: false });
+let gl = null;
 let camera = { az: -0.84, el: 0.57, zoom: 1, pan: 0 },
   gpu = null,
   software = null,
@@ -157,6 +158,8 @@ function fitModel(mesh, camera, canvas, startsAt) {
 }
 
 // Collect interleaved position, normal, and color data plus semantic groups shared by both renderers and export.
+// Each vertex stores position, normal, colour and an opacity or gloss value.
+// Layer marks record offsets into the solid, line and glass buffers for views and exports.
 function meshBuilder() {
   const solid = [],
     lines = [],
@@ -302,6 +305,8 @@ function meshBuilder() {
   };
 }
 
+// The occupancy simulation supplies poses and positions for these people and
+// animals. Their meshes express scale and variety independently of route finding.
 function lowPolyPerson(box, x, y, z, a, opt = {}) {
   const h = opt.h || 1.68,
     w = opt.w || 0.56,
@@ -1058,6 +1063,8 @@ function materialSlotKey(layout, slot) {
   return [layout.slotN, slot.f, slot.j, slot.p].join(':');
 }
 
+// Resolve compatible finishes from the building palette down to a programme or
+// individual bay. Each field can inherit independently.
 function materialValues(assignments, scope, program, slotKey, assigned = null) {
   if (Object.hasOwn(ACCESSORY_MATERIALS, scope))
     return Object.fromEntries(
@@ -1792,6 +1799,8 @@ function glassGuards({ quad, glass, line, ringPoint }) {
   return { glassGuard, curvedGlassGuard };
 }
 
+// The public roof is the annular deck. Guard its perimeter and atrium edge
+// with a break at the swing stair.
 function drawRoofPromenadeGuards(mesh, model) {
   const y = model.roofPlan.y + 0.075, outer = coreOutline(model), steel = rgb('#657b6e'),
     stair = Math.max(model.feature.ride.roofPitch?.stairHalfAngle ?? 0, 1.44 / model.r),
@@ -3024,7 +3033,8 @@ function lobbyWallBenchRuns(hub, shelfLimit) {
   return runs;
 }
 
-// Split the circular furniture into two halves around the clear strip used by the occupancy graph.
+// The furnished lobby is part of the public corridor. Seating flanks the aisle
+// used by the occupancy graph, leaving the route between the two arches open.
 function drawSharedLobby(mesh, hub, y, seed = 0, assembly = false, drawActivity) {
   const { mark, box, quad, tri, textureLine } = mesh,
     { axis, passage, tableRadius, couchInner, couchOuter, shelfOuter, arch } = hub.layout,
@@ -3658,6 +3668,8 @@ function drawPlazaZone(mesh, q, cx, cz, base, i, prefix = 'Public_Plaza_', winte
   }
 }
 
+// Turn the solved programme, circulation and dock reservations into named
+// geometry. A full export draws all floors even when Massing shows a cutaway.
 function buildMesh(m, exporting = false, view = state, preview = null) {
   const b = meshBuilder(),
     { solid, lines, glass, quad, tri, line, sector, box, ringPoint, mark, groups } = b;

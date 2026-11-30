@@ -33,6 +33,7 @@
   </svg>
   <h1><span class="app-brand-name">Poly Nation</span> <span class="app-brand-caption">Cross Pollination Laboratory</span></h1>
  </div><div class="header-actions">
+<!-- Read the project from massing and assembly to siting, seasonal rendering and drawing. -->
 <nav class="workspace-nav" aria-label="Project views">
  <button id="openMassing" type="button" aria-controls="massingPhase" aria-current="page">Massing</button>
  <button id="openMaterials" type="button" aria-controls="materialsPhase">Materials</button>
@@ -46,6 +47,7 @@
 </nav>
 <button id="projectSettingsToggle" type="button" aria-controls="design-panel" aria-expanded="true">Project settings</button>
 <details class="file-menu"><summary>Files &amp; export</summary><div class="file-menu-content"><button id="import">Load JSON</button><input accept=".json,application/json" hidden="" id="importFile" type="file"/><button id="export">Save JSON</button><div class="menu-label">3D geometry</div><button id="export3DM">Export 3DM</button><button id="exportRhinoScript" title="Offline alternative: run this generated Python script inside Rhino">Rhino script</button></div></details><span aria-live="polite" id="exportStatus" role="status"></span><span class="credit" id="saveStatus" style="align-self:center"></span></div></header>
+<!-- The topology map keeps spatial relationships visible while the designer tests the annular plan. -->
 <div class="layout" id="massingPhase"><aside id="design-panel"><div class="topology-persistent" id="program-panel-0">
 <div class="topology-heading">
 <h2>Topology Designer</h2>
@@ -178,6 +180,7 @@
  <button id="editProgramming" type="button" aria-pressed="false">Edit programming</button>
  <button id="reset" type="button" title="Restore every setting to its default">Reset design</button>
 </div>
+<!-- Keep encounter results beside the live model so people can compare routes and destinations. -->
 <div id="error"></div></div><section aria-label="Live cross-pollination dashboard" class="cp-dashboard">
 <div class="cp-main"><div class="cp-dash-head"><h2>Cross pollination</h2><span class="cp-live-status" id="cpLiveStatus">Starting</span></div><div class="cp-main-value"><b id="cpScore" title="Weighted points per 100 active visitor-minutes">—</b><span>weighted points /<br/>100 visitor-min</span></div></div>
 <div class="cp-dash-stats"><div><span>Encounters</span><b id="cpDashEncounters">0</b></div><div><span title="Encounters where both agents last left different rooms or modules">Different prior rooms</span><b id="cpDashMemory">0</b></div><div><span>Cross-species</span><b id="cpDashSpecies">0</b></div><div><span>Simulated time</span><b id="cpDashTime">0m 0s</b></div></div>
@@ -224,6 +227,7 @@
   </div>
  </form>
 </dialog>
+<!-- Keep the illustrated deck and decision record in step with the standalone presentation. -->
 <section id="designRationale" class="rationale" hidden aria-labelledby="drTitle">
  <div class="dr-wrap">
  <div class="dr-top"><span class="dr-kicker">POLY NATION / DESIGN RECORD / NOVEMBER 2026</span><div><button id="drPrint" type="button">Print / save as PDF</button> <button id="drBack" type="button">← Back to laboratory</button></div></div>
@@ -234,7 +238,7 @@
  <button id="drNext" type="button">Next →</button>
 </div>
 <div class="dr-hero"><div><p class="dr-kicker">ARCH 606 · SAPL · University of Calgary</p><h2 id="drTitle" tabindex="-1">Architecture as a<br/>cross-pollination system.</h2><p class="dr-lead">Poly Nation began with a question about living together across differences. The designer brought sex, support, safety and sanctuary into one civic project and asked what sharing space could change.</p>
-<p>At Calgary’s former Canada Creosote site, a permanent ring and removable rooms bring together pleasure, care, emergency service and visible work on the land. People can cross the atrium, pause at a shared threshold, find a quieter place or take a ride. The project explores what those choices make possible.</p></div><figure class="dr-hero-image"><img src="assets/rationale/current-site.webp" width="1700" height="1000" alt="The current annular building, public gantry ring, river wheel and canal network in Parcel 4."><figcaption>Poly Nation / Infinite Rinse. Current site model study with illustrative terrain and ride placements.</figcaption></figure></div>
+<p>At Calgary’s former Canada Creosote site, a permanent ring and removable rooms bring together pleasure, care, emergency service and visible work on the land. People can cross the atrium, pause at a shared threshold, find a quieter place or take a ride. The project explores what those choices make possible.</p></div><figure class="dr-hero-image"><img src="assets/rationale/current-site.webp" data-project-image="site" data-project-source="reference" width="1440" height="900" alt="The current annular building, public gantry ring, river wheel and canal network in Parcel 4."><figcaption>Poly Nation / Infinite Rinse. The annular building and its West Village surroundings. <span class="dr-project-image-source">Reference capture from the supplied variation 609 project, at 104° in Parcel 4.</span></figcaption></figure></div>
 
 <article id="drSite" class="dr-section"><div class="dr-section-heading"><span>WEST VILLAGE, CALGARY</span><h2>Repair as a public project.</h2><p>Poly Nation places civic life above a ground in repair. Infinite Rinse brings pumping, filtration, cultivation and public education into the architectural programme.</p></div>
 <figure class="dr-wide-figure">
@@ -322,7 +326,7 @@
 <div class="dr-section-heading"><span>05 / PUBLIC REALM</span><h2>The district path comes through the building.</h2><p>A walk through West Village can become a visit to the atrium, the canal edge, or the public roof.</p></div>
 
 <div class="dr-visual-layout">
-  <figure class="dr-model-figure"><img src="assets/rationale/current-site.webp" width="1700" height="1000" alt="Oblique model view showing the annular building, outboard runway, Bow River wheel, canal bridges and Pumphouse Theatre."><figcaption>Parcel 4 model study. Registered water and paths are shown on a schematic elevation surface, with one arrangement of placed rides.</figcaption></figure>
+  <figure class="dr-model-figure"><img src="assets/rationale/current-site.webp" data-project-image="site" data-project-source="reference" width="1440" height="900" alt="Oblique model view showing the annular building, outboard runway, Bow River wheel, canal bridges and Pumphouse Theatre."><figcaption>Parcel 4 study showing the building, district routes and canal network. <span class="dr-project-image-source">Reference capture from the supplied variation 609 project, at 104° in Parcel 4.</span></figcaption></figure>
   <div class="dr-visual-notes">
     <div><h3>A daily route through the atrium</h3><p>Where paths can reconnect at both ends, the district walk enters one lobby, passes through the greenhouse and leaves by the opposite lobby. Bridges and dry landings keep the surrounding waterfront routes connected.</p></div>
     <div><h3>Places to stop along the edge</h3><p>Canals break up the original continuous plaza. Where dry land remains, a promenade, a climbing-wall forecourt, courts, seating, and planted paths give people different reasons to stay. Juniper groves add shelter and room for small-scale berry collection and dispatch.</p></div>
@@ -344,7 +348,7 @@
   <figcaption>The outboard track stays level as the passenger cars rise and dip. Module pickup and removal use the same canal berth.</figcaption>
 </figure>
 <div class="dr-visual-layout dr-play-notes">
-  <figure class="dr-model-figure"><img src="assets/rationale/current-gantry.webp" width="1450" height="870" alt="Two strings of passenger cars beside raised boarding platforms, with the public stair and traveling gantry visible."><figcaption>Current boarding study. The stair connects the district path to the platform. Two strings of cars stop on either side of the gantry.</figcaption></figure>
+  <figure class="dr-model-figure"><img src="assets/rationale/current-gantry.webp" data-project-image="boarding" data-project-source="reference" width="1440" height="900" alt="Two strings of passenger cars beside raised boarding platforms, with the public stair and traveling gantry visible."><figcaption>The elevated gantry can carry passengers between freight operations. <span class="dr-project-image-source">Reference capture from the supplied variation 609 project, at 104° in Parcel 4.</span></figcaption></figure>
   <div class="dr-visual-notes">
     <div><h3>Ride the infrastructure</h3><p>A ground-connected station makes the service runway a public destination between exchanges. The stair and lift, where it fits, bring people to the platform. The path beneath the rails stays open.</p></div>
     <div><h3>Move through the building</h3><p>The Prater-inspired swing rises through the greenhouse from the glazed roof ridge. The slide connects two Infinite Rinse rooms, and the climbing wall brings people up from the promenade and back to it.</p></div>
@@ -355,7 +359,7 @@
 <article id="drParcel4" class="dr-section">
 <div class="dr-section-heading"><span>PARCEL 4 / SEASONS AND COMFORT</span><h2>Winter changes the places people can use.</h2><p>The designer treats seasonal comfort as part of the public route, the water’s edge, and the choice to stay.</p></div>
 
-<div class="dr-media-pair"><figure class="dr-model-figure"><img src="assets/rationale/summer-study.webp" width="767" height="704" alt="Summer view of the ring and site with green terrain and connected open water."><figcaption><strong>Summer.</strong> Open water connects the river and canals. Paths, terraces and the roof support different kinds of outdoor use.</figcaption></figure><figure class="dr-model-figure"><img src="assets/rationale/winter-study.webp" width="767" height="704" alt="The same site in winter with roof snow, cleared walks, frozen waterways, and an open pocket near the wheel."><figcaption><strong>Winter.</strong> Snow holds on roofs and beside cleared paths. Ice connects the water system around the operating pocket at the wheel.</figcaption></figure></div>
+<div class="dr-media-pair"><figure class="dr-model-figure"><img src="assets/rationale/summer-study.webp" data-project-image="summer" data-project-source="reference" width="1440" height="900" alt="Summer view of the ring and site with green terrain and connected open water."><figcaption><strong>Summer.</strong> Open water connects the river and canals. Paths, terraces and the roof support different kinds of outdoor use. <span class="dr-project-image-source">Reference capture from the supplied variation 609 project, at 104° in Parcel 4.</span></figcaption></figure><figure class="dr-model-figure"><img src="assets/rationale/winter-study.webp" data-project-image="winter" data-project-source="reference" width="1440" height="900" alt="The same site in winter with roof snow, cleared walks, frozen waterways, and an open pocket near the wheel."><figcaption><strong>Winter.</strong> Snow holds on roofs and beside cleared paths. Ice connects the water system around the operating pocket at the wheel. <span class="dr-project-image-source">Reference capture from the supplied variation 609 project, at 104° in Parcel 4.</span></figcaption></figure></div>
 <div class="dr-summary dr-atrium-decisions">
   <div><h3>A tempered threshold</h3><p>The atrium and open galleries are semi-outdoor spaces. Enclosed rooms and modules have their own comfort strategies. The heat and daylight study compares open, glazed and seasonal canal edges through how they feel for walking, waiting and lingering.</p></div>
   <div><h3>Grounds that stay in use</h3><p>Roof walks are kept clear, and snow can drift beside them and on exposed roofs. Some decks get removable glazed winter enclosures. Terraces, courts and the river wheel keep distinct winter uses, and ordinary boating follows the open water season.</p></div>
@@ -510,7 +514,7 @@
 <div class="dr-record-evidence">
   <h3>From the sketchbook to Parcel 4</h3>
   <figure class="dr-model-figure dr-sketch"><img src="assets/rationale/design-sketches.webp" width="1450" height="938" alt="Four pages of the designer’s sketchbook showing overlapping Sex, Support and Safety, early modular tests and the addition of Sanctuary." loading="lazy"><figcaption>The designer’s sketchbook names the civic themes and asks what people, other species, ideas and floodwater might do in the same district. <a href="references/arch606-esterhuizen-vian-phase-2.pdf#page=2">Phase 2, p. 2</a></figcaption></figure>
-  <div class="dr-media-pair"><figure class="dr-model-figure"><img src="assets/rationale/phase-two-site.webp" width="1266" height="797" alt="Phase 2 isometric with two linked radial building clusters, a swing mast, Ferris wheel, and orange paths around a canal network." loading="lazy"><figcaption><strong>Phase 2.</strong> Two linked radial clusters sit among canals, paths and rides. The mast and river wheel already mark the public landscape. <a href="references/arch606-esterhuizen-vian-phase-2.pdf#page=4">Phase 2, p. 4</a></figcaption></figure><figure class="dr-model-figure"><img src="assets/rationale/current-site.webp" width="1700" height="1000" alt="Current Parcel 4 model with one annular building, the tall swing mast, outboard gantry runway, river wheel, and several canals." loading="lazy"><figcaption><strong>Current study.</strong> One ring holds occupied rooms around a public greenhouse. The elevated gantry adds a second ring, and site paths, banks and neighbours shape the edges.</figcaption></figure></div>
+  <div class="dr-media-pair"><figure class="dr-model-figure"><img src="assets/rationale/phase-two-site.webp" width="1266" height="797" alt="Phase 2 isometric with two linked radial building clusters, a swing mast, Ferris wheel, and orange paths around a canal network." loading="lazy"><figcaption><strong>Phase 2.</strong> Two linked radial clusters sit among canals, paths and rides. The mast and river wheel already mark the public landscape. <a href="references/arch606-esterhuizen-vian-phase-2.pdf#page=4">Phase 2, p. 4</a></figcaption></figure><figure class="dr-model-figure"><img src="assets/rationale/current-site.webp" data-project-image="site" data-project-source="reference" width="1440" height="900" alt="Current Parcel 4 model with one annular building, the tall swing mast, outboard gantry runway, river wheel, and several canals." loading="lazy"><figcaption><strong>Current study.</strong> One ring holds occupied rooms around a public greenhouse. The elevated gantry adds a second ring, and site paths, banks and neighbours shape the edges. <span class="dr-project-image-source">Reference capture from the supplied variation 609 project, at 104° in Parcel 4.</span></figcaption></figure></div>
 </div>
 <nav class="dr-record-controls" aria-label="Chapters in the design decision record">
  <button id="drExpandDecisions" type="button" aria-controls="drDecisionChapters">Expand all decisions</button>
@@ -582,7 +586,7 @@
 
 <div class="dr-record-evidence">
   <h3>How the outboard ring changed</h3>
-  <div class="dr-media-pair dr-three-views"><figure class="dr-model-figure"><img src="assets/rationale/gantry-moat-study.webp" width="1163" height="533" alt="Earlier crane geometry on a low ring built into a moat around the building." loading="lazy"><figcaption><strong>Moat option.</strong> A low outboard runway uses a continuous water ring. Interlocked drawbridges restore the public approaches when the moving gantry allows them. <a href="https://github.com/heyvian/poly-nation/commit/33876b5">Gantry alternatives</a></figcaption></figure><figure class="dr-model-figure"><img src="assets/rationale/gantry-early-ride.webp" width="1163" height="547" alt="Earlier raised steel runway with one short string of Caterpillar cars, facing the perimeter modules." loading="lazy"><figcaption><strong>Early elevated ride.</strong> One string of articulated cars rides the outboard track. Later studies add cars on both sides and ground-connected boarding. <a href="https://github.com/heyvian/poly-nation/commit/c2bb06f">First Caterpillar study</a></figcaption></figure><figure class="dr-model-figure"><img src="assets/rationale/current-gantry.webp" width="1450" height="870" alt="Current Caterpillar cars stopped either side of the gantry tower at a raised platform with ground-access stair." loading="lazy"><figcaption><strong>Current elevated ride.</strong> Passengers board from the district. The gantry returns to carrying cassettes when modules move in or out by canal.</figcaption></figure></div>
+  <div class="dr-media-pair dr-three-views"><figure class="dr-model-figure"><img src="assets/rationale/gantry-moat-study.webp" width="1163" height="533" alt="Earlier crane geometry on a low ring built into a moat around the building." loading="lazy"><figcaption><strong>Moat option.</strong> A low outboard runway uses a continuous water ring. Interlocked drawbridges restore the public approaches when the moving gantry allows them. <a href="https://github.com/heyvian/poly-nation/commit/33876b5">Gantry alternatives</a></figcaption></figure><figure class="dr-model-figure"><img src="assets/rationale/gantry-early-ride.webp" width="1163" height="547" alt="Earlier raised steel runway with one short string of Caterpillar cars, facing the perimeter modules." loading="lazy"><figcaption><strong>Early elevated ride.</strong> One string of articulated cars rides the outboard track. Later studies add cars on both sides and ground-connected boarding. <a href="https://github.com/heyvian/poly-nation/commit/c2bb06f">First Caterpillar study</a></figcaption></figure><figure class="dr-model-figure"><img src="assets/rationale/current-gantry.webp" data-project-image="boarding" data-project-source="reference" width="1440" height="900" alt="Current Caterpillar cars stopped either side of the gantry tower at a raised platform with ground-access stair." loading="lazy"><figcaption><strong>Elevated ride study.</strong> Passengers board from the district. The gantry returns to carrying cassettes when modules move in or out by canal. <span class="dr-project-image-source">Reference capture from the supplied variation 609 project, at 104° in Parcel 4.</span></figcaption></figure></div>
 </div><div class="dr-decision-record">
 <details class="dr-decision-entry" id="drDecision-13"><summary>13. Give the dock a life after the module</summary>
 <p>The permanent dock guides and supports the plug-in cassette. Its interface includes a level sill and access from the outer corridor, practical reveals at the curved wall, independent services and a closure that protects the core during an exchange. The designer&#x27;s redlines study dry quick-connects, a demountable joint and replaceable facade and services. The closure developed from an early fold-down infill idea to a folded shutter that can stack above the threshold. A module&#x27;s own weather seal and seasonal enclosure can work independently of the permanent closure. Recessed or projecting flat dock collars on the round core and a continuously faceted facade are alternatives for aligning straight door frames to the ring. Public balconies and gardens need guards and usable door approaches when the cassette is an outdoor deck. <a href="references/Poly_Nation_Drawn_Redlines.pdf#page=5">Residential redline</a> · <a href="references/Poly_Nation_Phase3_Complete_Design_Package.pdf#page=28">Phase 3 1:25 interface</a> · <a href="docs/DESIGN_RATIONALE.md#what-stays-when-a-module-leaves">Dock interface and structural options</a></p>
@@ -700,6 +704,7 @@
  </div>
 </section>
 
+<!-- Study the permanent structure, dock fittings and individually finished modules at different scales. -->
 <section class="materials-phase" id="materialsPhase" aria-labelledby="materialsTitle" hidden>
  <aside class="material-controls" aria-label="Material assignments">
   <h2 id="materialsTitle" tabindex="-1">Materials</h2>
@@ -858,9 +863,11 @@
   </form>
  </dialog>
 </section>
+<!-- Use controlled projections and sections to explain the building, district and individual joints. -->
 <section id="drawingsPhase" class="drawing-workspace" hidden aria-labelledby="drawingsTitle">
  <aside class="drawing-controls">
   <h2 id="drawingsTitle" tabindex="-1">Drawings</h2>
+  <button type="button" id="openPhase3Deliverables" aria-controls="drawingDocumentStage" aria-pressed="false">Phase 3 deliverables</button>
   <label class="drawing-view-field">Document sets
    <select id="drawingDocument">
     <option value="">Single drawing</option>
@@ -870,8 +877,27 @@
     <option value="structure">Structural load study</option>
     <option value="cranes">Crane study drawings</option>
     <option value="site-sections">West Village site sections</option>
+    <option value="phase3">All deliverables · Phase 3</option>
    </select>
   </label>
+  <div id="phase3DrawingControls" hidden>
+   <p class="hint">Print the complete packet at actual size on A0 landscape. <a href="references/261113-ARCH-606-PHASE-3.pdf" target="_blank" rel="noopener">Phase 3 assignment</a></p>
+   <label class="drawing-view-field">Photo category
+    <select id="phase3EvidenceCategory">
+     <option value="artefact">1A2 · 3D study artefact</option>
+     <option value="massing">2C1 · Updated massing model</option>
+     <option value="materials">3A1 · Material study models</option>
+     <option value="building">3B1 · Building model</option>
+     <option value="process">3C · Progress and process</option>
+    </select>
+   </label>
+   <label class="drawing-view-field">Add photographs
+    <input id="phase3EvidenceFiles" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
+   </label>
+   <button id="phase3ClearEvidence" type="button" disabled>Clear photos in this category</button>
+   <p class="hint" id="phase3EvidenceStatus" role="status"></p>
+   <p class="hint">Photos stay in this tab until you reload.</p>
+  </div>
   <div id="siteDrawingControls" hidden>
    <label class="drawing-view-field">Site context line strength <output id="drawingSiteContextValue" for="drawingSiteContext">55%</output>
     <input id="drawingSiteContext" type="range" min="0" max="100" step="1" value="55" aria-describedby="drawingSiteContextNote">
@@ -1077,12 +1103,13 @@
   </div>
  </div>
  <div id="drawingDocumentStage" class="drawing-stage" hidden>
-  <div class="drawing-toolbar"><button type="button" class="primary" id="printDocument">Print / save PDF</button></div>
+  <div class="drawing-toolbar"><button type="button" class="primary" id="printDocument">Print / save PDF</button> <span id="phase3DrawingStatus" role="status" hidden></span></div>
   <div id="documentPages" class="study-pages"></div>
  </div>
 </section>
 <div id="floorPrintPages" aria-hidden="true"></div>
 <div id="documentPrintPages" aria-hidden="true"></div>
+<!-- Inspect the fixed structure and modular connections as an assembly, with schematic load readouts. -->
 <section id="buildPhase" class="drawing-workspace" hidden aria-labelledby="buildTitle">
  <aside class="drawing-controls">
   <h2 id="buildTitle" tabindex="-1">Build</h2>
@@ -1141,6 +1168,7 @@
   </div>
  </div>
 </section>
+<!-- Frame the occupied building and site under the seasonal light set in Site. -->
 <section id="renderPhase" class="drawing-workspace" hidden aria-labelledby="renderTitle">
  <aside class="drawing-controls">
   <h2 id="renderTitle" tabindex="-1">Render</h2>
@@ -1181,6 +1209,7 @@
   </div>
  </div>
 </section>
+<!-- Place the core and public amenities on the registered parcel plan and preview their terrain connections. -->
 <section id="sitePhase" class="drawing-workspace site-workspace" hidden aria-labelledby="siteTitle">
  <aside class="drawing-controls site-controls">
   <h2 id="siteTitle" tabindex="-1">West Village</h2>
@@ -1247,6 +1276,7 @@
    <p id="siteSunStatus" class="hint"></p>
    <p id="siteWinterStatus" class="hint" hidden>Winter study · canal boating suspended. Rides continue. Boats are stored above the ice. Sled equipment and a hose-carrying drone represent winter Firehall response.</p>
   </section>
+  <!-- The site planner keeps play, planting, seating and freight transfer as separately editable placements. -->
   <section class="site-control-group" aria-labelledby="siteAttractionsTitle">
    <h3 id="siteAttractionsTitle">Place and edit site objects</h3>
    <label class="drawing-view-field">Plan tool
@@ -1329,6 +1359,7 @@
      <image id="sitePlanImage"></image>
      <path id="sitePlanRiver" fill="#76aebc" fill-opacity="0.68" pointer-events="none"></path>
      <path id="sitePlanCanals" fill="#53a095" fill-opacity="0.82" pointer-events="none"></path>
+     <path id="sitePlanCanalCoping" fill="none" stroke="#7b8583" stroke-width="0.75" pointer-events="none"></path>
      <g id="sitePlanCirculation" pointer-events="none"></g>
      <rect id="siteStudyLimits" fill="none" stroke="#344b3d" stroke-width="1.5" stroke-dasharray="6 4" pointer-events="none"></rect>
      <polygon id="siteParcelBoundary" fill="#ecdb9f" fill-opacity="0.22" stroke="#625527" stroke-width="1.9" stroke-dasharray="5 2" pointer-events="none"></polygon>
@@ -1357,6 +1388,7 @@
     <canvas id="siteCanvas" aria-label="West Village terrain and placed building"></canvas>
     <div class="view-top"><div class="actions">
      <button id="siteAxo" type="button">3D</button><button id="sitePlan" type="button">Plan · N ↑</button><button id="siteFit" type="button">Fit</button><button id="siteFocus" type="button">Fit building</button>
+     <button id="siteCanalDetail" type="button" hidden>Canal walls</button>
     </div><div id="siteAxoCompass" class="site-axo-compass" role="group" aria-label="Site view compass">
      <svg id="siteNorthArrow" viewBox="0 0 28 28" role="img" aria-label="North in the current view">
       <path d="M14 3l6 15-6-3-6 3 6-15z" fill="currentColor"/><path d="M14 15v8" stroke="currentColor" stroke-width="1.3"/>
@@ -1367,6 +1399,7 @@
   </div>
  </div>
 </section>
+<!-- Compare indoor comfort targets with the tempering of atrium walks and canal-side circulation. -->
 <section id="climatePhase" aria-labelledby="climateTitle" hidden>
  <div class="climate-heading">
   <div>
@@ -1463,6 +1496,7 @@
   </div>
  </div>
 </section>
+<!-- The physical kit separates the model so the core, docks and overhead equipment can be inspected. -->
 <section id="printPhase" aria-labelledby="printTitle" hidden>
  <header class="print-heading">
   <div><h2 id="printTitle" tabindex="-1">3D Print</h2><p>Generate a model kit for the Bambu Lab X1 Carbon.</p></div>
@@ -1535,6 +1569,8 @@
 <script defer src="src/drawing-geometry.js"></script>
 <script defer src="src/connection-details.js"></script>
 <script defer src="src/drawing-documents.js"></script>
+<script defer src="src/phase3-drawings.js"></script>
+<script defer src="src/project-images.js"></script>
 <script defer src="src/rationale.js"></script>
 <script defer src="src/drawings.js"></script>
 <script defer src="src/build.js"></script>
@@ -1542,6 +1578,7 @@
 <script defer src="assets/data/west-village-circulation.js"></script>
 <script defer src="src/site-plan.js"></script>
 <script defer src="src/render.js"></script>
+<script defer src="src/site-canal-graffiti.js"></script>
 <script defer src="src/site-water.js"></script>
 <script defer src="src/site-circulation.js"></script>
 <script defer src="src/site-terrain.js"></script>
@@ -1549,6 +1586,7 @@
 <script defer src="src/site-module-berth.js"></script>
 <script defer src="src/site-gantry-boarding.js"></script>
 <script defer src="src/site-walkers.js"></script>
+<script defer src="src/site-coaster-supports.js"></script>
 <script defer src="src/site-coaster.js"></script>
 <script defer src="src/site-attractions.js"></script>
 <script defer src="src/site-season.js"></script>

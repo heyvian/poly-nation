@@ -1,4 +1,5 @@
 """Exercise the app's workspaces and export paths with Chromium's software canvas."""
+# Opening a presentation or drawing should leave the same authored geometry and occupancy study in memory.
 
 from pathlib import Path
 import os, shutil

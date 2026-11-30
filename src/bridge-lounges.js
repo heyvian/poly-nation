@@ -1,5 +1,7 @@
 'use strict';
 
+// Fit small conversation groups in leftover space beside bridge approaches.
+// Each group has an opening toward a public route and inward-facing seats around a shared mat.
 const BRIDGE_SEAT_RADIUS = 1.06;
 const BRIDGE_COMPACT_SCALE = 0.92;
 const bridgeMatOutline = Array.from({ length: 48 }, (_, i) => {
@@ -18,8 +20,8 @@ function bridgeSeatDistance(point, from, to) {
 function bridgeLounges(model, navigation = null) {
   const circulation = model.circulation;
   if (circulation.bridgeLoungeSeed == null || !circulation.bridges.length) return [];
-  // A material snapshot or drawing can open without starting a live simulation.
-  // Use the same paths to fit the furniture in either order.
+  // Fit to the same paths when drawings or materials load before the live simulation.
+  // Build the graph without seat spurs so furniture can fit against an existing public route.
   if (!bridgeLoungeCache.has(model))
     bridgeLoungeCache.set(model, fitBridgeLounges(model, navigation ?? buildNavigation(model, false)));
   return bridgeLoungeCache.get(model);
@@ -42,9 +44,8 @@ function fitBridgeLounges(model, { nodes, edges, reachable }) {
         (together(q.start, landing.end) || together(q.end, landing.start))),
       floor = [landing, ...flanks];
     if (R - r < 3.15) continue;
-    // The room packer reserves the bridge passage first and puts the real
-    // programme walls along it. An undersized room at either shoulder can
-    // leave a recess. Fit seats in that resulting space, off the corridor axis.
+    // The room packer reserves the passage first. A shoulder too small for a program room
+    // can leave a recess for seating clear of the bridge's through route.
     const inFloor = ([x, z]) => {
       const radius = Math.hypot(x, z), angle = Math.atan2(z, x);
       return floor.some((q) => radius >= q.r - 1e-6 && radius <= q.R + 1e-6 && angleIn(q, angle));
@@ -160,6 +161,7 @@ function fitBridgeLounges(model, { nodes, edges, reachable }) {
       while (matRadius >= 0.68 && !bridgeMatOutline.every(([u, v]) => inFloor([x + u * matRadius, z + v * matRadius])))
         matRadius -= 0.08;
       if (matRadius < 0.68 || selected.some((group) => distance(group.court, court) < group.matRadius + matRadius)) return null;
+      // Record the route from the corridor to the mat and each seat for simulated visitors.
       return { court, matRadius, seats: seats.map(({ entry, ...seat }) => ({ ...seat, route: [anchor, court, entry] })) };
     }
     function findCircle({ count, opening, radii }, scale) {

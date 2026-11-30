@@ -157,6 +157,8 @@ function printPlateBatches(parts) {
     a.material.localeCompare(b.material));
 }
 
+// Batch fit samples separately and pack each material into rows clear of the
+// reserved bed area. Every part is also available as an individual STL.
 function printPackPlates(parts) {
   const ordered = (part) => [Math.max(part.size[0], part.size[1]), part.size[0] * part.size[1]],
     edge = PRINT_BED_WIDTH - PRINT_BED_MARGIN, centeredEdge = PRINT_BED_WIDTH - PRINT_X1C_CORNER.x,
@@ -298,6 +300,7 @@ function printAssemblyView(entries, vertical, title, left, top, width, height) {
     `<text x="${left + width - 14}" y="${top + height - 13}" text-anchor="end" class="note">${printDimension([spanX, spanY])} extent</text>`;
 }
 
+// Index the pieces in assembled plan and elevation so a part can be identified after printing.
 function printAssemblySVG(kit) {
   const width = 1120, viewTop = 103, viewHeight = 420, viewWidth = 526,
     groups = [...new Set(kit.parts.filter(part => !part.guide).map(part => part.group))],
@@ -339,6 +342,7 @@ function printAssemblySVG(kit) {
 </svg>\n`;
 }
 
+// Pair actual-size clear-sheet templates with a labeled placement guide.
 function printInsertSheets(inserts) {
   const margins = 7, gap = 6, records = inserts.map((insert, i) => {
     const { shape } = insert;
@@ -438,6 +442,7 @@ Use acrylic/cut-paths.svg for the cutter. It contains closed outlines at 1:1 in 
 `;
 }
 
+// Bundle the meshes, cut templates and assembly locations so the model can be made offline.
 function buildPrintPackage(kit) {
   if (!kit.parts.length) throw new RangeError('Choose at least one part for the print package.');
   const plates = printPlates(kit), files = [

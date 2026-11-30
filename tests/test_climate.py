@@ -1,4 +1,5 @@
 """Check the extreme-day model and its live envelope controls."""
+# The study contrasts weather exposure at the atrium with controlled comfort in the occupied core.
 
 import os
 import re

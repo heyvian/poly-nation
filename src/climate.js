@@ -17,6 +17,8 @@ const CLIMATE_DAYS = {
     wind: 2.6, source: CLIMATE_STATION + '&Year=2018&Month=8' }
 };
 
+// Use the station's observed daily extremes as bounds for a modeled hourly profile.
+// Wind is assumed, and the solar estimate comes from a separate clear-sky model.
 function climateWeatherDay(key) {
   const day = CLIMATE_DAYS[key] ?? CLIMATE_DAYS.cold, lowHour = key === 'hot' ? 5 : 8, highHour = key === 'hot' ? 16 : 15,
     range = day.high - day.low;
@@ -55,6 +57,8 @@ function climateClearSky(altitude) {
   return { direct, diffuse, horizontal: direct * sine + diffuse };
 }
 
+// Each floor has an enclosed core zone and a semi-outdoor atrium zone that includes
+// the open circulation. Individual modules enter the study through their dock interfaces.
 function climateEnvelope(model, winter = false) {
   const floors = model.layers.length, pitch = modelFloorPitch(model), r = model.r, R = model.R,
     site = model.sitePlan ?? null, canal = site?.canalAtrium,
@@ -178,6 +182,7 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
     capacities = [...geometry.map(q => q.area * 112000 + q.volume * AIR_HEAT_CAPACITY),
       ...geometry.map((q, f) => court * (f ? 26000 : 69000) +
         (court + q.ringArea - q.area) * pitch * AIR_HEAT_CAPACITY)];
+  // The controlled and free-running cases share the same weather and solar inputs.
   const solar = Array.from({ length: 24 * CLIMATE_STEPS }, (_, step) => {
     const met = climateWeatherAt(weather, (step + 0.5) / CLIMATE_STEPS), roof = climateRoofSun(envelope, met, glazing),
       wall = geometry.map(q => q.glazedFaces.reduce((sum, face) => {
@@ -188,6 +193,7 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
   });
   function dayTrace(conditioned) {
     let temperatures = Array(count).fill(day === 'hot' ? 23 : 19), hours = [];
+    // Repeat the same day until its starting and ending temperatures nearly agree.
     for (let round = 0; round <= 14; round++) {
       const initial = [...temperatures];
       hours = [];
@@ -241,6 +247,8 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
           }
           rhs[atrium] += met.roof.heat * 0.22 / floors + (occupied ? 1.0 : 0.3) * court / floors;
         }
+        // Enclosed rooms use ideal heating and cooling. Limited winter heat
+        // in the atrium aims for a lower air temperature of 8 °C.
         const next = [...temperatures];
         const equation = i => rhs[i] + adjacent[i].reduce((sum, [j, ua]) => sum + next[j] * ua, 0);
         for (let sweep = 0; sweep < 30; sweep++) {
@@ -257,6 +265,7 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
         temperatures = next;
         const loads = Array.from({ length: floors }, (_, i) => conditioned ? (diagonal[i] * next[i] - equation(i)) / 1000 : 0),
           zoneHours = geometry.map((zone, f) => {
+            // The displayed comfort estimate combines air and nearby surface temperatures.
             const atriumAir = next[floors + f], coreAir = next[f],
               skyFactor = Math.max(0.15, r ** 2 / (r ** 2 + ((floors - f - 0.5) * pitch) ** 2)),
               roofRadiant = roofU * 0.13 * (outside - atriumAir),
@@ -301,7 +310,8 @@ const climateSelection = (() => {
 })();
 
 function climateStudySun() {
-  return climateSun(climateWeatherDay(climateSelection.day).dayOfYear, climateSelection.hour + 0.5);
+  const day = CLIMATE_DAYS[climateSelection.day] ?? CLIMATE_DAYS.cold;
+  return climateSun(day.dayOfYear, climateSelection.hour + 0.5);
 }
 
 function climateFinStamp(model) {
@@ -368,6 +378,8 @@ function climateInterpretation(result, hour, floor) {
   ].map(([title, text]) => `<p><strong>${title}</strong> ${text}</p>`).join('');
 }
 
+// Keep privately owned module output separate from the shared mast and gantry supply.
+// Orientation and simple shading factors give a concept estimate at the selected hour.
 function climatePhotovoltaics(model, assignments, seed) {
   const bearing = model.sitePlan?.angle ?? model.siteGeometry?.angle ?? 0,
     occupied = model.slots.filter(slot => !slot.blocked && (slot.p !== EMPTY || slot.use === 'retail')),
@@ -543,8 +555,9 @@ const climateWorkspace = (() => {
     }
   }
 
+  // Scrubbing the hour selects from the cached day and updates the linked diagrams.
   function showHour() {
-    if (!result) return;
+    if (phase.hidden || !result) return;
     const { floor, hour } = climateSelection, row = result.controlled[hour], zone = row.zones[floor],
       sun = climateStudySun(), altitude = sun.altitude * 180 / Math.PI,
       heat = result.controlled.map(entry => climateSum(entry.zones, 'heat')),
@@ -579,6 +592,7 @@ const climateWorkspace = (() => {
   }
 
   function open(modelToStudy) {
+    if (phase.hidden) return;
     const placed = modelToStudy.sitePlan ? modelToStudy : siteWorkspace.designModel(modelToStudy);
     result = runClimateStudy(placed, climateSelection);
     solarPanels = climatePhotovoltaics(placed, materialWorkspace.assignments(), state.seed);
@@ -613,14 +627,17 @@ const climateWorkspace = (() => {
     showHour();
   }
 
+  function refreshStudy() {
+    if (phase.hidden) return;
+    if (pending) update();
+    else open(model);
+  }
+
   for (const [id, key] of options) {
     $(id).addEventListener('change', ({ target }) => {
       const value = target.value;
-      appWork.run('Updating the building and climate study…', () => {
-        state[key] = key === 'atriumOpaquePct' ? Number(value) : value;
-        update();
-        if (!phase.hidden) open(model);
-      });
+      state[key] = key === 'atriumOpaquePct' ? Number(value) : value;
+      scheduleUpdate();
     });
   }
   $('climateOpaque').addEventListener('input', event => {
@@ -629,13 +646,13 @@ const climateWorkspace = (() => {
   dayControl.addEventListener('change', () => {
     climateSelection.day = dayControl.value;
     saveSelection();
-    if (climateFinStamp(model)) refreshView();
-    open(model);
+    if (climateFinStamp(model)) massingMeshDirty = true;
+    refreshStudy();
   });
   glassControl.addEventListener('change', () => {
     climateSelection.glass = glassControl.value;
     saveSelection();
-    open(model);
+    refreshStudy();
   });
   floorControl.addEventListener('change', () => {
     climateSelection.floor = Number(floorControl.value);
@@ -644,12 +661,10 @@ const climateWorkspace = (() => {
   });
   hourControl.addEventListener('input', () => {
     climateSelection.hour = Number(hourControl.value);
+    if (climateFinStamp(model)) massingMeshDirty = true;
     showHour();
   });
-  hourControl.addEventListener('change', () => {
-    saveSelection();
-    if (climateFinStamp(model)) refreshView();
-  });
+  hourControl.addEventListener('change', saveSelection);
   $('climateCsv').addEventListener('click', () => {
     if (!result) return;
     const rows = ['date,time_mst,level,outdoor_air_c,core_air_hvac_c,core_operative_hvac_c,core_operative_free_c,atrium_edge_operative_c,atrium_edge_lux,core_heating_kw,core_cooling_kw,roof_solar_kw,atrium_background_heat_kw'];
@@ -660,8 +675,6 @@ const climateWorkspace = (() => {
           entry.atrium, entry.lux, entry.heat, entry.cool, row.roofSolar, entry.atriumHeat].map(value => value.toFixed(3))].join(','));
     downloadBlob(rows.join('\r\n') + '\r\n', 'text/csv;charset=utf-8', 'poly-nation-climate-' + date + '.csv');
   });
-  document.addEventListener('west-village-change', () => {
-    if (!phase.hidden) open(model);
-  });
+  document.addEventListener('west-village-change', refreshStudy);
   return { open };
 })();

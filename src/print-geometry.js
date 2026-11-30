@@ -1,5 +1,6 @@
 'use strict';
 
+// Keep parts within a 248 mm envelope that leaves room inside the X1 Carbon build volume.
 const PRINT_LIMIT = 248;
 const PRINT_DETAILS = ['massing', 'assembly', 'structure'];
 const PRINT_SCALES = [100, 150, 200, 250, 300, 400, 500];
@@ -24,6 +25,8 @@ function printBounds(faces, transform = point => point) {
   return { min, max };
 }
 
+// Check the generated faces at a print-scale tolerance before creating an STL.
+// Steep downward faces above the bed are counted for the slicer review.
 function printMeshChecks(faces, id) {
   const vertex = point => point.map(value => Math.round(value * 10000)).join(',');
   const edges = new Map(), parents = faces.map((_, i) => i);
@@ -75,6 +78,7 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing' } = {},
     const { min, max } = printBounds(triangles), size = sub(max, min);
     if (size.some(axis => !Number.isFinite(axis) || axis <= 0)) throw Error(`${id} has invalid dimensions.`);
     if (size.some(axis => axis > limit + 1e-6)) throw Error(`${id} exceeds ${limit} mm at 1:${denominator}. Choose a smaller print scale.`);
+    // Move each part to the bed and keep a separate transform for reconstructing the building.
     const oriented = printTransform(triangles, p => sub(p, min)), checks = printMeshChecks(oriented, id),
       origin = assembly(min),
       axes = min.map((_, i) => sub(assembly(min.map((value, j) => value + Number(i === j))), origin)),

@@ -60,6 +60,7 @@ function printRunnerSweep(radius, start, end, section) {
   return triangles;
 }
 
+// Use bed-sized rail arcs joined from below, leaving a smooth track for the removable shoe.
 function printRailParts(ctx, id, label, radius, level, bearing, fixedWidth = 0) {
   const { seam } = PRINT_RUNNER, flange = fixedWidth || PRINT_RUNNER.flange,
     depth = fixedWidth ? 2.4 : PRINT_RUNNER.depth,
@@ -187,6 +188,8 @@ function printGantryClip(ctx, id, label, radius, level, angle, clearance, guide 
   });
 }
 
+// Print the tower and boom in flat panels. Detailed kits show open lattice
+// bracing at a thickness that can be handled during assembly.
 function printGantrySideFrames(ctx, crane, angle, functional) {
   const { mm } = ctx, cantilever = crane.runway === 'cantilever', r0 = crane.roofInner, r1 = crane.tower,
     thick = Math.max(2, ctx.minWall * 1.65), chord = Math.max(2, ctx.minWall * 1.8),
@@ -301,6 +304,8 @@ function printGantryPierStations(stations, radius, stride, keep = () => false) {
   return [...chosen].sort((a, b) => a - b);
 }
 
+// Translate the chosen runway and its supports into a hand-movable study when
+// the scaled rail gauge fits the clips, or a fixed display where space is tight.
 function planPrintGantry(ctx) {
   const { model, mm } = ctx, crane = model.crane;
   if (!crane) {
@@ -358,6 +363,7 @@ function planPrintGantry(ctx) {
   else printGantryClip(ctx, 'gantry-outboard-clip', 'Outboard guide shoe',
     mm(crane.tower - crane.groundGauge / 2), mm(crane.groundRail), angle, guideClearance);
 
+  // Fit the small rail and shoe samples first so print tolerance can be adjusted before making a ring.
   ctx.add('rail-fit-test', 'Test pieces', 'Rail fit coupon (print first)',
     printRunnerSweep(primary, -15 / primary, 15 / primary, printRunnerSection()), {
       guide: true,

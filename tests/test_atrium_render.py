@@ -1,4 +1,5 @@
 """Check public stair links, lobby fit-out and the independent lighting workspace."""
+# These checks protect the legibility of the atrium as a place to walk, meet, and pause.
 
 from pathlib import Path
 import os

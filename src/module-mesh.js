@@ -45,6 +45,8 @@ function drawNominalDockModule(mesh, slot, x, base, z, color, gloss = 0, enclosu
   drawModuleEntryDoor(local, 0.18, entryClosed);
 }
 
+// Carry varied rooms, terraces and optional services on one standardized cassette.
+// Build can expose the frame or furnishings through independent assembly layers.
 function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
   const local = moduleParts(mesh, slot, x, y, z), { box, point } = local,
     { values, wall, length, ceiling, patio, form } = plan,
@@ -154,6 +156,7 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
   if (interiors) drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference);
 }
 
+// Retain vehicle cues at the outer end even where the ring connection is standardized.
 function drawModuleRetrofitFittings(mesh, { box, point }, plan, appearance, reference) {
   const { retrofit, length, form } = plan, { id, shell, name } = retrofit, start = length - shell,
     { accent, trim } = appearance, rubber = rgb('#434944'), amber = rgb('#e1a156'), red = rgb('#924845'),
@@ -210,6 +213,7 @@ function drawModuleSkylight(mesh, skylight, profile, roofPoint, atEave, trim) {
   mesh.quad(...pane, rgb('#8cabbb'), mesh.glass, 0.74);
 }
 
+// Turn unused cassette length into guarded outdoor living space reached from the room.
 function drawFittedModuleTerrace(mesh, slot, x, y, z, plan) {
   const { box } = moduleParts(mesh, slot, x, y, z),
     { length, broad } = plan, depth = MODULE.depth - length, mid = length + depth / 2,
@@ -327,6 +331,7 @@ function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference) {
   }
 }
 
+// Keep furniture within the narrower donor shell and place it along the aisle.
 function drawRetrofitInterior(mesh, { box }, plan, reference) {
   const { form, inside, aisleEdge, zones } = plan, wood = rgb('#bca88a'), fabric = rgb('#819a8b'),
     porcelain = rgb('#dedfd6'), steel = rgb('#576e66'), start = plan.length - plan.retrofit.shell,

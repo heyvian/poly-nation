@@ -28,6 +28,8 @@ const MODULE_COLOURS = [
   ['#9db8b1', '#23575f'], ['#d8cdab', '#964b36'], ['#91744f', '#e4d5b9'], ['#a9a1ad', '#5c6478']
 ];
 const MODULE_PATIO_DOORS = ['hinged', 'half-glazed', 'french', 'sliding', 'solid'];
+// Vehicle shells give the reuse study a recognizable origin. Each precedent is
+// dimensioned with room for the ring-side connection on the common chassis.
 const MODULE_VEHICLE_RETROFITS = [
   { id: 'rail-coach', name: 'Railway coach section', form: 'streamliner', length: 18, shell: 17.0,
     width: 3.02, eave: 2.65, crown: 3.34, finish: 'trailer-aluminum', window: 'ribbon',
@@ -55,6 +57,8 @@ function dockDesignSeed(seed, slot) {
   return (seed ^ Math.imul(slot.f + 1, 0x1b873593) ^ Math.imul(slot.j + 1, 0x85ebca6b)) >>> 0;
 }
 
+// Let a programme share size and silhouette before finish and glazing converge.
+// Lower similarity leaves room for the choices of individual owners and builders.
 function moduleMaterialSelection(model, slot, assignments, seed) {
   const retail = slot.p === EMPTY,
     scope = retail ? 'commercial' : 'module',
@@ -120,6 +124,8 @@ function moduleMaterialSelection(model, slot, assignments, seed) {
   };
 }
 
+// Rank usable roof facets by their site bearing and capacity. The panel rows
+// share the roof with skylights and stay within the removable module envelope.
 function moduleSolarFit(form, skylight, slot, model, rng) {
   const heading = slot.angle + (model.sitePlan?.angle ?? model.siteGeometry?.angle ?? 0),
     southern = -Math.sin(heading), band = rng() < 0.42 ? 0.48 : 0.62,
@@ -166,6 +172,8 @@ function moduleSkylight(form, sample) {
   return { ...opening, start, end: start + 1.26, lift };
 }
 
+// A common threshold and side aisle organize very different interiors. Place
+// compact services near the ring and give the remaining span to the main use.
 function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false) {
   const design = moduleMaterialSelection(model, slot, assignments, seed),
     { program, length, form, unique, broad, windowStyle } = design,
@@ -265,6 +273,7 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false)
   };
 }
 
+// Report what gets enclosed and what becomes terrace against the nominal bay allowance.
 function realizedModuleEnclosure(model, assignments, seed) {
   let enclosed = 0, terraces = 0, short = 0, nominal = 0;
   for (const slot of model.slots) {

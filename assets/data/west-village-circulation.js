@@ -5,6 +5,7 @@
 // Triangles follow the Bézier boundaries to about 0.10 pt. Centerlines follow the
 // middle of that same footprint and widths are typical drawn widths in PDF points.
 // All routes, including boulevard-width paths, are for walking and cycling.
+// The study uses these footprints for path location and width, then builds its own paving and joins.
 const WEST_VILLAGE_CIRCULATION = {
   triangles: [
     [561.425537,356.93158,561.117035,357.172498,560.942139,357.305267], [920.66925,497.892242,935.986511,496.288177,944.474548,495.516632], [944.474548,495.516632,952.709473,495.050568,960.491699,494.912933],

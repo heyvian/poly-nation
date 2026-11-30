@@ -123,6 +123,7 @@ function siteCrossingAngle(water, anchor, fallback, reach) {
   return angle;
 }
 
+// Find a dry bearing beyond each bank so the transfer row can carry the core over the canal.
 function siteGirderRow(position, angle, offset, radius, water, terrain, reach) {
   const at = siteLine(position, angle, offset), half = Math.sqrt(radius ** 2 - offset ** 2),
     dry = (station) => {
@@ -172,6 +173,7 @@ function siteChannelStructure(position, radius, mast, water, terrain, bearing, a
   return { angle, offset, mastCrossing, rows, depth: Math.max(0.46, ...rows.flatMap(row => row.transfers.map(span => span.depth))) };
 }
 
+// Keep the crossing at grade where it clears the canal. Use the first elevated floor where more headroom is needed.
 function siteCanalSpan(anchor, depth, waterLevel, gradeFloor, pitch, slabDepth) {
   const levelClearance = gradeFloor - slabDepth - depth - waterLevel,
     raised = Boolean(anchor && levelClearance < SITE_CANAL_MINIMUM_CLEARANCE - 1e-8),
@@ -250,6 +252,7 @@ function siteDryWalk(water, position, angle, start, end, width) {
   return !water.overlapsFootprint([left(start), left(end), right(end), right(start)]);
 }
 
+// Fit the lobby threshold to dry ground so the atrium can meet the public walks on either side.
 function siteLobbyWalk(terrain, water, position, angle, threshold, start, top, width, arrival = null) {
   const at = siteLine(position, angle), landing = start + 1.8;
   for (let distance = Math.max(5, (arrival?.end ?? start) - start + 1); distance <= 140; distance += 1) {
@@ -316,6 +319,7 @@ function siteMoatPlan(bounds, position, surface, terrain, water, foundation) {
   return { ...bounds, triangles, footprint, connected, level };
 }
 
+// Check pier locations independently of the rail level to preserve canals and passages below the runway.
 function siteRunwaySupports(crane, position, angle, water, pitch, wing = null, context = null, approaches = []) {
   const { tower, groundGauge } = crane, count = Math.ceil(TAU * tower / pitch),
     radii = [tower - groundGauge / 2, tower + groundGauge / 2],
@@ -407,6 +411,7 @@ function siteModuleFootprint(model, slot, position, bearing) {
   return { angle, width, from, to, corners: [left(from), left(to), right(to), right(from)] };
 }
 
+// Include the hoist jaw and staging position in the cassette's travel lane.
 function siteModuleInsertionFootprint(model, slot, position, bearing) {
   const angle = slot.angle + bearing, { liftOuter } = craneStagingEnvelope(model.R),
     halfWidth = craneCassetteRig().jawHalfWidth + 0.48, from = model.R + BUILD_SECTION.dockGap - 0.15,
@@ -444,6 +449,7 @@ function siteModuleTerrainLane(core, slot, position, bearing, terrain, water, co
   return { blocked: false, lanes };
 }
 
+// Blend the full excavation into the surrounding grade and retain the clear lane at its center.
 function siteModuleLaneProfile(profile, position, lanes) {
   const runsAt = siteDistrictIndex(lanes.map(lane => {
     const { angle, from, to, width, shoulder } = lane,
@@ -510,6 +516,7 @@ function siteTerraceProfile(ground, [x, z], radius, floor) {
   };
 }
 
+// Carry the site's available docks and local ground into the model used by the assembly and visitors.
 function sitePlacementModel(model, plan) {
   if (!plan) return model;
   const greenhouse = siteAtriumWalkBeds(model, plan),
@@ -529,6 +536,7 @@ function sitePlacementModel(model, plan) {
     siteGroundAt: (px, pz) => siteTerrainHeight(plan.terrain, x + px * cos - pz * sin, z + px * sin + pz * cos) - plan.foundation };
 }
 
+// Put the interior viewing bays above the canal, using the public bridge or ring as the approach.
 function siteCanalLookouts(model, water, position, bearing) {
   if (model.layers.length < 2 || !water.overlaps(position, model.r)) return [];
   const { r, circulation } = model, depth = 2.15, c = Math.cos(bearing), s = Math.sin(bearing),
@@ -608,6 +616,7 @@ function siteOutdoorCanalLookout(model, water, position, bearing) {
   return best;
 }
 
+// Follow the core's column axes. Use bank-supported transfers where direct bearings would land in the canal.
 function siteCoreBearings(model, terrain, position, bearing, water, radius, rows, rowAngle, reach) {
   const grid = buildSupportGrid(model), c = Math.cos(rowAngle), s = Math.sin(rowAngle),
     columns = grid.axes.flatMap((axis) => ['inner', 'outer'].flatMap((side) => {
@@ -782,6 +791,7 @@ function siteFoundationPlan(model, terrain, {
     unresolved: rows.some((row) => row.unresolved) || [...columns, ...lateralBays.flatMap(({ ends }) => ends)]
       .some(({ wet, transfer }) => wet && !transfer) ||
       mastCrossing && mastSeats.length < 2 };
+  // Add the canal enclosure and public routes after the floor levels and primary bearings are established.
   plan.canalAtrium = planCanalAtriumEnclosure(model, plan, districtSurface, rowAngle);
   plan.groundCanalBridge = Boolean(plan.canalAtrium && !plan.canalSpan.raised && model.greenhouse);
   plan.moduleBerth = siteModuleBerth(model, plan, freightHint, context, canalDepth);
@@ -1133,7 +1143,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
   if (showRunwaySupports) drawSiteGantryBoarding(mesh, plan, winter);
 }
 
-function siteFoundationAxo(model, plan, surface, canalDepth, registration) {
+function siteFoundationAxo(model, plan, surface, canalDepth, registration, attractionCuts = []) {
   const mesh = meshBuilder(), [x, z] = plan.position,
     reach = Math.max(plan.radius, ...plan.rows.flatMap((row) => row.transfers.flatMap(({ from, to }) =>
       [Math.hypot(row.offset, from), Math.hypot(row.offset, to)]))) + 9,
@@ -1141,20 +1151,25 @@ function siteFoundationAxo(model, plan, surface, canalDepth, registration) {
       { x: 1, y: 0, z: 0, level: x + reach }, { x: -1, y: 0, z: 0, level: -x + reach },
       { x: 0, y: 0, z: 1, level: z + reach }, { x: 0, y: 0, z: -1, level: -z + reach }
     ],
+    cutsAt = siteDistrictIndex(attractionCuts),
     water = siteWaterStudy(plan.terrain, surface, 1);
   if (water) {
     // Cut the same registered water and banks to the local view. Omit the solid earth surface to reveal the piles.
     const faces = water.faces.map((face) => ({ ...face, polygon: limits.reduce(clipDrawingPolygon, face.polygon) }))
         .filter(({ polygon }) => polygon.length >= 3),
-      banks = water.banks.flatMap(({ line, kind }) => {
-        const clipped = clipDrawingLine(...line, limits);
-        return clipped ? [{ line: clipped, kind }] : [];
+      banks = water.banks.flatMap((bank) => {
+        const line = clipDrawingLine(...bank.line, limits);
+        if (!line) return [];
+        const [[ax, , az], [bx, , bz]] = line,
+          bounds = { minX: Math.min(ax, bx), maxX: Math.max(ax, bx), minZ: Math.min(az, bz), maxZ: Math.max(az, bz) };
+        return siteBankOpenings({ ...bank, line }, cutsAt(bounds).map(({ planes }) => planes));
       });
     addSiteWater(mesh, plan.terrain, { faces, banks }, { showWater: true, canalDepth });
   }
   drawSiteFoundations(mesh, model, plan, false, canalDepth, siteCanalOpening(plan));
   if (registration) {
-    drawSiteDistrictPaths(mesh, plan.terrain, registration, surface, { model, supportPlan: plan, bounds: limits });
+    drawSiteDistrictPaths(mesh, plan.terrain, registration, surface,
+      { model, supportPlan: plan, bounds: limits, bankCuts: attractionCuts });
     drawSitePumphouse(mesh, plan.originalTerrain, registration, limits);
   }
 
@@ -1404,6 +1419,7 @@ function siteParcelCutSpans(polygon, meridian, datum) {
     i % 2 === 0 && stations[i + 1] - station > 0.02 ? [[station, stations[i + 1]]] : []);
 }
 
+// Prefer a north–south cut through the building that reads from the Bow River to the parcel's south edge.
 function siteDistrictCut(plan, surface, registration) {
   if (!surface) return null;
   const [x, z] = plan.position, polygon = westVillageParcel(registration), angle = Math.PI / 2,

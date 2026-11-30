@@ -12,10 +12,12 @@ const materialWorkspace = (() => {
   const target = $('materialTarget');
   const studyCamera = { az: -0.84, el: 0.57, zoom: 0.95, pan: 0 };
   let study = null,
+    studyPrepared = false,
     mesh = null,
     frame = 0;
   registerModelMotion(phase, () => mesh ? { mesh, context: materialGL, renderer: materialRenderer, present } : null);
 
+  // Compare different assemblies on the same live geometry and module variation.
   function displayStudy() {
     if (!model) return study;
     return { ...study, model, view: { ...study.view, floors: model.layers.length, seed: state.seed } };
@@ -69,29 +71,44 @@ const materialWorkspace = (() => {
   }
 
   function restoreStudy() {
+    if (study) return;
+    const defaults = { assignments: {}, programColors: false, structureView: false, notes: '' };
     try {
       const stored = JSON.parse(localStorage.getItem(storageKey), (_, value) =>
         value?.materialSnapshotSet ? new Set(value.materialSnapshotSet) : value
       );
-      if (stored?.model?.slots && stored.view && stored.assignments) {
-        study = stored;
-        const model = study.model, migrated = restoreLegacyCorridors(model.circulation),
-          refreshCrane = !Object.hasOwn(model, 'crane') || (model.crane && !Number.isFinite(model.crane.atriumClearRadius));
-        if (refreshCrane) model.crane = planModuleCrane(model, model.crane?.runway);
-        const moat = craneMoatBounds(model.crane), refreshPlaza = moat && model.plaza.outer > moat.inner ||
-          model.crane?.runway === 'elevated' && !Array.isArray(model.plaza.arrivals);
-        if (refreshPlaza)
-          model.plaza = designPlaza(model.R, model.lobby, model.slots, model.feature.climbing, model.crane, study.view.seed);
-        if (migrated || refreshCrane || refreshPlaza) saveStudy();
-      }
+      if (stored?.assignments && typeof stored.assignments === 'object' && !Array.isArray(stored.assignments))
+        study = { ...defaults, ...stored };
+    } catch {
+      $('materialStatus').textContent = 'The saved material study could not be loaded.';
+    }
+    study ??= defaults;
+  }
+
+  // Shared inputs need the assignments immediately. Prepare the detached study only in Materials.
+  function prepareStudy() {
+    restoreStudy();
+    if (studyPrepared) return;
+    studyPrepared = true;
+    if (!study.model?.slots || !study.view) {
+      captureMassing();
+      return;
+    }
+    try {
+      const model = study.model, migrated = restoreLegacyCorridors(model.circulation),
+        refreshCrane = !Object.hasOwn(model, 'crane') || (model.crane && !Number.isFinite(model.crane.atriumClearRadius));
+      if (refreshCrane) model.crane = planModuleCrane(model, model.crane?.runway);
+      const moat = craneMoatBounds(model.crane), refreshPlaza = moat && model.plaza.outer > moat.inner ||
+        model.crane?.runway === 'elevated' && !Array.isArray(model.plaza.arrivals);
+      if (refreshPlaza)
+        model.plaza = designPlaza(model.R, model.lobby, model.slots, model.feature.climbing, model.crane, study.view.seed);
+      if (migrated || refreshCrane || refreshPlaza) saveStudy();
     } catch {
       $('materialStatus').textContent = 'The saved material study could not be loaded.';
     }
   }
 
   function captureMassing() {
-    if (pending) update();
-    study ??= { assignments: {}, programColors: false, structureView: false, notes: '' };
     study.model = model;
     study.view = {
       floors: state.floors,
@@ -153,13 +170,14 @@ const materialWorkspace = (() => {
     return capture;
   }
   function redraw() {
-    if (frame) return;
+    if (phase.hidden || frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
       present();
     });
   }
   function rebuild() {
+    if (phase.hidden) return;
     if (!materialRenderer && !materialSoftware) {
       materialGL = materialCanvas.getContext('webgl', { antialias: true, alpha: false });
       materialRenderer = createWebGLRenderer(materialGL);
@@ -191,7 +209,7 @@ const materialWorkspace = (() => {
   let cards = [];
   let expandedAssembly = null;
   let drawDetail = null;
-  const diagramObserver = new ResizeObserver(() => drawDetail?.());
+  const diagramObserver = new ResizeObserver(() => { if (!phase.hidden) drawDetail?.(); });
 
   function showMaterialPanel(showAssemblies) {
     assemblyView.hidden = !showAssemblies;
@@ -257,6 +275,7 @@ const materialWorkspace = (() => {
     return card;
   }
 
+  // Show the outer leaf and its support as separate choices so each can be inspected.
   function renderAssemblyDetail() {
     diagramObserver.disconnect();
     drawDetail = null;
@@ -392,6 +411,8 @@ const materialWorkspace = (() => {
               ' structural systems, with different framing and connection details.');
   }
 
+  // Group the occupied modules by realized assembly to show how often each
+  // material pairing occurs within a varied programme.
   function refreshAssemblies() {
     const { model: snapshot, assignments, view } = displayStudy();
     const core = assemblyVariants(
@@ -605,7 +626,8 @@ const materialWorkspace = (() => {
     $('moduleSimilarity').append(label);
     return { id: program.id, slider, readout };
   });
-  function syncModuleDesign() {
+  // Expose the trade between enclosed room and outdoor deck against the same dock budget.
+  function syncModuleDesign({ takeoff = true } = {}) {
     const enabled = study.assignments.moduleDesign?.enabled === true;
     uniqueModules.checked = enabled;
     $('moduleSimilarity').hidden = !enabled;
@@ -621,6 +643,7 @@ const materialWorkspace = (() => {
       hint.textContent = 'Explore different silhouettes, claddings and windows within the same dock.';
       return;
     }
+    if (!takeoff || hint.closest('[hidden]')) return;
     const { model, assignments, view } = displayStudy(),
       { enclosed, terraces, short } = realizedModuleEnclosure(model, assignments, view.seed);
     hint.textContent = fmt(enclosed) + ' m² enclosed in dock modules · ' + fmt(terraces) +
@@ -644,6 +667,7 @@ const materialWorkspace = (() => {
   };
 
   function syncStudy() {
+    if (phase.hidden) return;
     const { model, view } = displayStudy();
     $('materialSnapshot').textContent =
       (model.siteGeometry ? 'Live West Village design' : 'Live project') + ' · Seed ' +
@@ -661,7 +685,6 @@ const materialWorkspace = (() => {
     study.rates = { ...DEFAULT_MATERIAL_RATES, ...study.rates };
     $('returnToAssembly').hidden = false;
     syncTargets();
-    syncModuleDesign();
     refreshAssemblies();
     rebuild();
   }
@@ -746,6 +769,7 @@ const materialWorkspace = (() => {
     saveStudy();
   });
   $('updateMaterials').addEventListener('click', () => appWork.run('Updating materials…', () => {
+    if (phase.hidden) return;
     syncStudy();
     $('materialStatus').textContent = 'Material estimates refreshed from the current project.';
   }));
@@ -780,18 +804,19 @@ const materialWorkspace = (() => {
 
   return {
     settings() {
-      if (!study) restoreStudy();
-      if (!study) captureMassing();
+      restoreStudy();
       syncModuleDesign();
     },
     open() {
-      if (!study) restoreStudy();
-      if (!study) captureMassing();
+      if (phase.hidden) return;
+      if (pending) update({ notifyViews: false });
+      prepareStudy();
+      syncModuleDesign({ takeoff: false });
       syncStudy();
     },
     assignments() {
-      if (!study) restoreStudy();
-      return study?.assignments ?? {};
+      restoreStudy();
+      return study.assignments;
     }
   };
 })();

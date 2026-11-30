@@ -65,6 +65,7 @@ function siteFirehallJoint(bay, portals, position, water, floor, context) {
   return best;
 }
 
+// Shared triangle edges cancel, leaving bank edges to sample for possible canal mouths.
 function siteBoatBankSamples(triangles, position, reach) {
   const edges = new Map(), coord = ([x, z]) => `${x.toFixed(4)}/${z.toFixed(4)}`;
   for (const triangle of triangles) for (let i = 0; i < 3; i++) {
@@ -108,6 +109,9 @@ function siteFirehallClearsFeatures(model, position, bearing, outline, connectio
     inWing(position[0] + x * c - z * s, position[1] + x * s + z * c, slide.tubeRadius + 0.15));
 }
 
+// The permanent Firehall wing holds the workshop, service quay and response slips.
+// Its joint reaches the core corridor that serves Firehall modules, while the fit
+// keeps the approach to the public lobbies clear.
 function siteFirehallBoatBay(model, position, surface, terrain, accessAngle, boatCapacity, { floor, context }) {
   if (!surface?.proposed?.length) return null;
   const capacity = Number(boatCapacity) === 6 ? 6 : 3,
@@ -187,6 +191,7 @@ function siteFirehallBoatBay(model, position, surface, terrain, accessAngle, boa
   return best;
 }
 
+// Recover local coordinate helpers from the stored wing origin and bearing.
 function siteHydrateFirehall(data) {
   if (!data) return null;
   const [x, z] = data.origin, c = Math.cos(data.angle), s = Math.sin(data.angle),
@@ -195,6 +200,8 @@ function siteHydrateFirehall(data) {
   return { ...data, point, at: (station) => point(station, sectionCenter) };
 }
 
+// Reserve module bays that overlap the wing at its height, ground bays over
+// the basin, and the facade bay used by the workshop joint.
 function siteFirehallDockConflicts(bay, model, position, bearing) {
   const planes = [bay.outline, bay.connection.outline].map(corners => siteDistrictRegion(corners).planes),
     basin = siteFoundationWater({ proposed: bay.triangles }, position, model.R + 100), blocked = new Set();
@@ -267,6 +274,7 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
     if (clearOfDoor(offset + 2.03, 0.86)) box(serviceBack + 1.0, offset + 2.03, serviceFloor, 0.86, 2.02, 0.72, siding);
     box(quayBack - 0.37, offset + 1.17, serviceFloor + 0.01, 0.85, 0.06, 0.16, steel);
   }
+  // The workshop stays at the core's ground datum while a short stair reaches the wet quay.
   const steps = Math.ceil((serviceFloor - deck) / 0.16);
   for (let step = 0; step < steps; step++) {
     const run = (back - quayBack - 1.85) / steps, top = serviceFloor - (serviceFloor - deck) * (step + 1) / steps;
@@ -321,6 +329,7 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
   for (const edge of [-plateEdge, plateEdge]) longitudinal(plateRear, plateFront, edge, ceiling, 0.08, plateDepth, roof);
   for (const end of [plateRear, plateFront]) transverse(end, -plateEdge, plateEdge, ceiling, 0.08, plateDepth, roof);
 
+  // The same slips show boats afloat in summer and on cradles in winter.
   mesh.mark(winter ? 'Site_Firehall_Winter_Boat_Storage' : 'Site_Firehall_Rescue_Boat',
     winter ? 'Fireboats stored on hoist cradles above canal ice' : 'Compact fire response vessels at the interior berths');
   const center = (back + rim) / 2, hull = [[-0.5, -0.48], [-0.5, 0.48], [0.22, 0.5], [0.41, 0.31], [0.5, 0], [0.41, -0.31], [0.22, -0.5]];

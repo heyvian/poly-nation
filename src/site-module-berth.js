@@ -6,6 +6,7 @@ const MODULE_FLOAT = { width: 5.9, length: 20.3, freeboard: 0.48, draft: 0.58 };
 function siteModuleBerth(model, plan, preferred, context, canalDepth) {
   const { crane, water, position, angle: bearing, foundation } = plan;
   if (!crane || !plan.surface?.proposed?.length || canalDepth < MODULE_FLOAT.draft + 0.32) return null;
+  // Fit the float at the gantry's pickup radius so the same berth can serve arrivals and departures.
   const reach = crane.liftCenter, target = preferred ?? [position[0] + reach, position[1] - 6],
     deck = water.level + MODULE_FLOAT.freeboard, step = 2 * Math.PI / 144,
     targetAngle = Math.atan2(target[1] - position[1], target[0] - position[0]),
@@ -26,6 +27,7 @@ function siteModuleBerth(model, plan, preferred, context, canalDepth) {
     for (const yaw of headings) {
       const heading = angle + yaw;
       if (!floats(point, heading)) continue;
+      // Check a length of the canal approach with the float in motion, as well as the pickup position.
       let launch = null;
       for (const length of [30, 21, 14, 8, 4.5]) {
         for (const turn of [0, Math.PI, -0.30, 0.30, Math.PI - 0.30, Math.PI + 0.30]) {

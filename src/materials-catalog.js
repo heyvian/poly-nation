@@ -64,6 +64,7 @@ const CLADDING_STUDY = {
   'recycled-composite': [13, 1.45, 'Light panel rainscreen with supported edges']
 };
 
+// Group material pairings by core floor area or by the number of modules that use them.
 function assemblyVariants(entries, fallback) {
   const groups = new Map();
   for (const { values, quantity } of entries) {
@@ -429,6 +430,7 @@ function drawMaterialSnapshot(study, cards, variantsInView, renderModel, date) {
   return sheet;
 }
 
+// Link the visible material to the way its layers are assembled and maintained.
 function assemblyLayerMarkup(values) {
   const structure = STRUCTURAL_SYSTEMS[values.structure],
     finish = EXTERIOR_FINISHES[values.facade];

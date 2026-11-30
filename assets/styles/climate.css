@@ -1,3 +1,4 @@
+/* Give the hourly study a full reading surface for floors, envelopes and observed weather days. */
 body.climate-open .header-actions > :not(.workspace-nav) {
   display: none;
 }
@@ -178,6 +179,7 @@ body.climate-open .header-actions > :not(.workspace-nav) {
   color: #4d5d55;
   font-size: 0.82rem;
 }
+/* Put the explanation of comfort and conditioning beside the readings for the selected floor. */
 .climate-interpretation {
   padding: 0.8rem 1rem;
   border: 1px solid #d2dccf;

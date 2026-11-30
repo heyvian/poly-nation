@@ -52,6 +52,7 @@ function westVillagePumphouse(registration) {
   return WEST_VILLAGE_PUMPHOUSE.footprint.map(point => westVillageToGround(point, registration));
 }
 
+// Use the mapped theatre outline and a study height as an existing volume for fit checks.
 function westVillagePumphouseVolume(registration, terrain) {
   const footprint = westVillagePumphouse(registration),
     grades = footprint.map(([x, z]) => siteTerrainHeight(terrain, x, z)).sort((a, b) => a - b);
@@ -231,6 +232,7 @@ function westVillageBowSamples() {
     .filter(Boolean);
 }
 
+// Use the Bow River samples as a common study level for the river and connected proposed canals.
 function westVillageWaterFromPlan(terrain, registration, proposed) {
   const transform = (point) => westVillageToGround(point, registration),
     median = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)],

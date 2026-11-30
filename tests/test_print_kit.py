@@ -1,4 +1,5 @@
 """Verify the print workspace and inspect the downloaded meshes independently."""
+# The physical model keeps assembly layers separate so the core, docks and runway can be handled.
 
 from collections import defaultdict
 from csv import DictReader

@@ -183,6 +183,7 @@ function siteMoatFootprint(moat, [x, z]) {
   return triangles;
 }
 
+// Cut the assembly around the water footprint, with an atrium-only mode where the ground crossing can span it.
 function siteCanalOpening(plan, atriumOnly = false) {
   if (!plan?.anchor) return null;
   const { terrain, surface } = plan, soffit = atriumOnly ? plan.atriumSoffit : plan.crossingSoffit,
@@ -256,6 +257,7 @@ function siteAssemblyMesh(
     supportPlan = null,
     model = null,
     includeTerrain = true,
+    includeCanalBanks = false,
     includeDistrictPaths = includeTerrain,
     includeContextBuildings = includeTerrain || includeDistrictPaths,
     registration = null,
@@ -264,31 +266,30 @@ function siteAssemblyMesh(
     animateDistrict = false,
     winter = false,
     iceOpening = null,
+    canalWallDetail = true,
+    canalGraffiti = true,
     attractionCuts = []
   } = {}
 ) {
+  // Use the finished grade for the site mesh while keeping the assembly and water on their placement datum.
   const mesh = meshBuilder(), siteMoat = supportPlan?.moat, finishedTerrain = supportPlan?.terrain ?? terrain,
     bounds = contextRadius ? siteDiskPlanes(position, contextRadius) : null,
     bankCutsFor = siteDistrictIndex(attractionCuts);
   let districtPaths = null;
+  // Clip water to the view extent and leave openings in the bank where recessed access cuts meet it.
   function clipWater(study) {
-    if (!bounds || !study) return study;
-    const faces = study.faces.map((face) => ({ ...face, polygon: trimDrawingFace(face.polygon, bounds) }))
-      .filter(({ polygon }) => polygon.length >= 3),
-      banks = study.banks.flatMap(({ line, kind }) => {
-        const clipped = clipDrawingLine(...line, bounds);
+    if (!study) return study;
+    const faces = bounds ? study.faces.map((face) => ({ ...face, polygon: trimDrawingFace(face.polygon, bounds) }))
+      .filter(({ polygon }) => polygon.length >= 3) : study.faces,
+      banks = study.banks.flatMap(bank => {
+        const clipped = bounds ? clipDrawingLine(...bank.line, bounds) : bank.line;
         if (!clipped) return [];
         const [a,b] = clipped, base = {minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0]),minZ:Math.min(a[2],b[2]),maxZ:Math.max(a[2],b[2])};
-        let pieces = [clipped];
-        for (const cut of bankCutsFor(base)) pieces = pieces.flatMap(([p,q]) => {
-          const inside = clipDrawingLine(p,q,cut.planes);
-          return inside ? [[p,inside[0]],[inside[1],q]].filter(([a,b]) => Math.hypot(...sub(a,b)) > 0.015) : [[p,q]];
-        });
-        return pieces.map(line => ({ line, kind }));
+        return siteBankOpenings({ ...bank, line: clipped }, bankCutsFor(base).map(({ planes }) => planes));
       });
     return { ...study, faces, banks };
   }
-  if (terrain && (includeTerrain || includeFoundations && siteMoat)) {
+  if (terrain && (includeTerrain || includeCanalBanks || includeFoundations && siteMoat)) {
     const { size, elevations, datum } = terrain,
       count = terrain.count,
       low = Math.min(...elevations),
@@ -296,8 +297,9 @@ function siteAssemblyMesh(
       interval = high - low > 50 ? 5 : 2, step = size / (count - 1),
       contour = rgb('#879685'),
       surface = supportPlan?.surface ?? water,
-      districtSurface = surface && (showWater || siteMoat || supportPlan?.boatBay ? surface : { ...surface, existing: [] }),
-      study = includeTerrain || siteMoat?.connected ? siteWaterStudy(terrain, districtSurface, count - 1) : null,
+      study = includeTerrain || includeCanalBanks || siteMoat?.connected ? siteWaterStudy(terrain, surface, count - 1, {
+        includeExisting: Boolean(showWater || siteMoat || supportPlan?.boatBay)
+      }) : null,
       moatBounds = siteMoat ?? assembly.craneMoat,
       moat = moatBounds ? siteWaterStudy(terrain, {
         level: datum + (siteMoat?.level ?? 0), existing: [],
@@ -307,11 +309,11 @@ function siteAssemblyMesh(
       const excavation = moat?.index[i], district = study?.index[i];
       return excavation?.length && district?.length ? [...excavation, ...district] : excavation?.length ? excavation : district;
     };
-    const points = Array.from({ length: count ** 2 }, (_, i) => {
+    const points = includeTerrain ? Array.from({ length: count ** 2 }, (_, i) => {
       const x = (0.5 - (i % count) / (count - 1)) * size,
         z = (0.5 - Math.floor(i / count) / (count - 1)) * size;
       return [x, siteTerrainHeight(finishedTerrain, x, z), z];
-    });
+    }) : [];
     if (includeTerrain) mesh.mark('Site terrain');
     function patch(a, b, c) {
       const mean = (a[1] + b[1] + c[1]) / 3 + datum,
@@ -380,9 +382,12 @@ function siteAssemblyMesh(
     }
     if (siteMoat && moat) {
       addSiteMoat(mesh, finishedTerrain, siteMoat, moat, clipWater(study), supportPlan.water, {
-        showWater, canalDepth, includeTerrain, winter, iceOpening, color: siteMoat.connected ? '#4a939e' : '#79a8b0'
+        showWater, canalDepth, includeTerrain, includeCanalBanks, winter, iceOpening, canalWallDetail, canalGraffiti,
+        color: siteMoat.connected ? '#4a939e' : '#79a8b0'
       });
-    } else if (includeTerrain) addSiteWater(mesh, finishedTerrain, clipWater(study), { showWater, canalDepth, winter, iceOpening });
+    } else if (includeTerrain || includeCanalBanks) addSiteWater(mesh, finishedTerrain, clipWater(study), {
+      showWater, canalDepth, winter, iceOpening, banksOnly: !includeTerrain, canalWallDetail, canalGraffiti
+    });
     if (includeDistrictPaths)
       districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, surface, { model, supportPlan, bounds,
         winter, showParcel, animated: animateDistrict, bankCuts: attractionCuts });
@@ -436,6 +441,7 @@ function siteAssemblyMesh(
     if (extendRunway && group.layer === 'Crane_Elevated_Runway_Columns') continue;
     if (siteMoat && /^(Crane_Moat|Crane_Moat_Water|Crane_Moat_Runway_Piers|Crane_Moat_Guards)$/.test(group.layer)) continue;
     mesh.mark(group.layer, group.name, group.pick);
+    // Keep the raised building parts that are drawn to bridge the opening while subtracting the canal below them.
     const protectElevatedParts = (supportPlan?.groundCanalBridge && group.layer === 'Infinite_Rinse_Atrium_Crossing' ||
       /^(Crane_|Dock(?:ing)?_|Modules?_|Assembly_(?:Open_|Module_|Dock_)|Site_Canal_Lookout_|Atrium_Canal_)/.test(group.layer)) &&
       group.layer !== 'Assembly_Dock_Stack_Supports',

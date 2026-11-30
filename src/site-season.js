@@ -2,6 +2,7 @@
 
 const siteClockZone = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Edmonton', timeZoneName: 'short' });
 
+// Use Calgary local time for the sun study shared by Site and Render.
 function siteDaylight(date, minutes) {
   const [year, month, day] = date.split('-').map(Number),
     calendar = Date.UTC(year, month - 1, day),
@@ -32,6 +33,7 @@ function siteSolarPreset(date, name) {
     samples.findLastIndex(angle => angle >= horizon)) * 5;
 }
 
+// Leave an irregular opening for the working wheel within the winter ice surface.
 function siteIceOpening(wheel) {
   if (!wheel) return null;
   const { at, center } = wheel, outline = [
@@ -88,6 +90,7 @@ function drawSiteJuniper(mesh, [x,z], ground, height, phase, winter) {
   }
 }
 
+// Share an exclusion check for trees, snow banks, and site fixtures near mapped routes and built work.
 function siteLandscapeFit(model, plan, features, registration) {
   const network = siteDistrictVectors(registration,WEST_VILLAGE_CIRCULATION),
     context = siteDistrictObstacles(registration,plan.originalTerrain,plan.surface),
@@ -108,6 +111,7 @@ function siteLandscapeFit(model, plan, features, registration) {
   return { network, clear };
 }
 
+// Look for a collection point with a path toward Parcel 1 and a short connection to the canal and grove.
 function siteBerryDepot(plan, registration, outlines, layout) {
   const parcelOne = westVillageToGround([122, 462], registration), distance = (a, b) => Math.hypot(...sub(a, b)),
     banks = siteWaterStudy(plan.originalTerrain, plan.surface, 1)?.banks.filter(({ kind }) => kind === 'proposed')
@@ -187,6 +191,7 @@ function drawSiteGroves(mesh, plan, registration, forests, layout, winter) {
       const [nx,nz] = points[(i + 1) % points.length];
       return a + x * nz - z * nx;
     }, 0)) / 2, 0),
+    // Use a common spacing for the full drawn grove area, then leave room for routes, buildings, and the depot.
     pitch = Math.max(3.65, Math.sqrt(area / 740)), planted = new Map();
   if (depot) drawSiteBerryDepot(mesh, depot, plan.terrain, winter);
   mesh.mark('Site_Landscape_Juniper_Groves', 'Junipers across the full usable extent of each drawn grove');
@@ -253,6 +258,7 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
   const snow = rgb('#e5eef2');
   if (options.modules) for (const slot of roofs.values()) {
     if (slot.f >= options.level) continue;
+    // Follow the exposed roof profile and leave openings over solar panels and skylights.
     const { form, solar, skylight } = moduleMaterialSelection(model, slot, assignments, seed),
       top = plan.foundation + buildStorey(model, slot.f).base,
       axis = slot.angle + plan.angle, foot = siteLine(plan.position, axis)(dockFootRadius(model)),
@@ -338,6 +344,7 @@ function drawSiteSeasonFixtures(mesh, model, plan, attractions, layout, winter, 
     };
     for (let i = 0; i < 12; i++) mesh.tri([x, y + 0.027, z], point(i + 1), point(i), groundGlow, mesh.glass, 0.13);
   }
+  // Represent a shielded fixture with a lit underside and a small pool at the receiving surface.
   function lamp(x, y, z, angle, height = 2.65, spread = 2.0, lit = [x,z], ground) {
     mesh.box(x, y, z, 0.094, height - 0.14, 0.094, angle, steel);
     mesh.box(x, y + height - 0.14, z, 0.17, 0.042, 0.17, angle, glow);
@@ -438,6 +445,7 @@ function drawSiteSeasonFixtures(mesh, model, plan, attractions, layout, winter, 
   box(along - 1.40, across, top, 0.45, 0.93, 0.41, red);
 }
 
+// Fit removable clear enclosures to balcony and garden modules so their social spaces can be used in colder weather.
 function drawWinterPatioEnclosures(mesh, model, plan, options = { modules: true, level: Infinity }) {
   if (!options.modules) return;
   const frame = rgb('#637975'), glass = rgb('#b3c8c8'), snow = rgb('#e0ecf1'), wood = rgb('#bbab93');

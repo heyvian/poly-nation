@@ -1,5 +1,6 @@
 'use strict';
 
+// Track overlapping tasks so the status stays visible until all work finishes.
 const appWork = (() => {
   const overlay = document.getElementById('appWorking'),
     message = document.getElementById('appWorkingMessage'),
@@ -11,6 +12,7 @@ const appWork = (() => {
     if (message.textContent !== label) message.textContent = label;
   }
 
+  // The caller gets a callback that removes only its own task from the status.
   function begin(label) {
     const id = Symbol();
     active.set(id, label);

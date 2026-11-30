@@ -1,6 +1,7 @@
 'use strict';
 
 // Render the current occupants as separate dynamic geometry so animation does not rebuild the architecture.
+// People, mobility aids, and animals make the building legible as shared habitat and public space.
 function makePopulationMesh(cut = Infinity, roofVisible = true) {
   const b = meshBuilder();
   if (!occupancy) return b;
@@ -240,7 +241,8 @@ function paintSoftware(
       paint.push({ z: (p[2] + q[2]) / 2 + 0.02, pts: [p, q], stroke: color(m.lines, i) });
     }
   }
-  tris(m.solid, 60);
+  // Placed meshes start with real site geometry and omit the standalone reference quad.
+  tris(m.solid, Number.isFinite(m.foundation) ? 0 : 60);
   tris(m.glass);
   if (m.population) {
     tris(m.population.solid);
@@ -387,7 +389,11 @@ function createWebGLRenderer(gl) {
   }
 }
 
+let massingRendererReady = false;
 function initGL() {
+  if (massingRendererReady) return;
+  massingRendererReady = true;
+  gl = canvas.getContext('webgl', { antialias: true, alpha: false });
   gpu = createWebGLRenderer(gl);
   if (!gpu) {
     gl = null;
@@ -492,7 +498,8 @@ function animateSwingFrame(now) {
     companion?.renderer || now >= companionDrawAfter ? companion : null;
   if (!document.hidden && $('appWorking').hidden) {
     let changed = false;
-    if (occupancy && state.simRunning && now - simDrawLast >= (target?.renderer ? 45 : 180)) {
+    if ((showingModel || companion) && occupancy && state.simRunning &&
+        now - simDrawLast >= (target?.renderer ? 45 : 180)) {
       const elapsed = simLast ? Math.min(1.5, (now - simLast) / 1000) : 0;
       simLast = now;
       simDrawLast = now;
@@ -505,7 +512,7 @@ function animateSwingFrame(now) {
         } else updateScenePopulation(target.mesh, target.context, target.renderer, target.cut, !Number.isFinite(target.cut));
         changed = true;
       }
-    } else if (!state.simRunning) simLast = now;
+    } else if (!state.simRunning || (!showingModel && !companion)) simLast = now;
     if (
       target &&
       (state.animateSwing || state.simRunning) &&
@@ -539,8 +546,11 @@ function animateSwingFrame(now) {
   requestAnimationFrame(animateSwingFrame);
 }
 
+// The freight gantry also runs as a public ride. Register its motion in the same view as the atrium swing.
 function prepareCompanionMotion(mesh, placed, context, renderer, cut = Infinity, world = false) {
   if (world) mesh.motionPlacement = placed.sitePlan;
+  if (model && (state.simRunning || state.showPeople || state.showAnimals))
+    syncProjectOccupancy(siteWorkspace.designModel(model));
   prepareSwingMesh(mesh, placed.feature.ride);
   prepareCraneMotion(mesh, placed.crane);
   if (renderer) uploadWebGLMesh(context, renderer, mesh);
@@ -650,6 +660,7 @@ function pickMassingLocation(clientX, clientY) {
 }
 
 // Test the edit on the full layout before changing the visible model, occupancy or saved settings.
+// The designer can change an individual room or dock while the solver tests area, neighbours and access.
 function applyProgramEdit(selection, program) {
   const before = model;
   const original = state;
@@ -859,13 +870,8 @@ function initProgrammingEditor() {
     pointerStart = null;
   });
 }
-// Replace model meshes and retain occupants for view-only changes that reuse the same derived model.
-let massingSiteRevision, massingMeshDirty = false;
-function upload(m) {
-  const placed = siteWorkspace.designModel(m);
-  $('canalAtriumInfo').textContent = canalAtriumDescription(placed.sitePlan?.canalAtrium);
-  massingSiteRevision = siteWorkspace.revision;
-  massingMeshDirty = false;
+// The same placed programme graph supplies the live score and the occupants visible in other studies.
+function syncProjectOccupancy(placed) {
   if (
     !occupancy ||
     occupancy.m !== placed ||
@@ -874,6 +880,26 @@ function upload(m) {
     occupancy = makeOccupancy(placed);
     simLast = 0;
   }
+}
+
+// Check presentation inputs when Massing opens, including finishes changed in another study.
+let massingSiteRevision, massingAppearance, massingMeshDirty = true;
+function refreshDeferredMassing() {
+  if (!model || $('massingPhase').hidden) return false;
+  if (!massingMeshDirty && massingSiteRevision === siteWorkspace.revision &&
+      massingAppearance === JSON.stringify(materialWorkspace.assignments())) return false;
+  upload(model);
+  return true;
+}
+
+function upload(m) {
+  syncMassingSchedule(m);
+  initGL();
+  const placed = siteWorkspace.designModel(m);
+  $('canalAtriumInfo').textContent = canalAtriumDescription(placed.sitePlan?.canalAtrium);
+  massingSiteRevision = siteWorkspace.revision;
+  massingMeshDirty = false;
+  syncProjectOccupancy(placed);
   $('programHoverLabel').hidden = true;
   const siteStatus = $('designSiteStatus');
   siteStatus.hidden = placed === m;
@@ -888,9 +914,12 @@ function upload(m) {
       (boatBay ? ` The connected marine hall supplies ${fmt(boatBay.area)} m² of permanent Firehall programme.` : '') +
       (extra > 0.5 ? ` ${fmt(extra)} m² of additional site programme outside the area budget.` : '');
   }
-  const view = massingView(), assignments = materialWorkspace.assignments(),
-    variations = assignments.moduleDesign?.enabled ? { assignments, view, programColors: true, liveMotion: true } : null,
-    mesh = siteWorkspace.composeDesign(buildMesh(placed, false, view, variations), m);
+  const view = massingView(), assignments = materialWorkspace.assignments();
+  massingAppearance = JSON.stringify(assignments);
+  const variations = assignments.moduleDesign?.enabled ? { assignments, view, programColors: true, liveMotion: true } : null,
+    // Massing shows the canal footprint without its concrete detail or paint layers.
+    mesh = siteWorkspace.composeDesign(buildMesh(placed, false, view, variations), m,
+      { canalWallDetail: false, canalGraffiti: false });
   if (programEditing) prepareProgramTargets(mesh);
   if (software) {
     softwareMesh = mesh;
@@ -910,6 +939,7 @@ function upload(m) {
   draw();
 }
 function draw() {
+  if ($('massingPhase').hidden) return;
   if (software) {
     drawSoftware();
     return;
@@ -1143,7 +1173,7 @@ function update(options) {
 }
 
 // Recalculate the model, synchronize the controls and readouts, and schedule an autosave.
-function rebuildDesign({ preserveAllocation = false, notifyViews = true } = {}) {
+function rebuildDesign({ preserveAllocation = false, notifyViews = true, deferMassing = false } = {}) {
   const R = Math.sqrt(state.footprint / Math.PI);
   $('ringWidth').max = state.autoCore
     ? 35
@@ -1206,6 +1236,7 @@ function rebuildDesign({ preserveAllocation = false, notifyViews = true } = {}) 
   $('elevatorArea').textContent = fmt(m.circulation.elevatorArea) + ' m²';
   $('hubArea').textContent = fmt(m.circulation.hubArea) + ' m²';
   $('hubCount').textContent = m.circulation.hubs.length;
+  // Read out the shared rooms separately so a topology preference can be compared with what actually fits.
   const hubPairs = [];
   for (let i = 0; i < 5; i++)
     for (let j = i + 1; j < 5; j++)
@@ -1283,20 +1314,6 @@ function rebuildDesign({ preserveAllocation = false, notifyViews = true } = {}) 
       ? `${m.count} of ${state.modules} requested modules installed. Docking space or eligible program demand limits capacity; remaining primary area stays in the core.`
       : ''
   );
-  $('totalArea').textContent = fmt(m.total);
-  $('coreArea').textContent = fmt(
-    m.ringArea + m.circulation.bridgeArea + m.court + m.roofPlan.area +
-    (m.marineHall?.area ?? 0)
-  );
-  $('moduleArea').textContent = fmt(m.count * 81);
-  $('totalModules').textContent = m.count;
-  $('vacantCount').textContent = m.max - m.count;
-  $('outdoorArea').textContent = fmt(m.outdoor) + ' m²';
-  $('retailArea').textContent = fmt(m.retail) + ' m²';
-  $('roomCount').textContent =
-    m.rooms.length +
-    (m.rooms.length ? ' · min ' + fmt(Math.min(...m.rooms.map((q) => q.area))) + ' m²' : '');
-  $('primaryArea').textContent = fmt(m.primary) + ' m²';
   VACANCY.forEach((v, i) => {
     $('vacCount' + i).textContent = m.vacancyCounts[i] + ' slots';
   });
@@ -1304,8 +1321,6 @@ function rebuildDesign({ preserveAllocation = false, notifyViews = true } = {}) 
     (v, i) =>
       `<div style="background:${v.color};width:${m.max > m.count ? (m.vacancyCounts[i] / (m.max - m.count)) * 100 : 0}%"></div>`
   ).join('');
-  $('areaDelta').textContent =
-    fmt(Math.max(0, state.areaCap - m.total)) + ' m² remaining of ' + fmt(state.areaCap) + ' m²';
   const firehallStatus = $('firehallStatus');
   firehallStatus.hidden = !m.firehallUnplaced && !m.firehallOmitted.size;
   firehallStatus.textContent = m.firehallUnplaced
@@ -1319,45 +1334,6 @@ function rebuildDesign({ preserveAllocation = false, notifyViews = true } = {}) 
       : m.repelConflicts +
         ' same-floor Repel ' +
         (m.repelConflicts === 1 ? 'conflict remains.' : 'conflicts remain.');
-  let rows = '',
-    bar = '';
-  P.forEach((p, i) => {
-    const total = m.core[i] + m.counts[i] * 81,
-      d = total - p.goal;
-    if (i === UNUSED && total < 0.01) return;
-    rows += `<tr><td><i class="dot" style="background:${p.color}"></i>${p.name}</td><td>${fmt(p.goal)}</td><td>${fmt(m.core[i])}</td><td>${m.counts[i]}</td><td><b>${fmt(total)}</b></td><td class="${d < -0.5 ? 'negative' : d > 0.5 ? 'positive' : ''}">${signed(d)}</td></tr>`;
-    bar += `<div title="${p.name}: ${fmt(total)} m²" style="background:${p.color};width:${(total / m.total) * 100}%"></div>`;
-  });
-  if (lobbyArea) {
-    rows += `<tr><td><i class="dot" style="background:#e5d3ae"></i>Lobby atriums</td><td>—</td><td>${fmt(lobbyArea)}</td><td>—</td><td><b>${fmt(lobbyArea)}</b></td><td>—</td></tr>`;
-    bar += `<div style="background:#e5d3ae;width:${(lobbyArea / m.total) * 100}%"></div>`;
-  }
-  if (m.circulation.total) {
-    for (const [name, value, color] of [
-      ['Corridors / links', m.circulation.corridorArea - m.circulation.bridgeArea, '#eee9da'],
-      ['Atrium bridges / stairs', m.circulation.bridgeArea, '#d9bb87'],
-      ['Elevator blocks', m.circulation.elevatorArea, '#777a91'],
-      ['Shared lobbies', m.circulation.hubArea, '#80509e']
-    ]) {
-      if (value < 0.01) continue;
-      rows += `<tr><td><i class="dot" style="background:${color}"></i>${name}</td><td>—</td><td>${fmt(value)}</td><td>—</td><td><b>${fmt(value)}</b></td><td>—</td></tr>`;
-      bar += `<div title="${name}: ${fmt(value)} m²" style="background:${color};width:${(value / m.total) * 100}%"></div>`;
-    }
-  }
-  if (m.retail) {
-    rows += `<tr><td><i class="dot" style="background:${VACANCY[3].color}"></i>Commercial / retail</td><td>—</td><td>—</td><td>${m.vacancyCounts[3]}*</td><td><b>${fmt(m.retail)}</b></td><td>—</td></tr>`;
-    bar += `<div title="Retail: ${fmt(m.retail)} m²" style="background:${VACANCY[3].color};width:${(m.retail / m.total) * 100}%"></div>`;
-  }
-  for (const [name, value, color] of [
-    ['Roof retail pavilions', m.roofPlan.retailArea, '#ad91c7'],
-    ['Roof lift access + services', m.roofPlan.serviceArea, '#777a91']
-  ]) {
-    if (value < 0.001) continue;
-    rows += `<tr><td><i class="dot" style="background:${color}"></i>${name}</td><td>—</td><td>${fmt(value)}</td><td>—</td><td><b>${fmt(value)}</b></td><td>—</td></tr>`;
-    bar += `<div title="${name}: ${fmt(value)} m²" style="background:${color};width:${(value / m.total) * 100}%"></div>`;
-  }
-  $('schedule').innerHTML = rows;
-  $('areaBar').innerHTML = bar;
   warning(
     'allocationWarning',
     [
@@ -1382,9 +1358,12 @@ function rebuildDesign({ preserveAllocation = false, notifyViews = true } = {}) 
       .filter(Boolean)
       .join(' ')
   );
-  updateBudget(m);
   if ($('massingPhase').hidden) massingMeshDirty = true;
-  else upload(m);
+  else {
+    syncMassingSchedule(m);
+    if (deferMassing) massingMeshDirty = true;
+    else upload(m);
+  }
   if (notifyViews) document.dispatchEvent(new Event('poly-nation-design-change'));
   queueSave();
 }
@@ -1421,6 +1400,7 @@ for (const k of ['roof', 'grid', 'supports', 'showModules', 'showPeople', 'showA
     state[k] = $(k).checked;
     refreshView();
   };
+// The portable study keeps authored settings, site placement and trial records beside derived geometry.
 $('export').onclick = () => {
   if (pending) update();
   if (!model) return;
@@ -1556,6 +1536,7 @@ $('export').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 // Local save + portable state import. File URLs may have browser-specific storage behavior.
+// Local working state stays available offline between visits to the studio model.
 const STORAGE_KEY = 'poly-nation-massing-lab-v2.5';
 let saveTimer;
 function saveNow() {
@@ -1756,6 +1737,7 @@ function restoreSaved() {
   }
 }
 $('import').onclick = () => $('importFile').click();
+// Restore the authored design and its site inputs before deriving rooms, docks, routes and readouts.
 $('importFile').onchange = async () => {
   const f = $('importFile').files[0];
   if (!f) return;
@@ -1777,6 +1759,7 @@ $('importFile').onchange = async () => {
 };
 window.addEventListener('pagehide', saveNow);
 // Native Rhino export: shared semantic geometry, meters, right-handed Z-up.
+// Send the full study to both Rhino routes. Separate glazing and linework for downstream drawing edits.
 function exportGeometry(m) {
   const mesh = siteWorkspace.hasTerrain ?
       siteWorkspace.composeExport(buildMesh(siteWorkspace.placedModel(m), true), m, materialWorkspace.assignments()) :
@@ -2068,9 +2051,75 @@ function refreshView() {
     $(id).setAttribute('aria-pressed', String(state[key]));
   for (const k of ['roof', 'grid', 'supports', 'showModules', 'showPeople', 'showAnimals'])
     $(k).checked = state[k];
-  upload(model);
+  if ($('massingPhase').hidden) massingMeshDirty = true;
+  else upload(model);
   queueSave();
 }
+// The Massing schedule explains how the main programme and shared spaces fit the enclosed budget.
+let scheduleDesign;
+function syncMassingSchedule(m) {
+  if (scheduleDesign === m) return;
+  scheduleDesign = m;
+  const lobbyArea = m.lobby.siteArea ?? m.lobby.area;
+  $('totalArea').textContent = fmt(m.total);
+  $('coreArea').textContent = fmt(
+    m.ringArea + m.circulation.bridgeArea + m.court + m.roofPlan.area +
+    (m.marineHall?.area ?? 0)
+  );
+  $('moduleArea').textContent = fmt(m.count * 81);
+  $('totalModules').textContent = m.count;
+  $('vacantCount').textContent = m.max - m.count;
+  $('outdoorArea').textContent = fmt(m.outdoor) + ' m²';
+  $('retailArea').textContent = fmt(m.retail) + ' m²';
+  $('roomCount').textContent =
+    m.rooms.length +
+    (m.rooms.length ? ' · min ' + fmt(Math.min(...m.rooms.map((q) => q.area))) + ' m²' : '');
+  $('primaryArea').textContent = fmt(m.primary) + ' m²';
+  $('areaDelta').textContent =
+    fmt(Math.max(0, state.areaCap - m.total)) + ' m² remaining of ' + fmt(state.areaCap) + ' m²';
+  let rows = '',
+    bar = '';
+  P.forEach((p, i) => {
+    const total = m.core[i] + m.counts[i] * 81,
+      d = total - p.goal;
+    if (i === UNUSED && total < 0.01) return;
+    rows += `<tr><td><i class="dot" style="background:${p.color}"></i>${p.name}</td><td>${fmt(p.goal)}</td><td>${fmt(m.core[i])}</td><td>${m.counts[i]}</td><td><b>${fmt(total)}</b></td><td class="${d < -0.5 ? 'negative' : d > 0.5 ? 'positive' : ''}">${signed(d)}</td></tr>`;
+    bar += `<div title="${p.name}: ${fmt(total)} m²" style="background:${p.color};width:${(total / m.total) * 100}%"></div>`;
+  });
+  if (lobbyArea) {
+    rows += `<tr><td><i class="dot" style="background:#e5d3ae"></i>Lobby atriums</td><td>—</td><td>${fmt(lobbyArea)}</td><td>—</td><td><b>${fmt(lobbyArea)}</b></td><td>—</td></tr>`;
+    bar += `<div style="background:#e5d3ae;width:${(lobbyArea / m.total) * 100}%"></div>`;
+  }
+  if (m.circulation.total) {
+    for (const [name, value, color] of [
+      ['Corridors / links', m.circulation.corridorArea - m.circulation.bridgeArea, '#eee9da'],
+      ['Atrium bridges / stairs', m.circulation.bridgeArea, '#d9bb87'],
+      ['Elevator blocks', m.circulation.elevatorArea, '#777a91'],
+      ['Shared lobbies', m.circulation.hubArea, '#80509e']
+    ]) {
+      if (value < 0.01) continue;
+      rows += `<tr><td><i class="dot" style="background:${color}"></i>${name}</td><td>—</td><td>${fmt(value)}</td><td>—</td><td><b>${fmt(value)}</b></td><td>—</td></tr>`;
+      bar += `<div title="${name}: ${fmt(value)} m²" style="background:${color};width:${(value / m.total) * 100}%"></div>`;
+    }
+  }
+  if (m.retail) {
+    rows += `<tr><td><i class="dot" style="background:${VACANCY[3].color}"></i>Commercial / retail</td><td>—</td><td>—</td><td>${m.vacancyCounts[3]}*</td><td><b>${fmt(m.retail)}</b></td><td>—</td></tr>`;
+    bar += `<div title="Retail: ${fmt(m.retail)} m²" style="background:${VACANCY[3].color};width:${(m.retail / m.total) * 100}%"></div>`;
+  }
+  for (const [name, value, color] of [
+    ['Roof retail pavilions', m.roofPlan.retailArea, '#ad91c7'],
+    ['Roof lift access + services', m.roofPlan.serviceArea, '#777a91']
+  ]) {
+    if (value < 0.001) continue;
+    rows += `<tr><td><i class="dot" style="background:${color}"></i>${name}</td><td>—</td><td>${fmt(value)}</td><td>—</td><td><b>${fmt(value)}</b></td><td>—</td></tr>`;
+    bar += `<div title="${name}: ${fmt(value)} m²" style="background:${color};width:${(value / m.total) * 100}%"></div>`;
+  }
+  $('schedule').innerHTML = rows;
+  $('areaBar').innerHTML = bar;
+  updateBudget(m);
+}
+
+// Count enclosed floor area against the budget, with outdoor public space reported separately in the schedule.
 function updateBudget(m) {
   const cap = state.areaCap,
     used = Math.min(100, Math.max(0, (m.total / cap) * 100)),
@@ -2092,6 +2141,7 @@ for (const nav of document.querySelectorAll('.panel-tabs')) {
     }
     designSettings.scrollTop = 0;
     try { sessionStorage.setItem(key, b.id); } catch { /* Keep using the in-memory tab. */ }
+    document.dispatchEvent(new Event('poly-nation-settings-tab-change'));
   };
   try {
     const last = bs.find(button => button.id === sessionStorage.getItem(key));

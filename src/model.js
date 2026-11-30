@@ -1,6 +1,7 @@
 'use strict';
 
-// PROGRAM AND STATE — all dimensions in meters, floor areas in square meters.
+// The permanent core and removable modules share one enclosed area budget.
+// Program targets guide both parts of the building. Dimensions are in meters and areas in square meters.
 const PROGRAMS = [
   {
     id: 'rinse',
@@ -417,10 +418,7 @@ $('autoCore').onchange = () => {
 };
 $('inspect').onchange = () => {
   state.inspect = +$('inspect').value;
-  if (model && !pending) {
-    upload(model);
-    queueSave();
-  } else scheduleUpdate();
+  refreshView();
 };
 $('atriumBridges').onchange = () => {
   state.atriumBridges = $('atriumBridges').value;
@@ -505,7 +503,8 @@ function syncControls() {
 }
 // Keep the former default relationship influence independent of clustering.
 const RELATIONSHIP_WEIGHT = 0.7;
-// Signed relationships: proximity controls magnitude, the edge mode controls sign.
+// The diagram sets a pair's mode and the distance between its nodes sets the strength.
+// Repel applies horizontally so vertically stacked programs can still share the public routes.
 const relationKey = (i, j) => Math.min(i, j) + '-' + Math.max(i, j);
 function relationMode(i, j) {
   return state.relations[relationKey(i, j)] || 'neutral';
@@ -1013,7 +1012,7 @@ function refineRoomPlacement(layers, { width: corridorWidth, regions }, favorJun
     }
   }
 }
-// Keep manual room assignments at the same physical location when the ring resizes.
+// Match authored room assignments by floor, band and angular overlap when the ring resizes.
 function assignRoomPrograms(rooms, marineStudy = false) {
   const used = new Set();
   for (const room of rooms) {
@@ -1571,7 +1570,8 @@ function placeLobbyApproaches(layout, a, b, fit, lobbyId, context, mode) {
   return null;
 }
 
-// Carve lobbies after the slide has reserved its landing rooms and façade bypasses.
+// Give adjacent Attract programs a place to meet when their rooms can spare the area.
+// The slide reserves its landing rooms and façade bypasses before this fitting pass.
 function formSharedLobbies(layout, slotN, blocked, blockedLimit, prioritize = false, site) {
   const { circulation, rooms } = layout,
     hubs = [],
@@ -1737,6 +1737,7 @@ function roomAt(rooms, angle) {
 }
 
 function pinnedDocks(slotN) {
+  // Map saved dock edits to the closest current dock on the same floor when the bay count changes.
   return new Map(
     Object.keys(state.modulePrograms).map((key) => {
       const [columns, floor, dock] = key.split(':').map(Number);
@@ -1806,7 +1807,6 @@ function designClimbing(R, slotN, lobby, floorH, site) {
       if (angDist((j * TAU) / slotN, angle) <= half + pad) blocked.add(f * slotN + j);
   return { angle, width, half, face, height, clearance: 5, blocked };
 }
-// Choose feasible Infinite Rinse slide endpoints, sweep the path, and reserve its dock crossings.
 function swingMastRadius(radius) {
   return Math.min(2.2, radius * 0.64 * 0.37);
 }
@@ -1814,6 +1814,8 @@ function swingMastRadius(radius) {
 const SWING_SEAT_WIDTH = 0.85;
 const SWING_SEAT_DEPTH = 0.52;
 
+// The swing makes the atrium a destination. The slide connects Infinite Rinse rooms directly.
+// Fit its tube around the façade structure and reserve the docks along its descent.
 function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
   const towerRadius = swingMastRadius(r),
     originalPlatform = Math.min(8.2, r * 0.64),
@@ -1916,6 +1918,7 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
           0.45 * Math.min(1, a.cluster / 850) -
           (0.18 * a.f) / Math.max(1, state.floors - 1);
         if (best && score >= best.score) continue;
+        // Hold the column grid fixed. Test the tube's sweep before reserving its dock crossings.
         const n = Math.max(40, Math.ceil((Math.abs(arc) * (radius + 3) + 12) / 0.35)),
           points = Array.from({ length: n + 1 }, (_, i) => slidePoint(a.angle, arc, i / n)),
           distances = slideStations(points), run = distances.at(-1);
@@ -2258,6 +2261,7 @@ function goalsForRetail(k, l = 0, roof = 0) {
 }
 function inventory(request, goals = goalsForRetail(0)) {
   const weights = goals.map((g, i) => (g * (100 - state.split[i])) / 100);
+  // Reserve Infinite Rinse's minimum greenhouse footprint before allocating its modules.
   const caps = goals.map((g, i) =>
     weights[i] > 0
       ? Math.max(0, Math.floor((g - (i === 0 ? Math.PI * MIN_COURT_RADIUS ** 2 : 0)) / MODULE.area))
@@ -2316,7 +2320,8 @@ function autoGeometry(coreTotal, rinseCore) {
     r = R - width;
   return { R, r, width };
 }
-// Regenerate the architectural model from state. Fit floor area, reserve features, and then place the inventory.
+// Fit the permanent ring to the enclosed area budget. Apply site and circulation reservations
+// before assigning programs to the remaining docks so the design can respond to its surroundings.
 function derive(dockVariant = state.dockVariant, siteContext =
   typeof siteWorkspace === 'undefined' ? null : siteWorkspace.designConstraints?.(), reserveMarine = true,
   inventoryLimit = state.modules, marineAttempts = 0) {
@@ -2753,6 +2758,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
   let marineHall = null;
   let max = availableBays;
   if (marineDock) {
+    // Fit the permanent Firehall wing to the canal and reserve the docks it conflicts with.
     const probe = { R, r, width, slots, slotN, circulation, blocked, lobby, feature, layers, roofPlan, floorHeight,
       slabThickness: state.slabThickness, coreEnvelope: state.coreEnvelope };
     probe.crane = planModuleCrane(probe, state.craneRunway);
@@ -2779,6 +2785,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
   counts.push(0);
   const pins = new Map();
   const pinnedEdits = [];
+  // Reserve authored choices on eligible docks before the solver distributes the remaining inventory.
   for (const [key, edit] of Object.entries(state.modulePrograms)) {
     const [columns, floor, dock] = key.split(':').map(Number);
     const index = activeSlots.findIndex(
@@ -2826,6 +2833,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
     total = primary + retail + roofPlan.retailArea;
   if (state.bridgeSeating && circulation.bridges.length) circulation.bridgeLoungeSeed = state.seed;
   const layout = {
+    seed: state.seed,
     R,
     r,
     width,
@@ -2883,7 +2891,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
     : layout;
 }
 
-// Move an existing partition only where both rooms retain the same corridor frontage.
+// A core-to-module exchange moves a partition between two programs with the same corridor frontage.
 function exchangeableRooms(left, right) {
   return Boolean(
     left &&
@@ -3029,7 +3037,8 @@ function designGreenhouse(radius, lobby, ride) {
   return { axis, approaches, ringRadius, width, beds };
 }
 
-// The lobby approaches stay between docks and open onto the continuous promenade.
+// In the standalone building study, the lobby approaches lead between docks to a continuous promenade.
+// Nearby programs suggest activities while the public ring keeps a mix of play, planting and gathering.
 function designPlaza(R, lobby, slots, climb, crane, seed = state.seed) {
   const bays = lobbyBays(lobby),
     approachSpan = bays[0]?.span ?? 0,
@@ -3182,7 +3191,8 @@ function planFirehall(slots, columns, count, pins, dockConflicts, connectionAngl
   return { assigned, eligible, omitted, unplaced: count - plannedCount };
 }
 
-// SEEDED TOPOLOGY SOLVER — fixed inventory; swap labels including vacancies; local pair energy.
+// Swap occupancy labels among available docks using a seeded search. The module inventory stays fixed
+// while neighboring uses, core frontage and vertical stacks influence placement.
 function place(slots, n, counts, rooms = [], pins = new Map(), seed = state.seed, firehallAngle = null) {
   const N = slots.length,
     rng = random(seed),

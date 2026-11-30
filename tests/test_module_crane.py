@@ -1,4 +1,5 @@
 """Check crane positioning, cassette transfer and each of the three support studies."""
+# The same annular infrastructure supports both module exchange studies and public ride motion.
 
 from pathlib import Path
 import os

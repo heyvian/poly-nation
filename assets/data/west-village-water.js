@@ -1,6 +1,7 @@
 // Digitized water polygons from 5000-water.pdf and Master Plan 1-5000.pdf.
 // Controls are the two river crossings identified on 5000-circulation.pdf, in PDF points.
 // Water footprints are triangulated in the shared PDF page coordinate system.
+// Keep the existing river and proposed canals distinct for comparison at the same district location.
 const WEST_VILLAGE_WATER = {
   controls: [[120.79,385.5],[923.34,292.0]],
   river: [

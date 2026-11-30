@@ -1,5 +1,6 @@
 'use strict';
 
+// Look for a spot on the outboard runway where the ride can stop and meet a public path at grade.
 function siteGantryBoarding(model, plan, network, context) {
   if (!plan.runway || !network || !model.crane) return null;
   const { position, terrain, water, runway } = plan, { tower } = model.crane,
@@ -7,6 +8,7 @@ function siteGantryBoarding(model, plan, network, context) {
     waiting = [], canStand = (p, angle) => !water.overlaps(p, 0.58) &&
       !context?.(siteFootprintAt(p, 0.87, 0.87, angle), siteTerrainHeight(terrain, ...p) - 0.24, deck),
     angles = Array.from({ length: 72 }, (_, i) => i * TAU / 72 + plan.angle);
+  // Try shorter strings of cars if the available platforms cannot fit a full train on either side of the gantry.
   for (const angle of angles) for (const cars of [5, 4, 3]) {
     const limit = 9.55 + (cars - 1) * 3.95,
       at = (along, r) => siteLine(position, angle + along / tower)(r),
@@ -27,6 +29,7 @@ function siteGantryBoarding(model, plan, network, context) {
       if (!nearest) continue;
       const tie = sitePublicPathLink(start, nearest.point, 2.15, terrain, water, context, stair.levels[0][1]);
       if (!tie) continue;
+      // Include a lift beside the stair where its footing and lower approach fit.
       const footing = at(-2.05, platformOutside - 0.95),
         liftDoor = siteLine(footing, angle)(1.18),
         liftPath = network.nearest(liftDoor, 25), liftTie = liftPath && canStand(footing, angle) ?

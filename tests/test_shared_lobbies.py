@@ -1,4 +1,5 @@
 """Verify shared lobby routes, furnishings, sections and drawing sheets."""
+# Shared rooms support encounters where related programmes have enough area and an actual walking route.
 
 from math import pi
 from pathlib import Path
