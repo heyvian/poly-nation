@@ -155,6 +155,31 @@ function westVillageInside([x, y]) {
   return inside;
 }
 
+// The parcel can bend inward. Validate the entire drawn boundary, including its closing edge.
+function siteValidPlacementOutline(points) {
+  if (points.length < 3) return false;
+  const edges = points.map((a,i)=>[a,points[(i+1)%points.length]]),
+    distance = (a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),
+    turn = (a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]),
+    within = (a,b,c) => c.every((value,i) => value >= Math.min(a[i],b[i])-1e-7 && value <= Math.max(a[i],b[i])+1e-7),
+    intersects = ([a,b],[c,d]) => {
+      const side = [turn(a,b,c),turn(a,b,d),turn(c,d,a),turn(c,d,b)];
+      return side[0]*side[1]<0 && side[2]*side[3]<0 ||
+        [[a,b,c],[a,b,d],[c,d,a],[c,d,b]].some((edge,i) => Math.abs(side[i])<1e-7 && within(...edge));
+    },
+    area = Math.abs(edges.reduce((sum,[[x,y],[u,v]])=>sum+x*v-u*y,0)) / 2;
+  if (area < 2 || points.some((p,i)=>points.slice(i+1).some(q=>distance(p,q)<0.5))) return false;
+  return edges.every(([a,b],i) => {
+    const steps = Math.ceil(distance(a,b)/0.8);
+    return Array.from({length:steps+1},(_,s)=>drawingMix(a,b,s/steps)).every(westVillageInside) &&
+      edges.slice(i+2).every((edge,j) => i === 0 && j+i+2 === edges.length-1 || !intersects([a,b],edge));
+  });
+}
+
+function siteOutlineCenter(points) {
+  return [0,1].map(axis=>points.reduce((sum,p)=>sum+p[axis],0)/points.length);
+}
+
 function westVillageTenthAvenue(x, registration) {
   const route = WEST_VILLAGE_PLAN.tenthAvenue.map((point) => westVillageToGround(point, registration)),
     end = route.at(-1), meridian = clamp(x, Math.min(route[0][0], end[0]), Math.max(route[0][0], end[0]));

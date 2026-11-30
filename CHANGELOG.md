@@ -1,5 +1,11 @@
 # Changelog
 
+## Site placement editor
+
+- Keep the tool, placed-object list and selected-object actions beside the plan. Match numbered markers to the list. Add plan zoom, drag-to-pan and Locate.
+- Show the outline while drawing, allow individual points to be undone, and return to selection on cancellation. Make Delete and Undo operate on the selected saved object.
+- Preserve the existing placement when a move fails. Keep accepted fits with their saved requests, and show which objects need a new location or a terrain check.
+
 ## Render finishes and shielded exterior lighting
 
 - Give grass, paving, concrete, timber cladding, painted steel, water and snow procedural finishes at world scale. Fade fine texture at distance and cast directional daylight shadows from the permanent structures and landscape.

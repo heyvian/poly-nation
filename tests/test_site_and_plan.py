@@ -604,6 +604,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.locator('#sitePlaceMode').click()
     expect(footprint).to_have_attribute('transform', pin)
     svg.scroll_into_view_if_needed()
+    page.locator('#siteAttractionTool').select_option('building')
     pick(338, 456)
     page.wait_for_function('''() => model.siteGeometry.canalArea > 0 && model.siteGeometry.wetBays.size > 0 &&
       model.slots.filter(({ siteReserved }) => siteReserved).every(({ f, blocked, p, use }) =>

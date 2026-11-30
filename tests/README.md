@@ -8,6 +8,7 @@ python tests/test_materials_editing.py
 python tests/test_module_design.py
 python tests/test_module_crane.py
 python tests/test_site_and_plan.py
+python tests/test_site_editor.py
 python tests/test_connections.py
 python tests/test_shared_lobbies.py
 python tests/test_atrium_render.py
@@ -21,6 +22,8 @@ Set `CHROMIUM_PATH` to use a particular Chromium executable. The suites serve th
 `test_shared_lobbies.py` checks lobby fit for smaller programme pairs, aisle alignment on one- and two-corridor floors, stocked and wall-fitted shelves, furniture clearances, visitor routes, the lobby plan and section presets, lens stops, crop anchoring, black cut fills with open voids, and the contextual lobby drawing set with its local compass, scale, print pages and vector SVG export.
 
 `test_atrium_render.py` checks full shared lobbies on core and bridge routes, casework-supported quarter domes, wall-scribed benches, paper pendant placement, shared program lobbies, capsule fit, two inward-facing groups of five, open bridge routes and the seating toggle in the six-level seed 609 layout, migration of saved Materials corridors, close zoom, reachable atrium stairs, bridge bearings, lighting controls and Render restoration.
+
+`test_site_editor.py` checks selecting numbered markers, rejecting crossed outlines, cancelling a redraw, plan pan and zoom, deleting a single grove and restoring it with Undo, JSON-backed storage restoration, and mobile controls.
 
 `test_module_design.py` checks entrance spacing and perimeter bay counts, all three enclosure lengths, sixteen roof families, mirrored slopes, structure and cladding variety, skylights, window shades, patio door types, the fixed dock interface, window and roof bounds, area takeoff and Materials and Build restoration.
 

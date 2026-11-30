@@ -1096,7 +1096,6 @@
 <section id="sitePhase" class="drawing-workspace site-workspace" hidden aria-labelledby="siteTitle">
  <aside class="drawing-controls site-controls">
   <h2 id="siteTitle" tabindex="-1">West Village</h2>
-  <p class="hint">Place the building in Parcel 4, then load elevation data for the district.</p>
   <section class="site-control-group" aria-labelledby="sitePlacementTitle">
    <h3 id="sitePlacementTitle">Parcel 4 placement</h3>
    <label class="drawing-view-field">Rotation from north (°)
@@ -1159,43 +1158,12 @@
    <p id="siteSunStatus" class="hint"></p>
    <p id="siteWinterStatus" class="hint" hidden>Winter study · canal boating suspended. Rides continue. Boats are stored above the ice. Sled equipment and a hose-carrying drone represent winter Firehall response.</p>
   </section>
-  <!-- The site planner keeps play, planting, seating and freight transfer as separately editable placements. -->
-  <section class="site-control-group" aria-labelledby="siteAttractionsTitle">
-   <h3 id="siteAttractionsTitle">Place and edit site objects</h3>
-   <label class="drawing-view-field">Plan tool
-    <select id="siteAttractionTool">
-     <option value="building">Move building</option>
-     <option value="select">Select placed object</option>
-     <option value="plaza">Add public plaza or court</option>
-     <option value="wheel">Place or move river wheel</option>
-     <option value="coaster">Draw coaster area</option>
-     <option value="swing">Add canal swing boat</option>
-     <option value="bumper">Add bumper hovercraft dock</option>
-     <option value="dock">Add boat dock</option>
-     <option value="juniper">Draw juniper grove</option>
-     <option value="freight">Locate module transfer berth</option>
-    </select>
-   </label>
-   <label class="drawing-view-field" id="sitePlazaTypeField" hidden>Plaza type
-    <select id="sitePlazaType"></select>
-   </label>
-   <label class="drawing-view-field">Placed objects
-    <select id="sitePlacedObjects" aria-label="Select placed site object"></select>
-   </label>
-   <div class="site-attraction-actions">
-    <button id="siteCloseCoaster" type="button" hidden>Generate coaster</button>
-    <button id="siteCancelPlacement" type="button" hidden>Cancel outline</button>
-    <button id="siteMoveAttraction" type="button" disabled>Move or redraw</button>
-    <button id="siteRemoveAttraction" type="button" disabled>Delete selected</button>
-   </div>
-   <label class="drawing-view-field" id="siteWheelOBJField" hidden>Wheel design OBJ
-    <input id="siteWheelOBJ" type="file" accept=".obj,text/plain">
-   </label>
+  <section class="site-control-group" aria-labelledby="siteActivityTitle">
+   <h3 id="siteActivityTitle">Site activity</h3>
    <label class="drawing-view-field">Site visitors <output id="siteVisitorValue" for="siteVisitors">45</output>
     <input id="siteVisitors" type="range" min="0" max="160" step="1" value="45">
    </label>
    <label class="check"><input id="siteAnimateAttractions" type="checkbox" checked> Animate site rides</label>
-   <p id="siteAttractionStatus" class="hint" role="status">Choose a plan tool to place an attraction.</p>
   </section>
   <details class="calc-details site-sources">
    <summary>Sources and registration</summary>
@@ -1238,8 +1206,61 @@
    </div>
   </div>
   <div class="site-plan-panel" id="sitePlanPanel">
+   <section class="site-editor" aria-label="Site placement">
+    <div class="site-editor-row">
+     <label class="drawing-view-field">Plan tool
+      <select id="siteAttractionTool">
+       <optgroup label="Manage">
+        <option value="select">Select placed objects</option>
+        <option value="building">Move building</option>
+       </optgroup>
+       <optgroup label="Place on the map">
+        <option value="plaza">Add plaza or court</option>
+        <option value="dock">Add boat dock</option>
+        <option value="swing">Add canal swing boat</option>
+        <option value="bumper">Add bumper hovercraft dock</option>
+        <option value="wheel">Place river wheel</option>
+        <option value="freight">Set module transfer berth</option>
+       </optgroup>
+       <optgroup label="Draw an area">
+        <option value="coaster">Draw coaster area</option>
+        <option value="juniper">Draw juniper grove</option>
+       </optgroup>
+      </select>
+     </label>
+     <label class="drawing-view-field">Placed objects <span id="siteObjectCount"></span>
+      <select id="sitePlacedObjects" aria-label="Select placed site object"></select>
+     </label>
+     <div class="site-attraction-actions" role="group" aria-label="Selected object actions">
+      <button id="siteLocateAttraction" type="button" disabled>Locate</button>
+      <button id="siteMoveAttraction" type="button" disabled>Move</button>
+      <button id="siteRemoveAttraction" type="button" disabled>Delete</button>
+      <button id="siteUndoAttraction" type="button" hidden>Undo</button>
+     </div>
+    </div>
+    <div class="site-attraction-actions" role="group" aria-label="Current placement">
+     <label class="drawing-view-field" id="sitePlazaTypeField" hidden>Plaza type
+      <select id="sitePlazaType"></select>
+     </label>
+     <button id="siteReviewFits" type="button" hidden>Check fits</button>
+     <button id="siteAddAnother" type="button" hidden>Add another</button>
+     <button id="siteUndoPoint" type="button" hidden>Undo point</button>
+     <button id="siteCloseCoaster" type="button" class="primary" hidden>Generate coaster</button>
+     <button id="siteCancelPlacement" type="button" hidden>Cancel</button>
+     <label class="drawing-view-field" id="siteWheelOBJField" hidden>Wheel design OBJ
+      <input id="siteWheelOBJ" type="file" accept=".obj,text/plain">
+     </label>
+    </div>
+    <p id="siteAttractionStatus" class="hint" role="status"></p>
+   </section>
+   <div class="site-map-tools" role="group" aria-label="Plan navigation">
+    <span class="hint">Drag to pan · Scroll or use +/− to zoom</span>
+    <button id="siteMapZoomOut" type="button" aria-label="Zoom out">−</button>
+    <button id="siteMapZoomIn" type="button" aria-label="Zoom in">+</button>
+    <button id="siteMapFit" type="button">Fit plan</button>
+   </div>
    <div class="site-plan-sheet">
-    <svg id="sitePlacementPlan" tabindex="0" role="img" aria-label="West Village Parcel 4 with movable building footprint" aria-describedby="sitePlanHelp" xmlns="http://www.w3.org/2000/svg">
+    <svg id="sitePlacementPlan" tabindex="0" role="group" aria-label="Interactive West Village placement plan" aria-describedby="siteAttractionStatus sitePlanHelp" xmlns="http://www.w3.org/2000/svg">
      <image id="sitePlanImage"></image>
      <path id="sitePlanRiver" fill="#76aebc" fill-opacity="0.68" pointer-events="none"></path>
      <path id="sitePlanCanals" fill="#53a095" fill-opacity="0.82" pointer-events="none"></path>
@@ -1249,17 +1270,17 @@
      <polygon id="siteParcelBoundary" fill="#ecdb9f" fill-opacity="0.22" stroke="#625527" stroke-width="1.9" stroke-dasharray="5 2" pointer-events="none"></polygon>
      <polygon id="sitePumphouseFootprint" fill="#b29d80" stroke="#745e47" stroke-width="0.8" pointer-events="none"><title>Existing Pumphouse Theatre</title></polygon>
      <text id="siteParcelLabel" fill="#423816" stroke="#fffafa" stroke-width="2.8" paint-order="stroke" font-size="11" font-weight="700" text-anchor="middle" pointer-events="none">Parcel 4</text>
-     <g id="siteAttractionOverlay"></g>
      <g id="siteFootprint" pointer-events="none">
       <circle id="siteFootprintExtent" fill="#397358" fill-opacity="0.16" stroke="#397358" stroke-dasharray="3 2"></circle>
       <circle id="siteFootprintCore" fill="#fbfaf0" fill-opacity="0.72" stroke="#204938" stroke-width="2"></circle>
       <path id="siteFootprintAxis" fill="none" stroke="#204938" stroke-width="1.6" stroke-linecap="round"></path>
       <circle r="3.3" fill="#204938" stroke="#fcfbf7" stroke-width="1.3"></circle>
      </g>
+     <g id="siteAttractionOverlay"></g>
     </svg>
    </div>
    <div class="site-plan-caption">
-    <p id="sitePlanHelp" class="hint">Click inside Parcel 4 to place the building. Arrow keys move it 5 m.</p>
+    <p id="sitePlanHelp" class="hint"></p>
     <div class="site-plan-key" id="siteWaterKey" aria-label="Site plan colours"><span><i class="dot" style="background:#76aebc"></i>Bow River</span><span id="siteProposedKey"><i class="dot" style="background:#53a095"></i>Proposed canals</span><span id="sitePathKey"><i class="dot" style="background:#edb178"></i>Shared-use paths</span></div>
     <span id="siteSheetName"></span>
    </div>

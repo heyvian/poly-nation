@@ -61,9 +61,11 @@ const siteWorkspace = (() => {
     design = null,
     lastDesign = null;
   let focusBuilding = false, freightPin = null, publicWalkClock = 0;
-  let attractions = { wheel: [350, 321], coasters: [], swings: [], docks: [], bumpers: [], forests: [], plazas: [] }, outlineDraft = [], attractionNotice = '',
+  const initialAttractions = () => ({ wheel:[350,321],coasters:[],swings:[],docks:[],bumpers:[],forests:[],plazas:[] });
+  let attractions = initialAttractions(), outlineDraft = [], attractionNotice = '',
     selectedObject = '', movingObject = null, attractionCache = null,
-    wheelOBJ = null, wheelDrag = null, suppressAttractionClick = false, attractionMotion = null, attractionTime = 0;
+    wheelOBJ = null, wheelDrag = null, planPointer = null, suppressAttractionClick = false, attractionMotion = null, attractionTime = 0,
+    editorBusy = false, editorRevision = 0, undoObjectEdit = null;
 
   const compass = $('siteAxoCompass'), northArrow = $('siteNorthArrow'),
     directionsFromNorth = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'],
@@ -87,8 +89,11 @@ const siteWorkspace = (() => {
   sourcePicker.value = 'combined';
   plazaType.replaceChildren(...Object.entries(SITE_PLAZA_TYPES).map(([value, title]) => new Option(title, value)));
   const fields = { swing: 'swings', dock: 'docks', bumper: 'bumpers', coaster: 'coasters', juniper: 'forests', plaza: 'plazas' };
+  const outlineTools = new Set(['coaster','juniper']),
+    placementLimits = { wheel:1,freight:1,coaster:5,plaza:18,swing:8,dock:12,bumper:5,juniper:12 };
   const validSitePoint = (point) => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite) &&
     point[0] >= frame[0] && point[0] <= frame[0] + frame[2] && point[1] >= frame[1] && point[1] <= frame[1] + frame[3];
+  const validDraft = () => siteValidPlacementOutline(outlineDraft);
 
   function applySiteSettings(saved) {
     directions = null;
@@ -127,7 +132,7 @@ const siteWorkspace = (() => {
         bumpers: points(placed.bumpers, 5),
         forests: outlines(placed.forests, 12)
       };
-    }
+    } else attractions = initialAttractions();
     const fit = westVillageLandmarkRegistration(saved.landmarks);
     landmarks = fit ? saved.landmarks : defaultLandmarks;
     registration = fit ?? defaultRegistration;
@@ -510,15 +515,19 @@ const siteWorkspace = (() => {
     return { mesh, motion };
   }
 
+  function cachedAttractionFit(plan) {
+    return attractionCache?.plan === plan && attractionCache?.attractions === attractions ? attractionCache.fit : null;
+  }
+
   function fittedSiteAttractions(plan) {
-    if (attractionCache?.plan !== plan || attractionCache?.revision !== renderRevision)
-      attractionCache = { plan, revision: renderRevision, fit: planSiteAttractions(attractions, terrain, plan.surface, registration, plan) };
+    if (!cachedAttractionFit(plan))
+      attractionCache = { plan, attractions, fit: planSiteAttractions(attractions, terrain, plan.surface, registration, plan) };
     return attractionCache.fit;
   }
 
   function updateAttractions(placement = null) {
     renderRevision++;
-    if (placement) attractionCache = { ...placement, revision: renderRevision };
+    if (placement) attractionCache = { ...placement, attractions };
     updateAttractionPlan();
     save();
     if (!scene || mode !== 'terrain') return;
@@ -771,7 +780,6 @@ const siteWorkspace = (() => {
       `rotate(${sceneOptions().bearing - adjustment})`
     );
     $('sitePlanHelp').textContent = [
-      attractionTool.value === 'building' ? 'Click inside Parcel 4 to place the building. Arrow keys move it 5 m.' : '',
       pastParcel && 'The projected project envelope extends past the parcel boundary.',
       westVillagePumphouseDistance(westVillageToGround(pin, registration), registration) < edge * scale &&
         'The project envelope reaches the existing Pumphouse Theatre.',
@@ -810,134 +818,257 @@ const siteWorkspace = (() => {
     return [
       ...(attractions.wheel ? [{ kind: 'wheel', index: 0, point: attractions.wheel }] : []),
       ...Object.entries(fields).flatMap(([kind, field]) => attractions[field].map((value, index) => ({
-        kind, index, ...(kind === 'coaster' || kind === 'juniper' ? { outline: value } :
-          kind === 'plaza' ? value : { point: value })
+        kind, index, ...(outlineTools.has(kind) ? { outline: value } : kind === 'plaza' ? value : { point: value })
       }))),
       ...(freightPin ? [{ kind: 'freight', index: 0, point: freightPin }] : [])
-    ].map(object => ({ ...object, key: object.kind + ':' + object.index,
-      label: (object.kind === 'plaza' && object.type !== 'auto' ? SITE_PLAZA_TYPES[object.type] : SITE_ATTRACTION_NAMES[object.kind]) +
-        (['wheel', 'freight'].includes(object.kind) ? '' : ' ' + (object.index + 1)) }));
+    ].map(object => {
+      const {kind,index,type} = object, field = fields[kind],
+        label = kind === 'plaza' && type !== 'auto' ? SITE_PLAZA_TYPES[type] : SITE_ATTRACTION_NAMES[kind],
+        code = {wheel:'W',swing:'S',dock:'D',bumper:'H',coaster:'C',juniper:'J',plaza:'P',freight:'T'}[kind];
+      return { ...object, key: kind + ':' + index, label:label + (field ? ' ' + (index + 1) : ''),
+        badge:code + (field ? index + 1 : '') };
+    });
   }
 
-  function selectObject(key, switchTool = true) {
-    selectedObject = key;
-    movingObject = null;
-    outlineDraft = [];
-    attractionNotice = '';
-    if (switchTool) attractionTool.value = 'select';
-    updateAttractionPlan();
+  function placedFit(object, fit, support) {
+    if (object.kind === 'juniper') return undefined;
+    if (object.kind === 'freight') return support?.moduleBerth ?? null;
+    return fields[object.kind] ? fit?.[fields[object.kind]]?.[object.index] : fit?.wheel;
+  }
+
+  function fittedMapPoint(object, fit, support) {
+    const placed = placedFit(object,fit,support), point = placed?.landing ?? placed?.center;
+    const location = Array.isArray(point) ? point : object.kind === 'freight' ? placed?.point : placed?.origin;
+    return location ? westVillageToPage(location,registration) : object.point;
   }
 
   function updateAttractionPlan() {
     if (panel.hidden || mode !== 'plan') return;
     const tool = attractionTool.value, overlay = $('siteAttractionOverlay'), ns = 'http://www.w3.org/2000/svg',
       objects = siteObjects(), selected = objects.find(object => object.key === selectedObject),
-      support = supportPlan(building), fit = support && fittedSiteAttractions(support);
+      support = terrain ? supportPlan(building) : null,
+      fit = cachedAttractionFit(support), adding = !['select','building'].includes(tool),
+      drawing = outlineTools.has(tool), outlineReady = drawing && validDraft(),
+      inks = { wheel:'#9f6149', swing:'#4e6477', dock:'#356e66', plaza:'#856133',
+        juniper:'#396b43', bumper:'#99614b', coaster:'#704981', freight:'#895f25' },
+      statusFor = object => object.kind === 'juniper' ? 'Outline saved' : !terrain ? 'Terrain needed' :
+        object.kind !== 'freight' && !fit ? 'Fit pending' : placedFit(object,fit,support) ? 'Fitted' : 'Needs a new location',
+      markerUnits = 1 / (plan.getScreenCTM()?.a || 1);
     overlay.dataset.tool = tool;
+    plan.dataset.tool = tool;
     overlay.replaceChildren();
-    function element(name, attrs) {
-      const node = document.createElementNS(ns, name);
+    function element(name, attrs, parent = overlay) {
+      const node = document.createElementNS(ns,name);
       for (const [key,value] of Object.entries(attrs)) node.setAttribute(key,value);
-      overlay.append(node);
+      parent.append(node);
+      return node;
     }
-    function outline(points, color, fill, key) {
-      element(fill ? 'polygon' : 'polyline', {
+    function label(text, parent) {
+      element('title', {}, parent).textContent = text;
+    }
+    function outline(points, color, fill, key, close = true) {
+      return element(close && points.length > 2 ? 'polygon' : 'polyline', {
         points: points.map(p=>p.join(',')).join(' '), fill: fill || 'none', stroke: color,
-        'stroke-width': key === selectedObject ? 3.3 : 1.9, 'stroke-dasharray': '5 3',
-        ...(key && tool === 'select' ? { 'data-site-object': key } : { 'pointer-events': 'none' })
+        'stroke-width': key && key === selectedObject ? 3 : 1.7, 'stroke-dasharray': '6 4',
+        'vector-effect':'non-scaling-stroke',
+        ...(key && tool === 'select' ? { 'data-site-object': key } : { 'pointer-events':'none' })
       });
     }
-    const ink = { wheel:'#9f6149', swing:'#546877', dock:'#457973', plaza:'#9d794f',
-      juniper:'#487750', bumper:'#9c624b', coaster:'#764e86', freight:'#af874d' };
-    for (const object of objects) {
-      const { kind,key,index } = object, color = ink[kind];
-      if (object.outline) {
-        outline(object.outline, color, kind === 'coaster' ? '#875d922b' : '#4e7b543b', key);
-        const ride = kind === 'coaster' && fit?.coasters[index];
-        if (ride) element('polyline', { points: [...ride.track, ride.track[0]].map(([x,,z])=>westVillageToPage([x,z],registration).join(',')).join(' '),
-          fill:'none', stroke: color, 'stroke-width': 1.65, 'pointer-events':'none' });
-      } else {
-        const point = kind === 'wheel' && wheelDrag ? wheelDrag : object.point;
-        element('circle', { cx:point[0], cy:point[1], r:key === selectedObject ? 5.5 : 4.3, fill:color,
-          stroke:'#fffdf5', 'stroke-width':key === selectedObject ? 2 : 1.2,
-          'data-site-object':key, ...(kind === 'wheel' ? { 'data-site-wheel':'' } : {}) });
-      }
+    function marker(point, object, active, missing) {
+      const group = element('g', { transform:`translate(${point.join(' ')})`,
+        'data-site-object':object.key, ...(object.kind === 'wheel' ? {'data-site-wheel':''} : {}) });
+      label(object.label + ' · ' + statusFor(object),group);
+      element('circle',{ r:13*markerUnits,fill:'transparent' },group);
+      element('circle',{ r:(active ? 10.5 : 8.8)*markerUnits, fill:missing ? '#fffaf0' : inks[object.kind],
+        stroke:active || missing ? inks[object.kind] : '#fffdf5', 'stroke-width':active ? 3.4 : 1.4,
+        'vector-effect':'non-scaling-stroke', ...(active ? {'data-selected-marker':''} : {}) },group);
+      const text = element('text',{ y:3.1*markerUnits,'font-size':9.7*markerUnits,'font-weight':750,
+        'text-anchor':'middle',fill:missing ? inks[object.kind] : '#fffdf5','pointer-events':'none' },group);
+      text.textContent = object.badge;
     }
-    if (outlineDraft.length) outline(outlineDraft, ink[tool], null);
+    // Draw areas first and markers last, so overlapping areas never swallow a point selection.
+    for (const object of objects.filter(object=>object.outline)) {
+      const { outline:points, index, key, kind } = object, color = inks[kind];
+      label(object.label,outline(points,color,kind === 'coaster' ? '#875d922b' : '#4e7b543b',key));
+      const ride = kind === 'coaster' && fit?.coasters[index];
+      if (ride) element('polyline',{ points:[...ride.track,ride.track[0]].map(([x,,z])=>westVillageToPage([x,z],registration).join(',')).join(' '),
+        fill:'none',stroke:color,'stroke-width':1.35,'vector-effect':'non-scaling-stroke','pointer-events':'none' });
+    }
     const berth = support?.moduleBerth;
-    if (berth) {
-      const [x,y] = westVillageToPage(berth.point, registration);
-      element('rect', { x:x-3, y:y-3, width:6, height:6, rx:0.7, fill:'#b99252', stroke:'#fffcf4',
-        'stroke-width':1.15, 'pointer-events':'none' });
+    if (berth && !freightPin) {
+      const [x,y] = westVillageToPage(berth.point,registration);
+      label('Automatic module transfer berth',element('rect',{ x:x-3,y:y-3,width:6,height:6,rx:0.7,fill:'#b99252',
+        stroke:'#fffcf4','stroke-width':1.15,'pointer-events':'none' }));
     }
-    const options = [['','Select an object'], ...objects.map(({key,label})=>[key,label])], stamp = JSON.stringify(options);
+    for (const object of [...objects.filter(object=>object !== selected),...(selected ? [selected] : [])]) {
+      const point = object.outline ? siteOutlineCenter(object.outline) :
+        (object.kind === 'wheel' && wheelDrag) || fittedMapPoint(object,fit,support);
+      if (point) marker(point,object,object === selected,statusFor(object) === 'Needs a new location');
+    }
+    if (outlineDraft.length) {
+      outline(outlineDraft,inks[tool],outlineReady ? '#7b68912b' : null,null,false);
+      if (outlineDraft.length > 2)
+        outline([outlineDraft.at(-1),outlineDraft[0]],inks[tool],null,null,false);
+      for (const [i,[x,y]] of outlineDraft.entries()) element('circle',{cx:x,cy:y,r:(i ? 3.5 : 5)*markerUnits,
+        fill:i ? inks[tool] : '#fffaf0',stroke:inks[tool],'stroke-width':1.5,
+        'vector-effect':'non-scaling-stroke', ...(i === 0 ? {'data-site-close-outline':''} : {'pointer-events':'none'}) });
+    }
+    const options = objects.map(object=>[object.kind,object.key,`${object.badge} · ${object.label}${statusFor(object) === 'Needs a new location' ? ' · Needs refit' : ''}`]),
+      stamp = JSON.stringify(options);
     if (placedObjects.dataset.layout !== stamp) {
-      placedObjects.replaceChildren(...options.map(([value,label])=>new Option(label,value)));
+      const groups = new Map();
+      for (const [kind,key,title] of options) {
+        if (!groups.has(kind)) {
+          const group = document.createElement('optgroup');
+          group.label = SITE_ATTRACTION_NAMES[kind];
+          groups.set(kind,group);
+        }
+        groups.get(kind).append(new Option(title,key));
+      }
+      placedObjects.replaceChildren(new Option(objects.length ? 'Choose a placed object' : 'No placed objects',''),...groups.values());
       placedObjects.dataset.layout = stamp;
     }
     placedObjects.value = selected?.key ?? '';
+    placedObjects.disabled = editorBusy || !objects.length;
+    attractionTool.disabled = editorBusy;
+    $('siteObjectCount').textContent = objects.length ? `(${objects.length})` : '';
     $('sitePlazaTypeField').hidden = tool !== 'plaza';
-    $('siteWheelOBJField').hidden = tool !== 'wheel';
-    $('siteMoveAttraction').disabled = $('siteRemoveAttraction').disabled = !selected;
-    $('siteCloseCoaster').hidden = $('siteCancelPlacement').hidden = !['coaster','juniper'].includes(tool);
-    $('siteCloseCoaster').textContent = tool === 'juniper' ? 'Plant junipers' : 'Generate coaster';
-    $('siteCloseCoaster').disabled = outlineDraft.length < 3;
-    $('siteCancelPlacement').disabled = !outlineDraft.length && !movingObject;
-    const help = {
-      building:'Click in Parcel 4 to move the building.',
-      select:selected ? selected.label : 'Choose an object from the list or click it on the plan.',
-      wheel:'Click near the Bow River’s south bank. Drag the marker to move the wheel.',
-      coaster:'Click the corners of the area, then choose Generate coaster.',
-      swing:'Click near a canal to fit a swing boat.',
+    plazaType.disabled = editorBusy;
+    $('siteWheelOBJField').hidden = (tool !== 'wheel' && selected?.kind !== 'wheel');
+    $('siteLocateAttraction').disabled = !selected || editorBusy;
+    $('siteMoveAttraction').disabled = $('siteRemoveAttraction').disabled = !selected || tool !== 'select' || editorBusy;
+    $('siteMoveAttraction').textContent = selected?.outline ? 'Redraw' : 'Move';
+    $('siteRemoveAttraction').textContent = selected?.kind === 'freight' ? 'Use automatic' : 'Delete';
+    $('siteUndoAttraction').hidden = !undoObjectEdit || adding;
+    $('siteUndoAttraction').disabled = editorBusy;
+    $('siteAddAnother').hidden = tool !== 'select' || !selected || !fields[selected.kind];
+    $('siteAddAnother').disabled = editorBusy || attractions[fields[selected?.kind]]?.length >= placementLimits[selected?.kind];
+    $('siteCancelPlacement').hidden = !adding;
+    $('siteCancelPlacement').disabled = editorBusy;
+    $('siteUndoPoint').hidden = $('siteCloseCoaster').hidden = !drawing;
+    $('siteUndoPoint').disabled = editorBusy || !outlineDraft.length;
+    $('siteCloseCoaster').textContent = tool === 'juniper' ? 'Plant grove' : 'Generate coaster';
+    $('siteCloseCoaster').disabled = editorBusy || !outlineReady || (tool === 'coaster' && !terrain);
+    $('siteReviewFits').hidden = !terrain || Boolean(fit) || adding || !objects.some(object=>!['freight','juniper'].includes(object.kind));
+    $('siteReviewFits').disabled = editorBusy;
+    const prompts = {
+      building:'Click inside Parcel 4 to move the building. Use the arrow keys for 5 m steps.',
+      select:selected ? `${selected.label} · ${statusFor(selected)}` : 'Select a marker or choose an object from the list.',
+      wheel:'Click near the south bank of the Bow River. To reposition the wheel, you can also drag its marker.',
+      coaster:'Click around the area. Click the first point to close it, or choose Generate coaster.',
+      swing:'Click near a canal to fit the swing boat and its shore access.',
       bumper:'Click near a canal bank to fit the hovercraft launch dock.',
       dock:'Click near a canal to fit a dock and shore access.',
-      plaza:'Pick a plaza type, then click near a walking route.',
-      freight:'Click a canal reach to locate a floating transfer berth.',
-      juniper:'Click the corners of the grove, then choose Plant junipers.'
+      plaza:'Choose a plaza type and click near a walking route.',
+      freight:'Click a canal reach under the gantry to set a transfer berth.',
+      juniper:'Click around the grove. Click the first point to close it, or choose Plant grove.'
     };
-    $('siteAttractionStatus').textContent = attractionNotice || (terrain ? help[tool] : 'Load terrain to fit site objects.');
+    const requiresTerrain = adding && !terrain && tool !== 'juniper',
+      action = movingObject ? `${movingObject.outline ? 'Redraw' : 'Move'} ${movingObject.label}. ` : '',
+      points = drawing ? ` ${outlineDraft.length} ${outlineDraft.length === 1 ? 'point' : 'points'}.` : '',
+      invalid = drawing && outlineDraft.length >= 3 && !outlineReady,
+      notice = attractionNotice || action + (requiresTerrain ? 'Load terrain to fit this object.' :
+        invalid ? 'Keep the whole outline inside Parcel 4 with no crossed edges. Undo a point to fix it.' : prompts[tool] + points),
+      live = $('siteAttractionStatus');
+    if (live.textContent !== notice) live.textContent = notice;
   }
 
-  // Rehearse the new placement against the current site objects before saving its coordinates.
-  function fitAttractionPlacement(kind, point) {
-    if (!terrain || !building) {
-      attractionNotice = 'Load terrain to fit the object to the site.';
-      return updateAttractionPlan();
-    }
-    const field = fields[kind], limits = { coasters:5, plazas:18, swings:8, docks:12, bumpers:5 },
-      index = field ? movingObject?.kind === kind ? movingObject.index : attractions[field].length : 0,
-      next = { ...attractions };
-    if (field) {
-      if (index >= limits[field]) {
-        attractionNotice = 'Delete an existing object before adding another of this type.';
-        return updateAttractionPlan();
-      }
-      next[field] = attractions[field].slice();
-      next[field][index] = kind === 'plaza' ? { point, type:plazaType.value } : point;
-    } else next[kind] = point;
-    const support = supportPlan(building), settings = planSiteAttractions(next, terrain, support.surface, registration, support),
-      fit = field ? settings[field][index] : settings[kind];
-    if (!fit) {
-      attractionNotice = kind === 'coaster' ? 'No supported circuit fits this outline. Give the station, turns and dry foundations more room.' :
-        kind === 'bumper' ? 'This reach needs a usable bank landing and room to launch the fleet.' :
-        kind === 'plaza' ? 'This location needs a dry, level pocket near a path.' : 'There is no clear bank and shore access at that location.';
-      return updateAttractionPlan();
-    }
-    if (fit.origin) {
-      const snapped = westVillageToPage(fit.origin, registration);
-      if (kind === 'plaza') next[field][index].point = snapped;
-      else if (field) next[field][index] = snapped;
-      else next[kind] = snapped;
-    }
-    attractions = next;
-    selectedObject = kind + ':' + index;
+  // A failed location or outline leaves all saved objects intact.
+  function editPending(label, work) {
+    if (editorBusy) return;
+    const requested = editorRevision;
+    editorBusy = true;
+    attractionNotice = label;
+    updateAttractionPlan();
+    return appWork.run(label,() => requested === editorRevision ? work() : null).catch(error => {
+      console.error(error);
+      if (requested === editorRevision) attractionNotice = 'The placement could not be checked. Try again.';
+    }).finally(() => {
+      if (requested !== editorRevision) return;
+      editorBusy = false;
+      updateAttractionPlan();
+    });
+  }
+
+  function selectObject(key, notice = '') {
+    selectedObject = key;
     movingObject = null;
     outlineDraft = [];
+    attractionNotice = notice;
     attractionTool.value = 'select';
-    attractionNotice = kind === 'coaster' ? `${Math.round(fit.metrics.length)} m of track · ${Math.round(fit.metrics.height)} m high · ${fit.inversions} ${fit.inversions === 1 ? 'inversion' : 'inversions'} · ${fit.cars} cars` :
-      SITE_ATTRACTION_NAMES[kind] + ' placed.';
-    // A coaster keeps its submitted outline, so reuse the exact placement that just passed the fit.
-    updateAttractions(kind === 'coaster' ? { plan: support, fit: settings } : null);
+    updateAttractionPlan();
+  }
+
+  function beginPlacement(kind, selected = null) {
+    movingObject = selected;
+    selectedObject = selected?.key ?? '';
+    outlineDraft = [];
+    attractionNotice = '';
+    attractionTool.value = kind;
+    if (kind === 'plaza' && selected) plazaType.value = selected.type;
+    updatePlan();
+  }
+
+  function rememberObjectEdit() {
+    const plan = supportPlan(building);
+    undoObjectEdit = { attractions,freightPin,selection:selectedObject,plan,fit:cachedAttractionFit(plan) };
+  }
+
+  function fitAttractionPlacement(kind, point) {
+    if (!terrain || !building) {
+      attractionNotice = 'Load terrain to fit this object.';
+      return updateAttractionPlan();
+    }
+    if (['swing','bumper','dock','freight'].includes(kind) && condition.value !== 'proposed') {
+      attractionNotice = 'Choose Proposed canals in the terrain study to fit this object.';
+      return updateAttractionPlan();
+    }
+    if (!outlineTools.has(kind) && !validSitePoint(point)) return;
+    const field = fields[kind], index = field ? movingObject?.index ?? attractions[field].length : 0;
+    if (index >= placementLimits[kind]) {
+      attractionNotice = 'Remove an existing object of this type before adding another.';
+      return updateAttractionPlan();
+    }
+    return editPending(kind === 'coaster' ? 'Fitting coaster track and supports…' : `Fitting ${SITE_ATTRACTION_NAMES[kind].toLowerCase()}…`, () => {
+      const support = supportPlan(building),
+        trialPlan = kind === 'freight' ? siteFoundationPlan(building,terrain,{
+          ...sceneOptions(),freightHint:westVillageToGround(point,registration)
+        }) : support,
+        next = field ? { ...attractions, [field]:attractions[field].slice() } :
+          kind === 'wheel' ? { ...attractions,wheel:point } : attractions;
+      if (kind === 'freight' && !trialPlan.moduleBerth) {
+        attractionNotice = 'The gantry needs more clear water here for the transfer float and its approach.';
+        return;
+      }
+      if (field) next[field][index] = kind === 'plaza' ? {point,type:plazaType.value} : point;
+      const fit = planSiteAttractions(next,terrain,trialPlan.surface,registration,trialPlan),
+        placed = placedFit({kind,index},fit,trialPlan);
+      if (!placed) {
+        attractionNotice = {
+          coaster:'No supported circuit fits this outline. Give the station, turns and dry foundations more room.',
+          bumper:'This reach needs a usable bank landing and room to launch the fleet.',
+          plaza:'This location needs a dry, level pocket near a path.'
+        }[kind] ?? 'There is no clear bank and shore access near this point.';
+        return;
+      }
+      const prior = fittedSiteAttractions(support),
+        displaced = siteObjects().find(object => object.key !== kind + ':' + index &&
+        placedFit(object,prior,support) && !placedFit(object,fit,trialPlan));
+      if (displaced) {
+        attractionNotice = `This placement would displace ${displaced.label}. Try another location.`;
+        return;
+      }
+      rememberObjectEdit();
+      attractions = next;
+      if (kind === 'freight') freightPin = point;
+      const notice = kind === 'coaster' ?
+        `${Math.round(placed.metrics.length)} m of track · ${Math.round(placed.metrics.height)} m high · ${placed.inversions} ${placed.inversions === 1 ? 'inversion' : 'inversions'} · ${placed.cars} cars` :
+        SITE_ATTRACTION_NAMES[kind] + (movingObject ? ' moved.' : ' fitted.');
+      selectObject(kind + ':' + index,notice);
+      if (kind === 'freight') return queueChange();
+      // Preserve the clicked location and reuse the accepted fit on the plan and in 3D.
+      updateAttractions({ plan:support,fit });
+    });
   }
 
   function changed({ refreshWater = false, fit = false } = {}) {
@@ -1006,7 +1137,8 @@ const siteWorkspace = (() => {
         directions = null;
         refreshSurface();
         terrainError = '';
-        setMode('terrain', false);
+        const placing = !panel.hidden && mode === 'plan' && !['select','building'].includes(attractionTool.value);
+        setMode(placing ? 'plan' : 'terrain', false);
         changed({ fit: true });
       });
     } catch {
@@ -1036,12 +1168,39 @@ const siteWorkspace = (() => {
   const parcelBounds = [Math.min(...parcel.map(p => p[0])) - 44, Math.min(...parcel.map(p => p[1])) - 38,
       Math.max(...parcel.map(p => p[0])) + 44, Math.max(...parcel.map(p => p[1])) + 18],
     extentControl = $('sitePlanExtent');
-  let planInitialized = false;
+  let planInitialized = false, planBox;
+  function basePlanBox() {
+    const [x,y,right,bottom] = parcelBounds;
+    return extentControl.value === 'district' ? frame : [x,y,right-x,bottom-y];
+  }
+  function setPlanBox([x,y,w,h], redraw = true) {
+    const [left,top,width,height] = basePlanBox(), margin = Math.min(width,height)*0.09;
+    planBox = [clamp(x,left-margin,left+width-w+margin),clamp(y,top-margin,top+height-h+margin),w,h];
+    plan.setAttribute('viewBox',planBox.join(' '));
+    $('siteMapZoomOut').disabled = w >= width * 0.999;
+    $('siteMapZoomIn').disabled = w <= width * 0.131;
+    if (redraw && planInitialized) updateAttractionPlan();
+  }
   function setPlanExtent() {
-    const [x, y, right, bottom] = parcelBounds;
-    plan.setAttribute('viewBox', (extentControl.value === 'district' ? frame : [x, y, right - x, bottom - y]).join(' '));
+    setPlanBox(basePlanBox());
+  }
+  function zoomPlan(factor, anchor) {
+    const [x,y,w,h] = planBox, [, , fullWidth] = basePlanBox(),
+      scale = clamp(w*factor/fullWidth,0.13,1)*fullWidth/w,
+      [a,b] = anchor ?? [x+w/2,y+h/2];
+    setPlanBox([a+(x-a)*scale,b+(y-b)*scale,w*scale,h*scale]);
   }
   extentControl.onchange = setPlanExtent;
+  $('siteMapZoomIn').onclick = () => zoomPlan(0.75);
+  $('siteMapZoomOut').onclick = () => zoomPlan(1.34);
+  $('siteMapFit').onclick = setPlanExtent;
+  plan.addEventListener('wheel',event => {
+    const point = eventOnPlan(event);
+    if (!point || editorBusy) return;
+    event.preventDefault();
+    zoomPlan(Math.exp(clamp(event.deltaY,-170,170)*0.0022),point);
+  },{passive:false});
+  new ResizeObserver(()=>{ if (planInitialized) updateAttractionPlan(); }).observe(plan);
   function initializePlan() {
     const [left, top, width, height] = frame, [west, north, east, south] = limits;
     setPlanExtent();
@@ -1068,110 +1227,183 @@ const siteWorkspace = (() => {
     const screen = plan.getScreenCTM();
     if (!screen) return null;
     const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(screen.inverse());
-    return [x, y];
+    const [left,top,width,height] = planBox;
+    return x >= left && x <= left+width && y >= top && y <= top+height ? [x,y] : null;
   }
   plan.onclick = (event) => {
-    if (suppressAttractionClick) { suppressAttractionClick = false; return; }
+    if (suppressAttractionClick || editorBusy) return;
     const point = eventOnPlan(event), tool = attractionTool.value;
     if (!point) return;
-    const key = event.target.getAttribute('data-site-object');
-    if (tool === 'select') return key ? selectObject(key, false) : null;
+    const key = event.target.closest('[data-site-object]')?.dataset.siteObject;
+    if (tool === 'select') return selectObject(key ?? '');
     if (tool === 'building') return key ? selectObject(key) : place(point);
-    if (tool === 'freight') {
-      freightPin = point;
-      selectedObject = 'freight:0';
-      movingObject = null;
-      attractionTool.value = 'select';
-      attractionNotice = supportPlan(building)?.moduleBerth ? 'Module transfer berth fitted.' :
-        'That reach needs more clear water for the transfer float and its approach.';
-      return queueChange();
-    }
-    attractionNotice = '';
-    if (tool === 'coaster' || tool === 'juniper') {
+    if (outlineTools.has(tool)) {
+      attractionNotice = '';
+      if (event.target.closest('[data-site-close-outline]') && outlineDraft.length > 2)
+        return finishOutline();
       if (!westVillageInside(point)) attractionNotice = 'Keep the outline inside Parcel 4.';
-      else if (outlineDraft.length < 50 && (!outlineDraft.length || Math.hypot(...sub(point, outlineDraft.at(-1))) > 0.9)) outlineDraft.push(point);
+      else if (outlineDraft.length >= 50) attractionNotice = 'This outline has 50 points. Undo a point or finish the area.';
+      else if (!outlineDraft.length || Math.hypot(...sub(point,outlineDraft.at(-1))) > 0.9) outlineDraft.push(point);
       return updateAttractionPlan();
     }
-    fitAttractionPlacement(tool, point);
+    fitAttractionPlacement(tool,point);
   };
+
+  // Both mouse and touch use click/tap to edit and drag to navigate. A pan never places an object.
   plan.onpointerdown = event => {
-    if (attractionTool.value !== 'wheel' || !event.target.hasAttribute('data-site-wheel')) return;
-    wheelDrag = eventOnPlan(event);
-    plan.setPointerCapture(event.pointerId);
+    if (editorBusy || event.button !== 0 || planPointer) return;
+    suppressAttractionClick = false;
+    planPointer = { id:event.pointerId, x:event.clientX, y:event.clientY, box:[...planBox],
+      scale:plan.getScreenCTM()?.a || 1, wheel:attractionTool.value === 'wheel' && event.target.closest('[data-site-wheel]') };
   };
   plan.onpointermove = event => {
-    if (!wheelDrag) return;
-    wheelDrag = eventOnPlan(event);
-    updateAttractionPlan();
+    const start = planPointer;
+    if (start?.id !== event.pointerId) return;
+    const dx = event.clientX-start.x, dy = event.clientY-start.y;
+    if (!start.dragging) {
+      if (Math.hypot(dx,dy) < 5) return;
+      start.dragging = true;
+      plan.setPointerCapture(event.pointerId);
+      if (!start.wheel) plan.dataset.panning = '';
+    }
+    if (start.wheel) {
+      wheelDrag = eventOnPlan(event) ?? wheelDrag;
+      if (wheelDrag) plan.querySelector('[data-site-wheel]')?.setAttribute('transform',`translate(${wheelDrag.join(' ')})`);
+    } else {
+      const [x,y,w,h] = start.box;
+      setPlanBox([x-dx/start.scale,y-dy/start.scale,w,h],false);
+    }
   };
-  plan.onpointerup = event => {
-    if (!wheelDrag) return;
-    wheelDrag = null;
+  function endPointer(event, cancel) {
+    const start = planPointer;
+    if (start?.id !== event.pointerId) return;
+    planPointer = null;
+    delete plan.dataset.panning;
+    if (!start.dragging) return;
     suppressAttractionClick = true;
-    setTimeout(() => { suppressAttractionClick = false; }, 0);
-    const point = eventOnPlan(event);
-    if (point) fitAttractionPlacement('wheel', point);
-  };
-  plan.onpointercancel = () => {
+    const point = start.wheel && !cancel ? eventOnPlan(event) : null;
     wheelDrag = null;
-    updateAttractionPlan();
+    if (point) fitAttractionPlacement('wheel',point);
+    else updateAttractionPlan();
+    // Touch can deliver the synthetic click after pointerup.
+    setTimeout(() => { suppressAttractionClick = false; },350);
+  }
+  plan.onpointerup = event => endPointer(event,false);
+  plan.onpointercancel = event => endPointer(event,true);
+  plan.onpointerleave = event => {
+    if (!planPointer?.dragging) endPointer(event,true);
   };
-  attractionTool.onchange = () => {
-    outlineDraft = [];
-    movingObject = null;
-    attractionNotice = '';
-    if (attractionTool.value !== 'building') setMode('plan');
-    else updatePlan();
-  };
+
+  attractionTool.onchange = () => beginPlacement(attractionTool.value);
   placedObjects.onchange = () => selectObject(placedObjects.value);
   $('siteMoveAttraction').onclick = () => {
     const selected = siteObjects().find(object=>object.key===selectedObject);
-    if (!selected) return;
-    movingObject = selected;
-    attractionTool.value = selected.kind;
-    if (selected.kind === 'plaza') plazaType.value = selected.type;
-    attractionNotice = selected.outline ? 'Draw the replacement outline, then generate it.' : 'Click the new location on the plan.';
-    setMode('plan');
+    if (selected) beginPlacement(selected.kind,selected);
   };
-  $('siteCloseCoaster').onclick = () => {
-    if (outlineDraft.length < 3) return;
-    if (attractionTool.value === 'coaster') {
-      const outline = outlineDraft;
-      return appWork.run('Fitting coaster track and supports…', () => {
-        if (!panel.hidden && mode === 'plan' && attractionTool.value === 'coaster' && outline === outlineDraft)
-          return fitAttractionPlacement('coaster', outline);
-      });
-    }
-    const index = movingObject?.kind === 'juniper' ? movingObject.index : attractions.forests.length;
-    if (index >= 12) {
-      attractionNotice = 'Delete a grove before adding another.';
-      return updateAttractionPlan();
-    }
-    attractions.forests[index] = outlineDraft;
-    selectedObject = 'juniper:' + index;
-    movingObject = null;
-    outlineDraft = [];
-    attractionTool.value = 'select';
-    attractionNotice = `${attractions.forests.length} juniper ${attractions.forests.length === 1 ? 'grove' : 'groves'} marked.`;
-    updateAttractions();
-  };
-  $('siteCancelPlacement').onclick = () => {
-    outlineDraft = [];
-    movingObject = null;
-    attractionNotice = '';
-    updateAttractionPlan();
-  };
-  $('siteRemoveAttraction').onclick = () => {
+  $('siteAddAnother').onclick = () => {
     const selected = siteObjects().find(object=>object.key===selectedObject);
     if (!selected) return;
-    const { kind,index,label } = selected;
-    selectedObject = '';
-    movingObject = null;
-    attractionNotice = label + ' deleted.';
-    if (kind === 'freight') { freightPin = null; return queueChange(); }
-    if (kind === 'wheel') attractions.wheel = null;
-    else attractions[fields[kind]].splice(index,1);
-    updateAttractions();
+    if (selected.kind === 'plaza') plazaType.value = selected.type;
+    beginPlacement(selected.kind);
+  };
+  $('siteLocateAttraction').onclick = () => {
+    const object = siteObjects().find(candidate=>candidate.key===selectedObject);
+    if (!object) return;
+    const support = supportPlan(building), fit = cachedAttractionFit(support),
+      point = object.outline ? siteOutlineCenter(object.outline) : fittedMapPoint(object,fit,support),
+      size = object.outline ? Math.max(...object.outline.map(p=>Math.hypot(...sub(p,point)))) : 18;
+    const [x,y,w,h] = basePlanBox();
+    if (point[0]<x || point[0]>x+w || point[1]<y || point[1]>y+h) extentControl.value = 'district';
+    const [, , width,height] = basePlanBox(), scale = clamp((2*size+22)/Math.min(width,height),0.18,1);
+    setPlanBox([point[0]-width*scale/2,point[1]-height*scale/2,width*scale,height*scale]);
+  };
+
+  function finishOutline() {
+    const kind = attractionTool.value;
+    if (editorBusy || !outlineTools.has(kind)) return;
+    if (!validDraft()) {
+      attractionNotice = 'Draw a complete area inside Parcel 4, with no crossing edges.';
+      return updateAttractionPlan();
+    }
+    if (kind === 'coaster') return fitAttractionPlacement(kind,outlineDraft);
+    const index = movingObject?.index ?? attractions.forests.length;
+    if (index >= placementLimits.juniper) {
+      attractionNotice = 'Remove an existing grove before adding another.';
+      return updateAttractionPlan();
+    }
+    const forests = attractions.forests.slice(), nextOutline = outlineDraft;
+    return editPending('Checking the grove outline…', () => {
+      if (terrain && building && !groveHasRoom(nextOutline)) {
+        attractionNotice = 'The grove needs some dry planting space clear of paths and structures.';
+        return;
+      }
+      const plan = supportPlan(building), fit = cachedAttractionFit(plan);
+      rememberObjectEdit();
+      forests[index] = nextOutline;
+      attractions = { ...attractions,forests };
+      selectObject(kind + ':' + index,'Juniper grove outline saved.');
+      updateAttractions(fit ? { plan,fit } : null);
+    });
+  }
+
+  // The planting generator is allowed to leave paths through a grove, but an entirely blocked outline has no visible result.
+  function groveHasRoom(outline) {
+    const support = supportPlan(building), layout = siteLandscapeFit(placedModel(building),support,
+      fittedSiteAttractions(support),registration), polygon = outline.map(p=>westVillageToGround(p,registration)),
+      bounds = [0,1].map(axis=>[Math.min(...polygon.map(p=>p[axis])),Math.max(...polygon.map(p=>p[axis]))]);
+    for (const [x,z] of [siteOutlineCenter(polygon),...Array.from({length:100},(_,i)=>
+      [(i%10+0.5)/10,(Math.floor(i/10)+0.5)/10].map((t,j)=>bounds[j][0]+(bounds[j][1]-bounds[j][0])*t))]) {
+      if (siteInsideOutline([x,z],polygon) && layout.clear([x,z],0.72)) return true;
+    }
+    return false;
+  }
+
+  function undoDraftPoint() {
+    outlineDraft.pop();
+    attractionNotice = '';
+    updateAttractionPlan();
+  }
+  function cancelPlacement() {
+    selectObject(movingObject?.key ?? '','Placement cancelled.');
+  }
+  $('siteCloseCoaster').onclick = finishOutline;
+  $('siteUndoPoint').onclick = undoDraftPoint;
+  $('siteCancelPlacement').onclick = cancelPlacement;
+  $('siteReviewFits').onclick = () => editPending('Checking saved site objects…', () => {
+    fittedSiteAttractions(supportPlan(building));
+    attractionNotice = '';
+  });
+  $('siteRemoveAttraction').onclick = () => {
+    const selected = siteObjects().find(object=>object.key===selectedObject);
+    if (!selected || editorBusy || attractionTool.value !== 'select') return;
+    const { kind,index,label } = selected, field = fields[kind];
+    if (kind === 'freight') {
+      rememberObjectEdit();
+      freightPin = null;
+      selectObject('','Transfer berth set to automatic.');
+      return queueChange();
+    }
+    const next = field ? { ...attractions,[field]:attractions[field].filter((_,i)=>i!==index) } : { ...attractions,wheel:null },
+      plan = supportPlan(building), fit = cachedAttractionFit(plan);
+    const commit = (updated) => {
+      rememberObjectEdit();
+      attractions = next;
+      selectObject('',label + ' deleted.');
+      updateAttractions(updated ? { plan,fit:updated } : null);
+    };
+    if (fit && kind !== 'juniper') return editPending('Updating site fits…', () => {
+      commit(planSiteAttractions(next,terrain,plan.surface,registration,plan));
+    });
+    commit(fit);
+  };
+  $('siteUndoAttraction').onclick = () => {
+    if (!undoObjectEdit || editorBusy) return;
+    const previous = undoObjectEdit, changedFreight = freightPin !== previous.freightPin;
+    undoObjectEdit = null;
+    ({ attractions,freightPin } = previous);
+    selectObject(previous.selection,'The previous site object edit was undone.');
+    if (changedFreight) return queueChange();
+    updateAttractions(previous.fit && previous.plan === supportPlan(building) ? { plan:previous.plan,fit:previous.fit } : null);
   };
   $('siteWheelOBJ').onchange = async (event) => {
     const file = event.target.files[0];
@@ -1187,6 +1419,16 @@ const siteWorkspace = (() => {
     updateAttractionPlan();
   };
   plan.onkeydown = (event) => {
+    if (editorBusy) return;
+    const tool = attractionTool.value;
+    if (event.key === 'Escape' && tool !== 'select') {
+      event.preventDefault();
+      return cancelPlacement();
+    }
+    if (outlineTools.has(tool) && ['Backspace','Enter'].includes(event.key)) {
+      event.preventDefault();
+      return event.key === 'Enter' ? finishOutline() : undoDraftPoint();
+    }
     if (attractionTool.value !== 'building') return;
     const offsets = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const move = offsets[event.key];
@@ -1195,9 +1437,15 @@ const siteWorkspace = (() => {
     const step = (event.shiftKey ? 20 : 5) / westVillageScale(registration);
     place(pin.map((coordinate, index) => coordinate + step * move[index]));
   };
+  $('sitePlanPanel').addEventListener('keydown',event => {
+    if (!event.defaultPrevented && !editorBusy && event.key === 'Escape' && attractionTool.value !== 'select') {
+      event.preventDefault();
+      cancelPlacement();
+    }
+  });
 
-  $('sitePlaceMode').onclick = () => setMode('plan');
-  $('siteTerrainMode').onclick = () => setMode('terrain');
+  $('sitePlaceMode').onclick = () => { if (!editorBusy) setMode('plan'); };
+  $('siteTerrainMode').onclick = () => { if (!editorBusy) setMode('terrain'); };
   $('siteFocus').onclick = () => {
     focusBuilding = true;
     fitCurrentView();
@@ -1348,6 +1596,8 @@ const siteWorkspace = (() => {
     },
     restoreDesign(saved) {
       if (!saved || !validSitePoint(saved.pin)) return;
+      editorRevision++;
+      editorBusy = false;
       applySiteSettings(saved);
       const sample = readSiteTerrain(saved.terrain);
       if (sample) {
@@ -1361,10 +1611,11 @@ const siteWorkspace = (() => {
         wheel.faces.every(f => Array.isArray(f) && f.length === 3 && f.every(i => Number.isInteger(i) && wheel.points[i])) ? wheel : null;
       outlineDraft = [];
       selectedObject = attractionNotice = '';
-      movingObject = attractionCache = assembly = scene = null;
+      movingObject = attractionCache = assembly = scene = undoObjectEdit = null;
       focusBuilding = false;
       attractionTime = 0;
-      attractionTool.value = 'building';
+      attractionTool.value = 'select';
+      setPlanExtent();
       terrainError = '';
       refreshSurface();
       lastDesign = designConstraints();
