@@ -1,5 +1,10 @@
 # Changelog
 
+## Coaster turns and trains
+
+- Compose the plan with straight, eased-radius and reverse turns fitted to the outline. Roll the running rails gradually into banks and keep the station level.
+- Fit up to seven cars on longer boarding straights. Give the train teal shells, timber bands, programme colours and a Poly Nation ring on the lead car.
+
 ## Diagram legibility and cross-reference
 
 - Separate water, paths, project footprint and site limits on the registered plan. Plot the actual atrium through-route and show where the two building sections are cut.

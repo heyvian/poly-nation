@@ -53,8 +53,67 @@ function smoothCoasterPath(path, spacing = 1.1, onPoint) {
   return result;
 }
 
-// Trace inset circuits through the arms of a drawn outline. Smooth before testing the clearance margin.
-function coasterInsetRoutes(outline, safe, turnFactor = 0.11) {
+// Remove the small raster steps in a closed guide before fitting track pieces to it.
+function coasterGuideCorners(path, tolerance) {
+  let opposite = 1;
+  for (let i = 2; i < path.length; i++)
+    if (coasterDistance(path[i], path[0]) > coasterDistance(path[opposite], path[0])) opposite = i;
+  const points = [...path, path[0]].map(([u,,v]) => [u,v]), corners = [];
+  function split(start, end) {
+    let far = tolerance, index = -1;
+    for (let i = start + 1; i < end; i++) {
+      const distance = canalWalkDistance(points[i], [points[start], points[end]]).distance;
+      if (distance > far) { far = distance; index = i; }
+    }
+    if (index < 0) corners.push(path[start]);
+    else {
+      split(start, index);
+      split(index, end);
+    }
+  }
+  split(0, opposite);
+  split(opposite, path.length);
+  return corners;
+}
+
+// Join straight runs with original track pieces that ease into a circular turn and out again.
+// Neighbouring left and right turns can form an S-bend without a sudden change of curvature.
+function coasterPieceRoute(corners, targetRadius) {
+  if (corners.length < 3) return null;
+  const path = [], pieces = [], transition = 0.27, steps = 48;
+  for (const [i, corner] of corners.entries()) {
+    const before = sub(corner, corners[mod(i - 1, corners.length)]),
+      after = sub(corners[(i + 1) % corners.length], corner),
+      incoming = unit(before), outgoing = unit(after),
+      turn = Math.atan2(incoming[0] * outgoing[2] - incoming[2] * outgoing[0], dot(incoming, outgoing));
+    if (Math.abs(turn) < 0.015) {
+      path.push(corner);
+      continue;
+    }
+    if (Math.abs(turn) > 2.64) return null;
+    const curve = [[0,0]];
+    for (let j = 0; j < steps; j++) {
+      const heading = turn * coasterRamp((j + 0.5) / steps, transition, transition),
+        [x,z] = curve.at(-1);
+      curve.push([x + Math.cos(heading) / steps, z + Math.sin(heading) / steps]);
+    }
+    const [endX,endZ] = curve.at(-1), half = turn / 2,
+      setback = (endX * Math.cos(half) + endZ * Math.sin(half)) / (2 * Math.cos(half)),
+      length = Math.min(targetRadius * Math.abs(turn) / (1 - transition),
+        Math.min(Math.hypot(...before), Math.hypot(...after)) * 0.46 / setback),
+      radius = length * (1 - transition) / Math.abs(turn);
+    if (radius < 7.5) return null;
+    const start = corner.map((value, k) => value - incoming[k] * setback * length);
+    pieces.push({ turn, radius });
+    for (const [x,z] of curve)
+      path.push([start[0] + length * (x * incoming[0] - z * incoming[2]), 0,
+        start[2] + length * (x * incoming[2] + z * incoming[0])]);
+  }
+  return { track: distributeCoasterTrack(path, 1.65), pieces };
+}
+
+// Trace inset circuits through the arms of a drawn outline and test their finished rails against it.
+function coasterInsetRoutes(outline, safe, turnFactor = 0.11, piecewise = false) {
   const [minX, maxX] = [Math.min(...outline.map(p => p[0])), Math.max(...outline.map(p => p[0]))],
     [minZ, maxZ] = [Math.min(...outline.map(p => p[1])), Math.max(...outline.map(p => p[1]))],
     pitch = Math.max(1.9, Math.sqrt((maxX - minX) * (maxZ - minZ) / 7800)),
@@ -93,9 +152,15 @@ function coasterInsetRoutes(outline, safe, turnFactor = 0.11) {
         edge = byStart.get(edge.to)?.find(candidate => !candidate.visited);
       }
       if (vertices.length < 16 || !edge) continue;
-      const track = distributeCoasterTrack(smoothCoasterPath(distributeCoasterTrack(vertices, turningRun)), 1.65),
-        area = coasterPlanArea(track);
-      if (area > 105 && track.length > 27 && track.every(([x,,z]) => safe([x,z], 1.28))) results.push({ track, area });
+      const candidates = piecewise ? [Math.max(pitch * 1.60, turningRun * 0.31), Math.max(pitch * 2.4, turningRun * 0.53)]
+        .map(tolerance => coasterPieceRoute(coasterGuideCorners(vertices, tolerance), turningRun * 2.3))
+        : [{ track: distributeCoasterTrack(smoothCoasterPath(distributeCoasterTrack(vertices, turningRun)), 1.65) }];
+      for (const candidate of candidates) {
+        if (!candidate) continue;
+        const { track } = candidate, area = coasterPlanArea(track);
+        if (area > 105 && track.length > 27 && track.every(([x,,z]) => safe([x,z], 1.28)))
+          results.push({ ...candidate, area });
+      }
     }
   }
   return results.sort((a, b) => b.area + b.track.length * 3 - a.area - a.track.length * 3);
@@ -137,7 +202,7 @@ function* coasterOvalRoutes(outline, safe) {
 }
 
 // A longer coaster makes a second pass through the infield rather than tracing the parcel once.
-function coasterInfieldRoutes(outline, safe) {
+function coasterInfieldRoutes(outline, safe, piecewise = false) {
   const bounds = (points) => [0, 1].map(axis => [Math.min(...points.map(q => q[axis])), Math.max(...points.map(q => q[axis]))]),
     directions = outline.map((a, i) => sub(outline[(i+1) % outline.length], a))
       .sort((a,b) => Math.hypot(...b)-Math.hypot(...a)),
@@ -151,9 +216,12 @@ function coasterInfieldRoutes(outline, safe) {
         const x = (x0+x1+u*width*scale)/2, z = (z0+z1+side*v*depth*scale)/2;
         return [x*c-z*s,0,x*s+z*c];
       }),
-      track = distributeCoasterTrack(smoothCoasterPath(distributeCoasterTrack(controls, 12.4)),1.65);
+      fit = piecewise ? coasterPieceRoute(controls, clamp(Math.min(width,depth)*0.23,16,36))
+        : { track: distributeCoasterTrack(smoothCoasterPath(distributeCoasterTrack(controls, 12.4)),1.65) };
+    if (!fit) continue;
+    const { track } = fit;
     if (track.every(([x,,z]) => safe([x,z],1.65)))
-      options.push({ track, area: width*depth*scale**2, infield: true });
+      options.push({ ...fit, area: coasterPlanArea(track), infield: true });
   }
   return options;
 }
@@ -345,7 +413,7 @@ const COASTER_LOOP_TEMPLATE = (() => {
   return result.map(([x,y,t])=>[x/height,y/height,t]);
 })();
 
-function coasterLoopCandidates(track, peak, safe, clearance, stationLength, pieces) {
+function coasterLoopCandidates(track, peak, safe, clearance, stationLength, pieces, eased = false) {
   const offered = [], edge = Math.ceil((stationLength/2+5)/1.64),
     desired = clamp(peak*0.61, 8.0, 17.5),
     forwardSpan = COASTER_LOOP_TEMPLATE.at(-1)[0],
@@ -363,7 +431,7 @@ function coasterLoopCandidates(track, peak, safe, clearance, stationLength, piec
       if (run < 25 || run < 1.50*steps || along[0] < 1 || along[1] < 1 || Math.abs(b[1]-a[1]) > run*0.23) continue;
       const entry = [dot(first,side)/along[0],first[1]/along[0]], exit = [dot(last,side)/along[1],last[1]/along[1]];
       if (Math.max(Math.abs(entry[0]),Math.abs(exit[0])) > 0.36 || Math.max(Math.abs(entry[1]),Math.abs(exit[1])) > 0.34) continue;
-      const width = Math.min(run*0.19,7.2), height = Math.min(desired,(run - 12)/forwardSpan),
+      const width = Math.min(run*0.19,7.2), height = Math.min(desired,(run - (eased ? 15 : 12))/forwardSpan),
         centerLine = (s) => {
           const u = s/run, t2 = u*u, t3 = t2*u, A = run*(t3-2*t2+u), B = run*(t3-t2),
             y = a[1]*(2*t3-3*t2+1)+b[1]*(3*t2-2*t3)+A*entry[1]+B*exit[1];
@@ -372,7 +440,7 @@ function coasterLoopCandidates(track, peak, safe, clearance, stationLength, piec
         };
       if (height < 7.8 || track.slice(start,end+1).some(([x,,z]) => canalWalkDistance([x,z],[center,[b[0],b[2]]]).distance > 2.25)) continue;
       for (const sign of [-1,1]) {
-        const begin = 3.1, finish = begin+forwardSpan*height, data = [],
+        const begin = eased ? 4.5 : 3.1, finish = begin+forwardSpan*height, data = [],
           add = (s,y,z) => {
             const point = centerLine(s);
             data.push([point[0]+side[0]*z,point[1]+y,point[2]+side[2]*z]);
@@ -393,9 +461,9 @@ function coasterLoopCandidates(track, peak, safe, clearance, stationLength, piec
 }
 
 function coasterFrameField(track,hints,sections,stationLength) {
-  const n = track.length, frame = [], crest = Math.max(...track.map(p=>p[1])), horizontal = p => [p[0],0,p[2]],
-    at = i => track[mod(i,n)];
-  for (let i=0;i<n;i++) {
+  const n = track.length, crest = Math.max(...track.map(p=>p[1])), horizontal = p => [p[0],0,p[2]],
+    at = i => track[mod(i,n)], weight = [1,2,3,4,5,4,3,2,1];
+  const raw = track.map((_, i) => {
     const forward = unit(sub(at(i+1),at(i-1))), [fx,,fz] = forward,
       reference = hints[i] ?? unit([fz,0,-fx]), along = dot(reference,forward),
       lateral = unit(reference.map((x,j)=>x-along*forward[j])), up = unit(cross(forward,lateral)),
@@ -405,11 +473,15 @@ function coasterFrameField(track,hints,sections,stationLength) {
       kind = sections[i], slow = kind==='lift' || kind==='station' || kind==='brakes',
       velocity = slow ? 6.2 : clamp(Math.sqrt(26+8*Math.max(0,crest-at(i)[1])),8,24),
       bank = hints[i] ? 0 : clamp(Math.atan(velocity**2 * curvature / (9.81 * 3.3)),-0.87,0.87)
-        * stationFade*(1-forward[1]**2),
-      side = lateral.map((x,j)=>x*Math.cos(bank)+up[j]*Math.sin(bank));
-    frame.push({ forward, side, up:unit(cross(forward,side)) });
-  }
-  return frame;
+        * stationFade*(1-forward[1]**2);
+    return { forward, lateral, up, bank, stationFade };
+  });
+  // Let the rail roll through the approach, with level platforms and a separate frame through each loop.
+  return raw.map(({ forward, lateral, up, stationFade }, i) => {
+    const bank = hints[i] ? 0 : stationFade * weight.reduce((sum, w, j) => sum + w * raw[mod(i + j - 4,n)].bank, 0) / 25,
+      side = lateral.map((value,j) => value*Math.cos(bank)+up[j]*Math.sin(bank));
+    return { forward, side, up: unit(cross(forward,side)) };
+  });
 }
 
 function coasterTrackClears(track, safe, clearance, margin = 1.32) {
@@ -425,6 +497,21 @@ function coasterTrackClears(track, safe, clearance, margin = 1.32) {
     bins.get(key).push([i,x,y,z]);
   }
   return true;
+}
+
+// Fair the joins after assembling the complete course. Keep the level station fixed and
+// accept the revised rail only if its entire centerline still clears the site.
+function coasterFairTrack(sampled, safe, clearance, margin) {
+  const { track, hints, sections } = sampled, weight = [1,2,3,4,3,2,1];
+  const rounded = track.map((point, i) => sections[i] === 'station' ? point :
+    point.map((value, axis) => value + weight.reduce((sum, w, j) =>
+      sum + w * (track[mod(i + j - 3, track.length)][axis] - value), 0) / 16));
+  for (const strength of [1,0.55]) {
+    const candidate = track.map((point, i) => drawingMix(point,rounded[i],strength)),
+      revised = sampleCoasterPath(candidate, sampled.length / track.length,hints,sections);
+    if (coasterTrackClears(revised.track,safe,clearance,margin)) return revised;
+  }
+  return sampled;
 }
 
 // Use the actual lift, running course, and brakes for the animated train's speed profile.
@@ -457,19 +544,26 @@ function siteCoasterTiming(track, sections) {
   return { distances,times,total,speeds };
 }
 
+const SITE_COASTER_CAR_PITCH = 1.82;
+
+function siteCoasterCarCount(stationLength) {
+  // The full train sits on the boarding straight with clearance at both ends.
+  return clamp(1 + Math.floor((stationLength - 1.38 - 1.5) / SITE_COASTER_CAR_PITCH), 3, 7);
+}
+
 function siteCoasterFit(outline, terrain, clear, clearance = point => siteTerrainHeight(terrain,...point) + 1.1,
   supportClear = clear, supportMemberClear) {
   if (outline.length < 3) return null;
-  const safe = coasterOutlineCheck(outline), inset = coasterInsetRoutes(outline,safe).slice(0,5),
-    routes = [...coasterInfieldRoutes(outline,safe).slice(0,3), ...inset];
+  const safe = coasterOutlineCheck(outline), infields = coasterInfieldRoutes(outline,safe,true).slice(0,3),
+    insetPieces = coasterInsetRoutes(outline,safe,0.11,true).slice(0,5);
   let best = null, alternate;
-  function tryRoute({ track: route, area, infield = false }, compact = false) {
+  function tryRoute({ track: route, area, infield = false, pieces = null }, compact = false) {
     for (const station of coasterStations(route,area,terrain,safe,clear,clearance,compact)) {
       const profile = (compact ? coasterTerrainProfile : coasterProfile)(route,station,terrain,clearance);
       if (!profile) continue;
       const {track:base, sections} = sampleCoasterPath(profile.track,compact ? 1.65 : 1.60,null,profile.sections);
       if (!coasterTrackClears(base,safe,clearance,compact ? 1.06 : 1.32)) continue;
-      const loops = coasterLoopCandidates(base,profile.peak,safe,clearance,station.stationLength,compact ? null : sections),
+      const loops = coasterLoopCandidates(base,profile.peak,safe,clearance,station.stationLength,compact ? null : sections,Boolean(pieces)),
         combinations = [], maxLoops = Math.min(3,Math.max(1,Math.floor(base.length/78)));
       for (const primary of loops.slice(0,4)) {
         const selected = [primary];
@@ -488,15 +582,17 @@ function siteCoasterFit(outline, terrain, clear, clearance = point => siteTerrai
           kinds.splice(loop.start+1,loop.end-loop.start-1,...loop.data.map(()=> 'loop'));
           hints.splice(loop.start+1,loop.end-loop.start-1,...loop.data.map(()=>loop.side));
         }
-        const sampled = sampleCoasterPath(path,compact ? 1.1 : 1.06,hints,kinds), { track, length } = sampled;
-        if (!coasterTrackClears(track,safe,clearance,compact ? 1.06 : 1.32)) continue;
+        const margin = compact ? 1.06 : 1.32, original = sampleCoasterPath(path,compact ? 1.1 : 1.06,hints,kinds);
+        if (!coasterTrackClears(original.track,safe,clearance,margin)) continue;
+        const sampled = coasterFairTrack(original,safe,clearance,margin), { track, length } = sampled;
         const frames = coasterFrameField(track,sampled.hints,sampled.sections,station.stationLength),
           structure = siteCoasterSupports(track,outline,terrain,supportClear,supportMemberClear,frames);
         if (!structure) continue;
         const high = Math.max(...track.map(p=>p[1])), low = Math.min(...track.map(p=>p[1])),
           height = Math.max(...track.map(([x,y,z])=>y-siteTerrainHeight(terrain,x,z))),
-          score = area*.014 + length + layout.length*26 + (high-low)*1.75 + (infield ? 26 : 0);
-        if (!best || score>best.score) best = { track, frames, sections:sampled.sections, structure, outline, infield, inversions:layout.length,
+          score = area*.014 + length + layout.length*26 + (high-low)*1.75 + (infield ? 26 : 0) + (pieces ? 32 : 0);
+        if (!best || score>best.score) best = { track, frames, sections:sampled.sections, structure, outline, infield, pieces,
+          cars:siteCoasterCarCount(station.stationLength), inversions:layout.length,
           approach:station.approach, station:station.station, stationAngle:station.axis, stationLength:station.stationLength, score, area,
           metrics:{ length,height,drop:high-low,inversions:layout.length } };
         if (layout.length || !loops.length) return;
@@ -505,7 +601,12 @@ function siteCoasterFit(outline, terrain, clear, clearance = point => siteTerrai
       if (best?.area === area && !loops.length) return;
     }
   }
-  for (const route of routes) {
+  for (const route of [...infields, ...insetPieces]) {
+    tryRoute(route);
+    if (best?.inversions && best.area >= route.area * 0.92) return best;
+  }
+  const inset = coasterInsetRoutes(outline,safe).slice(0,5);
+  for (const route of [...coasterInfieldRoutes(outline,safe).slice(0,3), ...inset]) {
     tryRoute(route);
     if (best && best.area>=route.area*.92 && best.inversions) return best;
   }
@@ -517,9 +618,9 @@ function siteCoasterFit(outline, terrain, clear, clearance = point => siteTerrai
       if (best?.inversions) return best;
     }
   }
-  if (best) return best;
+  if (best && (best.inversions || best.metrics.length >= 260)) return best;
   // Reuse the original canal alignments at apertures too tight for a long, dedicated lift and drop.
-  const constrained = [...inset, ...(alternate ?? coasterInsetRoutes(outline,safe,0.085).slice(0,3))];
+  const constrained = [...insetPieces, ...inset, ...(alternate ?? coasterInsetRoutes(outline,safe,0.085).slice(0,3))];
   for (const route of constrained) {
     tryRoute(route,true);
     if (best?.inversions) return best;

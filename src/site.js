@@ -932,7 +932,7 @@ const siteWorkspace = (() => {
     movingObject = null;
     outlineDraft = [];
     attractionTool.value = 'select';
-    attractionNotice = kind === 'coaster' ? `${Math.round(fit.metrics.length)} m of track · ${Math.round(fit.metrics.height)} m high · ${fit.inversions} ${fit.inversions === 1 ? 'inversion' : 'inversions'}` :
+    attractionNotice = kind === 'coaster' ? `${Math.round(fit.metrics.length)} m of track · ${Math.round(fit.metrics.height)} m high · ${fit.inversions} ${fit.inversions === 1 ? 'inversion' : 'inversions'} · ${fit.cars} cars` :
       SITE_ATTRACTION_NAMES[kind] + ' placed.';
     // A coaster keeps its submitted outline, so reuse the exact placement that just passed the fit.
     updateAttractions(kind === 'coaster' ? { plan: support, fit: settings } : null);

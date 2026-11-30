@@ -300,8 +300,10 @@ with serve_lab(root) as url, sync_playwright() as p:
       if (!open || !crossing || !crossing.track.some(([x]) => Math.abs(x) < 6)) return false;
       const inverted = open.frames.filter(({ up }, i) => up[1] < 0 &&
         open.frames[mod(i-1,open.frames.length)].up[1] >= 0).length;
+      const tightestTurn = Math.min(...(open.pieces ?? []).map(({ radius }) => radius));
       const { speeds } = siteCoasterTiming(open.track,open.sections);
-      return open.infield && open.sections.length === open.track.length &&
+      return open.infield && open.pieces?.length >= 6 && tightestTurn >= 7.5 &&
+        open.cars === 7 && siteCoasterCarCount(9) < 7 && open.sections.length === open.track.length &&
         ['station','lift','first-drop','brakes'].every(kind => open.sections.includes(kind)) &&
         open.sections.every((kind,i) => kind!=='lift' || speeds[i]<=3.2) &&
         Math.max(...speeds)>9 &&

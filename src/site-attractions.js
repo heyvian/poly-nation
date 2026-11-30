@@ -696,24 +696,34 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         elapsed = Math.max(0, mod(time, times.at(-1) + dwell) - dwell), segment = interval(times, elapsed),
         distance = distances[segment] + (distances[segment + 1] - distances[segment]) *
           (elapsed - times[segment]) / Math.max(1e-6, times[segment + 1] - times[segment]);
-      mesh.mark('Site_Attraction_Coaster_Cars', 'Linked cars with visible wheel bogies and open seats');
+      mesh.mark('Site_Attraction_Coaster_Cars', 'Poly Nation train with teal frames, timber bands and programme colours');
       let previousHitch;
-      const cars = clamp(Math.floor((stationLength-1.1)/2.65),3,6);
+      const cars = coaster.cars, programmeColours = PROGRAMS.map(({ color }) => rgb(color)),
+        leadPaint = rgb('#274f48'), carPaint = rgb('#416c60'), timber = rgb('#af8052'), badgePaint = rgb('#e9dcc3');
       for (let i = 0; i < cars; i++) {
-        const carDistance = mod(distance + ((cars-1)/2 - i) * 1.82, total), k = interval(distances, carDistance), next = (k + 1) % count,
+        const carDistance = mod(distance + ((cars-1)/2 - i) * SITE_COASTER_CAR_PITCH, total), k = interval(distances, carDistance), next = (k + 1) % count,
           t = (carDistance - distances[k]) / Math.max(1e-6, distances[k + 1] - distances[k]),
           p = drawingMix(at(k), at(k + 1), t), forward = unit(drawingMix(frames[k].forward, frames[next].forward, t)),
           blended = drawingMix(frames[k].side, frames[next].side, t),
           side = unit(sub(blended, forward.map(value => value * dot(blended, forward)))),
           frame = {forward, side, up: cross(forward,side)}, car = (u,v,h) => project(p,frame,u,v,h),
-          shell = i === 0 ? rail : orange;
+          shell = i === 0 ? leadPaint : carPaint, inlay = programmeColours[i % programmeColours.length];
         if (previousHitch) tube(car(0.70,0,0.27), previousHitch, 0.105, spine);
         previousHitch = car(-0.70,0,0.27);
         mesh.quad(car(-0.69,-0.53,0.17),car(-0.69,0.53,0.17),car(0.67,0.53,0.17),car(0.67,-0.53,0.17),spine);
         for (const half of [-1,1]) {
-          mesh.quad(car(-0.69,half*0.53,0.17),car(0.69,half*0.48,0.17),
-            car(0.61,half*0.48,0.53),car(-0.67,half*0.56,0.63),shell);
-          tube(car(-0.67,half*0.56,0.64),car(0.62,half*0.48,0.54),0.054,cream);
+          // The ends are tapered like the modules. Keep the timber band flush with the side skin.
+          const sidePanel = (u,h) => {
+            const low = drawingMix([-0.69,0.53,0.17],[0.69,0.48,0.17],u),
+              top = drawingMix([-0.67,0.56,0.63],[0.61,0.48,0.53],u), [x,v,y] = drawingMix(low,top,h);
+            return car(x,half*v,y);
+          };
+          const cladding = (a,b,paint) => mesh.quad(sidePanel(0,a),sidePanel(1,a),sidePanel(1,b),sidePanel(0,b),paint);
+          cladding(0,0.28,shell);
+          cladding(0.28,0.64,timber);
+          cladding(0.64,0.82,inlay);
+          cladding(0.82,1,shell);
+          tube(car(-0.67,half*0.56,0.64),car(0.62,half*0.48,0.54),0.054,badgePaint);
           for (const axle of [-0.43,0.43])
             tube(car(axle,half*0.47,0.13),car(axle,half*0.60,0.13),0.27,spine,true);
           mesh.quad(car(-0.42,half*0.07,0.69),car(-0.42,half*0.43,0.69),
@@ -722,6 +732,18 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         }
         mesh.quad(car(0.69,-0.48,0.17),car(0.69,0.48,0.17),car(0.61,0.48,0.53),car(0.61,-0.48,0.53),shell);
         mesh.quad(car(-0.69,-0.53,0.17),car(-0.69,0.53,0.17),car(-0.67,0.56,0.63),car(-0.67,-0.56,0.63),shell);
+        if (i === 0) {
+          // A ring of programme colours echoes the core and the Poly Nation mark on the lead car.
+          const badge = (angle,radius) => {
+            const y = 0.36 + radius * Math.sin(angle);
+            return car(0.696 - (y - 0.17) * (0.08 / 0.36), radius * Math.cos(angle), y);
+          };
+          programmeColours.forEach((paint, j) => {
+            const a = j * TAU / programmeColours.length, b = (j + 0.86) * TAU / programmeColours.length;
+            mesh.quad(badge(a,0.14),badge(b,0.14),badge(b,0.081),badge(a,0.081),paint);
+            mesh.tri(badge(a,0),badge(a,0.047),badge((j + 1) * TAU / programmeColours.length,0.047),badgePaint);
+          });
+        }
       }
     }
   }
