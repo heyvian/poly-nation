@@ -24,7 +24,7 @@ Poly Nation places civic life above a ground in repair. Infinite Rinse brings pu
 
 The studio project addresses the former Canada Creosote site in Calgary’s West Village. Its drawings propose contained groundwater circulation, treatment and controlled floodwater storage. The greenhouse makes parts of that work visible from a separate public route.
 
-The designer specifies built concrete edges for the public canals. The wall, footing, and coping are represented schematically. Graffiti and painted-over patches show successive uses and maintenance on the exposed wall panels.
+The designer specifies built concrete edges for the public canals. The wall, footing, and coping are represented schematically. Graffiti crosses the construction joints. Faded pieces survive at the edges of roller buffs, new throw-ups overlap older paint, and quick tags sit on top. The designer wants “Fuck Cars” alongside affirmations of hedonism and sexuality at any age. The lettering gives the canal edge another way to express who public space is for.
 
 ### The public proposition
 
@@ -154,7 +154,7 @@ The designer’s early sketches treat pleasure as a reason to share a district. 
 
 ### The public gantry between transfers
 
-Modules arrive by canal on a float. The gantry picks one up, turns the cassette and feeds it into a radial dock. Departing units take the same route in reverse. Between transfers, cars on both sides of the gantry carry passengers along the level elevated runway. A station linked to the district path by stairs and a lift where feasible provides public boarding. The structure that makes it possible to change the building becomes one of the reasons to visit it. [Freight and passenger diagram](../assets/rationale/gantry-modes.svg)
+Modules arrive by canal on a float. The gantry picks one up, turns the cassette and feeds it into a radial dock. Departing units take the same route in reverse. Between transfers, cars on both sides of the gantry carry passengers along the level elevated runway. A station linked to the district path by stairs and a lift where feasible provides public boarding. The structure that makes it possible to change the building becomes one of the reasons to visit it. [Fitted berth and boarding plan from variation 609](../assets/rationale/gantry-plan.webp)
 
 ### A swing through the atrium
 
@@ -314,5 +314,4 @@ How visible should treatment and maintenance be from the public route? Which con
 
 - [ARCH 606 Phase 3 studio brief](../references/261113-ARCH-606-PHASE-3.pdf)
 - [Poly Nation Phase 3 design package](../references/Poly_Nation_Phase3_Complete_Design_Package.pdf)
-- [Drawn redlines](../references/Poly_Nation_Drawn_Redlines.pdf)
 - [System diagrams](../references/Poly_Nation_Systems_Diagrams.pdf)

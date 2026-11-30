@@ -216,23 +216,27 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
 function siteCanalPanels(terrain, banks, proposedBed) {
   const panels = [];
   for (const { line, originalLine = line, inward } of banks) {
-    const [[x, level, z], [u, , v]] = originalLine, length = Math.hypot(u - x, v - z),
+    const [[x, level, z], [u, , v]] = originalLine, length = Math.hypot(u - x, v - z);
+    if (length < 0.015) continue;
+    const
       dx = (u - x) / length, dz = (v - z) / length,
       [nx, nz] = inward ?? [-dz, dx],
       along = ([px, , pz]) => (px - x) * dx + (pz - z) * dz,
       at = (station, height, offset = 0) => [x + station * dx + offset * nx, height, z + station * dz + offset * nz],
       [start, end] = line.map(along),
-      divisions = Math.max(1, Math.ceil(length / 5.8)), step = length / divisions;
+      divisions = Math.max(1, Math.ceil(length / 5.8)), step = length / divisions,
+      runSeed = Math.imul(Math.round(x * 100), 0x45d9f3b) ^ Math.imul(Math.round(z * 100), 0x119de1f3) ^
+        Math.imul(Math.round(u * 100 + v), 0x1b873593),
+      grade = s => { const [px, , pz] = at(s, level); return siteTerrainHeight(terrain, px, pz); },
+      run = { length, level, seed: runSeed, reverse: dx * nz - dz * nx < 0, grade, at };
     for (let i = Math.max(0, Math.floor(start / step)); i < divisions && i * step < end; i++) {
       const a = i * step, b = (i + 1) * step, from = Math.max(start, a), to = Math.min(end, b);
       if (to - from < 0.015) continue;
       const slope = (first, last) => (s) => first + (last - first) * (s - a) / step,
-        grade = (s) => { const [px, , pz] = at(s, level); return siteTerrainHeight(terrain, px, pz); },
         bed = slope(proposedBed(at(a, level))[1], proposedBed(at(b, level))[1]),
         top = slope(Math.max(level + 0.32, grade(a) + 0.025), Math.max(level + 0.32, grade(b) + 0.025)),
-        seed = (Math.imul(Math.round(x * 100), 0x45d9f3b) ^ Math.imul(Math.round(z * 100), 0x119de1f3) ^
-          Math.imul(Math.round(u * 100 + v), 0x1b873593) ^ Math.imul(i + 1, 0x27d4eb2d)) >>> 0;
-      panels.push({ from, to, at, top, bed, level, seed, intact: from <= a + 0.015 && to >= b - 0.015 });
+        seed = (runSeed ^ Math.imul(i + 1, 0x27d4eb2d)) >>> 0;
+      panels.push({ from, to, at, top, bed, level, seed, run, intact: from <= a + 0.015 && to >= b - 0.015 });
     }
   }
   return panels;
@@ -301,8 +305,8 @@ function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail
     }
   }
 
-  // Preserve the clean corners and clipped access openings. Retain the same paint on shared panels in every view.
-  if (canalGraffiti) drawSiteCanalGraffiti(mesh, panels.filter(({ intact }) => intact).map(panel => ({
+  // Paint is continuous along a bank and is trimmed only where the retaining face actually ends.
+  if (canalGraffiti) drawSiteCanalGraffiti(mesh, panels.map(panel => ({
     ...panel, top: stemTop(panel), bottom: (s) => Math.max(panel.level + 0.10, panel.bed(s))
   })));
 }

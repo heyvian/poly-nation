@@ -1,5 +1,11 @@
 # Changelog
 
+## Current drawings and canal wall artwork
+
+- Lay out photographs and historical evidence on the final Phase 3 sheets. Use current building views for the assembly references and show the self-reflection text in the appendix.
+- Use the same circulation graphics in Drawings, Phase 3 and Design Rationale. Emphasize lobbies and fitted stair flights, and keep modules light. Show the registered site, atrium cut, dock assembly and fitted gantry access in the presentation.
+- Model layers of canal wall graffiti across casting joints, including aged pieces, roller buffs and newer tags. Distribute the designer’s anti-car messages and affirmations of pleasure and older sexuality along the canal network.
+
 ## Site path finishes
 
 - Give the district paving, bridge approaches, promenade and local ties a muted concrete finish with fine aggregate and seasonal tones. Use narrow surface joints on the walking routes and bridge decks. Keep finish details in the drawing wash and out of the cut linework.

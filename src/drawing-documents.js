@@ -17,12 +17,22 @@ const CRANE_STUDY_STAGES = [
   ['insert', 'Feed the cassette into the dock', 'The dock rollers take the nose while the outboard lines support the tail.']
 ];
 const CIRCULATION_COLOURS = {
-  corridor: '#8ebcb0',
-  lobby: '#e1be87',
-  lift: '#968bb2',
-  bridge: '#589a96'
+  corridor: '#aac9bb',
+  lobby: '#e5b363',
+  lift: '#948eac',
+  bridge: '#438f92',
+  stair: '#784361',
+  module: '#eef0eb'
 };
 const STUDY_INK = '#3c564d';
+const CIRCULATION_LEGEND = [
+  ['Ring corridors and links', CIRCULATION_COLOURS.corridor],
+  ['Primary and shared lobbies', CIRCULATION_COLOURS.lobby],
+  ['Lifts', CIRCULATION_COLOURS.lift],
+  ['Atrium bridges', CIRCULATION_COLOURS.bridge],
+  ['Bridge-end stairs', CIRCULATION_COLOURS.stair],
+  ['Modules', CIRCULATION_COLOURS.module]
+];
 
 function craneStudyUpperBay(model, bay) {
   return model.slots.some((slot) => slot.f === bay.f + 1 && slot.j === bay.j &&
@@ -325,8 +335,8 @@ function studyFloor(model, floor, kind) {
     coreArc = (r, R, start, end) => studyArc(r, R, start, end, outline),
     roof = floor === model.layers.length,
     programme = kind === 'program';
-  function put(points, color, height = 0, code = '', base = false) {
-    shapes.push({ points, color, height, code, base });
+  function put(points, color, height = 0, code = '', base = false, role = '') {
+    shapes.push({ points, color, height, code, base, role });
   }
   for (const [start, end] of openArcs(roof || floor === 0 ? [] : lobbyHoles(model.lobby, floor)))
     put(coreArc(model.r, model.R, start, end), '#e7ede5', 0, '', true);
@@ -380,7 +390,7 @@ function studyFloor(model, floor, kind) {
       coreArc(floor === 0 ? model.r : model.lobby.gallery, model.R, start - half, start + half),
       CIRCULATION_COLOURS.lobby,
       0,
-      floor === 0 ? 'LOBBY' : ''
+      floor === 0 ? 'LOBBY' : '', false, 'lobby'
     );
   }
   for (const room of rooms) {
@@ -403,26 +413,20 @@ function studyFloor(model, floor, kind) {
       put(
         coreArc(q.r, q.R, q.start, q.end),
         CIRCULATION_COLOURS[key],
-        key === 'lift' ? 1.4 : 0.04
+        key === 'lift' ? 1.4 : 0.04, '', false, key
       );
       for (const { radius, start, end } of q.layout?.corridorScreens ?? [])
         put(studyArc(radius - 0.08, radius + 0.08, start, end), '#536157');
     }
-    const stair = model.circulation.stairs?.find((q) => q.f === floor);
-    if (stair) {
-      const { start, end } = atriumStairAngles(stair);
-      put(studyArc(model.r - stair.width - 0.06, model.r - 0.06,
-        Math.min(start, end), Math.max(start, end)), CIRCULATION_COLOURS.bridge, 0.34, 'ST');
-    }
-    const bridge = model.circulation.bridges.find((q) => q.f === floor);
-    if (bridge) {
-      const length = 2 * Math.sqrt(model.r ** 2 - bridge.offset ** 2);
-      put(
-        studyRectangle(bridge.heading + Math.PI / 2, 0, bridge.width, length, -bridge.offset),
-        CIRCULATION_COLOURS.bridge,
-        0.18,
-        'BR'
-      );
+    for (const bridge of model.circulation.bridges.filter(q => q.f === floor)) {
+      // Run the deck to the circular wall along the same chords as the built bridge.
+      const { offset, width, heading } = bridge, cos = Math.cos(heading), sin = Math.sin(heading),
+        edge = (across, sign) => {
+          const along = sign * Math.sqrt(model.r ** 2 - across ** 2);
+          return [across * cos - along * sin, across * sin + along * cos];
+        },
+        rim = sign => Array.from({ length: 9 }, (_, i) => edge(offset + sign * (i / 8 - 0.5) * width, sign));
+      put([...rim(1), ...rim(-1)], CIRCULATION_COLOURS.bridge, 0.18, '', false, 'bridge');
     }
   }
   for (const slot of model.slots) {
@@ -438,9 +442,9 @@ function studyFloor(model, floor, kind) {
         MODULE.width,
         MODULE.depth
       ),
-      programme ? color : '#e3e8df',
-      primary || retail ? (programme ? MODULE.height : 0.4) : 0.18,
-      programme ? code : ''
+      programme ? color : CIRCULATION_COLOURS.module,
+      programme ? (primary || retail ? MODULE.height : 0.18) : 0,
+      programme ? code : '', false, 'module'
     );
   }
   const site = model.sitePlan, bay = site?.boatBay;
@@ -490,9 +494,27 @@ function studyCanalPlan(svg, model, project, radius) {
 }
 
 // The document figures use analytical volumes. All footprints and floor assignments come from the plan.
-function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded = false, planRadius } = {}) {
+function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded = false, planRadius, range } = {}) {
+  const top = model.layers.length;
+  if (exploded && kind === 'circulation' && !range && top >= 6) {
+    // Repeat the middle floor so long stacks can be read at a larger size without hiding the joining stair.
+    const figure = studySVG(780, 510, 'Lower and upper circulation stacks'), middle = Math.ceil(top / 2);
+    for (const [i, start, end] of [[0, 0, middle], [1, middle, top]]) {
+      const part = studyModelFigure(model, kind, { azimuth, exploded, range: [start, end, middle] });
+      part.setAttribute('x', i * 391);
+      part.setAttribute('width', '388');
+      part.setAttribute('height', '510');
+      figure.append(part);
+      studyMark(figure, 'text', { x: i * 391 + 18, y: 20, fill: STUDY_INK, 'font-size': 13,
+        'font-weight': 650 }, i ? 'Upper levels' : 'Lower levels');
+    }
+    studyMark(figure, 'line', { x1: 390, x2: 390, y1: 31, y2: 484, stroke: '#d6dfd7' });
+    studyMark(figure, 'text', { x: 390, y: 501, 'text-anchor': 'middle', fill: STUDY_INK, 'font-size': 10 },
+      studyFloorName(middle, model) + ' appears in both stacks');
+    return figure;
+  }
   const plan = floor !== undefined,
-    width = planRadius ? 610 : 780,
+    width = range ? 388 : planRadius ? 610 : 780,
     height = planRadius ? 610 : 510,
     svg = studySVG(
       width,
@@ -503,8 +525,9 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
     ),
     angle = model.sitePlan?.angle ?? 0, cos = Math.cos(angle), sin = Math.sin(angle),
     basis = orbitBasis({ az: azimuth - angle, el: 0.59 }),
-    stack = exploded ? Math.max(15, model.R * 0.9) : modelFloorPitch(model),
-    floors = plan ? [floor] : Array.from({ length: model.layers.length + 1 }, (_, i) => i),
+    stack = exploded ? Math.max(15, model.R * (kind === 'circulation' ? 0.82 : 0.9)) : modelFloorPitch(model),
+    [low, high, capacity] = range ?? [0, top, top],
+    floors = plan ? [floor] : Array.from({ length: high - low + 1 }, (_, i) => low + i),
     plates = floors.map((level) => ({ level, shapes: studyFloor(model, level, kind) }));
   const raw = ([x, z], y) =>
     plan ? [-x * cos + z * sin, -x * sin - z * cos] : [dot([x, y, z], basis.right), -dot([x, y, z], basis.up)];
@@ -524,8 +547,8 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
         }
   }
   const scale = Math.min(
-      (planRadius ? width - 44 : 648) / (maxX - minX || 1),
-      (planRadius ? height - 44 : 438) / (maxY - minY || 1)
+      (range ? width - 101 : planRadius ? width - 44 : 648) / (maxX - minX || 1),
+      (planRadius ? height - 44 : 426) / (maxY - minY + (capacity - (high - low)) * stack * basis.up[1] || 1)
     ),
     project = (vertex, y) => {
       const [x, z] = raw(vertex, y);
@@ -533,17 +556,19 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
     };
   const building = floor === 0 ? studyCanalPlan(svg, model, project, planRadius ?? Math.max(Math.abs(minX), Math.abs(maxX),
     Math.abs(minY), Math.abs(maxY))) : svg;
-  function polygon(points, fill, target = building) {
+  function polygon(points, fill, target = building, role = '') {
     studyMark(target, 'polygon', {
       points: points.map(([x, y]) => x.toFixed(1) + ',' + y.toFixed(1)).join(' '),
       fill,
-      stroke: '#526a5d',
-      'stroke-width': plan ? 0.65 : 0.8,
+      stroke: kind === 'circulation' && role === 'module' ? '#c7cec6'
+        : kind === 'circulation' && role === 'lobby' ? '#986429' : '#526a5d',
+      'stroke-width': kind === 'circulation' && role === 'module' ? 0.48 : plan ? 0.65 : 0.8,
+      ...(kind === 'circulation' && role ? { 'data-circulation-role': role } : {}),
       'stroke-linejoin': 'round'
     });
   }
   if (exploded) {
-    const [x1, y1] = project([0, 0], 0),
+    const [x1, y1] = project([0, 0], low * stack),
       [x2, y2] = project([0, 0], floors.at(-1) * stack);
     studyMark(svg, 'line', {
       x1,
@@ -578,7 +603,7 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
       }
       const points = shape.points.map((point) => project(point, roofHeight));
       const target = shape.siteAnnex ? svg : building;
-      polygon(points, shape.color, target);
+      polygon(points, shape.color, target, shape.role);
       if (plan && shape.code) {
         const [x, y] = points
           .reduce(([sx, sy], [px, py]) => [sx + px, sy + py], [0, 0])
@@ -599,12 +624,46 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
           );
       }
     }
+    if (kind === 'circulation') {
+      for (const stair of (model.circulation.stairs ?? []).filter(q => (q.f === level && (!range || level > low)) || (plan && q.f === level + 1))) {
+        const { start, end } = atriumStairAngles(stair), group = studyMark(svg, 'g', { 'data-bridge-stair': stair.f }),
+          inner = model.r - stair.width - 0.06, outer = model.r - 0.06,
+          below = stair.f === level, color = CIRCULATION_COLOURS.stair,
+          upper = plan ? y : stair.f * stack + 0.24, lower = plan ? y : (stair.f - 1) * stack + 0.24,
+          landing = (angle, elevation, radius = (inner + outer) / 2) =>
+            project([Math.cos(angle) * radius, Math.sin(angle) * radius], elevation);
+        studyMark(group, 'title', {}, 'Bridge-end stair from ' + studyFloorName(stair.f, model) +
+          ' to ' + studyFloorName(stair.f - 1, model));
+        if (!plan || below) {
+          const count = stair.risers - 1,
+            trace = Array.from({ length: count + 1 }, (_, i) =>
+              landing(start + (end - start) * i / count, upper + (lower - upper) * i / count));
+          studyMark(group, 'polyline', { points: trace.map(q => q.join(',')).join(' '), fill: 'none',
+            stroke: color, 'stroke-width': plan ? 1.7 : 2.3, 'stroke-linejoin': 'round' });
+          // In the exploded view the treads follow the fitted flight between the separated floor plates.
+          for (let i = 0; i < count; i++) {
+            const a = i / count, b = (i + 1) / count, angle = start + (end - start) * a,
+              next = start + (end - start) * b, elevation = upper + (lower - upper) * (a + b) / 2;
+            polygon([landing(angle, elevation, inner), landing(angle, elevation, outer), landing(next, elevation, outer),
+              landing(next, elevation, inner)], i % 2 ? '#b88ba7' : '#925c80', group, 'stair');
+          }
+        }
+        for (const [angle, elevation] of plan ? [below ? [stair.top, upper] : [stair.bottom, lower]]
+          : [[stair.top, upper], [stair.bottom, lower]]) {
+          const points = studyArc(inner, outer + 0.075, angle - stair.half, angle + stair.half)
+            .map(([x, z]) => project([x, z], elevation));
+          polygon(points, color, group, 'stair');
+          const [cx, cy] = landing(angle, elevation);
+          studyMark(group, 'circle', { cx, cy, r: plan ? 2.1 : 2.5, fill: '#fffbf8', stroke: color, 'stroke-width': 1.3 });
+        }
+      }
+    }
     if (exploded) {
       const [, labelY] = project([0, 0], y);
       studyMark(
         svg,
         'text',
-        { x: 31, y: labelY + 4, fill: STUDY_INK, 'font-size': 12, 'font-weight': 650 },
+        { x: range ? 17 : 31, y: labelY + 4, fill: STUDY_INK, 'font-size': range ? 11 : 12, 'font-weight': 650 },
         studyFloorName(level, model)
       );
     }
@@ -810,12 +869,7 @@ function drawingSetPages(name, model, assignments) {
     ['Retail', '#ad91c7'],
     ['Lobby atriums', CIRCULATION_COLOURS.lobby]
   ];
-  const routes = [
-    ['Corridors and links', CIRCULATION_COLOURS.corridor],
-    ['Lobbies and atrium', CIRCULATION_COLOURS.lobby],
-    ['Lifts', CIRCULATION_COLOURS.lift],
-    ['Bridges', CIRCULATION_COLOURS.bridge]
-  ];
+  const routes = CIRCULATION_LEGEND;
   function legend(entries) {
     const list = document.createElement('ul');
     list.className = 'study-legend';
@@ -899,12 +953,12 @@ function drawingSetPages(name, model, assignments) {
   } else if (name === 'circulation') {
     add(
       'Circulation · Exploded axonometric',
-      'Lobbies, corridors, lifts and bridges are shown in colour. Rooms and modules provide neutral context.'
+      'Follow the amber lobbies and the plum stairs from atrium bridge landings to the level below. Modules appear as pale outlines.'
     ).append(studyModelFigure(model, 'circulation', { exploded: true }), legend(routes));
     for (let floor = 0; floor <= model.layers.length; floor++) {
       add(`${studyFloorName(floor, model)} · Circulation plan`, floor === 0
         ? model.sitePlan?.anchor ? 'Ground routes follow the dry sides of the canal opening.' : 'Opposing lobbies lead through the biofiltration atrium.'
-        : 'Corridors, lifts and any bridges at this level.').append(
+        : 'Shared lobbies, corridors, lifts, bridges and stair landings at this level.').append(
         studyModelFigure(model, 'circulation', { floor }), legend(routes));
     }
   } else {

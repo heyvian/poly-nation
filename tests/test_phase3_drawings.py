@@ -29,7 +29,15 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     codes = sheets.evaluate_all('(sheets) => sheets.map(sheet => sheet.dataset.phase3Code)')
     assert {'1A1', '1A2', '1B1 / 02', '2A', '2B1', '2B2', '2C1', '3A1 / URBAN',
             '3A1 / BUILDING', '3A1 / TECTONIC', '3A1 / MODELS', '3A2', '3A3', '3B1', '3C / PANEL',
-            '3C / SLIDES 1', '3C / REDLINES', '3C / REFLECTION'} <= set(codes)
+            '3C / SLIDES 1', '3C / REFLECTION'} <= set(codes)
+    assert all('REDLINES' not in code for code in codes)
+    massing_photo = sheets.locator('xpath=self::*[@data-phase3-code="2C1"]')
+    expect(massing_photo.locator('[data-phase3-evidence="study-30"]')).to_have_attribute('width', '1090')
+    circulation = sheets.locator('xpath=self::*[@data-phase3-code="3A3"]')
+    expect(circulation).to_contain_text('Bridge-end stairs')
+    expect(circulation.locator('[data-circulation-role="module"]').first).to_have_attribute('fill', '#eef0eb')
+    expect(circulation.locator('[data-circulation-role="lobby"]').first).to_be_attached()
+    expect(sheets.locator('img[data-project-image="atrium-section"]')).to_have_attribute('data-project-source', 'live')
     for prefix, count in [('2D2 /', 2), ('3B2 / EX', 2), ('3B2 / INT 0', 2), ('3B3 /', 4)]:
         assert sum(code.startswith(prefix) for code in codes) == count
     expect(sheets.first).to_contain_text('Awaiting photographs')

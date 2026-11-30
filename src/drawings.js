@@ -2673,5 +2673,7 @@ const openDrawingWorkspace = (() => {
   }
 
   open.close = close;
+  // Use the drawing workspace's graphic conventions on the same project sections in the presentation.
+  open.renderPens = renderPens;
   return open;
 })();

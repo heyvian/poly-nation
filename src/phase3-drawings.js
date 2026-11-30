@@ -83,9 +83,11 @@ async function phase3ReadPhoto(file) {
 async function phase3ArchiveSheet(code, title, note, number, source = 'study') {
   const page = phase3Sheet(code, title, note), url = 'assets/phase3/' + source + '-' + number + '.webp',
     image = await phase3Image(url);
-  // Place earlier A2 plates at their native size so their original metric scales still apply.
-  const width = source === 'study' ? 594 : 480, height = width * image.naturalHeight / image.naturalWidth;
-  studyMark(page, 'image', { x: (1189 - width) / 2, y: (99 + 770 - height) / 2, width, height, href: url });
+  // The asset contains the original evidence only. The current sheet supplies its one title and frame.
+  const aspect = image.naturalWidth / image.naturalHeight,
+    width = Math.min(source === 'reflection' ? 745 : 1090, 655 * aspect), height = width / aspect;
+  studyMark(page, 'image', { x: (1189 - width) / 2, y: 106 + (source === 'reflection' ? 18 : (655 - height) * 0.26),
+    width, height, href: url, 'data-phase3-evidence': source + '-' + number });
   phase3Text(page, 38, 790, (source === 'study' ? PHASE3_ARCHIVE : 'Phase 3 self-reflection') + ' · source page ' + number, 10);
   return page;
 }
@@ -105,9 +107,9 @@ function phase3Index(model, site, photos) {
     ['3A1', 'Urban 1:1000, building 1:200, tectonic 1:25', 'Material axonometrics, earlier earth account and models'],
     ['3A2 / 3A3', 'Structural and circulation axonometrics', 'Current assembly and movement diagrams'],
     ['3B1', 'Building physical model · 1:200', 'Assembly study and photo appendix'],
-    ['3B2', 'Two exterior and two interior perspectives', 'Current views with earlier concept images'],
+    ['3B2', 'Two exterior and two interior perspectives', 'Current exterior and interior views'],
     ['3B3', 'Four building elevations · 1:200', 'Current north, east, south and west'],
-    ['3C', 'Presentation panel, slides and progress appendix', 'Current panel, Design Rationale, redlines and photographs']
+    ['3C', 'Presentation panel, slides and progress appendix', 'Current panel, Design Rationale, reflection and photographs']
   ];
   rows.forEach(([code, title, source], i) => {
     const y = 158 + i * 32;
@@ -131,9 +133,12 @@ function phase3Index(model, site, photos) {
 }
 
 // Keep the 1:500 plan registered in metres, including the current building rotation and the fitted public approaches.
-function phase3SitePlan(model, { registration, position, bearing, condition, plan, attractions, fitted }) {
-  const page = phase3Sheet('2A', 'Parcel 4 · Orthographic site plan',
-    'Bow River and West Village public routes · 1:500 at A0 · Parcel 4, the civic ring and adjacent district connections.');
+function phase3SitePlan(model, { registration, position, bearing, condition, plan, attractions, fitted }, view = 'sheet') {
+  const sheet = view === 'sheet',
+    page = sheet ? phase3Sheet('2A', 'Parcel 4 · Orthographic site plan',
+      'Bow River and West Village public routes · 1:500 at A0 · Parcel 4, the civic ring and adjacent district connections.')
+      : studySVG(1112, 704, view === 'transfer' ? 'Freight and public access at the gantry' : 'Registered Parcel 4 site plan');
+  if (!sheet) page.setAttribute('viewBox', '38 99 1112 704');
   const parcel = westVillageParcel(registration), rect = PHASE3_FRAME,
     bounds = [0, 1].map(axis => {
       const coordinates = parcel.map(point => point[axis]);
@@ -216,17 +221,31 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
   }
   const labelPoint = parcel[0].map((_, axis) => parcel.reduce((total, p) => total + p[axis], 0) / parcel.length);
   mapLabel(labelPoint, 'Parcel 4');
-  phase3NorthArrow(page, 1103, 151, sideways ? 90 : 0);
-  phase3ScaleBar(page, 500, 50, 50);
-  phase3Text(page, 1140, 792, plan ? 'District paths, fitted crossings and fitted attractions'
-    : 'Registered plan geometry · markers and outlines show saved placement requests', 9, { 'text-anchor': 'end' });
+  if (view === 'transfer') {
+    const reach = (model.crane?.tower ?? model.R) * 2 + 35, berth = plan?.moduleBerth, boarding = plan?.gantryBoarding,
+      south = Math.min(803, cy + reach);
+    const height = south - cy + reach;
+    page.setAttribute('viewBox', [cx - reach, cy - reach, reach * 2, height].join(' '));
+    page.setAttribute('width', 900);
+    page.setAttribute('height', Math.round(450 * height / reach));
+    if (berth) mapLabel(berth.point, 'Canal module transfer', '#783f4d');
+    if (boarding) mapLabel(boarding.at(0, boarding.platformOutside), 'Public gantry boarding', '#633f52');
+    phase3NorthArrow(page, cx + reach - 27, cy - reach + 34, sideways ? 90 : 0);
+  } else {
+    phase3NorthArrow(page, 1103, 151, sideways ? 90 : 0);
+    if (sheet) {
+      phase3ScaleBar(page, 500, 50, 50);
+      phase3Text(page, 1140, 792, plan ? 'District paths, fitted crossings and fitted attractions'
+        : 'Registered plan geometry · markers and outlines show saved placement requests', 9, { 'text-anchor': 'end' });
+    }
+  }
   return page;
 }
 
 function phase3Legend(page, entries, y = 772) {
   entries.forEach(([name, color], i) => {
-    const x = 65 + 201 * i;
-    studyMark(page, 'rect', { x, y: y - 9, width: 13, height: 10, fill: color });
+    const x = 49 + 1090 / entries.length * i;
+    studyMark(page, 'rect', { x, y: y - 9, width: 13, height: 10, fill: color, stroke: '#9aa79f', 'stroke-width': 0.35 });
     phase3Text(page, x + 20, y, name, 12);
   });
 }
@@ -415,8 +434,6 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
       phase3ScaleBar(page, 1000, 100);
       return page;
     },
-    archive('3A1 / URBAN STUDY', 'Urban materials · Earlier remediation concept',
-      'Earlier remediation scenario. Original 1:1000 sheet at A2 size within this page.', 18),
     archive('3A1 / EARTH', 'Earth balance · Cleaning, banking and phasing', 'Earlier scenario quantities and construction timeline. Soil volumes remain study assumptions.', 19),
     () => {
       const page = project('3A1 / BUILDING', 'Building materials · Assembly axonometric',
@@ -430,8 +447,8 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
     () => {
       const slot = design.slots.find(({ p, blocked }) => !blocked && p !== EMPTY) ??
         design.slots.find(({ blocked }) => !blocked);
-      if (!slot) return phase3ArchiveSheet('3A1 / TECTONIC', 'Tectonic materials · 1:25 sectional axonometric',
-        'Earlier docking sample. This design has no open docking bay to cut.', 28);
+      if (!slot) return phase3Sheet('3A1 / TECTONIC', 'Dock connection · Sectional axonometric',
+        'The current layout has no available docking bay for this cut.');
       const { angle, f } = slot, along = [Math.cos(angle), 0, Math.sin(angle)],
         across = [-along[2], 0, along[0]], vertical = [0, 1, 0], { base } = buildStorey(design, f),
         planes = [{ normal: along, offset: design.R - 5.5, flip: true }, { normal: along, offset: design.R + 8.5 },
@@ -441,8 +458,9 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
         'A short cut through the permanent ring, dock and removable cassette. Connection geometry is schematic.',
         { az: angle + 1.02, el: 0.52, planes, denominator: 25, color: true }, materialGeometry());
     },
-    archive('3A1 / TECTONIC STUDY', 'Tectonic materials · Earlier 1:25 docking study', 'Earlier short docking sample. Original sheet at A2 size within this page.', 28),
-    archive('3A1 / MODELS', 'Material study models · Three 1:200 studies', 'Fabrication study proposals. Photographs of the three physical studies belong in the appendix.', 31),
+    () => project('3A1 / MODELS', 'Material study models · 1:200 assembly reference',
+      'Use the current ring, frame, and material divisions as the reference for the physical studies recorded in the photo appendix.',
+      { az: axo + Math.PI / 2, el: 0.58, denominator: 200, color: true }, materialGeometry()),
     () => {
       const frameLayers = { ...layers, walls: false, facade: false, modules: false, moduleRoofs: false,
         moduleInteriors: false, slide: false, roofRetail: false };
@@ -461,10 +479,11 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
       return page;
     },
     () => phase3Axonometric('3A3', 'Circulation · Exploded axonometric',
-      'The canal-facing public route joins the lobbies and atrium with an annular network of lifts, bridges and module doors.',
-      design, 'circulation', [['Corridor and links', CIRCULATION_COLOURS.corridor], ['Lobbies and atrium', CIRCULATION_COLOURS.lobby],
-        ['Lifts', CIRCULATION_COLOURS.lift], ['Bridges', CIRCULATION_COLOURS.bridge]]),
-    archive('3B1', 'Building model · 1:200', 'Assembly reference for the physical model of the façade, structure and interior. Photographs belong in the appendix.', 32),
+      'Amber lobbies and plum bridge-end stairs connect the public route across floors. Docked modules appear in pale outline.',
+      design, 'circulation', CIRCULATION_LEGEND),
+    () => project('3B1', 'Building model · 1:200 assembly reference',
+      'Current core, docks and skin as a reference for the physical model recorded in the photo appendix.',
+      { az: axo + Math.PI, el: 0.55, denominator: 200, color: true }, materialGeometry()),
     () => {
       const page = project('3B2 / EX 01', 'Exterior perspective · District arrival',
         'The civic ring, docked rooms and gantry alongside the current Parcel 4 placement.',
@@ -480,10 +499,7 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
       'The public atrium, higher crossings and central swing mast viewed from the lobby side.', design.lobby.angle, 1.65, 0.94),
     () => interior('3B2 / INT 02', 'Interior section perspective · Upper gallery',
       'The upper circulation and inhabited edge looking back across the central atrium.', design.lobby.angle + Math.PI * 0.78,
-      buildStorey(design, Math.min(1, design.layers.length - 1)).base + 1.65, 0.82),
-    archive('3B2 / INTERIOR CONCEPT', 'Interior perspectives · Atrium and inhabited edge',
-      'Two earlier concept images showing the intended atmosphere of the atrium and rooms beside the canal.', 36),
-    archive('3B2 / CONCEPT', 'Exterior perspectives · Earlier visual studies', 'Two earlier views of the canal edge and civic promenade.', 35)
+      buildStorey(design, Math.min(1, design.layers.length - 1)).base + 1.65, 0.82)
   );
   ['North', 'East', 'South', 'West'].forEach((name, i) => jobs.push(() =>
     project('3B3 / 0' + (i + 1), name + ' elevation', 'Current building envelopes and the permanent ring and mast structure.',
@@ -512,10 +528,8 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
   });
   const slides = [...$('designRationale').querySelectorAll('.dr-hero, article.dr-section:not(#drEvolution)')];
   slides.forEach((slide, i) => jobs.push(() => phase3PresentationSheet(slide, i, slides.length, images)));
-  for (let i = 11; i <= 16; i++)
-    jobs.push(archive('3C / REDLINES', 'Progress · Drawing redlines', 'Earlier critiques and design adjustments.', i));
   for (let i = 1; i <= 3; i++)
-    jobs.push(archive('3C / REFLECTION', 'Progress · Phase 3 self-reflection', 'The project reflection and proposed design revisions.', i, 'reflection'));
+    jobs.push(archive('3C / REFLECTION', 'Phase 3 self-reflection', 'The project reflection and proposed design revisions.', i, 'reflection'));
 
   for (const job of jobs) {
     // Yield between sheets so leaving Drawings cancels the rest of the packet.

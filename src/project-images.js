@@ -11,9 +11,9 @@ const PROJECT_IMAGE_ASSETS = {
 let cachedProjectImages;
 
 function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(model)) {
-  const conditions = siteWorkspace.renderConditions(), dockStructure = buildViewLayers().dockStructure,
+  const conditions = siteWorkspace.renderConditions(), { dockStructure, slabThickness } = buildViewLayers(),
     key = JSON.stringify([siteWorkspace.revision, siteWorkspace.renderRevision, conditions.date, conditions.clock,
-      conditions.winter, dockStructure, assignments]);
+      conditions.winter, dockStructure, slabThickness, assignments]);
   if (cachedProjectImages?.model === model && cachedProjectImages.key === key) return cachedProjectImages;
   const images = new Map(), selected = site.model, meshes = new Map();
   const reference = kind => ({
@@ -29,15 +29,86 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
     return image;
   }
 
-  function draw(kind) {
-    if (!site.hasTerrain) {
-      if (kind !== 'site') return reference(kind);
-      const plan = phase3SitePlan(selected, site);
-      plan.setAttribute('xmlns', plan.namespaceURI);
-      const data = new XMLSerializer().serializeToString(plan);
-      return { url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data), source: 'plan',
-        note: liveNote + ' · Registered site plan. Load terrain for the placed 3D view.' };
+  function diagram(figure, note, source = 'live') {
+    figure.setAttribute('xmlns', figure.namespaceURI);
+    return { url: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(figure)),
+      note: liveNote + ' · ' + note, source };
+  }
+
+  function drawingSection(kind) {
+    const dock = kind === 'dock-section' || kind === 'module-frame', frame = kind === 'structure-axo',
+      atrium = kind === 'atrium-section',
+      layers = { slabs: true, frame: true, facade: !frame, docks: true, modules: !frame,
+        greenhouse: atrium, swings: atrium, crane: false, dockStructure, slabThickness,
+        moduleInteriors: kind === 'module-frame' },
+      view = { ...state, craneStage: 'parked', floors: selected.layers.length },
+      assembly = buildAssemblyMesh(selected, layers, 0, { assignments, view, craneSettings: view }),
+      bay = dock && (selected.slots.find(q => !q.blocked && q.p !== EMPTY) ?? selected.slots.find(q => !q.blocked));
+    if (dock && !bay) {
+      const note = 'The current design has no available dock for a section.';
+      const svg = studySVG(900, 225, note);
+      studyMark(svg, 'text', { x: 40, y: 115, 'font-size': 23, fill: STUDY_INK }, note);
+      return diagram(svg, note);
     }
+    const mesh = atrium ? siteWorkspace.composeDesign(assembly, model, {
+      includeTerrain: true, includeCanalBanks: true, canalGraffiti: false }) : assembly,
+      az = dock ? bay.angle + 0.95 : selected.lobby.angle + Math.PI / 2,
+      el = dock ? 0.48 : frame ? 0.48 : 0, basis = orbitBasis({ az, el }),
+      sectionNormal = dock ? [-Math.sin(bay.angle), 0, Math.cos(bay.angle)] : basis.back,
+      along = dock ? [Math.cos(bay.angle), 0, Math.sin(bay.angle)] : basis.right,
+      storey = dock ? buildStorey(selected, bay.f).base : 0,
+      clip = frame ? [] : [{ normal: sectionNormal, offset: 0.45 }],
+      extent = selected.R + (dock ? 0 : MODULE.depth + 5),
+      side = (station, y) => [along[0] * station, y, along[2] * station];
+    if (dock) clip.push({ normal: along, offset: extent - 4, flip: true },
+      { normal: along, offset: extent + MODULE.depth + 1 }, { normal: [0, 1, 0], offset: storey - 0.9, flip: true },
+      { normal: [0, 1, 0], offset: storey + MODULE.height + 0.48 },
+      { normal: sectionNormal, offset: -MODULE.width / 2 - 0.34, flip: true });
+    const ridge = selected.feature.ride.roofPitch?.canopyRidgeY ?? modelFloorPitch(selected) * selected.layers.length + 5,
+      focus = atrium ? [side(-extent, -6), side(extent, ridge + 3)] : undefined,
+      geometry = drawingGeometry(mesh, selected, { include: ({ layer }) =>
+        !/^Reference|^Crane_|^Site_(Canal_Graffiti|District_Path_Grain)/.test(layer) }),
+      title = frame ? 'Permanent ring, columns and dock supports'
+        : dock ? 'Section through a fitted dock and its permanent supports' : 'Section through the opposed lobby entries and greenhouse',
+      rect = { x: 0, y: 0, width: 1080, height: atrium ? 420 : 480 },
+      figure = studySVG(rect.width, rect.height, title);
+    phase3Projection('', title, '', geometry, openDrawingWorkspace.renderPens, {
+      az, el, planes: clip, color: true, rect, focus, page: figure });
+    return diagram(figure, title + '.');
+  }
+
+  function draw(kind) {
+    if (kind === 'site-plan' || kind === 'gantry-plan' || (kind === 'site' && !site.hasTerrain)) {
+      const transfer = kind === 'gantry-plan', note = transfer
+        ? site.plan?.moduleBerth
+          ? 'Fitted module berth' + (site.plan.gantryBoarding ? ' and public boarding.' : '. No public platform fits this layout.')
+          : site.hasTerrain ? 'Registered gantry alignment. No module berth is fitted in this placement.'
+            : 'Registered gantry alignment. Load terrain to fit the berth and boarding station.'
+        : 'Registered site plan with the Bow River, circulation and current ring placement.';
+      return diagram(phase3SitePlan(selected, site, transfer ? 'transfer' : 'presentation'), note,
+        site.hasTerrain ? 'live' : 'plan');
+    }
+    if (kind === 'programme-axo')
+      return diagram(studyModelFigure(selected, 'program', { exploded: true }),
+        'Current floor plates and docked programmes.');
+    if (kind === 'circulation-axo' || kind === 'circulation-plan') {
+      const exploded = kind === 'circulation-axo', svg = studySVG(780, 563, 'Circulation and public access');
+      const drawing = studyModelFigure(selected, 'circulation', exploded ? { exploded } : { floor: 0 });
+      drawing.setAttribute('width', '780');
+      drawing.setAttribute('height', '510');
+      svg.append(drawing);
+      CIRCULATION_LEGEND.forEach(([name, color], i) => {
+        const x = 43 + i % 3 * 249, y = 528 + Math.floor(i / 3) * 23;
+        studyMark(svg, 'rect', { x, y: y - 9, width: 12, height: 10, fill: color, stroke: '#829185', 'stroke-width': 0.4 });
+        studyMark(svg, 'text', { x: x + 19, y, fill: STUDY_INK, 'font-size': 13 }, name);
+      });
+      return diagram(svg, exploded ? 'Circulation and fitted bridge-end stair flights across the levels.' : 'The current ground-floor circulation.');
+    }
+    if (kind === 'firehall-plan')
+      return diagram(studyModelFigure(selected, 'program', { floor: 0 }), selected.sitePlan?.boatBay
+        ? 'Ground floor and fitted Firehall canal wing.' : 'Ground floor. This placement has no fitted Firehall canal wing.');
+    if (['atrium-section', 'dock-section', 'structure-axo', 'module-frame'].includes(kind)) return drawingSection(kind);
+    if (!site.hasTerrain) return reference(kind);
 
     const station = site.plan.gantryBoarding, boarding = kind === 'boarding' && station,
       seasonal = kind === 'summer' || kind === 'winter',
@@ -88,7 +159,7 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
   return cachedProjectImages;
 }
 
-// Read only figures marked as current. Original sketches, redlines and earlier alternatives stay as authored.
+// Read only figures marked as current. Historic evidence stays associated with the design stage it documents.
 function updateProjectFigures(container, images) {
   for (const img of container.querySelectorAll('img[data-project-image]')) {
     const { url, source, note, alt } = images.get(img.dataset.projectImage);
@@ -98,6 +169,7 @@ function updateProjectFigures(container, images) {
     const credit = img.closest('figure')?.querySelector('.dr-project-image-source');
     if (credit) credit.textContent = note;
     if (alt) img.alt = alt;
-    if (source === 'plan') img.alt = 'Registered Parcel 4 plan showing the active building placement and site routes.';
+    if (source === 'plan') img.alt = img.dataset.projectImage === 'gantry-plan'
+      ? 'Registered plan showing the current gantry location.' : 'Registered Parcel 4 plan showing the building placement and routes.';
   }
 }
