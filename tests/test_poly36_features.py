@@ -273,7 +273,9 @@ with serve_lab(root) as url, sync_playwright() as p:
      box(...args) { parts.push(args); },
      ringPoint(r, a, y) { return [r * Math.cos(a), y, r * Math.sin(a)]; }
    }, ride, cruise);
-   const [seat, back] = parts;
+   const firstSeat = parts.findIndex(([, , , width, height, depth]) =>
+     width === SWING_SEAT_WIDTH && height === 0.24 && depth === SWING_SEAT_DEPTH);
+   const [seat, back] = parts.slice(firstSeat, firstSeat + 2);
    const heading = seat[6];
    return {
      radius: cruise.rad,
