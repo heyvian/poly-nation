@@ -5,7 +5,7 @@ A student-directed architectural research instrument for the Poly Nation / Infin
 
 ## Windows 11 Studio
 
-Poly Nation Studio opens the same saved project in a native Godot Forward+ workspace. Use Model or Plan to inspect the design and Explore to walk at eye height. Edit the main building, programme and site settings and save a new portable project JSON. Choose Ultra for indirect lighting, screen-space reflections and contact shadows on a dedicated GPU. Studio caches the solved scene locally and checks for newer Windows releases on launch. [Windows download](https://github.com/heyvian/poly-nation/releases/latest) · [Desktop build and feature coverage](desktop/README.md)
+Poly Nation Studio opens the same saved project in a native Godot Forward+ workspace. Use Model or Plan to inspect the design and Explore to walk at eye height. Edit the main building, programme and site settings and save a new portable project JSON. Choose Ultra for indirect lighting, screen-space reflections and contact shadows on a dedicated GPU. Studio caches the solved scene locally and checks for newer Windows releases on launch. [Windows download](https://github.com/heyvian/poly-nation/tree/desktop-distribution) · [Desktop build and feature coverage](desktop/README.md)
 
 ## Design workflow
 

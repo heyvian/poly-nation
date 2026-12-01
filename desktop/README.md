@@ -1,6 +1,6 @@
 # Poly Nation Studio
 
-Poly Nation Studio runs as a native application on Windows 11 x64. Download the ZIP, extract it into one folder, and open **Poly Nation Studio.exe**. Use the native file picker or drop an exported Poly Nation project JSON into the window. No server account is needed. [Studio releases](https://github.com/heyvian/poly-nation/releases/latest)
+Poly Nation Studio runs as a native application on Windows 11 x64. Download the ZIP, extract it into one folder, and open **Poly Nation Studio.exe**. Use the native file picker or drop an exported Poly Nation project JSON into the window. No server account is needed. [Studio releases](https://github.com/heyvian/poly-nation/tree/desktop-distribution)
 
 ## Workspaces
 
@@ -13,7 +13,7 @@ Poly Nation Studio runs as a native application on Windows 11 x64. Download the 
 
 The native renderer, controls and physics run in Godot. The bundled Poly Nation generator runs the existing solver in a temporary headless Edge or Chrome process. It uses an authenticated loopback connection while the scene is prepared, applies the saved project’s materials and site placement, then writes a local GLB cache. It closes before rendering begins. The first opening of a large site can take longer than opening its cached scene.
 
-Studio checks the official GitHub release on startup. It compares the app version and verifies the archive against the SHA-256 digest published by GitHub, then stages the new version in the Windows user data folder. The staged version starts on the next launch. The prior executable remains available. Project files stay in the location selected by the designer. Windows binaries in this preview are unsigned.
+Studio checks the official GitHub distribution feed on startup. It compares the app version and verifies the archive against the SHA-256 digest recorded in the distribution feed, then stages the new version in the Windows user data folder. The staged version starts on the next launch. The prior executable remains available. Project files stay in the location selected by the designer. Windows binaries in this preview are unsigned.
 
 The current native release covers the core modeling, authoring, rendering and walking workflow. Full drawing sets, pollination studies, detailed site placement, boarding amusement rides and video recording are available in the web app.
 
@@ -25,7 +25,7 @@ Use the Godot 4.6.3 editor and its matching Windows x64 release template, Go 1.2
 desktop/scripts/package-windows.sh /path/to/windows_release_x86_64.exe /path/to/output
 ```
 
-The release tag follows `desktop-vX.Y.Z` and matches `desktop/viewer/version.txt`. The release archive has the stable filename `Poly-Nation-Studio-Windows-x64.zip`. The updater uses the latest stable GitHub release.
+The release tag follows `desktop-vX.Y.Z` and matches `desktop/viewer/version.txt`. The release archive has the stable filename `Poly-Nation-Studio-Windows-x64.zip`. Publish the ZIP and its checksum to the dedicated `desktop-distribution` branch using `desktop/scripts/publish-windows.sh`. The updater reads `windows-latest.json` on that branch.
 
 For a local Linux verification pass, compile the baker from `desktop/baker`, run it with `POLY_NATION_GENERATOR` set to the repository root, and use the resulting cache folder with Godot.
 

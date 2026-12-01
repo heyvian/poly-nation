@@ -14,17 +14,13 @@ import (
 	"time"
 )
 
-const projectReleases = "https://api.github.com/repos/heyvian/poly-nation/releases/latest"
+const studioChannel = "https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/"
 const distribution = "Poly-Nation-Studio-Windows-x64.zip"
 const studioExe = "Poly Nation Studio.exe"
 
 type releaseInfo struct {
-	Tag    string `json:"tag_name"`
-	Assets []struct {
-		Name   string `json:"name"`
-		URL    string `json:"browser_download_url"`
-		Digest string `json:"digest"`
-	} `json:"assets"`
+	Tag    string `json:"tag"`
+	Digest string `json:"digest"`
 }
 
 func version(s string) [3]int {
@@ -59,11 +55,10 @@ func stageUpdate(installed, storage string) error {
 		return nil
 	}
 	client := &http.Client{Timeout: 2 * time.Minute}
-	req, err := http.NewRequest("GET", projectReleases, nil)
+	req, err := http.NewRequest("GET", studioChannel+"windows-latest.json?t="+strconv.FormatInt(time.Now().Unix(), 10), nil)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
 	response, err := client.Do(req)
 	if err != nil {
 		return err
@@ -82,54 +77,49 @@ func stageUpdate(installed, storage string) error {
 	if !strings.HasPrefix(release.Tag, "desktop-v") || !newer(release.Tag, installed) {
 		return nil
 	}
-	for _, asset := range release.Assets {
-		origin := "https://github.com/heyvian/poly-nation/releases/download/" + release.Tag + "/"
-		if asset.Name != distribution || asset.URL != origin+distribution ||
-			!strings.HasPrefix(asset.Digest, "sha256:") || len(asset.Digest) != 71 {
-			continue
-		}
-		target := filepath.Join(storage, "versions", release.Tag)
-		entry := filepath.Join(target, studioExe)
-		if _, err := os.Stat(entry); err == nil {
-			return os.WriteFile(filepath.Join(storage, "next-version.txt"), []byte(release.Tag), 0600)
-		}
-		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
-			return err
-		}
-		draft, err := os.MkdirTemp(filepath.Dir(target), ".update-")
-		if err != nil {
-			return err
-		}
-		defer os.RemoveAll(draft)
-		download, err := client.Get(asset.URL)
-		if err != nil {
-			return err
-		}
-		defer download.Body.Close()
-		if download.StatusCode != 200 || download.Request.URL.Scheme != "https" ||
-			(download.Request.URL.Host != "release-assets.githubusercontent.com" && download.Request.URL.Host != "github.com") {
-			return fmt.Errorf("the release archive could not be retrieved securely")
-		}
-		archive := filepath.Join(draft, "release.zip")
-		if err := receive(archive, io.LimitReader(download.Body, 240<<20)); err != nil {
-			return err
-		}
-		if digest, err := sha256File(archive); err != nil || digest != asset.Digest {
-			return fmt.Errorf("the release archive did not match its published SHA-256 digest")
-		}
-		unpacked := filepath.Join(draft, "app")
-		if err := unpackRelease(archive, unpacked); err != nil {
-			return err
-		}
-		if _, err := os.Stat(filepath.Join(unpacked, studioExe)); err != nil {
-			return fmt.Errorf("the release archive is missing the Studio executable")
-		}
-		if err := os.Rename(unpacked, target); err != nil {
-			return err
-		}
+	if !strings.HasPrefix(release.Digest, "sha256:") || len(release.Digest) != 71 {
+		return fmt.Errorf("the release feed did not contain a SHA-256 digest")
+	}
+	target := filepath.Join(storage, "versions", release.Tag)
+	entry := filepath.Join(target, studioExe)
+	if _, err := os.Stat(entry); err == nil {
 		return os.WriteFile(filepath.Join(storage, "next-version.txt"), []byte(release.Tag), 0600)
 	}
-	return nil
+	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
+		return err
+	}
+	draft, err := os.MkdirTemp(filepath.Dir(target), ".update-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(draft)
+	download, err := client.Get(studioChannel + release.Tag + "/" + distribution)
+	if err != nil {
+		return err
+	}
+	defer download.Body.Close()
+	if download.StatusCode != 200 || download.Request.URL.Scheme != "https" ||
+		download.Request.URL.Host != "raw.githubusercontent.com" {
+		return fmt.Errorf("the release archive could not be retrieved securely")
+	}
+	archive := filepath.Join(draft, "release.zip")
+	if err := receive(archive, io.LimitReader(download.Body, 240<<20)); err != nil {
+		return err
+	}
+	if digest, err := sha256File(archive); err != nil || digest != release.Digest {
+		return fmt.Errorf("the release archive did not match its published SHA-256 digest")
+	}
+	unpacked := filepath.Join(draft, "app")
+	if err := unpackRelease(archive, unpacked); err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(unpacked, studioExe)); err != nil {
+		return fmt.Errorf("the release archive is missing the Studio executable")
+	}
+	if err := os.Rename(unpacked, target); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(storage, "next-version.txt"), []byte(release.Tag), 0600)
 }
 
 func unpackRelease(archive, destination string) error {
