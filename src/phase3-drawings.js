@@ -637,7 +637,7 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
     () => project('3B2 / EX 02', 'Exterior perspective · Roof and mast',
       'Current model study looking into the public roof and glazed atrium.', { az: axo + Math.PI * 0.86, el: 0.37, color: true, perspective: true }),
     () => interior('3B2 / INT 01', 'Interior section perspective · Atrium from the lobby',
-      'The public atrium, higher crossings and central swing mast viewed from the lobby side.', design.lobby.angle, 1.65, 0.94),
+      'The public atrium, higher crossings and central swing mast viewed from the lobby side. Exposed services on adjoining Infinite Rinse walls show how recovered heat could temper the atrium.', design.lobby.angle, 1.65, 0.94),
     () => interior('3B2 / INT 02', 'Interior section perspective · Upper gallery',
       'The upper circulation and inhabited edge looking back across the central atrium.', design.lobby.angle + Math.PI * 0.78,
       buildStorey(design, Math.min(1, design.layers.length - 1)).base + 1.65, 0.82)

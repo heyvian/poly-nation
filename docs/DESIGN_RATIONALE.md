@@ -54,6 +54,10 @@ Optional bridges pass close to the mast and connect the upper corridors. They le
 
 The designer proposed deeper bridge decks with a midspan bearing at the fixed mast sleeve. A curved stair follows the atrium wall down one floor where both landings fit. Separating flights on successive levels distributes routes and views through the atrium. The mast, bearings, foundations and egress remain schematic.
 
+### Exposed heat recovery at the atrium edge
+
+The designer asked to bring the services through Infinite Rinse walls that face the atrium. Exposed supply and return pipes and louvred warm-air registers make heat recovery visible along the public route. The wall-mounted assemblies leave room for passing beneath them and shift with the fitted room layout. The proposed secondary heating loop and clean-air supply are drawn schematically. Heat output and ventilation rates would need mechanical design.
+
 ### Pitched glass roof and two-storey pavilions
 
 The designer raised the greenhouse ridge by up to about two storeys and used occasional second storeys on the rooftop shops to vary the skyline. The swing boarding platform completes the glazed roof at the mast. Steel side trusses bear at the public roof and boarding rim, carrying the stair above the panes. A sealed curb meets the glass below the platform. Both storeys of an enclosed shop count toward the area cap.

@@ -983,6 +983,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           sideWall(from, to, base + head, clearHeight - head);
         }
       }
+      drawAtriumHeatServices(mesh, model, f, storey);
     }
     if (layers.slabs || layers.walls) for (const hub of model.circulation.hubs) {
       if (hub.f !== f || !hub.layout) continue;

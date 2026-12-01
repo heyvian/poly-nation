@@ -49,7 +49,7 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
     const dock = kind === 'dock-section' || kind === 'module-frame', frame = kind === 'structure-axo',
       assembled = kind === 'assembly-axo', atrium = kind === 'atrium-section',
       layers = { slabs: true, frame: true, facade: !frame, docks: true, modules: !frame,
-        greenhouse: atrium, swings: atrium, crane: false, dockStructure, slabThickness,
+      greenhouse: atrium, walls: atrium, swings: atrium, crane: false, dockStructure, slabThickness,
         moduleInteriors: kind === 'module-frame' },
       view = { ...state, craneStage: 'parked', floors: selected.layers.length },
       assembly = buildAssemblyMesh(selected, layers, 0, { assignments, view, craneSettings: view }),

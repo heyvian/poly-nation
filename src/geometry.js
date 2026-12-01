@@ -1623,11 +1623,8 @@ function drawMaterialFacade(b, model, floor, span, y, height, preview) {
   }
 }
 
-// Guard the open slab edges, leaving daylight voids, enclosed rooms and bridge doors clear.
-function atriumGuardSpans(model, floor) {
-  const occupied = [...model.rooms, ...model.circulation.regions.filter((q) => q.kind === 'elevator')]
-    .filter((q) => q.f === floor && q.r <= model.r + 0.001)
-    .map(({ start, end }) => [(start + end) / 2, (end - start) / 2]);
+// The guards and wall-mounted services leave the same openings clear at the atrium edge.
+function atriumEdgeOpenings(model, floor) {
   const openings = lobbyHoles(model.lobby, floor);
   if (floor === 1) for (const q of model.siteCanalLookouts ?? []) {
     if (q.type === 'ring') openings.push([q.angle, (q.end - q.start) / (2 * q.root)]);
@@ -1645,7 +1642,105 @@ function atriumGuardSpans(model, floor) {
     if (stair.f === floor) openings.push([stair.top, stair.half + 0.002]);
     if (stair.f - 1 === floor) openings.push([stair.bottom, stair.half + 0.002]);
   }
+  return openings;
+}
+
+// Guard the open slab edges, leaving daylight voids, enclosed rooms and bridge doors clear.
+function atriumGuardSpans(model, floor) {
+  const occupied = [...model.rooms, ...model.circulation.regions.filter((q) => q.kind === 'elevator')]
+    .filter((q) => q.f === floor && q.r <= model.r + 0.001)
+    .map(({ start, end }) => [(start + end) / 2, (end - start) / 2]);
+  const openings = atriumEdgeOpenings(model, floor);
   return openArcs([...occupied, ...openings]).filter(([a, z]) => (z - a) * model.r > 0.08);
+}
+
+// Heat recovery is visible where an Infinite Rinse partition actually faces the atrium.
+// Fit independent wall runs between openings so a new room layout can move the services with it.
+function atriumHeatServiceBays(model, floor) {
+  const radius = model.r, edge = 0.36 / radius,
+    openings = atriumEdgeOpenings(model, floor).map(([angle, half]) => [angle, half + edge]);
+  for (const { f, top, bottom, half } of model.circulation.stairs ?? []) {
+    if (floor === f || floor === f - 1)
+      openings.push([(top + bottom) / 2, Math.abs(top - bottom) / 2 + half + edge]);
+  }
+  const wallArcs = openArcs(openings), bays = [];
+  for (const room of model.rooms) {
+    if (room.id !== 0 || room.f !== floor || Math.abs(room.r - radius) > 0.001 || room.R - room.r < 0.16) continue;
+    const { start, end } = room, middle = (start + end) / 2,
+      door = Math.min(0.6 / radius, (end - start) * 0.28) + edge,
+      spans = room.facadeFacing && !room.sharedLobby
+        ? [[start + edge, middle - door], [middle + door, end - edge]] : [[start + edge, end - edge]];
+    for (const [from, to] of spans) for (const [a, b] of wallArcs) {
+      const low = Math.max(from, a), high = Math.min(to, b), length = (high - low) * radius;
+      if (length < 2.6) continue;
+      const count = Math.ceil(length / 13);
+      for (let i = 0; i < count; i++) {
+        bays.push({ angle: low + (high - low) * (i + 0.5) / count, width: Math.min(4.3, length / count) });
+      }
+    }
+  }
+  return bays;
+}
+
+function drawAtriumHeatServices(mesh, model, floor, { base, soffit }) {
+  // Keep public headroom below the exposed loop and air register. The shapes represent
+  // a secondary heating circuit and a clean-air supply from heat recovery at the rooms.
+  if (soffit - base < 3.34) return;
+  const radius = model.r, layer = `Infinite_Rinse_Atrium_Heat_L${floor + 1}`,
+    supply = rgb('#bb7953'), returnPipe = rgb('#658b81'), steel = rgb('#52635e'),
+    flange = rgb('#ad9d7e'), duct = rgb('#8d9c98'), grille = rgb('#374a45');
+  for (const { angle, width } of atriumHeatServiceBays(model, floor)) {
+    const scale = width / 4.3, bearing = (u) => angle + u * scale / radius,
+      at = (u, y, d) => mesh.ringPoint(radius - d, bearing(u), base + y),
+      block = (u, y, d, w, h, depth, color) =>
+        mesh.box(...at(u, y, d), w * scale, h, depth, bearing(u), color);
+    function tube(path, size, color) {
+      const points = path.map((p) => at(...p));
+      const rings = points.map((p, i) => {
+        const tangent = unit(sub(points[Math.min(i + 1, points.length - 1)], points[Math.max(i - 1, 0)])),
+          normal = [-tangent[2], 0, tangent[0]];
+        return Array.from({ length: 8 }, (_, j) => {
+          const theta = j * TAU / 8, x = size * Math.cos(theta);
+          return [p[0] + x * normal[0], p[1] + size * Math.sin(theta), p[2] + x * normal[2]];
+        });
+      });
+      for (let i = 1; i < rings.length; i++) for (let j = 0; j < 8; j++) {
+        const k = (j + 1) % 8;
+        mesh.quad(rings[i - 1][j], rings[i][j], rings[i][k], rings[i - 1][k], color);
+      }
+      const first = rings[0], last = rings.at(-1);
+      for (let j = 1; j < 7; j++) {
+        mesh.tri(first[0], first[j], first[j + 1], color);
+        mesh.tri(last[0], last[j + 1], last[j], color);
+      }
+    }
+    mesh.mark(layer, 'Exposed heating supply and return');
+    for (const [y, depth, color] of [[2.53, 0.37, supply], [2.25, 0.30, returnPipe]]) {
+      const ends = [-1.69, 0.42], bend = 0.24,
+        elbow = (u, inward) => Array.from({ length: 5 }, (_, i) => {
+          const theta = i * Math.PI / 8;
+          return [u + inward * (bend / scale) * (1 - Math.cos(theta)), y, depth - bend + bend * Math.sin(theta)];
+        });
+      tube([[ends[0], y, -0.16], ...elbow(ends[0], 1), ...elbow(ends[1], -1).reverse(),
+        [ends[1], y, -0.16]], 0.067, color);
+      for (const u of ends) tube([[u, y, -0.049], [u, y, 0.058]], 0.123, flange);
+      for (const u of [-1.08, -0.17]) {
+        block(u, y - 0.054, 0.102, 0.13, 0.108, 0.221, steel);
+        block(u, y - 0.037, depth * 0.57, 0.082, 0.073, depth * 0.86, steel);
+        tube([[u - 0.047, y, depth], [u + 0.047, y, depth]], 0.085, steel);
+      }
+    }
+    mesh.mark(layer, 'Wall duct and louvred warm-air register');
+    block(1.25, 2.79, 0.10, 0.72, 0.34, 0.46, duct);
+    block(1.25, 2.42, 0.269, 0.98, 0.69, 0.29, duct);
+    const strip = (low, high, bottom, top, color) => mesh.quad(
+      at(0.83, low, bottom), at(1.67, low, bottom), at(1.67, high, top), at(0.83, high, top), color);
+    for (let i = 0; i < 6; i++) {
+      const y = 2.50 + i * 0.081;
+      strip(y, y + 0.036, 0.452, 0.428, duct);
+      strip(y + 0.036, y + 0.081, 0.428, 0.452, grille);
+    }
+  }
 }
 
 // Prefabricated shop units stand on skids above the public roof. Each deck keeps its allocated area.
@@ -3854,6 +3949,8 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
       line(ringPoint(ra, room.start + gap, top), ringPoint(rb, room.start + gap, top), seam);
       line(ringPoint(rb, room.start + gap, y + 0.25), ringPoint(rb, room.start + gap, top), seam);
     }
+    if (exporting || (preview && view.showRooms && !view.xray && !view.programEditing))
+      drawAtriumHeatServices(b, m, f, buildStorey(m, f));
   }
   // Circulation uses cut-out spaces between the rooms, visible in plan and section.
   const circulation = m.circulation;

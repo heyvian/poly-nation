@@ -1,5 +1,9 @@
 # Changelog
 
+## Visible heat recovery at the atrium edge
+
+- Fit exposed heating supply and return pipes and louvred warm-air registers to Infinite Rinse walls facing the atrium. The assemblies follow the room layout and leave landings, stairs and door openings clear.
+
 ## First-person Explore workspace
 
 - Walk the Render scene at eye height using mouse and keyboard or touch. Walkable surfaces follow the modeled paths, terrain, thresholds, bridges and stairs.
