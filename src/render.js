@@ -102,7 +102,7 @@ function drawRenderFixtures(mesh, model, lighting, visibleLevels) {
 
 // Orbit studies and first-person visits use the same seasonal assembly and surface finishes.
 function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel', modules = true,
-  moduleInteriors = false, gpu = true, lighting = makeRenderLighting(source, state.seed) } = {}) {
+  moduleInteriors = false, walkthrough = false, gpu = true, lighting = makeRenderLighting(source, state.seed) } = {}) {
   const district = siteWorkspace.hasTerrain && extent !== 'building',
     placed = district ? siteWorkspace.placedModel(source) : siteWorkspace.designModel(source),
     conditions = siteWorkspace.renderConditions(),
@@ -113,7 +113,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
       slide: true, swings: true, crane: true, roofRetail: true
     };
   const mesh = buildAssemblyMesh(placed, layers, visible, {
-    assignments, view: { seed: state.seed }, craneSettings: state, liveMotion: true,
+    assignments, view: { seed: state.seed }, craneSettings: state, liveMotion: true, walkthrough,
     finishJoints: gpu && (moduleInteriors || !district || visible > 0)
   });
   drawRenderFixtures(mesh, placed, lighting, visible);

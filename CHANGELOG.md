@@ -1,5 +1,10 @@
 # Changelog
 
+## Lift and module access in Explore
+
+- Show lift doors at fitted core landings and lift enclosures on the public roof in the detailed model. In Explore, choose a floor and ride the animated cab from the door on your level.
+- Open winter module doors as the visitor approaches. Walk through the dock into the furnished cassette, with secured docks still closed.
+
 ## Generate the Phase 3 packet on demand
 
 - Open or restore the Phase 3 document set immediately. Select **Generate Phase 3 packet** to build the preview and enable printing. Project or photo changes clear the previous preview until you generate again.

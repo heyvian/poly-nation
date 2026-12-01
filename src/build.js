@@ -767,6 +767,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     grid = buildSupportGrid(model), { inside, inner, outer: outside, width: column } = grid,
     { ringWidth } = buildRingFrame(model),
     outline = coreOutline(model),
+    liftFloors = coreLiftFloors(model, slabThickness),
     concrete = rgb('#c7c8bd'),
     partition = rgb('#e1dacc');
   const coreValues = materialValues(preview.assignments, 'core'),
@@ -820,9 +821,21 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   // The divider axes are shared by docks, columns and the roof runway. Mid-bay beams share the slab strip.
   const bayCount = model.slotN;
   const girderDepth = buildGirderDepth(model);
-  function floorFrame(y, openings, gallery, floor) {
+  const shaftOpening = ({ q }) => [(q.start + q.end) / 2, (q.end - q.start) / 2];
+  function floorSlab(y, openings, shafts) {
+    // Keep the shaft circular at its own wall even when the outer core is faceted.
+    const rim = Math.max(model.r, ...shafts.map(({ q }) => q.R)),
+      slabOutline = rim > model.r && outline ? { ...outline, point: (radius, angle, elevation) =>
+        radius === rim ? ringPoint(radius, angle, elevation) : outline.point(radius, angle, elevation) } : outline;
+    for (const arc of openArcs(openings))
+      sector(rim, model.R, ...arc, y, slabThickness, concrete, null, false, null, slabOutline);
+    if (rim > model.r) for (const arc of openArcs([...openings, ...shafts.map(shaftOpening)]))
+      sector(model.r, rim, ...arc, y, slabThickness, concrete, null, false, null, slabOutline);
+  }
+  function floorFrame(y, openings, gallery, floor, shafts = []) {
     for (const radius of new Set([inside, inner, outside])) {
-      const arcs = openArcs(gallery && radius >= gallery ? [] : openings);
+      const arcs = openArcs([...(gallery && radius >= gallery ? [] : openings),
+        ...shafts.filter(({ q }) => radius < q.R + ringWidth / 2).map(shaftOpening)]);
       for (const arc of arcs)
         sector(
           radius - ringWidth / 2,
@@ -857,7 +870,12 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         bearing = open ? gallery : main ? inner : inside;
       if (!bearing || bearing >= outside) continue;
       // Stop at the ring faces so the two beam systems do not share the same top surface.
-      const start = stayAxes ? bearing + (open ? 0.24 : ringWidth / 2) : bearing,
+      const shaft = shafts.find(lift => {
+        const [center, half] = shaftOpening(lift);
+        return angDist(center, angle) < half + 0.12 / model.r;
+      });
+      const start = Math.max(shaft ? shaft.q.R + 0.07 : 0,
+          stayAxes ? bearing + (open ? 0.24 : ringWidth / 2) : bearing),
         end = stayAxes ? outside - ringWidth / 2 : outside;
       if (end <= start) continue;
       if (usedAxes?.has(axis)) {
@@ -881,11 +899,11 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       { underside: y, base, soffit } = storey,
       clearHeight = soffit - base,
       openings = f ? lobbyHoles(model.lobby, f) : [],
-      arcs = openArcs(openings);
+      lifts = liftFloors.filter(lift => lift.q.f === f),
+      shafts = f ? lifts : [];
     if (layers.slabs) {
       mark('Assembly_Floor_' + (f + 1));
-      for (const arc of arcs)
-        sector(model.r, model.R, ...arc, y, slabThickness, concrete, null, false, null, outline);
+      floorSlab(y, openings, shafts);
       if (f === 1 && model.lobby.gallery) {
         mark('Assembly_Lobby_Galleries');
         for (const [angle, half] of openings) {
@@ -914,7 +932,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     }
     if (layers.frame) {
       mark('Assembly_Ring_Beams_' + (f + 1));
-      if (f) floorFrame(y, openings, f === 1 ? model.lobby.gallery : null, f);
+      if (f) floorFrame(y, openings, f === 1 ? model.lobby.gallery : null, f, shafts);
       mark('Assembly_Columns_' + (f + 1));
       for (const axis of grid.axes) for (const side of ['inner', 'outer']) {
         const lintel = axis.lintel[side];
@@ -984,6 +1002,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         }
       }
       drawAtriumHeatServices(mesh, model, f, storey);
+      for (const lift of lifts) drawCoreLiftLanding(mesh, lift, clearHeight - DOCK_ENTRY.finish, false);
     }
     if (layers.slabs || layers.walls) for (const hub of model.circulation.hubs) {
       if (hub.f !== f || !hub.layout) continue;
@@ -1016,13 +1035,24 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     if (lounge.f < floors)
       drawBridgeLounge(mesh, lounge, buildStorey(model, lounge.f, slabThickness).base + 0.006);
   }
+  const roofLifts = liftFloors.filter(({ q }) => q.f === model.layers.length);
   if (full && layers.slabs) {
     mark('Assembly_Roof_Deck');
-    sector(model.r, model.R, 0, TAU, model.roofPlan.y - slabThickness, slabThickness, concrete, null, false, null, outline);
+    floorSlab(model.roofPlan.y - slabThickness, [], roofLifts);
   }
   if (full && layers.frame) {
     mark('Assembly_Roof_Framing');
-    floorFrame(model.roofPlan.y - slabThickness, [], null, floors);
+    floorFrame(model.roofPlan.y - slabThickness, [], null, floors, roofLifts);
+  }
+  if (full && layers.facade) for (const lift of roofLifts)
+    drawCoreLiftLanding(mesh, lift, lift.q.accessHeight + lift.q.serviceHeight, true);
+  if (layers.slabs && layers.walls) {
+    const cabs = new Set();
+    for (const lift of liftFloors) {
+      if (lift.q.f >= floors || cabs.has(lift.q.block)) continue;
+      drawCoreLiftCab(mesh, lift);
+      cabs.add(lift.q.block);
+    }
   }
   if (layers.swings) {
     drawSwingMast(mesh, model, Math.min(cutY, ride.height), preview);
@@ -1123,6 +1153,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       assembly: true,
       enclosure: layers.facade,
       entryClosed: dockSealMode(model) !== 'summer',
+      autoEntry: preview.walkthrough && dockSealMode(model) === 'winter',
       craneLifting: Boolean(model.crane),
       interiors: layers.moduleInteriors ?? layers.walls,
       cover: layers.moduleRoofs ?? true

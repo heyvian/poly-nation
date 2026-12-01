@@ -13,11 +13,14 @@ function moduleParts(mesh, slot, x, base, z) {
 }
 
 // This pair belongs to the module and travels with it when the bay is released.
-function drawModuleEntryDoor({ box }, wall, closed = false) {
+function drawModuleEntryDoor({ box }, wall, closed = false, markLeaf) {
   const { width, height, jamb, header, finish } = DOCK_ENTRY,
     trim = rgb('#586962'), leaf = rgb('#899a8d'), handle = rgb('#c1b59a'), half = width / 2;
-  for (const side of [-1, 1]) {
+  box(0, wall / 2, finish + height, width + 2 * jamb, wall, header, trim);
+  for (const side of [-1, 1])
     box(side * (half + jamb / 2), wall / 2, finish, jamb, wall, height, trim);
+  for (const side of [-1, 1]) {
+    markLeaf?.(side);
     const panel = half - (closed ? 0.005 : 0.018),
       center = side * (closed ? half / 2 : half + jamb + panel / 2), track = wall + 0.026;
     for (const y of [finish + 0.018, finish + height - 0.075])
@@ -28,7 +31,6 @@ function drawModuleEntryDoor({ box }, wall, closed = false) {
     box(center, track, finish + 0.96, panel - 0.080, 0.022, height - 1.035, rgb('#a7bcb5'));
     box(side * (closed ? 0.07 : half + jamb + 0.10), track + 0.032, finish + 0.97, 0.026, 0.036, 0.13, handle);
   }
-  box(0, wall / 2, finish + height, width + 2 * jamb, wall, header, trim);
 }
 
 function drawNominalDockModule(mesh, slot, x, base, z, color, gloss = 0, enclosure = true, entryClosed = false) {
@@ -82,7 +84,8 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
   elevation(false, 1, [plan.endOpening]);
   if (enclosure) {
     if (assembly) mesh.mark('Assembly_Module_Entry', reference);
-    drawModuleEntryDoor(local, wall, options.entryClosed);
+    drawModuleEntryDoor(local, wall, options.entryClosed, options.autoEntry ? side =>
+      mesh.mark('Assembly_Module_Auto_Door', slot.i + '/' + side) : null);
     if (plan.retrofit) drawModuleRetrofitFittings(mesh, local, plan, appearance, reference);
   }
   if (cover) {

@@ -16,18 +16,18 @@ def viewpoint(page):
     return page.evaluate('exploreWorkspace.exportDesign()')
 
 
-def move_to(page, point):
+def move_to(page, point, yaw=0):
     # Test the real controls at generated entrances without a long walk between assertions.
-    page.evaluate("""point => {
-      exploreWorkspace.restoreDesign({feet: point, yaw: 0, pitch: 0});
+    page.evaluate("""([feet, yaw]) => {
+      exploreWorkspace.restoreDesign({feet, yaw, pitch: 0});
       return exploreWorkspace.open(model,materialWorkspace.assignments());
-    }""", point)
+    }""", [point, yaw])
 
 
 def setup(page, url):
     page.goto(url)
     page.evaluate("""() => {
-      Object.assign(state,{floors:3, modules:9, simRunning:false, animateSwing:false, craneStage:'parked'});
+      Object.assign(state,{floors:3, modules:9, simRunning:false, animateSwing:false, craneStage:'parked', dockSeal:'winter'});
       update();
     }""")
     page.locator('#openExplore').click()
@@ -74,18 +74,41 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     }""")
 
     stops = page.evaluate("""() => {
-      const graph=buildNavigation(model);
+      const graph=buildNavigation(model), lifts=coreLiftFloors(model),
+        lift=lifts.find(stop=>stop.q.f===0 && graph.nodes.some(node=>node.kind==='lift' && node.f===0 &&
+          node.cell.block===stop.q.block && graph.reachable.has(node.id))),
+        roof=lifts.find(stop=>stop.q.f===graph.roofLevel && stop.q.block===lift.q.block),
+        module=graph.nodes.find(node=>node.kind==='module' && graph.reachable.has(node.id)),
+        slot=model.slots.find(q=>q.i===module.slot), storey=buildStorey(model,slot.f),
+        edge=craneFrame(null,slot.angle).point(model.R-1.1,0,dockWalkLevel(storey));
       return {
-        lift:graph.nodes.find(node=>node.kind==='lift' && node.f===0 && graph.reachable.has(node.id))?.p,
-        swing:graph.nodes.find(node=>node.kind==='swing' && graph.reachable.has(node.id))?.p
+        lift:lift.landing, roof:roof.landing,
+        swing:graph.nodes.find(node=>node.kind==='swing' && graph.reachable.has(node.id))?.p,
+        module:{start:edge, angle:slot.angle, sill:dockFootRadius(model)}
       };
     }""")
     assert stops['lift'] and stops['swing'], stops
     move_to(page, stops['lift'])
     expect(page.locator('#exploreAction')).to_have_text('Take lift')
     page.keyboard.press('e')
-    expect(page.locator('#exploreStatus')).to_have_text('Arrived at Public roof.')
+    expect(page.locator('#exploreStatus')).to_have_text('Riding to Public roof.', timeout=15000)
+    expect(page.locator('#exploreStatus')).to_have_text('Arrived at Public roof.', timeout=25000)
     assert viewpoint(page)['feet'][1] > stops['lift'][1] + 5
+    assert sum((a-b)**2 for a,b in zip(viewpoint(page)['feet'],stops['roof'])) < 0.04
+    expect(page.locator('#exploreAction')).to_have_text('Take lift')
+    page.get_by_label('Lift destination').select_option(label='Ground floor')
+    page.locator('#exploreAction').click()
+    expect(page.locator('#exploreStatus')).to_have_text('Arrived at Ground floor.', timeout=25000)
+
+    # Walk through the actual winter doorway and cassette threshold into a furnished module.
+    module = stops['module']
+    move_to(page, module['start'], module['angle'])
+    page.keyboard.down('w')
+    try:
+        page.wait_for_function('sill => { const {feet:[x,,z]}=exploreWorkspace.exportDesign(); return Math.hypot(x,z)>sill+0.8; }',
+                               arg=module['sill'], timeout=8000)
+    finally:
+        page.keyboard.up('w')
 
     move_to(page, stops['swing'])
     page.evaluate('occupancy = null; standaloneSwingClock = 0;')

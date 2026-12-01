@@ -2,12 +2,12 @@
 
 const exploreWorkspace = (() => {
   const panel = $('explorePhase'), canvas = $('exploreCanvas'), status = $('exploreStatus'),
-    interact = $('exploreAction'), liftField = $('exploreLiftField'), liftLevel = $('exploreLiftLevel'),
+    interact = $('exploreAction'), liftField = $('exploreLiftField'), liftLevel = $('exploreLiftLevel'), liftHint = $('exploreLiftHint'),
     lookButton = $('exploreLook'), recordButton = $('exploreRecord'), saveButton = $('exploreSave'),
     recordStatus = $('exploreRecordStatus'), eyeHeight = 1.64, keys = new Set(), touch = new Set();
   const camera = { eye: [0,eyeHeight,0], az: 0, el: 0, fov: 60 };
   let context, renderer, scene, ground, graph, toWorld, start, feet, rides = [],
-    source, signature, opening = 0, queued, passenger, nearby, displayedAction, requestedView,
+    source, signature, opening = 0, queued, passenger, nearby, displayedAction, requestedView, access, liftTrip,
     yaw = 0, pitch = 0, lastTick = 0, lastPaint = 0, viewDirty = false, drag, recording, lastClip;
 
   const heading = (a, e = 0) => [Math.cos(a)*Math.cos(e), Math.sin(e), Math.sin(a)*Math.cos(e)];
@@ -41,36 +41,49 @@ const exploreWorkspace = (() => {
   }
 
   function liftDestinations(node) {
-    const pending = [node.id], seen = new Set(pending);
-    for (const id of pending) for (const link of graph.edges[id])
-      if (link.kind === 'lift' && !seen.has(link.to)) {
-        seen.add(link.to);
-        pending.push(link.to);
-      }
-    return pending.map(id => graph.nodes[id]).filter(other => other.f !== node.f).sort((a,b) => a.f-b.f);
+    return node.bank.stops.filter(other => other.f !== node.f).sort((a,b) => a.f-b.f);
+  }
+
+  function closestLift() {
+    let distance = Infinity, closest;
+    for (const stop of access.stops) {
+      if (Math.abs(feet[1] - stop.landing[1]) > 0.95 || stop.bank.stops.length < 2) continue;
+      const dx = feet[0] - stop.landing[0], dz = feet[2] - stop.landing[2], range = Math.hypot(dx,dz);
+      if (range < distance) [closest,distance] = [stop,range];
+    }
+    if (!closest) return null;
+    const dx = feet[0] - closest.landing[0], dz = feet[2] - closest.landing[2],
+      facing = dx * Math.cos(closest.yaw) + dz * Math.sin(closest.yaw),
+      across = dx * Math.sin(closest.yaw) - dz * Math.cos(closest.yaw),
+      bearing = mod(Math.atan2(-dz,-dx) - yaw + Math.PI,TAU) - Math.PI,
+      direction = Math.abs(bearing) < Math.PI / 6 ? 'ahead' : Math.abs(bearing) > 5 * Math.PI / 6
+        ? 'behind you' : bearing > 0 ? 'to your right' : 'to your left';
+    return { stop: closest, distance, direction, atDoor: distance < 1.55 && facing > -0.54 && Math.abs(across) < 0.92 };
   }
 
   function updateAction() {
-    const ride = rides.find(ride => around(feet,ride.anchor,ride.range)),
-      lift = !ride && graph.nodes.find(node => node.kind === 'lift' && around(feet,toWorld(node.p),1.9));
-    nearby = passenger ? null : (ride ?? (lift && liftDestinations(lift).length ? lift : null));
-    const text = passenger
+    const ride = rides.find(ride => around(feet,ride.anchor,ride.range)), closest = !passenger && !liftTrip && closestLift();
+    nearby = passenger || liftTrip ? null : (closest?.atDoor ? closest.stop : ride ?? null);
+    const hint = closest && !closest.atDoor && closest.distance < 70
+      ? 'Nearest lift · ' + Math.max(1,Math.round(closest.distance)) + ' m ' + closest.direction : '';
+    if (liftHint.textContent !== hint) liftHint.textContent = hint;
+    liftHint.hidden = !hint;
+    const text = liftTrip ? 'Lift in use' : passenger
       ? passenger.ride.duration ? 'On ' + passenger.ride.name :
         (passenger.ride.docked(passenger.seat) ? 'Leave ' + passenger.ride.name :
           passenger.exiting ? 'Cancel exit request' : 'Exit at the next stop')
       : queued ? 'Cancel boarding request' :
-        ride ? (ride.docked() ? 'Board ' : 'Queue for ') + ride.name :
-        nearby ? 'Take lift' : 'No action nearby';
+        nearby?.kind === 'lift' ? 'Take lift' :
+        nearby ? (nearby.docked() ? 'Board ' : 'Queue for ') + nearby.name : 'No action nearby';
     const hideLift = nearby?.kind !== 'lift';
     if (liftField.hidden !== hideLift) liftField.hidden = hideLift;
     if (!liftField.hidden && liftLevel.dataset.lift !== String(nearby.id)) {
       const destinations = liftDestinations(nearby);
-      liftLevel.replaceChildren(...destinations.map(node =>
-        new Option(node.f === graph.roofLevel ? 'Public roof' : node.f ? 'Level ' + (node.f+1) : 'Ground floor', String(node.id))));
+      liftLevel.replaceChildren(...destinations.map(node => new Option(node.label, String(node.id))));
       liftLevel.dataset.lift = String(nearby.id);
       liftLevel.value = String(destinations.find(node => node.f === graph.roofLevel)?.id ?? destinations[0].id);
     }
-    const disabled = Boolean(passenger?.ride.duration) || !(passenger || queued || nearby);
+    const disabled = Boolean(liftTrip || passenger?.ride.duration) || !(passenger || queued || nearby);
     if (interact.disabled !== disabled) interact.disabled = disabled;
     if (displayedAction !== text) {
       displayedAction = text;
@@ -96,14 +109,59 @@ const exploreWorkspace = (() => {
   }
 
   function useLift() {
-    const node = graph.nodes[Number(liftLevel.value)];
-    if (!node || !liftDestinations(nearby).some(target => target.id === node.id)) return;
-    const [x,y,z] = toWorld(node.p);
-    feet = [x,ground.surface(x,z,y,0.36,0.65) ?? y,z];
-    const entry = graph.edges[node.id].find(edge => edge.kind !== 'lift');
-    if (entry) yaw = azimuth(sub(toWorld(entry.path.at(-1)), feet));
+    const from = nearby, to = liftDestinations(from).find(node => node.id === Number(liftLevel.value));
+    if (!to) return;
+    const { bank } = from;
+    liftTrip = { from, to, start: [...feet], initial: bank.y, time: 0,
+      call: Math.abs(bank.y - from.seat[1]) / 3.4,
+      travel: Math.max(0.95, Math.abs(from.seat[1] - to.seat[1]) / 3.2) };
+    yaw = from.yaw + Math.PI;
     pitch = 0;
-    status.textContent = 'Arrived at ' + liftLevel.selectedOptions[0].textContent + '.';
+    status.textContent = 'Calling the lift for ' + to.label + '.';
+  }
+
+  function advanceLift(seconds) {
+    const trip = liftTrip, { from, to, initial, call, travel } = trip, { bank } = from;
+    trip.time += seconds;
+    const t = trip.time - call, doorTime = 0.36, stepTime = 0.83, boarding = 2 * doorTime + stepTime,
+      easing = fraction => {
+        const u = clamp(fraction,0,1);
+        return u*u*(3-2*u);
+      },
+      slide = u => Math.min(easing(u / doorTime), easing((boarding - u) / doorTime)),
+      yBetween = (a,b,u) => a + (b - a) * easing(u);
+    if (t < 0) {
+      access.moveCab(bank, yBetween(initial,from.seat[1],trip.time / call));
+    } else if (t < boarding) {
+      access.moveCab(bank,from.seat[1]);
+      access.moveDoor(from,slide(t));
+      const u = clamp((t - doorTime) / stepTime,0,1);
+      feet = u < 0.39 ? drawingMix(trip.start,from.landing,easing(u / 0.39)) :
+        drawingMix(from.landing,from.seat,easing((u - 0.39) / 0.61));
+    } else if (t < boarding + travel) {
+      access.moveDoor(from,0);
+      access.moveCab(bank,yBetween(from.seat[1],to.seat[1],(t - boarding) / travel));
+      feet = [from.seat[0],bank.y,from.seat[2]];
+      if (!trip.riding) {
+        trip.riding = true;
+        status.textContent = 'Riding to ' + to.label + '.';
+      }
+    } else {
+      const u = t - boarding - travel;
+      access.moveDoor(from,0);
+      access.moveCab(bank,to.seat[1]);
+      access.moveDoor(to,slide(u));
+      if (!trip.exiting) {
+        trip.exiting = true;
+        yaw = to.yaw;
+        pitch = 0;
+      }
+      feet = drawingMix(to.seat,to.landing,easing((u - doorTime) / stepTime));
+      if (u >= boarding) {
+        liftTrip = null;
+        status.textContent = 'Arrived at ' + to.label + '.';
+      }
+    }
   }
 
   function action() {
@@ -132,6 +190,11 @@ const exploreWorkspace = (() => {
 
   function returnToEntrance() {
     if (!start) return;
+    if (liftTrip) {
+      access.moveDoor(liftTrip.from,0);
+      access.moveDoor(liftTrip.to,0);
+      liftTrip = null;
+    }
     passenger = queued = null;
     feet = [...start.feet];
     yaw = start.yaw;
@@ -152,7 +215,9 @@ const exploreWorkspace = (() => {
       tilt = Number(has('KeyI'))-Number(has('KeyK'));
     yaw += turn*dt*1.72;
     pitch = clamp(pitch+tilt*dt*1.38,-1.39,1.39);
-    if (passenger) {
+    const lifting = Boolean(liftTrip);
+    if (liftTrip) advanceLift(dt);
+    else if (passenger) {
       passenger.elapsed += dt;
       if (passenger.ride.duration ? passenger.elapsed >= passenger.ride.duration :
           passenger.exiting && passenger.ride.docked(passenger.seat)) leaveRide();
@@ -171,11 +236,12 @@ const exploreWorkspace = (() => {
         } else if (queued.docked()) board(queued);
       }
     }
+    const doorsMoving = access.updateModuleDoors(feet, dt);
     syncCamera();
     updateAction();
     if (now-lastPaint < 32) return false;
     lastPaint = now;
-    const changed = viewDirty || animated || Boolean(passenger || keys.size || touch.size || recording);
+    const changed = viewDirty || animated || doorsMoving || lifting || Boolean(passenger || keys.size || touch.size || recording);
     viewDirty = false;
     return changed;
   }
@@ -309,14 +375,14 @@ const exploreWorkspace = (() => {
     }
     source = model;
     signature = next;
-    const previous = requestedView ?? (feet && !passenger ? { feet,yaw,pitch } : null);
+    const previous = requestedView ?? (feet && !passenger ? { feet: liftTrip?.from.landing ?? feet,yaw,pitch } : null);
     requestedView = null;
     if (scene) {
       stopRecording();
       scene = ground = graph = renderer.mesh = null;
       rides = [];
     }
-    scene = buildRenderScene(model,materials,{ moduleInteriors: true });
+    scene = buildRenderScene(model,materials,{ moduleInteriors: true, walkthrough: true });
     const { placed,district } = scene, plan = placed.sitePlan;
     toWorld = district ? ([x,y,z]) => {
       const c = Math.cos(plan.angle), s = Math.sin(plan.angle);
@@ -324,12 +390,13 @@ const exploreWorkspace = (() => {
     } : value => [...value];
     ground = exploreGround(scene.mesh);
     graph = buildNavigation(placed);
+    access = prepareExploreAccess(scene,graph,toWorld,ground,context,renderer);
     const entry = graph.nodes[graph.entry] ?? graph.nodes.find(node => node.kind === 'lobby' && node.f === 0),
       landing = toWorld(entry?.p ?? [placed.R+4,0,0]), toward = entry && graph.edges[entry.id][0]?.path.at(-1);
     landing[1] = ground.surface(landing[0],landing[2],landing[1],0.75,1.4) ?? landing[1];
     start = { feet: landing, yaw: azimuth(sub(toward ? toWorld(toward) : toWorld([0,0,0]),landing)) };
     rides = exploreRides(scene,graph,toWorld);
-    passenger = queued = null;
+    passenger = queued = liftTrip = null;
     const level = previous && ground.surface(previous.feet[0],previous.feet[2],previous.feet[1],0.40,0.65);
     if (level != null) {
       feet = [previous.feet[0],level,previous.feet[2]];
@@ -345,9 +412,10 @@ const exploreWorkspace = (() => {
     lookButton.disabled = $('exploreReset').disabled = false;
     recordButton.disabled = !canvas.captureStream || !window.MediaRecorder;
     scene.mesh.renderLighting.roofTransmission = renderRoofTransmission(climateEnvelope(placed,scene.conditions.winter),scene.conditions.light);
+    prepareCompanionMotion(scene.mesh,placed,context,renderer,Infinity,district);
+    access.updateModuleDoors(feet,1);
     syncCamera();
     updateAction();
-    prepareCompanionMotion(scene.mesh,placed,context,renderer,Infinity,district);
     scene.mesh.perspectiveRanges = exploreDrawRanges(scene.mesh,scene.motion);
     present();
   }
@@ -374,7 +442,7 @@ const exploreWorkspace = (() => {
   new ResizeObserver(present).observe(canvas);
 
   return { open,
-    exportDesign: () => requestedView ?? (feet ? { feet: [...feet],yaw,pitch } : null),
+    exportDesign: () => requestedView ?? (feet ? { feet: [...(liftTrip?.from.landing ?? feet)],yaw,pitch } : null),
     restoreDesign(saved) {
       if (Array.isArray(saved?.feet) && saved.feet.length === 3 && saved.feet.every(Number.isFinite) &&
           Number.isFinite(saved.yaw) && Number.isFinite(saved.pitch)) {
@@ -392,6 +460,8 @@ const exploreWorkspace = (() => {
       lastTick = lastPaint = 0;
       releaseModelRenderer(canvas,context,renderer,null);
       scene = ground = graph = source = start = toWorld = context = renderer = queued = passenger = nearby = drag = null;
+      access = liftTrip = null;
+      delete liftLevel.dataset.lift;
       rides = [];
       lookButton.disabled = $('exploreReset').disabled = recordButton.disabled = interact.disabled = true;
     }

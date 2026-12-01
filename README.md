@@ -87,7 +87,9 @@ Changing the 220, 260 or 300 mm concrete slab in Build sets a 4.20, 4.24 or 4.28
 
 **Explore** opens the Render scene at eye height with the furnished modules, site light and seasonal finishes. With WebGL enabled, walk using **WASD**, hold **Shift** to move faster, and drag the view or choose **Capture mouse** to look around. **Esc** releases the mouse. Arrow keys move and turn, and **I/J/K/L** also look around. On touchscreens, hold an on-screen arrow and drag the view. Load the terrain to reach the placed site attractions.
 
-Near a lift or loading platform, press **E** or use the displayed action. Select a lift destination to reach other floors and the public roof. At a ride platform, board during its loading stop or queue for the next one. Once aboard, press **E** to leave at the next stop. The tower swings, gantry ride, Ferris wheel, coaster, Ocean Motion and waterslide use their modeled routes when fitted. Bumper hovercraft can be boarded or left when a boat is alongside its dock. The ride studies are schematic.
+Follow the nearest-lift cue to a lift door and choose a destination. Press **E** or **Take lift** to enter the cab and ride to the selected floor. The lift doors on the public roof also serve the return trip. Walk through an installed module’s dock to visit its furnished interior. In winter, its entry doors slide open on approach and close after you pass. Secured docks stay closed.
+
+At a ride platform, press **E** or use the displayed action to board during the loading stop or queue for the next one. Once aboard, press **E** to leave at the next stop. The tower swings, gantry ride, Ferris wheel, coaster, Ocean Motion and waterslide use their modeled routes when fitted. Bumper hovercraft can be boarded or left when a boat is alongside its dock. The ride studies are schematic.
 
 Choose **Record walk**, then **Stop recording → Save video** to download the view in the video format supported by your browser. Closing Explore stops an active recording and keeps the clip available in the current tab. Save JSON carries the viewpoint between instances. The video is a separate download.
 
