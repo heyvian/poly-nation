@@ -95,7 +95,7 @@ function initSettingsSearch(settings, workspaces, reveal) {
     roots = [{ root: settings, workspace: null, title: 'Project settings' },
       ...Object.entries(workspaces).filter(([name]) => name !== 'rationale').map(([workspace, { panel, button }]) =>
         ({ root: panel, workspace, title: settingText(button) }))];
-  let index = [], highlight, highlightTimer;
+  let index = [];
 
   function updateIndex() {
     index = roots.flatMap(({ root, workspace, title }) =>
@@ -133,11 +133,9 @@ function initSettingsSearch(settings, workspaces, reveal) {
         focus.addEventListener('blur', () => focus.removeAttribute('tabindex'), { once: true });
       }
       focus.focus({ preventScroll: true });
-      clearTimeout(highlightTimer);
-      highlight?.classList.remove('settings-search-target');
-      highlight = row;
-      highlight.classList.add('settings-search-target');
-      highlightTimer = setTimeout(() => highlight.classList.remove('settings-search-target'), 3600);
+      // Keep the destination visible through a slow model redraw, until the user leaves it.
+      row.classList.add('settings-search-target');
+      focus.addEventListener('blur', () => row.classList.remove('settings-search-target'), { once: true });
     });
   }
 

@@ -61,6 +61,7 @@ with serve_lab(root) as url, sync_playwright() as playwright:
     assert desktop.evaluate('JSON.stringify([state.solarMast, state.solarGantry, materialWorkspace.assignments().moduleDesign])') == original
 
     dialog = search(desktop, 'photovoltaics')
+    expect(desktop.locator('#solarMast').locator('..')).not_to_have_class(re.compile('settings-search-target'))
     result(dialog, 'Generate solar-ready modules').click()
     expect(desktop.locator('#design-panel-1-tab')).to_have_attribute('aria-selected', 'true')
     expect(desktop.locator('#uniqueModules')).to_be_focused()
