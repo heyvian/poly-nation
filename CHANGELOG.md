@@ -1,5 +1,10 @@
 # Changelog
 
+## Windows Studio import and layout repair
+
+- Keep the Studio toolbar compact and the title on one line at launch and after project import.
+- Fit projects in a hidden Windows WebView2 process and retry with a supported browser if that runtime cannot start. Accept browser launcher handoffs until the renderer delivers the scene.
+
 ## Poly Nation Studio for Windows 11
 
 - Open project JSON in a native Godot Forward+ workspace with Model, Plan and Explore views. Use physical walking surfaces, fitted modules and dynamic lifts, tune the rendering quality, and capture PNGs.

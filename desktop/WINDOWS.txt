@@ -4,7 +4,7 @@ Extract all files from this ZIP into one folder. Open Poly Nation Studio.exe.
 Keep the PCK, baker executable and generator folder beside Studio.
 
 Open or drop a Poly Nation project JSON. The first open fits the design locally
-and caches its scene. Microsoft Edge or Chrome is needed for that first fit.
+and caches its scene. Studio uses the Windows WebView2 Runtime for the fit.
 Studio renders the resulting project in its own native Godot Forward+ viewport.
 Installed browser data and network project storage are separate from Studio.
 

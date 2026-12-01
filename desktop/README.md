@@ -11,7 +11,7 @@ Poly Nation Studio runs as a native application on Windows 11 x64. Download the 
 
 ## Project and release handling
 
-The native renderer, controls and physics run in Godot. The bundled Poly Nation generator runs the existing solver in a temporary headless Edge or Chrome process. It uses an authenticated loopback connection while the scene is prepared, applies the saved project’s materials and site placement, then writes a local GLB cache. It closes before rendering begins. The first opening of a large site can take longer than opening its cached scene.
+The native renderer, controls and physics run in Godot. The bundled Poly Nation generator runs the existing solver in the Windows WebView2 Runtime, with a temporary headless browser as a fallback. It uses an authenticated loopback connection while the scene is prepared, applies the saved project’s materials and site placement, then writes a local GLB cache. It closes before rendering begins. The first opening of a large site can take longer than opening its cached scene.
 
 Studio checks the official GitHub distribution feed on startup. It compares the app version and verifies the archive against the SHA-256 digest recorded in the distribution feed, then stages the new version in the Windows user data folder. The staged version starts on the next launch. The prior executable remains available. Project files stay in the location selected by the designer. Windows binaries in this preview are unsigned.
 

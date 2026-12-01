@@ -16,9 +16,7 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -27,6 +25,12 @@ const maxProject = 384 << 20
 const maxScene = 800 << 20
 
 func main() {
+	if len(os.Args) == 4 && os.Args[1] == "--webview-bake" {
+		if err := runEmbedded(os.Args[2], os.Args[3]); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) == 4 && os.Args[1] == "--update" {
 		if err := stageUpdate(os.Args[2], os.Args[3]); err != nil {
 			log.Fatal(err)
@@ -44,30 +48,6 @@ func main() {
 		_ = os.WriteFile(filepath.Join(out, "error.txt"), []byte(err.Error()), 0600)
 		log.Fatal(err)
 	}
-}
-
-func findBrowser() (string, error) {
-	if path := os.Getenv("POLY_NATION_BROWSER"); path != "" {
-		return filepath.Abs(path)
-	}
-	var choices []string
-	if runtime.GOOS == "windows" {
-		for _, env := range []string{"ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"} {
-			if root := os.Getenv(env); root != "" {
-				for _, file := range []string{"Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe"} {
-					choices = append(choices, filepath.Join(root, filepath.FromSlash(file)))
-				}
-			}
-		}
-	} else {
-		choices = []string{"chromium", "google-chrome", "microsoft-edge"}
-	}
-	for _, path := range choices {
-		if found, err := exec.LookPath(path); err == nil {
-			return found, nil
-		}
-	}
-	return "", errors.New("Install or repair Microsoft Edge or Google Chrome to open Poly Nation project files.")
 }
 
 func bake(project, out string) error {
@@ -93,10 +73,6 @@ func bake(project, out string) error {
 	}
 	index = bytes.Replace(index, []byte("<title>"), []byte("<script>window.polyNationSceneBake=true;</script><title>"), 1)
 	index = bytes.Replace(index, []byte("</body>"), []byte("<script defer src=\"desktop/baker/scene.js\"></script></body>"), 1)
-	browser, err := findBrowser()
-	if err != nil {
-		return err
-	}
 	secret := make([]byte, 24)
 	if _, err := rand.Read(secret); err != nil {
 		return err
@@ -107,6 +83,7 @@ func bake(project, out string) error {
 		return err
 	}
 	finished := make(chan error, 1)
+	opened := make(chan struct{}, 1)
 	complete := func(err error) {
 		select {
 		case finished <- err:
@@ -139,6 +116,10 @@ func bake(project, out string) error {
 		}
 	}
 	mux.HandleFunc("/__project", private("GET", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case opened <- struct{}{}:
+		default:
+		}
 		f, err := os.Open(project)
 		if err != nil {
 			http.Error(w, "Project unavailable", 404)
@@ -181,35 +162,7 @@ func bake(project, out string) error {
 	defer os.RemoveAll(viewDir)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	args := []string{"--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run",
-		"--disable-background-networking", "--disk-cache-size=1048576", "--no-default-browser-check",
-		"--user-data-dir=" + viewDir, "http://" + listener.Addr().String() + "/?key=" + key}
-	if runtime.GOOS != "windows" {
-		args = append([]string{"--disable-dev-shm-usage"}, args...)
-		if os.Geteuid() == 0 || os.Getenv("POLY_NATION_BAKE_NO_SANDBOX") == "1" {
-			args = append([]string{"--no-sandbox"}, args...)
-		}
-	}
-	cmd := exec.CommandContext(ctx, browser, args...)
-	if os.Getenv("POLY_NATION_BAKE_DEBUG") == "1" {
-		cmd.Stderr = os.Stderr
-	}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	exited := make(chan error, 1)
-	go func() { exited <- cmd.Wait() }()
-	select {
-	case err = <-finished:
-		cancel()
-		<-exited
-	case err = <-exited:
-		err = fmt.Errorf("The browser project generator closed before finishing: %v", err)
-	case <-ctx.Done():
-		err = errors.New("The project took more than five minutes to generate.")
-		<-exited
-	}
-	return err
+	return waitForProject(ctx, exe, viewDir, "http://"+listener.Addr().String()+"/?key="+key, opened, finished)
 }
 
 func receive(path string, source io.Reader) error {

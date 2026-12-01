@@ -59,6 +59,7 @@ func _ready() -> void:
 	ui.lift_requested.connect(_take_lift)
 	ui.web_requested.connect(func(): OS.shell_open("https://heyvian.github.io/poly-nation/"))
 	frame_layer = ui.get_child(0)
+	get_window().min_size = Vector2i(670, 420)
 	get_window().files_dropped.connect(func(files):
 		if not files.is_empty():
 			_open_project(files[0]))
@@ -268,6 +269,9 @@ func _verify_native_scene() -> void:
 	# Exercise the imported bodies and a complete cab journey before publishing a package.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	if ui.toolbar.size.y > 76 or ui.wordmark.get_line_count() != 1:
+		_fail("The native toolbar extends beyond the header.")
+		return
 	var ray := PhysicsRayQueryParameters3D.create(entry+Vector3.UP, entry-Vector3.UP*2.4)
 	if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 		_fail("The native entrance has no walking surface.")

@@ -25,6 +25,8 @@ var view_buttons: Dictionary = {}
 var fade: ColorRect
 var progress: ProgressBar
 var action_column: VBoxContainer
+var toolbar: PanelContainer
+var wordmark: Label
 var save_button: Button
 var capture_button: Button
 var mode: String = "Model"
@@ -79,24 +81,31 @@ func _ready() -> void:
 	fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	fade.modulate.a = 0
 	base.add_child(fade)
-	var top_panel := PanelContainer.new()
-	top_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top_panel.add_theme_stylebox_override("panel", box_style("#17251f", 15))
-	base.add_child(top_panel)
+	toolbar = PanelContainer.new()
+	toolbar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	toolbar.offset_bottom = 69
+	toolbar.add_theme_stylebox_override("panel", box_style("#17251f", 15))
+	base.add_child(toolbar)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 13)
-	top_panel.add_child(top)
-	top.add_child(label("Poly Nation Studio", 23, Color("#eff3df")))
+	toolbar.add_child(top)
+	# The wordmark sets its full minimum width before the spacer takes the remaining room.
+	wordmark = label("Poly Nation Studio", 23, Color("#eff3df"))
+	wordmark.autowrap_mode = TextServer.AUTOWRAP_OFF
+	wordmark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(wordmark)
 	var stretch := Control.new()
 	stretch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(stretch)
 	for view in ["Model", "Plan", "Explore"]:
 		var item := button(view, func(): mode_selected.emit(view))
+		item.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		item.toggle_mode = true
 		item.button_pressed = view == mode
 		view_buttons[view] = item
 		top.add_child(item)
 	var quality := OptionButton.new()
+	quality.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for choice in ["Smooth", "High", "Ultra"]:
 		quality.add_item(choice)
 	quality.select(1)
@@ -181,6 +190,8 @@ func _ready() -> void:
 	var foot_row := HBoxContainer.new()
 	foot.add_child(foot_row)
 	status = label("Ready", 13)
+	status.autowrap_mode = TextServer.AUTOWRAP_OFF
+	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot_row.add_child(status)
 	progress = ProgressBar.new()
@@ -190,6 +201,7 @@ func _ready() -> void:
 	progress.hide()
 	foot_row.add_child(progress)
 	hint = label("", 13)
+	hint.autowrap_mode = TextServer.AUTOWRAP_OFF
 	foot_row.add_child(hint)
 	lift_box = HBoxContainer.new()
 	lift_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -208,6 +220,7 @@ func _ready() -> void:
 
 func set_status(message: String, working := false) -> void:
 	status.text = message
+	status.tooltip_text = message
 	progress.visible = working
 	busy = working
 

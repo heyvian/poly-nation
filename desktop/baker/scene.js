@@ -143,6 +143,9 @@ async function bakeDesktopProject() {
     if (!uploaded.ok) throw new Error('Could not write the native geometry file.');
   } catch (error) {
     await fetch(endpoint('__error'),{method:'POST',body:String(error.stack || error)});
+  } finally {
+    // The hidden Windows renderer can close its own window before the helper exits.
+    window.chrome?.webview?.postMessage('poly-nation-bake-done');
   }
 }
 bakeDesktopProject();
