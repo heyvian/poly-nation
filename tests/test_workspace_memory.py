@@ -19,6 +19,10 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     page.set_default_timeout(30000)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
+    # Reproduce a browser retaining the pre-fix stylesheet across a deployment.
+    cached_style = (ROOT / 'assets/styles/laboratory.css').read_text().replace(',#explorePhase[hidden]', '')
+    page.route('**/assets/styles/laboratory.css',
+               lambda route: route.fulfill(content_type='text/css', body=cached_style))
     page.add_init_script('''(() => {
       sessionStorage.setItem('poly-nation-active-view', 'rationale');
       const active = window.previewResources = {};
@@ -72,6 +76,14 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     check_canvas('buildCanvas', ['canvas', 'materialsCanvas'])
     open_view('Render')
     check_canvas('renderCanvas', ['canvas', 'materialsCanvas', 'buildCanvas'])
+    expect(page.locator('#explorePhase')).to_be_hidden()
+    open_view('Explore')
+    check_canvas('exploreCanvas', ['renderCanvas'])
+    expect(page.locator('#renderPhase')).to_be_hidden()
+    open_view('Render')
+    check_canvas('renderCanvas', ['exploreCanvas'])
+    expect(page.locator('#renderCanvas')).to_be_visible()
+    expect(page.locator('#explorePhase')).to_be_hidden()
     open_view('Massing')
     check_canvas('canvas', ['materialsCanvas', 'buildCanvas', 'renderCanvas'])
     assert page.evaluate('camera.az === previousAngle && occupancy === liveVisitors && occupancy.clock === 2')

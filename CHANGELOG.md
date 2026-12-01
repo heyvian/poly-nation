@@ -1,5 +1,9 @@
 # Changelog
 
+## Single viewport during workspace switches
+
+- Keep inactive workspaces out of the layout even when the browser has cached an older stylesheet.
+
 ## Lift and module access in Explore
 
 - Show lift doors at fitted core landings and lift enclosures on the public roof in the detailed model. In Explore, choose a floor and ride the animated cab from the door on your level.
