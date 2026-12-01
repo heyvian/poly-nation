@@ -301,8 +301,14 @@ with serve_lab(root) as url, sync_playwright() as p:
       const inverted = open.frames.filter(({ up }, i) => up[1] < 0 &&
         open.frames[mod(i-1,open.frames.length)].up[1] >= 0).length;
       const tightestTurn = Math.min(...(open.pieces ?? []).map(({ radius }) => radius));
+      const station = open.track[0], normal = open.frames[0].side,
+        stationRail = open.track.filter((point, i) => open.sections[i] === 'station' &&
+          coasterDistance(point, station) < open.stationLength / 2);
       const { speeds } = siteCoasterTiming(open.track,open.sections);
       return open.infield && open.pieces?.length >= 6 && tightestTurn >= 7.5 &&
+        open.pieces.every(({ radius }) => COASTER_TURN_RADII.includes(radius)) &&
+        stationRail.length > 8 && stationRail.every(point =>
+          Math.abs(dot(sub(point,station),normal)) < 0.018 && Math.abs(point[1]-station[1]) < 0.012) &&
         open.cars === 7 && siteCoasterCarCount(9) < 7 && open.sections.length === open.track.length &&
         ['station','lift','first-drop','brakes'].every(kind => open.sections.includes(kind)) &&
         open.sections.every((kind,i) => kind!=='lift' || speeds[i]<=3.2) &&

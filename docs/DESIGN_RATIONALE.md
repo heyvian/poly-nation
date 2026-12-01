@@ -174,7 +174,7 @@ The Prater-inspired ride puts the mast at the centre of occupied space. Its boar
 
 ### Play along the canal
 
-The swing ship hangs from a truss between dry-bank frames. People board from a fixed deck beside the hull when it returns to rest. The designer wanted a coaster proportionate to the ground available. Its route reaches across the drawn area where water, buildings and public paths leave room. Broad bends and a level station are fitted first. A longer boarding straight permits up to seven cars, finished in the colours of the ring and its programmes.
+The swing ship hangs from a truss between dry-bank frames. People board from a fixed deck beside the hull when it returns to rest. The designer wanted a coaster proportionate to the ground available. Its route reaches across the drawn area where water, buildings and public paths leave room. The designer asked for straight runs and repeatable curves like the track pieces in RollerCoaster Tycoon. Uniform turn radii and eased entries carry the train into each bank. The level station sits on a straight, while broader vertical ramps let the course clear paths and canals. A longer boarding straight permits up to seven cars, finished in the colours of the ring and its programmes.
 
 ### A slide with two rooms
 

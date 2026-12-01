@@ -1,5 +1,10 @@
 # Changelog
 
+## Repeatable coaster curves
+
+- Assemble the route from true straights and a standard set of turn radii, with gradual changes in curvature and banking at the joins. Use broader vertical ramps at site crossings and keep the station level.
+- Compare several inset alignments of narrow or irregular site outlines, and check the rails, footings, and transfer spans against the route and obstacles before accepting a fit.
+
 ## Closer detail views and protected murals
 
 - Zoom toward the cursor or pinch midpoint in Site and Render, with a close-up range based on real dimensions at every site extent.
