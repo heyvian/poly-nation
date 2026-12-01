@@ -390,7 +390,7 @@ for (const input of $('moduleSpacing').closest('.field').querySelectorAll('input
   input.setAttribute('aria-describedby', 'moduleSpacingHint');
 refreshInputs.push(
   slider('simFields', ['simSpeed', 'Simulation speed', 1, 12, 1, '×']),
-  slider('simFields', ['visitorCount', 'Human visitors', 8, 70, 1, ''])
+  slider('simFields', ['visitorCount', 'Building visitors', 8, 70, 1, ''])
 );
 
 VACANCY.forEach((v, i) => {

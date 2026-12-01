@@ -528,18 +528,26 @@ function siteDistrictReroutedVectors(vectors, reroute) {
   return { ...vectors, paths, ribbons: paths.flatMap(siteDistrictRibbon) };
 }
 
-function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
-  model = null, supportPlan = null, bounds = null, showParcel = true, animated = false,
-  winter = false, bankCuts = [],
-  source = typeof WEST_VILLAGE_CIRCULATION === 'undefined' ? null : WEST_VILLAGE_CIRCULATION
-} = {}) {
-  if (!terrain || !registration || !source || !surface) return { bridges: [], interruptions: [] };
+// Walking routes and paving share the same fitted bridges, ground openings and atrium connections.
+function siteDistrictWalkCuts(terrain, registration, surface, model, supportPlan, bankCuts, source) {
   const vectors = siteDistrictReroutedVectors(siteDistrictVectors(registration, source), supportPlan?.reroute), reserved = siteDistrictReservedLand(model, supportPlan, false),
     moat = supportPlan?.moat,
     plan = siteDistrictBridgeCandidates(vectors, terrain, surface, reserved, moat),
     waterRegions = [...(surface.existing ?? []), ...(surface.proposed ?? []), ...(surface.garage ?? []),
       ...(moat?.triangles ?? [])].map(siteDistrictRegion).filter(Boolean),
     cutsAt = siteDistrictIndex([...waterRegions, ...reserved, ...bankCuts]),
+    bridgesAt = siteDistrictIndex(plan.bridges.flatMap(({ parts }) => parts));
+  return { vectors, plan, cutsAt, bridgesAt };
+}
+
+function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
+  model = null, supportPlan = null, bounds = null, showParcel = true, winter = false, bankCuts = [],
+  source = typeof WEST_VILLAGE_CIRCULATION === 'undefined' ? null : WEST_VILLAGE_CIRCULATION,
+  context = null
+} = {}) {
+  if (!terrain || !registration || !source || !surface) return { bridges: [], interruptions: [] };
+  const { vectors, plan, cutsAt, bridgesAt } = context ??
+    siteDistrictWalkCuts(terrain, registration, surface, model, supportPlan, bankCuts, source),
     routes = vectors.ribbons.map((ribbon) => {
       const outline = siteDistrictRegion(ribbon);
       if (!outline) return null;
@@ -549,7 +557,6 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
       return { ...outline, points };
     }).filter(Boolean),
     routesAt = siteDistrictIndex(routes),
-    bridgesAt = siteDistrictIndex(plan.bridges.flatMap(({ parts }) => parts)),
     range = terrain.size / 2,
     viewCuts = [...(bounds ?? []), { x: -1, y: 0, z: 0, level: range }, { x: 1, y: 0, z: 0, level: range },
       { x: 0, y: 0, z: -1, level: range }, { x: 0, y: 0, z: 1, level: range }],
@@ -765,11 +772,7 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
       }
     }
   }
-  const walks = animated ? siteWalkingTrails(vectors.paths, plan.bridges, supportPlan, pavement, visible, p => {
-    const [x, , z] = p, box = { minX: x, maxX: x, minZ: z, maxZ: z };
-    return [...cutsAt(box), ...bridgesAt(box)].some(({ planes }) => planes.every(plane => drawingDistance(p, plane) <= 0));
-  }) : [];
-  return { ...plan, walks, coversGround(x, z) {
+  return { ...plan, coversGround(x, z) {
     return routesAt({ minX: x, maxX: x, minZ: z, maxZ: z }).some(({ planes }) =>
       planes.every((plane) => plane.x * x + plane.z * z <= plane.level));
   } };

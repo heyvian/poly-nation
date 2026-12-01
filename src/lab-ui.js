@@ -2,13 +2,14 @@
 
 // Render the current occupants as separate dynamic geometry so animation does not rebuild the architecture.
 // People, mobility aids, and animals make the building legible as shared habitat and public space.
-function makePopulationMesh(cut = Infinity, roofVisible = true) {
+function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent) {
   const b = meshBuilder();
   if (!occupancy) return b;
   const g = occupancy.graph;
   for (const a of [...occupancy.people, ...occupancy.animals]) {
-    if (!a.active || (a.kind === 'human' ? !state.showPeople : !state.showAnimals)) continue;
     const [x, y, z] = a.p;
+    const touring = a.districtTrip && districtExtent !== undefined && (!districtExtent || Math.hypot(x, z) < districtExtent);
+    if ((!a.active && !touring) || (a.kind === 'human' ? !state.showPeople : !state.showAnimals)) continue;
     if (y >= cut || (!roofVisible && y >= g.roofLevel * g.floorHeight)) continue;
     if (a.kind === 'human') {
       if (a.rideSeat != null) {
@@ -28,7 +29,8 @@ function makePopulationMesh(cut = Infinity, roofVisible = true) {
         );
         b.box(x, y + 0.45 * h, z, 0.2, 0.22, 0.2, a.angle, sk);
       } else if (a.wheelchair) lowPolyWheelchair(b.box, b.quad, b.tri, x, y, z, a.angle, a.style);
-      else lowPolyPerson(b.box, x, y, z, a.angle, a.style);
+      else lowPolyPerson(b.box, x, y, z, a.angle, touring
+        ? { ...a.style, stride: Math.sin(occupancy.clock * a.speed * 10.9) * 0.102 } : a.style);
     } else if (a.kind === 'dog') lowPolyDog(b.box, x, y, z, a.angle, a.style);
     else if (a.kind === 'bird') {
       const flight = a.path
@@ -49,7 +51,7 @@ function refreshPopulation() {
 }
 
 function updateScenePopulation(mesh, context, renderer, cut, roofVisible) {
-  const population = makePopulationMesh(cut, roofVisible);
+  const population = makePopulationMesh(cut, roofVisible, mesh.districtExtent);
   mesh.population = population;
   if (mesh.motionPlacement) for (const kind of ['solid', 'lines'])
     placeMotionVertices(population[kind], 0, population[kind].length, mesh.motionPlacement);
@@ -68,6 +70,9 @@ function updateScenePopulation(mesh, context, renderer, cut, roofVisible) {
 
 function refreshPopulationReadout() {
   $('simPeople').textContent = occupancy.people.filter((a) => a.active).length;
+  const outside = $('simPeopleOutside');
+  outside.closest('.readout').hidden = !occupancy.district;
+  outside.textContent = occupancy.people.filter((a) => a.districtTrip).length;
   $('simAnimals').textContent = occupancy.animals.filter((a) => a.active).length;
   $('simGather').textContent = occupancy.gather;
   $('simFun').textContent = occupancy.fun;
@@ -958,7 +963,7 @@ function syncProjectOccupancy(placed) {
     occupancy.m !== placed ||
     (occupancy.people.length !== state.visitorCount && occupancy.graph.entry != null)
   ) {
-    occupancy = makeOccupancy(placed);
+    occupancy = makeLiveOccupancy(placed);
     simLast = 0;
   }
 }
@@ -2339,7 +2344,7 @@ document.addEventListener('keydown', (e) => {
 
 $('simRestart').onclick = () => {
   if (model) {
-    occupancy = makeOccupancy(siteWorkspace.designModel(model));
+    occupancy = makeLiveOccupancy(siteWorkspace.designModel(model));
     simLast = 0;
     refreshPopulation();
     draw();

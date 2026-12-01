@@ -60,7 +60,7 @@ const siteWorkspace = (() => {
     fallback = null,
     design = null,
     lastDesign = null;
-  let focusBuilding = false, freightPin = null, publicWalkClock = 0;
+  let focusBuilding = false, freightPin = null, districtWalk = null;
   const initialAttractions = () => ({ wheel:[350,321],coasters:[],swings:[],docks:[],bumpers:[],forests:[],plazas:[] });
   let attractions = initialAttractions(), outlineDraft = [], attractionNotice = '',
     selectedObject = '', movingObject = null, attractionCache = null,
@@ -479,6 +479,24 @@ const siteWorkspace = (() => {
     return [...docks, ...swings, ...bumpers].flatMap(ride => ride?.approach.cuts ?? []);
   }
 
+  function districtWalkingStudy(placed, features = null) {
+    const plan = placed.sitePlan;
+    if (!plan?.surface) return null;
+    features ??= fittedSiteAttractions(plan);
+    if (districtWalk?.plan !== plan || districtWalk.features !== features) {
+      const cuts = siteDistrictWalkCuts(plan.terrain, registration, plan.surface, placed, plan,
+        siteBankAccessCuts(features), WEST_VILLAGE_CIRCULATION);
+      districtWalk = { plan, features, cuts, network: null, people: [] };
+    }
+    return districtWalk;
+  }
+
+  function districtNetwork(placed, features = null) {
+    const study = districtWalkingStudy(placed, features);
+    if (study) study.network ??= sitePedestrianNetwork(study.plan, study.cuts);
+    return study;
+  }
+
   // Site, Render, and export assemble the same placed district. Exports freeze ride motion at a reproducible pose.
   function composeSeasonalScene(assembly, model, assignments, { extent = 'parcel', forRender = false,
     snowOptions, staticScene = false, winter = renderConditions().winter } = {}) {
@@ -486,11 +504,12 @@ const siteWorkspace = (() => {
     const plan = supportPlan(model), placed = placedModel(model),
       features = fittedSiteAttractions(plan),
       attractionCuts = siteBankAccessCuts(features),
+      walking = staticScene ? null : districtNetwork(placed, features),
       contextRadius = extent === 'district' ? null : Math.max(plan.contextReach + 32,
         ...parcel.map(p => Math.hypot(...sub(westVillageToGround(p, registration), plan.position))) + 50),
       mesh = siteAssemblyMesh(assembly, terrain, {
         ...sceneOptions(), ...(forRender ? { showContours: false, showWater: true, showParcel: false } : {}),
-        model, supportPlan: plan, contextRadius, winter, attractionCuts, animateDistrict: !staticScene,
+        model, supportPlan: plan, contextRadius, winter, attractionCuts, districtWalkCuts: walking?.cuts,
         iceOpening: winter ? siteIceOpening(features.wheel) : null
       });
     const landscape = siteLandscapeFit(placed, plan, features, registration);
@@ -511,10 +530,12 @@ const siteWorkspace = (() => {
     drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter);
     drawSiteCargoBlimp(mesh, airship, motion.phase);
     if (staticScene) return { mesh, motion: null };
-    // District pedestrians have their own population control alongside the building's occupancy simulation.
-    mesh.siteVisitorMotion = { publicCount: state.showPeople ? visitors.valueAsNumber : 0, time: 0, winter };
-    mesh.siteVisitorMotion.people = placeDistrictVisitors(mesh.siteTrails, mesh.siteVisitorMotion.publicCount, state.seed);
-    mesh.sitePopulation = drawDistrictVisitors(mesh.siteVisitorMotion.people, publicWalkClock, winter);
+    if (walking) {
+      mesh.siteVisitorMotion = { walking, time: 0, winter,
+        get people() { return walking.people; },
+        visible: ([x,,z]) => !contextRadius || Math.hypot(x-plan.position[0],z-plan.position[1]) < contextRadius };
+      syncDistrictPopulation(mesh);
+    }
     return { mesh, motion };
   }
 
@@ -540,18 +561,31 @@ const siteWorkspace = (() => {
   function animateSeasonalScene(now, mesh, motion, gl, gpu, cut = Infinity) {
     const rides = animateAttractions(now, mesh, motion, gl, gpu), people = mesh.siteVisitorMotion;
     if (!people || now - people.time < (gpu ? 135 : 470)) return rides;
-    const count = state.showPeople ? visitors.valueAsNumber : 0,
-      elapsed = people.time ? Math.min(1.2, (now - people.time) / 1000) : 0;
+    const elapsed = people.time ? Math.min(1.2, (now - people.time) / 1000) : 0;
     people.time = now;
-    if (people.publicCount === 0 && count === 0) return rides;
-    if (people.publicCount !== count) {
-      people.publicCount = count;
-      people.people = placeDistrictVisitors(mesh.siteTrails, count, state.seed);
-    }
-    publicWalkClock += elapsed;
-    mesh.sitePopulation = drawDistrictVisitors(people.people, publicWalkClock, people.winter);
+    const changed = syncDistrictPopulation(mesh, elapsed);
+    syncDistrictCounts(people.people.length);
+    if (!changed) return rides;
     updateScenePopulation(mesh, gl, gpu, cut, !Number.isFinite(cut));
     return true;
+  }
+
+  function syncDistrictPopulation(mesh, elapsed = 0) {
+    const { walking, winter, visible } = mesh.siteVisitorMotion, { network, plan } = walking,
+      count = network.nodes.length ? visitors.valueAsNumber : 0, previous = walking.people.length,
+      previouslyDrawn = Boolean(mesh.sitePopulation);
+    if (previous !== count)
+      walking.people = placeDistrictVisitors(network,count,state.seed,plan.position,walking.people);
+    if (count) advanceDistrictVisitors(walking.people, network, elapsed, winter);
+    mesh.sitePopulation = count && state.showPeople ? drawDistrictVisitors(walking.people,visible) : null;
+    return previouslyDrawn || Boolean(mesh.sitePopulation);
+  }
+
+  function syncDistrictCounts(publicCount) {
+    const people = occupancy?.people ?? [], building = people.filter(person => person.active).length,
+      outside = people.filter(person => person.districtTrip).length;
+    $('siteBuildingPeople').textContent = building;
+    $('siteDistrictPeople').textContent = publicCount + outside;
   }
 
   function animateAttractions(now, mesh = scene, motion = attractionMotion, gl = context, gpu = renderer) {
@@ -1573,6 +1607,7 @@ const siteWorkspace = (() => {
     designConstraints,
     renderConditions,
     composeSeasonalScene,
+    districtNetwork,
     animateSeasonalScene,
     fitParcel,
     get renderRevision() {

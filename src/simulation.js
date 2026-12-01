@@ -11,6 +11,7 @@ function buildNavigation(m, includeBridgeSeats = true) {
     cells = [],
     dest = [],
     liftNodes = [[], []],
+    siteEntries = [],
     outdoor = [],
     roofWild = [],
     site = m.sitePlan,
@@ -444,8 +445,7 @@ function buildNavigation(m, includeBridgeSeats = true) {
   const p = m.plaza,
     axis = l.angle, outerWild = [];
   if (site) {
-    // In the linked study, lobby approaches supply the building graph's exterior entries.
-    // District walkers use separate trails in Site and Render.
+    // The fitted landings are the handoff points between the building graph and district paving.
     for (const route of site.accesses) {
       const lobby = lobbyNodes[route.entrance];
       if (lobby == null) continue;
@@ -457,6 +457,7 @@ function buildNavigation(m, includeBridgeSeats = true) {
       const landing = node(path.at(-1), entry == null ? 'entry' : 'plaza', { f: 0 });
       connect(lobby, landing, path);
       if (!edges[landing].length) continue;
+      siteEntries.push(landing);
       if (entry == null) entry = landing;
       else dest.push(landing);
       outdoor.push(landing);
@@ -593,6 +594,7 @@ function buildNavigation(m, includeBridgeSeats = true) {
     edges,
     dest: dest.filter((i) => reachable.has(i)),
     entry,
+    siteEntries,
     outdoor,
     outerWild,
     roofWild,
@@ -763,6 +765,13 @@ function makeOccupancy(m, seed = state.seed, graph = buildNavigation(m)) {
     stepBalance: 0
   };
 }
+function makeLiveOccupancy(placed) {
+  const sim = makeOccupancy(placed);
+  if (placed.sitePlan && sim.graph.siteEntries.length)
+    sim.district = () => siteWorkspace.districtNetwork(placed);
+  return sim;
+}
+
 // Find a route through circulation. Interior rooms and activity endpoints are destinations, rather than shortcuts.
 function shortestPath(g, start, goal, kind, stairsAllowed = true) {
   if (start === goal) return [];
@@ -887,6 +896,19 @@ function routeAgent(a, target, sim) {
   a.goal = target;
   return true;
 }
+function leaveBuilding(a, sim) {
+  a.active = false;
+  a.wait = 8 + sim.rng() * 22;
+  a.leaving = false;
+  sim.exits++;
+  if (a.kind !== 'human' || !sim.district) return;
+  const district = sim.district();
+  if (!district) return;
+  // A live visitor can leave the score's building routes without leaving the modeled district.
+  a.districtTrip = siteBuildingTour(a, sim, district) ??
+    { points: [[...a.p]], step: 1, entry: a.node, dwell: a.wait };
+}
+
 // Pick an occupant’s next destination or activity after a dwell, with relationship and route preferences.
 function chooseAgent(a, sim) {
   const g = sim.graph,
@@ -910,10 +932,7 @@ function chooseAgent(a, sim) {
     }
     if (a.depart <= 0 && g.entry != null) {
       if (a.node === g.entry) {
-        a.active = false;
-        a.wait = 8 + r() * 22;
-        a.leaving = false;
-        sim.exits++;
+        leaveBuilding(a, sim);
         return;
       }
       if (routeAgent(a, g.entry, sim)) {
@@ -922,10 +941,7 @@ function chooseAgent(a, sim) {
       }
     }
     if (a.leaving && a.node === g.entry) {
-      a.active = false;
-      a.wait = 8 + r() * 22;
-      a.leaving = false;
-      sim.exits++;
+      leaveBuilding(a, sim);
       return;
     }
     if (
@@ -1087,10 +1103,14 @@ function advanceOccupancy(s, dt) {
   for (const a of [...s.people, ...s.animals]) {
     if (a.rideSeat != null || a.rideQueued) continue;
     if (!a.active) {
-      a.wait -= dt;
-      if (a.wait <= 0) {
+      const tour = a.districtTrip;
+      if (tour?.dwell > 0) tour.dwell -= dt;
+      if (!tour) a.wait -= dt;
+      const arrived = tour ? !(tour.dwell > 0) && advanceSiteBuildingTour(a, dt) : a.wait <= 0;
+      if (arrived) {
         a.active = true;
-        a.node = s.graph.entry;
+        a.node = tour?.entry ?? s.graph.entry;
+        a.districtTrip = null;
         a.p = [...s.graph.nodes[a.node].p];
         a.depart = 100 + s.rng() * 190;
         a.lastRoom = null;
@@ -1839,7 +1859,7 @@ function initCrossUI() {
       else state[r.key] = clamp(v, r.min, r.max);
       num.value = value();
       if (model) {
-        occupancy = makeOccupancy(siteWorkspace.designModel(model));
+        occupancy = makeLiveOccupancy(siteWorkspace.designModel(model));
         refreshPopulation();
         draw();
       }

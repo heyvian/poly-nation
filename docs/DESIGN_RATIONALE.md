@@ -192,6 +192,8 @@ Climbers start and finish at the public promenade. The slide bows outward at a c
 
 The encounters study includes human visitors and more-than-human occupants with different movement patterns.
 
+The designer wants people to keep moving beyond the edge of the building study. A visitor can leave the lobby, follow a bank walk or bridge across the district, and come back to the building later. The same passages can also carry people already travelling through West Village. Separate counts keep the building's occupancy and the district's public activity legible.
+
 ### Different ways to occupy
 
 People arrive, visit rooms and modules, use lifts, linger in shared spaces and seek out play. Dogs stay on public routes, while birds, squirrels and rabbits use outdoor destinations. The study includes wheelchair users and a range of body sizes as part of the designer’s question about who the building serves.

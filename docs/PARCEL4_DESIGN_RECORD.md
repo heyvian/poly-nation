@@ -224,6 +224,8 @@ For the designer a drawn grove is a region to be occupied, with coherent plantin
 
 ## 31. Read the whole parcel through ordinary movement and exchange
 
+The designer wanted the people in Poly Nation to remain visible beyond the building's study boundary. Someone can leave through a connected lobby, continue onto the district walks and return as the same person. People who begin on the site can also pass through the public atrium when both routes fit. Keep the building and district counts separate so either can be read while people move between them.
+
 The designer wants people to animate the district as well as the building. The architectural intention is to see who crosses bridges, moves through the lobby and atrium, gathers near a ride or pauses in the park. Heavy weather, an evening arrival, regular passing trade and a crowded gathering place reveal different questions about the same arrangement. The building and district studies should permit different levels of activity to make those questions visible.
 
 The project draws people together through routes and activities with different levels of commitment. Someone can take a shortcut and see the canal. Someone else can sit or meet a friend at a bridge landing, join a group on the wheel, make a winter stop at a heated terrace or look across from the roof. Those conditions matter alongside the encounters score. The designer's decisions emphasize usable thresholds, variety of experience, the ability to linger, comfort appropriate to the activity and active public space through the year.

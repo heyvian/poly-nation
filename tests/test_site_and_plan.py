@@ -365,6 +365,25 @@ with serve_lab(root) as url, sync_playwright() as p:
           start[kind].length === moving[kind].length && moving[kind].every(Number.isFinite));
     }''')
     assert page.evaluate('''() => {
+      const terrain = {size: 200, count: 3, datum: 0, elevations: Array(9).fill(0)},
+        plan = {terrain, position: [0,0], foundation: 0, angle: 0, accesses: [], ringWalk: [],
+          water: {overlaps: () => false, level: -2}},
+        paths = [{points: [[0,0],[55,0]], width: 3}, {points: [[22,-32],[22,32]], width: 3}],
+        network = sitePedestrianNetwork(plan,{vectors: {paths}, plan: {bridges: []}, cutsAt: () => [], bridgesAt: () => []}),
+        gate = {id: 0, p: [0,SITE_PATH_SURFACE+0.01,0], kind: 'entry'}, graph = {nodes: [gate], entry: 0, siteEntries: [0]},
+        human = {kind: 'human', i: 0, node: 0, p: [...gate.p], speed: 1.2, active: true},
+        sim = {m: model, people: [human], animals: [], graph, rng: random(1), district: () => ({network,plan}),
+          exits: 0, entries: 0, score: newCrossScore()};
+      leaveBuilding(human,sim);
+      scoreSample(sim,1);
+      if (human.active || !(human.districtTrip?.points.length >= 4) || sim.score.personSeconds !== 0) return false;
+      advanceOccupancy(sim,8);
+      if (Math.hypot(...sub(human.p,gate.p)) < 4 || human.active) return false;
+      advanceOccupancy(sim,200);
+      return sim.people[0] === human && human.active && !human.districtTrip && sim.entries === 1 && sim.exits === 1 &&
+        human.p.every((value,i) => value === gate.p[i]) && network.components.length === 1;
+    }''')
+    assert page.evaluate('''() => {
       const terrain = {size: 480, count: 9, datum: 1040, elevations: Array(81).fill(1040)};
       const mesh = siteAssemblyMesh({...meshBuilder(), H: 10, extent: 65, craneMoat: { inner: 60, outer: 68.5 }},
         terrain, { position: [24, -19], showWater: false, showContours: false });

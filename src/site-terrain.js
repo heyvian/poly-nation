@@ -263,7 +263,7 @@ function siteAssemblyMesh(
     registration = null,
     includeFoundations = true,
     showParcel = true,
-    animateDistrict = false,
+    districtWalkCuts = null,
     winter = false,
     iceOpening = null,
     canalWallDetail = true,
@@ -394,7 +394,7 @@ function siteAssemblyMesh(
     });
     if (includeDistrictPaths)
       districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, surface, { model, supportPlan, bounds,
-        winter, showParcel, animated: animateDistrict, bankCuts: attractionCuts });
+        winter, showParcel, bankCuts: attractionCuts, context: districtWalkCuts });
   }
   if (terrain && includeDistrictPaths && !districtPaths)
     districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, supportPlan?.surface ?? water,
@@ -477,7 +477,7 @@ function siteAssemblyMesh(
   }
   return {
     ...mesh,
-    ...(districtPaths ? { siteTrails: districtPaths.walks, districtCirculation: {
+    ...(districtPaths ? { districtCirculation: {
       bridges: districtPaths.bridges.length, interrupted: districtPaths.interruptions.length,
       steepApproaches: districtPaths.bridges.filter((bridge) => bridge.grade > 0.051).length
     }, siteBridges: districtPaths.bridges } : {}),
@@ -489,6 +489,7 @@ function siteAssemblyMesh(
     orbitPivot: relative
       ? [0, assembly.H * 0.47, 0]
       : [siteX, foundation + assembly.H * 0.47, siteZ],
-    foundation
+    foundation,
+    ...(includeTerrain && supportPlan ? { districtExtent: contextRadius } : {})
   };
 }

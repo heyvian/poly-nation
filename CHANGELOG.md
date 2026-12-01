@@ -1,5 +1,10 @@
 # Changelog
 
+## Building visitors on district routes
+
+- Continue a live visitor's trip from a fitted lobby walk onto the connected district paths. The same visitor can return through a connected lobby. Public walkers can change paths at junctions and use the public route through the atrium where it fits.
+- Show separate building and district counts. Keep public walkers on their own slider and keep independent pollination trials on the building graph.
+
 ## Parcel 4 lettering and air deliveries
 
 - Fit the designer's new graffiti inside the registered parcel. Give the housing and Crowchild pieces bank faces near the core and an exportable elevation sheet in the West Village site drawings.

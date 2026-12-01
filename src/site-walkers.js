@@ -1,97 +1,260 @@
 'use strict';
 
-// Use the modeled route and deck elevations for district visitors. Break the trails where the paving is interrupted.
+// Trace only the paving and bridge decks that survived the site fit.
 function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked) {
   const trails = [];
-  function add(points, width) {
-    if (points.length < 3) return;
-    let length = 0;
-    const stations = points.map((p, i) => {
-      if (i) length += Math.hypot(p[0] - points[i - 1][0], p[2] - points[i - 1][2]);
-      return length;
-    });
-    if (length < 6) return;
-    const middle = points[Math.floor(points.length / 2)], bias = plan ?
-      1 + Math.hypot(middle[0] - plan.position[0], middle[2] - plan.position[1]) / 160 : 1;
-    trails.push({ points, stations, length, width, weight: length / (bias * bias) });
+  function add(points, width, kind = 'path') {
+    if (points.length < 2) return;
+    const samples = [points[0]];
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i-1], b = points[i], length = Math.hypot(...sub(a,b));
+      if (length < 0.01) continue;
+      const count = Math.ceil(length / 1.25);
+      for (let k = 1; k <= count; k++) samples.push(drawingMix(a,b,k/count));
+    }
+    if (samples.length >= 2) trails.push({ points: samples, width, kind });
   }
-  function trace(route, low, high, width, height, legal) {
-    const steps = Math.max(1, Math.ceil((high - low) / 1.55));
+  function trace(route, low, high, width, height, legal, kind) {
+    const steps = Math.max(1, Math.ceil((high-low) / 1.16)),
+      stations = [...Array.from({length:steps+1}, (_,i) => low+(high-low)*i/steps),
+        ...route.segments.map(({to}) => to).filter(to => to > low && to < high)].sort((a,b) => a-b);
     let run = [];
-    for (let i = 0; i <= steps; i++) {
-      const station = low + (high - low) * i / steps, [x, z] = route.at(station), p = [x, 0, z];
-      if (visible(p) && legal(p)) run.push([x, height(p, station), z]);
-      else {
-        add(run, width);
+    for (const station of stations) {
+      const [x,z] = route.at(station), p = [x,0,z];
+      const last = run.at(-1), walkable = visible(p) && legal(p);
+      if (!walkable || last && !legal([(x+last[0])/2,0,(z+last[2])/2])) {
+        add(run,width,kind);
         run = [];
       }
+      if (walkable) run.push([x,height(p,station),z]);
     }
-    add(run, width);
+    add(run,width,kind);
   }
   for (const { points, width } of paths) {
     const route = siteDistrictRoute(points);
-    trace(route, 0, route.length, width, pavement, p => !blocked(p));
+    trace(route,0,route.length,width,pavement,p => !blocked(p),'path');
   }
   for (const bridge of bridges)
-    trace(bridge.route, bridge.from, bridge.to, bridge.width, (p, station) => bridge.height(station), () => true);
-  if (plan?.publicCutThrough) add(plan.publicCutThrough, 2.25);
-  if (plan?.climbingPlaza) {
-    const { at, width, nodes } = plan.climbingPlaza;
-    add(nodes.map(([s,y]) => { const [x,z] = at(s); return [x,y,z]; }), width);
+    trace(bridge.route,bridge.from,bridge.to,bridge.width,(_,s) => bridge.height(s),() => true,'bridge');
+  if (plan.publicCutThrough) add(plan.publicCutThrough,2.25,'atrium');
+  for (const walk of plan.accesses) {
+    const points = ({at,nodes}) => nodes.map(([s,y]) => { const [x,z] = at(s); return [x,y,z]; }),
+      path = points(walk), [s,y] = walk.nodes[0];
+    if (walk.innerWalk) path.unshift(...points(walk.innerWalk));
+    else {
+      const [x,z] = walk.at(Math.min(s,walk.threshold));
+      path.unshift([x,y,z]);
+    }
+    add(path,walk.width,'approach');
+    const tie = walk.districtTie;
+    if (tie?.a) add([[tie.a[0],tie.low+0.012,tie.a[1]],[tie.b[0],tie.high+0.009,tie.b[1]]],tie.width,'tie');
   }
-  for (const walk of plan?.accesses ?? [])
-    add(walk.nodes.map(([s,y]) => { const [x,z] = walk.at(s); return [x,y,z]; }), walk.width);
+  if (plan.climbingPlaza) {
+    const { at, width, nodes } = plan.climbingPlaza;
+    add(nodes.map(([s,y]) => { const [x,z] = at(s); return [x,y,z]; }),width);
+  }
   let ring = [];
-  for (const { corners, grade } of plan?.ringWalk ?? []) {
-    const p = [corners.reduce((sum, point) => sum + point[0], 0) / 4, grade.reduce((sum, y) => sum + y, 0) / 4,
-      corners.reduce((sum, point) => sum + point[1], 0) / 4];
-    if (ring.length && Math.hypot(p[0] - ring.at(-1)[0], p[2] - ring.at(-1)[2]) > 3.35) {
-      add(ring, 2.8);
+  for (const { corners, grade } of plan.ringWalk) {
+    const p = [corners.reduce((sum,point) => sum+point[0],0)/4,grade.reduce((sum,y) => sum+y,0)/4,
+      corners.reduce((sum,point) => sum+point[1],0)/4];
+    if (ring.length && Math.hypot(...sub(p,ring.at(-1))) > 3.35) {
+      add(ring,2.8);
       ring = [];
     }
     ring.push(p);
   }
-  add(ring, 2.8);
-  // Include the ride platform as part of public movement around the site.
-  if (plan?.gantryBoarding) {
+  add(ring,2.8);
+  if (plan.gantryBoarding) {
     const { at, deck, platformOutside } = plan.gantryBoarding;
-    for (const side of [-1, 1]) add(Array.from({ length: 10 }, (_, i) => {
-      const [x,z] = at(side * (3.0 + i * 2.1), platformOutside - 1.16);
-      return [x, deck, z];
-    }), 1.8);
+    for (const side of [-1,1]) add(Array.from({length:10},(_,i) => {
+      const [x,z] = at(side*(3+i*2.1),platformOutside-1.16);
+      return [x,deck,z];
+    }),1.8,'platform');
   }
   return trails;
 }
 
-function placeDistrictVisitors(trails, count, seed) {
-  if (!trails?.length || !count) return [];
-  const sample = random(seed ^ 0x7a1f0b26), total = trails.reduce((sum, route) => sum + route.weight, 0),
-    coats = ['#9c7564', '#727f91', '#a08769', '#6f8b71', '#777085', '#9e6b54'],
-    faces = ['#d9b28b', '#ad7f62', '#825f50', '#c59a75', '#e2be9c'];
-  return Array.from({ length: count }, () => {
-    let pick = sample() * total;
-    const route = trails.find(candidate => (pick -= candidate.weight) <= 0) ?? trails.at(-1),
-      speed = 0.86 + sample() * 0.66, base = sample() * route.length * 2,
-      lateral = (sample() - 0.5) * Math.min(1.15, route.width * 0.35);
-    return { route, speed, base, lateral, style: { h: 1.16 + sample() * 0.73,
-      cloth: coats[Math.floor(sample() * coats.length)], skin: faces[Math.floor(sample() * faces.length)] } };
+function sitePedestrianNetwork(plan, { vectors, plan: roads, cutsAt, bridgesAt }) {
+  const range = plan.terrain.size/2,
+    blocked = p => {
+      const [x,,z] = p, box = { minX:x,maxX:x,minZ:z,maxZ:z };
+      return [...cutsAt(box),...bridgesAt(box)].some(({planes}) => planes.every(plane => drawingDistance(p,plane) <= 0));
+    },
+    trails = siteWalkingTrails(vectors.paths,roads.bridges,plan,([x,,z]) =>
+      siteTerrainHeight(plan.terrain,x,z)+SITE_PATH_SURFACE,
+    ([x,,z]) => Math.abs(x) <= range && Math.abs(z) <= range,blocked),
+    nodes = [], edges = [], buckets = new Map(), cell = 2;
+  function link(a,b) {
+    if (edges[a].some(edge => edge.to === b)) return;
+    const p = nodes[a].p, q = nodes[b].p, length = Math.hypot(...sub(p,q)),
+      // Keep wheelchair trips on continuous grades, including the fitted lobby walks.
+      kind = Math.abs(p[1]-q[1]) > Math.hypot(p[0]-q[0],p[2]-q[2])*0.13 + 0.035 ? 'stairs' : 'walk',
+      len = Math.max(0.015,length);
+    edges[a].push({to:b,len,path:[p,q],kind});
+    edges[b].push({to:a,len,path:[q,p],kind});
+  }
+  for (const [trail,{points,width,kind}] of trails.entries()) for (const [i,p] of points.entries()) {
+    const id = nodes.length, first = i === 0, last = i === points.length-1,
+      heading = sub(points[Math.min(i+1,points.length-1)],points[Math.max(0,i-1)]),
+      node = {id,p,trail,width,kind,end:first||last,heading:Math.atan2(heading[2],heading[0])};
+    nodes.push(node);
+    edges.push([]);
+    if (!first) link(id-1,id);
+    const x = Math.floor(p[0]/cell), z = Math.floor(p[2]/cell), nearby = new Map();
+    for (let u=x-1;u<=x+1;u++) for (let v=z-1;v<=z+1;v++) {
+      for (const other of buckets.get(u+'/'+v) ?? []) {
+        if (other.trail === trail || Math.abs(p[1]-other.p[1]) > 0.24 ||
+          (!node.end && !other.end && Math.abs(Math.sin(node.heading-other.heading)) < 0.32)) continue;
+        const distance = Math.hypot(p[0]-other.p[0],p[2]-other.p[2]);
+        if (distance > Math.min(1.52,(width+other.width)/2-0.18) || distance >= (nearby.get(other.trail)?.distance ?? Infinity)) continue;
+        const middle = [(p[0]+other.p[0])/2,(p[2]+other.p[2])/2],
+          spansWater = kind === 'bridge' || kind === 'atrium' || other.kind === 'bridge' || other.kind === 'atrium';
+        if (plan.water.overlaps(middle) && (!spansWater || Math.min(p[1],other.p[1]) < plan.water.level+0.36)) continue;
+        nearby.set(other.trail,{other,distance});
+      }
+    }
+    for (const { other } of nearby.values()) link(other.id,id);
+    const key = x+'/'+z;
+    if (!buckets.has(key)) buckets.set(key,[]);
+    buckets.get(key).push(node);
+  }
+  // Use connected components to choose only destinations a person can reach.
+  const components = [];
+  for (const node of nodes) {
+    if (node.component != null) continue;
+    const list = [node.id], index = components.length;
+    node.component = index;
+    for (let i=0;i<list.length;i++) for (const {to} of edges[list[i]]) {
+      if (nodes[to].component != null) continue;
+      nodes[to].component = index;
+      list.push(to);
+    }
+    components.push(list);
+  }
+  return {nodes,edges,components};
+}
+
+function placeDistrictVisitors(network, count, seed, position, existing = []) {
+  if (!network?.nodes.length || !count) return [];
+  const coats = ['#9c7564','#727f91','#a08769','#6f8b71','#777085','#9e6b54'],
+    faces = ['#d9b28b','#ad7f62','#825f50','#c59a75','#e2be9c'],
+    near = network.nodes.filter(({p,component}) => network.components[component].length >= 5 &&
+      Math.hypot(p[0]-position[0],p[2]-position[1]) < 178),
+    pool = near.length ? near : network.nodes;
+  return Array.from({length:count},(_,i) => {
+    if (existing[i]) return existing[i];
+    const rng = random((seed ^ Math.imul(i+1,0x7a1f0b26)) >>> 0),
+      pick = values => values[Math.floor(rng()*values.length)],
+      {id,p,heading} = pick(pool);
+    return {node:id,p,angle:heading,rng,travel:0,speed:0.86+rng()*0.66,
+      style:{h:1.16+rng()*0.73,cloth:pick(coats),skin:pick(faces)}};
   });
 }
 
-function drawDistrictVisitors(visitors, time, winter) {
+function advanceDistrictVisitors(people, network, elapsed, winter) {
+  for (const a of people) {
+    let remaining = elapsed*a.speed*(winter ? 0.89 : 1);
+    while (remaining > 0) {
+      const choices = network.edges[a.node];
+      if (!choices.length) break;
+      if (!a.edge) {
+        const forward = choices.filter(edge => edge.to !== a.previous),
+          options = forward.length ? forward : choices,
+          along = options.find(edge => network.nodes[edge.to].trail === network.nodes[a.node].trail);
+        a.edge = along && a.rng() < 0.70 ? along : options[Math.floor(a.rng()*options.length)];
+        a.progress = 0;
+      }
+      const { path:[p,q],len,to } = a.edge, distance = Math.min(remaining,len-a.progress);
+      a.progress += distance;
+      a.travel += distance;
+      remaining -= distance;
+      a.p = drawingMix(p,q,a.progress/len);
+      if (Math.hypot(q[0]-p[0],q[2]-p[2]) > 0.01) a.angle = Math.atan2(q[2]-p[2],q[0]-p[0]);
+      if (a.progress >= len-1e-8) {
+        a.previous = a.node;
+        a.node = to;
+        a.edge = null;
+      }
+    }
+  }
+}
+
+function drawDistrictVisitors(people, visible) {
   const mesh = meshBuilder();
-  for (const visitor of visitors) {
-    const { route, speed, base, lateral, style } = visitor,
-      step = mod(base + time * speed * (winter ? 0.89 : 1), route.length * 2),
-      forward = step < route.length, station = forward ? step : 2 * route.length - step,
-      points = route.points, i = Math.max(1, route.stations.findIndex(s => s >= station)),
-      start = points[i - 1], end = points[i], length = route.stations[i] - route.stations[i - 1];
-    if (length < 0.01) continue;
-    const t = clamp((station - route.stations[i - 1]) / length, 0, 1),
-      angle = Math.atan2(end[2] - start[2], end[0] - start[0]), [x, y, z] = drawingMix(start, end, t),
-      stride = Math.sin(time * speed * 10.9 + base) * 0.102;
-    lowPolyPerson(mesh.box, x - Math.sin(angle) * lateral, y + 0.022, z + Math.cos(angle) * lateral,
-      angle + (forward ? 0 : Math.PI), { ...style, stride });
+  for (const a of people) {
+    if (!visible(a.p)) continue;
+    lowPolyPerson(mesh.box,a.p[0],a.p[1]+0.022,a.p[2],a.angle,
+      { ...a.style,stride:Math.sin(a.travel*10.9)*0.102 });
   }
   return mesh;
+}
+
+// Cross the seam at an actual lobby landing, keeping the building population and its scoring separate.
+function siteBuildingTour(agent, sim, district) {
+  const {network,plan} = district, {nodes,components} = network, gate = sim.graph.nodes[agent.node],
+    c = Math.cos(plan.angle), s = Math.sin(plan.angle), [x,z] = plan.position,
+    world = ([u,y,v]) => [x+c*u-s*v,y+plan.foundation,z+s*u+c*v],
+    local = ([u,y,v]) => [(u-x)*c+(v-z)*s,y-plan.foundation,-(u-x)*s+(v-z)*c];
+  function landingAt(point) {
+    let best = 0.24, found = null;
+    for (const node of nodes) {
+      const distance = Math.hypot(...sub(node.p,point));
+      if (distance >= best) continue;
+      best = distance;
+      found = node;
+    }
+    return found;
+  }
+  const start = landingAt(world(gate.p));
+  if (!start) return null;
+  const group = components[start.component],
+    distance = i => Math.hypot(...sub(nodes[i].p,start.p)),
+    candidates = group.filter(i => distance(i) >= 24 && distance(i) <= 164),
+    pool = candidates.length ? candidates : group.filter(i => distance(i) >= 4 && distance(i) <= 210);
+  if (!pool.length) return null;
+  agent.tours = (agent.tours ?? 0)+1;
+  const rng = random((state.seed ^ Math.imul(agent.i+1,0x628d4b2d) ^ Math.imul(agent.tours,0x43cb27)) >>> 0),
+    ramps = !agent.wheelchair;
+  for (let i=0;i<8;i++) {
+    const target = pool[Math.floor(rng()*pool.length)],
+      trip = shortestPath(network,start.id,target,'human',ramps),
+      outbound = trip?.reduce((sum,edge) => sum+edge.len,0);
+    if (!trip?.length || outbound > 235) continue;
+    let back = null, entry = gate.id;
+    for (const id of sim.graph.siteEntries ?? []) {
+      if (id === gate.id || rng() < 0.45) continue;
+      const alternate = landingAt(world(sim.graph.nodes[id].p));
+      if (!alternate || alternate.component !== start.component) continue;
+      const path = shortestPath(network,target,alternate.id,'human',ramps);
+      if (path && path.reduce((sum,edge) => sum+edge.len,0) < Math.min(outbound*1.50,235)) {
+        back = path.map(({path}) => path[1]);
+        entry = id;
+        break;
+      }
+    }
+    const there = [start.p,...trip.map(({path}) => path[1])],
+      home = back ?? there.slice(0,-1).reverse(),
+      points = [...there,...home].map(local);
+    points.unshift([...agent.p]);
+    points.push([...sim.graph.nodes[entry].p]);
+    return { points, step:1, entry };
+  }
+  return null;
+}
+
+function advanceSiteBuildingTour(a, dt) {
+  const trip = a.districtTrip;
+  let remaining = dt*a.speed;
+  while (trip.step < trip.points.length && remaining > 0) {
+    const target = trip.points[trip.step], delta = sub(target,a.p), length = Math.hypot(...delta);
+    if (Math.hypot(delta[0],delta[2]) > 0.01) a.angle = Math.atan2(delta[2],delta[0]);
+    if (length > remaining) {
+      a.p = drawingMix(a.p,target,remaining/length);
+      return false;
+    }
+    a.p = [...target];
+    trip.step++;
+    remaining -= length;
+  }
+  return trip.step === trip.points.length;
 }
