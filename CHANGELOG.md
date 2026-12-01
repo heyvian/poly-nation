@@ -1,5 +1,11 @@
 # Changelog
 
+## Live seasons, cabin doors and tower swings in Windows Studio
+
+- Change Calgary date and time with a live slider and Day and Night presets. Switch between the site's summer and winter geometry without leaving the view. Each prepared season stays available for quick switching.
+- Close the lift cab while it moves. The car doors travel with the cabin and slide open with the landing doors.
+- Board the tower swings at the elevated roof platform. The desktop crown, seats, paired chains and passenger view follow the same cycle as web Explore.
+
 ## Windows Studio import and layout repair
 
 - Keep the Studio toolbar compact and the title on one line at launch and after project import.

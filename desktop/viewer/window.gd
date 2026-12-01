@@ -9,6 +9,9 @@ signal quality_selected(quality: int)
 signal capture_requested
 signal regenerate(values: Dictionary)
 signal lift_requested(stop: int)
+signal swing_requested
+signal daylight_changed(date: String, minutes: float)
+signal season_changed(season: String)
 signal web_requested
 
 var status: Label
@@ -27,6 +30,12 @@ var progress: ProgressBar
 var action_column: VBoxContainer
 var toolbar: PanelContainer
 var wordmark: Label
+var daylight_box: VBoxContainer
+var date_field: LineEdit
+var time_slider: HSlider
+var time_label: Label
+var season_picker: OptionButton
+var swing_button: Button
 var save_button: Button
 var capture_button: Button
 var mode: String = "Model"
@@ -136,6 +145,39 @@ func _ready() -> void:
 	capture_button = button("Save screenshot…", func(): capture_requested.emit())
 	capture_button.disabled = true
 	action_column.add_child(capture_button)
+	daylight_box = VBoxContainer.new()
+	daylight_box.add_theme_constant_override("separation", 7)
+	action_column.add_child(daylight_box)
+	daylight_box.add_child(HSeparator.new())
+	daylight_box.add_child(label("Daylight and season", 18, Color("#eff3df")))
+	var date_row := HBoxContainer.new()
+	date_row.add_child(label("Date"))
+	date_field = LineEdit.new()
+	date_field.placeholder_text = "YYYY-MM-DD"
+	date_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	date_field.text_submitted.connect(func(_value): _emit_daylight())
+	date_field.focus_exited.connect(_emit_daylight)
+	date_row.add_child(date_field)
+	daylight_box.add_child(date_row)
+	time_label = label("Calgary time")
+	daylight_box.add_child(time_label)
+	time_slider = HSlider.new()
+	time_slider.max_value = 1439
+	time_slider.step = 1
+	time_slider.value_changed.connect(func(_value): _emit_daylight())
+	daylight_box.add_child(time_slider)
+	var presets := HBoxContainer.new()
+	for preset in [["Day",720],["Night",1410]]:
+		var item := button(preset[0],func(): time_slider.value = preset[1])
+		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		presets.add_child(item)
+	daylight_box.add_child(presets)
+	season_picker = OptionButton.new()
+	season_picker.add_item("Summer")
+	season_picker.add_item("Winter · snow and ice")
+	season_picker.item_selected.connect(func(index): season_changed.emit("winter" if index == 1 else "summer"))
+	daylight_box.add_child(season_picker)
+	daylight_box.hide()
 	edit_box = VBoxContainer.new()
 	edit_box.add_theme_constant_override("separation", 8)
 	action_column.add_child(edit_box)
@@ -146,7 +188,7 @@ func _ready() -> void:
 		["areaCap","Area cap (m²)",500,100000], ["ringWidth","Ring width (m)",5,23], ["lobby","Lobby area (m²)",45,1000],
 		["section","Programme in core (%)"], ["split0","Infinite Rinse",0,100], ["split1","Love hotel",0,100],
 		["split2","Marine firehall",0,100], ["split3","Daycare",0,100], ["split4","Senior care",0,100],
-		["section","Site and season"], ["bearing","Bearing from north",0,359], ["sunTime","Time (minutes)",0,1435],
+		["section","Site placement"], ["bearing","Bearing from north",0,359],
 	]:
 		if entry[0] == "section":
 			edit_box.add_child(HSeparator.new())
@@ -166,10 +208,10 @@ func _ready() -> void:
 		row.add_child(number)
 		fields[entry[0]] = number
 		edit_box.add_child(row)
-	for definition in [["season",["summer","winter"]],["dockSeal",["summer","winter","secured"]],
+	for definition in [["dockSeal",["summer","winter","secured"]],
 		["atriumBridges",["off","radial","aligned"]]]:
 		var row := HBoxContainer.new()
-		var wording := label({"season":"Season","dockSeal":"Dock setting","atriumBridges":"Atrium bridges"}[definition[0]])
+		var wording := label({"dockSeal":"Dock setting","atriumBridges":"Atrium bridges"}[definition[0]])
 		wording.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(wording)
 		var picker := OptionButton.new()
@@ -216,6 +258,14 @@ func _ready() -> void:
 	lift_button = button("Take lift  ·  E", func(): lift_requested.emit(floor_select.get_selected_id()))
 	lift_box.add_child(lift_button)
 	lift_box.hide()
+	swing_button = button("Board Tower swings",func(): swing_requested.emit())
+	swing_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	swing_button.offset_top = -111
+	swing_button.offset_bottom = -64
+	swing_button.offset_left = -5
+	swing_button.offset_right = 205
+	base.add_child(swing_button)
+	swing_button.hide()
 	_set_view_buttons(false)
 
 func set_status(message: String, working := false) -> void:
@@ -223,18 +273,19 @@ func set_status(message: String, working := false) -> void:
 	status.tooltip_text = message
 	progress.visible = working
 	busy = working
+	season_picker.disabled = working
 
 func show_project(filename: String, info: Dictionary, authored: Dictionary) -> void:
 	project_name.text = filename.get_file().get_basename()
-	details.text = "%d storeys  ·  %d installed modules\n%s  ·  %s" % [
+	details.text = "%d storeys  ·  %d installed modules\n%s" % [
 		int(info.get("floors", 0)),int(info.get("modules", 0)),
-		"Parcel 4" if info.get("district") else "Standalone building",info.get("time", "")]
+		"Parcel 4" if info.get("district") else "Standalone building"]
 	for key in fields:
 		var value: Variant = authored.get("state", {}).get(key)
 		if key.begins_with("split"):
 			var shares: Array = authored.get("state", {}).get("split",[])
 			value = shares[int(key.substr(5))] if shares.size() == 5 else 0
-		elif key in ["bearing","sunTime","season"]:
+		elif key == "bearing":
 			value = authored.get("site",{}).get(key)
 		if value != null and fields[key] is OptionButton:
 			fields[key].select(maxi(0,fields[key].get_meta("values").find(value)))
@@ -242,6 +293,9 @@ func show_project(filename: String, info: Dictionary, authored: Dictionary) -> v
 			fields[key].set_value_no_signal(float(value))
 		initial_fields[key] = field_value(fields[key])
 	edit_box.show()
+	daylight_box.show()
+	set_daylight(str(authored.site.sunDate),float(authored.site.sunTime))
+	set_season(str(authored.site.season))
 	save_button.disabled = false
 	capture_button.disabled = false
 	_set_view_buttons(true)
@@ -251,6 +305,7 @@ func show_mode(id: String) -> void:
 	for view in view_buttons:
 		view_buttons[view].set_pressed_no_signal(view == mode)
 	lift_box.hide()
+	swing_button.hide()
 	hint.text = "WASD walk   ·   Shift faster   ·   Esc releases mouse" if id == "Explore" else "Drag to orbit   ·   Scroll to zoom   ·   Middle drag to pan"
 
 func show_lift(stops: Array, origin: int, onboard := false) -> void:
@@ -269,6 +324,23 @@ func show_lift(stops: Array, origin: int, onboard := false) -> void:
 
 func selected_lift() -> int:
 	return floor_select.get_selected_id() if lift_box.visible and floor_select.visible else -1
+
+func set_daylight(date: String, minutes: float) -> void:
+	if date_field.text != date:
+		date_field.text = date
+	time_slider.set_value_no_signal(minutes)
+	time_label.text = "Calgary time  %02d:%02d" % [floori(minutes/60.0),int(minutes)%60]
+
+func _emit_daylight() -> void:
+	daylight_changed.emit(date_field.text,time_slider.value)
+
+func set_season(season: String) -> void:
+	season_picker.select(1 if season == "winter" else 0)
+
+func show_swing(text: String) -> void:
+	swing_button.visible = not text.is_empty()
+	if swing_button.visible:
+		swing_button.text = text + "  ·  E"
 
 func _set_view_buttons(enabled: bool) -> void:
 	for item in view_buttons.values():

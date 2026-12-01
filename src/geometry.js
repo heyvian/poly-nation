@@ -579,7 +579,7 @@ function swingPose(ride, clock) {
       omega * (round * ((C.ascent * 0.76) / 2 + C.cruise + (C.descent * 0.76) / 2) + integral);
   return { phase, round, t, crown, rad, attach, seatY, angle, speed: omega * v * rad * 3.6, tilt };
 }
-function buildSwing(b, ride, pose) {
+function buildSwing(b, ride, pose, articulated = false) {
   const { sector, box, ringPoint } = b,
     crownR = pose.attach + 0.28,
     seatColor = rgb('#be866d'),
@@ -591,6 +591,7 @@ function buildSwing(b, ride, pose) {
     inner = ride.towerRadius + (ride.solarMast ? Math.min(0.18, (crownR - ride.towerRadius) * 0.3) : 0),
     hub = inner + Math.min(0.24, (crownR - inner) * 0.25);
   // Register the guide collar on the mast and keep the suspension loads on the two crown girders.
+  if (articulated) b.mark('Desktop_Swing_Crown', 'crown');
   sector(inner, hub, 0, TAU, low, rise, frame);
   sector(inner, hub + 0.075, 0, TAU, low, 0.31, chainColor);
   sector(inner, hub + 0.075, 0, TAU, low + rise - 0.30, 0.30, chainColor);
@@ -598,6 +599,7 @@ function buildSwing(b, ride, pose) {
   // Solid radial trusses read from both sides. Their top chords fall from the mast to the chain ring.
   const brace = (a,z) => drawAssemblyMember(b,a,z,0.11,frame);
   for (let i = 0; i < 18; i++) {
+    if (articulated) b.mark('Desktop_Swing_Crown', 'crown');
     // Azimuth increases during rotation. The seat faces along that tangent,
     // with its two suspension chains on the radial sides.
     const a = pose.angle + (i * TAU) / 18,
@@ -616,9 +618,12 @@ function buildSwing(b, ride, pose) {
     for (let j = 1; j < web.length; j++) brace(web[j - 1], web[j]);
     for (const offset of [-0.22, 0.22]) {
       const eye = ringPoint(pose.attach + offset, a, low - 0.074), anchor = ringPoint(pose.rad + offset, a, y + 0.31);
+      if (articulated) b.mark('Desktop_Swing_Crown', 'crown');
       box(eye[0],low-0.12,eye[2],0.145,0.15,0.17,a,chainColor);
+      if (articulated) b.mark('Desktop_Swing_Chain', i + '/' + offset);
       drawAssemblyMember(b,eye,anchor,0.033,chainColor);
     }
+    if (articulated) b.mark('Desktop_Swing_Seat', String(i));
     box(x, y, z, SWING_SEAT_WIDTH, 0.24, SWING_SEAT_DEPTH, heading, seatColor);
     box(
       x - 0.2 * Math.cos(heading),

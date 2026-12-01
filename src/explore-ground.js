@@ -24,7 +24,7 @@ function exploreGround(mesh) {
     const { layer } = group, next = mesh.groups[index + 1];
     if (decoration.test(layer)) continue;
     // The lift trip keeps the visitor inside its car. Winter module doors open on approach.
-    if (/^Assembly_(?:Core_Lift_Cab|Module_Auto_Door)$/.test(layer)) continue;
+    if (/^Assembly_(?:Core_Lift_Cab(?:_Door)?|Module_Auto_Door)$/.test(layer)) continue;
     const walks = walkable.some(pattern => pattern.test(layer)), blocks = obstacles.some(pattern => pattern.test(layer));
     if (!walks && !blocks) continue;
     for (const kind of ['solid', 'glass']) {
@@ -106,7 +106,7 @@ function exploreDrawRanges(mesh, motion) {
   const ranges = {};
   for (const kind of ['solid', 'glass', 'lines']) {
     const a = mesh[kind], batch = [], count = kind === 'lines' ? 960 : 1440,
-      animated = mesh.groups.flatMap((group,i) => /^Crane_(Traveling|Caterpillar|Moat_Barrier|Drawbridge)|^Swing_Crown|^Assembly_(Core_Lift_(Cab|Leaf)|Module_Auto_Door)$/.test(group.layer)
+      animated = mesh.groups.flatMap((group,i) => /^Crane_(Traveling|Caterpillar|Moat_Barrier|Drawbridge)|^Swing_Crown|^Assembly_(Core_Lift_(Cab|Cab_Door|Leaf)|Module_Auto_Door)$/.test(group.layer)
         ? [[group[kind],mesh.groups[i+1]?.[kind] ?? a.length]] : []),
       movingAt = motion?.starts[kind] ?? a.length;
     // Bounds reference the scene's buffers. Animated ranges stay visible regardless of their initial pose.

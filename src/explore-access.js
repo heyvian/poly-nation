@@ -78,6 +78,13 @@ function drawCoreLiftCab(mesh, lift) {
   for (let i = 0; i < 6; i++) panel(width / 2 - 0.157,-0.51+(i%2)*0.076,
     1.10+Math.floor(i/2)*0.105,0.013,0.036,0.043,lamp);
   panel(0, -depth / 2, height - 0.047, width * 0.51, 0.048, depth * 0.39, lamp);
+  // These steel leaves travel with the cab. The separate shaft doors stay at each landing.
+  panel(0, -0.19, 2.22, lift.opening, height - 2.22, 0.11, trim);
+  for (const side of [-1, 1]) {
+    mesh.mark('Assembly_Core_Lift_Cab_Door', q.block + '/' + side);
+    panel(side * lift.opening / 4, -0.205, 0.008, lift.opening / 2 - 0.007, 2.207, 0.066, lining);
+    panel(side * 0.048, -0.244, 0.09, 0.018, 2.06, 0.015, trim);
+  }
 }
 
 // Store only the small moving assemblies. Their static vertices and material
@@ -85,7 +92,7 @@ function drawCoreLiftCab(mesh, lift) {
 function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
   const { mesh, placed } = scene, parts = new Map();
   for (const [i, { layer, name, solid }] of mesh.groups.entries()) {
-    if (!/^Assembly_(?:Core_Lift_(?:Leaf|Cab)|Module_Auto_Door)$/.test(layer)) continue;
+    if (!/^Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Module_Auto_Door)$/.test(layer)) continue;
     const end = mesh.groups[i + 1]?.solid ?? mesh.solid.length;
     const original = new Float32Array(mesh.solid.slice(solid, end));
     parts.set(layer + '/' + name, { solid, original, moved: original.slice(), offset: [0,0,0] });
@@ -136,11 +143,14 @@ function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
     for (const side of [-1,1]) {
       const slide = side * stop.open * open;
       shift('Core_Lift_Leaf', stop.name + '/' + side, Math.cos(angle) * slide, 0, Math.sin(angle) * slide);
+      shift('Core_Lift_Cab_Door', stop.bank.id + '/' + side,
+        Math.cos(angle) * slide, stop.bank.y - stop.bank.base, Math.sin(angle) * slide);
     }
   }
   function moveCab(bank, y) {
     bank.y = y;
     shift('Core_Lift_Cab', bank.id, 0, y - bank.base, 0);
+    for (const side of [-1,1]) shift('Core_Lift_Cab_Door', bank.id + '/' + side, 0, y - bank.base, 0);
   }
   function updateModuleDoors(feet, seconds) {
     let changed = false;

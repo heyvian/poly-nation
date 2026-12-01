@@ -21,10 +21,10 @@ function desktopScene(mesh, center) {
     const a = mesh[kind], finishes = mesh.renderSurfaces[kind];
     for (const [index, group] of mesh.groups.entries()) {
       const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length;
-      if (end <= from || (layer === 'Reference' && kind !== 'solid')) continue;
-      const movement = /^(Assembly_Core_Lift_Leaf|Assembly_Core_Lift_Cab|Assembly_Module_Auto_Door|Swing_Crown_and_Seats)$/.exec(layer);
+      if (end <= from || layer === 'Swing_Crown_and_Seats' || (layer === 'Reference' && kind !== 'solid')) continue;
+      const movement = /^(Assembly_Core_Lift_(?:Leaf|Cab|Cab_Door)|Assembly_Module_Auto_Door|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer);
       const keyFor = i => {
-        const style = finishes[i/10] || 0;
+        const style = finishes[i/10] || (layer === 'Desktop_Swing_Chain' ? RENDER_SURFACE.steel : 0);
         const blend = kind === 'glass' && a[i+9] < 0.99;
         const binding = movement?.[1] ?? '';
         const tile = binding ? name : bounds(a[i],a[i+1],a[i+2]);
@@ -97,6 +97,27 @@ function desktopScene(mesh, center) {
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
+// Use the same fitted crown, paired chains, seats, and complete calibrated ride cycle as web Explore.
+function desktopSwing(scene, graph, point, angle) {
+  const { placed, mesh } = scene, ride = placed.feature.ride,
+    landing = graph.nodes.find(node => node.kind === 'swing' && graph.reachable.has(node.id)),
+    clock = -SWING_CYCLE.boarding - SWING_CYCLE.ascent, rest = swingPose(ride, clock), parts = meshBuilder();
+  if (!mesh.groups.some(group => group.layer === 'Swing_Crown_and_Seats')) return null;
+  buildSwing(parts, ride, rest, true);
+  if (scene.district) placeMotionVertices(parts.solid,0,parts.solid.length,placed.sitePlan);
+  const start = mesh.solid.length;
+  for (const item of parts.solid) mesh.solid.push(item);
+  for (const group of parts.groups) mesh.groups.push({ ...group,
+    solid:start+group.solid, glass:mesh.glass.length, lines:mesh.lines.length });
+  const interval = 0.125, count = SWING_CYCLE_TOTAL / interval;
+  return { anchor:landing ? point(landing.p) : null, pivot:point([0,0,0]), angle, interval, duration:SWING_CYCLE_TOTAL,
+    boarding:SWING_CYCLE.boarding, unload:SWING_CYCLE.unload, attach:rest.attach,
+    frames:Array.from({length:count+1},(_,i)=>{
+      const pose = swingPose(ride,clock+i*interval);
+      return [pose.crown,pose.rad,pose.seatY,pose.angle];
+    }) };
+}
+
 async function bakeDesktopProject() {
   const api = new URLSearchParams(location.search).get('key');
   const endpoint = name => './' + name + '?key=' + encodeURIComponent(api);
@@ -112,6 +133,7 @@ async function bakeDesktopProject() {
       point = ([x,y,z]) => district ? [plan.position[0]+c*x-s*z,y+plan.foundation,plan.position[1]+s*x+c*z] : [x,y,z],
       next = graph.edges[graph.entry]?.[0]?.path.at(-1),
       entry = graph.nodes[graph.entry]?.p ?? [placed.R+4,0.4,0], toward = next ?? [0,0,0],
+      swing = desktopSwing(scene,graph,point,angle),
       {moving,geometry} = desktopScene(mesh,point([0,0,0])), lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
     const move = Object.entries(moving).filter(([key])=>key.startsWith('Assembly_Module_Auto_Door/')).map(([key,nodes])=>{
@@ -126,9 +148,10 @@ async function bakeDesktopProject() {
     const metadata = {
       version:1, seed:placed.seed, floors:placed.layers.length, district, modules:placed.count,
       start:point(entry), forward:point(toward), focus:point([0,placed.roofPlan.y*0.48,0]), extent:placed.R+24,
-      sunlight:conditions.light.direction, winter:conditions.winter, day:conditions.date, time:conditions.clock,
+      sunlight:conditions.light.direction, sunBearing:mesh.renderBearing ?? 0,
+      winter:conditions.winter, day:conditions.date, time:conditions.clock,
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
-      move, moving, swingPivot:point([0,0,0]),
+      move, moving, swing,
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36).map(light=>({
         position:point([light.x,buildStorey(placed,f).soffit-.12,light.z]), reach:light.reach, intensity:light.intensity
       }))).concat(roomLights)

@@ -12,6 +12,12 @@ Model and Plan show the current site and building. Explore lets you walk at eye
 height. Click the viewport to capture the mouse, use WASD to move and Shift to
 walk faster. Escape releases the mouse. Use Enter lift to board, then choose a
 floor from inside the cabin. Winter cassette doors open on your approach.
+Use the stepped roof access to reach the tower swing platform, then Board
+Tower swings or press E. The ride returns to the same platform.
+
+Set the date, scrub the live time slider, or choose Day or Night under
+Daylight and season. Summer and Winter use the actual seasonal model.
+The first change prepares the other season while your current view stays open.
 
 Choose Ultra on a dedicated graphics card to enable indirect lighting, contact
 shadows and reflections. Smooth reduces rendering cost. Save screenshot exports
@@ -24,5 +30,5 @@ you saved them. This preview download has no Windows publisher certificate.
 
 This release focuses on the native studio and its Explore renderer. It can
 display saved site assets and authored module materials. The full drawing and
-pollination workspaces, detailed site editing, ride boarding and walkthrough
+pollination workspaces, detailed site editing, other ride boarding and walkthrough
 recording are available in the web app while the native equivalents develop.

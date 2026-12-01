@@ -5,8 +5,9 @@ Poly Nation Studio runs as a native application on Windows 11 x64. Download the 
 ## Workspaces
 
 - **Model** is the orbitable 3D building and site. **Plan** shows the same scene from above.
-- **Explore** uses physical floors, stairs, guardrails and module doors. Click the viewport to capture the mouse. Walk with WASD. Use **Enter lift** or **E**, then choose a destination after boarding.
-- The left panel edits storeys, module count, variation, area cap, ring width, lobby area, programme shares, site bearing, daylight time, season, dock state and atrium bridges. **Apply and rebuild** recomputes the fitted project. **Save project as** exports a fresh project JSON for both Studio and the web app.
+- **Explore** uses physical floors, stairs, guardrails and module doors. Click the viewport to capture the mouse. Walk with WASD. Use **Enter lift** or **E**, then choose a destination inside the enclosed cabin. Walk up from the public roof to the swing boarding platform and use **Board Tower swings** or **E** to ride.
+- **Daylight and season** has a date field, a live Calgary time slider, Day and Night presets, and a Summer or Winter selector. The first switch prepares the full seasonal site in the background. The current camera and daylight settings carry across the change. Studio keeps both prepared seasons available until the project changes.
+- The left panel edits storeys, module count, variation, area cap, ring width, lobby area, programme shares, site bearing, dock state and atrium bridges. **Apply and rebuild** recomputes the fitted project. **Save project as** exports a fresh project JSON for both Studio and the web app.
 - **Ultra** adds indirect lighting and screen-space reflections to the dynamic shadows, lighting and physically based surface finishes. **Smooth** uses a lower internal resolution. Use **Save screenshot** to capture the 3D viewport.
 
 ## Project and release handling
@@ -15,7 +16,7 @@ The native renderer, controls and physics run in Godot. The bundled Poly Nation 
 
 Studio checks the official GitHub distribution feed on startup. It compares the app version and verifies the archive against the SHA-256 digest recorded in the distribution feed, then stages the new version in the Windows user data folder. The staged version starts on the next launch. The prior executable remains available. Project files stay in the location selected by the designer. Windows binaries in this preview are unsigned.
 
-The current native release covers the core modeling, authoring, rendering and walking workflow. Full drawing sets, pollination studies, detailed site placement, boarding amusement rides and video recording are available in the web app.
+The current native release covers the core modeling, authoring, rendering and walking workflow and tower swing boarding. Full drawing sets, pollination studies, detailed site placement, the other amusement rides and video recording are available in the web app.
 
 ## Build
 
@@ -33,4 +34,4 @@ For a local Linux verification pass, compile the baker from `desktop/baker`, run
 godot --headless --path desktop/viewer -- --smoke /path/to/native-scene-folder
 ```
 
-The check opens the generated meshes and native materials, tests the entrance floor and winter module threshold, and follows a lift trip to the top landing.
+The check opens the generated meshes and materials, tests daylight, the entrance and winter module threshold, follows the cabin and its doors to the top landing, and boards and unloads the swings. Pass a winter cache after the summer cache to check switching between prepared seasonal scenes.

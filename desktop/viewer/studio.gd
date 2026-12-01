@@ -2,6 +2,8 @@ extends Node3D
 
 const StudioWindow = preload("res://window.gd")
 const Finishes = preload("res://surface.gdshader")
+const Daylight = preload("res://daylight.gd")
+const Swing = preload("res://tower_swing.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const EYE = 1.64
@@ -33,11 +35,15 @@ var last_light_center := Vector3.INF
 var nearest: Dictionary = {}
 var trip: Dictionary = {}
 var move_doors: Array = []
-var swinging: Array = []
-var swing_clock := 0.0
+var swing := Swing.new()
+var requested_season := ""
+var seasonal_scenes: Dictionary = {}
+var design_hash := ""
+var pending_design_hash := ""
 var lift_heights: Dictionary = {}
 var desktop_version := ""
 var smoke := false
+var smoke_winter := ""
 var entry := Vector3.ZERO
 var spawn_yaw := 0.0
 var walking_saved := false
@@ -57,6 +63,9 @@ func _ready() -> void:
 	ui.capture_requested.connect(_capture_dialog)
 	ui.regenerate.connect(_regenerate)
 	ui.lift_requested.connect(_take_lift)
+	ui.swing_requested.connect(_swing_action)
+	ui.daylight_changed.connect(_daylight_changed)
+	ui.season_changed.connect(_season_changed)
 	ui.web_requested.connect(func(): OS.shell_open("https://heyvian.github.io/poly-nation/"))
 	frame_layer = ui.get_child(0)
 	get_window().min_size = Vector2i(670, 420)
@@ -65,8 +74,10 @@ func _ready() -> void:
 			_open_project(files[0]))
 	_make_world()
 	var args := OS.get_cmdline_user_args()
-	if args.size() == 2 and args[0] == "--smoke":
+	if args.size() >= 2 and args[0] == "--smoke":
 		smoke = true
+		if args.size() > 2:
+			smoke_winter = args[2]
 		working = true
 		_start_loading(args[1])
 		return
@@ -77,6 +88,13 @@ func _ready() -> void:
 		if arg.to_lower().ends_with(".json"):
 			_open_project(arg)
 			break
+
+func _exit_tree() -> void:
+	# Cached seasonal scenes are detached from the tree, so normal scene teardown
+	# does not own their collision bodies or GPU resources.
+	for inactive in seasonal_scenes.values():
+		inactive.model.free()
+	seasonal_scenes.clear()
 
 func _make_world() -> void:
 	sky = Environment.new()
@@ -197,13 +215,16 @@ func _regenerate(values: Dictionary) -> void:
 		if key.begins_with("split"):
 			draft.state.split[int(key.substr(5))] = values[key]
 			reset_allocation = true
-		elif key in ["bearing","sunTime","season"]:
+		elif key == "bearing":
 			draft.site[key] = values[key]
 		else:
 			draft.state[key] = values[key]
 			reset_allocation = reset_allocation or key in ["seed","floors","modules","areaCap","ringWidth"]
 	if reset_allocation:
 		draft.state.allocationMoves = []
+	_open_draft(draft)
+
+func _open_draft(draft: Dictionary) -> void:
 	var path := "user://design-draft.json"
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
@@ -213,20 +234,53 @@ func _regenerate(values: Dictionary) -> void:
 	file.close()
 	_open_project(ProjectSettings.globalize_path(path), true)
 
+func _daylight_changed(date: String, minutes: float) -> void:
+	if authored.is_empty():
+		return
+	if not Daylight.valid_date(date):
+		ui.set_daylight(str(authored.site.sunDate),float(authored.site.sunTime))
+		if not working:
+			ui.set_status("Use a date in YYYY-MM-DD format.")
+		return
+	authored.site.sunDate = date
+	authored.site.sunTime = roundi(minutes)
+	ui.set_daylight(date,minutes)
+	_apply_sun()
+
+func _season_changed(season: String) -> void:
+	if authored.is_empty() or season == str(authored.site.season):
+		return
+	if working or not trip.is_empty() or swing.seat >= 0:
+		ui.set_season(str(authored.site.season))
+		if not working:
+			ui.set_status("Leave the lift or swing before changing season.")
+		return
+	requested_season = season
+	if seasonal_scenes.has(season):
+		await _install_scene(seasonal_scenes[season])
+		return
+	var draft := authored.duplicate(true)
+	draft.site.season = season
+	_open_draft(draft)
+
 func _open_project(path: String, draft := false) -> void:
 	if working:
 		return
 	if not FileAccess.file_exists(path) or not path.to_lower().ends_with(".json"):
 		ui.set_status("Choose a Poly Nation JSON project file.")
 		return
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if requested_season.is_empty():
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if not draft:
 		source_file = path
 	var digest := FileAccess.get_sha256(path)
 	if digest.is_empty():
 		ui.set_status("The selected project could not be read.")
 		return
-	cache = ProjectSettings.globalize_path("user://scenes/" + desktop_version + "-" + digest)
+	if requested_season.is_empty():
+		pending_design_hash = digest
+	var cache_key := pending_design_hash if requested_season.is_empty() else design_hash+"-"+requested_season
+	cache = ProjectSettings.globalize_path("user://scenes/" + desktop_version + "-" + cache_key)
 	working = true
 	if FileAccess.file_exists(cache.path_join("ready")):
 		_start_loading(cache)
@@ -241,7 +295,8 @@ func _open_project(path: String, draft := false) -> void:
 	if process < 0:
 		_fail("The local project generator could not start.")
 		return
-	ui.set_status("Fitting the project and preparing native materials…", true)
+	var notice := "Fitting the project and preparing native materials…" if requested_season.is_empty() else "Preparing the " + requested_season + " site…"
+	ui.set_status(notice, true)
 	while OS.is_process_running(process) and not FileAccess.file_exists(cache.path_join("ready")):
 		await get_tree().create_timer(0.30).timeout
 	if FileAccess.file_exists(cache.path_join("ready")):
@@ -279,6 +334,19 @@ func _verify_native_scene() -> void:
 	if materials.is_empty():
 		_fail("The native finish profiles were not applied.")
 		return
+	var date := str(authored.site.sunDate)
+	var expected := vec(scene_meta.sunlight).rotated(Vector3.UP,float(scene_meta.get("sunBearing",0)))
+	if Daylight.direction(date,float(authored.site.sunTime),float(scene_meta.get("sunBearing",0))).distance_to(expected) > 0.002:
+		_fail("Native daylight differs from the project time and location.")
+		return
+	_daylight_changed(date,1410)
+	if sun.light_energy > 0.01:
+		_fail("The night control did not lower the sun.")
+		return
+	_daylight_changed(date,720)
+	if sun.light_energy < 0.2:
+		_fail("The day control did not restore sunlight.")
+		return
 	if not move_doors.is_empty():
 		var door: Dictionary = move_doors[0]
 		var along := Vector3(cos(door.yaw),0,sin(door.yaw))
@@ -295,6 +363,16 @@ func _verify_native_scene() -> void:
 			if stop.bank == from.bank and stop.f > top.f:
 				top = stop
 		_change_mode("Explore")
+		var cab_leaves: Array = scene_meta.moving.get("Assembly_Core_Lift_Cab_Door/%d/1" % int(from.bank),[])
+		if cab_leaves.is_empty():
+			_fail("The imported cab is missing its separate sliding door.")
+			return
+		var leaf: MeshInstance3D = baked_nodes[cab_leaves[0]]
+		_opening(from,1.0)
+		if leaf.position.length() < 0.4:
+			_fail("The cabin door did not open at the landing.")
+			return
+		_opening(from,0.0)
 		walker.position = vec(from.landing)
 		_find_landing()
 		_take_lift(-1)
@@ -310,6 +388,44 @@ func _verify_native_scene() -> void:
 			_advance_trip(0.18)
 		if not trip.is_empty() or walker.position.distance_to(vec(top.landing)) > 0.10:
 			_fail("The native lift did not reach the requested landing.")
+			return
+		if absf(leaf.position.y-(float(top.seat[1])-float(top.base))) > 0.03:
+			_fail("The cabin door did not travel with its car.")
+			return
+	if not swing.data.is_empty() and swing.data.anchor != null:
+		_change_mode("Explore")
+		walker.position = swing.anchor
+		var platform := PhysicsRayQueryParameters3D.create(swing.anchor+Vector3.UP*0.16,swing.anchor-Vector3.UP*0.42)
+		if get_world_3d().direct_space_state.intersect_ray(platform).is_empty() or swing.pieces.size() != 55:
+			_fail("The tower swing is missing its platform or articulated seat assemblies.")
+			return
+		_swing_action()
+		if swing.seat < 0:
+			_fail("The native swing platform did not allow boarding.")
+			return
+		var boarding_height := swing.eye().y
+		swing.advance(29.0,walker.position)
+		if swing.eye().y < boarding_height+5.0:
+			_fail("The passenger viewpoint did not ascend with the swings.")
+			return
+		_swing_action()
+		swing.advance(float(swing.data.duration)-swing.clock-0.2,walker.position)
+		if not swing.landed or swing.seat >= 0:
+			_fail("The swing did not unload after returning to the platform.")
+			return
+		_leave_swing()
+	if not smoke_winter.is_empty():
+		var summer_world := world
+		var view_feet := walker.position
+		var winter_scene := _read_scene(smoke_winter)
+		requested_season = "winter"
+		await _install_scene(winter_scene)
+		if not scene_meta.winter or float(authored.site.sunTime) != 720 or walker.position.distance_to(view_feet) > 0.5:
+			_fail("Changing season did not retain the visitor position and daylight.")
+			return
+		await _season_changed("summer")
+		if world != summer_world or scene_meta.winter:
+			_fail("The cached summer scene did not restore.")
 			return
 	print("NATIVE_READY seed=%d floors=%d modules=%d meshes=%d lifts=%d" % [
 		int(scene_meta.seed), int(scene_meta.floors), int(scene_meta.modules), baked_nodes.size(), access.size()])
@@ -331,21 +447,16 @@ func _read_scene(path: String) -> Dictionary:
 	return {"model":visual, "metadata":info, "project":config}
 
 func _install_scene(result: Dictionary) -> void:
-	if world != null:
-		remove_child(world)
-		world.queue_free()
-	world = result.model
-	scene_meta = result.metadata
-	authored = result.project
-	baked_nodes.clear()
-	trip.clear()
-	move_doors.clear()
-	lift_heights.clear()
-	swinging.clear()
-	var meshes := world.find_children("*", "MeshInstance3D", true, false)
+	# Prepare collision on the replacement scene while the current view remains usable.
+	var replacement: Node3D = result.model
+	var prepared: bool = replacement.has_meta("studio_prepared")
+	var nodes := {}
+	var meshes := replacement.find_children("*", "MeshInstance3D", true, false)
 	for i in range(meshes.size()):
 		var mesh: MeshInstance3D = meshes[i]
-		baked_nodes[String(mesh.name)] = mesh
+		nodes[String(mesh.name)] = mesh
+		if prepared:
+			continue
 		for surface in range(mesh.mesh.get_surface_count()):
 			var original: Material = mesh.mesh.surface_get_material(surface)
 			if original == null:
@@ -364,24 +475,52 @@ func _install_scene(result: Dictionary) -> void:
 			mesh.create_trimesh_collision()
 		if i % 35 == 34:
 			await get_tree().process_frame
+	replacement.set_meta("studio_prepared",true)
+	var keep_view := not requested_season.is_empty()
+	var old_site: Dictionary = authored.get("site",{})
+	if world != null:
+		remove_child(world)
+		if keep_view:
+			seasonal_scenes[str(old_site.season)] = {"model":world,"metadata":scene_meta,"project":authored}
+		else:
+			world.queue_free()
+	if keep_view:
+		seasonal_scenes.erase(requested_season)
+	else:
+		for unused in seasonal_scenes.values():
+			unused.model.queue_free()
+		seasonal_scenes.clear()
+		design_hash = pending_design_hash
+	requested_season = ""
+	world = replacement
+	scene_meta = result.metadata
+	authored = result.project
+	if keep_view:
+		authored.site.sunDate = old_site.sunDate
+		authored.site.sunTime = old_site.sunTime
+	baked_nodes = nodes
+	for group in scene_meta.get("moving",{}).values():
+		for id in group:
+			if baked_nodes.has(id):
+				baked_nodes[id].transform = Transform3D.IDENTITY
+	trip.clear()
+	move_doors.clear()
+	lift_heights.clear()
+	swing.configure(scene_meta.get("swing"),scene_meta.get("moving",{}),baked_nodes)
 	for door in scene_meta.get("move", []):
 		door["amount"] = 0.0
 		move_doors.append(door)
 	for stop in scene_meta.get("lift",[]):
 		lift_heights[int(stop.bank)] = float(stop.base)
-	for binding in scene_meta.get("moving",{}):
-		if binding.begins_with("Swing_Crown_and_Seats/"):
-			for mesh_id in scene_meta.moving[binding]:
-				if baked_nodes.has(mesh_id):
-					swinging.append(baked_nodes[mesh_id])
 	lamp_locations = scene_meta.get("fields", [])
 	last_light_center = Vector3.INF
 	add_child(world)
 	entry = vec(scene_meta.start)
 	spawn_yaw = atan2(float(scene_meta.forward[2]) - entry.z, float(scene_meta.forward[0]) - entry.x)
-	focus = vec(scene_meta.focus)
-	radius = maxf(46.0, float(scene_meta.extent)*1.55)
-	walking_saved = false
+	if not keep_view:
+		focus = vec(scene_meta.focus)
+		radius = maxf(46.0, float(scene_meta.extent)*1.55)
+	walking_saved = keep_view and (mode == "Explore" or walking_saved)
 	_apply_sun()
 	working = false
 	ui.show_project(source_file if not source_file.is_empty() else "Poly Nation",scene_meta,authored)
@@ -389,18 +528,24 @@ func _install_scene(result: Dictionary) -> void:
 	ui.set_status("Project ready")
 
 func _apply_sun() -> void:
-	var direction := vec(scene_meta.get("sunlight", [0.42, 0.8, 0.3])).normalized()
-	var night := direction.y < -0.12
-	sun.light_color = Color("#d2dfff") if night else Color("#fff0d4")
-	sun.light_energy = 0.14 if night else lerpf(0.50, 1.46, clampf(direction.y*1.8,0,1))
-	sky.ambient_light_energy = 0.29 if night else 0.77
+	var date := str(authored.site.sunDate)
+	var direction := Daylight.direction(date,float(authored.site.sunTime),float(scene_meta.get("sunBearing",0)))
+	var twilight := clampf((direction.y+0.13)/0.37,0,1)
+	var warm := clampf(1.0-absf(direction.y-0.095)*6.5,0,1)
+	sun.light_color = Color("#fff7e8").lerp(Color("#ffc386"),warm)
+	sun.light_energy = 1.58*pow(maxf(direction.y,0),0.48)
+	sky.ambient_light_energy = lerpf(0.22,0.77,twilight)
 	var atmosphere: ProceduralSkyMaterial = sky.sky.sky_material
-	atmosphere.sky_top_color = Color("#0c172d") if night else Color("#4c7fa9")
-	atmosphere.sky_horizon_color = Color("#23364a") if night else Color("#d4e4e7")
+	atmosphere.sky_top_color = Color("#0c172d").lerp(Color("#4c7fa9"),twilight)
+	atmosphere.sky_horizon_color = Color("#23364a").lerp(Color("#f0c7ab").lerp(Color("#d4e4e7"),twilight),twilight)
 	sun.look_at(-direction if absf(direction.y) < 0.999 else -direction + Vector3(0.001,0,0))
+	last_light_center = Vector3.INF
 
 func _fail(message: String) -> void:
 	working = false
+	requested_season = ""
+	if not authored.is_empty():
+		ui.set_season(str(authored.site.season))
 	ui.set_status(message)
 	if smoke:
 		push_error(message)
@@ -414,6 +559,8 @@ func _change_mode(id: String) -> void:
 		return
 	if mode == "Explore" and id != "Explore":
 		_end_trip()
+		if swing.seat >= 0:
+			_leave_swing()
 		walking_saved = true
 	mode = id
 	ui.show_mode(id)
@@ -441,8 +588,9 @@ func _orbit_view() -> void:
 		view.look_at(focus)
 
 func _walk_view() -> void:
-	view.position = walker.position + Vector3(0,EYE,0)
-	view.look_at(view.position + Vector3(cos(yaw)*cos(pitch),sin(pitch),sin(yaw)*cos(pitch)))
+	view.position = swing.eye() if swing.seat >= 0 else walker.position + Vector3(0,EYE,0)
+	var heading := yaw+swing.view_heading() if swing.seat >= 0 else yaw
+	view.look_at(view.position + Vector3(cos(heading)*cos(pitch),sin(pitch),sin(heading)*cos(pitch)))
 
 func _unhandled_input(event: InputEvent) -> void:
 	if world == null:
@@ -470,28 +618,63 @@ func _unhandled_input(event: InputEvent) -> void:
 				orbit.y = clampf(orbit.y + event.relative.y * 0.006,0.03,1.53)
 			_orbit_view()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E and mode == "Explore":
-		_take_lift(ui.selected_lift())
+		if trip.is_empty() and not swing.label(walker.position).is_empty():
+			_swing_action()
+		else:
+			_take_lift(ui.selected_lift())
 
 func _physics_process(delta: float) -> void:
 	if world == null:
 		return
-	if not swinging.is_empty():
-		swing_clock = fmod(swing_clock+delta*0.29,TAU)
-		var spin := Basis(Vector3.UP,swing_clock)
-		var pivot := vec(scene_meta.get("swingPivot",[0,0,0]))
-		for crown in swinging:
-			crown.transform = Transform3D(spin,pivot-spin*pivot)
+	var on_swing := swing.seat >= 0
+	swing.advance(delta,walker.position)
 	if mode != "Explore":
 		_update_lights(focus)
 		return
+	if swing.landed:
+		_leave_swing()
+	elif not on_swing and swing.seat >= 0:
+		_board_swing()
 	if not trip.is_empty():
 		_advance_trip(delta)
-	else:
+	elif swing.seat < 0:
 		_walk(delta)
 		_find_landing()
+	var ride_action := swing.label(walker.position) if trip.is_empty() and not working else ""
+	ui.show_swing(ride_action)
+	if not ride_action.is_empty():
+		ui.show_lift([], -1)
 	_update_doors(delta)
-	_update_lights(walker.position)
+	_update_lights(swing.eye() if swing.seat >= 0 else walker.position)
 	_walk_view()
+
+func _swing_action() -> void:
+	if working or mode != "Explore" or not trip.is_empty():
+		return
+	var was_riding := swing.seat >= 0
+	swing.interact(walker.position)
+	if was_riding and swing.seat < 0:
+		_leave_swing()
+	elif not was_riding and swing.seat >= 0:
+		_board_swing()
+	elif swing.queued:
+		ui.set_status("Waiting for the next swing loading stop")
+	elif swing.exiting:
+		ui.set_status("The swings will unload at the roof platform")
+
+func _board_swing() -> void:
+	yaw = 0.0
+	pitch = 0.0
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	ui.set_status("On Tower swings")
+
+func _leave_swing() -> void:
+	walker.position = swing.anchor
+	walker.velocity = Vector3.ZERO
+	yaw = atan2(swing.anchor.z-swing.pivot.z,swing.anchor.x-swing.pivot.x)
+	pitch = 0.0
+	swing.leave()
+	ui.set_status("Back on the swing platform")
 
 func _walk(delta: float) -> void:
 	var motion := Vector2.ZERO
@@ -532,7 +715,7 @@ func _find_landing() -> void:
 	ui.show_lift([],int(nearest.get("id",-1)))
 
 func _take_lift(id: int) -> void:
-	if mode != "Explore":
+	if mode != "Explore" or working or swing.seat >= 0:
 		return
 	if trip.is_empty():
 		if nearest.is_empty():
@@ -558,11 +741,17 @@ func _opening(stop: Dictionary, ratio: float) -> void:
 	var angle: float = stop.yaw - PI/2
 	for side in [-1,1]:
 		var offset: float = ratio * float(stop.open) * side
-		_shift("Assembly_Core_Lift_Leaf/%s/%d" % [stop.name,side], Vector3(cos(angle)*offset,0,sin(angle)*offset))
+		var slide := Vector3(cos(angle)*offset,0,sin(angle)*offset)
+		_shift("Assembly_Core_Lift_Leaf/%s/%d" % [stop.name,side],slide)
+		slide.y = float(lift_heights[int(stop.bank)])-float(stop.base)
+		_shift("Assembly_Core_Lift_Cab_Door/%d/%d" % [int(stop.bank),side],slide)
 
 func _cab(stop: Dictionary,height: float) -> void:
 	lift_heights[int(stop.bank)] = height
-	_shift("Assembly_Core_Lift_Cab/%d" % int(stop.bank), Vector3(0,height-float(stop.base),0))
+	var offset := Vector3(0,height-float(stop.base),0)
+	_shift("Assembly_Core_Lift_Cab/%d" % int(stop.bank),offset)
+	for side in [-1,1]:
+		_shift("Assembly_Core_Lift_Cab_Door/%d/%d" % [int(stop.bank),side],offset)
 
 func _advance_trip(delta: float) -> void:
 	var start: Dictionary = trip.from
