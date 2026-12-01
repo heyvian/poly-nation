@@ -1,5 +1,9 @@
 # Changelog
 
+## Materials sidebar spacing
+
+- Restore the sidebar inset and give the dropdowns, swatches, and display toggles more room. Let the swatch grid use fewer columns when the labels need the space.
+
 ## Mountains mural at Ocean Motion
 
 - Fit the mountains mural to a visible canal face near the generated Ocean Motion swing boat. It follows the first fitted boat when there are several placements.
