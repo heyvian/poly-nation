@@ -1162,16 +1162,20 @@ const DETAIL_CAMERA_ZOOM = 0.012;
 // Model canvases share pointer gestures and camera presets across workspaces.
 function bindModelCamera({
   canvas, getCamera, getMesh, onChange, buttons, panLimit = 180,
-  minimumZoom = 0.06, zoomToPointer = false
+  minimumZoom = 0.06, minimumFrameHeight = 0, zoomToPointer = false
 }) {
   const pointers = new Map();
   const topView = Math.PI / 2;
   function setZoom(camera, zoom, x, y) {
-    const next = clamp(zoom, minimumZoom, 3),
-      mesh = zoomToPointer && getMesh();
-    if (mesh && next !== camera.zoom) {
-      const { left, top, width, height } = canvas.getBoundingClientRect();
-      const shift = 2 * baseViewHalf(mesh, camera, width / height) * (camera.zoom - next) / height;
+    const mesh = (zoomToPointer || minimumFrameHeight) && getMesh(),
+      bounds = mesh && canvas.getBoundingClientRect(),
+      frameHeight = bounds?.width && bounds.height ? 2 * baseViewHalf(mesh, camera, bounds.width / bounds.height) : 0,
+      // A detail remains the same physical size whether the view starts at the building or whole district.
+      floor = minimumFrameHeight && frameHeight ? minimumFrameHeight / frameHeight : minimumZoom,
+      next = clamp(zoom, floor, 3);
+    if (zoomToPointer && frameHeight && next !== camera.zoom) {
+      const { left, top, width, height } = bounds;
+      const shift = frameHeight * (camera.zoom - next) / height;
       // Keep the point under the cursor or pinch midpoint at the same screen position.
       camera.panX = clamp((camera.panX ?? 0) + (x - left - width / 2) * shift, -panLimit, panLimit);
       camera.pan = clamp(camera.pan + (top + height / 2 - y) * shift, -panLimit, panLimit);

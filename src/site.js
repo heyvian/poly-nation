@@ -1591,7 +1591,8 @@ const siteWorkspace = (() => {
     getMesh: () => scene,
     onChange: present,
     panLimit: terrainSize,
-    minimumZoom: 0.018,
+    minimumFrameHeight: 1.45,
+    zoomToPointer: true,
     buttons: { axo: 'siteAxo', plan: 'sitePlan' }
   });
   $('siteFit').onclick = () => {

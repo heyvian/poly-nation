@@ -127,7 +127,11 @@ function paintSiteCanalMural(piece, painter) {
     text('I MISS MY CRUSH',-0.25,0.17,0.28,0.43,['#efb3ab'],'hand');
     heart(0.16,0.53,0.117,0.52,MURAL_INK,0.088);
     heart(0.16,0.55,0.107,0.46,MURAL_YELLOW,0.094);
-    text('V V V',0.16,0.46,0.19,0.128,[MURAL_INK],'hand',0.108);
+    // The sketch puts two hand-drawn Vs side by side and the third low in the heart.
+    const marker = '#332e2f';
+    line([[0.106,0.710],[0.116,0.609],[0.127,0.515],[0.139,0.621],[0.146,0.718]],marker,0.032,0.108);
+    line([[0.177,0.725],[0.190,0.644],[0.200,0.540],[0.211,0.623],[0.228,0.756]],marker,0.037,0.108);
+    line([[0.142,0.512],[0.152,0.440],[0.159,0.354],[0.169,0.445],[0.181,0.518]],marker,0.034,0.108);
     // Spade, club and diamond use the same yellow as the lettered heart.
     shape([[0.30,0.68],[0.334,0.86],[0.368,0.68],[0.369,0.60],[0.352,0.55],[0.337,0.62],
       [0.342,0.49],[0.327,0.49],[0.330,0.62],[0.315,0.55],[0.299,0.60]],MURAL_YELLOW,0.092);
@@ -156,10 +160,6 @@ function paintSiteCanalMural(piece, painter) {
     shine(-0.44,0.77); shine(0.23,0.76);
   }
   if (spec.id === 'coaster') {
-    // An irregular second coat clears older lettering where the new title has to read.
-    pen().shape([[-0.24,0.32],[-0.20,0.60],[-0.25,0.81],[-0.17,0.90],[-0.069,0.85],
-      [0.010,0.94],[0.12,0.87],[0.21,0.90],[0.25,0.69],[0.19,0.54],
-      [0.244,0.36],[0.20,0.12],[0.077,0.15],[-0.018,0.09],[-0.095,0.15],[-0.213,0.12]], '#4d5f67',0.076);
     const { shape,line,oval } = pen(-0.19,0.65,base-h*0.05);
     const waterline = [[-0.45,0.13],[-0.35,0.19],[-0.29,0.11],[-0.22,0.15],[-0.16,0.12],[-0.05,0.13]];
     line(waterline,'#337e87',0.088,0.085);

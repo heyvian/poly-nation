@@ -1,5 +1,10 @@
 # Changelog
 
+## Closer detail views and protected murals
+
+- Zoom toward the cursor or pinch midpoint in Site and Render, with a close-up range based on real dimensions at every site extent.
+- Keep the designer’s named murals and messages clear of overlapping tags, older paint and roller buffs. Hand-draw the three Vs inside the yellow heart, with two above and one below.
+
 ## Firehall berths and canal murals
 
 - Search both banks of the main canal before choosing a branch for the Firehall. Fit a shallow workshop pad where it preserves a dry link to the ring. Show sectional slip doors, with one in three raised, and keep the marine service walls clear of canal graffiti.

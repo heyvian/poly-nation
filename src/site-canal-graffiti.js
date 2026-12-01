@@ -145,12 +145,10 @@ function siteParcelCanalArt(panels, { registration, position, radius, coaster })
   return result;
 }
 
-function paintParcelCanalPiece({ spec, run, base, width, height: h }, { lettering, stroke, buff }) {
+function paintParcelCanalPiece({ spec, run, base, width, height: h }, { lettering, stroke }) {
   const y = base-run.level, inks = SITE_CANAL_INKS[spec.ink], role = 'Parcel_Motifs',
     text = (line, at, low, height, limit, paints = inks, style = spec.style) =>
       lettering(line, at, low, height, limit, 0.068, paints, style);
-  // Repair paint and older marks show through the gaps of the newer hand.
-  if ([0,3,4,5].includes(spec.ink)) buff(-width*0.34, y-h*0.13, width*0.61, h*0.67, 0.060);
   const rise = (spec.lines.length-1)*h*1.44;
   for (const [i,line] of spec.lines.entries())
     text(line, spec.lines.length > 1 ? (i ? 0.045 : -0.024)*width : 0, y+rise-i*h*1.44, h, width*0.79);
@@ -234,11 +232,19 @@ function siteCanalPainter(run, surfaces, center, roll, emit) {
 }
 
 function drawSiteCanalGraffiti(mesh, panels, authored = []) {
-  const batches = new Map(), banks = new Map(), spacing = 11.8;
+  const batches = new Map(), banks = new Map(), visible = new Map(), reserved = new Map(), spacing = 11.8;
   for (const panel of panels) {
-    const { run } = panel;
+    const { run } = panel, face = siteCanalPaintFace(panel);
     if (!banks.has(run)) banks.set(run, []);
-    banks.get(run).push(siteCanalPaintFace(panel));
+    if (!visible.has(run.key)) visible.set(run.key, []);
+    banks.get(run).push(face);
+    visible.get(run.key).push(face);
+  }
+  // Leave room around the designer's paintings. Discard whole nearby tags or buffs that would touch
+  // the reserved length so the clean concrete does not read as a rectangular painted panel.
+  for (const { extent } of authored) for (const { id,from,to } of extent) {
+    if (!reserved.has(id)) reserved.set(id,[]);
+    reserved.get(id).push([from-0.55,to+0.55]);
   }
   function batchPaint(cut, offset, color, role, at) {
     const id = 'Site_Canal_Graffiti_' + role + '_' + color.slice(1);
@@ -248,7 +254,7 @@ function drawSiteCanalGraffiti(mesh, panels, authored = []) {
   const pick = siteCanalInk, aged = siteCanalAged;
 
   for (const [run, sections] of banks) {
-    const { at, grade, level, length, reverse, seed } = run;
+    const { at, grade, level, length, reverse, seed } = run, protectedBank = reserved.get(run.key);
     // Artist positions are seeded in metres along the bank, independent of concrete formwork.
     const anchors = new Map();
     for (const section of sections)
@@ -264,8 +270,15 @@ function drawSiteCanalGraffiti(mesh, panels, authored = []) {
         height = Math.min(4.7, grade(center) - level - 0.14);
       if (cellWidth < 1.65 || height < 0.30 || roll() < (cellWidth < 4 ? 0.59 : 0.09)) continue;
 
-      const { stroke, lettering, buff } = siteCanalPainter(run, surfaces, center, roll,
-        (cut, offset, color, role) => batchPaint(cut, offset, color, role, at));
+      const staged = protectedBank ? [] : null;
+      let touchesMural = false;
+      const { stroke, lettering, buff } = siteCanalPainter(run, surfaces, center, roll, (cut, offset, color, role) => {
+        if (!staged) return batchPaint(cut, offset, color, role, at);
+        if (touchesMural) return;
+        const stations = cut.map(([station]) => station), low = Math.min(...stations), high = Math.max(...stations);
+        touchesMural = protectedBank.some(([from,to]) => high >= from && low <= to);
+        if (!touchesMural) staged.push([cut,offset,color,role]);
+      });
       const old = pick(SITE_CANAL_INKS, roll), fresh = pick(SITE_CANAL_INKS, roll),
         contrast = roll(), h = Math.min(height * 0.62, 2.25), w = Math.min(cellWidth * 0.97, 9.7),
         baseline = Math.max(0.15, height * 0.19), variation = (roll() - 0.5) * w * 0.57;
@@ -294,6 +307,8 @@ function drawSiteCanalGraffiti(mesh, panels, authored = []) {
       if (contrast < 0.53) lettering(pick(SITE_CANAL_TAGS, roll), variation - w * 0.31, baseline * 0.69,
         h * 0.27, w * 0.37, 0.056, [fresh[0]], 'hand');
 
+      if (touchesMural) continue;
+      if (staged) for (const [cut,offset,color,role] of staged) batchPaint(cut, offset, color, role, at);
       const focus = center + (reverse ? -variation : variation);
       if (markWidth > 1.4 && height > 0.6 && surfaces.some(({ from, to }) => focus > from && focus < to)) {
         const point = at(focus, level + markY + markHeight * 0.53, 0), inward = sub(at(focus, point[1], 1), point);
@@ -301,22 +316,18 @@ function drawSiteCanalGraffiti(mesh, panels, authored = []) {
       }
     }
   }
-  const visible = new Map();
-  for (const panel of panels) {
-    if (!visible.has(panel.run.key)) visible.set(panel.run.key, []);
-    visible.get(panel.run.key).push(siteCanalPaintFace(panel));
-  }
   for (const piece of authored) {
     const { run, center, spec, height, artworkHeight } = piece, art = [],
       sources = run.chain ? run.chain.flatMap(part => (visible.get(part.run.key) ?? [])
         .filter(face => face.to > part.from+0.005 && face.from < part.to-0.005)
         .map(face => siteShiftPaintFace(face,run,part.shift))) : visible.get(run.key);
     if (!sources?.length) continue;
-    const painter = siteCanalPainter(run, sources, center, random(spec.ink + 408), (cut, offset, color, role, surface) => {
-      const at = surface.segment ? (x,y,d) => surface.segment.at(x-surface.shift,y,d) : run.at;
-      batchPaint(cut, offset, color, role, at);
-      art.push({ points: cut.map(([x,y]) => [x,y]), color, offset });
-    });
+    const layer = spec.id ? 'Mural_'+spec.id : 'Parcel_Lettering',
+      painter = siteCanalPainter(run, sources, center, random(spec.ink + 408), (cut, offset, color, _, surface) => {
+        const at = surface.segment ? (x,y,d) => surface.segment.at(x-surface.shift,y,d) : run.at;
+        batchPaint(cut, offset, color, layer, at);
+        art.push({ points: cut.map(([x,y]) => [x,y]), color, offset });
+      });
     if (spec.id) paintSiteCanalMural({ ...piece, surfaces:sources },painter);
     else paintParcelCanalPiece(piece,painter);
     if (!art.length) continue;

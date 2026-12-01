@@ -204,7 +204,7 @@ const openRenderWorkspace = (() => {
   }
   bindModelCamera({
     canvas, getCamera: () => camera, getMesh: () => assembly, onChange: present,
-    minimumZoom: 0.018, panLimit: WEST_VILLAGE_PLAN.terrainSize,
+    minimumFrameHeight: 0.55, zoomToPointer: true, panLimit: WEST_VILLAGE_PLAN.terrainSize,
     buttons: { axo: 'renderAxo', plan: 'renderPlan', side: 'renderSide' }
   });
   new ResizeObserver(present).observe(canvas);
