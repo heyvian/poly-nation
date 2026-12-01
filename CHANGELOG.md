@@ -1,5 +1,10 @@
 # Changelog
 
+## Firehall fit on higher canal banks
+
+- Keep the Firehall workshop at the core entrance level and fit a switchback stair and service lift down to the crew quay. The saved Parcel 4 placement now fits its requested six enclosed berths.
+- Allocate permanent Firehall rooms in the ring when the canal wing cannot fit.
+
 ## Seasonal public docks
 
 - Fit electric launches, rowboats, kayaks and canoes beside public docks and the atrium quay in summer. Stage sleds, ice bicycles and electric snowmobiles at the same edges in winter.

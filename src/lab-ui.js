@@ -748,7 +748,7 @@ function applyProgramEdit(selection, program) {
   const { room, slot } = selection;
   const adding = slot?.p === EMPTY;
   if (!Number.isInteger(program) || !PROGRAMS[program]) return 'Select a valid program.';
-  if (room && before.marineStudy && program === FIREHALL) return 'The marine hall contains the permanent Firehall programme.';
+  if (room && before.marineHall && program === FIREHALL) return 'The marine hall contains the permanent Firehall programme.';
   if (slot?.blocked) return 'This dock is reserved for another building feature.';
   if (room?.id === program || slot?.p === program) return '';
   state = {
@@ -1580,7 +1580,7 @@ $('export').onclick = () => {
         color: p.color,
         goal: p.goal,
         adjustedGoal: m.goals[i] ?? 0,
-        coreArea: i === FIREHALL && m.marineStudy ? 0 : m.core[i],
+        coreArea: i === FIREHALL && m.marineHall ? 0 : m.core[i],
         permanentArea: m.core[i],
         moduleCount: m.counts[i],
         actualArea: m.core[i] + m.counts[i] * 81

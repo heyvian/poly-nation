@@ -144,6 +144,8 @@ The flat faces of the modules can meet flat collars on the round ring or a conti
 
 The Firehall pairs three or six enclosed parallel wet berths with a continuous service quay and a marine workshop. The outer edge of the lower core extends along the canal and its first elevated slab covers the berths. The exterior wall and radial frame continue into the wing. The workshop opens directly off the ring corridor. The wing provides the permanent Firehall area. Crew quarters and social spaces stay in the removable modules, with ground-floor assignments favoured near the core connection. The student's firehall plans informed the slip and quay arrangement.
 
+At the saved Parcel 4 placement, the workshop is about 5.4 m above the crew quay. The fitted wing keeps the workshop entrance on the ring floor. A switchback stair and service lift make the level change inside the hall, leaving a continuous walking strip beside the berths.
+
 ### A public roof
 
 Both lifts reach the annular roof park. Paths, gardens and places to sit share the deck with independently placed shops. Empty bays can extend public life outward as balconies and gardens, alongside private module balconies.

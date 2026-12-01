@@ -1348,9 +1348,11 @@ function siteSectionCuts(plan, dockStructure = 'side-truss') {
       ] });
   }
   if (plan.boatBay) {
-    const bay = plan.boatBay, across = (station) => bay.point((bay.back + bay.rim) / 2, station);
+    const bay = plan.boatBay, across = (station) => bay.point((bay.back + bay.rim) / 2, station),
+      quayAccess = siteFirehallQuayAccess(bay);
     cuts.push({ kind: 'boat-garage', title: 'Firehall · Wet berth and marine workshop',
-      note: `${bay.capacity} covered slips for ${bay.boat.length} m response craft and ${Math.round(bay.maintenanceArea)} m² for servicing within the core's canal wing.`,
+      note: `${bay.capacity} covered slips for ${bay.boat.length} m response craft and ${Math.round(bay.maintenanceArea)} m² for servicing within the core's canal wing.` +
+        (quayAccess ? ' The workshop connects to the lower quay by a switchback stair and service lift.' : ''),
       at: bay.at, angle: bay.angle, from: bay.serviceBack - 4, to: bay.end + 8, crown: bay.ceiling + 1.65,
       recede: bay.berthWidth / 2 + 0.9,
       labels: [

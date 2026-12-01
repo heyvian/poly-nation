@@ -2494,8 +2494,9 @@ function derive(dockVariant = state.dockVariant, siteContext =
             )
           )
             lobby.blocked.add(f * slotN + j);
+    // Only a reserved wing takes the permanent Firehall out of the ring allocation.
     const available = Math.max(0, circulation.roomCapacity),
-      ringDesired = required.map((a, i) => marineStudy && i === FIREHALL ? 0 : Math.max(0, a - (i === 0 ? court : 0))),
+      ringDesired = required.map((a, i) => marineDock && i === FIREHALL ? 0 : Math.max(0, a - (i === 0 ? court : 0))),
       wanted = sum(ringDesired),
       factor = wanted ? Math.min(1, available / wanted) : 0,
       ring = ringDesired.map((x) => x * factor);
@@ -2508,7 +2509,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
         state.floors,
         lobby,
         { ...circulation, regions: circulation.regions.slice() },
-        attempt, marineStudy
+        attempt, Boolean(marineDock)
       );
     let layout = pack(0);
     const activeClusters = PROGRAMS.map((_, id) => id).filter((id) => state.cluster[id]);

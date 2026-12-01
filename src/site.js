@@ -698,11 +698,12 @@ const siteWorkspace = (() => {
             : ' The lobby approaches need a different alignment to meet dry grade.',
           dryArea = supports.lowerRooms.reduce((total, room) => total + room.area, 0),
           dry = dryArea > 0 ? ` ${Math.round(dryArea)} m² of additional lower-level programme.` : '',
-          boat = supports.boatBay ? ` The core extends along the canal to house the ${supports.boatBay.capacity}-boat Firehall.`
+          boat = supports.boatBay ? ` The core extends along the canal to house the ${supports.boatBay.capacity}-boat Firehall.` +
+              (siteFirehallQuayAccess(supports.boatBay) ? ' A switchback stair and service lift link the workshop to the lower quay.' : '')
             : condition.value !== 'proposed' ? '' : sceneOptions().canalDepth < SITE_MIN_FIREBOAT_DEPTH
               ? ` The fireboat hall needs at least ${SITE_MIN_FIREBOAT_DEPTH.toFixed(2)} m of modeled water for draft and under-keel clearance.`
               : !linked() ? ' Link the site to the design to fit the Firehall and its core connection.'
-                : ` The ${boatCapacity.value}-boat Firehall needs a usable canal bank beside the core.`,
+                : ` The ${boatCapacity.value}-boat hall needs a usable canal bank beside the core. Permanent Firehall space can fit in the ring.`,
           clearBays = supports.omitted.size ? ` ${supports.omitted.size} dock positions reserved for local water or terrain clearance.` : '',
           contextDocks = building.siteGeometry?.contextBays?.size ?? 0,
           insertionDocks = building.siteGeometry?.insertionBays?.size ?? 0,

@@ -7,6 +7,8 @@ const SITE_MIN_FIREBOAT_DEPTH = Number((SITE_FIREBOAT.draft + 0.55).toFixed(2));
 const SITE_BOAT_SLIP = 5.25;
 const SITE_BOAT_QUAY = 1.65;
 const SITE_FIREHALL_JOINT_MAX = 4.8;
+const SITE_FIREHALL_QUAY_RISER = 0.168;
+const SITE_FIREHALL_QUAY_FLIGHT_LIMIT = 18;
 
 function siteFirehallReserve(capacity) {
   return (capacity * (SITE_BOAT_SLIP + SITE_BOAT_QUAY) + SITE_BOAT_QUAY) * 26 + 42;
@@ -128,7 +130,10 @@ function siteFirehallBoatBay(model, position, surface, terrain, accessAngle, boa
     bearing = accessAngle - model.lobby.angle,
     portals = siteFirehallPortals(model, position, bearing, district),
     { crane } = model;
-  if (!portals.length || floor < level + 0.21 || ceiling < level + SITE_FIREBOAT.airDraft + 0.37 || floor > deck + 1.5) return null;
+  // The ring and workshop stay at site grade. Taller banks use two stair flights and a service lift to the crew quay.
+  const quaySteps = Math.ceil((floor - deck) / SITE_FIREHALL_QUAY_RISER);
+  if (!portals.length || floor < level + 0.21 || ceiling < level + SITE_FIREBOAT.airDraft + 0.37 ||
+      quaySteps > 2 * SITE_FIREHALL_QUAY_FLIGHT_LIMIT) return null;
   let best = null;
   for (const { origin, angle: normal, distance } of siteBoatBankSamples(surface.proposed, position, reach)) {
     if (distance < model.R - 12) continue;
@@ -223,6 +228,89 @@ function siteFirehallDockConflicts(bay, model, position, bearing) {
   return [...blocked];
 }
 
+function siteFirehallQuayAccess(bay) {
+  const { serviceFloor, deck, halfWidth, quayBack, slipCenters } = bay, rise = serviceFloor - deck;
+  if (rise <= 1.5) return null;
+  // The flights run across the hall so the slip doors retain a continuous quay in front of them.
+  const risers = Math.ceil(rise / SITE_FIREHALL_QUAY_RISER), first = Math.ceil(risers / 2),
+    width = 1.28, landing = 1.30, start = -halfWidth + 2.43, end = start + (first - 1) * 0.29,
+    top = serviceFloor, middle = top - rise * first / risers,
+    flight1 = { station: quayBack + width / 2, from: start, to: end, upper: top, lower: middle, risers: first },
+    flight2 = { station: quayBack + width * 1.5 + 0.14, from: end, to: start, upper: middle, lower: deck, risers: risers - first },
+    liftWidth = 2.20, liftLength = 2.62,
+    // Centre the lift between the existing quay columns, beyond the stair landing.
+    lift = { station: quayBack + liftLength / 2, across: slipCenters.find(v => v - liftWidth / 2 > end + landing + 0.25),
+      width: liftWidth, length: liftLength };
+  return { width, landing, start, end, middle, flights: [flight1, flight2], lift };
+}
+
+function drawSiteFirehallQuayAccess(mesh, bay, access, concrete, steel, paving) {
+  const { point, angle, deck, serviceFloor, ceiling, halfWidth, quayBack } = bay,
+    { width, landing, start, end, middle, flights: [first, second], lift } = access,
+    at = (station, across, y) => { const [x,z] = point(station, across); return [x,y,z]; },
+    box = (station, across, y, w, h, length, paint) =>
+      siteRideBox(mesh, point(station, across), y, w, h, length, angle, paint),
+    rail = (a, b, y, station) => {
+      drawAssemblyMember(mesh, at(station,a,y+1.05), at(station,b,y+1.05), 0.065, steel);
+      const posts = Math.ceil((b-a)/1.45);
+      for (let i = 0; i <= posts; i++) {
+        const v = a + (b-a)*i/posts;
+        drawAssemblyMember(mesh, at(station,v,y), at(station,v,y+1.05), 0.057, steel);
+      }
+    };
+  mesh.mark('Site_Firehall_Quay_Retaining_Wall', 'Workshop retaining wall above the lower marine quay');
+  box(quayBack - 0.18, 0, bay.level - 1.8, 2 * halfWidth, serviceFloor - bay.level + 1.62, 0.36, concrete);
+  for (const [a,b] of [[-halfWidth, start-landing], [start, lift.across-lift.width/2], [lift.across+lift.width/2,halfWidth]]) {
+    rail(a,b,serviceFloor,quayBack - 0.08);
+  }
+
+  mesh.mark('Site_Firehall_Quay_Stair', 'Switchback stair between the ring-level workshop and the crew quay');
+  const outer = second.station + width/2, inner = first.station - width/2;
+  box(first.station, start-landing/2, serviceFloor-0.16, landing, 0.16, width, paving);
+  box(second.station, start-landing/2, deck-0.13, landing, 0.13, width, paving);
+  box((inner+outer)/2, end+landing/2, middle-0.18, landing, 0.18, outer-inner, paving);
+  for (const station of [inner+0.13, outer-0.13])
+    box(station, end+landing-0.17, deck, 0.22, middle-deck, 0.22, steel);
+  for (const [i, { station, from, to, upper, lower, risers }] of [first, second].entries()) {
+    const tread = (to-from)/(risers-1), riser = (upper-lower)/risers;
+    for (let j = 1; j < risers; j++)
+      box(station, from + (j-0.5)*tread, upper - j*riser - 0.115, Math.abs(tread), 0.115, width, paving);
+    for (const side of [-1,1]) {
+      const u = station + side*(width/2-0.045),
+        edge = (t, height) => at(u, from + (to-from)*t, upper + (lower-upper)*t + height);
+      drawAssemblyMember(mesh, edge(0,-0.14), edge(1,-0.14), 0.13, steel);
+      drawAssemblyMember(mesh, edge(0,1.05), edge(1,1.05), 0.063, steel);
+      for (const t of [0,0.33,0.66,1]) drawAssemblyMember(mesh, edge(t,0), edge(t,1.05), 0.055, steel);
+    }
+    // The upper flight enters from the workshop and the lower flight opens onto the quay.
+    const guard = i ? station-width/2+0.045 : station+width/2-0.045;
+    rail(start-landing,start,i ? deck : serviceFloor,guard);
+  }
+  for (const station of [inner+0.045, outer-0.045]) rail(end,end+landing,middle,station);
+  drawAssemblyMember(mesh, at(inner,end+landing,middle+1.05), at(outer,end+landing,middle+1.05), 0.065, steel);
+  drawAssemblyMember(mesh, at(inner,start-landing,serviceFloor+1.05),
+    at(first.station+width/2,start-landing,serviceFloor+1.05), 0.065, steel);
+
+  // A through-car lift faces the workshop at the top and the open quay at the bottom.
+  mesh.mark('Site_Firehall_Quay_Lift', 'Through-car service lift with workshop and quay thresholds');
+  const { station, across, width: liftWidth, length } = lift, shaftHeight = ceiling - deck - 0.16,
+    glass = rgb('#809da0'), door = rgb('#aebdb8'), roof = rgb('#c0c5b9');
+  box(station, across, deck-0.19, liftWidth, 0.19, length, concrete);
+  box(station, across, deck+shaftHeight, liftWidth+0.14, 0.14, length+0.14, roof);
+  for (const side of [-1,1]) {
+    const v = across + side*liftWidth/2, low = station-length/2, high = station+length/2;
+    for (const u of [low,high]) box(u,v,deck,0.11,shaftHeight,0.11,steel);
+    box(station,v,deck+0.12,0.064,shaftHeight-0.16,length,glass);
+    for (const y of [deck+2.22, serviceFloor, serviceFloor+2.22])
+      box(station,v,y,0.11,0.105,length,steel);
+  }
+  for (const [y,u] of [[deck,station+length/2], [serviceFloor,station-length/2]]) {
+    box(u,across,y+0.02,liftWidth-0.13,2.13,0.088,door);
+    mesh.line(at(u+0.05,across,y+0.06),at(u+0.05,across,y+2.11),steel);
+    box(u,across,y+2.15,liftWidth,0.16,0.17,steel);
+  }
+}
+
 function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, winter = false) {
   if (!bay) return;
   const { back, quayBack, serviceBack, rim, halfWidth, angle, point, level, deck, serviceFloor, ceiling, roofLevel,
@@ -274,12 +362,17 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
     if (clearOfDoor(offset + 2.03, 0.86)) box(serviceBack + 1.0, offset + 2.03, serviceFloor, 0.86, 2.02, 0.72, siding);
     box(quayBack - 0.37, offset + 1.17, serviceFloor + 0.01, 0.85, 0.06, 0.16, steel);
   }
-  // The workshop stays at the core's ground datum while a short stair reaches the wet quay.
-  const steps = Math.ceil((serviceFloor - deck) / 0.16);
-  for (let step = 0; step < steps; step++) {
-    const run = (back - quayBack - 1.85) / steps, top = serviceFloor - (serviceFloor - deck) * (step + 1) / steps;
-    transverse(quayBack + (step + 0.5) * run, -halfWidth, halfWidth, deck - 0.12, run, top - deck + 0.12, paving);
+  const access = siteFirehallQuayAccess(bay);
+  if (access) drawSiteFirehallQuayAccess(mesh, bay, access, concrete, steel, paving);
+  else {
+    // A low bank only needs the short transfer stair from the workshop to the quay.
+    const steps = Math.ceil((serviceFloor - deck) / 0.16);
+    for (let step = 0; step < steps; step++) {
+      const run = (back - quayBack - 1.85) / steps, top = serviceFloor - (serviceFloor - deck) * (step + 1) / steps;
+      transverse(quayBack + (step + 0.5) * run, -halfWidth, halfWidth, deck - 0.12, run, top - deck + 0.12, paving);
+    }
   }
+  mesh.mark('Site_Firehall_Boat_Maintenance', 'Workshop equipment track above the quay threshold');
   const equipmentTrack = Math.min(serviceFloor + 2.95, ceiling - 0.72);
   transverse(quayBack - 0.44, -halfWidth, halfWidth, equipmentTrack, 0.28, 0.32, steel);
   for (const offset of slipCenters) box(quayBack - 0.44, offset, equipmentTrack - 0.30, 0.4, 0.4, 0.5, siding);

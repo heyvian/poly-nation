@@ -202,6 +202,8 @@ The roof edge needs a readable continuous guard independent of the gantry bearin
 
 ## 29. Give the Firehall a year-round waterfront role
 
+The saved Parcel 4 layout puts the ring-level workshop about 5.4 m above the crew quay. The fitted six-berth wing uses a switchback stair and service lift to connect those levels. Both stay behind the walking strip that links the berths.
+
 The original Firehall plan reserved clear apparatus movement. The later water-linked hall expands that principle into a permanent wing at the side of the ring, in the design where the canal connection can fit. The earlier study tested a boat garage below the main level. In the developed wing, the slab and opaque core facade continue into a marine workshop, covered berths and service quay. Crew accommodation and social uses can plug in nearby. The wing and adjacent boat routes reserve space before assigning modules or local runway supports. Three- or six-boat arrangements are site studies that depend on water depth and an accessible dry core connection. The wing therefore adds a civic service to the permanent frame and affects more than the Firehall programme schedule.
 
 The Marine Firehall has a close relationship to the canal and is part of the permanent civic infrastructure. A water-access hall lets the equipment sit beside the route it serves. In winter the designer imagined raising the boats above the ice and replacing open-water response with sled-based access. The designer also imagined a hose-carrying drone that lowers its hose near the incident, with someone on the ground connecting it to a nearby hydrant or a building's integrated suppression connection while response personnel are on their way.

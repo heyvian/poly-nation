@@ -710,9 +710,23 @@ with serve_lab(root) as url, sync_playwright() as p:
             volumes.length === 2 && mesh.solid.length > 1800 && mesh.solid.every(Number.isFinite) &&
             mesh.groups.some(group => group.layer === 'Site_Firehall_Boat_Core_Joint');
         }''')
+    linked.evaluate("() => { $('siteGrade').value = '4.9'; $('siteGrade').onchange(); }")
+    linked.wait_for_function('model.marineHall?.serviceFloor - model.marineHall?.deck > 4', timeout=30000)
+    assert linked.evaluate('''() => {
+      const { boatBay: bay, floor, terrain } = siteWorkspace.designModel(model).sitePlan,
+        mesh = meshBuilder(), access = siteFirehallQuayAccess(bay), [upper, lower] = access.flights;
+      drawSiteFirehallBoatHall(mesh, bay, terrain, rgb('#aaaabb'), rgb('#778877'), rgb('#abbaaa'));
+      return bay.capacity === 6 && upper.upper === floor && upper.lower === lower.upper && lower.lower === bay.deck &&
+        bay.back - lower.station - access.width / 2 > 2 &&
+        access.flights.every(flight => (flight.upper - flight.lower) / flight.risers <= SITE_FIREHALL_QUAY_RISER) &&
+        bay.slipCenters.includes(access.lift.across) && model.total <= state.areaCap + 1e-6 &&
+        mesh.groups.some(group => group.layer === 'Site_Firehall_Quay_Stair') &&
+        mesh.groups.some(group => group.layer === 'Site_Firehall_Quay_Lift') && mesh.solid.every(Number.isFinite);
+    }''')
     linked.evaluate("() => { $('siteCanalDepth').value = '1.5'; $('siteCanalDepth').onchange(); }")
-    linked.wait_for_function('model.marineStudy && !model.marineHall')
-    assert linked.evaluate('!siteWorkspace.designModel(model).sitePlan.surface.garage')
+    linked.wait_for_function('model.marineStudy && !model.marineHall && model.core[FIREHALL] > 0')
+    assert linked.evaluate('''() => !siteWorkspace.designModel(model).sitePlan.surface.garage &&
+        model.rooms.some(room => room.id === FIREHALL) && model.total <= state.areaCap + 1e-6''')
     linked.close()
     mobile = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
     mobile.goto(url + '/')
