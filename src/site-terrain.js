@@ -268,6 +268,7 @@ function siteAssemblyMesh(
     iceOpening = null,
     canalWallDetail = true,
     canalGraffiti = true,
+    muralCoaster = null,
     attractionCuts = []
   } = {}
 ) {
@@ -275,7 +276,9 @@ function siteAssemblyMesh(
   const mesh = meshBuilder(), siteMoat = supportPlan?.moat, finishedTerrain = supportPlan?.terrain ?? terrain,
     bounds = contextRadius ? siteDiskPlanes(position, contextRadius) : null,
     bankCutsFor = siteDistrictIndex(attractionCuts),
-    graffitiSite = canalWallDetail && canalGraffiti && registration ? { registration, position, radius: model?.R ?? 35 } : null;
+    cleanBanks = supportPlan?.boatBay ? [siteDistrictRegion(supportPlan.boatBay.outline).planes] : [],
+    graffitiSite = canalWallDetail && canalGraffiti && registration
+      ? { registration, position, radius: model?.R ?? 35, coaster: muralCoaster } : null;
   let districtPaths = null;
   // Clip water to the view extent and leave openings in the bank where recessed access cuts meet it.
   function clipWater(study) {
@@ -386,11 +389,11 @@ function siteAssemblyMesh(
     }
     if (siteMoat && moat) {
       addSiteMoat(mesh, finishedTerrain, siteMoat, moat, clipWater(study), supportPlan.water, {
-        showWater, canalDepth, includeTerrain, includeCanalBanks, winter, iceOpening, canalWallDetail, canalGraffiti, graffitiSite,
+        showWater, canalDepth, includeTerrain, includeCanalBanks, winter, iceOpening, canalWallDetail, canalGraffiti, graffitiSite, cleanBanks,
         color: siteMoat.connected ? '#4a939e' : '#79a8b0'
       });
     } else if (includeTerrain || includeCanalBanks) addSiteWater(mesh, finishedTerrain, clipWater(study), {
-      showWater, canalDepth, winter, iceOpening, banksOnly: !includeTerrain, canalWallDetail, canalGraffiti, graffitiSite
+      showWater, canalDepth, winter, iceOpening, banksOnly: !includeTerrain, canalWallDetail, canalGraffiti, graffitiSite, cleanBanks
     });
     if (includeDistrictPaths)
       districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, surface, { model, supportPlan, bounds,

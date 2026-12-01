@@ -1,5 +1,10 @@
 # Changelog
 
+## Firehall berths and canal murals
+
+- Search both banks of the main canal before choosing a branch for the Firehall. Fit a shallow workshop pad where it preserves a dry link to the ring. Show sectional slip doors, with one in three raised, and keep the marine service walls clear of canal graffiti.
+- Fit the yellow card suits at the Little Wien fork, a flowered heart by Pumphouse, a mountain piece and a single coaster mural with a goose and monkey flanking the lettering.
+
 ## Building visitors on district routes
 
 - Continue a live visitor's trip from a fitted lobby walk onto the connected district paths. The same visitor can return through a connected lobby. Public walkers can change paths at junctions and use the public route through the atrium where it fits.

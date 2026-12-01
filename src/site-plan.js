@@ -15,6 +15,9 @@ const WEST_VILLAGE_PLAN = {
   ],
   // 10 Avenue SW traced on the studio master plan and identified on City ARP Map 1.6.
   tenthAvenue: [[451, 529], [557, 531], [669, 532], [784, 533], [931, 534], [1069, 538], [1170, 541]],
+  // Centerline of the wide east–west canal beside Parcel 4. The water polygon supplies its actual banks.
+  primaryCanal: [[195,414.9],[220,420.4],[255,432.2],[290,443],[320,451.7],[355,460.7],
+    [390,466],[410,468.3],[430,470.4],[475,474.4],[530,478.1]],
   terrainCentre: { latitude: 51.049, longitude: -114.103 },
   terrainSize: 2800,
   sources: {
@@ -278,6 +281,7 @@ function westVillageWaterFromPlan(terrain, registration, proposed) {
   return {
     level,
     existing: triangles(WEST_VILLAGE_WATER.river),
-    proposed: proposed ? triangles(WEST_VILLAGE_WATER.canals) : []
+    proposed: proposed ? triangles(WEST_VILLAGE_WATER.canals) : [],
+    primaryCanal: proposed ? WEST_VILLAGE_PLAN.primaryCanal.map(transform) : []
   };
 }

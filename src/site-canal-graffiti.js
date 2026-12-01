@@ -17,9 +17,13 @@ const SITE_CANAL_LETTERS = {
   L: [[[0, 1], [0, 0], [0.83, 0.07]]],
   M: [[[0, 0], [0, 1], [0.45, 0.38], [0.85, 1], [0.85, 0]]],
   N: [[[0, 0], [0, 1], [0.83, 0], [0.83, 1]]],
+  Ñ: [[[0, 0], [0, 1], [0.83, 0], [0.83, 1]],
+    [[0.14, 1.16], [0.29, 1.24], [0.54, 1.14], [0.73, 1.22]]],
   O: [[[0.23, 0.03], [0, 0.28], [0.02, 0.73], [0.24, 0.97], [0.62, 1],
     [0.86, 0.71], [0.85, 0.31], [0.58, 0], [0.23, 0.03]]],
   P: [[[0, 0], [0, 1], [0.65, 1], [0.83, 0.74], [0.66, 0.51], [0, 0.52]]],
+  Q: [[[0.23, 0.03], [0, 0.28], [0.02, 0.73], [0.24, 0.97], [0.62, 1],
+    [0.86, 0.71], [0.85, 0.31], [0.58, 0], [0.23, 0.03]], [[0.50, 0.34], [0.89, -0.04]]],
   R: [[[0, 0], [0, 1], [0.59, 1], [0.83, 0.78], [0.69, 0.55], [0.02, 0.51]], [[0.30, 0.50], [0.86, 0]]],
   S: [[[0.83, 0.90], [0.52, 1], [0.13, 0.89], [0.03, 0.63], [0.72, 0.42], [0.85, 0.19],
     [0.61, 0], [0.14, 0.02], [0, 0.14]]],
@@ -30,6 +34,9 @@ const SITE_CANAL_LETTERS = {
   X: [[[0, 1], [0.87, 0]], [[0, 0], [0.87, 1]]],
   Y: [[[0, 1], [0.44, 0.54], [0.83, 1]], [[0.44, 0.54], [0.37, 0]]],
   '!': [[[0.40, 1], [0.43, 0.29]], [[0.41, 0.05], [0.43, 0.01]]],
+  '?': [[[0.05, 0.79], [0.21, 0.98], [0.58, 1], [0.81, 0.81], [0.79, 0.66],
+    [0.44, 0.47], [0.43, 0.27]], [[0.42, 0.04], [0.43, 0.01]]],
+  '+': [[[0.07, 0.49], [0.77, 0.49]], [[0.42, 0.18], [0.42, 0.82]]],
   '.': [[[0.38, 0.03], [0.44, 0.02]]]
 };
 const SITE_CANAL_WORDS = ['WAVE', 'SILT', 'DRIFT', 'EDDY', 'RISE', 'VAST', 'LOST', 'FLO'];
@@ -51,7 +58,6 @@ const SITE_PARCEL_CANAL_ART = [
   { title: 'Housing on the bridge now!', lines: ['HOUSING ON THE', 'BRIDGE NOW!'], width: 12.6, ink: 0, style: 'piece', priority: true },
   { title: 'Take over Crowchild.', lines: ['TAKE OVER', 'CROWCHILD.'], width: 10.6, ink: 4, style: 'throwup', priority: true },
   { title: 'Our food deserves kindness too!', lines: ['OUR FOOD DESERVES', 'KINDNESS TOO!'], width: 13.2, ink: 2, style: 'piece' },
-  { title: 'Little Vienna / I miss my crush.', lines: ['LITTLE VIENNA', 'I MISS MY CRUSH.'], width: 16.2, ink: 3, style: 'piece', reply: true },
   { title: 'No creosote', lines: ['CREOSOTE'], width: 10.8, ink: 1, style: 'piece', crossed: true },
   { title: 'No more creosote', lines: ['NO MORE CREOSOTE'], width: 11.0, ink: 0, style: 'hand' },
   { title: 'Billionaires out', lines: ['BILLIONAIRES OUT'], width: 10.8, ink: 0, style: 'hand' },
@@ -73,54 +79,66 @@ function siteCanalPaintFace({ run, from, to, top, bottom }) {
   ] };
 }
 
-function siteParcelCanalArt(panels, { registration, position, radius }) {
-  const banks = new Map(), result = [], scale = westVillageScale(registration);
+function siteParcelCanalArt(panels, { registration, position, radius, coaster }) {
+  const banks = new Map(), result = [], reserved = new Map(), scale = westVillageScale(registration);
   for (const face of panels) {
     if (!banks.has(face.run.key)) banks.set(face.run.key, []);
     banks.get(face.run.key).push(face);
   }
   for (const sections of banks.values()) sections.sort((a,b) => a.from-b.from);
-  // Every stroke fits inside a continuous length of retaining wall, with a margin at the parcel boundary.
-  for (const spec of SITE_PARCEL_CANAL_ART) {
+  const muralBanks = siteMuralBanks(banks), anchors = siteMuralAnchors(registration,coaster),
+    ordinaryBanks = [...banks.values()], sizes = [1, 0.80, 0.64, 0.51];
+  // Commissioned paintings get first pick. Other pieces still stay inside the project parcel.
+  for (const spec of [...SITE_CANAL_MURALS,...SITE_PARCEL_CANAL_ART]) {
+    const mural = Boolean(spec.id), anchor = anchors[spec.id];
     let best;
-    for (const size of [1, 0.80, 0.64, 0.51]) {
-      const width = spec.width * size, height = (spec.priority ? 1.30 : 1.15) * size,
-        rows = spec.reply ? 1 : spec.lines.length,
-        artworkHeight = height * (spec.crossed ? 2.40 : 1.22 + (rows - 1) * 1.44);
-      for (const sections of banks.values()) {
+    for (const size of mural ? [...sizes,0.40] : sizes) {
+      const width = spec.width * size, height = (mural ? spec.rise*0.54 : spec.priority ? 1.30 : 1.15) * size,
+        artworkHeight = mural ? spec.rise * size : height * (spec.crossed ? 2.40 : 1.22 + (spec.lines.length - 1) * 1.44);
+      for (const sections of mural ? muralBanks : ordinaryBanks) {
         const { run } = sections[0], { at, level, length } = run;
-        for (let center = width / 2 + 0.24; center <= length - width / 2 - 0.24; center += 1.4) {
-          const left = center - width / 2, right = center + width / 2;
-          if (result.some(piece => piece.run.key === run.key && Math.abs(center - piece.center) < (width + piece.width) / 2 + 0.7)) continue;
+        for (let center = width / 2 + 0.24; center <= length - width / 2 - 0.24; center += mural ? 0.85 : 1.4) {
+          const left = center - width / 2, right = center + width / 2, point = at(center,level),
+            distance = Math.hypot(...sub([point[0],point[2]],anchor ?? position));
+          if (mural && distance > spec.reach) continue;
+          const inward = sub(at(center,level,1),point), bank = { point, inward };
+          const waterSide = dot(inward,sub(point,[position[0],level,position[1]]))/Math.max(distance,1),
+            clearOfModules = radius + MODULE.depth + 3, target = spec.priority ? clearOfModules : radius+34+(spec.ink%4)*11,
+            foreground = spec.priority ? 4*Math.max(0,clearOfModules-2-distance)+18*Math.max(0,0.12-waterSide) : 0,
+            score = mural ? distance+(1-size)*43
+              : Math.abs(target-distance)+foreground+(1-size)*(spec.priority ? 19 : 60);
+          if (best && score >= best.score) continue;
           let top = Infinity, bottom = -Infinity, end = left;
+          const extent = [];
           for (const face of sections) {
-            if (face.to < end || face.from > end + 0.025) continue;
-            const a = end, b = Math.min(face.to, right);
-            top = Math.min(top, face.top(a), face.top(b));
-            bottom = Math.max(bottom, face.bottom(a), face.bottom(b));
+            if (face.to <= end || face.from > end + 0.025) continue;
+            const a = end, b = Math.min(face.to,right), id = (face.segment ?? run).key, shift = face.shift ?? 0;
+            if (reserved.get(id)?.some(([lo,hi]) => a-shift < hi+0.48 && b-shift > lo-0.48)) break;
+            top = Math.min(top,face.top(a),face.top(b));
+            bottom = Math.max(bottom,face.bottom(a),face.bottom(b));
+            extent.push({ id, from:a-shift, to:b-shift });
             end = b;
             if (end >= right) break;
           }
-          if (end < right || top - bottom < artworkHeight + 0.24) continue;
-          const point = at(center,level), [dx,,dz] = sub(point,[position[0],level,position[1]]),
-            distance = Math.hypot(dx,dz), clearOfModules = radius + MODULE.depth + 3,
-            [nx,,nz] = sub(at(center,level,1),point), waterSide = (nx*dx+nz*dz)/Math.max(distance,1),
-            target = spec.priority ? clearOfModules : radius + 34 + (spec.ink % 4)*11,
-            foreground = spec.priority ? 4*Math.max(0,clearOfModules-2-distance) + 18*Math.max(0,0.12-waterSide) : 0,
-            score = Math.abs(target - distance) + foreground +
-              (1-size) * (spec.priority ? 19 : 60);
-          if (best && score >= best.score) continue;
+          if (end < right || top - bottom < artworkHeight + (mural ? 0.08 : 0.24)) continue;
           const samples = Math.ceil(width / 0.55);
-          if (!Array.from({length:samples+1}, (_,i) => {
+          if (spec.id !== 'wien' && !Array.from({length:samples+1}, (_,i) => {
             const [u,,v] = at(left+width*i/samples,level,0.06), p = westVillageToPage([u,v],registration);
             return westVillageInside(p) && westVillageParcelEdge(p)*scale > 0.33;
           }).every(Boolean)) continue;
-          best = { spec, run, center, width, height, score, base: Math.max(bottom + (spec.crossed ? 0.47 * height : 0.27),
-            (bottom+top-artworkHeight)/2+0.18) };
+          const base = spec.align === 'water' ? bottom+0.015 :
+            Math.max(bottom+(mural ? 0.034 : spec.crossed ? 0.47*height : 0.27),
+              (bottom+top-artworkHeight)/2+(mural ? 0 : 0.18));
+          best = { spec, run, center, width, height, score, base, artworkHeight, bank, extent };
         }
       }
     }
-    if (best) result.push(best);
+    if (!best) continue;
+    for (const {id,from,to} of best.extent) {
+      if (!reserved.has(id)) reserved.set(id,[]);
+      reserved.get(id).push([from,to]);
+    }
+    result.push(best);
   }
   return result;
 }
@@ -131,14 +149,6 @@ function paintParcelCanalPiece({ spec, run, base, width, height: h }, { letterin
       lettering(line, at, low, height, limit, 0.068, paints, style);
   // Repair paint and older marks show through the gaps of the newer hand.
   if ([0,3,4,5].includes(spec.ink)) buff(-width*0.34, y-h*0.13, width*0.61, h*0.67, 0.060);
-  if (spec.reply) {
-    text(spec.lines[0], -width*0.235, y, h, width*0.435);
-    text(spec.lines[1], width*0.215, y+h*0.13, h*0.63, width*0.395, ['#78384f'], 'hand');
-    const heart = [[0,0.13],[-0.19,0.30],[-0.30,0.48],[-0.29,0.60],[-0.17,0.67],
-      [-0.07,0.63],[0,0.51],[0.08,0.67],[0.21,0.71],[0.31,0.62],[0.32,0.51],[0.19,0.33],[0,0.13]];
-    stroke(heart.map(([x,v]) => [width*0.454+x*h,y+v*h]), h*0.073, 0.081, '#a94862', role);
-    return;
-  }
   const rise = (spec.lines.length-1)*h*1.44;
   for (const [i,line] of spec.lines.entries())
     text(line, spec.lines.length > 1 ? (i ? 0.045 : -0.024)*width : 0, y+rise-i*h*1.44, h, width*0.79);
@@ -160,11 +170,17 @@ function siteCanalPainter(run, surfaces, center, roll, emit) {
   function paint(points, offset, color, role) {
     const polygon = points.map(([x, y]) => [center + (reverse ? -x : x), level + y, 0]),
       xs = polygon.map(([x]) => x), left = Math.min(...xs), right = Math.max(...xs);
-    for (const { from, to, faces } of surfaces) {
+    for (const surface of surfaces) {
+      const { from, to, faces } = surface;
       if (left >= to || right <= from) continue;
       const cut = faces.reduce((shape, plane) => clipDrawingPolygon(shape, plane), polygon);
-      if (cut.length >= 3) emit(cut, offset, color, role);
+      if (cut.length >= 3) emit(cut, offset, color, role, surface);
     }
+  }
+  function fill(points, offset, color, role) {
+    // Triangulate concave shapes like suit symbols before trimming them to the concrete.
+    for (const face of extrudePolygon(points,0,1))
+      if (face.every(point => point[2] === 1)) paint(face,offset,color,role);
   }
   function stroke(points, width, offset, color, role) {
     for (let j = 1; j < points.length; j++) {
@@ -178,21 +194,22 @@ function siteCanalPainter(run, surfaces, center, roll, emit) {
     }
   }
   function lettering(word, x, y, h, limit, offset, inks, style) {
-    const [outline, fill, glint] = inks, thin = style === 'hand',
-      step = style === 'throwup' ? 0.78 : 0.95,
+    const [outline, fill, glint] = inks, thin = style === 'hand', caption = style === 'mural',
+      step = caption ? 1.17 : style === 'throwup' ? 0.78 : 0.95,
       w = Math.min(h * (thin ? 0.91 : 1.02), limit / (word.length * step)),
-      lean = (roll() - 0.39) * (thin ? 0.98 : 0.62),
+      lean = (roll() - 0.39) * (caption ? 0.22 : thin ? 0.98 : 0.62),
       role = thin ? 'Tags' : style === 'throwup' ? 'Throwups' : 'Pieces';
     x -= w * word.length * step / 2;
     for (const [j, letter] of Array.from(word).entries()) {
-      const jitter = (roll() - 0.5) * h * (thin ? 0.29 : 0.35), rise = 0.83 + roll() * 0.29;
+      const jitter = (roll() - 0.5) * h * (caption ? 0.09 : thin ? 0.29 : 0.35),
+        rise = caption ? 0.94 + roll() * 0.12 : 0.83 + roll() * 0.29;
       for (const path of SITE_CANAL_LETTERS[letter] ?? []) {
         const points = path.map(([u, v]) => [x + (j * step + u + lean * v) * w, y + v * h * rise + jitter]);
         if (!thin && style === 'piece')
           stroke(points.map(([a, b]) => [a + 0.14 * w, b - 0.13 * h]), h * 0.29, offset, outline, role);
-        stroke(points, h * (thin ? 0.081 : style === 'throwup' ? 0.40 : 0.30),
+        stroke(points, h * (caption ? 0.18 : thin ? 0.081 : style === 'throwup' ? 0.40 : 0.30),
           offset + 0.002, outline, role);
-        if (!thin) stroke(points, h * (style === 'throwup' ? 0.26 : 0.17), offset + 0.004, fill, role);
+        if (!thin) stroke(points, h * (caption ? 0.092 : style === 'throwup' ? 0.26 : 0.17), offset + 0.004, fill, role);
         if (!thin && path.length > 4 && roll() > 0.48) {
           const [p, q] = points.slice(1, 3);
           stroke([[p[0], p[1] + h * 0.057], [q[0], q[1] + h * 0.057]], h * 0.035, offset + 0.005, glint, role);
@@ -211,7 +228,7 @@ function siteCanalPainter(run, surfaces, center, roll, emit) {
     stroke([[x + w * 0.07, y + h * 0.33], [x + w * 0.88, y + h * 0.38]],
       h * 0.16, offset + 0.001, siteCanalAged(roller, 0.44), 'Buff');
   }
-  return { stroke, lettering, buff };
+  return { fill, stroke, lettering, buff };
 }
 
 function drawSiteCanalGraffiti(mesh, panels, authored = []) {
@@ -288,20 +305,22 @@ function drawSiteCanalGraffiti(mesh, panels, authored = []) {
     visible.get(panel.run.key).push(siteCanalPaintFace(panel));
   }
   for (const piece of authored) {
-    const surfaces = visible.get(piece.run.key);
-    if (!surfaces?.length) continue;
-    const art = [];
-    const { run, center, spec, height } = piece,
-      painter = siteCanalPainter(run, surfaces, center, random(spec.ink + 408), (cut, offset, color, role) => {
-        batchPaint(cut, offset, color, role, run.at);
-        art.push({ points: cut.map(([x,y]) => [x,y]), color, offset });
-      });
-    paintParcelCanalPiece(piece, painter);
+    const { run, center, spec, height, artworkHeight } = piece, art = [],
+      sources = run.chain ? run.chain.flatMap(part => (visible.get(part.run.key) ?? [])
+        .filter(face => face.to > part.from+0.005 && face.from < part.to-0.005)
+        .map(face => siteShiftPaintFace(face,run,part.shift))) : visible.get(run.key);
+    if (!sources?.length) continue;
+    const painter = siteCanalPainter(run, sources, center, random(spec.ink + 408), (cut, offset, color, role, surface) => {
+      const at = surface.segment ? (x,y,d) => surface.segment.at(x-surface.shift,y,d) : run.at;
+      batchPaint(cut, offset, color, role, at);
+      art.push({ points: cut.map(([x,y]) => [x,y]), color, offset });
+    });
+    if (spec.id) paintSiteCanalMural({ ...piece, surfaces:sources },painter);
+    else paintParcelCanalPiece(piece,painter);
     if (!art.length) continue;
-    (mesh.parcelCanalArt ??= []).push({ ...piece, art: art.sort((a,b) => a.offset-b.offset), surfaces });
+    (mesh.parcelCanalArt ??= []).push({ ...piece, art: art.sort((a,b) => a.offset-b.offset), surfaces:sources });
     const point = run.at(center, piece.base + height * 0.68, 0), inward = sub(run.at(center, point[1], 1), point);
-    (mesh.canalWallViews ??= []).push({ point, az: Math.atan2(inward[2], inward[0]), height: height * spec.lines.length,
-      letterHeight: height });
+    (mesh.canalWallViews ??= []).push({ point, az: Math.atan2(inward[2], inward[0]), height:artworkHeight, letterHeight:height });
   }
   for (const [layer, { color, polygons }] of batches) {
     mesh.mark(layer, layer.includes('_Buff_') ? 'Canal graffiti · roller overpaint' : 'Canal graffiti · painted tags and pieces');

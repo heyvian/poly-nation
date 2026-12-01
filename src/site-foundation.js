@@ -717,15 +717,16 @@ function siteFoundationPlan(model, terrain, {
     if (fitted.blocked) terrainExcluded.add(id);
     else moduleLanes.push(...fitted.lanes);
   }
-  const basicProfile = ground && crosses ? siteTerraceProfile(ground, position, radius, floor) : null,
-    terrace = basicProfile || moduleLanes.length ? { ...terrain,
-      groundProfile: siteModuleLaneProfile(basicProfile, position, moduleLanes) } : terrain;
+  const basicProfile = ground && crosses ? siteTerraceProfile(ground, position, radius, floor) : null;
   if (outdoor) lookouts.push(outdoor);
   if (boatBay && Math.abs(boatBay.serviceFloor - floor) > 1e-8) {
     const shift = floor - boatBay.serviceFloor;
     Object.assign(boatBay, { serviceFloor: floor, roofLevel: boatBay.roofLevel + shift,
       ceiling: boatBay.ceiling + shift, deck: Math.min(floor, boatBay.level + 0.84) });
   }
+  const workshopProfile = siteFirehallBankProfile(boatBay,basicProfile),
+    terrace = workshopProfile || moduleLanes.length ? { ...terrain,
+      groundProfile: siteModuleLaneProfile(workshopProfile, position, moduleLanes) } : terrain;
   for (const row of rows) {
     const half = Math.sqrt(Math.max(0, coreRadius ** 2 - row.offset ** 2));
     row.landward = siteLandwardRuns(row.at, -half, half, water, row.transfers);
@@ -752,6 +753,7 @@ function siteFoundationPlan(model, terrain, {
   }
   const finishedTerrain = accesses.length ? { ...terrace, groundProfile: siteLobbyGrade(terrace, accesses, position) } : terrace,
     gradeReach = Math.max(terrace === terrain ? 0 : envelope + 6,
+      boatBay?.bankCut ? boatBay.contextReach : 0,
       ...moduleLanes.map(lane => lane.to + lane.shoulder + 4), ...accesses.map(({ nodes }) => nodes.at(-1)[0] + 5));
   for (const access of accesses) access.districtTie = siteLobbyPathTie(access, network, finishedTerrain, water, context);
   const runway = crane?.runway === 'elevated'
@@ -1351,7 +1353,7 @@ function siteSectionCuts(plan, dockStructure = 'side-truss') {
     const bay = plan.boatBay, across = (station) => bay.point((bay.back + bay.rim) / 2, station),
       quayAccess = siteFirehallQuayAccess(bay);
     cuts.push({ kind: 'boat-garage', title: 'Firehall · Wet berth and marine workshop',
-      note: `${bay.capacity} covered slips for ${bay.boat.length} m response craft and ${Math.round(bay.maintenanceArea)} m² for servicing within the core's canal wing.` +
+      note: `${bay.capacity} covered slips for ${bay.boat.length} m response craft open onto the ${bay.primaryCanal ? 'main canal' : 'fitted branch'}. One in three sectional doors is shown raised.` +
         (quayAccess ? ' The workshop connects to the lower quay by a switchback stair and service lift.' : ''),
       at: bay.at, angle: bay.angle, from: bay.serviceBack - 4, to: bay.end + 8, crown: bay.ceiling + 1.65,
       recede: bay.berthWidth / 2 + 0.9,

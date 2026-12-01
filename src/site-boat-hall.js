@@ -9,6 +9,7 @@ const SITE_BOAT_QUAY = 1.65;
 const SITE_FIREHALL_JOINT_MAX = 4.8;
 const SITE_FIREHALL_QUAY_RISER = 0.168;
 const SITE_FIREHALL_QUAY_FLIGHT_LIMIT = 18;
+const SITE_FIREHALL_SHALLOW_CUT = 0.50;
 
 function siteFirehallReserve(capacity) {
   return (capacity * (SITE_BOAT_SLIP + SITE_BOAT_QUAY) + SITE_BOAT_QUAY) * 26 + 42;
@@ -120,10 +121,10 @@ function siteFirehallBoatBay(model, position, surface, terrain, accessAngle, boa
     reach = model.R + 65,
     district = siteFoundationWater(surface, position, reach + 25),
     canal = siteFoundationWater({ proposed: surface.proposed }, position, reach + 25),
+    primary = (surface.primaryCanal ?? []).slice(1).map((end, i) => [surface.primaryCanal[i], end]),
     slipPitch = SITE_BOAT_SLIP + SITE_BOAT_QUAY, halfWidth = (capacity * slipPitch + SITE_BOAT_QUAY) / 2,
     level = surface.level - terrain.datum,
-    deck = clamp(floor, level + 0.21, level + 0.84), rim = -11, back = rim - SITE_FIREBOAT.length - 3.3,
-    quayBack = back - 4.85, serviceBack = quayBack - 6.25, roofLevel = floor + model.floorHeight,
+    deck = clamp(floor, level + 0.21, level + 0.84), roofLevel = floor + model.floorHeight,
     plateDepth = model.slabThickness ?? BUILD_SECTION.slabThickness, ceiling = roofLevel - plateDepth,
     slipCenters = Array.from({ length: capacity }, (_, i) => (i - (capacity - 1) / 2) * slipPitch),
     sectionCenter = slipCenters[Math.floor((capacity - 1) / 2)],
@@ -137,8 +138,12 @@ function siteFirehallBoatBay(model, position, surface, terrain, accessAngle, boa
   let best = null;
   for (const { origin, angle: normal, distance } of siteBoatBankSamples(surface.proposed, position, reach)) {
     if (distance < model.R - 12) continue;
-    for (const variation of [0, -0.10, 0.10, -0.21, 0.21, -0.32, 0.32, -0.45, 0.45, -0.61, 0.61]) {
+    const mainBank = primary.some(line => canalWalkDistance(origin,line).distance < 15),
+      setbacks = mainBank ? [11, 7, 4.8, 14.5] : [11];
+    // The wide reach offers maneuvering room beyond the mouth. Test shorter aprons before moving to a branch.
+    for (const setback of setbacks) for (const variation of [0, -0.10, 0.10, -0.21, 0.21, -0.32, 0.32, -0.45, 0.45, -0.61, 0.61]) {
       const angle = normal + variation, cos = Math.cos(angle), sin = Math.sin(angle),
+        rim = -setback, back = rim - SITE_FIREBOAT.length - 3.3, quayBack = back - 4.85, serviceBack = quayBack - 6.25,
         point = (station, offset = 0) => [origin[0] + station * cos - offset * sin, origin[1] + station * sin + offset * cos],
         at = (station) => point(station, sectionCenter),
         localStation = (world) => (world[0] - origin[0]) * cos + (world[1] - origin[1]) * sin,
@@ -160,7 +165,7 @@ function siteFirehallBoatBay(model, position, surface, terrain, accessAngle, boa
         const offset = -halfWidth + i * spacing, span = canal.spans(along => point(along, offset), -6, 18)
           .find(([from, to]) => from <= 7 && to - from >= 2.9);
         if (!span) { mouth = []; continue; }
-        mouth.push({ offset, edge: span[0] });
+        mouth.push({ offset, edge: span[0], width: span[1]-span[0] });
         if (mouth.length > bestMouth.length) bestMouth = [...mouth];
       }
       // Parallel slips share a maneuvering basin. The canal connection needs one clear mouth.
@@ -177,23 +182,46 @@ function siteFirehallBoatBay(model, position, surface, terrain, accessAngle, boa
           (moat && radialExtent > moat.inner - 0.8 && radiusNear < moat.outer + 0.8) ||
           context?.(outline, deck - 0.3, roofLevel) || district.overlapsFootprint(dryCorners) ||
           !siteFirehallClearsFeatures(model, position, bearing, outline, connection, floor, roofLevel)) continue;
-      if ([serviceBack, quayBack].some(station => crossProbes.some(offset =>
-          siteTerrainHeight(terrain, ...point(station, offset)) > floor + 0.15))) continue;
+      const highBank = Math.max(...[serviceBack, (serviceBack+quayBack)/2, quayBack].flatMap(station =>
+        crossProbes.map(offset => siteTerrainHeight(terrain, ...point(station, offset)) - floor)));
+      if (highBank > 0.15 && (!mainBank || highBank + 0.14 > SITE_FIREHALL_SHALLOW_CUT)) continue;
       if ([...outline, ...connection.outline].some(([x, z]) => {
         const dx = x - position[0], dz = z - position[1], along = dx * Math.cos(accessAngle) + dz * Math.sin(accessAngle),
           across = dz * Math.cos(accessAngle) - dx * Math.sin(accessAngle);
         return Math.abs(along) < model.R + 23 && Math.abs(across) < 5.4;
       })) continue;
-      const [a, b, c, d] = [point(quayBack, -halfWidth), point(end, -halfWidth), point(end, halfWidth), point(quayBack, halfWidth)],
-        score = connection.score * 3 + Math.abs(variation) + radialExtent * 0.07;
-      if (score >= (best?.score ?? Infinity)) continue;
-      best = { ...bay, connection, outline, end, wingUnderRail, triangles: [[a, b, c], [a, c, d]],
+      // Check the actual water reached by the apron. Either bank can win if it has a dry connection to the core.
+      const primaryCanal = primary.length > 0 && bestMouth.filter(({edge, width, offset}) =>
+        primary.some(line => canalWalkDistance(point(edge+width/2,offset),line).distance < 6)).length >= bestMouth.length/2,
+        canalWidth = bestMouth.map(({width}) => width*Math.cos(variation)).sort((a,b) => a-b)[Math.floor(bestMouth.length/2)],
+        [a, b, c, d] = [point(quayBack, -halfWidth), point(end, -halfWidth), point(end, halfWidth), point(quayBack, halfWidth)],
+        bankCut = highBank > 0.15 ? highBank + 0.14 : 0,
+        score = connection.score * 3 + Math.abs(variation) + radialExtent * 0.07 - 0.12 * canalWidth +
+          Math.abs(setback-11)*0.12 + bankCut * 1.8;
+      if (bankCut && !primaryCanal) continue;
+      if (best && (best.primaryCanal && !primaryCanal || best.primaryCanal === primaryCanal && score >= best.score)) continue;
+      best = { ...bay, connection, outline, end, wingUnderRail, primaryCanal, canalWidth, bankCut, triangles: [[a, b, c], [a, c, d]],
         area: (rim - serviceBack) * 2 * halfWidth + connection.area,
         maintenanceArea: (quayBack - serviceBack) * 2 * halfWidth + connection.area,
         contextReach: Math.max(radialExtent, ...[b, c].map(radialDistance)) + 8, score };
     }
   }
   return best;
+}
+
+// Shape a shallow pad around the dry workshop and its joint, then blend back to surveyed grade.
+function siteFirehallBankProfile(bay, profile) {
+  if (!bay?.bankCut) return profile;
+  const faces = [bay.outline, bay.connection.outline].map(outline => siteDistrictRegion(outline).planes),
+    floorEdge = bay.serviceFloor - 0.14, blend = 1.65;
+  return (x,z,y) => {
+    const height = profile ? profile(x,z,y) : y;
+    if (height <= floorEdge) return height;
+    const p = [x,0,z], distance = Math.max(0,Math.min(...faces.map(planes => Math.max(...planes.map(plane =>
+      drawingDistance(p,plane)/Math.hypot(plane.x,plane.z))))));
+    const t = clamp(1-distance/blend,0,1);
+    return height-(height-floorEdge)*t*t*(3-2*t);
+  };
 }
 
 // Recover local coordinate helpers from the stored wing origin and bearing.
@@ -403,11 +431,38 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
       box(station, cross, floor, 0.27, ceiling - floor, 0.28, steel);
     }
   }
-  const doorHead = Math.min(ceiling - 0.16, Math.max(level + boat.airDraft + 0.35, ceiling - 0.42));
+  const doorHead = Math.min(ceiling - 0.16, Math.max(level + boat.airDraft + 0.35, Math.min(deck + 4.1, ceiling - 0.42)));
   for (const offset of slipCenters) {
     box(rim - 0.16, offset, doorHead, SITE_BOAT_SLIP + 0.24, ceiling - doorHead, 0.46, walls);
     for (const side of [-1, 1]) box(rim - 0.16, offset + side * (SITE_BOAT_SLIP / 2 + 0.07),
       deck - 0.14, doorHead - deck + 0.14, 0.17, 0.28, steel);
+  }
+  // The service basin stays wet under the doors. Tracks and raised panels leave the boat openings unobstructed.
+  const sill = level + 0.09, doorHeight = doorHead - sill, rows = Math.ceil(doorHeight / 0.48),
+    spacing = doorHeight / rows, width = SITE_BOAT_SLIP - 0.13, track = rgb('#63736f'),
+    enamel = [rgb('#a65c4f'), rgb('#b36959')], gasket = rgb('#6f4842');
+  mesh.mark('Site_Firehall_Garage_Door_Tracks', 'Galvanized jamb guides and overhead tracks at each slip');
+  for (const offset of slipCenters) for (const side of [-1, 1]) {
+    const cross = offset + side * (width / 2 + 0.035);
+    box(rim - 0.37, cross, sill, 0.105, doorHeight + 0.08, 0.14, track);
+    longitudinal(rim - doorHeight - 0.6, rim - 0.31, cross, doorHead + 0.055, 0.105, 0.12, track);
+  }
+  for (const [index, offset] of slipCenters.entries()) {
+    const open = index % 3 === (bay.capacity === 3 ? 1 : 2);
+    mesh.mark(open ? 'Site_Firehall_Garage_Doors_Open' : 'Site_Firehall_Garage_Doors_Closed',
+      `Slip ${index + 1} sectional door · ${open ? 'raised' : 'closed'}`);
+    for (let row = 0; row < rows; row++) {
+      const color = enamel[row % 2], windowBand = row === rows - 3;
+      if (open) {
+        box(rim - 0.53 - (row + 0.5) * spacing, offset, doorHead + 0.06, width, 0.09, spacing - 0.017, color);
+        continue;
+      }
+      const y = sill + row * spacing;
+      box(rim - 0.34, offset, y, width, spacing - 0.015, 0.115, color);
+      if (windowBand) for (const across of [-1.45, 0, 1.45])
+        box(rim - 0.275, offset + across, y + 0.08, 0.96, spacing - 0.16, 0.033, glass);
+      if (!row) box(rim - 0.30, offset, y, width, 0.054, 0.17, gasket);
+    }
   }
   mesh.mark('Site_Firehall_Boat_Floor_Plate', 'First elevated slab extended over the marine hall');
   const plateRear = serviceBack - 0.035, plateFront = rim + 0.035, plateEdge = halfWidth + 0.035,

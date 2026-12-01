@@ -218,6 +218,7 @@ const siteWorkspace = (() => {
       showWater: waterToggle.checked,
       canalDepth: clamp(Number(depth.value) || 2, 0.5, 8),
       water: surface,
+      muralCoaster: attractions.coasters[0]?.map(point => westVillageToGround(point, registration)),
       freightHint: freightPin ? westVillageToGround(freightPin, registration) : null
     };
   }
@@ -746,7 +747,7 @@ const siteWorkspace = (() => {
             : ' The lobby approaches need a different alignment to meet dry grade.',
           dryArea = supports.lowerRooms.reduce((total, room) => total + room.area, 0),
           dry = dryArea > 0 ? ` ${Math.round(dryArea)} m² of additional lower-level programme.` : '',
-          boat = supports.boatBay ? ` The core extends along the canal to house the ${supports.boatBay.capacity}-boat Firehall.` +
+          boat = supports.boatBay ? ` The ${supports.boatBay.capacity}-boat Firehall opens to the ${supports.boatBay.primaryCanal ? 'main canal' : 'best-fitting branch'}.` +
               (siteFirehallQuayAccess(supports.boatBay) ? ' A switchback stair and service lift link the workshop to the lower quay.' : '')
             : condition.value !== 'proposed' ? '' : sceneOptions().canalDepth < SITE_MIN_FIREBOAT_DEPTH
               ? ` The fireboat hall needs at least ${SITE_MIN_FIREBOAT_DEPTH.toFixed(2)} m of modeled water for draft and under-keel clearance.`
