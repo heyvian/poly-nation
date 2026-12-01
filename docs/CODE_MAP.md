@@ -9,6 +9,7 @@
 | `simulation.js` | Circulation graph, occupancy, scoring, trials and optimization |
 | `materials-catalog.js`, `materials.js` | Material assignments, estimates, snapshot controls and the Materials canvas |
 | `workspaces.js` | Startup, workspace navigation and visible-view refresh |
+| `explore.js`, `explore-ground.js`, `explore-rides.js` | Eye-level controls and recording, walkable surface index, and fitted ride boarding |
 | `module-design.js`, `module-envelope.js`, `module-facade.js`, `module-mesh.js` | Seeded forms and finishes, shared enclosure profiles and takeoff, fitted façades and module interiors |
 | `module-crane.js` | Gantry and runway geometry, cassette transfer stages, load study and travel preview |
 | `build.js` | Experimental assembly, dock support and slab studies |

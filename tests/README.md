@@ -8,6 +8,7 @@ python tests/test_materials_editing.py
 python tests/test_settings_search.py
 python tests/test_workspace_memory.py
 python tests/test_project_portability.py
+python tests/test_explore.py
 python tests/test_module_design.py
 python tests/test_module_crane.py
 python tests/test_site_and_plan.py
@@ -46,3 +47,5 @@ Set `CHROMIUM_PATH` to use a particular Chromium executable. The suites serve th
 `test_print_kit.py` opens the print workspace, downloads two kits and validates their STL shells, dimensions, print-bed contact, packed plate separation, assembly transforms, canal clearance and vector acrylic templates.
 
 `test_phase3_drawings.py` checks the assignment register, required view counts, attachment appendix, actual A0 PDF page size and switching to other drawing sets.
+
+`test_explore.py` checks first-person movement and viewpoint, solid walls and gaps, lift travel, ride boarding and unloading, video capture, view cleanup, and mobile controls.

@@ -1087,3 +1087,35 @@ body:not(.dr-open) .header-actions > .file-menu { display: block; }
  .dr-decision-entry { break-inside: auto; }
  .dr-decision-entry summary { break-after: avoid; }
 }
+
+/* The eye-level view keeps the site in front of the visitor and its actions within reach. */
+body.explore-open .live-project { grid-template-columns: minmax(0, 1fr); }
+body.explore-open #design-panel { display: none; }
+.explore-workspace { grid-template-columns: minmax(200px, 225px) minmax(0, 1fr); }
+.explore-controls { display: flex; flex-direction: column; align-items: stretch; gap: 9px; }
+.explore-controls h2, .explore-controls p { margin: 0; }
+.explore-view-actions, .explore-recording { display: grid; gap: 7px; }
+.explore-recording { margin-top: 8px; padding-top: 13px; border-top: 1px solid var(--line); }
+#exploreRecord[aria-pressed="true"] { color: #8b3030; border-color: #be7772; }
+.explore-viewport { position: relative; background: #cbd9d6; }
+#exploreCanvas { touch-action: none; cursor: grab; }
+#exploreCanvas:active { cursor: grabbing; }
+.explore-crosshair {
+ position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+ color: white; font: 19px monospace; text-shadow: 0 0 4px #13231e; pointer-events: none;
+}
+.explore-interaction { position: absolute; bottom: 14px; right: 14px; }
+.explore-interaction button:disabled { display: none; }
+.explore-touch-help { display: none; }
+.explore-touch { display: none; position: absolute; bottom: 14px; left: 14px; text-align: center; }
+.explore-touch button { min-height: 41px; min-width: 41px; touch-action: none; }
+@media (pointer: coarse) {
+ .explore-touch, .explore-touch-help { display: block; }
+ #exploreLook, .explore-key-help { display: none; }
+}
+@media (max-width: 899px) {
+ .explore-workspace { grid-template-columns: 1fr; }
+ .explore-viewport { min-height: max(360px, 58vh); }
+ .explore-controls { border-right: 0; }
+ .explore-view-actions, .explore-recording { display: flex; align-items: center; flex-wrap: wrap; }
+}

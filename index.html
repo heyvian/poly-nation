@@ -40,6 +40,7 @@
  <button id="openBuild" type="button" aria-controls="buildPhase">Build</button>
  <button id="openSite" type="button" aria-controls="sitePhase">Site</button>
  <button id="openRender" type="button" aria-controls="renderPhase">Render</button>
+ <button id="openExplore" type="button" aria-controls="explorePhase">Explore</button>
  <button id="openDrawings" type="button" aria-controls="drawingsPhase">Drawings</button>
  <button id="openClimate" type="button" aria-controls="climatePhase">Heat &amp; daylight</button>
  <button id="openPrint" type="button" aria-controls="printPhase">3D Print</button>
@@ -1106,6 +1107,45 @@
   </div>
  </div>
 </section>
+<!-- Explore the built routes at eye height and board at the fitted public platforms. -->
+<section id="explorePhase" class="drawing-workspace explore-workspace" hidden aria-labelledby="exploreTitle">
+ <aside class="drawing-controls explore-controls">
+  <h2 id="exploreTitle" tabindex="-1">Explore</h2>
+  <p class="hint explore-key-help">WASD to walk · Shift to move faster. Drag or capture the mouse to look. Press E to interact.</p>
+  <p class="hint explore-touch-help">Hold an arrow to walk. Drag the view to look around. Tap the action at lifts and ride platforms.</p>
+  <div class="explore-view-actions">
+   <button id="exploreLook" type="button" disabled>Capture mouse</button>
+   <button id="exploreReset" type="button" disabled>Return to entrance</button>
+   <button id="exploreLoadTerrain" type="button">Load site terrain</button>
+  </div>
+  <p id="exploreStatus" class="hint" role="status"></p>
+  <label id="exploreLiftField" class="drawing-view-field" hidden>Lift destination
+   <select id="exploreLiftLevel"></select>
+  </label>
+  <div class="explore-recording">
+   <button id="exploreRecord" type="button" aria-pressed="false" disabled>Record walk</button>
+   <button id="exploreSave" type="button" disabled>Save video</button>
+   <p id="exploreRecordStatus" class="hint" role="status"></p>
+  </div>
+ </aside>
+ <div class="drawing-stage">
+  <div class="viewport build-viewport explore-viewport">
+   <canvas id="exploreCanvas" tabindex="0" aria-label="First-person view of Poly Nation"></canvas>
+   <div class="explore-crosshair" aria-hidden="true">+</div>
+   <div class="explore-interaction">
+    <button id="exploreAction" type="button" aria-keyshortcuts="E" disabled>No action nearby</button>
+   </div>
+   <div class="explore-touch" aria-label="Walk controls">
+    <button type="button" data-explore-key="KeyW" aria-label="Walk forward">↑</button>
+    <div>
+     <button type="button" data-explore-key="KeyA" aria-label="Step left">←</button>
+     <button type="button" data-explore-key="KeyS" aria-label="Walk backward">↓</button>
+     <button type="button" data-explore-key="KeyD" aria-label="Step right">→</button>
+    </div>
+   </div>
+  </div>
+ </div>
+</section>
 <!-- Place the core and public amenities on the registered parcel plan and preview their terrain connections. -->
 <section id="sitePhase" class="drawing-workspace site-workspace" hidden aria-labelledby="siteTitle">
  <aside class="drawing-controls site-controls">
@@ -1537,5 +1577,8 @@
 <script defer src="src/print-package.js"></script>
 <script defer src="src/print-workspace.js"></script>
 <script defer src="src/settings-search.js"></script>
+<script defer src="src/explore-ground.js"></script>
+<script defer src="src/explore-rides.js"></script>
+<script defer src="src/explore.js"></script>
 <script defer src="src/workspaces.js"></script>
 </body></html>

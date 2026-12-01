@@ -33,12 +33,13 @@ wheelRender();
       drawings: { panel: $('drawingsPhase'), button: $('openDrawings'), title: $('drawingsTitle'), close: openDrawingWorkspace.close },
       build: { panel: $('buildPhase'), button: $('openBuild'), title: $('buildTitle'), close: openBuildWorkspace.close },
       render: { panel: $('renderPhase'), button: $('openRender'), title: $('renderTitle'), close: openRenderWorkspace.close },
+      explore: { panel: $('explorePhase'), button: $('openExplore'), title: $('exploreTitle'), close: exploreWorkspace.close },
       site: { panel: $('sitePhase'), button: $('openSite'), title: $('siteTitle'), close: siteWorkspace.close },
       climate: { panel: $('climatePhase'), button: $('openClimate'), title: $('climateTitle'), close: climateWorkspace.close },
       print: { panel: $('printPhase'), button: $('openPrint'), title: $('printTitle'), close: printWorkspace.close },
       rationale: { panel: rationale, button: $('openRationale'), close: closeRationale }
     },
-    pageScroll = { massing: 0, materials: 0, drawings: 0, build: 0, render: 0, site: 0, climate: 0, print: 0, rationale: 0 };
+    pageScroll = { massing: 0, materials: 0, drawings: 0, build: 0, render: 0, explore: 0, site: 0, climate: 0, print: 0, rationale: 0 };
   // A single settings rail keeps the authored project shared across the architectural studies.
   const project = document.createElement('div'), views = document.createElement('div'),
     settings = $('design-panel'), toggle = $('projectSettingsToggle');
@@ -82,12 +83,13 @@ wheelRender();
       else button.removeAttribute('aria-current');
     }
     project.hidden = workspace === 'rationale';
-    toggle.hidden = project.hidden;
+    toggle.hidden = project.hidden || workspace === 'explore';
     document.body.classList.toggle('materials-open', workspace === 'materials');
     document.body.classList.toggle('dr-open', workspace === 'rationale');
     document.body.classList.toggle('drawings-open', workspace === 'drawings');
     document.body.classList.toggle('build-open', workspace === 'build');
     document.body.classList.toggle('render-open', workspace === 'render');
+    document.body.classList.toggle('explore-open', workspace === 'explore');
     document.body.classList.toggle('site-open', workspace === 'site');
     document.body.classList.toggle('climate-open', workspace === 'climate');
     document.body.classList.toggle('print-open', workspace === 'print');
@@ -129,7 +131,8 @@ wheelRender();
       }
       return;
     }
-    if (project.hidden) showWorkspace(lastStudyWorkspace, false);
+    if (activeWorkspace === 'explore') showWorkspace('massing', false);
+    else if (project.hidden) showWorkspace(lastStudyWorkspace, false);
     if (settings.hidden) {
       settingsVisible = true;
       syncSettings();
@@ -149,6 +152,7 @@ wheelRender();
     if (activeWorkspace === 'site') siteWorkspace.open(model, materials());
     if (activeWorkspace === 'materials') materialWorkspace.open();
     if (activeWorkspace === 'build') openBuildWorkspace(model, materials(), fit);
+    if (activeWorkspace === 'explore') exploreWorkspace.open(model, materials());
     if (activeWorkspace === 'render') openRenderWorkspace(model, materials(), fit);
     if (activeWorkspace === 'drawings') openDrawingWorkspace(model, materials());
     if (activeWorkspace === 'climate') climateWorkspace.open(model);

@@ -100,6 +100,63 @@ function drawRenderFixtures(mesh, model, lighting, visibleLevels) {
   }
 }
 
+// Orbit studies and first-person visits use the same seasonal assembly and surface finishes.
+function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel', modules = true,
+  moduleInteriors = false, gpu = true, lighting = makeRenderLighting(source, state.seed) } = {}) {
+  const district = siteWorkspace.hasTerrain && extent !== 'building',
+    placed = district ? siteWorkspace.placedModel(source) : siteWorkspace.designModel(source),
+    conditions = siteWorkspace.renderConditions(),
+    layers = {
+      ...buildViewLayers(),
+      frame: true, walls: true, slabs: true, facade: true,
+      docks: modules, modules, moduleInteriors: moduleInteriors || !district || visible > 0, moduleRoofs: true,
+      slide: true, swings: true, crane: true, roofRetail: true
+    };
+  const mesh = buildAssemblyMesh(placed, layers, visible, {
+    assignments, view: { seed: state.seed }, craneSettings: state, liveMotion: true,
+    finishJoints: gpu && (moduleInteriors || !district || visible > 0)
+  });
+  drawRenderFixtures(mesh, placed, lighting, visible);
+  if (!district) drawSiteCoreWallLights(mesh, placed, { position: [0,0], angle: 0, foundation: 0 });
+  const localCanal = placed.sitePlan?.anchor && placed.sitePlan.surface?.proposed?.length,
+    result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, {
+      extent, forRender: true, snowOptions: { modules, roof: !visible, level: visible || Infinity }
+    }) : { mesh: localCanal ? siteWorkspace.composeDesign(mesh, source, { includeTerrain: false, includeCanalBanks: true }) : mesh,
+      motion: null },
+    plan = district ? placed.sitePlan : null,
+    angle = placed.sitePlan?.angle ?? siteWorkspace.drawingBearing * Math.PI / 180;
+  lighting.placement = plan ? { origin: [plan.position[0], plan.foundation, plan.position[1]],
+    cos: Math.cos(angle), sin: Math.sin(angle) } : null;
+  lighting.siteLit = true;
+  result.mesh.renderBearing = district ? undefined : angle;
+  result.mesh.renderLighting = lighting;
+  result.mesh.renderShadowRadius = Math.max(district ? 168 : 55, placed.R + MODULE.depth + (district ? 114 : 13));
+  prepareRenderSurfaces(result.mesh, placed, assignments, conditions.winter);
+  const cut = visible ? (plan?.foundation ?? 0) + buildStorey(placed, visible - 1, layers.slabThickness).soffit : Infinity;
+  return { ...result, placed, conditions, cut, district };
+}
+
+function lightRenderScene(mesh, conditions, exposure, interior) {
+  const { light, date, clock } = conditions, [x, y, z] = light.direction, angle = mesh.renderBearing;
+  mesh.renderLighting.daylight = exposure * light.direct / 0.43;
+  mesh.renderLighting.interior = interior;
+  // Warm fixtures mark occupied routes within the darker seasonal landscape.
+  mesh.siteLighting = { ...light, ambient: light.ambient * (1 - light.darkness * 0.34),
+    direction: angle === undefined ? light.direction :
+      [x * Math.cos(angle) + z * Math.sin(angle), y, -x * Math.sin(angle) + z * Math.cos(angle)] };
+  const stamp = date + clock;
+  if (mesh.sunMapStamp !== stamp) {
+    mesh.sunMapStamp = stamp;
+    mesh.renderSunMap = makeRenderSunMap(mesh, mesh.siteLighting.direction, mesh.renderShadowRadius);
+  }
+}
+
+function renderRoofTransmission(envelope, light) {
+  const glazing = CLIMATE_GLAZING.triple,
+    reference = climateRoofSun({ ...envelope, opaqueFraction: 0, finMode: 'none' }, light, glazing).daylight;
+  return reference > 0 ? climateRoofSun(envelope, light, glazing).daylight / reference : 1 - envelope.opaqueFraction;
+}
+
 const openRenderWorkspace = (() => {
   const panel = $('renderPhase'),
     modules = $('renderModules'),
@@ -116,19 +173,7 @@ const openRenderWorkspace = (() => {
     tick: (now) => siteWorkspace.animateSeasonalScene(now, assembly, motion, context, renderer, cut) } : null);
   function present() {
     if (!assembly || panel.hidden) return;
-    const exposure = Number(daylight.value) / 100, { light } = conditions;
-    lighting.daylight = exposure * light.direct / 0.43;
-    const { direction } = light;
-    const [x, y, z] = direction, angle = assembly.renderBearing;
-    // Keep night adaptation local to Render. Amber fixtures mark occupied routes within the darker landscape.
-    assembly.siteLighting = { ...light, ambient: light.ambient * (1 - light.darkness * 0.34),
-      direction: angle === undefined ? direction : [x * Math.cos(angle) + z * Math.sin(angle), y, -x * Math.sin(angle) + z * Math.cos(angle)] };
-    const stamp = conditions.date + conditions.clock;
-    if (assembly.sunMapStamp !== stamp) {
-      assembly.sunMapStamp = stamp;
-      assembly.renderSunMap = makeRenderSunMap(assembly,assembly.siteLighting.direction,assembly.renderShadowRadius);
-    }
-    lighting.interior = Number(interior.value) / 100;
+    lightRenderScene(assembly, conditions, Number(daylight.value) / 100, Number(interior.value) / 100);
     $('renderDaylightValue').textContent = daylight.value + '%';
     $('renderInteriorValue').textContent = interior.value + '%';
     if (renderer) paintWebGL(canvas, context, renderer, camera);
@@ -140,10 +185,7 @@ const openRenderWorkspace = (() => {
     conditions = siteWorkspace.renderConditions();
     const { light, clock, date, winter } = conditions, next = date + clock;
     if (envelope && lightStamp !== next) {
-      const glazing = CLIMATE_GLAZING.triple,
-        reference = climateRoofSun({ ...envelope, opaqueFraction: 0, finMode: 'none' }, light, glazing).daylight;
-      lighting.roofTransmission = reference > 0 ? climateRoofSun(envelope, light, glazing).daylight / reference :
-        1 - envelope.opaqueFraction;
+      lighting.roofTransmission = renderRoofTransmission(envelope, light);
       lightStamp = next;
     }
     $('renderConditions').textContent = `${winter ? 'Winter' : 'Summer'} · ${date} · ${clock} · ${Math.round(light.altitude * 180 / Math.PI)}° sun altitude · Set in Site`;
@@ -158,48 +200,14 @@ const openRenderWorkspace = (() => {
   }
 
   function rebuild(fit = false) {
-    const visible = Number(level.value),
-      district = siteWorkspace.hasTerrain && extent.value !== 'building',
-      layers = {
-        ...buildViewLayers(),
-        frame: true, walls: true, slabs: true, facade: true,
-        docks: modules.checked, modules: modules.checked, moduleInteriors: !district || visible > 0, moduleRoofs: true,
-        slide: true, swings: true, crane: true, roofRetail: true
-      };
-    const placed = district ? siteWorkspace.placedModel(source) : siteWorkspace.designModel(source);
-    envelope = climateEnvelope(placed, siteWorkspace.renderConditions().winter);
+    const scene = buildRenderScene(source, assignments, {
+      visible: Number(level.value), extent: extent.value, modules: modules.checked, gpu: Boolean(renderer), lighting
+    });
+    ({ mesh: assembly, motion, cut, district: districtView } = scene);
+    envelope = climateEnvelope(scene.placed, scene.conditions.winter);
     lightStamp = null;
     syncConditions();
-    const mesh = buildAssemblyMesh(placed, layers, visible, {
-      assignments,
-      view: { seed: state.seed },
-      craneSettings: state, liveMotion: true,
-      finishJoints: Boolean(renderer) && (!district || visible > 0)
-    });
-    drawRenderFixtures(mesh, placed, lighting, visible);
-    if (!district) drawSiteCoreWallLights(mesh, placed, { position: [0,0], angle: 0, foundation: 0 });
-    // In the building study, keep just the canal banks near a linked crossing.
-    const localCanal = placed.sitePlan?.anchor && placed.sitePlan.surface?.proposed?.length;
-    const result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, {
-      extent: extent.value, forRender: true, snowOptions: { modules: modules.checked, roof: !visible, level: visible || Infinity }
-    }) : { mesh: localCanal ? siteWorkspace.composeDesign(mesh, source, { includeTerrain: false, includeCanalBanks: true }) : mesh,
-      motion: null };
-    assembly = result.mesh;
-    motion = result.motion;
-    districtView = district;
-    // Fixtures are planned in building coordinates even when the rendered
-    // mesh is in site coordinates. Keep the placement with the light field.
-    const plan = district ? placed.sitePlan : null,
-      angle = placed.sitePlan?.angle ?? siteWorkspace.drawingBearing * Math.PI / 180;
-    lighting.placement = plan ? { origin: [plan.position[0], plan.foundation, plan.position[1]],
-      cos: Math.cos(angle), sin: Math.sin(angle) } : null;
-    assembly.renderBearing = district ? undefined : angle;
-    lighting.siteLit = true;
-    assembly.renderLighting = lighting;
-    assembly.renderShadowRadius = Math.max(district ? 168 : 55,placed.R+MODULE.depth+(district ? 114 : 13));
-    prepareRenderSurfaces(assembly,placed,assignments,conditions.winter);
-    cut = visible ? (plan?.foundation ?? 0) + buildStorey(placed, visible - 1, layers.slabThickness).soffit : Infinity;
-    prepareCompanionMotion(assembly, placed, context, renderer, cut, district);
+    prepareCompanionMotion(assembly, scene.placed, context, renderer, cut, districtView);
     if (fit) fitView();
     present();
   }

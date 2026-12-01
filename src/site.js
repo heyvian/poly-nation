@@ -549,7 +549,7 @@ const siteWorkspace = (() => {
     drawSiteAttractions(mesh, features, terrain, 0, false, null, winter);
     const airship = siteCargoFlight(placed, plan, features);
     mesh.siteCargoFlight = airship;
-    const motion = { features, airship, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
+    const motion = { features, airship, terrain, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
       time: 0, phase: staticScene ? 0 : attractionTime, winter };
     drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter);
     drawSiteCargoBlimp(mesh, airship, motion.phase);

@@ -330,17 +330,23 @@ function createWebGLRenderer(gl) {
     uniform vec3 uTarget,uRight,uUp,uBack;
     uniform vec2 uScale;
     uniform float uDepth;
+    uniform vec3 uLens;
     uniform vec4 uTint,uSiteSun;
     uniform vec4 uSiteLight;
     uniform vec3 uSiteColor;
     varying vec4 vColor;
     varying ${coordinatePrecision} vec3 vWorld;
     varying mediump vec3 vNormal;
-    varying mediump float vFinish, vDirect;
+    varying mediump float vFinish, vDirect, vDistance;
     void main() {
       vWorld = aPosition;
       vec3 p = aPosition - uTarget;
-      gl_Position = vec4(dot(p,uRight)*uScale.x, dot(p,uUp)*uScale.y, -dot(p,uBack)/uDepth, 1.0);
+      float distance = -dot(p,uBack);
+      vDistance = uLens.x > .5 ? max(1.,distance) : 1.;
+      vec2 screen = vec2(dot(p,uRight),dot(p,uUp))*uScale;
+      // Explore reads depth from the eye. All orbit and drawing views keep their existing projection.
+      gl_Position = uLens.x > .5 ? vec4(screen,distance*uLens.y-uLens.z,distance) :
+        vec4(screen,distance/uDepth,1.0);
       vec3 n = normalize(aNormal + vec3(.00001));
       vNormal = n;
       vFinish = aColor.r > 1.1 ? 0. : aFinish;
@@ -356,7 +362,7 @@ function createWebGLRenderer(gl) {
       // Opaque surfaces can store sheen above 1.0 without changing the vertex format or blend.
       float gloss = max(0., aColor.a - 1.);
       float sheen = vFinish == 8. ? .27 : vFinish == 10. ? .13 : (vFinish == 5. || vFinish == 12.) ? .14 : 0.;
-      float highlight = (gloss + sheen*uSiteLight.y) * pow(max(0., dot(n, normalize(sun + uBack))), vFinish == 8. ? 5. : 14.);
+      float highlight = (gloss + sheen*uSiteLight.y) * pow(max(0., dot(n, normalize(sun + (uLens.x > .5 ? normalize(-p) : uBack)))), vFinish == 8. ? 5. : 14.);
       float opacity = (uSiteSun.w > 0. && aColor.r > 1.1 && aColor.a < 1.) ? aColor.a * uSiteLight.z : min(aColor.a, 1.);
       vColor = vec4(mix(mix(base, vec3(1.), highlight), uTint.rgb, uTint.a), opacity);
     }`;
@@ -365,7 +371,7 @@ function createWebGLRenderer(gl) {
     varying vec4 vColor;
     varying ${coordinatePrecision} vec3 vWorld;
     varying mediump vec3 vNormal;
-    varying mediump float vFinish, vDirect;
+    varying mediump float vFinish, vDirect, vDistance;
     uniform sampler2D uLightField;
     uniform sampler2D uFinishAtlas,uSunDepth;
     uniform float uSurfaceScale;
@@ -401,7 +407,7 @@ function createWebGLRenderer(gl) {
         ${coordinatePrecision} vec2 p = abs(vNormal.y) > .59
           ? vec2(.86*vWorld.x+.51*vWorld.z,.86*vWorld.z-.51*vWorld.x)
           : vec2(abs(vNormal.x) > abs(vNormal.z) ? vWorld.z : vWorld.x,vWorld.y);
-        float detailed = smoothstep(8.,57.,uSurfaceScale*tile);
+        float detailed = smoothstep(8.,57.,uSurfaceScale*tile/vDistance);
         vec2 close = detailed > 0. ? finishSample(p/tile,id)-.502 : vec2(0.);
         float broad = finishSample(p/(tile*12.),id).r-.502,
           mottle = finishSample(vec2(.8*p.x+.6*p.y,.8*p.y-.6*p.x)/(tile*4.7)+vec2(.37,.13),id).r-.502;
@@ -456,7 +462,7 @@ function createWebGLRenderer(gl) {
     const at = {};
     for (const name of ['aPosition', 'aNormal', 'aColor', 'aFinish']) at[name] = gl.getAttribLocation(p, name);
     const u = {};
-    for (const name of ['uTarget', 'uRight', 'uUp', 'uBack', 'uScale', 'uDepth', 'uTint',
+    for (const name of ['uTarget', 'uRight', 'uUp', 'uBack', 'uScale', 'uDepth', 'uLens', 'uTint',
       'uLightField', 'uLightGeometry', 'uLightData', 'uLightControls', 'uLightOrigin', 'uLightFrame', 'uSiteSun', 'uSiteLight', 'uSiteColor',
       'uFinishAtlas', 'uSurfaceScale', 'uSunDepth', 'uShadowOrigin', 'uShadowRight', 'uShadowUp', 'uShadowSun', 'uShadowData'])
       u[name] = gl.getUniformLocation(p, name);
@@ -591,16 +597,13 @@ function prepareSwingMesh(mesh, ride = model.feature.ride) {
   rotateSwingMesh(mesh);
 }
 // Update only the animated swing vertices using the shared ride pose.
+function renderedSwingPose(ride) {
+  const occupied = occupancy && (state.simRunning || occupancy.people.some(a => a.rideSeat != null || a.rideQueued));
+  return swingPose(ride, occupied ? occupancy.clock : standaloneSwingClock);
+}
 function rotateSwingMesh(mesh, context, renderer) {
   if (!mesh.swingParts?.length) return;
-  const pose = swingPose(
-      mesh.swingRide,
-      occupancy &&
-        (state.simRunning || occupancy.people.some((a) => a.rideSeat != null || a.rideQueued))
-        ? occupancy.clock
-        : standaloneSwingClock
-    ),
-    b = meshBuilder();
+  const pose = renderedSwingPose(mesh.swingRide), b = meshBuilder();
   buildSwing(b, mesh.swingRide, pose);
   for (const part of mesh.swingParts) {
     const { kind, start, length } = part;
@@ -1109,7 +1112,10 @@ function paintWebGL(
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.useProgram(gpu.p);
   const aspect = w / h,
-    { back, right, up, target, half } = modelProjection(gpu.mesh, camera, aspect);
+    perspective = camera.eye,
+    { back, right, up, target, half } = perspective
+      ? { ...(camera.basis ?? orbitBasis(camera)), target: camera.eye, half: Math.tan((camera.fov ?? 60) * Math.PI / 360) }
+      : modelProjection(gpu.mesh, camera, aspect);
   const u = gpu.u;
   gl.uniform1f(u.uSurfaceScale,gpu.mesh.renderSurfaces ? h/(2*half) : 0);
   gl.activeTexture(gl.TEXTURE1);
@@ -1161,6 +1167,8 @@ function paintWebGL(
     [pivotX, , pivotZ] = modelViewPivot(gpu.mesh),
     depth = Math.hypot(extent + Math.abs(pivotX), extent + Math.abs(pivotZ), H) + 32;
   gl.uniform1f(u.uDepth, Math.max(500, depth));
+  const far = 2600, near = 0.065;
+  gl.uniform3f(u.uLens, Number(Boolean(perspective)), (far + near) / (far - near), 2 * far * near / (far - near));
   gl.uniform4f(u.uTint, 0, 0, 0, 0);
   function batch(k, mode, offset = 0, count = gpu.lengths[k]) {
     if (!count) return;
@@ -1184,6 +1192,12 @@ function paintWebGL(
     }
     gl.drawArrays(mode, offset, count);
   }
+  function drawScene(kind, mode) {
+    const ranges = perspective && gpu.mesh.perspectiveRanges?.[kind];
+    if (!ranges) return batch(kind, mode);
+    for (const { start,count } of exploreVisibleRanges(ranges,target,{ back,right,up },aspect,half))
+      batch(kind,mode,start,count);
+  }
   gl.enable(gl.POLYGON_OFFSET_FILL);
   gl.polygonOffset(1, 1);
   const preview = gpu.mesh.programPreview;
@@ -1195,15 +1209,15 @@ function paintWebGL(
     batch('solid', gl.TRIANGLES, start, end - start);
     gl.uniform4f(u.uTint, 0, 0, 0, 0);
     batch('solid', gl.TRIANGLES, end, gpu.lengths.solid - end);
-  } else batch('solid', gl.TRIANGLES);
+  } else drawScene('solid', gl.TRIANGLES);
   batch('agent_solid', gl.TRIANGLES);
   gl.disable(gl.POLYGON_OFFSET_FILL);
-  batch('lines', gl.LINES);
+  drawScene('lines', gl.LINES);
   batch('agent_lines', gl.LINES);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   gl.depthMask(false);
-  batch('glass', gl.TRIANGLES);
+  drawScene('glass', gl.TRIANGLES);
   gl.depthMask(true);
   gl.disable(gl.BLEND);
 }
@@ -1609,6 +1623,7 @@ $('export').onclick = () => {
         build: openBuildWorkspace.exportDesign(),
         drawings: openDrawingWorkspace.exportDesign(),
         render: openRenderWorkspace.exportDesign(),
+        explore: exploreWorkspace.exportDesign(),
         climate: climateWorkspace.exportDesign(),
         print: printWorkspace.exportDesign(),
         craneMotion: { angle: craneAnimation.angle, elapsed: craneAnimation.elapsed,
@@ -1969,6 +1984,7 @@ $('importFile').onchange = async () => {
       if (settings?.build) openBuildWorkspace.restoreDesign(settings.build);
       if (settings?.drawings) openDrawingWorkspace.restoreDesign(settings.drawings);
       if (settings?.render) openRenderWorkspace.restoreDesign(settings.render);
+      if (settings && Object.hasOwn(settings,'explore')) exploreWorkspace.restoreDesign(settings.explore);
       if (settings?.climate) climateWorkspace.restoreDesign(settings.climate);
       if (settings?.print) printWorkspace.restoreDesign(settings.print);
       siteWorkspace.restoreDesign(data.site, data.schemaVersion >= 20);

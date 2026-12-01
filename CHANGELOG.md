@@ -1,5 +1,11 @@
 # Changelog
 
+## First-person Explore workspace
+
+- Walk the Render scene at eye height using mouse and keyboard or touch. Walkable surfaces follow the modeled paths, terrain, thresholds, bridges and stairs.
+- Use the fitted lift stops and ride loading platforms. Wait for loading, follow the rendered carriage, and return to the platform when it stops.
+- Record the viewport and save a local video. Project JSON carries the walking viewpoint.
+
 ## Portable project files
 
 - Save and restore materials, individual module designs, site assets and placements, drawings and attached evidence, Build and Render settings, climate and print selections, and workspace framing in one JSON file.

@@ -1,0 +1,399 @@
+'use strict';
+
+const exploreWorkspace = (() => {
+  const panel = $('explorePhase'), canvas = $('exploreCanvas'), status = $('exploreStatus'),
+    interact = $('exploreAction'), liftField = $('exploreLiftField'), liftLevel = $('exploreLiftLevel'),
+    lookButton = $('exploreLook'), recordButton = $('exploreRecord'), saveButton = $('exploreSave'),
+    recordStatus = $('exploreRecordStatus'), eyeHeight = 1.64, keys = new Set(), touch = new Set();
+  const camera = { eye: [0,eyeHeight,0], az: 0, el: 0, fov: 60 };
+  let context, renderer, scene, ground, graph, toWorld, start, feet, rides = [],
+    source, signature, opening = 0, queued, passenger, nearby, displayedAction, requestedView,
+    yaw = 0, pitch = 0, lastTick = 0, lastPaint = 0, viewDirty = false, drag, recording, lastClip;
+
+  const heading = (a, e = 0) => [Math.cos(a)*Math.cos(e), Math.sin(e), Math.sin(a)*Math.cos(e)];
+  const azimuth = ([x,,z]) => Math.atan2(z,x);
+  const around = (p, q, range) => Math.abs(p[1]-q[1]) <= 1.15 &&
+    Math.hypot(p[0]-q[0],p[2]-q[2]) <= range;
+
+  function present() {
+    if (!scene || !renderer || panel.hidden) return;
+    const settings = openRenderWorkspace.exportDesign();
+    lightRenderScene(scene.mesh, scene.conditions, settings.daylight / 100, settings.interior / 100);
+    paintWebGL(canvas, context, renderer, camera, canvas, Math.min(1.4, devicePixelRatio || 1));
+  }
+
+  function syncCamera() {
+    if (passenger) {
+      const pose = passenger.ride.eye(passenger.seat,passenger.elapsed),
+        up = pose.up ?? [0,1,0], right = unit(cross(pose.forward,up)),
+        straight = unit(cross(up,right)),
+        direction = heading(yaw,pitch), forward = straight.map((value,i) =>
+          value*direction[0] + up[i]*direction[1] + right[i]*direction[2]),
+        screenRight = unit(cross(forward,up));
+      camera.eye = pose.point;
+      camera.basis = { back: forward.map(value => -value), right: screenRight, up: unit(cross(screenRight,forward)) };
+    } else {
+      camera.eye = [feet[0],feet[1]+eyeHeight,feet[2]];
+      camera.az = yaw + Math.PI;
+      camera.el = -pitch;
+      camera.basis = null;
+    }
+  }
+
+  function liftDestinations(node) {
+    const pending = [node.id], seen = new Set(pending);
+    for (const id of pending) for (const link of graph.edges[id])
+      if (link.kind === 'lift' && !seen.has(link.to)) {
+        seen.add(link.to);
+        pending.push(link.to);
+      }
+    return pending.map(id => graph.nodes[id]).filter(other => other.f !== node.f).sort((a,b) => a.f-b.f);
+  }
+
+  function updateAction() {
+    const ride = rides.find(ride => around(feet,ride.anchor,ride.range)),
+      lift = !ride && graph.nodes.find(node => node.kind === 'lift' && around(feet,toWorld(node.p),1.9));
+    nearby = passenger ? null : (ride ?? (lift && liftDestinations(lift).length ? lift : null));
+    const text = passenger
+      ? passenger.ride.duration ? 'On ' + passenger.ride.name :
+        (passenger.ride.docked(passenger.seat) ? 'Leave ' + passenger.ride.name :
+          passenger.exiting ? 'Cancel exit request' : 'Exit at the next stop')
+      : queued ? 'Cancel boarding request' :
+        ride ? (ride.docked() ? 'Board ' : 'Queue for ') + ride.name :
+        nearby ? 'Take lift' : 'No action nearby';
+    const hideLift = nearby?.kind !== 'lift';
+    if (liftField.hidden !== hideLift) liftField.hidden = hideLift;
+    if (!liftField.hidden && liftLevel.dataset.lift !== String(nearby.id)) {
+      const destinations = liftDestinations(nearby);
+      liftLevel.replaceChildren(...destinations.map(node =>
+        new Option(node.f === graph.roofLevel ? 'Public roof' : node.f ? 'Level ' + (node.f+1) : 'Ground floor', String(node.id))));
+      liftLevel.dataset.lift = String(nearby.id);
+      liftLevel.value = String(destinations.find(node => node.f === graph.roofLevel)?.id ?? destinations[0].id);
+    }
+    const disabled = Boolean(passenger?.ride.duration) || !(passenger || queued || nearby);
+    if (interact.disabled !== disabled) interact.disabled = disabled;
+    if (displayedAction !== text) {
+      displayedAction = text;
+      interact.textContent = text;
+    }
+  }
+
+  function board(ride) {
+    passenger = { ride, seat: ride.seat(), landing: [...feet], elapsed: 0, exiting: false };
+    queued = null;
+    yaw = pitch = 0;
+    status.textContent = 'On ' + ride.name + '.';
+  }
+
+  function leaveRide() {
+    const { ride, landing } = passenger;
+    const arrival = ride.exit ?? landing;
+    feet = [arrival[0], ground.surface(arrival[0],arrival[2],arrival[1],0.36,0.65) ?? arrival[1], arrival[2]];
+    yaw = azimuth(camera.basis?.back ? camera.basis.back.map(value => -value) : heading(yaw));
+    pitch = 0;
+    passenger = null;
+    status.textContent = 'Back on the walking route.';
+  }
+
+  function useLift() {
+    const node = graph.nodes[Number(liftLevel.value)];
+    if (!node || !liftDestinations(nearby).some(target => target.id === node.id)) return;
+    const [x,y,z] = toWorld(node.p);
+    feet = [x,ground.surface(x,z,y,0.36,0.65) ?? y,z];
+    const entry = graph.edges[node.id].find(edge => edge.kind !== 'lift');
+    if (entry) yaw = azimuth(sub(toWorld(entry.path.at(-1)), feet));
+    pitch = 0;
+    status.textContent = 'Arrived at ' + liftLevel.selectedOptions[0].textContent + '.';
+  }
+
+  function action() {
+    if (!scene) return;
+    updateAction();
+    if (interact.disabled) return;
+    if (passenger) {
+      if (passenger.ride.docked(passenger.seat)) leaveRide();
+      else {
+        passenger.exiting = !passenger.exiting;
+        status.textContent = passenger.exiting ? 'Leaving at the next stop.' : 'Staying on the ride.';
+      }
+    } else if (queued) {
+      queued = null;
+      status.textContent = 'Boarding request cancelled.';
+    } else if (nearby?.kind === 'lift') useLift();
+    else if (nearby?.docked()) board(nearby);
+    else if (nearby) {
+      queued = nearby;
+      status.textContent = 'Waiting for the next loading stop. Stay on the platform.';
+    }
+    updateAction();
+    syncCamera();
+    present();
+  }
+
+  function returnToEntrance() {
+    if (!start) return;
+    passenger = queued = null;
+    feet = [...start.feet];
+    yaw = start.yaw;
+    pitch = 0;
+    status.textContent = 'At the entrance.';
+    syncCamera();
+    updateAction();
+    present();
+  }
+
+  function tick(now) {
+    if (!scene) return false;
+    const dt = lastTick ? Math.min(0.36,(now-lastTick)/1000) : 0;
+    lastTick = now;
+    const animated = siteWorkspace.animateSeasonalScene(now,scene.mesh,scene.motion,context,renderer);
+    const has = (...ids) => ids.some(id => keys.has(id) || touch.has(id));
+    const turn = Number(has('ArrowRight','KeyL'))-Number(has('ArrowLeft','KeyJ')),
+      tilt = Number(has('KeyI'))-Number(has('KeyK'));
+    yaw += turn*dt*1.72;
+    pitch = clamp(pitch+tilt*dt*1.38,-1.39,1.39);
+    if (passenger) {
+      passenger.elapsed += dt;
+      if (passenger.ride.duration ? passenger.elapsed >= passenger.ride.duration :
+          passenger.exiting && passenger.ride.docked(passenger.seat)) leaveRide();
+    } else {
+      const u = Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown')),
+        v = Number(has('KeyD'))-Number(has('KeyA')), stride = (has('ShiftLeft','ShiftRight') ? 5.1 : 2.65)*dt;
+      if ((u || v) && stride) {
+        const dx = Math.cos(yaw)*u-Math.sin(yaw)*v, dz = Math.sin(yaw)*u+Math.cos(yaw)*v,
+          run = stride/Math.hypot(u,v), steps = Math.ceil(stride/0.14);
+        for (let i = 0; i < steps; i++) feet = ground.step(feet,dx*run/steps,dz*run/steps);
+      }
+      if (queued) {
+        if (!around(feet,queued.anchor,queued.range)) {
+          queued = null;
+          status.textContent = 'Boarding request cancelled after leaving the platform.';
+        } else if (queued.docked()) board(queued);
+      }
+    }
+    syncCamera();
+    updateAction();
+    if (now-lastPaint < 32) return false;
+    lastPaint = now;
+    const changed = viewDirty || animated || Boolean(passenger || keys.size || touch.size || recording);
+    viewDirty = false;
+    return changed;
+  }
+
+  registerModelMotion(panel, () => scene ? { mesh: scene.mesh, context, renderer, cut: Infinity, present, tick } : null);
+
+  function look(dx,dy) {
+    yaw = mod(yaw+dx*0.0026,TAU);
+    pitch = clamp(pitch-dy*0.0026,-1.39,1.39);
+    viewDirty = true;
+  }
+
+  const moveKeys = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
+    'KeyI','KeyJ','KeyK','KeyL','ShiftLeft','ShiftRight']);
+  document.addEventListener('keydown', event => {
+    if (!scene || panel.hidden || event.ctrlKey || event.altKey || event.metaKey ||
+        event.target.closest?.('select,input,textarea,[contenteditable],dialog')) return;
+    if (event.code === 'KeyE' && !event.repeat) {
+      event.preventDefault();
+      action();
+    } else if (moveKeys.has(event.code)) {
+      keys.add(event.code);
+      event.preventDefault();
+    }
+  });
+  document.addEventListener('keyup', event => keys.delete(event.code));
+  window.addEventListener('blur', () => { keys.clear(); touch.clear(); drag = null; });
+  document.addEventListener('pointerlockchange', () => {
+    const locked = document.pointerLockElement === canvas;
+    lookButton.textContent = locked ? 'Release mouse' : 'Capture mouse';
+    if (!locked) keys.clear();
+  });
+  document.addEventListener('mousemove', event => {
+    if (scene && document.pointerLockElement === canvas) look(event.movementX,event.movementY);
+  });
+  lookButton.onclick = async () => {
+    if (!scene) return;
+    if (document.pointerLockElement === canvas) return document.exitPointerLock();
+    canvas.focus();
+    try {
+      if (!canvas.requestPointerLock) throw Error();
+      await canvas.requestPointerLock();
+    } catch {
+      status.textContent = 'Drag the view to look around.';
+    }
+  };
+  document.addEventListener('pointerlockerror', () => {
+    if (!panel.hidden) status.textContent = 'Drag the view to look around.';
+  });
+  canvas.addEventListener('pointerdown', event => {
+    if (!scene || event.button !== 0 || document.pointerLockElement === canvas) return;
+    canvas.focus();
+    canvas.setPointerCapture(event.pointerId);
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!scene || drag?.id !== event.pointerId) return;
+    look(event.clientX-drag.x,event.clientY-drag.y);
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+  });
+  canvas.addEventListener('lostpointercapture', () => { drag = null; });
+  for (const button of panel.querySelectorAll('[data-explore-key]')) {
+    button.addEventListener('pointerdown', event => {
+      button.setPointerCapture(event.pointerId);
+      touch.add(button.dataset.exploreKey);
+      event.preventDefault();
+    });
+    button.addEventListener('lostpointercapture', () => touch.delete(button.dataset.exploreKey));
+  }
+
+  // Capture the actual viewport so the file includes site light, ride motion and the visitor's own route.
+  function stopRecording() {
+    if (recording?.recorder.state === 'recording') recording.recorder.stop();
+  }
+  recordButton.onclick = () => {
+    if (recording) return stopRecording();
+    if (!scene || !canvas.captureStream || !window.MediaRecorder) return;
+    let stream;
+    try {
+      present();
+      stream = canvas.captureStream(30);
+      const mimeType = ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/mp4']
+        .find(type => MediaRecorder.isTypeSupported(type));
+      const seed = source.seed, recorder = new MediaRecorder(stream, { ...(mimeType && { mimeType }), videoBitsPerSecond: 4_000_000 }),
+        chunks = [];
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      recorder.onstop = () => {
+        stream.getTracks().forEach(track => track.stop());
+        recording = null;
+        recordButton.textContent = 'Record walk';
+        recordButton.setAttribute('aria-pressed','false');
+        if (chunks.length) lastClip = { blob: new Blob(chunks,{ type: recorder.mimeType }), seed };
+        saveButton.disabled = !lastClip;
+        recordStatus.textContent = chunks.length ? 'Recording ready to save.' : 'No frames recorded.';
+      };
+      recorder.onerror = () => {
+        stream.getTracks().forEach(track => track.stop());
+        recording = null;
+        recordButton.textContent = 'Record walk';
+        recordButton.setAttribute('aria-pressed','false');
+        saveButton.disabled = !lastClip;
+        recordStatus.textContent = 'The browser stopped the recording.';
+      };
+      recorder.start(1000);
+      recording = { recorder };
+      recordButton.textContent = 'Stop recording';
+      recordButton.setAttribute('aria-pressed','true');
+      saveButton.disabled = true;
+      recordStatus.textContent = 'Recording the view.';
+    } catch {
+      stream?.getTracks().forEach(track => track.stop());
+      recordStatus.textContent = 'This browser could not record the view.';
+    }
+  };
+  saveButton.onclick = () => {
+    if (!lastClip) return;
+    const { blob, seed } = lastClip, extension = blob.type.includes('mp4') ? 'mp4' : 'webm';
+    downloadBlob(blob,blob.type,'poly-nation-walk-' + seed + '.' + extension);
+  };
+  interact.onclick = action;
+  $('exploreReset').onclick = returnToEntrance;
+  $('exploreLoadTerrain').onclick = () => $('loadSite').click();
+
+  function build(model, materials, next) {
+    context = canvas.getContext('webgl',{ antialias: true, alpha: false, preserveDrawingBuffer: true });
+    renderer ??= createWebGLRenderer(context);
+    if (!renderer) {
+      status.textContent = 'Explore needs WebGL for the first-person Render view.';
+      return;
+    }
+    source = model;
+    signature = next;
+    const previous = requestedView ?? (feet && !passenger ? { feet,yaw,pitch } : null);
+    requestedView = null;
+    if (scene) {
+      stopRecording();
+      scene = ground = graph = renderer.mesh = null;
+      rides = [];
+    }
+    scene = buildRenderScene(model,materials,{ moduleInteriors: true });
+    const { placed,district } = scene, plan = placed.sitePlan;
+    toWorld = district ? ([x,y,z]) => {
+      const c = Math.cos(plan.angle), s = Math.sin(plan.angle);
+      return [plan.position[0]+c*x-s*z,y+plan.foundation,plan.position[1]+s*x+c*z];
+    } : value => [...value];
+    ground = exploreGround(scene.mesh);
+    graph = buildNavigation(placed);
+    const entry = graph.nodes[graph.entry] ?? graph.nodes.find(node => node.kind === 'lobby' && node.f === 0),
+      landing = toWorld(entry?.p ?? [placed.R+4,0,0]), toward = entry && graph.edges[entry.id][0]?.path.at(-1);
+    landing[1] = ground.surface(landing[0],landing[2],landing[1],0.75,1.4) ?? landing[1];
+    start = { feet: landing, yaw: azimuth(sub(toward ? toWorld(toward) : toWorld([0,0,0]),landing)) };
+    rides = exploreRides(scene,graph,toWorld);
+    passenger = queued = null;
+    const level = previous && ground.surface(previous.feet[0],previous.feet[2],previous.feet[1],0.40,0.65);
+    if (level != null) {
+      feet = [previous.feet[0],level,previous.feet[2]];
+      yaw = previous.yaw;
+      pitch = previous.pitch;
+    } else {
+      feet = [...start.feet];
+      yaw = start.yaw;
+      pitch = 0;
+    }
+    status.textContent = district ? 'Walk to a loading platform to board.' : 'Load site terrain to explore West Village.';
+    $('exploreLoadTerrain').hidden = district;
+    lookButton.disabled = $('exploreReset').disabled = false;
+    recordButton.disabled = !canvas.captureStream || !window.MediaRecorder;
+    scene.mesh.renderLighting.roofTransmission = renderRoofTransmission(climateEnvelope(placed,scene.conditions.winter),scene.conditions.light);
+    syncCamera();
+    updateAction();
+    prepareCompanionMotion(scene.mesh,placed,context,renderer,Infinity,district);
+    scene.mesh.perspectiveRanges = exploreDrawRanges(scene.mesh,scene.motion);
+    present();
+  }
+
+  function open(model, materials) {
+    if (panel.hidden) return;
+    const next = JSON.stringify([materials,buildViewLayers(),siteWorkspace.revision,siteWorkspace.renderRevision,
+      state.craneStage,state.craneBearing,state.craneFloor,climateFinStamp(model)]);
+    if (scene && source === model && signature === next && !requestedView) {
+      scene.conditions = siteWorkspace.renderConditions();
+      scene.mesh.renderLighting.roofTransmission = renderRoofTransmission(
+        climateEnvelope(scene.placed,scene.conditions.winter),scene.conditions.light);
+      present();
+      return;
+    }
+    const serial = ++opening;
+    return appWork.run('Preparing Explore…', () => {
+      if (serial === opening && !panel.hidden) build(model,materials,next);
+    });
+  }
+
+  for (const event of ['west-village-change','west-village-light'])
+    document.addEventListener(event, () => { if (!panel.hidden && model) open(model,materialWorkspace.assignments()); });
+  new ResizeObserver(present).observe(canvas);
+
+  return { open,
+    exportDesign: () => requestedView ?? (feet ? { feet: [...feet],yaw,pitch } : null),
+    restoreDesign(saved) {
+      if (Array.isArray(saved?.feet) && saved.feet.length === 3 && saved.feet.every(Number.isFinite) &&
+          Number.isFinite(saved.yaw) && Number.isFinite(saved.pitch)) {
+        requestedView = { feet: saved.feet, yaw: mod(saved.yaw,TAU), pitch: clamp(saved.pitch,-1.39,1.39) };
+      } else if (saved === null) {
+        requestedView = feet = null;
+      }
+    },
+    close() {
+      opening++;
+      stopRecording();
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      keys.clear();
+      touch.clear();
+      lastTick = lastPaint = 0;
+      releaseModelRenderer(canvas,context,renderer,null);
+      scene = ground = graph = source = start = toWorld = context = renderer = queued = passenger = nearby = drag = null;
+      rides = [];
+      lookButton.disabled = $('exploreReset').disabled = recordButton.disabled = interact.disabled = true;
+    }
+  };
+})();

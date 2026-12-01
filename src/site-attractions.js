@@ -541,6 +541,54 @@ function drawOceanMotionBoat(mesh, point, height, axis, pitch, shell, steel, woo
   }
 }
 
+// The boarding interaction and the rendered cars read the same cycle and carriage positions.
+function siteWheelPose(time) {
+  const spokes = 22, phase = mod(time, 31), turn = Math.floor(time / 31) + coasterEase((phase - 5) / 26);
+  return { spokes, phase, angle: turn * TAU / spokes, docked: phase < 5 };
+}
+
+function siteSwingBoatPose(ride, terrain, time) {
+  const { bank, to, from, at, water } = ride, banks = [bank, to + 2.1], middle = (from + to) / 2,
+    axle = Math.max(water + 7.8, ...banks.map(station => siteTerrainHeight(terrain, ...at(0, station)) + 5.2)),
+    phase = mod(time, 34), amplitude = coasterEase((phase-5)/9)*(1-coasterEase((phase-23)/6)),
+    pitch = Math.sin((phase-5)*TAU/6.4)*amplitude*0.91,
+    arm = axle - water - 0.35, c = Math.cos(pitch), sin = Math.sin(pitch),
+    center = at(arm*sin,middle), base = axle - arm*c,
+    point = (along, across, height) => {
+      const [x,z] = at((arm-height)*sin + along*c,middle+across);
+      return [x,base + along*sin + height*c,z];
+    };
+  return { middle, banks, axle, phase, pitch, arm, center, base, point, docked: phase < 5 || phase >= 29 };
+}
+
+function siteCoasterTrainPose(coaster, time) {
+  const { track, sections, frames, cars } = coaster, count = track.length;
+  coaster.trainTiming ??= siteCoasterTiming(track,sections);
+  function interval(values, value) {
+    let a = 0, b = values.length - 1;
+    while (b - a > 1) {
+      const middle = (a + b) >> 1;
+      if (values[middle] <= value) a = middle;
+      else b = middle;
+    }
+    return a;
+  }
+  const { distances, times, total } = coaster.trainTiming, dwell = 6.5,
+    phase = mod(time, times.at(-1) + dwell), elapsed = Math.max(0, phase - dwell), segment = interval(times, elapsed),
+    distance = distances[segment] + (distances[segment + 1] - distances[segment]) *
+      (elapsed - times[segment]) / Math.max(1e-6, times[segment + 1] - times[segment]);
+  function car(index) {
+    const carDistance = mod(distance + ((cars-1)/2 - index) * SITE_COASTER_CAR_PITCH, total),
+      k = interval(distances, carDistance), next = (k + 1) % count,
+      t = (carDistance - distances[k]) / Math.max(1e-6, distances[k + 1] - distances[k]),
+      p = drawingMix(track[k], track[next], t), forward = unit(drawingMix(frames[k].forward, frames[next].forward, t)),
+      blended = drawingMix(frames[k].side, frames[next].side, t),
+      side = unit(sub(blended, forward.map(value => value * dot(blended, forward))));
+    return { p, forward, side, up: cross(forward, side) };
+  }
+  return { car, docked: phase < dwell };
+}
+
 function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOBJ = null, winter = false) {
   const steel = rgb('#54746a'), dark = rgb('#405b57'), wood = rgb('#b89a70'), concrete = rgb('#b9beb3'),
     accent = rgb('#b37661'), cream = rgb('#e2d8c4'), glass = rgb('#8aaeb0'), orange = rgb('#d2a267'),
@@ -553,8 +601,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
     member = (a, b, width = 0.18, paint = steel) => drawAssemblyMember(mesh, a, b, width, paint);
   if (plans.wheel) {
     const p = plans.wheel, rotor = (x, y, depth = 0) => at3(p.at(x, p.center + depth), p.y + y),
-      r = SITE_WHEEL_RADIUS, spokes = 22, phase = mod(time, 31), turn = Math.floor(time / 31) + coasterEase((phase - 5) / 26),
-      angle = turn * TAU / spokes;
+      r = SITE_WHEEL_RADIUS, { spokes, phase, angle } = siteWheelPose(time);
     if (!moving) {
       mesh.mark('Site_Attraction_River_Wheel_Structure', 'Dry south-bank trussed cantilever and axle');
       for (let i = 0; i < 2; i++) {
@@ -736,31 +783,13 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       }
       drawSiteRideAccess(mesh, approach, wood, steel, winter);
     } else {
-      coaster.trainTiming ??= siteCoasterTiming(track,sections);
-      function interval(values, value) {
-        let a = 0, b = values.length - 1;
-        while (b - a > 1) {
-          const middle = (a + b) >> 1;
-          if (values[middle] <= value) a = middle;
-          else b = middle;
-        }
-        return a;
-      }
-      const { distances, times, total } = coaster.trainTiming, dwell = 6.5,
-        elapsed = Math.max(0, mod(time, times.at(-1) + dwell) - dwell), segment = interval(times, elapsed),
-        distance = distances[segment] + (distances[segment + 1] - distances[segment]) *
-          (elapsed - times[segment]) / Math.max(1e-6, times[segment + 1] - times[segment]);
+      const train = siteCoasterTrainPose(coaster, time);
       mesh.mark('Site_Attraction_Coaster_Cars', 'Poly Nation train with teal frames, timber bands and programme colours');
       let previousHitch;
       const cars = coaster.cars, programmeColours = PROGRAMS.map(({ color }) => rgb(color)),
         leadPaint = rgb('#274f48'), carPaint = rgb('#416c60'), timber = rgb('#af8052'), badgePaint = rgb('#e9dcc3');
       for (let i = 0; i < cars; i++) {
-        const carDistance = mod(distance + ((cars-1)/2 - i) * SITE_COASTER_CAR_PITCH, total), k = interval(distances, carDistance), next = (k + 1) % count,
-          t = (carDistance - distances[k]) / Math.max(1e-6, distances[k + 1] - distances[k]),
-          p = drawingMix(at(k), at(k + 1), t), forward = unit(drawingMix(frames[k].forward, frames[next].forward, t)),
-          blended = drawingMix(frames[k].side, frames[next].side, t),
-          side = unit(sub(blended, forward.map(value => value * dot(blended, forward)))),
-          frame = {forward, side, up: cross(forward,side)}, car = (u,v,h) => project(p,frame,u,v,h),
+        const { p, ...frame } = train.car(i), car = (u,v,h) => project(p,frame,u,v,h),
           shell = i === 0 ? leadPaint : carPaint, inlay = programmeColours[i % programmeColours.length];
         if (previousHitch) tube(car(0.70,0,0.27), previousHitch, 0.105, spine);
         previousHitch = car(-0.70,0,0.27);
@@ -803,8 +832,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
   }
   drawSiteBumpers(mesh, plans.bumpers, time, moving, winter);
   for (const p of plans.swings ?? []) if (p) {
-    const middle = (p.from + p.to) / 2, banks = [p.bank, p.to + 2.1],
-      y = Math.max(p.water + 7.8, ...banks.map(bank => siteTerrainHeight(terrain, ...p.at(0, bank)) + 5.2)),
+    const { middle, banks, axle: y, phase, pitch, arm, center, base, point: boat, docked } = siteSwingBoatPose(p, terrain, time),
       pivot = side => at3(p.at(0, middle + side * 0.86), y), landing = p.landing;
     if (!moving) {
       // Keep the side frames on dry ground. The axle spans between them above the boat's sweep.
@@ -850,22 +878,16 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       siteRideBox(mesh, control, siteTerrainHeight(terrain,...control), 1.75, 2.25, 1.8, p.tangent, steel);
     } else {
       mesh.mark('Site_Attraction_Canal_Swing_Boat', 'Swing boat and pivot arms');
-      // Board at rest, build the swing over several passes, then coast back to the same boarding level.
-      const phase = mod(time,34), amplitude = coasterEase((phase-5)/9)*(1-coasterEase((phase-23)/6)),
-        a = Math.sin((phase-5)*TAU/6.4)*amplitude*0.91,
-        swingArm = y - p.water - 0.35, c = Math.cos(a), s = Math.sin(a),
-        center = p.at(swingArm*s,middle), base = y - swingArm*c,
-        boat = (along, across, height) => at3(p.at((swingArm-height)*s + along*c,middle+across),base + along*s + height*c);
       for (const side of [-1,1]) {
         siteRideBox(mesh,p.at(0,middle+side*0.86),y-0.25,0.38,0.50,0.52,p.tangent,dark);
-        const joint = boat(0,side*0.92,swingArm*0.36);
+        const joint = boat(0,side*0.92,arm*0.36);
         member(pivot(side),joint,0.26,dark);
         for (const u of [-1.55,1.55]) member(joint,boat(u,side*0.91,0.57),0.21,steel);
       }
-      drawOceanMotionBoat(mesh, center, base, p.tangent, a, accent, steel, cream);
+      drawOceanMotionBoat(mesh, center, base, p.tangent, pitch, accent, steel, cream);
       // The dock stays outside the hull. Only the hinged threshold reaches across during boarding.
       const gate = coasterEase(Math.min(Math.abs(phase-5), Math.abs(phase-29))/0.8);
-      const open = phase < 5 || phase >= 29 ? gate : 0, atGate = (u,v,h) => at3(p.at(u,middle+v),p.water+h);
+      const open = docked ? gate : 0, atGate = (u,v,h) => at3(p.at(u,middle+v),p.water+h);
       mesh.quad(atGate(-0.68,-1.36,0.66),atGate(0.68,-1.36,0.66),
         atGate(0.68,-1.36+0.30*open,0.96-0.18*open),atGate(-0.68,-1.36+0.30*open,0.96-0.18*open),wood);
       // The side gates swing back over the fixed dock as the threshold comes down.

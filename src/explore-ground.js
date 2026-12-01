@@ -1,0 +1,146 @@
+'use strict';
+
+// Index the rendered surfaces so a visitor can move freely through fitted routes, off the
+// district paths on dry ground, and across stairs and bridges at their actual elevations.
+function exploreGround(mesh) {
+  const size = 4, cells = new Map(), key = (x, z) => Math.floor(x / size) * 65536 + Math.floor(z / size),
+    walkable = [
+      /^(Reference|Site terrain|.*(?:Promenade|_Plaza|Walkable|_Bridge_Deck|_Deck_Surface))/i,
+      /^Site_(?:District_Paths|District_Pedestrian_Bridge_(?:Decks|Approaches)|Foundation_Platform|Canal_Lookout_Deck)/,
+      /^Site_(?:Access_(?:Lobby_Walks|Stairs|Ramps|Moat_Approaches)|Gantry_Ride_Boarding|Firehall_Quay_Stair|Canal_Atrium_Water_Stair)/,
+      /^Site_Attraction_.*(?:Stairs|Gangway|Bank_Path|Boarding|Station|Dock)/,
+      /^Assembly_(?:Floor_|Roof_Deck|Greenhouse_Ground|Atrium_(?:Bridges|.*Stair)|Lobby_Galleries|Open_)/,
+      /^(?:Assembly_Module_(?:Chassis|Terrace|Dock_Collar)|Assembly_Dock_(?:Threshold|Passage)|Circulation_.*_Dock_Thresholds)/,
+      /^(?:Swing_Boarding_(?:Deck|Platform|Stairs|Ramp)|Roof_(?:Pedestrian_Links|Lift_Access)|Crane_Drawbridge)/,
+      /^Infinite_Rinse_.*(?:Walk|Crossing|Boarding)/
+    ],
+    obstacles = [
+      /^(?:Assembly_|Infinite_Rinse_|Swing_(?:Tower|Boarding)|Roof_(?:Railings|Lift_Service)|Crane_.*(?:Columns|Piers|Barrier))/,
+      /^Site_(?:District_Pumphouse|District_Path_Furniture|District_Pedestrian_Bridge_Rails|Canal_Concrete_Walls|Canal_Lookout_Guards)/,
+      /^Site_(?:Foundation_Stem_Walls|Gantry_Ride_Lift|Moat_Guards|Access_Handrails|.*(?:Boarding|Retaining_Walls|Stairs|Dock|Parklet|Plaza|Patio_Enclosure))/
+    ],
+    decoration = /(?:^|_)Ice(?:_|$)|Snow|Graffiti|Paving_Joint|Grain|Shadows|Light|Gondolas|Boarding_Step|_Planting|_Grass|_Rooftop_Panels/i;
+  for (const [index, group] of mesh.groups.entries()) {
+    const { layer } = group, next = mesh.groups[index + 1];
+    if (decoration.test(layer)) continue;
+    const walks = walkable.some(pattern => pattern.test(layer)), blocks = obstacles.some(pattern => pattern.test(layer));
+    if (!walks && !blocks) continue;
+    for (const kind of ['solid', 'glass']) {
+      const vertices = mesh[kind], end = next?.[kind] ?? vertices.length;
+      for (let i = group[kind]; i < end; i += 30) {
+        const normalY = Math.abs(vertices[i + 4]), floor = kind === 'solid' && walks && normalY >= 0.60;
+        if (!floor && (!blocks || normalY >= 0.79 || vertices[i + 6] > 1.1)) continue;
+        const x0 = vertices[i], x1 = vertices[i+10], x2 = vertices[i+20],
+          z0 = vertices[i+2], z1 = vertices[i+12], z2 = vertices[i+22],
+          left = Math.floor((Math.min(x0,x1,x2) - (floor ? 0 : 0.24)) / size),
+          right = Math.floor((Math.max(x0,x1,x2) + (floor ? 0 : 0.24)) / size),
+          front = Math.floor((Math.min(z0,z1,z2) - (floor ? 0 : 0.24)) / size),
+          back = Math.floor((Math.max(z0,z1,z2) + (floor ? 0 : 0.24)) / size);
+        // Offsets refer to the original geometry, including glazed guards, without another mesh copy.
+        const offset = kind === 'glass' ? -i - 1 : i;
+        for (let x = left; x <= right; x++) for (let z = front; z <= back; z++) {
+          const code = x * 65536 + z;
+          let cell = cells.get(code);
+          if (!cell) cells.set(code, cell = { floors: [], obstacles: [] });
+          (floor ? cell.floors : cell.obstacles).push(offset);
+        }
+      }
+    }
+  }
+
+  function surface(x, z, y, up = 0.31, down = 0.48) {
+    const a = mesh.solid;
+    let height = -Infinity;
+    for (const i of cells.get(key(x,z))?.floors ?? []) {
+      if (Math.max(a[i+1], a[i+11], a[i+21]) < y - down ||
+          Math.min(a[i+1], a[i+11], a[i+21]) > y + up) continue;
+      const u = a[i+10] - a[i], v = a[i+12] - a[i+2], w = a[i+20] - a[i], q = a[i+22] - a[i+2],
+        dx = x - a[i], dz = z - a[i+2], cross = u*q - v*w;
+      if (Math.abs(cross) < 1e-8) continue;
+      const b = (dx*q - dz*w) / cross, c = (u*dz - v*dx) / cross;
+      if (b < -1e-6 || c < -1e-6 || b+c > 1.000001) continue;
+      const h = a[i+1]*(1-b-c) + a[i+11]*b + a[i+21]*c;
+      if (h >= y - down && h <= y + up && h > height) height = h;
+    }
+    return Number.isFinite(height) ? height : null;
+  }
+
+  function blocked(x, z, y) {
+    for (const offset of cells.get(key(x,z))?.obstacles ?? []) {
+      const a = offset < 0 ? mesh.glass : mesh.solid, i = offset < 0 ? -offset - 1 : offset;
+      // Step over the vertical faces of treads while keeping the shoulders out of walls and guards.
+      const low = y + 0.27, high = y + 1.65;
+      if (Math.max(a[i+1],a[i+11],a[i+21]) <= low || Math.min(a[i+1],a[i+11],a[i+21]) >= high) continue;
+      const nx = a[i+3], ny = a[i+4], nz = a[i+5];
+      if (Math.abs(ny) > 0.06) {
+        const h = a[i+1] - (nx*(x-a[i]) + nz*(z-a[i+2])) / ny;
+        if (h < low - 0.26 || h > high + 0.26) continue;
+      }
+      for (const p of [i,i+10,i+20]) {
+        const q = p === i+20 ? i : p+10,
+          dx = a[q]-a[p], dz = a[q+2]-a[p+2], px = x-a[p], pz = z-a[p+2],
+          t = clamp((px*dx + pz*dz)/(dx*dx + dz*dz || 1),0,1);
+        if ((px-t*dx)**2 + (pz-t*dz)**2 < 0.215**2) return true;
+      }
+    }
+    return false;
+  }
+
+  function step(at, dx, dz) {
+    // Sliding along one axis lets the visitor turn through doorways without sticking to a wall.
+    for (const [u,v] of [[dx,dz],[dx,0],[0,dz]]) {
+      if (!u && !v) continue;
+      const x = at[0] + u, z = at[2] + v, y = surface(x,z,at[1]);
+      if (y !== null && !blocked(x,z,y)) return [x,y,z];
+    }
+    return at;
+  }
+  return { surface, step };
+}
+
+// Frustum-test static batches before submitting them to the GPU. Walking near a wall
+// should not require drawing the rest of the district, especially on integrated graphics.
+function exploreDrawRanges(mesh, motion) {
+  const ranges = {};
+  for (const kind of ['solid', 'glass', 'lines']) {
+    const a = mesh[kind], batch = [], count = kind === 'lines' ? 960 : 1440,
+      animated = mesh.groups.flatMap((group,i) => /^Crane_(Traveling|Caterpillar|Moat_Barrier|Drawbridge)|^Swing_Crown/.test(group.layer)
+        ? [[group[kind],mesh.groups[i+1]?.[kind] ?? a.length]] : []),
+      movingAt = motion?.starts[kind] ?? a.length;
+    // Bounds reference the scene's buffers. Animated ranges stay visible regardless of their initial pose.
+    for (let start = 0; start < a.length; start += count*10) {
+      const end = Math.min(a.length,start+count*10);
+      if (end > movingAt || animated.some(([first,last]) => start < last && end > first)) {
+        batch.push({ start:start/10, count:(end-start)/10, radius:Infinity });
+        continue;
+      }
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+      for (let i = start; i < end; i += 10) {
+        x0 = Math.min(x0,a[i]); x1 = Math.max(x1,a[i]);
+        y0 = Math.min(y0,a[i+1]); y1 = Math.max(y1,a[i+1]);
+        z0 = Math.min(z0,a[i+2]); z1 = Math.max(z1,a[i+2]);
+      }
+      batch.push({ start:start/10, count:(end-start)/10, center:[(x0+x1)/2,(y0+y1)/2,(z0+z1)/2],
+        radius:Math.hypot(x1-x0,y1-y0,z1-z0)/2 });
+    }
+    ranges[kind] = batch;
+  }
+  return ranges;
+}
+
+function exploreVisibleRanges(ranges, eye, basis, aspect, half) {
+  const sx = aspect*half, dx = Math.hypot(sx,1), dy = Math.hypot(half,1),
+    { back,right,up } = basis, visible = [];
+  for (const range of ranges) {
+    const { count, start, center, radius } = range;
+    if (center) {
+      const relative = sub(center,eye), depth = -dot(relative,back);
+      if (depth+radius < 0.065 || Math.abs(dot(relative,right)) > sx*depth+dx*radius ||
+          Math.abs(dot(relative,up)) > half*depth+dy*radius) continue;
+    }
+    const previous = visible.at(-1);
+    if (previous && previous.start+previous.count === start) previous.count += count;
+    else visible.push({ start,count });
+  }
+  return visible;
+}
