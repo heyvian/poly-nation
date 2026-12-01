@@ -1,5 +1,12 @@
 # Changelog
 
+## Poly Nation Studio for Windows 11
+
+- Open project JSON in a native Godot Forward+ workspace with Model, Plan and Explore views. Use physical walking surfaces, fitted modules and dynamic lifts, tune the rendering quality, and capture PNGs.
+- Edit the main building dimensions, programme shares, site orientation, season and daylight time. Save a regenerated project JSON for both applications.
+- Cache generated scenes locally. Check the Studio release channel for updates and stage checksum-verified packages for launch.
+- Board the cab first and choose a floor inside in both web and desktop Explore.
+
 ## Single viewport during workspace switches
 
 - Keep inactive workspaces out of the layout even when the browser has cached an older stylesheet.

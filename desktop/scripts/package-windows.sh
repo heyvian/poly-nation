@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Godot exports the native project. Its matching release template runs the
+# resulting PCK on Windows, and a small cross-compiled helper bakes project JSON.
+if [[ $# != 2 ]]; then
+  printf '%s\n' 'Usage: package-windows.sh windows_release_x86_64.exe output-directory' >&2
+  exit 2
+fi
+app_root=$(cd "$(dirname "$0")/../.." && pwd)
+template=$(realpath "$1")
+destination=$(realpath -m "$2")
+mkdir -p "$destination"
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+mkdir -p "$stage/generator/desktop/baker"
+version=$(tr -d '\r\n' < "$app_root/desktop/viewer/version.txt")
+printf 'Exporting Poly Nation Studio %s\n' "$version"
+${GODOT_BIN:-godot} --headless --path "$app_root/desktop/viewer" --editor --import
+${GODOT_BIN:-godot} --headless --path "$app_root/desktop/viewer" --export-pack "Windows Desktop" "$stage/Poly Nation Studio.pck"
+cp "$template" "$stage/Poly Nation Studio.exe"
+(
+  cd "$app_root/desktop/baker"
+  GOOS=windows GOARCH=amd64 CGO_ENABLED=0 ${GO_BIN:-go} build -trimpath -ldflags='-s -w -H windowsgui' -o "$stage/poly-nation-baker.exe" .
+)
+cp -R "$app_root/index.html" "$app_root/src" "$app_root/assets" "$stage/generator/"
+cp "$app_root/desktop/baker/scene.js" "$stage/generator/desktop/baker/"
+cp "$app_root/desktop/WINDOWS.txt" "$stage/README.txt"
+cp -R "$app_root/desktop/licenses" "$stage/"
+archive="$destination/Poly-Nation-Studio-Windows-x64.zip"
+(
+  cd "$stage"
+  zip -q -r "$stage/release.zip" "Poly Nation Studio.exe" "Poly Nation Studio.pck" poly-nation-baker.exe README.txt generator licenses
+)
+mv "$stage/release.zip" "$archive"
+sha256sum "$archive"

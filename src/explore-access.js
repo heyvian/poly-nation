@@ -73,6 +73,10 @@ function drawCoreLiftCab(mesh, lift) {
     panel(side * (width / 2 - 0.11), -depth / 2 - 0.17, 0.99, 0.055, 0.053, depth * 0.70, trim);
     panel(side * (width + lift.opening) / 4, -0.16, 0, (width - lift.opening) / 2, height, 0.11, trim);
   }
+  // The cab has its own illuminated floor panel next to the door.
+  panel(width / 2 - 0.117,-0.47,1.02,0.07,0.57,0.25,trim);
+  for (let i = 0; i < 6; i++) panel(width / 2 - 0.157,-0.51+(i%2)*0.076,
+    1.10+Math.floor(i/2)*0.105,0.013,0.036,0.043,lamp);
   panel(0, -depth / 2, height - 0.047, width * 0.51, 0.048, depth * 0.39, lamp);
 }
 

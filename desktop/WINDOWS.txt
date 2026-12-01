@@ -1,0 +1,28 @@
+POLY NATION STUDIO — WINDOWS 11 x64
+
+Extract all files from this ZIP into one folder. Open Poly Nation Studio.exe.
+Keep the PCK, baker executable and generator folder beside Studio.
+
+Open or drop a Poly Nation project JSON. The first open fits the design locally
+and caches its scene. Microsoft Edge or Chrome is needed for that first fit.
+Studio renders the resulting project in its own native Godot Forward+ viewport.
+Installed browser data and network project storage are separate from Studio.
+
+Model and Plan show the current site and building. Explore lets you walk at eye
+height. Click the viewport to capture the mouse, use WASD to move and Shift to
+walk faster. Escape releases the mouse. Use Enter lift to board, then choose a
+floor from inside the cabin. Winter cassette doors open on your approach.
+
+Choose Ultra on a dedicated graphics card to enable indirect lighting, contact
+shadows and reflections. Smooth reduces rendering cost. Save screenshot exports
+the viewport. Building edits are applied when you select Apply and rebuild. Save
+project as writes a Poly Nation JSON file you can also open in the web app.
+
+Studio checks the official release channel. It verifies the published checksum
+and stages any newer package for the next launch. Project files stay wherever
+you saved them. This preview download has no Windows publisher certificate.
+
+This release focuses on the native studio and its Explore renderer. It can
+display saved site assets and authored module materials. The full drawing and
+pollination workspaces, detailed site editing, ride boarding and walkthrough
+recording are available in the web app while the native equivalents develop.

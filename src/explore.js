@@ -68,22 +68,23 @@ const exploreWorkspace = (() => {
       ? 'Nearest lift · ' + Math.max(1,Math.round(closest.distance)) + ' m ' + closest.direction : '';
     if (liftHint.textContent !== hint) liftHint.textContent = hint;
     liftHint.hidden = !hint;
-    const text = liftTrip ? 'Lift in use' : passenger
+    const chooseFloor = Boolean(liftTrip?.selecting && !liftTrip.to),
+      text = chooseFloor ? 'Go to selected floor' : liftTrip ? 'Lift in use' : passenger
       ? passenger.ride.duration ? 'On ' + passenger.ride.name :
         (passenger.ride.docked(passenger.seat) ? 'Leave ' + passenger.ride.name :
           passenger.exiting ? 'Cancel exit request' : 'Exit at the next stop')
       : queued ? 'Cancel boarding request' :
-        nearby?.kind === 'lift' ? 'Take lift' :
+        nearby?.kind === 'lift' ? 'Enter lift' :
         nearby ? (nearby.docked() ? 'Board ' : 'Queue for ') + nearby.name : 'No action nearby';
-    const hideLift = nearby?.kind !== 'lift';
+    const hideLift = !chooseFloor;
     if (liftField.hidden !== hideLift) liftField.hidden = hideLift;
-    if (!liftField.hidden && liftLevel.dataset.lift !== String(nearby.id)) {
-      const destinations = liftDestinations(nearby);
+    if (chooseFloor && liftLevel.dataset.lift !== String(liftTrip.from.id)) {
+      const destinations = [liftTrip.from, ...liftDestinations(liftTrip.from)].sort((a,b) => a.f-b.f);
       liftLevel.replaceChildren(...destinations.map(node => new Option(node.label, String(node.id))));
-      liftLevel.dataset.lift = String(nearby.id);
+      liftLevel.dataset.lift = String(liftTrip.from.id);
       liftLevel.value = String(destinations.find(node => node.f === graph.roofLevel)?.id ?? destinations[0].id);
     }
-    const disabled = Boolean(liftTrip || passenger?.ride.duration) || !(passenger || queued || nearby);
+    const disabled = !chooseFloor && (Boolean(liftTrip || passenger?.ride.duration) || !(passenger || queued || nearby));
     if (interact.disabled !== disabled) interact.disabled = disabled;
     if (displayedAction !== text) {
       displayedAction = text;
@@ -109,15 +110,21 @@ const exploreWorkspace = (() => {
   }
 
   function useLift() {
-    const from = nearby, to = liftDestinations(from).find(node => node.id === Number(liftLevel.value));
-    if (!to) return;
-    const { bank } = from;
-    liftTrip = { from, to, start: [...feet], initial: bank.y, time: 0,
-      call: Math.abs(bank.y - from.seat[1]) / 3.4,
-      travel: Math.max(0.95, Math.abs(from.seat[1] - to.seat[1]) / 3.2) };
+    if (liftTrip) {
+      const { from } = liftTrip,
+        to = from.bank.stops.find(node => node.id === Number(liftLevel.value));
+      if (!to || !liftTrip.selecting) return;
+      liftTrip.to = to;
+      liftTrip.travel = Math.max(0.84, Math.abs(from.seat[1] - to.seat[1]) / 3.2);
+      return;
+    }
+    const from = nearby, { bank } = from;
+    liftTrip = { from, start: [...feet], initial: bank.y, time: 0,
+      call: Math.abs(bank.y - from.seat[1]) / 3.4 };
+    delete liftLevel.dataset.lift;
     yaw = from.yaw + Math.PI;
     pitch = 0;
-    status.textContent = 'Calling the lift for ' + to.label + '.';
+    status.textContent = 'Calling the lift…';
   }
 
   function advanceLift(seconds) {
@@ -138,6 +145,17 @@ const exploreWorkspace = (() => {
       const u = clamp((t - doorTime) / stepTime,0,1);
       feet = u < 0.39 ? drawingMix(trip.start,from.landing,easing(u / 0.39)) :
         drawingMix(from.landing,from.seat,easing((u - 0.39) / 0.61));
+    } else if (!to) {
+      access.moveDoor(from,0);
+      feet = [...from.seat];
+      trip.time = call + boarding;
+      if (!trip.selecting) {
+        trip.selecting = true;
+        if (document.pointerLockElement === canvas) document.exitPointerLock();
+        yaw = from.yaw;
+        pitch = 0;
+        status.textContent = 'Choose a floor inside the lift.';
+      }
     } else if (t < boarding + travel) {
       access.moveDoor(from,0);
       access.moveCab(bank,yBetween(from.seat[1],to.seat[1],(t - boarding) / travel));
@@ -168,7 +186,8 @@ const exploreWorkspace = (() => {
     if (!scene) return;
     updateAction();
     if (interact.disabled) return;
-    if (passenger) {
+    if (liftTrip?.selecting) useLift();
+    else if (passenger) {
       if (passenger.ride.docked(passenger.seat)) leaveRide();
       else {
         passenger.exiting = !passenger.exiting;
@@ -192,7 +211,7 @@ const exploreWorkspace = (() => {
     if (!start) return;
     if (liftTrip) {
       access.moveDoor(liftTrip.from,0);
-      access.moveDoor(liftTrip.to,0);
+      if (liftTrip.to) access.moveDoor(liftTrip.to,0);
       liftTrip = null;
     }
     passenger = queued = null;

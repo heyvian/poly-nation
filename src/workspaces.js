@@ -231,5 +231,9 @@ wheelRender();
     if (!rationale.hidden) window.print();
   });
   const startupWorkspace = Object.hasOwn(workspaces, initialWorkspace) ? initialWorkspace : 'massing';
-  showWorkspace(startupWorkspace, startupWorkspace !== 'massing');
+  if (window.polyNationSceneBake) {
+    // The native viewer only needs the solver and geometry. Leave the browser workspaces closed.
+    project.hidden = true;
+    for (const { panel } of Object.values(workspaces)) panel.hidden = true;
+  } else showWorkspace(startupWorkspace, startupWorkspace !== 'massing');
 })();

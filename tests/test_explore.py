@@ -89,13 +89,20 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     }""")
     assert stops['lift'] and stops['swing'], stops
     move_to(page, stops['lift'])
-    expect(page.locator('#exploreAction')).to_have_text('Take lift')
+    expect(page.locator('#exploreAction')).to_have_text('Enter lift')
+    expect(page.locator('#exploreLiftField')).to_be_hidden()
     page.keyboard.press('e')
+    expect(page.locator('#exploreStatus')).to_have_text('Choose a floor inside the lift.', timeout=15000)
+    expect(page.get_by_label('Lift destination')).to_be_visible()
+    page.get_by_label('Lift destination').select_option(label='Public roof')
+    page.locator('#exploreAction').click()
     expect(page.locator('#exploreStatus')).to_have_text('Riding to Public roof.', timeout=15000)
     expect(page.locator('#exploreStatus')).to_have_text('Arrived at Public roof.', timeout=25000)
     assert viewpoint(page)['feet'][1] > stops['lift'][1] + 5
     assert sum((a-b)**2 for a,b in zip(viewpoint(page)['feet'],stops['roof'])) < 0.04
-    expect(page.locator('#exploreAction')).to_have_text('Take lift')
+    expect(page.locator('#exploreAction')).to_have_text('Enter lift')
+    page.locator('#exploreAction').click()
+    expect(page.locator('#exploreStatus')).to_have_text('Choose a floor inside the lift.', timeout=15000)
     page.get_by_label('Lift destination').select_option(label='Ground floor')
     page.locator('#exploreAction').click()
     expect(page.locator('#exploreStatus')).to_have_text('Arrived at Ground floor.', timeout=25000)

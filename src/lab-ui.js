@@ -1610,7 +1610,7 @@ function restoreProjectSelect(control, value) {
 }
 
 // The portable study keeps authored settings, site placement and trial records beside derived geometry.
-$('export').onclick = () => {
+function exportProjectData() {
   if (pending) update();
   if (!model) return;
   const m = model, placed = siteWorkspace.designModel(m), site = placed.sitePlan,
@@ -1759,7 +1759,11 @@ $('export').onclick = () => {
       }),
       totalArea: m.total
     };
-  downloadBlob(JSON.stringify(data, null, 2), 'application/json', 'poly-nation-project-' + state.seed + '.json');
+  return data;
+}
+$('export').onclick = () => {
+  const data = exportProjectData();
+  if (data) downloadBlob(JSON.stringify(data, null, 2), 'application/json', 'poly-nation-project-' + state.seed + '.json');
 };
 // Local save + portable state import. File URLs may have browser-specific storage behavior.
 // Local working state stays available offline between visits to the studio model.
@@ -1972,27 +1976,30 @@ function restoreSaved() {
 }
 $('import').onclick = () => $('importFile').click();
 // Restore the authored design and its site inputs before deriving rooms, docks, routes and readouts.
+function restoreProjectInputs(data) {
+  applySaved(data);
+  const settings = data.workspaces;
+  if (settings?.materials) materialWorkspace.restoreDesign(settings.materials);
+  if (settings?.build) openBuildWorkspace.restoreDesign(settings.build);
+  if (settings?.drawings) openDrawingWorkspace.restoreDesign(settings.drawings);
+  if (settings?.render) openRenderWorkspace.restoreDesign(settings.render);
+  if (settings && Object.hasOwn(settings,'explore')) exploreWorkspace.restoreDesign(settings.explore);
+  if (settings?.climate) climateWorkspace.restoreDesign(settings.climate);
+  if (settings?.print) printWorkspace.restoreDesign(settings.print);
+  siteWorkspace.restoreDesign(data.site, data.schemaVersion >= 20);
+  initCrossUI();
+  wheelRender();
+  update({ preserveAllocation: true, notifyViews: false, deferMassing: true });
+}
 $('importFile').onchange = async () => {
   const f = $('importFile').files[0];
   if (!f) return;
   try {
     const data = JSON.parse(await f.text());
     await appWork.run('Restoring the design…', () => {
-      applySaved(data);
-      const settings = data.workspaces;
-      if (settings?.materials) materialWorkspace.restoreDesign(settings.materials);
-      if (settings?.build) openBuildWorkspace.restoreDesign(settings.build);
-      if (settings?.drawings) openDrawingWorkspace.restoreDesign(settings.drawings);
-      if (settings?.render) openRenderWorkspace.restoreDesign(settings.render);
-      if (settings && Object.hasOwn(settings,'explore')) exploreWorkspace.restoreDesign(settings.explore);
-      if (settings?.climate) climateWorkspace.restoreDesign(settings.climate);
-      if (settings?.print) printWorkspace.restoreDesign(settings.print);
-      siteWorkspace.restoreDesign(data.site, data.schemaVersion >= 20);
-      initCrossUI();
-      wheelRender();
       // Commit all inputs before rebuilding the selected workspace once.
-      update({ preserveAllocation: true, notifyViews: false, deferMassing: true });
-      projectNavigation.restoreDesign(settings?.navigation);
+      restoreProjectInputs(data);
+      projectNavigation.restoreDesign(data.workspaces?.navigation);
       saveNow();
     });
   } catch (e) {

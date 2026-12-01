@@ -1,0 +1,20 @@
+config_version=5
+
+[application]
+config/name="Poly Nation Studio"
+run/main_scene="res://studio.tscn"
+config/features=PackedStringArray("4.6", "Forward Plus")
+
+[display]
+window/size/viewport_width=1500
+window/size/viewport_height=940
+window/stretch/mode="canvas_items"
+
+[physics]
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="mobile"
+anti_aliasing/quality/use_taa=true
+textures/default_filters/anisotropic_filtering_level=4

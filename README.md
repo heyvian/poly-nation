@@ -3,6 +3,10 @@
 
 A student-directed architectural research instrument for the Poly Nation / Infinite Rinse studio project: a stable mixed-use ring, adaptive plug-in modules, relationships, play and multispecies occupation, with a heuristic cross-pollination performance metric.
 
+## Windows 11 Studio
+
+Poly Nation Studio opens the same saved project in a native Godot Forward+ workspace. Use Model or Plan to inspect the design and Explore to walk at eye height. Edit the main building, programme and site settings and save a new portable project JSON. Choose Ultra for indirect lighting, screen-space reflections and contact shadows on a dedicated GPU. Studio caches the solved scene locally and checks for newer Windows releases on launch. [Windows download](https://github.com/heyvian/poly-nation/releases/latest) · [Desktop build and feature coverage](desktop/README.md)
+
 ## Design workflow
 
 Use **Find settings** in the header or press **Ctrl+K** or **⌘K**. Search by name or keyword and choose a match to open its workspace, tab, and section. Search for **solar panels** to find the mast, gantry, and module options. The module option appears when **Generate unique units** is enabled.
@@ -87,7 +91,7 @@ Changing the 220, 260 or 300 mm concrete slab in Build sets a 4.20, 4.24 or 4.28
 
 **Explore** opens the Render scene at eye height with the furnished modules, site light and seasonal finishes. With WebGL enabled, walk using **WASD**, hold **Shift** to move faster, and drag the view or choose **Capture mouse** to look around. **Esc** releases the mouse. Arrow keys move and turn, and **I/J/K/L** also look around. On touchscreens, hold an on-screen arrow and drag the view. Load the terrain to reach the placed site attractions.
 
-Follow the nearest-lift cue to a lift door and choose a destination. Press **E** or **Take lift** to enter the cab and ride to the selected floor. The lift doors on the public roof also serve the return trip. Walk through an installed module’s dock to visit its furnished interior. In winter, its entry doors slide open on approach and close after you pass. Secured docks stay closed.
+Follow the nearest-lift cue to a lift door. Press **E** or **Enter lift** to call and board the cab. Inside, choose a destination and select **Go to selected floor**. The lift doors on the public roof also serve the return trip. Walk through an installed module’s dock to visit its furnished interior. In winter, its entry doors slide open on approach and close after you pass. Secured docks stay closed.
 
 At a ride platform, press **E** or use the displayed action to board during the loading stop or queue for the next one. Once aboard, press **E** to leave at the next stop. The tower swings, gantry ride, Ferris wheel, coaster, Ocean Motion and waterslide use their modeled routes when fitted. Bumper hovercraft can be boarded or left when a boat is alongside its dock. The ride studies are schematic.
 

@@ -1,0 +1,148 @@
+'use strict';
+
+// Package the solved architectural mesh as GLB. Vertex colors are retained as
+// the basis of the native renderer's physical materials.
+function desktopScene(mesh, center) {
+  const bins = new Map(), bounds = (x,y,z) => {
+    const u = x-center[0], v = z-center[2], distance = Math.max(Math.abs(u),Math.abs(v)),
+      size = distance < 140 ? 30 : distance < 400 ? 105 : 230;
+    return [size,Math.floor(u/size),Math.floor(y/35),Math.floor(v/size)].join('_');
+  };
+  const solidBlock = /^(Assembly_|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|Canal_Concrete|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_.*(?:Dock|Stair)))/;
+  const walk = /^(Reference|Site terrain|Atrium_|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
+  const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
+  const under = (layer, kind, vertices, i) => {
+    if (ornament.test(layer)) return false;
+    if (kind === 'glass') return /Guard|Glazing|Module_Skin|Patio_Enclosure/.test(layer) && Math.abs(vertices[i+4]) < 0.8;
+    return solidBlock.test(layer) || walk.test(layer) && vertices[i+4] > 0.55;
+  };
+  const sources = [];
+  for (const kind of ['solid','glass']) {
+    const a = mesh[kind], finishes = mesh.renderSurfaces[kind];
+    for (const [index, group] of mesh.groups.entries()) {
+      const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length;
+      if (end <= from || (layer === 'Reference' && kind !== 'solid')) continue;
+      const movement = /^(Assembly_Core_Lift_Leaf|Assembly_Core_Lift_Cab|Assembly_Module_Auto_Door|Swing_Crown_and_Seats)$/.exec(layer);
+      const keyFor = i => {
+        const style = finishes[i/10] || 0;
+        const blend = kind === 'glass' && a[i+9] < 0.99;
+        const binding = movement?.[1] ?? '';
+        const tile = binding ? name : bounds(a[i],a[i+1],a[i+2]);
+        const collides = !binding && under(layer, kind, a, i);
+        return [tile, style, blend, collides, binding].join('|');
+      };
+      sources.push({ a, kind, from, end, keyFor, name });
+      for (let i = from; i+29 < end; i += 30) {
+        const key = keyFor(i);
+        if (!bins.has(key)) bins.set(key, { key, name, count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
+        bins.get(key).count += 3;
+      }
+    }
+  }
+  const doc = { asset: { version:'2.0', generator:'Poly Nation' }, scene:0,
+    scenes:[{nodes:[]}], nodes:[], meshes:[], materials:[], buffers:[{byteLength:0}], bufferViews:[], accessors:[] };
+  const materialIds = new Map();
+  let size = 0;
+  for (const bin of bins.values()) {
+    bin.offset = size;
+    bin.write = size;
+    size += bin.count * 28;
+  }
+  const bytes = new ArrayBuffer(size), payload = new DataView(bytes),
+    linear = Array.from({length:256}, (_, i) => Math.round((i/255 <= .04045 ?
+      (i/255)/12.92 : ((i/255 + .055)/1.055)**2.4) * 255));
+  const byte = x => Math.round(clamp(x,0,1)*255);
+  const colorEncoder = x => linear[byte(x)];
+  for (const { a, from, end, keyFor, kind } of sources) for (let i = from; i+29 < end; i += 30) {
+    const bin = bins.get(keyFor(i));
+    for (const j of [i, i+10, i+20]) {
+      const pos = bin.write;
+      for (let axis=0; axis<3; axis++) {
+        const coordinate = Math.fround(a[j+axis]);
+        bin.min[axis] = Math.min(bin.min[axis], coordinate);
+        bin.max[axis] = Math.max(bin.max[axis], coordinate);
+        payload.setFloat32(pos+axis*4,coordinate,true);
+        payload.setFloat32(pos+12+axis*4,a[j+3+axis],true);
+      }
+      for (let c=0; c<3; c++) payload.setUint8(pos+24+c,colorEncoder(a[j+6+c]));
+      payload.setUint8(pos+27,kind === 'glass' ? byte(a[j+9]) : 255);
+      bin.write += 28;
+    }
+  }
+  const moving = {};
+  for (const bin of bins.values()) {
+    const [, profile, alpha, solid, binding] = bin.key.split('|'),
+      material = profile + '/' + alpha;
+    if (!materialIds.has(material)) {
+      materialIds.set(material,doc.materials.length);
+      doc.materials.push({name:'Family_' + profile + '_' + alpha, doubleSided:true,
+        alphaMode:alpha === 'true' ? 'BLEND':'OPAQUE',
+        pbrMetallicRoughness:{metallicFactor:0,roughnessFactor:0.85}});
+    }
+    const view = doc.bufferViews.push({buffer:0,byteOffset:bin.offset,byteLength:bin.count*28,byteStride:28,target:34962})-1;
+    const accessor = (offset, type, componentType, extra={}) => doc.accessors.push({bufferView:view,
+      byteOffset:offset,count:bin.count,type,componentType,...extra})-1;
+    const attributes = { POSITION:accessor(0,'VEC3',5126,{min:bin.min,max:bin.max}), NORMAL:accessor(12,'VEC3',5126),
+      COLOR_0:accessor(24,'VEC4',5121,{normalized:true}) };
+    const shape = doc.meshes.push({primitives:[{attributes,material:materialIds.get(material)}]})-1,
+      name = 'PN_' + (solid === 'true' ? 'Solid_' : 'Visual_') + doc.nodes.length,
+      node = doc.nodes.push({mesh:shape,name})-1;
+    doc.scenes[0].nodes.push(node);
+    if (binding) (moving[binding + '/' + bin.name] ??= []).push(name);
+  }
+  doc.buffers[0].byteLength = size;
+  const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
+    chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
+  return { moving, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
+    json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
+}
+
+async function bakeDesktopProject() {
+  const api = new URLSearchParams(location.search).get('key');
+  const endpoint = name => './' + name + '?key=' + encodeURIComponent(api);
+  try {
+    const response = await fetch(endpoint('__project'));
+    if (!response.ok) throw new Error('The selected project could not be opened.');
+    const authored = await response.json();
+    if (!authored?.state || typeof authored.state !== 'object') throw new Error('Choose a Poly Nation project JSON file.');
+    restoreProjectInputs(authored);
+    const scene = buildRenderScene(model,materialWorkspace.assignments(),{walkthrough:true,moduleInteriors:true,gpu:true}),
+      {placed,district,conditions,mesh} = scene, plan = placed.sitePlan, graph = buildNavigation(placed),
+      angle = district ? plan.angle : 0, c = Math.cos(angle), s = Math.sin(angle),
+      point = ([x,y,z]) => district ? [plan.position[0]+c*x-s*z,y+plan.foundation,plan.position[1]+s*x+c*z] : [x,y,z],
+      next = graph.edges[graph.entry]?.[0]?.path.at(-1),
+      entry = graph.nodes[graph.entry]?.p ?? [placed.R+4,0.4,0], toward = next ?? [0,0,0],
+      {moving,geometry} = desktopScene(mesh,point([0,0,0])), lights = mesh.renderLighting;
+    const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
+    const move = Object.entries(moving).filter(([key])=>key.startsWith('Assembly_Module_Auto_Door/')).map(([key,nodes])=>{
+      const [,id,side] = key.split('/'), slot = placed.slots.find(x=>x.i===Number(id));
+      const transform = craneFrame(null,slot.angle);
+      return {nodes,sill:point(transform.point(dockFootRadius(placed),0,dockWalkLevel(buildStorey(placed,slot.f)))),
+        yaw:slot.angle+angle, side:Number(side)};
+    });
+    const roomLights = placed.slots.filter(slot => !slot.blocked && (slot.p !== EMPTY || slot.use === 'retail'))
+      .map(slot => ({ position:point(craneFrame(null,slot.angle).point(dockFootRadius(placed)+4,0,
+        buildStorey(placed,slot.f).base+2.39)), reach:5.0, intensity:0.50 }));
+    const metadata = {
+      version:1, seed:placed.seed, floors:placed.layers.length, district, modules:placed.count,
+      start:point(entry), forward:point(toward), focus:point([0,placed.roofPlan.y*0.48,0]), extent:placed.R+24,
+      sunlight:conditions.light.direction, winter:conditions.winter, day:conditions.date, time:conditions.clock,
+      lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
+      move, moving, swingPivot:point([0,0,0]),
+      fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36).map(light=>({
+        position:point([light.x,buildStorey(placed,f).soffit-.12,light.z]), reach:light.reach, intensity:light.intensity
+      }))).concat(roomLights)
+    };
+    const notes = await fetch(endpoint('__metadata'),{method:'POST',body:JSON.stringify(metadata)});
+    if (!notes.ok) throw new Error('Could not write the native scene description.');
+    const updated = exportProjectData();
+    if (authored.workspaces?.navigation) updated.workspaces.navigation = authored.workspaces.navigation;
+    const project = await fetch(endpoint('__save'),{method:'POST',body:JSON.stringify(updated)});
+    if (!project.ok) throw new Error('Could not retain the authoring state.');
+    const uploaded = await fetch(endpoint('__scene'),{method:'POST',body:geometry});
+    if (!uploaded.ok) throw new Error('Could not write the native geometry file.');
+  } catch (error) {
+    await fetch(endpoint('__error'),{method:'POST',body:String(error.stack || error)});
+  }
+}
+bakeDesktopProject();
