@@ -15,6 +15,52 @@ function coasterOutlineCheck(outline) {
     (!margin || edges.every(edge => canalWalkDistance(point, edge).distance >= margin));
 }
 
+// Use the sketched line to orient a corridor. Leave room to either side for the return leg,
+// dry station, and supports, then let the same area fitter check track and clearances.
+function siteCoasterGuideAreas(points, registration) {
+  const scale = westVillageScale(registration), guide = [];
+  function simplify(from, to) {
+    let farthest = -1, error = 4.5 / scale;
+    for (let i = from + 1; i < to; i++) {
+      const { distance } = canalWalkDistance(points[i], [points[from], points[to]]);
+      if (distance > error) { farthest = i; error = distance; }
+    }
+    if (farthest < 0) guide.push(points[from]);
+    else {
+      simplify(from, farthest);
+      simplify(farthest, to);
+    }
+  }
+  simplify(0, points.length - 1);
+  guide.push(points.at(-1));
+  const runs = guide.slice(1).map((point, i) => sub(point, guide[i])),
+    length = runs.reduce((sum, edge) => sum + Math.hypot(...edge) * scale, 0),
+    tangents = runs.map(edge => unit(edge)), normals = tangents.map(([x,y]) => [-y,x]),
+    width = clamp(length * 0.48, 43, 86), cap = clamp(length * 0.15, 9, 22), areas = [];
+  function side(offset, extension) {
+    return guide.map(([x,y], i) => {
+      const before = normals[i-1] ?? normals[0], after = normals[i] ?? normals.at(-1),
+        join = unit([before[0] + after[0], before[1] + after[1]]),
+        spread = offset / Math.max(0.62, dot(join, before));
+      if (i === 0) { x -= tangents[0][0] * extension; y -= tangents[0][1] * extension; }
+      if (i === guide.length - 1) { x += tangents.at(-1)[0] * extension; y += tangents.at(-1)[1] * extension; }
+      return [x + join[0] * spread, y + join[1] * spread];
+    });
+  }
+  for (const balance of [0.50, 0.23, 0.77, 0, 1]) {
+    for (const breadth of [width, Math.max(36, 0.77 * width)]) {
+      for (const extension of [cap, 0]) {
+        const left = side(balance * breadth / scale, extension / scale),
+          right = side((balance - 1) * breadth / scale, extension / scale),
+          area = [...left, ...right.reverse()];
+        if (area.length <= 50 && siteValidPlacementOutline(area)) areas.push(area);
+        if (areas.length === 10) return areas;
+      }
+    }
+  }
+  return areas;
+}
+
 // Carry the upright direction of the underlying route through an inversion as the rail is resampled.
 function sampleCoasterPath(path, spacing, hints = null, kinds = null) {
   const lengths = [0];

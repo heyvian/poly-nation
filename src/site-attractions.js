@@ -172,7 +172,7 @@ function siteCoasterOccupied(fit) {
   return siteDistrictIndex(occupied, 13);
 }
 
-function planSiteAttractions(options, terrain, surface, registration, project = null) {
+function planSiteAttractions(options, terrain, surface, registration, project = null, coasterDraft = null) {
   const empty = { swings: [], docks: [], bumpers: [], coasters: [], plazas: [] };
   if (!terrain || !surface || !options) return empty;
   const outlines = options.coasters ?? (options.coaster ? [options.coaster] : []);
@@ -292,11 +292,16 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
       }
       return true;
     },
-    coasters = outlines.map(outline => {
+    coasters = outlines.map((outline, index) => {
       levels.clear();
-      const fit = siteCoasterFit(outline.map(convert), fitTerrain, stationClear, clearance, supportClear, memberClear);
-      if (fit) coasterObstacles.push(siteCoasterOccupied(fit));
-      return fit;
+      const candidates = coasterDraft?.index === index ? coasterDraft.areas : [outline];
+      for (const candidate of candidates) {
+        const fit = siteCoasterFit(candidate.map(convert), fitTerrain, stationClear, clearance, supportClear, memberClear);
+        if (!fit) continue;
+        coasterObstacles.push(siteCoasterOccupied(fit));
+        return { ...fit, pageOutline: candidate };
+      }
+      return null;
     }),
     waterfrontCuts = siteDistrictIndex([...docks, ...swings, ...bumpers, wheel].flatMap(ride => ride?.approach.cuts ?? [])),
     plazas = sitePlacedPlazas(options.plazas, project, fitTerrain, registration, network, (foot, ...height) => {

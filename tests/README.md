@@ -11,6 +11,7 @@ python tests/test_module_design.py
 python tests/test_module_crane.py
 python tests/test_site_and_plan.py
 python tests/test_site_editor.py
+python tests/test_coaster_line.py
 python tests/test_connections.py
 python tests/test_shared_lobbies.py
 python tests/test_atrium_render.py
@@ -26,6 +27,8 @@ Set `CHROMIUM_PATH` to use a particular Chromium executable. The suites serve th
 `test_atrium_render.py` checks full shared lobbies on core and bridge routes, casework-supported quarter domes, wall-scribed benches, paper pendant placement, shared program lobbies, capsule fit, two inward-facing groups of five, open bridge routes and the seating toggle in the six-level seed 609 layout, migration of saved Materials corridors, close zoom, reachable atrium stairs, bridge bearings, lighting controls and Render restoration.
 
 `test_site_editor.py` checks selecting numbered markers, rejecting crossed outlines, cancelling a redraw, plan pan and zoom, deleting a single grove and restoring it with Undo, JSON-backed storage restoration, and mobile controls.
+
+`test_coaster_line.py` checks two-point generation, a saved boundary with a supported closed circuit, undo, area input, and mobile guide placement.
 
 `test_settings_search.py` checks keyboard navigation, shared and workspace settings, a collapsed sidebar and details group, module solar prerequisites, the Site plan mode, and focus on mobile.
 

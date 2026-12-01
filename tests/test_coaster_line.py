@@ -1,0 +1,83 @@
+"""Draw a guide in the Site editor and keep the generated circuit in the project."""
+
+import os
+from pathlib import Path
+import shutil
+
+from playwright.sync_api import expect, sync_playwright
+
+from browser_fixture import serve_lab
+
+
+ROOT = Path(__file__).resolve().parents[1]
+START, END = [345, 390], [360, 343]
+
+
+def setup(page, url):
+    page.add_init_script("sessionStorage.setItem('poly-nation-active-view', 'site')")
+    page.goto(url)
+    page.evaluate('''() => {
+      Object.assign(state, {floors: 2, modules: 4, animateSwing: false, simRunning: false});
+      siteWorkspace.restoreDesign({ ...siteWorkspace.exportDesign(), pin:[346,448], mode:'plan', linkDesign:false,
+        condition:'existing', attractions:{}, terrain:{count:17, datum:1050, elevations:Array(289).fill(1050)} });
+      update();
+    }''')
+    plan = page.locator('#sitePlacementPlan')
+    plan.scroll_into_view_if_needed()
+    return plan
+
+
+def screen(plan, point):
+    return plan.evaluate('''(svg, [x,y]) => {
+      const p = new DOMPoint(x,y).matrixTransform(svg.getScreenCTM());
+      return [p.x,p.y];
+    }''', point)
+
+
+with serve_lab(ROOT) as url, sync_playwright() as p:
+    browser = p.chromium.launch(
+        executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'),
+        args=['--no-sandbox', '--disable-webgl'],
+    )
+    page = browser.new_page(viewport={'width': 1380, 'height': 900})
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    plan = setup(page, url)
+    tool = page.locator('#siteAttractionTool')
+    finish = page.locator('#siteCloseCoaster')
+    tool.select_option('coaster')
+    page.mouse.click(*screen(plan, START))
+    expect(finish).to_be_disabled()
+    page.mouse.click(*screen(plan, END))
+    expect(finish).to_be_enabled()
+    finish.click()
+    expect(page.locator('#siteAttractionStatus')).to_contain_text('m of track', timeout=60000)
+    expect(page.locator('#sitePlacedObjects')).to_have_value('coaster:0')
+    assert page.evaluate('''() => {
+      const [outline] = siteWorkspace.exportDesign().attractions.coasters,
+        fitted = siteWorkspace.phase3Plan(model).fitted.coasters[0];
+      return outline.length >= 4 && siteValidPlacementOutline(outline) && fitted.track.length > 60 &&
+        coasterDistance(fitted.track.at(-1), fitted.track[0]) < 2 && fitted.structure.bents.length > 0;
+    }''')
+
+    page.locator('#siteUndoAttraction').click()
+    assert page.evaluate('siteWorkspace.exportDesign().attractions.coasters.length === 0')
+    tool.select_option('coaster')
+    for point in [[319,390], [345,389], [363,361], [352,338]]:
+        page.mouse.click(*screen(plan, point))
+    expect(finish).to_be_enabled()
+    expect(plan.locator('[data-site-close-outline]')).to_be_visible()
+    page.locator('#siteCancelPlacement').click()
+
+    phone = browser.new_page(viewport={'width': 390, 'height': 850}, is_mobile=True, has_touch=True)
+    plan = setup(phone, url)
+    phone.locator('#siteAttractionTool').select_option('coaster-line')
+    finish = phone.locator('#siteCloseCoaster')
+    plan.scroll_into_view_if_needed()
+    for point in [START, [351,365], END]:
+        phone.touchscreen.tap(*screen(plan, point))
+    expect(finish).to_be_enabled()
+    expect(plan.locator('[data-site-close-outline]')).to_have_count(0)
+    assert not errors, errors
+    browser.close()
+    print('Two-point coaster fit, saved outline, closed area input and mobile line sketch passed.')

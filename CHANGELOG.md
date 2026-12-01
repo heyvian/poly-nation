@@ -1,5 +1,9 @@
 # Changelog
 
+## Generate coasters from a drawn line
+
+- Draw a line on the Site plan by dragging or placing points, then choose **Generate coaster**. The fitter searches around the guide for a closed circuit with a station and supports. Save the fitted area with the project so the coaster can refit when the site changes.
+
 ## Release inactive workspace previews
 
 - Release a workspace’s scene, graphics buffers and canvas backing store when switching away. Site also releases its terrain preview when returning to Place on plan.
