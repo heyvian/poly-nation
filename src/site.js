@@ -60,7 +60,7 @@ const siteWorkspace = (() => {
     fallback = null,
     design = null,
     lastDesign = null;
-  let focusBuilding = false, freightPin = null, districtWalk = null;
+  let focusBuilding = false, terrainNeedsFit = true, freightPin = null, districtWalk = null;
   const initialAttractions = () => ({ wheel:[350,321],coasters:[],swings:[],docks:[],bumpers:[],forests:[],plazas:[] });
   let attractions = initialAttractions(), outlineDraft = [], attractionNotice = '',
     selectedObject = '', movingObject = null, attractionCache = null,
@@ -465,8 +465,15 @@ const siteWorkspace = (() => {
         (steepApproaches ? ` ${steepApproaches} ${steepApproaches === 1 ? 'bridge has an approach' : 'bridges have approaches'} above the 5% study grade.` : '');
     }
     prepareCompanionMotion(scene, placed, context, renderer, Infinity, true);
-    if (fit) fitCurrentView();
+    if (fit || terrainNeedsFit) fitCurrentView();
+    terrainNeedsFit = false;
     applyDaylight();
+  }
+
+  // The saved placement and terrain still serve the shared design and the plan editor.
+  function releaseTerrainPreview() {
+    if (renderer || fallback) releaseModelRenderer(canvas, context, renderer, fallback);
+    assembly = scene = attractionMotion = context = renderer = fallback = null;
   }
 
   function renderConditions() {
@@ -1131,9 +1138,8 @@ const siteWorkspace = (() => {
     lastDesign = activeDesign;
     updatePlan();
     syncStatus();
-    if (panel.hidden || mode !== 'terrain') {
-      if (fit) scene = null;
-    } else rebuild(fit);
+    if (panel.hidden || mode !== 'terrain') terrainNeedsFit ||= fit;
+    else rebuild(fit);
     save();
     document.dispatchEvent(new CustomEvent('west-village-change', { detail: { model } }));
   }
@@ -1164,13 +1170,19 @@ const siteWorkspace = (() => {
     $('siteTerrainMode').setAttribute('aria-pressed', String(!showPlan));
     $('sitePlanPanel').hidden = $('sitePlanField').hidden = $('sitePlanExtentField').hidden = !showPlan;
     $('siteTerrainPanel').hidden = showPlan;
-    $('siteCirculationStatus').hidden = true;
+    if (showPlan || !scene) $('siteCirculationStatus').hidden = true;
     $('siteTerrainEmpty').hidden = Boolean(terrain);
     $('siteViewport').hidden = !terrain;
-    if (showPlan) updatePlan();
-    else if (draw && terrain) appWork.run('Preparing the site view…', () => {
-      if (mode === value) rebuild(!scene);
-    });
+    if (showPlan) {
+      stopModelMotion();
+      releaseTerrainPreview();
+      updatePlan();
+    } else {
+      $('sitePlanImage').removeAttribute('href');
+      if (draw && terrain && !scene) appWork.run('Preparing the site view…', () => {
+        if (mode === value && !scene) rebuild();
+      });
+    }
   }
 
   load.onclick = async () => {
@@ -1212,7 +1224,7 @@ const siteWorkspace = (() => {
     directions = null;
     pin = point;
     // Returning from the plan should follow the moved building when its close-up is active.
-    if (focusBuilding) scene = null;
+    if (focusBuilding) terrainNeedsFit = true;
     return queueChange();
   }
 
@@ -1666,6 +1678,7 @@ const siteWorkspace = (() => {
       selectedObject = attractionNotice = '';
       movingObject = attractionCache = assembly = scene = undoObjectEdit = null;
       focusBuilding = false;
+      terrainNeedsFit = true;
       attractionTime = 0;
       attractionTool.value = 'select';
       setPlanExtent();
@@ -1766,11 +1779,16 @@ const siteWorkspace = (() => {
         assemblyOptions = { assignments, layers, craneSettings };
         assembly = null;
         scene = null;
+        terrainNeedsFit = true;
       }
       $('sitePumphouseHeight').textContent = `${WEST_VILLAGE_PUMPHOUSE.name} uses the mapped footprint and an estimated ${WEST_VILLAGE_PUMPHOUSE.height} m height.`;
       syncStatus();
       applyDaylight();
       setMode(mode);
+    },
+    close() {
+      releaseTerrainPreview();
+      $('sitePlanImage').removeAttribute('href');
     }
   };
 })();

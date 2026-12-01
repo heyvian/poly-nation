@@ -814,6 +814,15 @@ const materialWorkspace = (() => {
       syncModuleDesign({ takeoff: false });
       syncStudy();
     },
+    close() {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      diagramObserver.disconnect();
+      drawDetail = null;
+      details.replaceChildren();
+      releaseModelRenderer(materialCanvas, materialGL, materialRenderer, materialSoftware);
+      mesh = materialGL = materialRenderer = materialSoftware = null;
+    },
     assignments() {
       restoreStudy();
       return study.assignments;

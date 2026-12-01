@@ -112,6 +112,7 @@ function addRationaleDrawingViewer(root) {
     <div class="dr-drawing-scroll" tabindex="0" aria-label="Scrollable drawing"><img alt=""></div>`;
   root.append(viewer);
   const enlarged = viewer.querySelector('img'), scroll = viewer.querySelector('.dr-drawing-scroll');
+  viewer.addEventListener('close', () => enlarged.removeAttribute('src'));
   for (const img of diagrams) {
     const open = document.createElement('button');
     open.type = 'button';

@@ -10,6 +10,11 @@ const PROJECT_IMAGE_ASSETS = {
 };
 let cachedProjectImages;
 
+function clearProjectImages() {
+  cachedProjectImages?.releaseScene();
+  cachedProjectImages = null;
+}
+
 function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(model)) {
   const conditions = siteWorkspace.renderConditions(), { dockStructure, slabThickness } = buildViewLayers(),
     key = JSON.stringify([siteWorkspace.revision, siteWorkspace.renderRevision, conditions.date, conditions.clock,
@@ -185,15 +190,20 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
 
 // Read only figures marked as current. Historic evidence stays associated with the design stage it documents.
 function updateProjectFigures(container, images) {
-  for (const img of container.querySelectorAll('img[data-project-image]')) {
-    const { url, source, note, alt } = images.get(img.dataset.projectImage);
-    if (!url) continue;
-    img.src = url;
-    img.dataset.projectSource = source;
-    const credit = img.closest('figure')?.querySelector('.dr-project-image-source');
-    if (credit) credit.textContent = note;
-    if (alt) img.alt = alt;
-    if (source === 'plan') img.alt = img.dataset.projectImage === 'gantry-plan'
-      ? 'Registered plan showing the current gantry location.' : 'Registered Parcel 4 plan showing the building placement and routes.';
+  try {
+    for (const img of container.querySelectorAll('img[data-project-image]')) {
+      const { url, source, note, alt } = images.get(img.dataset.projectImage);
+      if (!url) continue;
+      img.src = url;
+      img.dataset.projectSource = source;
+      const credit = img.closest('figure')?.querySelector('.dr-project-image-source');
+      if (credit) credit.textContent = note;
+      if (alt) img.alt = alt;
+      if (source === 'plan') img.alt = img.dataset.projectImage === 'gantry-plan'
+        ? 'Registered plan showing the current gantry location.' : 'Registered Parcel 4 plan showing the building placement and routes.';
+    }
+  } finally {
+    // Keep the finished slide images. Their building and district meshes are only needed during capture.
+    images.releaseScene();
   }
 }

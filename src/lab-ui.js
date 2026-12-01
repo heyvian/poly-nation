@@ -94,6 +94,27 @@ function createSoftwareRenderer(target) {
   }
   return ctx ? { canvas: c, ctx } : null;
 }
+
+// Keep the canvas element and camera controls while giving back the previous study's buffers and pixels.
+function releaseModelRenderer(canvas, gl, renderer, software) {
+  if (renderer && !gl.isContextLost()) {
+    gl.useProgram(null);
+    for (const buffer of [...Object.values(renderer.buffers), ...Object.values(renderer.surfaceBuffers)]) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, 0, gl.STATIC_DRAW);
+      gl.deleteBuffer(buffer);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    for (const texture of [renderer.lightField, renderer.finishAtlas, renderer.sunDepth]) {
+      if (texture) gl.deleteTexture(texture);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.deleteProgram(renderer.p);
+  }
+  if (software && software.canvas !== canvas) software.canvas.remove();
+  canvas.width = canvas.height = 1;
+}
+
 function initSoftware() {
   software = createSoftwareRenderer(canvas);
   if (!software) {
@@ -415,15 +436,18 @@ function createWebGLRenderer(gl) {
       }
       gl_FragColor = vec4(ink, vColor.a);
     }`;
+  const shaders = [];
+  let p;
   function shader(type, src) {
     const s = gl.createShader(type);
+    shaders.push(s);
     gl.shaderSource(s, src);
     gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
     return s;
   }
   try {
-    const p = gl.createProgram();
+    p = gl.createProgram();
     gl.attachShader(p, shader(gl.VERTEX_SHADER, v));
     gl.attachShader(p, shader(gl.FRAGMENT_SHADER, f));
     gl.linkProgram(p);
@@ -453,20 +477,29 @@ function createWebGLRenderer(gl) {
     gl.clearColor(0.914, 0.932, 0.908, 1);
     return renderer;
   } catch {
+    if (p) gl.deleteProgram(p);
     return null;
+  } finally {
+    // The linked program owns its compiled code for the lifetime of this preview.
+    for (const shader of shaders) gl.deleteShader(shader);
   }
 }
 
-let massingRendererReady = false;
 function initGL() {
-  if (massingRendererReady) return;
-  massingRendererReady = true;
+  if (gpu || software) return;
   gl = canvas.getContext('webgl', { antialias: true, alpha: false });
   gpu = createWebGLRenderer(gl);
   if (!gpu) {
     gl = null;
     initSoftware();
   }
+}
+
+function closeMassingWorkspace() {
+  releaseModelRenderer(canvas, gl, gpu, software);
+  gl = gpu = software = softwareMesh = null;
+  scheduleDesign = null;
+  massingMeshDirty = true;
 }
 
 function uploadWebGLMesh(gl, renderer, mesh) {
@@ -530,7 +563,18 @@ let swingAngle = 0,
   swingLast = 0,
   swingDrawLast = 0,
   standaloneSwingClock = 0,
-  companionDrawAfter = 0;
+  companionDrawAfter = 0,
+  modelMotionFrame = 0;
+
+function startModelMotion() {
+  if (document.hidden || modelMotionFrame) return;
+  modelMotionFrame = requestAnimationFrame(animateSwingFrame);
+}
+
+function stopModelMotion() {
+  cancelAnimationFrame(modelMotionFrame);
+  modelMotionFrame = swingLast = simLast = craneAnimation.last = companionDrawAfter = 0;
+}
 // Cache the geometry ranges that move with the crown and chairs.
 function prepareSwingMesh(mesh, ride = model.feature.ride) {
   const i = mesh.groups.findIndex((g) => g.layer === 'Swing_Crown_and_Seats');
@@ -575,14 +619,17 @@ function rotateSwingMesh(mesh, context, renderer) {
     info.textContent = `${pose.phase} · ${Math.round(pose.speed)} km/h · ${Math.round(pose.t)} s / ${SWING_CYCLE_TOTAL} s`;
 }
 function animateSwingFrame(now) {
-  const dt = swingLast ? Math.max(0, Math.min(0.6, (now - swingLast) / 1000)) : 0;
-  swingLast = now;
+  modelMotionFrame = 0;
   const mesh = software ? softwareMesh : gpu?.mesh;
   const showingModel = !$('massingPhase').hidden;
   const companion = showingModel ? null : companionMotionViews.find(({ phase }) => !phase.hidden)?.scene();
+  // Keep the same simulation across model views and let it pause when the project is being read or drawn.
+  if (document.hidden || !(showingModel ? mesh : companion)) return;
+  const dt = swingLast ? Math.max(0, Math.min(0.6, (now - swingLast) / 1000)) : 0;
+  swingLast = now;
   const target = showingModel && mesh ? { mesh, context: gl, renderer: gpu, present: draw, massing: true } :
     companion?.renderer || now >= companionDrawAfter ? companion : null;
-  if (!document.hidden && $('appWorking').hidden) {
+  if ($('appWorking').hidden) {
     let changed = false;
     if ((showingModel || companion) && occupancy && state.simRunning &&
         now - simDrawLast >= (target?.renderer ? 45 : 180)) {
@@ -629,7 +676,7 @@ function animateSwingFrame(now) {
       }
     }
   } else simLast = now;
-  requestAnimationFrame(animateSwingFrame);
+  startModelMotion();
 }
 
 // The freight gantry also runs as a public ride. Register its motion in the same view as the atrium swing.
@@ -641,6 +688,7 @@ function prepareCompanionMotion(mesh, placed, context, renderer, cut = Infinity,
   prepareCraneMotion(mesh, placed.crane);
   if (renderer) uploadWebGLMesh(context, renderer, mesh);
   updateScenePopulation(mesh, context, renderer, cut, !Number.isFinite(cut));
+  startModelMotion();
 }
 // Editing adds hit targets to the view, separate from the architectural model and exports.
 let programEditing = false;
@@ -1014,6 +1062,7 @@ function upload(m) {
     refreshPopulation();
     refreshPopulationReadout();
     drawSoftware();
+    startModelMotion();
     return;
   }
   if (!gl || !gpu) return;
@@ -1023,6 +1072,7 @@ function upload(m) {
   refreshPopulation();
   refreshPopulationReadout();
   draw();
+  startModelMotion();
 }
 function draw() {
   if ($('massingPhase').hidden) return;

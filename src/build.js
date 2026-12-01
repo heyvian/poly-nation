@@ -1357,7 +1357,7 @@ const openBuildWorkspace = (() => {
     openBuildWorkspace(event.detail?.model ?? source, assignments, false);
   });
 
-  return (model, materialAssignments, fit = true) => {
+  function open(model, materialAssignments, fit = true) {
     if (!renderer && !fallback) {
       context = canvas.getContext('webgl', { antialias: true, alpha: false });
       renderer = createWebGLRenderer(context);
@@ -1367,7 +1367,7 @@ const openBuildWorkspace = (() => {
       state.craneBearing, state.craneFloor,
       climateFinStamp(model)]);
     if (source === model) {
-      if (signature === next) present();
+      if (assembly && signature === next) present();
       else {
         assignments = materialAssignments;
         signature = next;
@@ -1389,5 +1389,10 @@ const openBuildWorkspace = (() => {
     );
     level.value = retainedLevels <= copy.layers.length ? String(retainedLevels) : '0';
     rebuild(fit);
+  }
+  open.close = () => {
+    releaseModelRenderer(canvas, context, renderer, fallback);
+    assembly = context = renderer = fallback = null;
   };
+  return open;
 })();

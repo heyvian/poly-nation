@@ -110,7 +110,7 @@ const openRenderWorkspace = (() => {
     interior = $('renderInterior'),
     camera = { az: -0.8, el: 0.63, zoom: 1, pan: 0, panX: 0 };
   let assembly, lighting, envelope, source, signature, assignments, context, renderer, fallback, motion;
-  let conditions, lightStamp;
+  let conditions, lightStamp, districtView;
   let cut = Infinity;
   registerModelMotion(panel, () => assembly ? { mesh: assembly, context, renderer, cut, present,
     tick: (now) => siteWorkspace.animateSeasonalScene(now, assembly, motion, context, renderer, cut) } : null);
@@ -186,6 +186,7 @@ const openRenderWorkspace = (() => {
       motion: null };
     assembly = result.mesh;
     motion = result.motion;
+    districtView = district;
     // Fixtures are planned in building coordinates even when the rendered
     // mesh is in site coordinates. Keep the placement with the light field.
     const plan = district ? placed.sitePlan : null,
@@ -239,7 +240,7 @@ const openRenderWorkspace = (() => {
   for (const control of [daylight, interior]) control.oninput = present;
   level.onchange = () => rebuild(true);
   modules.onchange = () => rebuild();
-  return (model, materials, fit = true) => {
+  function open(model, materials, fit = true) {
     if (!renderer && !fallback) {
       context = canvas.getContext('webgl', { antialias: true, alpha: false });
       renderer = createWebGLRenderer(context);
@@ -247,13 +248,13 @@ const openRenderWorkspace = (() => {
     }
     const next = JSON.stringify([materials, siteWorkspace.revision, buildViewLayers().dockStructure,
       state.craneStage, state.craneBearing, state.craneFloor, climateFinStamp(model), siteWorkspace.renderRevision]);
-    if (model === source && next === signature) { syncConditions(); return present(); }
+    if (assembly && model === source && next === signature) { syncConditions(); return present(); }
     const changed = source !== model, previous = level.value;
     source = model;
     assignments = materials;
     signature = next;
+    if (!lighting || changed) lighting = makeRenderLighting(model, state.seed);
     if (changed) {
-      lighting = makeRenderLighting(model, state.seed);
       level.replaceChildren(
         new Option('Whole building', '0'),
         ...model.layers.map((_, i) => new Option(
@@ -262,6 +263,11 @@ const openRenderWorkspace = (() => {
       level.value = previous === '' ? '0' :
         String(Math.min(Number(previous), model.layers.length));
     }
-    rebuild(changed && fit || Boolean(motion) !== (siteWorkspace.hasTerrain && extent.value !== 'building'));
+    rebuild(changed && fit || districtView !== (siteWorkspace.hasTerrain && extent.value !== 'building'));
+  }
+  open.close = () => {
+    releaseModelRenderer(canvas, context, renderer, fallback);
+    assembly = motion = lighting = envelope = context = renderer = fallback = null;
   };
+  return open;
 })();

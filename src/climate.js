@@ -679,5 +679,8 @@ const climateWorkspace = (() => {
     downloadBlob(rows.join('\r\n') + '\r\n', 'text/csv;charset=utf-8', 'poly-nation-climate-' + date + '.csv');
   });
   document.addEventListener('west-village-change', refreshStudy);
-  return { open };
+  return { open, close() {
+    result = diagrams = solarPanels = null;
+    for (const id of ['climateChart', 'climatePlan', 'climateSection']) $(id).replaceChildren();
+  } };
 })();

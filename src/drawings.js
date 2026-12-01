@@ -1736,21 +1736,21 @@ const openDrawingWorkspace = (() => {
   });
 
   function close() {
-    // Invalidate in-flight crane sheets and stop a scheduled redraw as soon as the view closes.
+    // Cancel pending sheets and release preview vectors. Drawing choices and attached evidence stay in the tab.
     drawingRevision++;
     clearTimeout(timer);
     timer = 0;
     finishDrawing?.();
     finishDrawing = null;
     resetPrintPreparation();
+    clearPrintOutput();
     paperObserver.disconnect();
-    if (settings.document === 'site-sections') {
-      // Rebuild these sheets when Drawings opens again so Render can use the memory for the district mesh.
-      sitePages = [];
-      $('documentPages').replaceChildren();
-      geometry = null;
-      rendered = null;
-    }
+    stopPlacing();
+    drag = null;
+    sourceModel = geometry = rendered = null;
+    lobbyPages = sitePages = cranePages = phase3Pages = [];
+    for (const output of [sheetArtwork, floorTiles, footerScale, $('documentPages')]) output.replaceChildren();
+    clearProjectImages();
   }
 
   function syncOffset(plane) {
@@ -2725,7 +2725,7 @@ const openDrawingWorkspace = (() => {
     else if (settings.document) prepareDocumentPrint($('documentPages'));
     else if (rendered?.populated) prepareVectorPrint([vectorDrawingSheet()], paperDimensions());
   });
-  window.addEventListener('afterprint', () => {
+  function clearPrintOutput() {
     if (!document.body.matches('.printing-floor-set, .printing-document-set')) return;
     pageStyle.textContent = '';
     document.body.classList.remove('printing-floor-set');
@@ -2736,7 +2736,8 @@ const openDrawingWorkspace = (() => {
       document.title = phase3Title;
       phase3Title = null;
     }
-  });
+  }
+  window.addEventListener('afterprint', clearPrintOutput);
   function open(model, assignments) {
     if (panel.hidden) return;
     paperObserver.observe(paperFrame);

@@ -1,5 +1,10 @@
 # Changelog
 
+## Release inactive workspace previews
+
+- Release a workspace’s scene, graphics buffers and canvas backing store when switching away. Site also releases its terrain preview when returning to Place on plan.
+- Keep the project, live visitor state, camera framing, drawing options and attached evidence. Rebuild a previously generated 3D print preview on return when the project is unchanged.
+
 ## More variety on the canal walls
 
 - Use “Fuck Cars” about a third as often and draw from a wider mix of slogans, tags and palettes. Add original painted kingfishers, prairie crocuses and bees, paper boats, moths, and hands holding a seedling. Let the illustrations span concrete joints and keep the named murals on clear concrete.

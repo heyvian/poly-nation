@@ -15,7 +15,7 @@ const printWorkspace = (() => {
     colors = Object.fromEntries(Object.entries({ Core: '#c5b087', Modules: '#80a9a0', 'Dock supports': '#82938a',
       Base: '#cdd6bd', Mast: '#a3694d', Swings: '#c48d72', Atrium: '#88a9b4', Gantry: '#507366', Rail: '#647d6d',
       'Test pieces': '#9284a4' }).map(([group, color]) => [group, rgb(color)]));
-  let source, geometryInputs, kit, mesh, context, renderer, software, version = 0, onBed = false;
+  let source, geometryInputs, kit, mesh, context, renderer, software, savedPreview, version = 0, onBed = false;
 
   function report(text, error = false) {
     status.textContent = text;
@@ -24,7 +24,8 @@ const printWorkspace = (() => {
 
   function clearKit(message = '') {
     version++;
-    kit = mesh = null;
+    if (renderer || software) releaseModelRenderer(canvas, context, renderer, software);
+    kit = mesh = context = renderer = software = savedPreview = null;
     $('printResult').hidden = true;
     $('printEmpty').hidden = false;
     download.disabled = downloadPart.disabled = true;
@@ -43,11 +44,11 @@ const printWorkspace = (() => {
     const inputs = printGeometryInputs(materialWorkspace.assignments());
     // Invalidate on entry or an active edit. Kit geometry is generated only by the print action.
     if (source !== modelToPrint || geometryInputs !== inputs) {
-      const hadKit = Boolean(kit);
+      const hadKit = Boolean(kit || savedPreview);
       source = modelToPrint;
       geometryInputs = inputs;
       clearKit(hadKit ? 'The project changed. Generate the kit again.' : '');
-    }
+    } else if (savedPreview && !generate.disabled) generate.click();
     $('printSource').textContent = `${modelToPrint.layers.length} occupied levels · ${siteWorkspace.linked ?
       'Linked West Village placement' : 'Standalone building'}`;
   }
@@ -72,7 +73,7 @@ const printWorkspace = (() => {
     else if (software) paintSoftware(mesh, software, view, canvas);
   }
 
-  function showPreview() {
+  function showPreview(fit = true) {
     const selected = selectPart();
     if (!selected) return;
     $('printAssembled').setAttribute('aria-pressed', String(!onBed));
@@ -112,11 +113,11 @@ const printWorkspace = (() => {
     mesh = { ...scene, H: high[1] - low[1], extent: Math.max(high[0] - low[0], high[2] - low[2]) / 2,
       orbitPivot: low.map((value, i) => (value + high[i]) / 2) };
     if (renderer) uploadWebGLMesh(context, renderer, mesh);
-    fitModel(mesh, view, canvas);
+    if (fit) fitModel(mesh, view, canvas);
     present();
   }
 
-  function showKit(result) {
+  function showKit(result, previous) {
     kit = result;
     const groups = new Map();
     for (const part of result.parts) {
@@ -128,6 +129,7 @@ const printWorkspace = (() => {
       groups.get(part.group).append(new Option(part.label, part.id));
     }
     partSelect.replaceChildren(...groups.values());
+    if (result.parts.some(({ id }) => id === previous?.part)) partSelect.value = previous.part;
     $('printSummary').textContent = `${result.parts.length} parts · 1:${result.denominator}` +
       (result.inserts.length ? ` · ${result.inserts.length} clear-sheet cut guides` : '') +
       ` · Assembled ${result.dimensions.map(Math.round).join(' × ')} mm`;
@@ -136,12 +138,13 @@ const printWorkspace = (() => {
     $('printEmpty').hidden = true;
     $('printResult').hidden = false;
     download.disabled = downloadPart.disabled = false;
-    onBed = false;
-    showPreview();
+    onBed = previous?.onBed ?? false;
+    showPreview(!previous);
   }
 
   generate.onclick = async () => {
-    const quality = detail.value, denominator = Number(scale.value), request = ++version;
+    const quality = detail.value, denominator = Number(scale.value), request = ++version,
+      previous = savedPreview;
     generate.disabled = download.disabled = downloadPart.disabled = true;
     report('Checking geometry and orienting parts…');
     try {
@@ -155,7 +158,8 @@ const printWorkspace = (() => {
         // A linked model keeps the terrain and canal relationships of the building being studied.
         const placed = siteWorkspace.designModel(source),
           result = generatePrintKit(placed, { denominator, detail: quality }, assignments);
-        showKit(result);
+        savedPreview = null;
+        showKit(result, previous);
         report(readyMessage);
       });
     } catch (error) {
@@ -194,5 +198,10 @@ const printWorkspace = (() => {
   new ResizeObserver(present).observe(canvas);
   document.addEventListener('west-village-change', () => { if (!phase.hidden) open(model); });
 
-  return { open };
+  return { open, close() {
+    // Remember the chosen part and orientation. Rebuild the printable geometry only when revisited.
+    const previous = kit ? { part: partSelect.value, onBed } : savedPreview;
+    clearKit();
+    savedPreview = previous;
+  } };
 })();

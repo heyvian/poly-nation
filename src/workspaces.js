@@ -24,24 +24,19 @@ initCraneControls();
 restoreSaved();
 initCrossUI();
 wheelRender();
-document.addEventListener('visibilitychange', () => {
-  swingLast = 0;
-});
-requestAnimationFrame(animateSwingFrame);
-
-// All workspaces share stable navigation. Switching views keeps the model and score in memory.
+// All workspaces share the architectural inputs and live simulation. The visible study owns its preview.
 (() => {
   const rationale = $('designRationale'),
     workspaces = {
-      massing: { panel: $('massingPhase'), button: $('openMassing') },
-      materials: { panel: $('materialsPhase'), button: $('openMaterials'), title: $('materialsTitle') },
-      drawings: { panel: $('drawingsPhase'), button: $('openDrawings'), title: $('drawingsTitle') },
-      build: { panel: $('buildPhase'), button: $('openBuild'), title: $('buildTitle') },
-      render: { panel: $('renderPhase'), button: $('openRender'), title: $('renderTitle') },
-      site: { panel: $('sitePhase'), button: $('openSite'), title: $('siteTitle') },
-      climate: { panel: $('climatePhase'), button: $('openClimate'), title: $('climateTitle') },
-      print: { panel: $('printPhase'), button: $('openPrint'), title: $('printTitle') },
-      rationale: { panel: rationale, button: $('openRationale') }
+      massing: { panel: $('massingPhase'), button: $('openMassing'), close: closeMassingWorkspace },
+      materials: { panel: $('materialsPhase'), button: $('openMaterials'), title: $('materialsTitle'), close: materialWorkspace.close },
+      drawings: { panel: $('drawingsPhase'), button: $('openDrawings'), title: $('drawingsTitle'), close: openDrawingWorkspace.close },
+      build: { panel: $('buildPhase'), button: $('openBuild'), title: $('buildTitle'), close: openBuildWorkspace.close },
+      render: { panel: $('renderPhase'), button: $('openRender'), title: $('renderTitle'), close: openRenderWorkspace.close },
+      site: { panel: $('sitePhase'), button: $('openSite'), title: $('siteTitle'), close: siteWorkspace.close },
+      climate: { panel: $('climatePhase'), button: $('openClimate'), title: $('climateTitle'), close: climateWorkspace.close },
+      print: { panel: $('printPhase'), button: $('openPrint'), title: $('printTitle'), close: printWorkspace.close },
+      rationale: { panel: rationale, button: $('openRationale'), close: closeRationale }
     },
     pageScroll = { massing: 0, materials: 0, drawings: 0, build: 0, render: 0, site: 0, climate: 0, print: 0, rationale: 0 };
   // A single settings rail keeps the authored project shared across the architectural studies.
@@ -78,7 +73,8 @@ requestAnimationFrame(animateSwingFrame);
   function showWorkspace(workspace, focus = true) {
     if (workspace === activeWorkspace) return;
     if (activeWorkspace) pageScroll[activeWorkspace] = window.scrollY;
-    if (activeWorkspace === 'drawings') openDrawingWorkspace.close();
+    stopModelMotion();
+    workspaces[activeWorkspace]?.close();
     if (workspace !== 'rationale') lastStudyWorkspace = workspace;
     for (const [name, { panel, button }] of Object.entries(workspaces)) {
       panel.hidden = name !== workspace;
@@ -114,6 +110,11 @@ requestAnimationFrame(animateSwingFrame);
     }
     rememberWorkspace(workspace);
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopModelMotion();
+    else if (activeWorkspace === 'massing' || companionMotionViews.some(({ phase }) => !phase.hidden)) startModelMotion();
+  });
 
   for (const [name, { button }] of Object.entries(workspaces))
     button.addEventListener('click', () => showWorkspace(name));
@@ -167,6 +168,19 @@ requestAnimationFrame(animateSwingFrame);
   // The jury presentation has its own reading sequence and returns to the live study it came from.
   for (const id of ['drBack', 'drBottomBack'])
     $(id).addEventListener('click', () => showWorkspace(lastStudyWorkspace));
+  const referenceFigures = [...rationale.querySelectorAll('img[data-project-image]')].map(img => {
+    const credit = img.closest('figure')?.querySelector('.dr-project-image-source');
+    return { img, src: img.getAttribute('src'), source: img.dataset.projectSource, alt: img.alt, credit, note: credit?.textContent };
+  });
+  function closeRationale() {
+    clearProjectImages();
+    for (const { img, src, source, alt, credit, note } of referenceFigures) {
+      if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+      img.dataset.projectSource = source;
+      img.alt = alt;
+      if (credit) credit.textContent = note;
+    }
+  }
   function refreshRationaleSlide(slide) {
     if (rationale.hidden || !slide?.querySelector('[data-project-image]')) return;
     requestAnimationFrame(() => {
@@ -177,6 +191,7 @@ requestAnimationFrame(animateSwingFrame);
   initRationaleSlides(rationale, refreshRationaleSlide);
   $('drPrint').addEventListener('click', async () => {
     await appWork.run('Preparing project images…', async () => {
+      if (rationale.hidden) return;
       updateProjectFigures(rationale, projectImageSet(model, materialWorkspace.assignments()));
       await Promise.allSettled([...rationale.querySelectorAll('[data-project-image]')].map(image => image.decode()));
     });
