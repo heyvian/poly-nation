@@ -289,6 +289,7 @@ with serve_lab(root) as url, sync_playwright() as p:
       const terrain = { size:800, count:17, datum:1040, elevations:Array(289).fill(1040) },
         rectangle = (x,z) => [[-x,-z],[x,-z],[x,z],[-x,z]],
         open = siteCoasterFit(rectangle(65,40), terrain, () => true),
+        compact = siteCoasterFit(rectangle(38,24), terrain, () => true),
         clear = ([x], pad) => Math.abs(x) >= 7 + pad,
         clearsWalk = (a,b,pad) => {
           const steps = Math.max(1,Math.ceil(Math.hypot(...sub(a,b))/0.5));
@@ -297,7 +298,24 @@ with serve_lab(root) as url, sync_playwright() as p:
         },
         crossing = siteCoasterFit(rectangle(70,55), terrain, clear,
           ([x]) => Math.abs(x) <= 8.5 ? 8 : 1.1, clear, clearsWalk);
-      if (!open || !crossing || !crossing.track.some(([x]) => Math.abs(x) < 6)) return false;
+      if (!open || !crossing || !compact || !crossing.track.some(([x]) => Math.abs(x) < 6)) return false;
+      const tight = siteCoasterTiming(compact.track,compact.sections),
+        actualCrossings = coasterPlanCrossings(compact.track), [crossover] = actualCrossings,
+        tightTurn = compact.track.some((point,i) => {
+          const speed = coasterTightTurnSpeed(compact.track[mod(i-2,compact.track.length)],point,
+            compact.track[(i+2)%compact.track.length]);
+          return ['first-drop','camelback','descent'].includes(compact.sections[i]) &&
+            Number.isFinite(speed) && tight.speeds[i] <= speed;
+        });
+      // Check a crossing between segments with the same plan coordinate, including a failed vertical clearance.
+      const flattened = coasterPlanCrossings(compact.track.map(([x,,z]) => [x,0,z]));
+      if (!compact.stacked || !compact.corkscrews || !crossover || !tightTurn ||
+          actualCrossings.some(({separation}) => separation < COASTER_CROSSING_CLEARANCE) ||
+          !flattened.some(({separation}) => separation < COASTER_CROSSING_CLEARANCE) ||
+          !compact.pieces.some(({radius}) => radius < 7.5) ||
+          !compact.structure.bents.some(({feet}) => feet.length === 1) ||
+          !compact.frames.some(({up},i) => compact.sections[i] === 'corkscrew' && up[1] < -0.8) ||
+          !compact.frames.every(({side},i) => dot(side,compact.frames[(i+1)%compact.frames.length].side) > .9)) return false;
       const inverted = open.frames.filter(({ up }, i) => up[1] < 0 &&
         open.frames[mod(i-1,open.frames.length)].up[1] >= 0).length;
       const tightestTurn = Math.min(...(open.pieces ?? []).map(({ radius }) => radius));

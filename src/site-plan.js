@@ -159,13 +159,13 @@ function westVillageInside([x, y]) {
 }
 
 // The parcel can bend inward. Sample each segment as well as its endpoints.
-function sitePlacementSegmentInside(a, b) {
+function sitePlacementSegmentInside(a, b, contains = westVillageInside) {
   const steps = Math.max(1, Math.ceil(Math.hypot(...sub(a, b)) / 0.8));
-  return Array.from({ length: steps + 1 }, (_, i) => drawingMix(a, b, i / steps)).every(westVillageInside);
+  return Array.from({ length: steps + 1 }, (_, i) => drawingMix(a, b, i / steps)).every(contains);
 }
 
 // Validate the entire area boundary, including its closing edge.
-function siteValidPlacementOutline(points) {
+function siteValidPlacementOutline(points, contains = westVillageInside) {
   if (points.length < 3) return false;
   const edges = points.map((a,i)=>[a,points[(i+1)%points.length]]),
     distance = (a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),
@@ -179,7 +179,7 @@ function siteValidPlacementOutline(points) {
     area = Math.abs(edges.reduce((sum,[[x,y],[u,v]])=>sum+x*v-u*y,0)) / 2;
   if (area < 2 || points.some((p,i)=>points.slice(i+1).some(q=>distance(p,q)<0.5))) return false;
   return edges.every(([a,b],i) => {
-    return sitePlacementSegmentInside(a, b) &&
+    return sitePlacementSegmentInside(a, b, contains) &&
       edges.slice(i+2).every((edge,j) => i === 0 && j+i+2 === edges.length-1 || !intersects([a,b],edge));
   });
 }

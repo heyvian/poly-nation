@@ -1,5 +1,10 @@
 # Changelog
 
+## More compact coaster circuits
+
+- Fit tighter eased turns, mirrored corkscrews and stacked crossings where the outline and site clearances allow. Animate the slower turns at a reduced speed. Use muted tubular piers on low spans and keep larger frames where the track rises or crosses an obstruction.
+- Accept coaster outlines and guides across the Parcel 4 boundary on the mapped site, including clicks west of the parcel.
+
 ## Generate coasters from a drawn line
 
 - Draw a line on the Site plan by dragging or placing points, then choose **Generate coaster**. The fitter searches around the guide for a closed circuit with a station and supports. Save the fitted area with the project so the coaster can refit when the site changes.

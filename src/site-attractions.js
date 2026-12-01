@@ -633,7 +633,8 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
   for (const coaster of (plans.coasters ?? [plans.coaster]).filter(Boolean)) {
     const { track, frames, sections, structure, approach, station, stationAngle, stationLength } = coaster,
       count = track.length, at = i => track[mod(i, count)],
-      rail = rgb('#cd7058'), spine = rgb('#354951'), framePaint = rgb('#56716d'),
+      rail = rgb('#cd7058'), spine = rgb('#485a5b'), framePaint = rgb('#627c74'),
+      bearingPaint = rgb('#899c94'), webPaint = rgb('#a1aea5'),
       project = (p, { forward, side, up }, length, width, height) => p.map((value, i) =>
         value + forward[i] * length + side[i] * width + up[i] * height),
       circle = Array.from({ length: 6 }, (_, i) => [Math.cos(i * TAU / 6), Math.sin(i * TAU / 6)]),
@@ -690,14 +691,14 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         }
       }
       const supportMember = ({ a, b, width, role }) => {
-        if (role === 'leg' || role === 'brace') tube(a, b, width, framePaint, role === 'leg');
-        else member(a, b, width, spine);
+        if (role === 'leg' || role === 'brace') tube(a, b, width, role === 'leg' ? bearingPaint : webPaint, role === 'leg');
+        else member(a, b, width, role === 'web' ? webPaint : bearingPaint);
       };
       mesh.mark('Site_Attraction_Coaster_Bents', 'Steel bents and braced towers bearing on concrete footings');
       for (const { feet, footingWidth, members } of structure.bents) {
         for (const [x,y,z] of feet) {
           siteRideBox(mesh, [x,z], y - 0.37, footingWidth, 0.59, footingWidth, 0, concrete);
-          siteRideBox(mesh, [x,z], y + 0.19, footingWidth * 0.52, 0.042, footingWidth * 0.52, 0, spine);
+          siteRideBox(mesh, [x,z], y + 0.19, footingWidth * 0.52, 0.042, footingWidth * 0.52, 0, bearingPaint);
         }
         members.forEach(supportMember);
       }

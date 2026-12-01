@@ -93,17 +93,22 @@ const siteWorkspace = (() => {
     placementLimits = { wheel:1,freight:1,coaster:5,plaza:18,swing:8,dock:12,bumper:5,juniper:12 };
   const validSitePoint = (point) => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite) &&
     point[0] >= frame[0] && point[0] <= frame[0] + frame[2] && point[1] >= frame[1] && point[1] <= frame[1] + frame[3];
+  // Coasters can study the district across a parcel line. The building pin and grove still use Parcel 4.
+  const drawingBoundary = tool => tool === 'juniper' ? westVillageInside : validSitePoint;
   function isCoasterLine(tool) {
     if (tool === 'coaster-line') return true;
     if (tool !== 'coaster' || placementDraft.length < 2) return false;
     const ends = [placementDraft[0], placementDraft.at(-1)], tolerance = 3 / westVillageScale(registration);
     return placementDraft.length === 2 ||
       (placementDraft.every(point => canalWalkDistance(point, ends).distance < tolerance) &&
-        !siteValidPlacementOutline(placementDraft));
+        !siteValidPlacementOutline(placementDraft, drawingBoundary(tool)));
   }
-  const validDraft = line => line ? placementDraft.length >= 2 &&
-    placementDraft.slice(1).every((point,i) => sitePlacementSegmentInside(placementDraft[i],point)) :
-    siteValidPlacementOutline(placementDraft);
+  function validDraft(tool, line) {
+    const contains = drawingBoundary(tool);
+    return line ? placementDraft.length >= 2 &&
+      placementDraft.slice(1).every((point,i) => sitePlacementSegmentInside(placementDraft[i],point,contains)) :
+      siteValidPlacementOutline(placementDraft, contains);
+  }
 
   function applySiteSettings(saved) {
     directions = null;
@@ -916,7 +921,7 @@ const siteWorkspace = (() => {
       objects = siteObjects(), selected = objects.find(object => object.key === selectedObject),
       support = terrain ? supportPlan(building) : null,
       fit = cachedAttractionFit(support), adding = !['select','building'].includes(tool),
-      drawing = drawingTools.has(tool), line = isCoasterLine(tool), draftReady = drawing && validDraft(line),
+      drawing = drawingTools.has(tool), line = isCoasterLine(tool), draftReady = drawing && validDraft(tool,line),
       inks = { wheel:'#9f6149', swing:'#4e6477', dock:'#356e66', plaza:'#856133',
         juniper:'#396b43', bumper:'#99614b', coaster:'#704981', 'coaster-line':'#704981', freight:'#895f25' },
       statusFor = object => object.kind === 'juniper' ? 'Outline saved' : !terrain ? 'Terrain needed' :
@@ -1037,8 +1042,11 @@ const siteWorkspace = (() => {
       action = movingObject ? `${movingObject.outline ? 'Redraw' : 'Move'} ${movingObject.label}. ` : '',
       points = drawing ? ` ${placementDraft.length} ${placementDraft.length === 1 ? 'point' : 'points'}.` : '',
       invalid = drawing && placementDraft.length >= (line ? 2 : 3) && !draftReady,
+      invalidHint = line ? 'Keep the line on the mapped site.' : tool === 'juniper' ?
+        'Keep the whole outline inside Parcel 4 with no crossed edges. Undo a point to fix it.' :
+        'Keep the outline on the mapped site with no crossed edges. Undo a point to fix it.',
       notice = attractionNotice || action + (requiresTerrain ? 'Load terrain to fit this object.' :
-        invalid ? (line ? 'Keep the entire line inside Parcel 4.' : 'Keep the whole outline inside Parcel 4 with no crossed edges. Undo a point to fix it.') : prompts[tool] + points),
+        invalid ? invalidHint : prompts[tool] + points),
       live = $('siteAttractionStatus');
     if (live.textContent !== notice) live.textContent = notice;
   }
@@ -1134,9 +1142,13 @@ const siteWorkspace = (() => {
       if (guideAreas) next[field][index] = placed.pageOutline;
       attractions = next;
       if (kind === 'freight') freightPin = point;
-      const notice = kind === 'coaster' ?
-        `${Math.round(placed.metrics.length)} m of track · ${Math.round(placed.metrics.height)} m high · ${placed.inversions} ${placed.inversions === 1 ? 'inversion' : 'inversions'} · ${placed.cars} cars` :
-        SITE_ATTRACTION_NAMES[kind] + (movingObject ? ' moved.' : ' fitted.');
+      const notice = kind === 'coaster' ? [
+        `${Math.round(placed.metrics.length)} m of track`, `${Math.round(placed.metrics.height)} m high`,
+        `${placed.inversions} ${placed.inversions === 1 ? 'inversion' : 'inversions'}` + (placed.corkscrews ?
+          ` (${placed.corkscrews} ${placed.corkscrews === 1 ? 'corkscrew' : 'corkscrews'})` : ''),
+        ...(placed.crossings.length ? [`${placed.crossings.length} ${placed.crossings.length === 1 ? 'overpass' : 'overpasses'}`] : []),
+        `${placed.cars} cars`
+      ].join(' · ') : SITE_ATTRACTION_NAMES[kind] + (movingObject ? ' moved.' : ' fitted.');
       selectObject(kind + ':' + index,notice);
       if (kind === 'freight') return queueChange();
       // Preserve the clicked location and reuse the accepted fit on the plan and in 3D.
@@ -1319,7 +1331,8 @@ const siteWorkspace = (() => {
       attractionNotice = '';
       if (event.target.closest('[data-site-close-outline]') && placementDraft.length > 2)
         return finishPlacementDrawing();
-      if (!westVillageInside(point)) attractionNotice = 'Keep the drawing inside Parcel 4.';
+      if (!drawingBoundary(tool)(point)) attractionNotice = tool === 'juniper' ? 'Keep the drawing inside Parcel 4.' :
+        'Keep the drawing on the mapped site.';
       else if (placementDraft.length >= 50) attractionNotice = 'The drawing has 50 points. Undo a point or finish it.';
       else if (!placementDraft.length || Math.hypot(...sub(point,placementDraft.at(-1))) > 0.9) placementDraft.push(point);
       return updateAttractionPlan();
@@ -1422,15 +1435,15 @@ const siteWorkspace = (() => {
     const kind = attractionTool.value;
     if (editorBusy || !drawingTools.has(kind)) return;
     const line = isCoasterLine(kind);
-    if (!validDraft(line)) {
-      attractionNotice = line ? 'Draw a line with at least two points inside Parcel 4.' :
-        'Draw a complete area inside Parcel 4, with no crossing edges.';
+    if (!validDraft(kind,line)) {
+      attractionNotice = line ? 'Draw a line with at least two points on the mapped site.' :
+        'Draw a complete area with no crossing edges.';
       return updateAttractionPlan();
     }
     if (line) {
-      const areas = siteCoasterGuideAreas(placementDraft, registration);
+      const areas = siteCoasterGuideAreas(placementDraft, registration, drawingBoundary(kind));
       if (areas.length) return fitAttractionPlacement('coaster', areas[0], areas);
-      attractionNotice = 'Give the line more room inside Parcel 4 for the return track and turns.';
+      attractionNotice = 'Give the line more room for the return track and turns.';
       return updateAttractionPlan();
     }
     if (kind === 'coaster') return fitAttractionPlacement(kind,placementDraft);

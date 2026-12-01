@@ -20,7 +20,7 @@
 | `site-plan.js`, `site.js` | West Village landmark registration, Parcel 4 placement, study controls and persistence |
 | `site-terrain.js`, `site-water.js`, `site-circulation.js` | Elevation sources, district mesh, proposed excavation, shared water surface and non-motorized paths and bridges |
 | `site-canal-graffiti.js` | Seeded paint and buffed patches on the detailed concrete canal lining |
-| `site-coaster.js`, `site-coaster-supports.js` | Outline-fitted track, ride profile and frames, with founded supports and transfer spans |
+| `site-coaster.js`, `site-coaster-compact.js`, `site-coaster-supports.js` | Outline-fitted track, compact crossovers, corkscrews, train poses, founded supports and transfer spans |
 | `site-foundation.js`, `site-boat-hall.js` | Site grades and approach walks, canal transfer spans, fitted marine hall and section geometry |
 | `rationale.js`, `rationale-page.js` | Shared deck controls and the standalone page entry point |
 

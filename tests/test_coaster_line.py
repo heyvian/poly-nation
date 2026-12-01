@@ -56,7 +56,7 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     assert page.evaluate('''() => {
       const [outline] = siteWorkspace.exportDesign().attractions.coasters,
         fitted = siteWorkspace.phase3Plan(model).fitted.coasters[0];
-      return outline.length >= 4 && siteValidPlacementOutline(outline) && fitted.track.length > 60 &&
+      return outline.length >= 4 && siteValidPlacementOutline(outline, () => true) && fitted.track.length > 60 &&
         coasterDistance(fitted.track.at(-1), fitted.track[0]) < 2 && fitted.structure.bents.length > 0;
     }''')
 
@@ -69,6 +69,20 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     expect(plan.locator('[data-site-close-outline]')).to_be_visible()
     page.locator('#siteCancelPlacement').click()
 
+    # The coaster can reach across the west parcel line without affecting the grove boundary.
+    west = [282, 395]
+    assert not page.evaluate('westVillageInside', west)
+    tool.select_option('coaster')
+    for point in [west, [325, 388], [337, 414], [297, 426]]:
+        page.mouse.click(*screen(plan, point))
+    expect(page.locator('#siteAttractionStatus')).to_contain_text('4 points')
+    expect(finish).to_be_enabled()
+    page.locator('#siteCancelPlacement').click()
+    tool.select_option('juniper')
+    page.mouse.click(*screen(plan, west))
+    expect(page.locator('#siteAttractionStatus')).to_contain_text('inside Parcel 4')
+    expect(finish).to_be_disabled()
+
     phone = browser.new_page(viewport={'width': 390, 'height': 850}, is_mobile=True, has_touch=True)
     plan = setup(phone, url)
     phone.locator('#siteAttractionTool').select_option('coaster-line')
@@ -80,4 +94,4 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     expect(plan.locator('[data-site-close-outline]')).to_have_count(0)
     assert not errors, errors
     browser.close()
-    print('Two-point coaster fit, saved outline, closed area input and mobile line sketch passed.')
+    print('Coaster line fit, saved outline, west parcel crossing, area input and mobile sketch passed.')

@@ -39,17 +39,27 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
     return supportMemberClear(a, b, padding) ? { a, b, width, role } : null;
   }
 
-  const tried = new Map();
+  const tried = new Map(), clearPad = ([x,z], width) => clear([x,z], width*Math.SQRT1_2) &&
+    [-0.5,0.5].every(dx => [-0.5,0.5].every(dz => siteInsideOutline([x+dx*width,z+dz*width],outline)));
   function fitBent(index) {
     if (tried.has(index)) return tried.get(index);
     const center = spine[index], frame = frames[index], level = center[1], height = level - ground(plan(center));
     let result = null;
     if (height >= 0.26 && height <= 48 && Math.abs(frame.forward[1]) < 0.85 && frame.up[1] > 0.38) {
+      // A single tubular pier is enough to express the low bays. If it would
+      // pass through a lower run or block the ground, try a straddling frame.
+      const footingWidth = clamp(0.96 + height*0.078, 0.96, 3.85), [x,z] = plan(center), y = ground([x,z]);
+      if (height <= 7.1 && Math.abs(frame.forward[1]) < 0.68 && frame.up[1] > 0.63 && clearPad([x,z], footingWidth)) {
+        const post = member([x,y+0.22,z], center, clamp(0.30+height*.038,0.32,0.60), 'leg', index);
+        if (post) {
+          result = { index, feet:[[x,y,z]], footingWidth, kind:'tubular pier', members:[post], height };
+          tried.set(index, result);
+          return result;
+        }
+      }
       const axis = unit([frame.forward[0], 0, frame.forward[2]]), side = [axis[2], 0, -axis[0]],
-        tower = height > 7.4, leg = clamp(0.30 + height * 0.021, 0.31, 1.08),
-        brace = Math.max(0.13, leg * 0.47), cap = Math.max(0.26, leg * 1.08),
-        footingWidth = clamp(0.90 + height * 0.075, 0.92, 3.85),
-        footPadding = footingWidth * Math.SQRT1_2,
+        tower = height > 10.2, leg = clamp(0.30 + height * 0.020, 0.31, 1.08),
+        brace = Math.max(0.12, leg * 0.39), cap = Math.max(0.26, leg * 1.08),
         spread = tower ? Math.max(2.45, height * 0.19) : Math.max(1.1, height * 0.21),
         depth = tower ? Math.max(1.6, height * 0.125) : 0,
         shape = tower ? [[-1, -1], [-1, 1], [1, 1], [1, -1]] : [[0, -1], [0, 1]],
@@ -57,17 +67,16 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
       for (const widening of [1, 1.32, 1.67]) {
         const positions = shape.map(([along, across]) => plan(move(move(center, axis, along * depth * widening),
           side, across * spread * widening)));
-        if (!positions.every(([x, z]) => [-0.5, 0.5].every(dx => [-0.5, 0.5].every(dz =>
-          siteInsideOutline([x + dx * footingWidth, z + dz * footingWidth], outline))) && clear([x, z], footPadding))) continue;
+        if (!positions.every(point => clearPad(point,footingWidth))) continue;
         const feet = positions.map(([x, z]) => [x, ground([x, z]), z]),
           bases = feet.map(([x, y, z]) => [x, y + 0.22, z]),
           heads = shape.map(([along, across]) => move(move(center, axis, along * capDepth), side, across * capWidth)),
           rises = bases.map((point) => level - point[1]), maxRise = Math.max(...rises), minRise = Math.min(...rises);
-        if (minRise < 0.06 || maxRise > (tower ? 47.8 : 8.75) || maxRise - minRise > Math.max(2.6, maxRise * 0.25)) continue;
+        if (minRise < 0.06 || maxRise > (tower ? 47.8 : 11.25) || maxRise - minRise > Math.max(2.6, maxRise * 0.25)) continue;
         const members = bases.map((base, i) => member(base, heads[i], leg, 'leg', index));
         if (tower) {
           // The tapered steel tower opens up below the high track. Wide bays have triangulated braces.
-          const tiers = clamp(Math.ceil(maxRise / 8.6), 2, 6),
+          const tiers = clamp(Math.ceil(maxRise / 11.8), 1, 4),
             rings = Array.from({ length: tiers + 1 }, (_, layer) => bases.map((base, i) =>
               drawingMix(base, heads[i], (layer + 0.15) / (tiers + 0.15))));
           for (let layer = 0; layer < tiers; layer++) {
@@ -81,7 +90,7 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
           members.push(member(drawingMix(heads[0], heads[1], 0.5), drawingMix(heads[2], heads[3], 0.5), cap, 'cap', index));
         } else {
           members.push(member(heads[0], heads[1], cap, 'cap', index));
-          if (minRise > 3.1) {
+          if (minRise > 5.2) {
             const knees = bases.map((point, i) => drawingMix(point, heads[i], 0.62));
             members.push(member(knees[0], move(center, side, -capWidth * 0.32), brace, 'brace', index),
               member(knees[1], move(center, side, capWidth * 0.32), brace, 'brace', index));
@@ -101,7 +110,7 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
     const { index } = start, end = finish.index, steps = mod(end - index, count), length = distance(index, end),
       chord = Math.hypot(...sub(plan(spine[index]), plan(spine[end]))),
       invert = Array.from({ length: steps + 1 }, (_, i) => frames[mod(index + i, count)].up[1]).some(y => y < 0.15);
-    if (length <= 15.0 && !invert) return false;
+    if (length <= 16.3 && !invert) return false;
     if (chord > 36 || length > (invert ? 71 : 42)) return null;
 
     // Transfer spans carry the rail between two fitted bearings. A double lower chord follows an inversion's outside.
@@ -119,14 +128,14 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
       const members = [];
       for (let i = 1; i < geometry.length; i++) {
         const a = geometry[i - 1], b = geometry[i], chordWidth = clamp(0.23 + length * 0.004, 0.25, 0.55),
-          webWidth = chordWidth * 0.52;
+          webWidth = chordWidth * 0.43;
         const advance = i % 2 !== 0;
         for (const side of ['left', 'right']) {
           members.push(member(a[side], b[side], chordWidth, 'chord', a.index, b.index));
           if (advance ? i > 1 : i < divisions)
             members.push(member(advance ? a.spine : a[side], advance ? b[side] : b.spine, webWidth, 'web', a.index, b.index));
         }
-        if (i < divisions) members.push(member(b.left, b.right, webWidth, 'web', b.index));
+        if (i < divisions && i % 2 === 0) members.push(member(b.left, b.right, webWidth, 'web', b.index));
         if (members.includes(null)) break;
       }
       if (members.every(Boolean)) return { index, end, steps, length, depth, members };
@@ -146,7 +155,7 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
       else hi = mid;
     }
     return lo;
-  }, countGoal = Math.max(5, Math.round(run / 10.8));
+  }, countGoal = Math.max(5, Math.round(run / 12.6));
   for (let slot = 0; slot < countGoal; slot++) {
     const target = run * slot / countGoal;
     for (const offset of [0, -1.8, 1.8, -3.6, 3.6]) {

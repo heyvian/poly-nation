@@ -28,7 +28,7 @@ Set `CHROMIUM_PATH` to use a particular Chromium executable. The suites serve th
 
 `test_site_editor.py` checks selecting numbered markers, rejecting crossed outlines, cancelling a redraw, plan pan and zoom, deleting a single grove and restoring it with Undo, JSON-backed storage restoration, and mobile controls.
 
-`test_coaster_line.py` checks two-point generation, a saved boundary with a supported closed circuit, undo, area input, and mobile guide placement.
+`test_coaster_line.py` checks two-point generation, a saved boundary with a supported closed circuit, undo, area input across the west parcel line, and mobile guide placement. The coaster fit checks in `test_site_and_plan.py` exercise a tight circuit with a corkscrew, a separated crossing, smooth frames and both pier and braced supports.
 
 `test_settings_search.py` checks keyboard navigation, shared and workspace settings, a collapsed sidebar and details group, module solar prerequisites, the Site plan mode, and focus on mobile.
 
