@@ -1,5 +1,10 @@
 # Changelog
 
+## Portable project files
+
+- Save and restore materials, individual module designs, site assets and placements, drawings and attached evidence, Build and Render settings, climate and print selections, and workspace framing in one JSON file.
+- Apply the restored settings before rebuilding the active view. Keep older JSON imports compatible with the settings they contain.
+
 ## More compact coaster circuits
 
 - Fit tighter eased turns, mirrored corkscrews and stacked crossings where the outline and site clearances allow. Animate the slower turns at a reduced speed. Use muted tubular piers on low spans and keep larger frames where the track rises or crosses an obstruction.

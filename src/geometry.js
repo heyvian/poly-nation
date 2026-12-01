@@ -4,7 +4,7 @@
 // and the Massing mesh. Workspaces draw from the same project geometry.
 const canvas = $('canvas');
 let gl = null;
-let camera = { az: -0.84, el: 0.57, zoom: 1, pan: 0 },
+let camera = { az: -0.84, el: 0.57, zoom: 1, pan: 0, panX: 0 },
   gpu = null,
   software = null,
   softwareMesh = null;

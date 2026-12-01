@@ -297,6 +297,13 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
 }
 
 const CLIMATE_STUDY_KEY = 'poly-nation-climate-v1';
+function readClimateSelection(saved) {
+  return { day: saved?.day === 'hot' ? 'hot' : 'cold',
+    glass: saved?.glass === 'double' ? 'double' : 'triple',
+    floor: Number.isInteger(saved?.floor) ? clamp(saved.floor, 0, 9) : 0,
+    hour: Number.isInteger(saved?.hour) ? clamp(saved.hour, 0, 23) : 13 };
+}
+
 const climateSelection = (() => {
   let saved;
   try {
@@ -304,9 +311,7 @@ const climateSelection = (() => {
   } catch {
     // A new study still works with storage disabled.
   }
-  return { day: saved?.day === 'hot' ? 'hot' : 'cold',
-    glass: saved?.glass === 'double' ? 'double' : 'triple', floor: Math.max(0, Math.floor(+saved?.floor || 0)),
-    hour: Number.isInteger(saved?.hour) ? clamp(saved.hour, 0, 23) : 13 };
+  return readClimateSelection(saved);
 })();
 
 function climateStudySun() {
@@ -679,8 +684,15 @@ const climateWorkspace = (() => {
     downloadBlob(rows.join('\r\n') + '\r\n', 'text/csv;charset=utf-8', 'poly-nation-climate-' + date + '.csv');
   });
   document.addEventListener('west-village-change', refreshStudy);
-  return { open, close() {
-    result = diagrams = solarPanels = null;
-    for (const id of ['climateChart', 'climatePlan', 'climateSection']) $(id).replaceChildren();
-  } };
+  return { open,
+    exportDesign: () => ({ ...climateSelection }),
+    restoreDesign(saved) {
+      Object.assign(climateSelection, readClimateSelection(saved));
+      saveSelection();
+    },
+    close() {
+      result = diagrams = solarPanels = null;
+      for (const id of ['climateChart', 'climatePlan', 'climateSection']) $(id).replaceChildren();
+    }
+  };
 })();

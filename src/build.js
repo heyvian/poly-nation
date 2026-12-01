@@ -1221,7 +1221,7 @@ const openBuildWorkspace = (() => {
     dockKey = 'poly-nation-build-dock-structure',
     layerKey = 'poly-nation-build-visible-layers',
     view = { az: -0.84, el: 0.57, zoom: 1, pan: 0, panX: 0 };
-  let retainedLevels = 0;
+  let retainedLevels = 0, importedCamera = false;
   for (const [value, { name }] of Object.entries(DOCK_STRUCTURES))
     dockStructure.add(new Option(name, value));
   try {
@@ -1233,6 +1233,7 @@ const openBuildWorkspace = (() => {
     }
     if (Number.isInteger(savedLayers?.level) && savedLayers.level >= 0)
       retainedLevels = savedLayers.level;
+    if (Number.isFinite(savedLayers?.waterDepth)) waterDepth.value = clamp(savedLayers.waterDepth, 0, 10);
   } catch {
     // The selector still works when browser storage is unavailable.
   }
@@ -1281,13 +1282,20 @@ const openBuildWorkspace = (() => {
       </div>
       <p class="hint">Static comparison with ${load.bridgeWeight.toFixed(0)} kN/m for the bridge. ${loadPath} A full study needs moving loads, lateral restraint, braking, wind and site foundations.</p>`;
   }
+  function saveDockStructure() {
+    try {
+      localStorage.setItem(dockKey, dockStructure.value);
+    } catch {
+      // Switching structures can continue without browser storage.
+    }
+  }
   function saveLayers() {
     // Keep both checked and unchecked choices. Older settings still inherit the defaults.
     try {
       const layers = Object.fromEntries(
         Object.entries(BUILD_LAYERS).map(([field, id]) => [field, $(id).checked])
       );
-      localStorage.setItem(layerKey, JSON.stringify({ ...layers, level: retainedLevels }));
+      localStorage.setItem(layerKey, JSON.stringify({ ...layers, level: retainedLevels, waterDepth: waterDepth.valueAsNumber }));
     } catch {
       // Visibility controls are also usable with browser storage disabled.
     }
@@ -1315,11 +1323,7 @@ const openBuildWorkspace = (() => {
     present();
   }
   dockStructure.onchange = () => {
-    try {
-      localStorage.setItem(dockKey, dockStructure.value);
-    } catch {
-      // Switching structures can continue without browser storage.
-    }
+    saveDockStructure();
     $('buildDocks').checked = true;
     saveLayers();
     updateEstimate();
@@ -1332,6 +1336,7 @@ const openBuildWorkspace = (() => {
   waterDepth.oninput = () => {
     if (copy) updateEstimate();
   };
+  waterDepth.onchange = saveLayers;
   level.onchange = () => {
     retainedLevels = Number(level.value);
     saveLayers();
@@ -1388,8 +1393,22 @@ const openBuildWorkspace = (() => {
       )
     );
     level.value = retainedLevels <= copy.layers.length ? String(retainedLevels) : '0';
-    rebuild(fit);
+    rebuild(fit && !importedCamera);
+    importedCamera = false;
   }
+  open.exportDesign = () => ({
+    layers: buildViewLayers(), level: retainedLevels, waterDepth: waterDepth.valueAsNumber, camera: { ...view }
+  });
+  open.restoreDesign = (saved) => {
+    restoreProjectSelect(dockStructure, saved.layers?.dockStructure);
+    for (const [field, id] of Object.entries(BUILD_LAYERS))
+      if (typeof saved.layers?.[field] === 'boolean') $(id).checked = saved.layers[field];
+    retainedLevels = Number.isInteger(saved.level) ? clamp(saved.level, 0, 10) : 0;
+    if (Number.isFinite(saved.waterDepth)) waterDepth.value = clamp(saved.waterDepth, 0, 10);
+    importedCamera = restoreProjectCamera(view, saved.camera);
+    saveDockStructure();
+    saveLayers();
+  };
   open.close = () => {
     releaseModelRenderer(canvas, context, renderer, fallback);
     assembly = context = renderer = fallback = null;

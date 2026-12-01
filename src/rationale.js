@@ -98,6 +98,15 @@ function initRationaleSlides(root, onSlide) {
   }
   if (!showFragment()) show(0, false);
   window.addEventListener('hashchange', showFragment);
+  return {
+    exportDesign: () => ({ slide: slideId(slides[current]), expanded: decisions.flatMap((entry, index) => entry.open ? [index] : []) }),
+    restoreDesign(saved) {
+      const index = slides.findIndex(slide => slideId(slide) === saved?.slide);
+      if (index >= 0) show(index, false);
+      if (Array.isArray(saved?.expanded))
+        decisions.forEach((entry, index) => { entry.open = saved.expanded.includes(index); });
+    }
+  };
 }
 
 // Give plan and section lettering enough room on a phone while keeping the slide in place.

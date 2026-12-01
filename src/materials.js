@@ -10,7 +10,7 @@ const materialWorkspace = (() => {
   const storageKey = 'poly-nation-material-study-v1';
   const scope = $('materialScope');
   const target = $('materialTarget');
-  const studyCamera = { az: -0.84, el: 0.57, zoom: 0.95, pan: 0 };
+  const studyCamera = { az: -0.84, el: 0.57, zoom: 0.95, pan: 0, panX: 0 };
   let study = null,
     studyPrepared = false,
     mesh = null,
@@ -124,14 +124,6 @@ const materialWorkspace = (() => {
       roof: true,
       ...(craneTravelStage(state.craneStage) ? craneTravelPreview() : {})
     };
-    const currentSlots = new Set(
-      [study.model, model].flatMap((layout) => layout.slots
-        .filter((slot) => slot.p !== EMPTY)
-        .map((slot) => 'module:' + materialSlotKey(layout, slot)))
-    );
-    for (const key of Object.keys(study.assignments)) {
-      if (key.startsWith('module:') && !currentSlots.has(key)) delete study.assignments[key];
-    }
     saveStudy();
   }
 
@@ -822,6 +814,51 @@ const materialWorkspace = (() => {
       details.replaceChildren();
       releaseModelRenderer(materialCanvas, materialGL, materialRenderer, materialSoftware);
       mesh = materialGL = materialRenderer = materialSoftware = null;
+    },
+    exportDesign() {
+      restoreStudy();
+      return {
+        assignments: study.assignments,
+        programColors: study.programColors,
+        structureView: study.structureView,
+        showModules: study.view?.showModules !== false,
+        notes: study.notes,
+        rates: { ...DEFAULT_MATERIAL_RATES, ...study.rates },
+        camera: { ...studyCamera },
+        palette: { scope: scope.value, target: target.value || '0',
+          structure: $('structureFamilies').value, facade: $('facadeFamilies').value },
+        assembly: expandedAssembly,
+        panel: analysisView.hidden ? 'assemblies' : 'analysis'
+      };
+    },
+    restoreDesign(saved) {
+      const assignments = Object.fromEntries(Object.entries(saved.assignments ?? {}).filter(([key, value]) =>
+        /^(building|core|modules|commercial|roofRetail|slide|mast|moduleDesign|(?:core|module)Program:\d+|module:\d+:\d+:\d+:-?\d+)$/.test(key) &&
+        value && typeof value === 'object' && !Array.isArray(value)));
+      // A newer project can carry settings for docks that are temporarily unoccupied.
+      study = {
+        assignments,
+        programColors: saved.programColors === true,
+        structureView: saved.structureView === true,
+        notes: typeof saved.notes === 'string' ? saved.notes : '',
+        view: { showModules: saved.showModules !== false },
+        rates: Object.fromEntries(Object.entries(DEFAULT_MATERIAL_RATES).map(([key, value]) => [
+          key, Number.isFinite(saved.rates?.[key]) ? clamp(saved.rates[key], 0, 10000) : value
+        ]))
+      };
+      studyPrepared = true;
+      restoreProjectCamera(studyCamera, saved.camera);
+      restoreProjectSelect(scope, saved.palette?.scope);
+      syncTargets();
+      restoreProjectSelect(target, saved.palette?.target);
+      for (const [field, id] of Object.entries(paletteIds)) {
+        restoreProjectSelect($(field + 'Families'), saved.palette?.[field]);
+        refreshPalette(field, id);
+      }
+      syncAssignment();
+      expandedAssembly = typeof saved.assembly === 'string' ? saved.assembly : null;
+      showMaterialPanel(saved.panel !== 'analysis');
+      saveStudy();
     },
     assignments() {
       restoreStudy();

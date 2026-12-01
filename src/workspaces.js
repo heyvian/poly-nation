@@ -188,7 +188,36 @@ wheelRender();
         updateProjectFigures(slide, projectImageSet(model, materialWorkspace.assignments()));
     });
   }
-  initRationaleSlides(rationale, refreshRationaleSlide);
+  const presentation = initRationaleSlides(rationale, refreshRationaleSlide);
+  projectNavigation = {
+    exportDesign() {
+      return {
+        workspace: activeWorkspace, lastStudyWorkspace, settingsVisible,
+        settingsTab: settings.querySelector('.panel-tabs [aria-selected="true"]')?.id,
+        topologyOpen: !$('topologyControls').hidden,
+        presentation: presentation.exportDesign()
+      };
+    },
+    restoreDesign(saved) {
+      if (saved) {
+        const tab = typeof saved.settingsTab === 'string' ? $(saved.settingsTab) : null;
+        if (tab?.matches('.panel-tabs [role="tab"]')) tab.click();
+        settingsVisible = saved.settingsVisible !== false;
+        syncSettings();
+        if (typeof saved.topologyOpen === 'boolean') setTopologyOpen(saved.topologyOpen);
+        if (Object.hasOwn(workspaces, saved.lastStudyWorkspace) && saved.lastStudyWorkspace !== 'rationale')
+          lastStudyWorkspace = saved.lastStudyWorkspace;
+        presentation.restoreDesign(saved.presentation);
+        if (Object.hasOwn(workspaces, saved.workspace) && saved.workspace !== activeWorkspace) {
+          showWorkspace(saved.workspace, false);
+          return;
+        }
+      }
+      syncSharedModuleSettings();
+      if (activeWorkspace === 'massing') refreshDeferredMassing();
+      else refreshActiveView();
+    }
+  };
   $('drPrint').addEventListener('click', async () => {
     await appWork.run('Preparing project images…', async () => {
       if (rationale.hidden) return;

@@ -56,38 +56,39 @@ const openDrawingWorkspace = (() => {
   for (const scale of DRAWING_SCALES)
     $('drawingScale').add(new Option(`1:${scale}`, String(scale)));
 
-  let settings = {
-      view: 'axo',
-      detail: '',
-      document: '',
-      lobbyDirection: 'centre',
-      lobbyAzimuth: 5,
-      lobbyRender: 'colour',
-      lobbyViews: 'both',
-      lobbyContext: true,
-      azimuth: 5,
-      elevation: 225,
-      sectionProjection: 'orthographic',
-      sectionLens: 35,
-      perspectiveFade: 55,
-      cutFill: true,
-      source: 'massing',
-      craneRunway: 'design',
-      craneBearing: null,
-      craneSetSupport: 'all',
-      siteTerrain: null,
-      siteContextStrength: 55,
-      planSheet: 'single',
-      glazing: false,
-      selected: null,
-      planes: [],
-      paper: 'letter',
-      orientation: 'landscape',
-      scale: 'auto',
-      mode: 'linework',
-      pens: drawingPens(),
-      placement: centeredPlacement()
-    },
+  const defaultSettings = () => ({
+    view: 'axo',
+    detail: '',
+    document: '',
+    lobbyDirection: 'centre',
+    lobbyAzimuth: 5,
+    lobbyRender: 'colour',
+    lobbyViews: 'both',
+    lobbyContext: true,
+    azimuth: 5,
+    elevation: 225,
+    sectionProjection: 'orthographic',
+    sectionLens: 35,
+    perspectiveFade: 55,
+    cutFill: true,
+    source: 'massing',
+    craneRunway: 'design',
+    craneBearing: null,
+    craneSetSupport: 'all',
+    siteTerrain: null,
+    siteContextStrength: 55,
+    planSheet: 'single',
+    glazing: false,
+    selected: null,
+    planes: [],
+    paper: 'letter',
+    orientation: 'landscape',
+    scale: 'auto',
+    mode: 'linework',
+    pens: drawingPens(),
+    placement: centeredPlacement()
+  });
+  let settings = defaultSettings(),
     sourceModel = null,
     sourceAssignments = {},
     lobbyPages = [],
@@ -106,13 +107,12 @@ const openDrawingWorkspace = (() => {
     printPreparation = null,
     placing = false,
     drag = null;
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved && Array.isArray(saved.planes)) {
+  function readDrawingSettings(saved) {
+    if (Array.isArray(saved?.planes)) {
       const previousElevation = ['front', 'side'].includes(saved.view),
         documentName = saved.document === 'program-diagrams' ? 'programme' : saved.document;
       settings = {
-        ...settings,
+        ...defaultSettings(),
         view: previousElevation ? 'elevation' : viewNames.includes(saved.view) ? saved.view : 'axo',
         detail: Object.hasOwn(CONNECTION_DETAIL_TITLES, saved.detail) ? saved.detail : '',
         document: DRAWING_DOCUMENTS.includes(documentName) ? documentName : '',
@@ -165,6 +165,9 @@ const openDrawingWorkspace = (() => {
         )
       };
     }
+  }
+  try {
+    readDrawingSettings(JSON.parse(localStorage.getItem(storageKey)));
   } catch {
     // Drawing controls remain available when the browser blocks local storage.
   }
@@ -2772,6 +2775,23 @@ const openDrawingWorkspace = (() => {
     queueDrawing();
   }
 
+  open.exportDesign = () => ({
+    settings, photos: phase3Photos, evidenceCategory: $('phase3EvidenceCategory').value
+  });
+  open.restoreDesign = (saved) => {
+    readDrawingSettings(saved.settings);
+    close();
+    // Store embedded raster evidence. Its original category and filename belong to the drawing set.
+    phase3Photos = Object.fromEntries(Object.keys(PHASE3_EVIDENCE).flatMap(category => {
+      const photos = saved.photos?.[category];
+      return Array.isArray(photos) ? [[category, photos.filter(photo =>
+        typeof photo?.name === 'string' && typeof photo.url === 'string' &&
+        /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(photo.url))]] : [];
+    }));
+    restoreProjectSelect($('phase3EvidenceCategory'), saved.evidenceCategory);
+    syncPhase3Photos();
+    saveDrawing();
+  };
   open.close = close;
   // Use the drawing workspace's graphic conventions on the same project sections in the presentation.
   open.renderPens = renderPens;

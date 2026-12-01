@@ -111,7 +111,7 @@ const openRenderWorkspace = (() => {
     camera = { az: -0.8, el: 0.63, zoom: 1, pan: 0, panX: 0 };
   let assembly, lighting, envelope, source, signature, assignments, context, renderer, fallback, motion;
   let conditions, lightStamp, districtView;
-  let cut = Infinity;
+  let cut = Infinity, importedCamera = false, retainedLevel = 0;
   registerModelMotion(panel, () => assembly ? { mesh: assembly, context, renderer, cut, present,
     tick: (now) => siteWorkspace.animateSeasonalScene(now, assembly, motion, context, renderer, cut) } : null);
   function present() {
@@ -238,7 +238,10 @@ const openRenderWorkspace = (() => {
   };
   extent.onchange = () => rebuild(true);
   for (const control of [daylight, interior]) control.oninput = present;
-  level.onchange = () => rebuild(true);
+  level.onchange = () => {
+    retainedLevel = Number(level.value);
+    rebuild(true);
+  };
   modules.onchange = () => rebuild();
   function open(model, materials, fit = true) {
     if (!renderer && !fallback) {
@@ -249,7 +252,7 @@ const openRenderWorkspace = (() => {
     const next = JSON.stringify([materials, siteWorkspace.revision, buildViewLayers().dockStructure,
       state.craneStage, state.craneBearing, state.craneFloor, climateFinStamp(model), siteWorkspace.renderRevision]);
     if (assembly && model === source && next === signature) { syncConditions(); return present(); }
-    const changed = source !== model, previous = level.value;
+    const changed = source !== model;
     source = model;
     assignments = materials;
     signature = next;
@@ -260,11 +263,23 @@ const openRenderWorkspace = (() => {
         ...model.layers.map((_, i) => new Option(
           i === 0 ? 'Ground floor cutaway' : 'Cutaway through level ' + (i + 1), String(i + 1)))
       );
-      level.value = previous === '' ? '0' :
-        String(Math.min(Number(previous), model.layers.length));
+      level.value = String(Math.min(retainedLevel, model.layers.length));
     }
-    rebuild(changed && fit || districtView !== (siteWorkspace.hasTerrain && extent.value !== 'building'));
+    rebuild(!importedCamera && (changed && fit || districtView !== (siteWorkspace.hasTerrain && extent.value !== 'building')));
+    importedCamera = false;
   }
+  open.exportDesign = () => ({
+    extent: extent.value, level: retainedLevel, daylight: daylight.valueAsNumber, interior: interior.valueAsNumber,
+    modules: modules.checked, camera: { ...camera }
+  });
+  open.restoreDesign = (saved) => {
+    restoreProjectSelect(extent, saved.extent);
+    retainedLevel = Number.isInteger(saved.level) ? clamp(saved.level, 0, 10) : 0;
+    for (const [control, value] of [[daylight, saved.daylight], [interior, saved.interior]])
+      if (Number.isFinite(value)) control.value = clamp(value, Number(control.min), Number(control.max));
+    if (typeof saved.modules === 'boolean') modules.checked = saved.modules;
+    importedCamera = restoreProjectCamera(camera, saved.camera);
+  };
   open.close = () => {
     releaseModelRenderer(canvas, context, renderer, fallback);
     assembly = motion = lighting = envelope = context = renderer = fallback = null;

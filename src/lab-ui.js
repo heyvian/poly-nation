@@ -1565,7 +1565,7 @@ $('reset').onclick = () => {
   state = defaults();
   initCrossUI();
   $('relationStatus').textContent = 'All program pairs begin neutral unless explicitly changed.';
-  camera = { az: -0.84, el: 0.57, zoom: 1, pan: 0 };
+  camera = { az: -0.84, el: 0.57, zoom: 1, pan: 0, panX: 0 };
   wheelRender();
   scheduleUpdate();
 };
@@ -1574,13 +1574,47 @@ for (const k of ['roof', 'grid', 'supports', 'showModules', 'showPeople', 'showA
     state[k] = $(k).checked;
     refreshView();
   };
+const PROJECT_SCHEMA_VERSION = 20;
+let projectNavigation;
+
+// A portable save includes framing without depending on the viewport or GPU of the next instance.
+function restoreProjectCamera(target, saved) {
+  if (!saved || !['az', 'el', 'zoom', 'pan'].every(key => Number.isFinite(saved[key])) || saved.zoom <= 0)
+    return false;
+  Object.assign(target, {
+    az: saved.az,
+    el: clamp(saved.el, 0, Math.PI / 2),
+    zoom: saved.zoom,
+    pan: saved.pan,
+    panX: Number.isFinite(saved.panX) ? saved.panX : 0
+  });
+  return true;
+}
+
+function restoreProjectSelect(control, value) {
+  if ([...control.options].some(option => option.value === value)) control.value = value;
+}
+
 // The portable study keeps authored settings, site placement and trial records beside derived geometry.
 $('export').onclick = () => {
   if (pending) update();
   if (!model) return;
-  const m = model, site = siteWorkspace.designModel(m).sitePlan,
+  const m = model, placed = siteWorkspace.designModel(m), site = placed.sitePlan,
+    materials = materialWorkspace.exportDesign(),
+    balconies = moduleExteriorDetails(placed, state.seed).balconies,
     data = {
-      schemaVersion: 19,
+      schemaVersion: PROJECT_SCHEMA_VERSION,
+      workspaces: {
+        materials,
+        build: openBuildWorkspace.exportDesign(),
+        drawings: openDrawingWorkspace.exportDesign(),
+        render: openRenderWorkspace.exportDesign(),
+        climate: climateWorkspace.exportDesign(),
+        print: printWorkspace.exportDesign(),
+        craneMotion: { angle: craneAnimation.angle, elapsed: craneAnimation.elapsed,
+          dwell: craneAnimation.dwell, boarding: craneAnimation.boarding, paused: craneAnimation.paused },
+        navigation: projectNavigation.exportDesign()
+      },
       crossPollination: {
         live: occupancy
           ? {
@@ -1689,25 +1723,28 @@ $('export').onclick = () => {
       roofServiceArea: m.roofPlan.serviceArea,
       outdoorBalconiesAndGardens: m.outdoor,
       entrancePlaza: m.plaza,
-      slots: m.slots.map((s) => ({
-        ...s,
-        program: s.p < 0 ? null : P[s.p].id,
-        center: [
-          (m.R + 0.65 + 9) * Math.cos(s.angle),
-          buildStorey(m, s.f).base,
-          (m.R + 0.65 + 9) * Math.sin(s.angle)
-        ]
-      })),
+      slots: m.slots.map((slot) => {
+        // Keep the resolved enclosure, finish and openings alongside the editable design inputs.
+        let moduleDesign;
+        if (!slot.blocked && !slot.siteCanalLookout && (slot.p >= 0 || slot.use === 'retail')) {
+          const plan = furnishedModulePlan(placed, slot, materials.assignments, state.seed, balconies.has(slot.i)),
+            paint = slot.p >= 0 ? modulePaint(materials.assignments, slot.p) : null;
+          moduleDesign = { ...plan, appearance: moduleFacadeAppearance(plan, paint, null) };
+        }
+        return {
+          ...slot,
+          program: slot.p < 0 ? null : P[slot.p].id,
+          moduleDesign,
+          center: [
+            (m.R + 0.65 + 9) * Math.cos(slot.angle),
+            buildStorey(m, slot.f).base,
+            (m.R + 0.65 + 9) * Math.sin(slot.angle)
+          ]
+        };
+      }),
       totalArea: m.total
     };
-  const url = URL.createObjectURL(
-    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  );
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'poly-nation-massing-' + state.seed + '.json';
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(JSON.stringify(data, null, 2), 'application/json', 'poly-nation-project-' + state.seed + '.json');
 };
 // Local save + portable state import. File URLs may have browser-specific storage behavior.
 // Local working state stays available offline between visits to the studio model.
@@ -1871,7 +1908,15 @@ function applySaved(data) {
   for (const k of ['memoryBonus', 'programBonus', 'funBonus', 'speciesBonus'])
     if (Number.isFinite(s[k])) d[k] = clamp(s[k], 1, 3);
   state = d;
-  Object.assign(craneAnimation, { angle: 0, last: 0, paused: false });
+  const craneMotion = data.workspaces?.craneMotion;
+  Object.assign(craneAnimation, {
+    angle: Number.isFinite(craneMotion?.angle) ? mod(craneMotion.angle, TAU) : 0,
+    elapsed: Number.isFinite(craneMotion?.elapsed) ? clamp(craneMotion.elapsed, 0, CRANE_TRANSFER_SECONDS) : 0,
+    dwell: Number.isFinite(craneMotion?.dwell) ? clamp(craneMotion.dwell, 0, 8.5) : 0,
+    boarding: Number.isFinite(craneMotion?.boarding) ? clamp(craneMotion.boarding, 0, 1) : 0,
+    last: 0,
+    paused: craneMotion?.paused === true
+  });
   const c = data.camera || {};
   camera = {
     az: Number.isFinite(c.az) ? c.az : -0.84,
@@ -1919,10 +1964,19 @@ $('importFile').onchange = async () => {
     const data = JSON.parse(await f.text());
     await appWork.run('Restoring the design…', () => {
       applySaved(data);
-      siteWorkspace.restoreDesign(data.site);
+      const settings = data.workspaces;
+      if (settings?.materials) materialWorkspace.restoreDesign(settings.materials);
+      if (settings?.build) openBuildWorkspace.restoreDesign(settings.build);
+      if (settings?.drawings) openDrawingWorkspace.restoreDesign(settings.drawings);
+      if (settings?.render) openRenderWorkspace.restoreDesign(settings.render);
+      if (settings?.climate) climateWorkspace.restoreDesign(settings.climate);
+      if (settings?.print) printWorkspace.restoreDesign(settings.print);
+      siteWorkspace.restoreDesign(data.site, data.schemaVersion >= 20);
       initCrossUI();
       wheelRender();
-      update();
+      // Commit all inputs before rebuilding the selected workspace once.
+      update({ preserveAllocation: true, notifyViews: false, deferMassing: true });
+      projectNavigation.restoreDesign(settings?.navigation);
       saveNow();
     });
   } catch (e) {

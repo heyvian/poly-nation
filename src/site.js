@@ -60,7 +60,7 @@ const siteWorkspace = (() => {
     fallback = null,
     design = null,
     lastDesign = null;
-  let focusBuilding = false, terrainNeedsFit = true, freightPin = null, districtWalk = null;
+  let focusBuilding = false, terrainNeedsFit = true, importedCamera = false, freightPin = null, districtWalk = null;
   const initialAttractions = () => ({ wheel:[350,321],coasters:[],swings:[],docks:[],bumpers:[],forests:[],plazas:[] });
   let attractions = initialAttractions(), placementDraft = [], attractionNotice = '',
     selectedObject = '', movingObject = null, attractionCache = null,
@@ -480,8 +480,8 @@ const siteWorkspace = (() => {
         (steepApproaches ? ` ${steepApproaches} ${steepApproaches === 1 ? 'bridge has an approach' : 'bridges have approaches'} above the 5% study grade.` : '');
     }
     prepareCompanionMotion(scene, placed, context, renderer, Infinity, true);
-    if (fit || terrainNeedsFit) fitCurrentView();
-    terrainNeedsFit = false;
+    if (!importedCamera && (fit || terrainNeedsFit)) fitCurrentView();
+    terrainNeedsFit = importedCamera = false;
     applyDaylight();
   }
 
@@ -807,6 +807,9 @@ const siteWorkspace = (() => {
         ? 'Registered to the three GPS landmarks.'
         : 'Approximate plan registration.';
       dataStatus.textContent = `Bow River study level ${surface.level.toFixed(1)} m. ${method}`;
+    } else {
+      dataStatus.textContent = '';
+      if (!load.disabled) status.textContent = 'Live elevations are loaded on request.';
     }
     if (!load.disabled) {
       load.textContent = terrain ? 'Reload live terrain' : 'Load live terrain';
@@ -1293,7 +1296,7 @@ const siteWorkspace = (() => {
   new ResizeObserver(()=>{ if (planInitialized) updateAttractionPlan(); }).observe(plan);
   function initializePlan() {
     const [left, top, width, height] = frame, [west, north, east, south] = limits;
-    setPlanExtent();
+    if (!planBox) setPlanExtent();
     $('sitePumphouseFootprint').setAttribute('points', WEST_VILLAGE_PUMPHOUSE.footprint.map(point => point.join(',')).join(' '));
     $('siteParcelBoundary')?.setAttribute('points', parcel.map((point) => point.join(',')).join(' '));
     $('siteParcelLabel')?.setAttribute('x', '329');
@@ -1715,15 +1718,22 @@ const siteWorkspace = (() => {
         fitted: plan ? fittedSiteAttractions(plan) : null };
     },
     exportDesign() {
-      return { ...siteSettings(), terrain: terrainSample(), ...(wheelOBJ && { wheelModel: wheelOBJ }) };
+      return {
+        ...siteSettings(), terrain: terrainSample(), ...(wheelOBJ && { wheelModel: wheelOBJ }),
+        view: {
+          camera: { ...view }, focusBuilding, extent: extentControl.value, planBox: planBox ?? basePlanBox(),
+          tool: attractionTool.value, plazaType: plazaType.value, selection: selectedObject,
+          moving: movingObject?.key ?? null, draft: placementDraft
+        }
+      };
     },
-    restoreDesign(saved) {
+    restoreDesign(saved, replaceTerrain = false) {
       if (!saved || !validSitePoint(saved.pin)) return;
       editorRevision++;
       editorBusy = false;
       applySiteSettings(saved);
       const sample = readSiteTerrain(saved.terrain);
-      if (sample) {
+      if (sample || replaceTerrain) {
         terrain = sample;
         saveTerrain();
       }
@@ -1732,14 +1742,31 @@ const siteWorkspace = (() => {
         wheel.points.every(p => Array.isArray(p) && p.length === 3 && p.every(value => Number.isFinite(value) && Math.abs(value) < 1000)) &&
         Array.isArray(wheel.faces) && wheel.faces.length > 0 && wheel.faces.length <= 45000 &&
         wheel.faces.every(f => Array.isArray(f) && f.length === 3 && f.every(i => Number.isInteger(i) && wheel.points[i])) ? wheel : null;
-      placementDraft = [];
-      selectedObject = attractionNotice = '';
-      movingObject = attractionCache = assembly = scene = undoObjectEdit = null;
-      focusBuilding = false;
-      terrainNeedsFit = true;
+      releaseTerrainPreview();
+      const pose = saved.view;
+      placementDraft = Array.isArray(pose?.draft) ? pose.draft.filter(validSitePoint).slice(0, 50) : [];
+      const objects = siteObjects(), selection = objects.find(object => object.key === pose?.selection);
+      selectedObject = selection?.key ?? '';
+      movingObject = objects.find(object => object.key === pose?.moving) ?? null;
+      attractionNotice = '';
+      attractionCache = districtWalk = undoObjectEdit = null;
+      focusBuilding = pose?.focusBuilding === true;
+      importedCamera = restoreProjectCamera(view, pose?.camera);
+      terrainNeedsFit = !importedCamera;
       attractionTime = 0;
       attractionTool.value = 'select';
-      setPlanExtent();
+      restoreProjectSelect(attractionTool, pose?.tool);
+      if (pose) {
+        extentControl.value = 'parcel';
+        restoreProjectSelect(extentControl, pose.extent);
+        plazaType.value = 'auto';
+        restoreProjectSelect(plazaType, pose.plazaType);
+      }
+      const [,, fullWidth, fullHeight] = basePlanBox(), box = pose?.planBox;
+      if (Array.isArray(box) && box.length === 4 && box.every(Number.isFinite) &&
+          box[2] >= fullWidth * 0.129 && box[2] <= fullWidth * 1.001 &&
+          box[3] >= fullHeight * 0.129 && box[3] <= fullHeight * 1.001) setPlanBox(box, false);
+      else setPlanBox(basePlanBox(), false);
       terrainError = '';
       refreshSurface();
       lastDesign = designConstraints();

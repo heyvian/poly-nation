@@ -15,7 +15,8 @@ const printWorkspace = (() => {
     colors = Object.fromEntries(Object.entries({ Core: '#c5b087', Modules: '#80a9a0', 'Dock supports': '#82938a',
       Base: '#cdd6bd', Mast: '#a3694d', Swings: '#c48d72', Atrium: '#88a9b4', Gantry: '#507366', Rail: '#647d6d',
       'Test pieces': '#9284a4' }).map(([group, color]) => [group, rgb(color)]));
-  let source, geometryInputs, kit, mesh, context, renderer, software, savedPreview, version = 0, onBed = false;
+  let source, geometryInputs, kit, mesh, context, renderer, software, savedPreview, importedPreview,
+    version = 0, onBed = false;
 
   function report(text, error = false) {
     status.textContent = text;
@@ -48,7 +49,12 @@ const printWorkspace = (() => {
       source = modelToPrint;
       geometryInputs = inputs;
       clearKit(hadKit ? 'The project changed. Generate the kit again.' : '');
-    } else if (savedPreview && !generate.disabled) generate.click();
+    }
+    if (importedPreview) {
+      savedPreview = importedPreview;
+      importedPreview = null;
+    }
+    if (savedPreview && !generate.disabled) generate.click();
     $('printSource').textContent = `${modelToPrint.layers.length} occupied levels · ${siteWorkspace.linked ?
       'Linked West Village placement' : 'Standalone building'}`;
   }
@@ -198,10 +204,24 @@ const printWorkspace = (() => {
   new ResizeObserver(present).observe(canvas);
   document.addEventListener('west-village-change', () => { if (!phase.hidden) open(model); });
 
-  return { open, close() {
-    // Remember the chosen part and orientation. Rebuild the printable geometry only when revisited.
-    const previous = kit ? { part: partSelect.value, onBed } : savedPreview;
-    clearKit();
-    savedPreview = previous;
-  } };
+  return { open,
+    exportDesign: () => ({
+      scale: scale.value, detail: detail.value, camera: { ...view },
+      preview: kit ? { part: partSelect.value, onBed } : savedPreview ?? importedPreview ?? null
+    }),
+    restoreDesign(saved) {
+      restoreProjectSelect(scale, saved.scale);
+      restoreProjectSelect(detail, saved.detail);
+      restoreProjectCamera(view, saved.camera);
+      clearKit();
+      const { preview } = saved;
+      importedPreview = typeof preview?.part === 'string' ? { part: preview.part, onBed: preview.onBed === true } : null;
+    },
+    close() {
+      // Remember the chosen part and orientation. Rebuild the printable geometry only when revisited.
+      const previous = kit ? { part: partSelect.value, onBed } : savedPreview;
+      clearKit();
+      savedPreview = previous;
+    }
+  };
 })();

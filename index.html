@@ -50,7 +50,7 @@
  Find settings
 </button>
 <button id="projectSettingsToggle" type="button" aria-controls="design-panel" aria-expanded="true">Project settings</button>
-<details class="file-menu"><summary>Files &amp; export</summary><div class="file-menu-content"><button id="import">Load JSON</button><input accept=".json,application/json" hidden="" id="importFile" type="file"/><button id="export">Save JSON</button><div class="menu-label">3D geometry</div><button id="export3DM">Export 3DM</button><button id="exportRhinoScript" title="Offline alternative: run this generated Python script inside Rhino">Rhino script</button></div></details><span aria-live="polite" id="exportStatus" role="status"></span><span class="credit" id="saveStatus" style="align-self:center"></span></div></header>
+<details class="file-menu"><summary>Files &amp; export</summary><div class="file-menu-content"><button id="import">Load JSON</button><input accept=".json,application/json" hidden="" id="importFile" type="file"/><button id="export" title="Save the project, material choices, site objects and drawing evidence">Save JSON</button><div class="menu-label">3D geometry</div><button id="export3DM">Export 3DM</button><button id="exportRhinoScript" title="Offline alternative: run this generated Python script inside Rhino">Rhino script</button></div></details><span aria-live="polite" id="exportStatus" role="status"></span><span class="credit" id="saveStatus" style="align-self:center"></span></div></header>
 <dialog id="settingsSearchDialog" class="settings-search" aria-labelledby="settingsSearchTitle">
  <div class="settings-search-heading">
   <h2 id="settingsSearchTitle">Find settings</h2>
@@ -793,7 +793,7 @@
    </label>
    <button id="phase3ClearEvidence" type="button" disabled>Clear photos in this category</button>
    <p class="hint" id="phase3EvidenceStatus" role="status"></p>
-   <p class="hint">Photos stay in this tab until you reload.</p>
+   <p class="hint">Save JSON to keep these photographs with the project.</p>
   </div>
   <div id="siteDrawingControls" hidden>
    <label class="drawing-view-field">Site context line strength <output id="drawingSiteContextValue" for="drawingSiteContext">55%</output>

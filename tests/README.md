@@ -7,6 +7,7 @@ python tests/test_poly36_features.py
 python tests/test_materials_editing.py
 python tests/test_settings_search.py
 python tests/test_workspace_memory.py
+python tests/test_project_portability.py
 python tests/test_module_design.py
 python tests/test_module_crane.py
 python tests/test_site_and_plan.py
@@ -33,6 +34,8 @@ Set `CHROMIUM_PATH` to use a particular Chromium executable. The suites serve th
 `test_settings_search.py` checks keyboard navigation, shared and workspace settings, a collapsed sidebar and details group, module solar prerequisites, the Site plan mode, and focus on mobile.
 
 `test_workspace_memory.py` checks WebGL resource release and canvas size after switching workspaces, drawing preview cleanup, Site plan/terrain switching and preservation of camera and visitor state.
+
+`test_project_portability.py` exports a customized project and imports it into a clean mobile browser profile. It compares the editable workspace settings, module details, site placement data, custom wheel and attached evidence, then checks legacy import and terrain clearing.
 
 `test_module_design.py` checks entrance spacing and perimeter bay counts, all three enclosure lengths, sixteen roof families, mirrored slopes, structure and cladding variety, skylights, window shades, patio door types, the fixed dock interface, window and roof bounds, area takeoff and Materials and Build restoration.
 
