@@ -1,5 +1,9 @@
 # Changelog
 
+## More variety on the canal walls
+
+- Use “Fuck Cars” about a third as often and draw from a wider mix of slogans, tags and palettes. Add original painted kingfishers, prairie crocuses and bees, paper boats, moths, and hands holding a seedling. Let the illustrations span concrete joints and keep the named murals on clear concrete.
+
 ## Settings search
 
 - Find settings from the header by label, keyword, or option. Results show where each control lives and open its workspace, tab, and section. When a control depends on another setting, the result explains how to reveal it.

@@ -33,21 +33,31 @@ const SITE_CANAL_LETTERS = {
   W: [[[0, 1], [0.14, 0], [0.44, 0.56], [0.70, 0], [0.87, 1]]],
   X: [[[0, 1], [0.87, 0]], [[0, 0], [0.87, 1]]],
   Y: [[[0, 1], [0.44, 0.54], [0.83, 1]], [[0.44, 0.54], [0.37, 0]]],
+  Z: [[[0.04, 0.96], [0.82, 1], [0.05, 0.04], [0.86, 0]]],
   '!': [[[0.40, 1], [0.43, 0.29]], [[0.41, 0.05], [0.43, 0.01]]],
   '?': [[[0.05, 0.79], [0.21, 0.98], [0.58, 1], [0.81, 0.81], [0.79, 0.66],
     [0.44, 0.47], [0.43, 0.27]], [[0.42, 0.04], [0.43, 0.01]]],
   '+': [[[0.07, 0.49], [0.77, 0.49]], [[0.42, 0.18], [0.42, 0.82]]],
   '.': [[[0.38, 0.03], [0.44, 0.02]]]
 };
-const SITE_CANAL_WORDS = ['WAVE', 'SILT', 'DRIFT', 'EDDY', 'RISE', 'VAST', 'LOST', 'FLO'];
-// The language belongs to the project: car-free space, pleasure and desire at every age.
-const SITE_CANAL_MESSAGES = ['FUCK CARS', 'SEX AT ANY AGE', 'HEDONISM', 'DESIRE HAS NO AGE',
-  'PLEASURE IS PUBLIC', 'OLD STILL HOT', 'MORE PLEASURE', 'AGE IS NO END'];
-const SITE_CANAL_TAGS = ['FLO', 'VAST', 'RIP', 'YES', 'KISS', 'REED', 'EDDY', 'SALT', 'BEND'];
+const SITE_CANAL_WORDS = ['WAVE', 'SILT', 'DRIFT', 'EDDY', 'RISE', 'VAST', 'LOST', 'FLO',
+  'SPARK', 'MOSS', 'REWILD', 'SPORE', 'WREN', 'ROOTS', 'GLINT', 'RIPPLE', 'TIDE', 'HALO'];
+// The language belongs to the project: car-free space, care, play and desire at every age.
+const SITE_CANAL_MESSAGES = ['SEX AT ANY AGE', 'HEDONISM', 'DESIRE HAS NO AGE', 'PLEASURE IS PUBLIC',
+  'OLD STILL HOT', 'MORE PLEASURE', 'AGE IS NO END', 'STREETS FOR PEOPLE', 'CARE IS PUBLIC',
+  'ROOM TO PLAY', 'FOLLOW THE WATER', 'WE BELONG', 'GROW TOGETHER', 'WILD AT HEART',
+  'LET THE BOW BEND', 'ROOM TO GROW', 'SHARE THE BANK', 'WALK HOME'];
+const SITE_CANAL_TAGS = ['FLO', 'VAST', 'RIP', 'YES', 'KISS', 'REED', 'EDDY', 'SALT', 'BEND',
+  'BUZZ', 'FERN', 'WING', 'POLLEN', 'GLOW', 'INLET', 'BOW', 'LARK'];
+const SITE_CANAL_SHORT_MESSAGES = ['GO SLOW', 'WALK HOME', 'MAKE ROOM', 'PLAY ON', 'TAKE THE PATH',
+  'SLOW STREETS', 'STAY CURIOUS', 'LET IT GROW'];
+const SITE_ANTI_CAR_FREQUENCY = 1 / 3;
 const SITE_CANAL_INKS = [
   ['#283d46', '#72b9c1', '#e0d28e'], ['#533641', '#d48491', '#f1c7ae'],
   ['#394339', '#a6b972', '#dfcf90'], ['#3d3249', '#b09bc6', '#e1caed'],
-  ['#4e3730', '#d49b58', '#f0d098'], ['#25474c', '#73bda0', '#d7e6af']
+  ['#4e3730', '#d49b58', '#f0d098'], ['#25474c', '#73bda0', '#d7e6af'],
+  ['#374465', '#7999ca', '#d5dbef'], ['#67423d', '#c37a63', '#f4c49f'],
+  ['#484752', '#bfaa62', '#f0d8a2']
 ];
 const SITE_CANAL_BUFF = ['#a6aba7', '#95a0a2', '#899797', '#b2ac9d', '#8d9087'];
 const SITE_CANAL_WAVE = [[0.04, 0.24], [0.22, 0.19], [0.36, 0.26], [0.47, 0.54],
@@ -265,7 +275,8 @@ function drawSiteCanalGraffiti(mesh, panels, authored = []) {
         anchors.get(i).push(section);
       }
     for (const [i, surfaces] of anchors) {
-      const roll = random((seed ^ Math.imul(i + 1, 0x27d4eb2d)) >>> 0),
+      const anchorSeed = (seed ^ Math.imul(i + 1, 0x27d4eb2d)) >>> 0,
+        roll = random(anchorSeed), choices = random((anchorSeed ^ 0x497c5f23) >>> 0),
         cellEnd = Math.min(length, (i + 1) * spacing), cellWidth = cellEnd - i * spacing,
         center = i * spacing + cellWidth * (0.27 + roll() * 0.48),
         height = Math.min(4.7, grade(center) - level - 0.14);
@@ -273,14 +284,15 @@ function drawSiteCanalGraffiti(mesh, panels, authored = []) {
 
       const staged = protectedBank ? [] : null;
       let touchesMural = false;
-      const { stroke, lettering, buff } = siteCanalPainter(run, surfaces, center, roll, (cut, offset, color, role) => {
+      const painter = siteCanalPainter(run, surfaces, center, roll, (cut, offset, color, role) => {
         if (!staged) return batchPaint(cut, offset, color, role, at);
         if (touchesMural) return;
         const stations = cut.map(([station]) => station), low = Math.min(...stations), high = Math.max(...stations);
         touchesMural = protectedBank.some(([from,to]) => high >= from && low <= to);
         if (!touchesMural) staged.push([cut,offset,color,role]);
       });
-      const old = pick(SITE_CANAL_INKS, roll), fresh = pick(SITE_CANAL_INKS, roll),
+      const { stroke, lettering, buff } = painter,
+        old = pick(SITE_CANAL_INKS, roll), fresh = pick(SITE_CANAL_INKS, roll),
         contrast = roll(), h = Math.min(height * 0.62, 2.25), w = Math.min(cellWidth * 0.97, 9.7),
         baseline = Math.max(0.15, height * 0.19), variation = (roll() - 0.5) * w * 0.57;
       const ghosts = old.map(color => aged(color, 0.55 + roll() * 0.23));
@@ -294,23 +306,41 @@ function drawSiteCanalGraffiti(mesh, panels, authored = []) {
           h * 1.12, w * 1.2, 0.012, ghosts, 'throwup');
       }
       if (contrast < 0.76) buff(-w * 0.32 + variation * 0.32, baseline + h * 0.19, w * 0.66, h * 0.64, 0.022);
-      const message = contrast < 0.36 && w > 4
-        ? (roll() < 0.39 ? 'FUCK CARS' : pick(SITE_CANAL_MESSAGES, roll)) : pick(SITE_CANAL_WORDS, roll),
-        markHeight = Math.min(h * (0.68 + roll() * 0.32), message.length > 10 ? w * 0.13 : h),
-        markY = baseline + h * (roll() * 0.46 - 0.08),
-        markWidth = lettering(message, variation, markY, markHeight, w, 0.030, fresh,
+      const keepAntiCar = choices() < SITE_ANTI_CAR_FREQUENCY,
+        illustrated = contrast >= 0.36 && contrast <= 0.84 && cellWidth >= 7.2 && height >= 1.35 && choices() < 0.39;
+      let markWidth, markHeight, markY, markX;
+      if (illustrated) {
+        markWidth = w * (1.15 + choices() * 0.28);
+        markHeight = height * 0.88;
+        markY = height * 0.055;
+        markX = variation * 0.29;
+        paintCanalStreetMural(painter, choices, markX, markY, markWidth, markHeight);
+      } else {
+        // Thin the older campaign in both its full-size and small-tag positions.
+        // The former full-size chance combined a direct 39% roll and one of eight fallback slogans.
+        const slogan = contrast < 0.36 && w > 4,
+          message = slogan
+            ? roll() < 0.39 + 0.61 / 8 && keepAntiCar ? 'FUCK CARS' : pick(SITE_CANAL_MESSAGES, roll)
+            : pick(SITE_CANAL_WORDS, roll);
+        markHeight = Math.min(h * (0.68 + roll() * 0.32), message.length > 10 ? w * 0.13 : h);
+        markY = baseline + h * (roll() * 0.46 - 0.08);
+        markX = variation;
+        markWidth = lettering(message, markX, markY, markHeight, w, 0.030, fresh,
           contrast < 0.35 ? 'hand' : contrast < 0.63 ? 'piece' : 'throwup');
-      if (contrast > 0.54 && contrast < 0.89) buff(variation - w * 0.21, markY - h * 0.19,
-        w * (0.22 + roll() * 0.31), h * 0.62, 0.041);
-      lettering(contrast > 0.84 && w > 4 ? 'FUCK CARS' : pick(SITE_CANAL_TAGS, roll),
-        variation + w * (0.12 + roll() * 0.20), baseline + h * (0.26 + roll() * 0.44), h * 0.42,
-        w * 0.57, 0.050, [pick(['#eee8d7', '#302a31', '#6b3344', '#e8ba71', '#315d65'], roll)], 'hand');
-      if (contrast < 0.53) lettering(pick(SITE_CANAL_TAGS, roll), variation - w * 0.31, baseline * 0.69,
-        h * 0.27, w * 0.37, 0.056, [fresh[0]], 'hand');
+        if (contrast > 0.54 && contrast < 0.89) buff(variation - w * 0.21, markY - h * 0.19,
+          w * (0.22 + roll() * 0.31), h * 0.62, 0.041);
+        const tag = contrast > 0.84 && w > 4
+          ? keepAntiCar ? 'FUCK CARS' : pick(SITE_CANAL_SHORT_MESSAGES, roll)
+          : pick(SITE_CANAL_TAGS, roll);
+        lettering(tag, variation + w * (0.12 + roll() * 0.20), baseline + h * (0.26 + roll() * 0.44), h * 0.42,
+          w * 0.57, 0.050, [pick(['#eee8d7', '#302a31', '#6b3344', '#e8ba71', '#315d65'], roll)], 'hand');
+        if (contrast < 0.53) lettering(pick(SITE_CANAL_TAGS, roll), variation - w * 0.31, baseline * 0.69,
+          h * 0.27, w * 0.37, 0.056, [fresh[0]], 'hand');
+      }
 
       if (touchesMural) continue;
       if (staged) for (const [cut,offset,color,role] of staged) batchPaint(cut, offset, color, role, at);
-      const focus = center + (reverse ? -variation : variation);
+      const focus = center + (reverse ? -markX : markX);
       if (markWidth > 1.4 && height > 0.6 && surfaces.some(({ from, to }) => focus > from && focus < to)) {
         const point = at(focus, level + markY + markHeight * 0.53, 0), inward = sub(at(focus, point[1], 1), point);
         (mesh.canalWallViews ??= []).push({ point, az: Math.atan2(inward[2], inward[0]), height, letterHeight: markHeight });
