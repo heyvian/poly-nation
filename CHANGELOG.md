@@ -1,5 +1,10 @@
 # Changelog
 
+## Generate the Phase 3 packet on demand
+
+- Open or restore the Phase 3 document set immediately. Select **Generate Phase 3 packet** to build the preview and enable printing. Project or photo changes clear the previous preview until you generate again.
+- Keep the inactive Explore panel hidden in Drawings and in the printed packet.
+
 ## Visible heat recovery at the atrium edge
 
 - Fit exposed heating supply and return pipes and louvred warm-air registers to Infinite Rinse walls facing the atrium. The assemblies follow the room layout and leave landings, stairs and door openings clear.

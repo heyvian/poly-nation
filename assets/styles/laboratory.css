@@ -586,7 +586,7 @@
 }
 
 /* V3.6: self-contained presentation page, scoped to avoid altering laboratory UI. */
-#designRationale[hidden],#materialsPhase[hidden],#massingPhase[hidden],#drawingsPhase[hidden],#buildPhase[hidden],#renderPhase[hidden],#sitePhase[hidden]{display:none!important}
+#designRationale[hidden],#materialsPhase[hidden],#massingPhase[hidden],#drawingsPhase[hidden],#buildPhase[hidden],#renderPhase[hidden],#explorePhase[hidden],#sitePhase[hidden]{display:none!important}
 body.materials-open .header-actions > :not(.workspace-nav),
 body.drawings-open .header-actions > :not(.workspace-nav),
 body.build-open .header-actions > :not(.workspace-nav),

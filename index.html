@@ -1001,7 +1001,11 @@
   </div>
  </div>
  <div id="drawingDocumentStage" class="drawing-stage" hidden>
-  <div class="drawing-toolbar"><button type="button" class="primary" id="printDocument">Print / save PDF</button> <span id="phase3DrawingStatus" role="status" hidden></span></div>
+  <div class="drawing-toolbar">
+   <button type="button" class="primary" id="generatePhase3Packet" aria-controls="documentPages" hidden>Generate Phase 3 packet</button>
+   <button type="button" class="primary" id="printDocument">Print / save PDF</button>
+   <span id="phase3DrawingStatus" role="status" hidden></span>
+  </div>
   <div id="documentPages" class="study-pages"></div>
  </div>
 </section>

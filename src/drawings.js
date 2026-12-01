@@ -8,6 +8,7 @@ const openDrawingWorkspace = (() => {
     status = $('drawingStatus'),
     exportButton = $('exportDrawing'),
     printButton = $('printDrawing'),
+    generatePhase3Button = $('generatePhase3Packet'),
     storageKey = 'poly-nation-drawings-v1',
     svgNS = 'http://www.w3.org/2000/svg',
     layerNS = 'http://www.inkscape.org/namespaces/inkscape',
@@ -1517,13 +1518,20 @@ const openDrawingWorkspace = (() => {
     }
   }
 
-  async function renderPhase3(revision) {
+  async function renderPhase3() {
+    if (!sourceModel || generatePhase3Button.disabled) return;
+    const revision = ++drawingRevision;
     const feedback = $('phase3DrawingStatus'), stage = $('drawingDocumentStage');
     const current = () => revision === drawingRevision && !panel.hidden && settings.document === 'phase3';
+    generatePhase3Button.disabled = $('printDocument').disabled = true;
+    phase3Pages = [];
     stage.scrollTop = 0;
     $('documentPages').replaceChildren();
     feedback.textContent = 'Preparing the Phase 3 packet…';
     try {
+      // Give the toolbar time to show progress before fitting the site and building the sheets.
+      await new Promise(resolve => setTimeout(resolve, 45));
+      if (!current()) return;
       const site = siteWorkspace.phase3Plan(sourceModel);
       const pages = await buildPhase3DrawingSet(sourceModel, site, sourceAssignments, phase3Photos, renderPens, current,
         (ready, total) => { feedback.textContent = `Preparing the Phase 3 packet · ${ready} of ${total} sheets`; });
@@ -1535,7 +1543,9 @@ const openDrawingWorkspace = (() => {
     } catch (error) {
       if (!current()) return;
       console.error('Phase 3 deliverables could not be prepared', error);
-      feedback.textContent = 'The Phase 3 packet could not be prepared. Reopen the document set to try again.';
+      feedback.textContent = 'The Phase 3 packet could not be prepared. Try generating it again.';
+    } finally {
+      if (current()) generatePhase3Button.disabled = $('phase3EvidenceFiles').disabled;
     }
   }
 
@@ -1543,7 +1553,6 @@ const openDrawingWorkspace = (() => {
     timer = 0;
     if (!sourceModel || panel.hidden) return;
     phase3Pages = [];
-    if (settings.document === 'phase3') return renderPhase3(revision);
     if (settings.document === 'cranes') {
       $('drawingDocumentStage').scrollTop = 0;
       return renderCraneDocument(revision);
@@ -1720,6 +1729,19 @@ const openDrawingWorkspace = (() => {
     $('printDocument').disabled = true;
     $('printFloorSet').disabled = true;
     clearTimeout(timer);
+    timer = 0;
+    // An A0 packet is an explicit snapshot of the design. Opening Drawings, restoring
+    // a project, and editing the inputs only invalidate it, so they never build sheets.
+    if (settings.document === 'phase3') {
+      finishDrawing?.();
+      finishDrawing = null;
+      $('phase3DrawingStatus').textContent = phase3Pages.length
+        ? 'Generate the packet again to include your changes.' : 'Generate the packet to preview or print the sheets.';
+      phase3Pages = [];
+      $('documentPages').replaceChildren();
+      generatePhase3Button.disabled = !sourceModel || $('phase3EvidenceFiles').disabled;
+      return;
+    }
     finishDrawing ??= appWork.begin('Preparing drawings…');
     timer = setTimeout(renderPending, 45);
   }
@@ -1920,7 +1942,7 @@ const openDrawingWorkspace = (() => {
     $('drawingDocument').value = settings.document;
     const phase3 = settings.document === 'phase3';
     $('openPhase3Deliverables').setAttribute('aria-pressed', String(phase3));
-    $('phase3DrawingControls').hidden = $('phase3DrawingStatus').hidden = !phase3;
+    $('phase3DrawingControls').hidden = $('phase3DrawingStatus').hidden = generatePhase3Button.hidden = !phase3;
     $('printDocument').textContent = phase3 ? 'Print / save Phase 3 PDF' : 'Print / save PDF';
     $('siteDrawingControls').hidden = settings.document !== 'site-sections';
     $('drawingSiteContext').value = settings.siteContextStrength;
@@ -2074,6 +2096,7 @@ const openDrawingWorkspace = (() => {
   }
   $('drawingDocument').onchange = (event) => selectDocument(event.target.value);
   $('openPhase3Deliverables').onclick = () => selectDocument('phase3');
+  generatePhase3Button.onclick = renderPhase3;
   function syncPhase3Photos(message = '') {
     const count = phase3Photos[$('phase3EvidenceCategory').value]?.length ?? 0;
     $('phase3ClearEvidence').disabled = !count;
@@ -2085,7 +2108,7 @@ const openDrawingWorkspace = (() => {
     input.value = '';
     if (!files.length) return;
     input.disabled = $('phase3EvidenceCategory').disabled = true;
-    $('printDocument').disabled = true;
+    if (settings.document === 'phase3') queueDrawing();
     syncPhase3Photos('Adding photographs…');
     $('phase3ClearEvidence').disabled = true;
     const results = await Promise.allSettled(files.map(phase3ReadPhoto));

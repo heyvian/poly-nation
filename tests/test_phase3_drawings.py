@@ -23,9 +23,24 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     page.locator('#openPhase3Deliverables').click()
     expect(document_set).to_have_value('phase3')
     print_button = page.locator('#printDocument')
+    generate_button = page.get_by_role('button', name='Generate Phase 3 packet')
+    sheets = page.locator('#documentPages > .phase3-sheet')
+    expect(generate_button).to_be_enabled()
+    expect(print_button).to_be_disabled()
+    expect(page.locator('#appWorking')).to_be_hidden()
+
+    page.reload()
+    expect(page.locator('#drawingsPhase')).to_be_visible()
+    expect(page.locator('#explorePhase')).to_be_hidden()
+    expect(document_set).to_have_value('phase3')
+    expect(generate_button).to_be_enabled()
+    expect(print_button).to_be_disabled()
+    expect(sheets).to_have_count(0)
+    expect(page.locator('#appWorking')).to_be_hidden()
+
+    generate_button.click()
     expect(print_button).to_be_enabled(timeout=120_000)
 
-    sheets = page.locator('#documentPages > .phase3-sheet')
     codes = sheets.evaluate_all('(sheets) => sheets.map(sheet => sheet.dataset.phase3Code)')
     assert {'1A1', '1A2', '1B1 / 02', '2A', '2B1', '2B2', '2C1', '3A1 / URBAN',
             '3A1 / BUILDING', '3A1 / TECTONIC', '3A1 / MODELS', '3A2', '3A3', '3B1', '3C / PANEL',
@@ -51,6 +66,12 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
 
     page.locator('#phase3EvidenceCategory').select_option('materials')
     page.locator('#phase3EvidenceFiles').set_input_files(ROOT / 'assets/rationale/design-sketches.webp')
+    expect(page.locator('#phase3EvidenceStatus')).to_contain_text('1 photo in this category')
+    expect(sheets).to_have_count(0)
+    expect(print_button).to_be_disabled()
+    expect(generate_button).to_be_enabled()
+    expect(page.locator('#appWorking')).to_be_hidden()
+    generate_button.click()
     expect(print_button).to_be_enabled(timeout=120_000)
     expect(sheets.first).to_contain_text('1 attached photo')
     expect(sheets.last).to_have_attribute('data-phase3-code', '3A1 / PHOTOS')
@@ -68,6 +89,7 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     expect(print_button).to_be_enabled(timeout=120_000)
     expect(sheets).to_have_count(0)
     expect(page.locator('#phase3DrawingControls')).to_be_hidden()
+    expect(generate_button).to_be_hidden()
     assert not errors, errors
     browser.close()
     print('Phase 3 requirements, photo appendix, A0 PDF and switching drawing sets passed.')
