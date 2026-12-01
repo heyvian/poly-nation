@@ -9,7 +9,7 @@ const SITE_CANAL_MURALS = [
   { id:'mountains', title:'Remember the smell of the mountains?', anchor:[340,480], reach:46, width:17.4, rise:2.5, ink:5 }
 ];
 
-function siteMuralAnchors(registration, coaster) {
+function siteMuralAnchors(registration, coaster, swing) {
   const anchors = Object.fromEntries(SITE_CANAL_MURALS.map(spec => [spec.id,westVillageToGround(spec.anchor,registration)]));
   if (coaster?.length) {
     // Keep the studio location through small outline changes. Move with a coaster placed elsewhere.
@@ -22,6 +22,8 @@ function siteMuralAnchors(registration, coaster) {
       anchors.coaster = upper.reduce((sum,point) => sum.map((v,i) => v+point[i]/upper.length),[0,0]);
     }
   }
+  // The mountain reminder belongs to the canal reach where Ocean Motion actually fits.
+  if (swing) anchors.mountains = swing.at(0,(swing.from+swing.to)/2);
   return anchors;
 }
 

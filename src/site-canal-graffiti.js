@@ -79,18 +79,18 @@ function siteCanalPaintFace({ run, from, to, top, bottom }) {
   ] };
 }
 
-function siteParcelCanalArt(panels, { registration, position, radius, coaster }) {
+function siteParcelCanalArt(panels, { registration, position, radius, coaster, swing }) {
   const banks = new Map(), result = [], reserved = new Map(), scale = westVillageScale(registration);
   for (const face of panels) {
     if (!banks.has(face.run.key)) banks.set(face.run.key, []);
     banks.get(face.run.key).push(face);
   }
   for (const sections of banks.values()) sections.sort((a,b) => a.from-b.from);
-  const muralBanks = siteMuralBanks(banks), anchors = siteMuralAnchors(registration,coaster),
+  const muralBanks = siteMuralBanks(banks), anchors = siteMuralAnchors(registration,coaster,swing),
     ordinaryBanks = [...banks.values()], sizes = [1, 0.80, 0.64, 0.51];
   // Commissioned paintings get first pick. Other pieces still stay inside the project parcel.
   for (const spec of [...SITE_CANAL_MURALS,...SITE_PARCEL_CANAL_ART]) {
-    const mural = Boolean(spec.id), anchor = anchors[spec.id];
+    const mural = Boolean(spec.id), anchor = anchors[spec.id], atBoat = spec.id === 'mountains' && Boolean(swing);
     let best;
     for (const size of mural ? [...sizes,0.40] : sizes) {
       const width = spec.width * size, height = (mural ? spec.rise*0.54 : spec.priority ? 1.30 : 1.15) * size,
@@ -107,7 +107,8 @@ function siteParcelCanalArt(panels, { registration, position, radius, coaster })
             foreground = spec.priority ? 4*Math.max(0,clearOfModules-2-distance)+18*Math.max(0,0.12-waterSide) : 0,
             // The coaster painting reads from across the water. Favor the bank that faces the river.
             riverView = spec.id === 'coaster' ? 20*Math.max(0,0.56-inward[2]) : 0,
-            score = mural ? distance+(1-size)*43+riverView
+            boatView = atBoat ? 15*Math.max(0,0.45-dot(inward,sub([anchor[0],level,anchor[1]],point))/Math.max(distance,1)) : 0,
+            score = mural ? distance+(1-size)*(atBoat ? 18 : 43)+riverView+boatView
               : Math.abs(target-distance)+foreground+(1-size)*(spec.priority ? 19 : 60);
           if (best && score >= best.score) continue;
           let top = Infinity, bottom = -Infinity, end = left;

@@ -206,7 +206,7 @@ const siteWorkspace = (() => {
       : null;
   }
 
-  function sceneOptions() {
+  function sceneOptions(features = null) {
     return {
       position: westVillageToGround(pin, registration),
       registration,
@@ -219,6 +219,7 @@ const siteWorkspace = (() => {
       canalDepth: clamp(Number(depth.value) || 2, 0.5, 8),
       water: surface,
       muralCoaster: attractions.coasters[0]?.map(point => westVillageToGround(point, registration)),
+      muralSwing: features?.swings.find(Boolean),
       freightHint: freightPin ? westVillageToGround(freightPin, registration) : null
     };
   }
@@ -509,7 +510,7 @@ const siteWorkspace = (() => {
       contextRadius = extent === 'district' ? null : Math.max(plan.contextReach + 32,
         ...parcel.map(p => Math.hypot(...sub(westVillageToGround(p, registration), plan.position))) + 50),
       mesh = siteAssemblyMesh(assembly, terrain, {
-        ...sceneOptions(), ...(forRender ? { showContours: false, showWater: true, showParcel: false } : {}),
+        ...sceneOptions(features), ...(forRender ? { showContours: false, showWater: true, showParcel: false } : {}),
         model, supportPlan: plan, contextRadius, winter, attractionCuts, districtWalkCuts: walking?.cuts,
         iceOpening: winter ? siteIceOpening(features.wheel) : null
       });
@@ -1684,19 +1685,19 @@ const siteWorkspace = (() => {
     composeDesign(mesh, model, { includeTerrain = true, includeCanalBanks = false, canalWallDetail, canalGraffiti } = {}) {
       if (!linked()) return mesh;
       const support = supportPlan(model),
-        contextRadius = includeTerrain ? Math.max(support.gradeReach, support.contextReach) + 25 : support.radius + 8;
-      return siteAssemblyMesh(mesh, terrain, { ...sceneOptions(), model, supportPlan: support,
+        contextRadius = includeTerrain ? Math.max(support.gradeReach, support.contextReach) + 25 : support.radius + 8,
+        features = canalGraffiti !== false && (includeTerrain || includeCanalBanks) ? fittedSiteAttractions(support) : null;
+      return siteAssemblyMesh(mesh, terrain, { ...sceneOptions(features), model, supportPlan: support,
         buildingCoordinates: true, includeTerrain, includeDistrictPaths: false, includeCanalBanks,
         canalWallDetail, canalGraffiti, contextRadius,
-        attractionCuts: canalGraffiti !== false && (includeTerrain || includeCanalBanks) ?
-          siteBankAccessCuts(fittedSiteAttractions(support)) : [] });
+        attractionCuts: features ? siteBankAccessCuts(features) : [] });
     },
     composeDrawing(mesh, model, includeTerrain = true) {
       if (!terrain) return mesh;
-      const support = supportPlan(model);
-      return siteAssemblyMesh(mesh, terrain, { ...sceneOptions(), relativeToBuilding: true, includeTerrain,
+      const support = supportPlan(model), features = includeTerrain ? fittedSiteAttractions(support) : null;
+      return siteAssemblyMesh(mesh, terrain, { ...sceneOptions(features), relativeToBuilding: true, includeTerrain,
         model, supportPlan: support, contextRadius: Math.max(support.gradeReach, support.contextReach) + 25,
-        attractionCuts: includeTerrain ? siteBankAccessCuts(fittedSiteAttractions(support)) : [] });
+        attractionCuts: features ? siteBankAccessCuts(features) : [] });
     },
     composeExport(mesh, model, assignments) {
       return composeSeasonalScene(mesh, model, assignments, { forRender: true, staticScene: true }).mesh;
@@ -1712,7 +1713,7 @@ const siteWorkspace = (() => {
           craneBearing: plan.moat ? model.lobby.angle * 180 / Math.PI + 90 : state.craneBearing },
         building = buildAssemblyMesh(placed, layers, Math.min(2, model.layers.length),
           { assignments, view, craneSettings: view }),
-        placement = { ...sceneOptions(), relativeToBuilding: true, includeTerrain: false, model, supportPlan: plan },
+        placement = { ...sceneOptions(features), relativeToBuilding: true, includeTerrain: false, model, supportPlan: plan },
         mesh = siteAssemblyMesh(building, terrain, { ...placement, registration, includeDistrictPaths: true,
           includeContextBuildings: false, includeCanalBanks: true, attractionCuts }),
         frame = buildAssemblyMesh(placed, { ...layers, facade: false, modules: false }, 0,

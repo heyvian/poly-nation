@@ -1,5 +1,9 @@
 # Changelog
 
+## Mountains mural at Ocean Motion
+
+- Fit the mountains mural to a visible canal face near the generated Ocean Motion swing boat. It follows the first fitted boat when there are several placements.
+
 ## Repeatable coaster curves
 
 - Assemble the route from true straights and a standard set of turn radii, with gradual changes in curvature and banking at the joins. Use broader vertical ramps at site crossings and keep the station level.

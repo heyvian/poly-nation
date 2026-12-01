@@ -269,6 +269,7 @@ function siteAssemblyMesh(
     canalWallDetail = true,
     canalGraffiti = true,
     muralCoaster = null,
+    muralSwing = null,
     attractionCuts = []
   } = {}
 ) {
@@ -278,7 +279,7 @@ function siteAssemblyMesh(
     bankCutsFor = siteDistrictIndex(attractionCuts),
     cleanBanks = supportPlan?.boatBay ? [siteDistrictRegion(supportPlan.boatBay.outline).planes] : [],
     graffitiSite = canalWallDetail && canalGraffiti && registration
-      ? { registration, position, radius: model?.R ?? 35, coaster: muralCoaster } : null;
+      ? { registration, position, radius: model?.R ?? 35, coaster: muralCoaster, swing: muralSwing } : null;
   let districtPaths = null;
   // Clip water to the view extent and leave openings in the bank where recessed access cuts meet it.
   function clipWater(study) {
