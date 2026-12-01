@@ -105,7 +105,9 @@ function siteParcelCanalArt(panels, { registration, position, radius, coaster })
           const waterSide = dot(inward,sub(point,[position[0],level,position[1]]))/Math.max(distance,1),
             clearOfModules = radius + MODULE.depth + 3, target = spec.priority ? clearOfModules : radius+34+(spec.ink%4)*11,
             foreground = spec.priority ? 4*Math.max(0,clearOfModules-2-distance)+18*Math.max(0,0.12-waterSide) : 0,
-            score = mural ? distance+(1-size)*43
+            // The coaster painting reads from across the water. Favor the bank that faces the river.
+            riverView = spec.id === 'coaster' ? 20*Math.max(0,0.56-inward[2]) : 0,
+            score = mural ? distance+(1-size)*43+riverView
               : Math.abs(target-distance)+foreground+(1-size)*(spec.priority ? 19 : 60);
           if (best && score >= best.score) continue;
           let top = Infinity, bottom = -Infinity, end = left;

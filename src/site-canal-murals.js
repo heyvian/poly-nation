@@ -12,9 +12,15 @@ const SITE_CANAL_MURALS = [
 function siteMuralAnchors(registration, coaster) {
   const anchors = Object.fromEntries(SITE_CANAL_MURALS.map(spec => [spec.id,westVillageToGround(spec.anchor,registration)]));
   if (coaster?.length) {
-    // Use the upper side of the outlined ride region, where its canal-facing walks start.
-    const north = Math.max(...coaster.map(([,z]) => z)), upper = coaster.filter(([,z]) => z > north-36);
-    anchors.coaster = upper.reduce((sum,point) => sum.map((v,i) => v+point[i]/upper.length),[0,0]);
+    // Keep the studio location through small outline changes. Move with a coaster placed elsewhere.
+    const near = anchors.coaster.every((coord,i) => {
+      const values = coaster.map(point => point[i]);
+      return coord >= Math.min(...values)-14 && coord <= Math.max(...values)+14;
+    });
+    if (!near) {
+      const north = Math.max(...coaster.map(([,z]) => z)), upper = coaster.filter(([,z]) => z > north-36);
+      anchors.coaster = upper.reduce((sum,point) => sum.map((v,i) => v+point[i]/upper.length),[0,0]);
+    }
   }
   return anchors;
 }
@@ -150,6 +156,10 @@ function paintSiteCanalMural(piece, painter) {
     shine(-0.44,0.77); shine(0.23,0.76);
   }
   if (spec.id === 'coaster') {
+    // An irregular second coat clears older lettering where the new title has to read.
+    pen().shape([[-0.24,0.32],[-0.20,0.60],[-0.25,0.81],[-0.17,0.90],[-0.069,0.85],
+      [0.010,0.94],[0.12,0.87],[0.21,0.90],[0.25,0.69],[0.19,0.54],
+      [0.244,0.36],[0.20,0.12],[0.077,0.15],[-0.018,0.09],[-0.095,0.15],[-0.213,0.12]], '#4d5f67',0.076);
     const { shape,line,oval } = pen(-0.19,0.65,base-h*0.05);
     const waterline = [[-0.45,0.13],[-0.35,0.19],[-0.29,0.11],[-0.22,0.15],[-0.16,0.12],[-0.05,0.13]];
     line(waterline,'#337e87',0.088,0.085);
