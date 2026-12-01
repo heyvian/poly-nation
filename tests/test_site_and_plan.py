@@ -348,6 +348,23 @@ with serve_lab(root) as url, sync_playwright() as p:
         summer.solid.every(Number.isFinite) && winter.solid.every(Number.isFinite);
     }''')
     assert page.evaluate('''() => {
+      const terrain = {size: 400, count: 9, datum: 1040, elevations: Array(81).fill(1040)},
+        plan = {terrain, position: [0,0], foundation: 0},
+        aircraft = siteCargoFlight(model, plan, {coasters: []}),
+        first = siteCargoFlightPose(aircraft,0), later = siteCargoFlightPose(aircraft,24), back = siteCargoFlightPose(aircraft,84),
+        start = meshBuilder(), moving = meshBuilder();
+      drawSiteCargoBlimp(start,aircraft,0);
+      drawSiteCargoBlimp(moving,aircraft,24);
+      const module = start.groups.find(group => group.layer === 'Site_Cargo_Blimp_Module'),
+        along = [Math.cos(first.heading), Math.sin(first.heading)], after = start.solid.slice(module?.solid),
+        projected = after.filter((_,i) => i % 10 === 0).map((x,i) => x*along[0]+after[i*10+2]*along[1]);
+      return first.cargo > model.feature.ride.height && Math.hypot(...sub(first.position,later.position)) > 40 &&
+        Math.hypot(...sub(first.position,back.position)) < 1e-7 && module &&
+        Math.abs(Math.max(...projected)-Math.min(...projected)-MODULE.depth) < 1e-6 &&
+        start.solid[0] !== moving.solid[0] && ['solid','lines','glass'].every(kind =>
+          start[kind].length === moving[kind].length && moving[kind].every(Number.isFinite));
+    }''')
+    assert page.evaluate('''() => {
       const terrain = {size: 480, count: 9, datum: 1040, elevations: Array(81).fill(1040)};
       const mesh = siteAssemblyMesh({...meshBuilder(), H: 10, extent: 65, craneMoat: { inner: 60, outer: 68.5 }},
         terrain, { position: [24, -19], showWater: false, showContours: false });

@@ -665,19 +665,28 @@ function drawCraneLiftSockets(mesh, angle, [x, y, z]) {
   }
 }
 
-function drawCraneCassette(mesh, angle, pose, amber) {
-  const { block, point } = craneFrame(mesh, angle), r = pose.payloadStart + MODULE.depth / 2, y = pose.payloadY,
-    shell = rgb('#d7c398'), glazing = rgb('#91aca8'), frame = rgb('#626e66');
-  mesh.mark('Crane_Demonstration_Module', '18 m reference cassette');
-  block(r, 0, y - MODULE_CASSETTE_DEPTH, MODULE.width, MODULE_CASSETTE_DEPTH, MODULE.depth, frame, true);
-  block(r, 0, y, MODULE.width - 0.06, 3.31, MODULE.depth - 0.08, shell, true);
-  block(r, 0, y + 3.31, MODULE.width - 0.03, 0.19, MODULE.depth, amber, true);
+// The canal crane and airship handle the same cassette and four pickup sockets.
+function drawModuleDeliveryCassette(mesh, angle, [x, y, z], roof, layer) {
+  const shell = rgb('#d7c398'), glazing = rgb('#91aca8'), frame = rgb('#626e66'),
+    block = (along, across, height, width, thickness, depth, color) => {
+      const [u, v] = siteLine([x, z], angle, across)(along);
+      mesh.box(u, height, v, width, thickness, depth, angle, color, true);
+    };
+  mesh.mark(layer, '18 m reference cassette');
+  block(0, 0, y - MODULE_CASSETTE_DEPTH, MODULE.width, MODULE_CASSETTE_DEPTH, MODULE.depth, frame);
+  block(0, 0, y, MODULE.width - 0.06, MODULE.height - 0.19, MODULE.depth - 0.08, shell);
+  block(0, 0, y + MODULE.height - 0.19, MODULE.width - 0.03, 0.19, MODULE.depth, roof);
   for (const s of [-1, 1]) for (const offset of [-5.2, -1.7, 1.9, 5.5])
-    block(r + offset, s * (MODULE.width / 2 - 0.02), y + 1.02, 0.025, 1.27, 1.55, glazing, true);
-  drawCraneLiftSockets(mesh, angle, point(r, 0, y));
+    block(offset, s * (MODULE.width / 2 - 0.02), y + 1.02, 0.025, 1.27, 1.55, glazing);
+  drawCraneLiftSockets(mesh, angle, [x, y, z]);
+}
+
+function drawCraneCassette(mesh, angle, pose, amber) {
+  const { block, point } = craneFrame(mesh, angle), r = pose.payloadStart + MODULE.depth / 2;
+  drawModuleDeliveryCassette(mesh, angle, point(r, 0, pose.payloadY), amber, 'Crane_Demonstration_Module');
   if (pose.stage === 'pickup') {
     // The ground pickup uses removable crib rails on the service apron.
-    for (const d of [-6.1, 6.1]) block(r + d, 0, 0.02, 4.94, 0.16, 0.48, frame);
+    for (const d of [-6.1, 6.1]) block(r + d, 0, 0.02, 4.94, 0.16, 0.48, rgb('#626e66'));
   }
 }
 

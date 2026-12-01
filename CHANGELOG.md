@@ -1,5 +1,10 @@
 # Changelog
 
+## Parcel 4 lettering and air deliveries
+
+- Fit the designer's new graffiti inside the registered parcel. Give the housing and Crowchild pieces bank faces near the core and an exportable elevation sheet in the West Village site drawings.
+- Show an animated cargo blimp with a full-size module suspended from its pickup sockets. The Site activity control pauses the flight along with the rides.
+
 ## Firehall fit on higher canal banks
 
 - Keep the Firehall workshop at the core entrance level and fit a switchback stair and service lift down to the crew quay. The saved Parcel 4 placement now fits its requested six enclosed berths.

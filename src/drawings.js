@@ -1011,6 +1011,77 @@ const openDrawingWorkspace = (() => {
     return siteDrawingPreview(svg, title, index);
   }
 
+  // Unfold the actual retaining faces so the two site-specific messages stay legible at architectural drawing scale.
+  function renderCanalLettering(study, index) {
+    const pieces = study.mesh.parcelCanalArt?.filter(({ spec }) => spec.priority);
+    if (!pieces?.length) return null;
+    const paper = SITE_SECTION_PAPER, w = paper.width * DRAWING_PIXELS_PER_INCH,
+      h = paper.height * DRAWING_PIXELS_PER_INCH, ink = '#223b35', rule = '#9aaea1', margin = 48,
+      title = 'Canal bank elevations · Housing and Crowchild',
+      svg = studySVG(w, h, title), denominator = 75, metre = DRAWING_PIXELS_PER_INCH / 0.0254 / denominator,
+      text = (x, y, value, size, extra = {}) =>
+        studyMark(svg, 'text', { x,y,fill:ink,'font-size':size, ...extra }, value);
+    svg.classList.add('drawing-sheet');
+    svg.setAttribute('width', paper.width + 'in');
+    svg.setAttribute('height', paper.height + 'in');
+    svg.dataset.siteSection = 'canal-lettering';
+    svg.dataset.siteParcel = '4';
+    studyMark(svg, 'rect', { width:w, height:h, fill:'#fff' });
+    text(margin, 40, 'POLY NATION  /  WEST VILLAGE  /  PARCEL 4', 15, { 'font-weight':700, 'letter-spacing':1.4 });
+    text(margin, 78, title, 32, { 'font-weight':680 });
+    text(w-margin, 40, 'PN–SI–' + String(index+1).padStart(2,'0'), 16, { 'text-anchor':'end' });
+    text(margin, 106, 'Painted canal faces near the core, viewed from the water.', 15);
+    for (const y of [125,h-65]) studyMark(svg,'line',{ x1:margin,x2:w-margin,y1:y,y2:y,stroke:rule });
+
+    for (const [i, piece] of pieces.entries()) {
+      const { spec, run, center, width, art, surfaces } = piece, y = 443+i*409,
+        left = center-width/2, right = center+width/2, horizontal = run.reverse ? -1 : 1,
+        upper = Math.max(...art.flatMap(({ points }) => points.map(([,height]) => height))) + 0.44,
+        toPaper = ([s,height]) => [margin+423 + horizontal*(s-center)*metre, y-(height-run.level)*metre],
+        outline = points => points.map(p => toPaper(p).map(value => value.toFixed(2)).join(',')).join(' '),
+        group = studyMark(svg,'g',{ 'data-canal-lettering':spec.title }),
+        faces = surfaces.filter(face => face.to > left && face.from < right);
+      for (const face of faces) {
+        const a = Math.max(left,face.from), b = Math.min(right,face.to),
+          top = s => Math.min(upper,face.top(s));
+        studyMark(group,'polygon',{ points:outline([[a,run.level],[b,run.level],[b,top(b)],[a,top(a)]]),fill:'#b9bfbd' });
+        studyMark(group,'polyline',{ points:outline([[a,run.level],[a,top(a)],[b,top(b)]]),fill:'none',stroke:'#7c8985','stroke-width':0.85 });
+      }
+      for (const { points, color } of art) studyMark(group, 'polygon', { points:outline(points), fill:color });
+      studyMark(group,'polyline',{ points:outline([[left,run.level],[right,run.level]]),fill:'none',stroke:'#727f7b' });
+      text(margin, y+34, (i+1) + '  ' + spec.title, 17, { 'font-weight':650 });
+    }
+
+    const parcel = westVillageParcel(study.registration), [x,z] = study.plan.position,
+      positions = pieces.map(({ run, center }) => run.at(center,run.level)),
+      minX = Math.min(x,...positions.map(([a])=>a))-52, maxX = Math.max(x,...positions.map(([a])=>a))+52,
+      minZ = Math.min(z,...positions.map(([, ,b])=>b))-52, maxZ = Math.max(z,...positions.map(([, ,b])=>b))+52,
+      mapLeft = w-520, mapTop = 206, mapSize = 445,
+      scale = mapSize/Math.max(maxX-minX,maxZ-minZ),
+      locator = ([a,b]) => [mapLeft+mapSize/2+((minX+maxX)/2-a)*scale,mapTop+mapSize/2+((minZ+maxZ)/2-b)*scale],
+      planPoints = polygon => polygon.map(p => locator(p).map(v=>v.toFixed(2)).join(',')).join(' '),
+      defs = studyMark(svg,'defs',{}), clip = studyMark(defs,'clipPath',{id:'canal-lettering-plan-crop'}),
+      map = studyMark(svg,'g',{ 'clip-path':'url(#canal-lettering-plan-crop)' });
+    studyMark(clip,'rect',{x:mapLeft,y:mapTop,width:mapSize,height:mapSize});
+    studyMark(map,'rect',{x:mapLeft,y:mapTop,width:mapSize,height:mapSize,fill:'#f6f5ee'});
+    studyMark(map,'polygon',{points:planPoints(parcel),fill:'#e6ebe0',stroke:'#7a8d81','stroke-dasharray':'5 4'});
+    for (const triangle of study.plan.surface.proposed ?? [])
+      studyMark(map,'polygon',{points:planPoints(triangle),fill:'#a6c7cd'});
+    const [cx,cz] = locator([x,z]);
+    studyMark(map,'circle',{cx,cy:cz,r:sourceModel.R*scale,fill:'#e7dbc4',stroke:'#536c60','stroke-width':1.6});
+    for (const [i,[u,,v]] of positions.entries()) {
+      const [a,b] = locator([u,v]);
+      studyMark(map,'circle',{cx:a,cy:b,r:11,fill:ink});
+      studyMark(map,'text',{x:a,y:b+4.5,fill:'#fff','font-size':13,'text-anchor':'middle','font-weight':700},String(i+1));
+    }
+    text(mapLeft,mapTop-15,'Plan locator',18,{'font-weight':650});
+    const north = mapLeft+mapSize-35;
+    studyMark(map,'path',{d:`M${north} ${mapTop+58}v-24m-4 6l4 -6l4 6`,fill:'none',stroke:ink});
+    text(north,mapTop+27,'N',13,{'text-anchor':'middle'});
+    drawScaleIndicator(studyMark(svg,'g',{ fill:ink,'font-size':13 }),denominator,w-margin,h-37,ink);
+    return siteDrawingPreview(svg,title,index);
+  }
+
   function renderSiteSections() {
     const study = siteWorkspace.sectionStudy(sourceModel, sourceAssignments);
     if (!study) return [];
@@ -1224,6 +1295,8 @@ const openDrawingWorkspace = (() => {
       return siteDrawingPreview(svg, title, index);
     });
     sections.push(renderSiteFoundationAxo(study, contextGeometry, scales, pale, sections.length));
+    const lettering = renderCanalLettering(study, sections.length);
+    if (lettering) sections.push(lettering);
     return sections;
   }
 
@@ -1671,6 +1744,13 @@ const openDrawingWorkspace = (() => {
     finishDrawing = null;
     resetPrintPreparation();
     paperObserver.disconnect();
+    if (settings.document === 'site-sections') {
+      // Rebuild these sheets when Drawings opens again so Render can use the memory for the district mesh.
+      sitePages = [];
+      $('documentPages').replaceChildren();
+      geometry = null;
+      rendered = null;
+    }
   }
 
   function syncOffset(plane) {

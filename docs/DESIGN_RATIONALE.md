@@ -30,6 +30,8 @@ The studio project addresses the former Canada Creosote site in Calgary’s West
 
 The designer specifies built concrete edges for the public canals. The wall, footing, and coping are represented schematically. Graffiti crosses the construction joints. Faded pieces survive at the edges of roller buffs, new throw-ups overlap older paint, and quick tags sit on top. The designer wants “Fuck Cars” alongside affirmations of hedonism and sexuality at any age. The lettering gives the canal edge another way to express who public space is for.
 
+“Housing on the bridge now!” and “Take over Crowchild.” link the words near the core to a neighbouring proposal. Other hands write against concentrated wealth, landlords and creosote, and for pleasure, play, the outdoors and kindness in the food system. “Little Vienna” sits beside “I miss my crush.” and a small heart. The newer pieces stay inside Parcel 4.
+
 ### The public proposition
 
 Putting care, recreation and a working remediation landscape in close proximity asks who gets to spend time on a site in transition. The river, the treatment system and the civic building operate at different scales and on different time horizons.
@@ -161,6 +163,8 @@ The designer’s early sketches treat pleasure as a reason to share a district. 
 ### The public gantry between transfers
 
 Modules arrive by canal on a float. The gantry picks one up, turns the cassette and feeds it into a radial dock. Departing units take the same route in reverse. Between transfers, cars on both sides of the gantry carry passengers along the level elevated runway. A station linked to the district path by stairs and a lift where feasible provides public boarding. The structure that makes it possible to change the building becomes one of the reasons to visit it. [Fitted berth and boarding plan from variation 609](../assets/rationale/gantry-plan.webp)
+
+The designer also imagines a cargo blimp bringing in the next room. Its arrival makes the same removable cassette visible above the site, suspended from its four pickup points on a spreader frame.
 
 The model shows the wheels captive on the rails and the articulated mounts that let the cars rise, dip and shift above them. The designer asked for readable ride structures and moving parts throughout Parcel 4. OpenRCT2 informed how the model distinguishes the frame, vehicle and station. [OpenRCT2 swing ship drawings](https://github.com/OpenRCT2/OpenRCT2/blob/develop/src/openrct2/paint/track/thrill/SwingingShip.cpp)
 

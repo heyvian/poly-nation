@@ -504,9 +504,12 @@ const siteWorkspace = (() => {
     if (winter) drawWinterPatioEnclosures(mesh, placed, plan, snowOptions);
     drawSitePublicRealm(mesh, plan, winter, features.plazas.filter(Boolean));
     drawSiteAttractions(mesh, features, terrain, 0, false, null, winter);
-    const motion = { features, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
+    const airship = siteCargoFlight(placed, plan, features);
+    mesh.siteCargoFlight = airship;
+    const motion = { features, airship, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
       time: 0, phase: staticScene ? 0 : attractionTime, winter };
     drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter);
+    drawSiteCargoBlimp(mesh, airship, motion.phase);
     if (staticScene) return { mesh, motion: null };
     // District pedestrians have their own population control alongside the building's occupancy simulation.
     mesh.siteVisitorMotion = { publicCount: state.showPeople ? visitors.valueAsNumber : 0, time: 0, winter };
@@ -553,13 +556,13 @@ const siteWorkspace = (() => {
 
   function animateAttractions(now, mesh = scene, motion = attractionMotion, gl = context, gpu = renderer) {
     if (!animationToggle.checked || !motion || !mesh || now - motion.time < (gpu ? 100 : 300)) return false;
-    const { features, starts } = motion,
+    const { features, starts, airship } = motion,
       elapsed = motion.time ? Math.min(1.75, (now - motion.time) / 1000) : 0;
     motion.time = now;
-    if (!features.wheel && !features.coaster && !features.swings.some(Boolean) && !features.bumpers.some(Boolean)) return false;
     attractionTime = (motion.phase += elapsed);
     const moving = meshBuilder();
     drawSiteAttractions(moving, features, terrain, motion.phase, true, wheelOBJ, motion.winter);
+    drawSiteCargoBlimp(moving, airship, motion.phase);
     for (const kind of ['solid', 'glass', 'lines']) {
       const vertices = mesh[kind], start = starts[kind];
       if (vertices.length - start !== moving[kind].length) continue;
@@ -633,6 +636,17 @@ const siteWorkspace = (() => {
     if (wheel) {
       const [x, z] = wheel.at(0, wheel.center);
       include(x, wheel.water, z, wheel.y + SITE_WHEEL_RADIUS + 2);
+    }
+    if (!focusBuilding && mesh.siteCargoFlight) {
+      const flight = mesh.siteCargoFlight;
+      // Keep the moving air delivery visible throughout the whole-parcel framing.
+      for (let i = 0; i < 12; i++) {
+        const { position: [x,z], heading, cargo } = siteCargoFlightPose(flight, i * 7);
+        for (const u of [-35,35]) {
+          const [a,b] = siteLine([x,z], heading)(u);
+          include(a, cargo + 22.5, b, cargo + 33.5);
+        }
+      }
     }
     fitModel({ ...mesh, ...outline }, camera, canvas);
   }
@@ -1636,13 +1650,16 @@ const siteWorkspace = (() => {
         contextRadius = includeTerrain ? Math.max(support.gradeReach, support.contextReach) + 25 : support.radius + 8;
       return siteAssemblyMesh(mesh, terrain, { ...sceneOptions(), model, supportPlan: support,
         buildingCoordinates: true, includeTerrain, includeDistrictPaths: false, includeCanalBanks,
-        canalWallDetail, canalGraffiti, contextRadius });
+        canalWallDetail, canalGraffiti, contextRadius,
+        attractionCuts: canalGraffiti !== false && (includeTerrain || includeCanalBanks) ?
+          siteBankAccessCuts(fittedSiteAttractions(support)) : [] });
     },
     composeDrawing(mesh, model, includeTerrain = true) {
       if (!terrain) return mesh;
       const support = supportPlan(model);
       return siteAssemblyMesh(mesh, terrain, { ...sceneOptions(), relativeToBuilding: true, includeTerrain,
-        model, supportPlan: support, contextRadius: Math.max(support.gradeReach, support.contextReach) + 25 });
+        model, supportPlan: support, contextRadius: Math.max(support.gradeReach, support.contextReach) + 25,
+        attractionCuts: includeTerrain ? siteBankAccessCuts(fittedSiteAttractions(support)) : [] });
     },
     composeExport(mesh, model, assignments) {
       return composeSeasonalScene(mesh, model, assignments, { forRender: true, staticScene: true }).mesh;

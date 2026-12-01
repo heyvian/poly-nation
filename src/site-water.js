@@ -129,7 +129,7 @@ function terrainOutsideSiteWater(triangle, waterPlanes) {
 }
 
 function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour, moat = false, winter = false,
-  iceOpening = null, banksOnly = false, canalWallDetail = true, canalGraffiti = true }) {
+  iceOpening = null, banksOnly = false, canalWallDetail = true, canalGraffiti = true, graffitiSite = null }) {
   if (!study) return;
   const proposedBed = ([x, level, z]) => [
       x,
@@ -191,7 +191,7 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
         winter ? '#bdcfd3' : waterColour ?? '#578f9e');
   }
   drawSiteCanalWalls(mesh, terrain, study.banks.filter(({ kind }) => kind === 'proposed'), proposedBed,
-    { canalWallDetail, canalGraffiti });
+    { canalWallDetail, canalGraffiti, graffitiSite, artBanks: study.artBanks });
   if (banksOnly || moat) return;
   mesh.mark('Site water banks');
   const clay = rgb('#9d9d81'),
@@ -228,7 +228,7 @@ function siteCanalPanels(terrain, banks, proposedBed) {
       runSeed = Math.imul(Math.round(x * 100), 0x45d9f3b) ^ Math.imul(Math.round(z * 100), 0x119de1f3) ^
         Math.imul(Math.round(u * 100 + v), 0x1b873593),
       grade = s => { const [px, , pz] = at(s, level); return siteTerrainHeight(terrain, px, pz); },
-      run = { length, level, seed: runSeed, reverse: dx * nz - dz * nx < 0, grade, at };
+      run = { key: [x,z,u,v].join('/'), length, level, seed: runSeed, reverse: dx * nz - dz * nx < 0, grade, at };
     for (let i = Math.max(0, Math.floor(start / step)); i < divisions && i * step < end; i++) {
       const a = i * step, b = (i + 1) * step, from = Math.max(start, a), to = Math.min(end, b);
       if (to - from < 0.015) continue;
@@ -243,7 +243,7 @@ function siteCanalPanels(terrain, banks, proposedBed) {
 }
 
 // Each canal bank is a retaining stem with a landward base and a coping following the local grade.
-function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail, canalGraffiti }) {
+function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail, canalGraffiti, graffitiSite, artBanks }) {
   const panels = siteCanalPanels(terrain, banks, proposedBed);
   if (!panels.length) return;
   const concrete = rgb('#bcc1c2'), footing = rgb('#939e9f'), coping = rgb('#d2d5d0'),
@@ -306,9 +306,11 @@ function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail
   }
 
   // Paint is continuous along a bank and is trimmed only where the retaining face actually ends.
-  if (canalGraffiti) drawSiteCanalGraffiti(mesh, panels.map(panel => ({
-    ...panel, top: stemTop(panel), bottom: (s) => Math.max(panel.level + 0.10, panel.bed(s))
-  })));
+  if (canalGraffiti) {
+    const paintable = panel => ({ ...panel, top: stemTop(panel), bottom: s => Math.max(panel.level + 0.10, panel.bed(s)) }),
+      art = graffitiSite && artBanks ? siteParcelCanalArt(siteCanalPanels(terrain, artBanks, proposedBed).map(paintable), graffitiSite) : [];
+    drawSiteCanalGraffiti(mesh, panels.map(paintable), art);
+  }
 }
 
 function siteDryBankParts(bank, water) {
@@ -328,7 +330,7 @@ function siteDryBankParts(bank, water) {
 
 // At a connected moat, remove banks and duplicate faces inside the join so the water reads as one surface.
 function addSiteMoat(mesh, terrain, moat, annulus, district, water, { showWater, canalDepth, includeTerrain,
-  includeCanalBanks, color, winter, iceOpening, canalWallDetail, canalGraffiti }) {
+  includeCanalBanks, color, winter, iceOpening, canalWallDetail, canalGraffiti, graffitiSite }) {
   const depth = moat.connected ? canalDepth : MOAT_BED_DEPTH,
     banks = moat.connected ? annulus.banks.flatMap((bank) => siteDryBankParts(bank, water)) : annulus.banks;
   let faces = annulus.faces;
@@ -344,9 +346,10 @@ function addSiteMoat(mesh, terrain, moat, annulus, district, water, { showWater,
     });
   }
   if ((includeTerrain || includeCanalBanks) && district) addSiteWater(mesh, terrain, {
-    ...district, banks: moat.connected ? district.banks.flatMap((bank) => siteDryBankParts(bank, moat.footprint)) : district.banks
+    ...district, banks: moat.connected ? district.banks.flatMap((bank) => siteDryBankParts(bank, moat.footprint)) : district.banks,
+    artBanks: moat.connected ? district.artBanks?.flatMap(bank => siteDryBankParts(bank, moat.footprint)) : district.artBanks
   }, { showWater, canalDepth, waterColour: moat.connected ? color : undefined, winter, iceOpening,
-    banksOnly: !includeTerrain, canalWallDetail, canalGraffiti });
+    banksOnly: !includeTerrain, canalWallDetail, canalGraffiti, graffitiSite });
   addSiteWater(mesh, terrain, { banks, faces }, { showWater, canalDepth: depth, waterColour: color, moat: true, winter,
     canalWallDetail, canalGraffiti: canalGraffiti && moat.connected });
 }

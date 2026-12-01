@@ -274,20 +274,24 @@ function siteAssemblyMesh(
   // Use the finished grade for the site mesh while keeping the assembly and water on their placement datum.
   const mesh = meshBuilder(), siteMoat = supportPlan?.moat, finishedTerrain = supportPlan?.terrain ?? terrain,
     bounds = contextRadius ? siteDiskPlanes(position, contextRadius) : null,
-    bankCutsFor = siteDistrictIndex(attractionCuts);
+    bankCutsFor = siteDistrictIndex(attractionCuts),
+    graffitiSite = canalWallDetail && canalGraffiti && registration ? { registration, position, radius: model?.R ?? 35 } : null;
   let districtPaths = null;
   // Clip water to the view extent and leave openings in the bank where recessed access cuts meet it.
   function clipWater(study) {
     if (!study) return study;
     const faces = bounds ? study.faces.map((face) => ({ ...face, polygon: trimDrawingFace(face.polygon, bounds) }))
       .filter(({ polygon }) => polygon.length >= 3) : study.faces,
-      banks = study.banks.flatMap(bank => {
-        const clipped = bounds ? clipDrawingLine(...bank.line, bounds) : bank.line;
-        if (!clipped) return [];
-        const [a,b] = clipped, base = {minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0]),minZ:Math.min(a[2],b[2]),maxZ:Math.max(a[2],b[2])};
-        return siteBankOpenings({ ...bank, line: clipped }, bankCutsFor(base).map(({ planes }) => planes));
-      });
-    return { ...study, faces, banks };
+      uncut = study.banks.flatMap(bank => {
+        const [a,b] = bank.line, base = {minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0]),minZ:Math.min(a[2],b[2]),maxZ:Math.max(a[2],b[2])};
+        return siteBankOpenings(bank, bankCutsFor(base).map(({ planes }) => planes));
+      }),
+      banks = bounds ? uncut.flatMap(bank => {
+        const line = clipDrawingLine(...bank.line, bounds);
+        return line ? [{ ...bank, line }] : [];
+      }) : uncut;
+    // Scope the authored pieces to the same banks at every zoom and render extent.
+    return { ...study, faces, banks, artBanks: graffitiSite ? uncut.filter(bank => bank.source === 'proposed') : null };
   }
   if (terrain && (includeTerrain || includeCanalBanks || includeFoundations && siteMoat)) {
     const { size, elevations, datum } = terrain,
@@ -382,11 +386,11 @@ function siteAssemblyMesh(
     }
     if (siteMoat && moat) {
       addSiteMoat(mesh, finishedTerrain, siteMoat, moat, clipWater(study), supportPlan.water, {
-        showWater, canalDepth, includeTerrain, includeCanalBanks, winter, iceOpening, canalWallDetail, canalGraffiti,
+        showWater, canalDepth, includeTerrain, includeCanalBanks, winter, iceOpening, canalWallDetail, canalGraffiti, graffitiSite,
         color: siteMoat.connected ? '#4a939e' : '#79a8b0'
       });
     } else if (includeTerrain || includeCanalBanks) addSiteWater(mesh, finishedTerrain, clipWater(study), {
-      showWater, canalDepth, winter, iceOpening, banksOnly: !includeTerrain, canalWallDetail, canalGraffiti
+      showWater, canalDepth, winter, iceOpening, banksOnly: !includeTerrain, canalWallDetail, canalGraffiti, graffitiSite
     });
     if (includeDistrictPaths)
       districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, surface, { model, supportPlan, bounds,
