@@ -1,5 +1,9 @@
 # Changelog
 
+## Settings search
+
+- Find settings from the header by label, keyword, or option. Results show where each control lives and open its workspace, tab, and section. When a control depends on another setting, the result explains how to reveal it.
+
 ## Materials sidebar spacing
 
 - Restore the sidebar inset and give the dropdowns, swatches, and display toggles more room. Let the swatch grid use fewer columns when the labels need the space.

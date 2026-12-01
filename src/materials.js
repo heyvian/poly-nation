@@ -803,9 +803,9 @@ const materialWorkspace = (() => {
   });
 
   return {
-    settings() {
+    settings(options) {
       restoreStudy();
-      syncModuleDesign();
+      syncModuleDesign(options);
     },
     open() {
       if (phase.hidden) return;

@@ -45,8 +45,21 @@
  <button id="openPrint" type="button" aria-controls="printPhase">3D Print</button>
  <button id="openRationale" type="button" aria-controls="designRationale">Design rationale</button>
 </nav>
+<button id="openSettingsSearch" type="button" aria-haspopup="dialog" aria-controls="settingsSearchDialog" aria-keyshortcuts="Control+K Meta+K" title="Find settings (Ctrl+K or ⌘K)">
+ <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.25"/><path d="m12.5 12.5 4 4"/></svg>
+ Find settings
+</button>
 <button id="projectSettingsToggle" type="button" aria-controls="design-panel" aria-expanded="true">Project settings</button>
 <details class="file-menu"><summary>Files &amp; export</summary><div class="file-menu-content"><button id="import">Load JSON</button><input accept=".json,application/json" hidden="" id="importFile" type="file"/><button id="export">Save JSON</button><div class="menu-label">3D geometry</div><button id="export3DM">Export 3DM</button><button id="exportRhinoScript" title="Offline alternative: run this generated Python script inside Rhino">Rhino script</button></div></details><span aria-live="polite" id="exportStatus" role="status"></span><span class="credit" id="saveStatus" style="align-self:center"></span></div></header>
+<dialog id="settingsSearchDialog" class="settings-search" aria-labelledby="settingsSearchTitle">
+ <div class="settings-search-heading">
+  <h2 id="settingsSearchTitle">Find settings</h2>
+  <button id="closeSettingsSearch" type="button" aria-label="Close settings search">×</button>
+ </div>
+ <input id="settingsSearchInput" type="search" aria-label="Search settings" placeholder="Solar panels, winter, dock structure…" autocomplete="off" autofocus>
+ <p id="settingsSearchStatus" role="status"></p>
+ <ul id="settingsSearchResults" aria-label="Matching settings"></ul>
+</dialog>
 <!-- The topology map keeps spatial relationships visible while the designer tests the annular plan. -->
 <div class="layout" id="massingPhase"><aside id="design-panel"><div class="topology-persistent" id="program-panel-0">
 <div class="topology-heading">
@@ -1519,5 +1532,6 @@
 <script defer src="src/print-gantry.js"></script>
 <script defer src="src/print-package.js"></script>
 <script defer src="src/print-workspace.js"></script>
+<script defer src="src/settings-search.js"></script>
 <script defer src="src/workspaces.js"></script>
 </body></html>

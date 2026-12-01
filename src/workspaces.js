@@ -117,6 +117,26 @@ requestAnimationFrame(animateSwingFrame);
 
   for (const [name, { button }] of Object.entries(workspaces))
     button.addEventListener('click', () => showWorkspace(name));
+  initSettingsSearch(settings, workspaces, (workspace, control) => {
+    if (workspace) {
+      showWorkspace(workspace, false);
+      // Site tools live in the plan or terrain view. Switching views leaves the placement intact.
+      if (workspace === 'site') {
+        if (control.closest('#sitePlanPanel[hidden], #sitePlanField[hidden], #sitePlanExtentField[hidden]'))
+          $('sitePlaceMode').click();
+        else if (control.closest('#siteTerrainPanel[hidden]')) $('siteTerrainMode').click();
+      }
+      return;
+    }
+    if (project.hidden) showWorkspace(lastStudyWorkspace, false);
+    if (settings.hidden) {
+      settingsVisible = true;
+      syncSettings();
+    }
+    const tab = control.closest('[role="tabpanel"][hidden]');
+    if (tab) $(tab.getAttribute('aria-labelledby')).click();
+    if (control.closest('#topologyControls[hidden]')) setTopologyOpen(true);
+  });
   document.addEventListener('west-village-change', () => {
     syncSharedModuleSettings();
     if (activeWorkspace === 'massing') refreshDeferredMassing();

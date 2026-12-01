@@ -5,6 +5,7 @@ Portable copies of the V3.6 development tests. They use Python Playwright, not a
 python tests/test_poly36.py
 python tests/test_poly36_features.py
 python tests/test_materials_editing.py
+python tests/test_settings_search.py
 python tests/test_module_design.py
 python tests/test_module_crane.py
 python tests/test_site_and_plan.py
@@ -24,6 +25,8 @@ Set `CHROMIUM_PATH` to use a particular Chromium executable. The suites serve th
 `test_atrium_render.py` checks full shared lobbies on core and bridge routes, casework-supported quarter domes, wall-scribed benches, paper pendant placement, shared program lobbies, capsule fit, two inward-facing groups of five, open bridge routes and the seating toggle in the six-level seed 609 layout, migration of saved Materials corridors, close zoom, reachable atrium stairs, bridge bearings, lighting controls and Render restoration.
 
 `test_site_editor.py` checks selecting numbered markers, rejecting crossed outlines, cancelling a redraw, plan pan and zoom, deleting a single grove and restoring it with Undo, JSON-backed storage restoration, and mobile controls.
+
+`test_settings_search.py` checks keyboard navigation, shared and workspace settings, a collapsed sidebar and details group, module solar prerequisites, the Site plan mode, and focus on mobile.
 
 `test_module_design.py` checks entrance spacing and perimeter bay counts, all three enclosure lengths, sixteen roof families, mirrored slopes, structure and cladding variety, skylights, window shades, patio door types, the fixed dock interface, window and roof bounds, area takeoff and Materials and Build restoration.
 

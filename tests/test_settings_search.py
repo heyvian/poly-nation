@@ -1,0 +1,108 @@
+"""Find shared and workspace controls through the header with the designer's settings intact."""
+
+from pathlib import Path
+import os
+import re
+import shutil
+
+from playwright.sync_api import expect, sync_playwright
+
+from browser_fixture import serve_lab
+
+
+def search(page, phrase, shortcut=False):
+    if shortcut:
+        page.keyboard.press('Control+k')
+    else:
+        page.get_by_role('button', name='Find settings', exact=True).click()
+    dialog = page.get_by_role('dialog', name='Find settings')
+    expect(dialog).to_be_visible()
+    field = dialog.get_by_role('searchbox', name='Search settings')
+    expect(field).to_be_focused()
+    field.fill(phrase)
+    return dialog
+
+
+def result(dialog, title):
+    return dialog.get_by_role('button', name=re.compile('^' + re.escape(title) + r'(?:\s|$)'))
+
+
+root = Path(__file__).resolve().parents[1]
+with serve_lab(root) as url, sync_playwright() as playwright:
+    browser = playwright.chromium.launch(
+        executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'),
+        args=['--no-sandbox', '--disable-webgl'],
+    )
+    desktop = browser.new_page(viewport={'width': 1440, 'height': 900})
+    desktop.set_default_timeout(60000)
+    errors = []
+    desktop.on('pageerror', lambda error: errors.append(str(error)))
+    desktop.goto(url)
+    desktop.evaluate('state.simRunning = state.animateSwing = false')
+    original = desktop.evaluate('JSON.stringify([state.solarMast, state.solarGantry, materialWorkspace.assignments().moduleDesign])')
+
+    desktop.locator('#projectSettingsToggle').click()
+    desktop.locator('#openRationale').click()
+    dialog = search(desktop, 'solar panels', shortcut=True)
+    expect(result(dialog, 'Solar panels on the fixed swing mast')).to_contain_text('Building › Atrium envelope')
+    expect(result(dialog, 'Solar panels on the traveling gantry')).to_contain_text('Building › Atrium envelope')
+    module_result = result(dialog, 'Generate solar-ready modules')
+    expect(module_result).to_contain_text('Modules › Plug-in modules')
+    expect(module_result).to_contain_text('Available when Generate unique units is on.')
+
+    desktop.keyboard.press('ArrowDown')
+    expect(result(dialog, 'Solar panels on the fixed swing mast')).to_be_focused()
+    desktop.keyboard.press('Enter')
+    expect(dialog).to_be_hidden()
+    expect(desktop.locator('#massingPhase')).to_be_visible()
+    expect(desktop.locator('#design-panel')).to_be_visible()
+    expect(desktop.locator('#solarMast')).to_be_focused()
+    expect(desktop.locator('#solarMast').locator('..')).to_have_class(re.compile('settings-search-target'))
+    assert desktop.evaluate('JSON.stringify([state.solarMast, state.solarGantry, materialWorkspace.assignments().moduleDesign])') == original
+
+    dialog = search(desktop, 'photovoltaics')
+    result(dialog, 'Generate solar-ready modules').click()
+    expect(desktop.locator('#design-panel-1-tab')).to_have_attribute('aria-selected', 'true')
+    expect(desktop.locator('#uniqueModules')).to_be_focused()
+    expect(desktop.locator('#uniqueModules')).not_to_be_checked()
+    desktop.locator('#uniqueModules').check()
+    dialog = search(desktop, 'module solar')
+    expect(result(dialog, 'Generate solar-ready modules')).not_to_contain_text('Available when')
+    result(dialog, 'Generate solar-ready modules').click()
+    expect(desktop.locator('#moduleSolar')).to_be_focused()
+
+    dialog = search(desktop, 'snow')
+    result(dialog, 'Season').click()
+    expect(desktop.locator('#openSite')).to_have_attribute('aria-current', 'page')
+    expect(desktop.locator('#siteSeason')).to_be_focused()
+    expect(desktop.locator('#siteSeason')).to_have_value('summer')
+
+    desktop.locator('#siteTerrainMode').click()
+    dialog = search(desktop, 'roller coaster')
+    result(dialog, 'Plan tool').click()
+    expect(desktop.locator('#sitePlaceMode')).to_have_attribute('aria-pressed', 'true')
+    expect(desktop.locator('#siteAttractionTool')).to_be_focused()
+    expect(desktop.locator('#siteAttractionTool')).to_have_value('select')
+
+    dialog = search(desktop, 'no-such-control')
+    expect(dialog.get_by_role('status')).to_have_text('No matching settings.')
+    desktop.keyboard.press('Escape')
+    expect(dialog).to_be_hidden()
+    expect(desktop.locator('#openSettingsSearch')).to_be_focused()
+    assert not errors, errors
+
+    phone = browser.new_page(viewport={'width': 320, 'height': 740}, is_mobile=True, has_touch=True)
+    phone.goto(url)
+    dialog = search(phone, 'gantry solar')
+    assert dialog.evaluate("""element => {
+      const box = element.getBoundingClientRect();
+      return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight &&
+        document.documentElement.scrollWidth === innerWidth;
+    }""")
+    result(dialog, 'Solar panels on the traveling gantry').tap()
+    expect(phone.locator('#solarGantry')).to_be_focused()
+    assert phone.locator('#solarGantry').evaluate("""element => {
+      const box = element.getBoundingClientRect();
+      return box.top >= 0 && box.bottom <= innerHeight;
+    }""")
+    print('Settings search opens the correct controls on desktop and mobile.', flush=True)
