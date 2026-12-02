@@ -24,6 +24,10 @@ shadows and reflections. Smooth reduces rendering cost. Save screenshot exports
 the viewport. Building edits are applied when you select Apply and rebuild. Save
 project as writes a Poly Nation JSON file you can also open in the web app.
 
+Surface detail follows the finishes from your project, including the different
+module claddings, painted shells, concrete, paving, grass and snow. The existing
+hooded fixtures cast warm downlight toward their paths and platforms at night.
+
 Studio checks the official release channel. It verifies the published checksum
 and stages any newer package for the next launch. Project files stay wherever
 you saved them. This preview download has no Windows publisher certificate.

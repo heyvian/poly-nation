@@ -1,77 +1,83 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
+// Each seamless tile carries colour variation, height and roughness. The array
+// gives every material a separate mip chain. The base colour comes from the project.
+uniform sampler2DArray finish_maps : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform int family = 0;
-varying vec3 world;
-
-float hash3(vec3 p) {
-	return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453);
-}
-
-float grain(vec3 v) {
-	vec3 p = floor(v);
-	vec3 u = fract(v);
-	u = u * u * (3.0 - 2.0 * u);
-	return mix(
-		mix(mix(hash3(p),hash3(p+vec3(1,0,0)),u.x),
-			mix(hash3(p+vec3(0,1,0)),hash3(p+vec3(1,1,0)),u.x),u.y),
-		mix(mix(hash3(p+vec3(0,0,1)),hash3(p+vec3(1,0,1)),u.x),
-			mix(hash3(p+vec3(0,1,1)),hash3(p+vec3(1,1,1)),u.x),u.y),u.z);
-}
+uniform vec4 finish = vec4(2.6, 0.003, 0.85, 0.0); // Repeat in metres, relief, roughness, metalness
+uniform float sheen = 0.0;
+uniform bool horizontal_grain = false;
+uniform float lamp_output = 0.0;
+varying vec3 surface_point;
+varying vec3 surface_normal;
 
 void vertex() {
-	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	// The baked positions are already in site metres. Keeping the original
+	// coordinates also lets paint and grain move with the lift and swing seats.
+	surface_point = VERTEX;
+	surface_normal = NORMAL;
 }
 
 void fragment() {
-	vec3 paint = COLOR.rgb;
-	float macro = grain(world * 0.82);
-	float stipple = grain(world * 55.0);
-	float distance_to_eye = length(VERTEX);
-	float detail = 1.0 - smoothstep(7.0, 48.0, distance_to_eye);
-	float relief = 0.0025;
-	float variation = (macro - 0.45) * 0.17 + (stipple - 0.48) * 0.24 * detail;
-	float roughness = 0.83;
-	float metallic = 0.0;
-	if (family == 0) {
-		variation *= 0.34;
-		relief = 0.0005;
-	} else if (family == 1 || family == 9) {
-		float patch = grain(world * 0.29);
-		paint *= mix(vec3(.85,.92,.79),vec3(1.16,1.13,.92),patch);
-		relief = 0.014;
-		variation *= 1.7;
-	} else if (family == 4) {
-		float wood = grain(world * vec3(12.0, 74.0, 12.0));
-		variation += (wood-0.5)*0.29;
-		roughness = 0.55;
-	} else if (family == 5 || family == 12) {
-		roughness = 0.42;
-		metallic = 0.36;
-		variation *= 0.46;
-		relief = 0.0014;
-	} else if (family == 6) {
-		roughness = 0.62;
-	} else if (family == 7) {
-		roughness = 0.9;
-		variation *= 0.54;
-		relief = 0.007;
-	} else if (family == 8) {
-		stipple = grain(world * vec3(4,1,5) + vec3(TIME*.12,0,TIME*.084));
-		roughness = 0.16;
-		metallic = 0.32;
-		variation *= 0.65;
-		relief = 0.029;
-	} else if (family == 2 || family == 3 || family == 11) {
-		relief = 0.008;
+	vec3 tint = COLOR.rgb;
+	float roughness = finish.z;
+	float metallic = finish.w;
+	if (family == 26) {
+		EMISSION = tint * lamp_output;
+	} else if (family != 0) {
+		vec3 n = normalize(surface_normal);
+		bool horizontal = abs(n.y) > 0.68;
+		vec2 uv = horizontal ? surface_point.xz : vec2(abs(n.x) > abs(n.z) ? surface_point.z : surface_point.x, surface_point.y);
+		if (horizontal_grain) { uv = uv.yx; }
+		vec2 material_uv = (uv + vec2(0.31, 0.13)) / finish.x;
+		vec3 grain = texture(finish_maps, vec3(material_uv, float(family))).rgb;
+		float highlight = grain.r - 0.5;
+		float height = grain.g;
+		float range = length(VERTEX);
+		float close = 1.0 - smoothstep(16.0, 110.0, range);
+		if (family == 1 || family == 9 || family == 20) {
+			// Broad growth variation stays visible from the roof; fine blades and gravel
+			// fade with pixel size on the ground. Hardscape has a quieter contrast.
+			vec2 terrain_uv = mat2(vec2(0.91, 0.41), vec2(-0.41, 0.91)) * surface_point.xz;
+			float patch = texture(finish_maps, vec3(terrain_uv / 29.0, 1.0)).r;
+			float dry = smoothstep(0.43, 0.66, patch);
+			if (family == 1) {
+				tint *= mix(vec3(0.41, 0.62, 0.38), vec3(0.81, 0.84, 0.55), dry);
+			} else {
+				tint *= mix(vec3(0.89, 0.99, 0.89), vec3(1.19, 1.08, 0.83), dry);
+			}
+			highlight += (patch - 0.5) * 0.7;
+		} else if (family == 8) {
+			vec2 travel = vec2(TIME * 0.019, -TIME * 0.011);
+			vec3 waves = texture(finish_maps, vec3(material_uv + travel, 8.0)).rgb;
+			float cross_wave = texture(finish_maps, vec3(material_uv.yx * 0.63 - travel * 0.73, 8.0)).g;
+			height = waves.g * 0.69 + cross_wave * 0.31;
+			highlight = (waves.r - 0.5) * 0.44;
+			tint *= vec3(0.92, 1.04, 1.06);
+			close = max(0.45, close);
+		} else if (family == 7 || family == 22) {
+			float drift = texture(finish_maps, vec3(surface_point.xz / 9.8, 7.0)).r;
+			highlight = highlight * 0.33 + (drift - 0.5) * 0.24;
+		} else if (family == 3 || family == 11 || family == 16) {
+			float haze = texture(finish_maps, vec3(uv / vec2(3.3, 7.7), 3.0)).r;
+			highlight = highlight * 0.66 + (haze - 0.5) * 0.61;
+		}
+		float colour_step = family == 2 ? 0.52 : 0.84;
+		tint *= 1.0 + colour_step * highlight;
+		roughness = mix(roughness + (grain.b - 0.5) * 0.25, 0.24, sheen);
+		metallic *= 1.0 - sheen * 0.76;
+		// Height derivatives tilt the normal locally without adding collision geometry.
+		vec3 across = cross(dFdy(VERTEX), NORMAL);
+		vec3 up = cross(NORMAL, dFdx(VERTEX));
+		float det = dot(dFdx(VERTEX), across);
+		vec3 bump = (dFdx(height) * across + dFdy(height) * up) * sign(det);
+		if (abs(det) > 1e-10) {
+			NORMAL = normalize(abs(det) * NORMAL - finish.y * close * bump);
+		}
 	}
-	vec3 grad1 = cross(dFdy(VERTEX), NORMAL);
-	vec3 grad2 = cross(NORMAL, dFdx(VERTEX));
-	float det = dot(dFdx(VERTEX), grad1);
-	vec3 bump = (dFdx(stipple) * grad1 + dFdy(stipple) * grad2) * sign(det);
-	NORMAL = normalize(abs(det) * NORMAL - relief * detail * bump);
-	ALBEDO = max(paint * (1.0 + variation), vec3(0.001));
+	ALBEDO = max(tint, vec3(0.001));
+	ROUGHNESS = clamp(roughness, 0.05, 0.99);
 	METALLIC = metallic;
-	ROUGHNESS = clamp(roughness + (macro - .5) * .13, .06, .99);
-	SPECULAR = family == 8 ? 0.66 : 0.31;
+	SPECULAR = family == 8 ? 0.48 : 0.35;
 }

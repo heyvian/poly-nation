@@ -12,6 +12,12 @@ The directions below cover the current Godot download. The source for the Unreal
 - The left panel edits storeys, module count, variation, area cap, ring width, lobby area, programme shares, site bearing, dock state and atrium bridges. **Apply and rebuild** recomputes the fitted project. **Save project as** exports a fresh project JSON for both Studio and the web app.
 - **Ultra** adds indirect lighting and screen-space reflections to the dynamic shadows, lighting and physically based surface finishes. **Smooth** uses a lower internal resolution. Use **Save screenshot** to capture the 3D viewport.
 
+## Realistic surfaces and site lighting
+
+Studio assigns physical surface profiles from the fitted project, including the unique cassette finishes, individual material overrides, painted vehicle shells and roof materials. Wood, concrete, paving, metals, fabric, grass, and snow have their own scale, surface relief and reflection response. Glass responds to the viewing angle. Open water has moving ripples, while winter ice has a static surface. These render treatments use the saved geometry, site placement, seasonal details, colours and murals.
+
+After dark, warm light falls from the existing hooded fixtures onto paths, balconies, bridges and ride platforms. Studio prioritizes lights near the current view to limit rendering cost. Use **Ultra** on a dedicated GPU to see the stronger indirect light and water reflections.
+
 ## Project and release handling
 
 The native renderer, controls and physics run in Godot. The bundled Poly Nation generator runs the existing solver in the Windows WebView2 Runtime, with a temporary headless browser as a fallback. It uses an authenticated loopback connection while the scene is prepared, applies the saved project’s materials and site placement, then writes a local GLB cache. It closes before rendering begins. The first opening of a large site can take longer than opening its cached scene.

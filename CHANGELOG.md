@@ -1,5 +1,12 @@
 # Changelog
 
+## Godot Studio 0.3.0 material and lighting upgrade
+
+- Shade fitted module cladding and reuse shells with the distinct grain, roughness and sheen of the authored finish. Apply metre-scale grass, paving, concrete, timber and snow detail throughout the model.
+- Distinguish static ice from rippling open water and show reflections on glazing. Add subtle atmospheric depth to the district view.
+- Use the fitted exterior fixtures as downward-facing warm lights after dark. Keep the fitted site, module geometry, seasonal pieces and saved project settings.
+- Fit small canal outlooks, cycle repair stops, shelters and shared tables in the gaps along Parcel 4's paths. Add planting, winter wind screens and low lights with clear links off the through routes.
+
 ## One-file Unreal launcher preview
 
 - Add a Windows launcher that opens a cached or published Unreal build and can build from `main` when Unreal Engine 5.6 is installed. The current ready-to-run download remains the Godot edition.

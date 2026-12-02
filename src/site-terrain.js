@@ -270,7 +270,8 @@ function siteAssemblyMesh(
     canalGraffiti = true,
     muralCoaster = null,
     muralSwing = null,
-    attractionCuts = []
+    attractionCuts = [],
+    pathRooms = []
   } = {}
 ) {
   // Use the finished grade for the site mesh while keeping the assembly and water on their placement datum.
@@ -416,6 +417,7 @@ function siteAssemblyMesh(
     atriumOpening = supportPlan?.anchor && !supportPlan.canalSpan.raised ? siteCanalOpening(supportPlan, true) : null;
   if (supportPlan && includeFoundations)
     drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth, dryGeometry, winter);
+  if (supportPlan && pathRooms.length) drawSiteParcelPathRooms(mesh,supportPlan,pathRooms,winter);
   const relative = relativeToBuilding || buildingCoordinates;
   function toLocal([x, y, z, nx, ny, nz, r, g, b, alpha]) {
     const px = x - siteX, pz = z - siteZ;

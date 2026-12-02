@@ -1,8 +1,64 @@
 'use strict';
 
+const DESKTOP_FINISH = {
+  brushed:13, patina:14, weatheredWood:15, stucco:16, aggregate:17, textile:18, floor:19,
+  soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27
+};
+
+// Use the actually fitted finish of each cassette, including generated reuse
+// shells and individual overrides. The base colour and modeled joints still
+// come from the design, while Godot receives a profile for grain and reflections.
+function desktopFinishResolver(placed, assignments) {
+  const F = DESKTOP_FINISH, S = RENDER_SURFACE,
+    cassettes = new Map(placed.slots.filter(slot => !slot.blocked && (slot.p !== EMPTY || slot.use === 'retail'))
+      .map(slot => [`${slot.f + 1}/Slot_${slot.j}`, {
+        facade:moduleMaterialSelection(placed,slot,assignments,placed.seed).values.facade,
+        upholstery:rgb(PROGRAMS[slot.p]?.color ?? '#819d97')
+      }])),
+    core = materialValues(assignments,'core').facade,
+    slide = materialValues(assignments,'slide').facade,
+    furniture = [['#bb9d76', S.timber],['#bca88a', S.timber],['#819a8b', F.textile],['#e8ded1', F.textile],
+      ['#d8c491', F.textile],['#657a79', S.steel],['#576e66', S.steel],['#e4eae5', F.ceramic],['#dedfd6', F.ceramic]]
+      .map(([color,material]) => [rgb(color),material]),
+    finish = id => {
+      if (['trailer-aluminum','aluminum','zinc','perforated-aluminum','slide-stainless'].includes(id)) return F.brushed;
+      if (id === 'weathering-steel') return F.patina;
+      if (['charred-wood','reclaimed-boards'].includes(id)) return F.weatheredWood;
+      if (id === 'stucco') return F.stucco;
+      if (['fiber-cement','cork-panel','recycled-composite','slide-composite'].includes(id)) return F.aggregate;
+      if (['corrugated','painted-tin','vinyl'].includes(id)) return F.ribs;
+      if (id === 'slide-enamel') return F.enamel;
+      if (id === 'polycarbonate') return F.opal;
+      return renderFacadeSurface(id);
+    };
+  return (layer, name) => {
+    const cassette = cassettes.get(name), shell = layer === 'Assembly_Module_Skin',
+      facade = shell ? cassette?.facade : layer.startsWith('Assembly_Exterior_Walls') ? core :
+        layer.startsWith('Slide_') && !/Support|Frame|Bracket|Platform|Guard/i.test(layer) ? slide : null,
+      profile = facade ? finish(facade) : null;
+    const fabric = /Awnings?|Fabric|Curtains?|Umbrellas?|_Rugs?$/.test(layer),
+      pools = /Grass|Water|Graffiti|Snow|Ice|Plaza/.test(layer),
+      glass = !fabric && !pools && /Glaz|Glass|Guard|Windows?|Skylight|Assembly_Module_(?:Skin|Entry|Auto_Door|Roof)|Patio_Enclosure|Lift_Cab/i.test(layer);
+    const layerProfile = /Graffiti/.test(layer) ? 0 : /(?:^|[^a-z])ice(?:$|[^a-z])|frozen/i.test(layer) && !/Deflector/.test(layer) ? F.ice :
+      /Solar_Panel/.test(layer) ? F.solar : fabric ? F.textile : /Gravel|Soil|Mulch/.test(layer) ? F.soil :
+      layer === 'Site_Verge_Grass' ? S.foliage :
+      /Lobby.*Furniture|Module.*Terrace|Boat.*Deck/.test(layer) ? S.timber :
+      /Floor|Public_Walking/.test(layer) && !/Canal|Site|Grass|Walkway/.test(layer) ? F.floor : null;
+    const crossGrain = ['log-siding','larch-lap','vinyl'].includes(facade),
+      lamp = /Render_Downlights|Lights|Lighting|Downlights|Heaters/.test(layer),
+      room = layer.startsWith('Assembly_Module_Interior_') && cassette ? [[cassette.upholstery,F.textile],...furniture] : null;
+    return (style, blended, red, green, blue, gloss) => {
+      if (blended) return [glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];
+      const modeled = room?.find(([[r,g,b]]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.012)?.[1];
+      const surface = lamp && red > 0.80 ? F.light : modeled ?? layerProfile ?? profile ?? style;
+      return [surface, surface === F.light ? 0 : Math.round(clamp(gloss,0,0.8)*8)/8,crossGrain];
+    };
+  };
+}
+
 // Package the solved architectural mesh as GLB. Vertex colors are retained as
 // the basis of the native renderer's physical materials.
-function desktopScene(mesh, center) {
+function desktopScene(mesh, center, finishResolver) {
   const bins = new Map(), bounds = (x,y,z) => {
     const u = x-center[0], v = z-center[2], distance = Math.max(Math.abs(u),Math.abs(v)),
       size = distance < 140 ? 30 : distance < 400 ? 105 : 230;
@@ -23,13 +79,15 @@ function desktopScene(mesh, center) {
       const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length;
       if (end <= from || layer === 'Swing_Crown_and_Seats' || (layer === 'Reference' && kind !== 'solid')) continue;
       const movement = /^(Assembly_Core_Lift_(?:Leaf|Cab|Cab_Door)|Assembly_Module_Auto_Door|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer);
+      const finishFor = finishResolver(layer,name);
       const keyFor = i => {
         const style = finishes[i/10] || (layer === 'Desktop_Swing_Chain' ? RENDER_SURFACE.steel : 0);
         const blend = kind === 'glass' && a[i+9] < 0.99;
         const binding = movement?.[1] ?? '';
         const tile = binding ? name : bounds(a[i],a[i+1],a[i+2]);
         const collides = !binding && under(layer, kind, a, i);
-        return [tile, style, blend, collides, binding].join('|');
+        const finish = finishFor(style,blend,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0);
+        return [tile, style, blend, collides, binding, ...finish].join('|');
       };
       sources.push({ a, kind, from, end, keyFor, name });
       for (let i = from; i+29 < end; i += 30) {
@@ -69,9 +127,9 @@ function desktopScene(mesh, center) {
       bin.write += 28;
     }
   }
-  const moving = {};
+  const moving = {}, finishes = {};
   for (const bin of bins.values()) {
-    const [, profile, alpha, solid, binding] = bin.key.split('|'),
+    const [, profile, alpha, solid, binding, detailed, sheen, crossGrain] = bin.key.split('|'),
       material = profile + '/' + alpha;
     if (!materialIds.has(material)) {
       materialIds.set(material,doc.materials.length);
@@ -88,12 +146,14 @@ function desktopScene(mesh, center) {
       name = 'PN_' + (solid === 'true' ? 'Solid_' : 'Visual_') + doc.nodes.length,
       node = doc.nodes.push({mesh:shape,name})-1;
     doc.scenes[0].nodes.push(node);
+    if (detailed !== profile || sheen !== '0' || crossGrain === 'true')
+      finishes[name] = [Number(detailed),Number(sheen),crossGrain === 'true'];
     if (binding) (moving[binding + '/' + bin.name] ??= []).push(name);
   }
   doc.buffers[0].byteLength = size;
   const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
     chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
-  return { moving, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
+  return { moving, finishes, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
@@ -127,14 +187,15 @@ async function bakeDesktopProject() {
     const authored = await response.json();
     if (!authored?.state || typeof authored.state !== 'object') throw new Error('Choose a Poly Nation project JSON file.');
     restoreProjectInputs(authored);
-    const scene = buildRenderScene(model,materialWorkspace.assignments(),{walkthrough:true,moduleInteriors:true,gpu:true}),
+    const assignments = materialWorkspace.assignments(),
+      scene = buildRenderScene(model,assignments,{walkthrough:true,moduleInteriors:true,gpu:true,nativeLighting:true}),
       {placed,district,conditions,mesh} = scene, plan = placed.sitePlan, graph = buildNavigation(placed),
       angle = district ? plan.angle : 0, c = Math.cos(angle), s = Math.sin(angle),
       point = ([x,y,z]) => district ? [plan.position[0]+c*x-s*z,y+plan.foundation,plan.position[1]+s*x+c*z] : [x,y,z],
       next = graph.edges[graph.entry]?.[0]?.path.at(-1),
       entry = graph.nodes[graph.entry]?.p ?? [placed.R+4,0.4,0], toward = next ?? [0,0,0],
       swing = desktopSwing(scene,graph,point,angle),
-      {moving,geometry} = desktopScene(mesh,point([0,0,0])), lights = mesh.renderLighting;
+      {moving,finishes,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)), lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
     const move = Object.entries(moving).filter(([key])=>key.startsWith('Assembly_Module_Auto_Door/')).map(([key,nodes])=>{
       const [,id,side] = key.split('/'), slot = placed.slots.find(x=>x.i===Number(id));
@@ -151,10 +212,11 @@ async function bakeDesktopProject() {
       sunlight:conditions.light.direction, sunBearing:mesh.renderBearing ?? 0,
       winter:conditions.winter, day:conditions.date, time:conditions.clock,
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
-      move, moving, swing,
+      move, moving, swing, finishes,
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36).map(light=>({
-        position:point([light.x,buildStorey(placed,f).soffit-.12,light.z]), reach:light.reach, intensity:light.intensity
-      }))).concat(roomLights)
+        position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),
+        reach:light.reach, intensity:light.intensity
+      }))).concat(roomLights,mesh.nativeLights ?? [])
     };
     const notes = await fetch(endpoint('__metadata'),{method:'POST',body:JSON.stringify(metadata)});
     if (!notes.ok) throw new Error('Could not write the native scene description.');

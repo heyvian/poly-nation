@@ -102,7 +102,8 @@ function drawRenderFixtures(mesh, model, lighting, visibleLevels) {
 
 // Orbit studies and first-person visits use the same seasonal assembly and surface finishes.
 function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel', modules = true,
-  moduleInteriors = false, walkthrough = false, gpu = true, lighting = makeRenderLighting(source, state.seed) } = {}) {
+  moduleInteriors = false, walkthrough = false, gpu = true, nativeLighting = false,
+  lighting = makeRenderLighting(source, state.seed) } = {}) {
   const district = siteWorkspace.hasTerrain && extent !== 'building',
     placed = district ? siteWorkspace.placedModel(source) : siteWorkspace.designModel(source),
     conditions = siteWorkspace.renderConditions(),
@@ -116,6 +117,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
     assignments, view: { seed: state.seed }, craneSettings: state, liveMotion: true, walkthrough,
     finishJoints: gpu && (moduleInteriors || !district || visible > 0)
   });
+  if (nativeLighting) mesh.nativeLights = [];
   drawRenderFixtures(mesh, placed, lighting, visible);
   if (!district) drawSiteCoreWallLights(mesh, placed, { position: [0,0], angle: 0, foundation: 0 });
   const localCanal = placed.sitePlan?.anchor && placed.sitePlan.surface?.proposed?.length,
@@ -128,6 +130,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
   lighting.placement = plan ? { origin: [plan.position[0], plan.foundation, plan.position[1]],
     cos: Math.cos(angle), sin: Math.sin(angle) } : null;
   lighting.siteLit = true;
+  if (mesh.nativeLights && !result.mesh.nativeLights) result.mesh.nativeLights = mesh.nativeLights;
   result.mesh.renderBearing = district ? undefined : angle;
   result.mesh.renderLighting = lighting;
   result.mesh.renderShadowRadius = Math.max(district ? 168 : 55, placed.R + MODULE.depth + (district ? 114 : 13));

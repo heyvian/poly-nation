@@ -509,15 +509,17 @@ const siteWorkspace = (() => {
     features ??= fittedSiteAttractions(plan);
     if (districtWalk?.plan !== plan || districtWalk.features !== features) {
       const cuts = siteDistrictWalkCuts(plan.terrain, registration, plan.surface, placed, plan,
-        siteBankAccessCuts(features), WEST_VILLAGE_CIRCULATION);
-      districtWalk = { plan, features, cuts, network: null, people: [] };
+        siteBankAccessCuts(features), WEST_VILLAGE_CIRCULATION),
+        landscape = siteLandscapeFit(placed, plan, features, registration),
+        pathRooms = siteParcelPathRooms(plan, registration, features, attractions.forests, landscape, cuts);
+      districtWalk = { plan, features, cuts, landscape, pathRooms, network: null, people: [] };
     }
     return districtWalk;
   }
 
   function districtNetwork(placed, features = null) {
     const study = districtWalkingStudy(placed, features);
-    if (study) study.network ??= sitePedestrianNetwork(study.plan, study.cuts);
+    if (study) study.network ??= sitePedestrianNetwork(study.plan, study.cuts, study.pathRooms);
     return study;
   }
 
@@ -528,6 +530,7 @@ const siteWorkspace = (() => {
     const plan = supportPlan(model), placed = placedModel(model),
       features = fittedSiteAttractions(plan),
       attractionCuts = siteBankAccessCuts(features),
+      study = districtWalkingStudy(placed, features),
       walking = staticScene ? null : districtNetwork(placed, features),
       contextRadius = extent === 'district' ? null : Math.max(plan.contextReach + 32,
         ...parcel.map(p => Math.hypot(...sub(westVillageToGround(p, registration), plan.position))) + 50),
@@ -536,10 +539,16 @@ const siteWorkspace = (() => {
         model, supportPlan: plan, contextRadius, winter, attractionCuts, districtWalkCuts: walking?.cuts,
         iceOpening: winter ? siteIceOpening(features.wheel) : null
       });
-    const landscape = siteLandscapeFit(placed, plan, features, registration);
+    if (assembly.nativeLights) mesh.nativeLights = assembly.nativeLights;
+    const { pathRooms = [], landscape: original = siteLandscapeFit(placed, plan, features, registration) } = study ?? {},
+      landscape = { ...original, clear: (p,r) => original.clear(p,r) && !pathRooms.some(room=>
+        [room.bounds,room.link.outline].some(outline=>siteInsideOutline(p,outline) ||
+          outline.some((edge,i)=>canalWalkDistance(p,[edge,outline[(i+1)%outline.length]]).distance<r))) };
     drawSiteSeasonFixtures(mesh, placed, plan, features, landscape, winter, {
       modules: true, roof: true, level: Infinity, ...snowOptions, contextRadius
     });
+    drawSiteParcelPathRooms(mesh, plan, pathRooms, winter);
+    if (mesh.nativeLights && !winter) drawSiteVergeGrass(mesh, plan, landscape, placed.seed);
     if (winter || attractions.forests.length) {
       drawSiteGroves(mesh, plan, registration, attractions.forests, landscape, winter);
       if (winter) drawSiteSnow(mesh, placed, plan, landscape, assignments, state.seed, snowOptions);
@@ -961,6 +970,14 @@ const siteWorkspace = (() => {
       const text = element('text',{ y:3.1*markerUnits,'font-size':9.7*markerUnits,'font-weight':750,
         'text-anchor':'middle',fill:missing ? inks[object.kind] : '#fffdf5','pointer-events':'none' },group);
       text.textContent = object.badge;
+    }
+    if (fit && support) {
+      const rooms = districtWalkingStudy(placedModel(building),fit)?.pathRooms ?? [];
+      for (const room of rooms) {
+        const points = room.bounds.map(p=>westVillageToPage(p,registration));
+        element('polygon',{points:points.map(p=>p.join(',')).join(' '), fill:'#92a48695',stroke:'#596b55',
+          'stroke-width':0.85,'vector-effect':'non-scaling-stroke','pointer-events':'none'});
+      }
     }
     // Draw areas first and markers last, so overlapping areas never swallow a point selection.
     for (const object of objects.filter(object=>object.outline)) {
@@ -1792,9 +1809,11 @@ const siteWorkspace = (() => {
     },
     composeDrawing(mesh, model, includeTerrain = true) {
       if (!terrain) return mesh;
-      const support = supportPlan(model), features = includeTerrain ? fittedSiteAttractions(support) : null;
+      const support = supportPlan(model), features = includeTerrain ? fittedSiteAttractions(support) : null,
+        pathRooms = features ? districtWalkingStudy(placedModel(model),features)?.pathRooms ?? [] : [];
       return siteAssemblyMesh(mesh, terrain, { ...sceneOptions(features), relativeToBuilding: true, includeTerrain,
         model, supportPlan: support, contextRadius: Math.max(support.gradeReach, support.contextReach) + 25,
+        pathRooms,
         attractionCuts: features ? siteBankAccessCuts(features) : [] });
     },
     composeExport(mesh, model, assignments) {
@@ -1831,6 +1850,7 @@ const siteWorkspace = (() => {
         drawSitePumphouse(districtContext, plan.terrain, registration);
         drawSiteGroves(districtContext, plan, registration, attractions.forests, landscape, winter);
         drawSitePublicRealm(districtContext, plan, winter, features.plazas.filter(Boolean));
+        drawSiteParcelPathRooms(districtContext,plan,districtWalkingStudy(placed,features)?.pathRooms ?? [],winter);
         drawSiteAttractions(districtContext, features, terrain, 0, false, null, winter);
         drawSiteAttractions(districtContext, features, terrain, 0, true, wheelOBJ, winter);
         // Match the study mesh coordinates while keeping the off-cut objects at their modeled elevations.

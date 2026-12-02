@@ -293,3 +293,153 @@ function drawSiteLobbyTie(mesh, tie, winter = false) {
   mesh.mark('Site_Public_Path_Grain', 'Concrete aggregate continuing across the approach');
   drawSitePavingGrain(mesh, top, paving);
 }
+
+// Fill gaps in the public path network after the designer's placements have fitted.
+// These small destinations give the district uses between the larger attractions.
+function siteParcelPathRooms(plan, registration, features, forests, layout, cuts) {
+  const { terrain, water, position } = plan,
+    outdoors = p => westVillageInside(westVillageToPage(p, registration)),
+    ground = p => siteTerrainHeight(terrain, ...p),
+    context = siteDistrictObstacles(registration,plan.originalTerrain,plan.surface),
+    groves = forests.map(boundary => ({points:boundary.map(p => westVillageToGround(p, registration))})),
+    depot = groves.length ? siteBerryDepot(plan,registration,groves,layout) : null,
+    wheel = features.wheel, berth = plan.moduleBerth,
+    rideAccess = [wheel,...features.docks,...features.swings,...features.bumpers].flatMap(ride => ride?.approach.cuts ?? []),
+    fixed = siteDistrictIndex([...rideAccess,...plan.ringWalk.map(walk=>siteDistrictRegion(walk.corners)),
+      ...(plan.climbingPlaza ? [siteDistrictRegion(plan.climbingPlaza.bounds)] : []),
+      ...(berth ? [berth.point,berth.launch].map(p=>siteDistrictRegion(siteFootprintAt(p,MODULE_FLOAT.width+3,MODULE_FLOAT.length+3,berth.heading))) : []),
+      ...(depot ? [siteDistrictRegion(siteFootprintAt(depot.point,depot.width+2,depot.length+2,depot.heading))] : [])].filter(Boolean)),
+    coasterAreas = features.coasters.filter(Boolean).map(ride => ride.pageOutline.map(p=>westVillageToGround(p,registration))),
+    authored = [...groves.map(grove=>grove.points),...coasterAreas],
+    inAuthoredArea = p => authored.some(outline=>siteInsideOutline(p,outline) ||
+      outline.some((a,i)=>canalWalkDistance(p,[a,outline[(i+1)%outline.length]]).distance<0.65)),
+    onWheel = p => wheel && Math.hypot(...sub(p,wheel.at(0,wheel.center)))<29,
+    crossFixed = bounds => {
+      const face = bounds.map(([x,z])=>[x,0,z]), region = siteDistrictRegion(bounds);
+      return region && fixed(region).some(({planes})=>trimDrawingFace(face,planes).length>=3);
+    },
+    closeToFreight = p => berth && canalWalkDistance(p,[berth.point,berth.launch]).distance<4.0,
+    closeToDepot = p => depot && canalWalkDistance(p,[depot.point,depot.approach]).distance<1.85,
+    reserve = p => onWheel(p) || closeToFreight(p) || closeToDepot(p) || inAuthoredArea(p),
+    candidates = [];
+  for (const path of (cuts?.vectors ?? siteDistrictReroutedVectors(layout.network,plan.reroute)).paths) {
+    const route = siteDistrictRoute(path.points);
+    for (let s = 4.8; s < route.length-4.8; s += 4.6) {
+      const origin = route.at(s), { angle } = route.locate(s);
+      if (!outdoors(origin) || Math.hypot(...sub(origin,position)) < plan.radius+MODULE.depth+3.6) continue;
+      for (const side of [-1,1]) {
+        const width = 4.5, depth = 7.6, strip = path.width/2,
+          at = extra => route.at(s,side*(strip+extra)),
+          center = at(1.08+width/2), approach = at(1.08), curb = at(-0.19),
+          bounds = siteFootprintAt(center,width+0.19,depth+0.21,angle),
+          samples = [...bounds,center,approach,curb];
+        if (!samples.every(outdoors) || ![...bounds,center].every(p=>layout.clear(p,0.34) && !reserve(p)) ||
+          crossFixed(bounds) || water.overlapsFootprint(bounds) || reserve(approach) || reserve(curb)) continue;
+        const levels = [center,...bounds].map(ground), level = Math.max(...levels)+0.055,
+          relief = level-Math.min(...levels), link = sitePublicPathLink(approach,curb,1.92,terrain,water,context,level);
+        if (relief > 0.23 || !link?.a || crossFixed(link.outline) || !link.outline.every(outdoors) || link.outline.some(reserve)) continue;
+        const pathSample = [origin[0],ground(origin)+SITE_PATH_SURFACE,origin[1]];
+        if (cuts && [...cuts.cutsAt({minX:origin[0],maxX:origin[0],minZ:origin[1],maxZ:origin[1]}),
+          ...cuts.bridgesAt({minX:origin[0],maxX:origin[0],minZ:origin[1],maxZ:origin[1]})]
+          .some(({planes})=>planes.every(plane=>drawingDistance(pathSample,plane)<=0))) continue;
+        const waterView = water.overlaps(at(width+4.8),3.0) || water.overlaps(at(width+8.2),2.5);
+        candidates.push({ angle,side,origin,center,bounds,level,link,width,depth,waterView,broad:path.width>=5.3,relief });
+      }
+    }
+  }
+  const rooms = [], programs = ['lookout','cycle','shelter','table','lookout','shelter','cycle','table'];
+  // Spread the stops along different walks. Where the terrain cannot accept a new
+  // platform and step-free connection, the path and meadow continue as they are.
+  for (const kind of programs) {
+    let best = null;
+    for (const room of candidates) {
+      if (kind === 'lookout' && !room.waterView) continue;
+      const spacing = Math.min(105,...rooms.map(other=>Math.hypot(...sub(other.center,room.center))));
+      if (spacing < 23) continue;
+      const score = spacing - room.relief*29 + (kind === 'cycle' && room.broad ? 17 : 0) +
+        (kind === 'shelter' && !room.waterView ? 7 : 0);
+      if (!best || score > best.score) best = { ...room, kind, score };
+    }
+    if (best) rooms.push(best);
+  }
+  return rooms;
+}
+
+function drawSiteParcelPathRooms(mesh, plan, rooms, winter) {
+  const stone = rgb('#aaa99d'), wood = rgb('#a68c69'), steel = rgb('#586c65'), dark = rgb('#576357'),
+    ground = (x,z) => siteTerrainHeight(plan.terrain,x,z),
+    names = { lookout:'Quiet canal outlook',cycle:'Public cycle repair and pause',
+      shelter:'Weather shelter and shared bench',table:'Shared outdoor table and planting' };
+  for (const room of rooms) {
+    const { kind, side, center, level, angle, width, depth, bounds, link } = room,
+      at = (along, across = 0) => siteLine(center,angle,across*side)(along),
+      point = (along, across, y) => { const [x,z] = at(along,across); return [x,level+y,z]; },
+      box = (along, across, y, w, d, h, color) => {
+        const [x,z] = at(along,across);
+        mesh.box(x,level+y,z,w,h,d,angle,color,true);
+      },
+      top = bounds.map(([x,z])=>[x,level,z]);
+    mesh.mark('Site_Public_Realm_Parcel_Path_Rooms',names[kind]);
+    mesh.quad(...top,sitePavingTone(top,sitePavingColor(winter)));
+    for (let i=0; i<top.length; i++) {
+      const a=top[i], b=top[(i+1)%top.length];
+      mesh.quad(a,b,[b[0],ground(b[0],b[2])-0.05,b[2]],[a[0],ground(a[0],a[2])-0.05,a[2]],stone);
+    }
+    drawSiteLobbyTie(mesh,link,winter);
+    mesh.mark('Site_Public_Realm_Parcel_Furniture',names[kind]);
+    const back = width/2-0.60, open = -width/2+0.4;
+    if (kind === 'cycle') {
+      // Bike rails and a repair post sit to the far edge, outside the route and spur.
+      for (const along of [-2.3,-1.25,-0.2,0.85]) {
+        for (const u of [-0.31,0.31]) box(along+u,back,0,0.078,0.081,0.81,steel);
+        box(along,back,0.76,0.083,0.70,0.083,steel);
+      }
+      box(2.45,back,0,0.14,0.15,1.21,steel);
+      box(2.45,back,1.08,0.43,0.18,0.09,steel);
+      box(2.45,back-0.73,0,0.16,0.17,0.76,steel);
+    } else {
+      for (const along of [-1.3,1.35]) {
+        const offset = kind === 'table' ? back-0.78 : back;
+        for (const leg of [-0.66,0.66]) box(along+leg, offset,0,0.33,0.13,0.40,stone);
+        for (const slat of [-0.16,0,0.16]) box(along,offset+slat,0.40,0.139,1.96,0.06,wood);
+        if (kind !== 'table') box(along,offset+(kind === 'lookout' ? -0.21 : 0.21),0.48,0.085,1.95,0.35,wood);
+      }
+      if (kind === 'table') {
+        for (const along of [-1.45,1.52]) box(along,back,0,0.10,0.16,0.74,steel);
+        box(0.03,back,0.73,0.68,3.45,0.081,wood);
+      }
+    }
+    if (kind === 'shelter') {
+      const a=-2.95, b=2.93, rim=back+0.34;
+      for (const u of [a,b]) for (const v of [open,rim]) box(u,v,0,0.115,0.115,2.68,steel);
+      const canopy = [point(a-.16,open-.15,2.63),point(b+.16,open-.15,2.63),
+        point(b+.16,rim+.18,2.78),point(a-.16,rim+.18,2.78)];
+      mesh.quad(...canopy,dark);
+      for (const v of [open,rim]) drawAssemblyMember(mesh,point(a,v,2.60),point(b,v,2.60),0.10,steel);
+      for (const u of [a,b]) drawAssemblyMember(mesh,point(u,open,2.60),point(u,rim,2.73),0.10,steel);
+      for (const u of [-2.65,-2.35,-2.05,-1.75,-1.45,-1.15,1.15,1.45,1.75,2.05,2.35,2.65])
+        box(u,rim,0.17,0.045,0.10,2.05,wood);
+      if (winter) {
+        mesh.mark('Site_Public_Realm_Parcel_Windbreak_Glazing','Removable clear winter wind screens');
+        for (const u of [a+0.015,b-0.015]) mesh.quad(point(u,rim,0.18),point(u,0.05,0.18),point(u,0.05,2.17),point(u,rim,2.17),
+          rgb('#b9ced0'),mesh.glass,0.53);
+        mesh.mark('Site_Parcel_Shelter_Roof_Snow','Drift held behind the shelter eave');
+        const [x,z] = at(0.26,0.35);
+        drawSnowDrift(mesh,[x,z],()=>level+2.765,4.85,2.28,0.15,angle);
+      }
+    }
+    mesh.mark('Site_Parcel_Public_Planters',names[kind]);
+    for (const u of [-depth/2+0.66,depth/2-0.66]) {
+      const [x,z] = at(u,open+0.06);
+      box(u,open+0.06,0,0.78,0.98,0.34,stone);
+      box(u,open+0.06,0.34,0.67,0.86,0.05,rgb(winter ? '#e1e9ea' : '#7c8264'));
+      drawSiteJuniper(mesh,[x,z],level+0.39,kind === 'lookout' ? 0.62 : 0.97,angle+u,winter);
+    }
+    const lamp = at(depth/2-0.66,back+0.21);
+    mesh.mark('Site_Parcel_Public_Downlights','Shielded lights at public path rooms');
+    drawSiteCutoffLight(mesh,[lamp[0],level,lamp[1]],at(1.5,0.02),{
+      height:kind === 'shelter' ? 2.28 : 1.28,angle,length:1.72,width:0.89,opacity:0.25,surface:()=>level,
+      accepts:p=>siteInsideOutline(p,bounds)
+    });
+  }
+}

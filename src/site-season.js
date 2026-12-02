@@ -111,6 +111,35 @@ function siteLandscapeFit(model, plan, features, registration) {
   return { network, clear };
 }
 
+// Add small sunlit and dry blades at eye level along planted verges. Sampling
+// after the paths and banks have fitted keeps the walking surface clear.
+function drawSiteVergeGrass(mesh, plan, layout, seed) {
+  const sample = random(seed ^ 0xa53c9e47), tones = ['#657c48','#809255','#929c59','#a49d69'].map(rgb);
+  mesh.mark('Site_Verge_Grass','Sparse summer grass on the dry edges of the public path');
+  for (const path of siteDistrictReroutedVectors(layout.network,plan.reroute).paths) {
+    const route = siteDistrictRoute(path.points);
+    for (let station = 1.7; station < route.length-1.7; station += 1.4 + sample()*1.7) {
+      const center = route.at(station);
+      if (Math.hypot(...sub(center,plan.position)) > 140) continue;
+      for (const side of [-1,1]) {
+        const edge = side*(path.width/2 + 0.75 + sample()*0.95);
+        for (let clump = 0; clump < 3; clump++) {
+          const p = route.at(station+sample()*0.85,edge+side*sample()*0.64);
+          if (!layout.clear(p,0.19)) continue;
+          for (let i = 0; i < 5; i++) {
+            const angle = sample()*TAU, x = p[0]+(sample()-.5)*.24, z = p[1]+(sample()-.5)*.24,
+              y = siteTerrainHeight(plan.terrain,x,z)-0.017, width = .016+sample()*.018, height = .09+sample()*.17,
+              lean = height*(.22+sample()*.39), dx = Math.cos(angle), dz = Math.sin(angle),
+              shade = tones[Math.floor(sample()*tones.length)];
+            mesh.tri([x-dz*width,y,z+dx*width],[x+dz*width,y,z-dx*width],
+              [x+dx*lean,y+height,z+dz*lean],shade);
+          }
+        }
+      }
+    }
+  }
+}
+
 // Look for a collection point with a path toward Parcel 1 and a short connection to the canal and grove.
 function siteBerryDepot(plan, registration, outlines, layout) {
   const parcelOne = westVillageToGround([122, 462], registration), distance = (a, b) => Math.hypot(...sub(a, b)),

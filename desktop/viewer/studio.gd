@@ -1,7 +1,7 @@
 extends Node3D
 
 const StudioWindow = preload("res://window.gd")
-const Finishes = preload("res://surface.gdshader")
+const Finishes = preload("res://finishes.gd")
 const Daylight = preload("res://daylight.gd")
 const Swing = preload("res://tower_swing.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
@@ -28,10 +28,11 @@ var scene_meta: Dictionary = {}
 var authored: Dictionary = {}
 var thread: Thread
 var baked_nodes: Dictionary = {}
-var materials: Dictionary = {}
+var finishes := Finishes.new()
 var lamps: Array[SpotLight3D] = []
 var lamp_locations: Array = []
 var last_light_center := Vector3.INF
+var darkness := 0.0
 var nearest: Dictionary = {}
 var trip: Dictionary = {}
 var move_doors: Array = []
@@ -111,6 +112,16 @@ func _make_world() -> void:
 	sky.ambient_light_sky_contribution = 0.86
 	sky.ambient_light_energy = 0.74
 	sky.tonemap_mode = Environment.TONE_MAPPER_AGX
+	sky.ssao_radius = 0.65
+	sky.ssao_intensity = 1.5
+	sky.ssil_radius = 1.85
+	sky.ssil_intensity = 0.74
+	sky.ssr_max_steps = 52
+	sky.ssr_depth_tolerance = 0.26
+	# A subtle depth haze ties the river terrain and distant skyline together.
+	sky.fog_density = 0.00068
+	sky.fog_sky_affect = 0.08
+	sky.fog_light_energy = 0.58
 	var env := WorldEnvironment.new()
 	env.environment = sky
 	add_child(env)
@@ -148,7 +159,8 @@ func _quality(setting: int) -> void:
 	sky.ssr_enabled = setting == 2
 	sky.sdfgi_enabled = setting == 2
 	sky.glow_enabled = setting > 0
-	sky.glow_intensity = 0.24
+	sky.glow_intensity = 0.19
+	sky.fog_enabled = setting > 0
 	get_viewport().use_taa = setting > 0
 	get_viewport().msaa_3d = Viewport.MSAA_2X if setting == 0 else Viewport.MSAA_DISABLED
 	get_viewport().scaling_3d_scale = 1.0 if setting > 0 else 0.82
@@ -331,7 +343,7 @@ func _verify_native_scene() -> void:
 	if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
 		_fail("The native entrance has no walking surface.")
 		return
-	if materials.is_empty():
+	if not finishes.has_profiles():
 		_fail("The native finish profiles were not applied.")
 		return
 	var date := str(authored.site.sunDate)
@@ -451,6 +463,7 @@ func _install_scene(result: Dictionary) -> void:
 	var replacement: Node3D = result.model
 	var prepared: bool = replacement.has_meta("studio_prepared")
 	var nodes := {}
+	var finish_data: Dictionary = result.metadata.get("finishes", {})
 	var meshes := replacement.find_children("*", "MeshInstance3D", true, false)
 	for i in range(meshes.size()):
 		var mesh: MeshInstance3D = meshes[i]
@@ -459,18 +472,10 @@ func _install_scene(result: Dictionary) -> void:
 			continue
 		for surface in range(mesh.mesh.get_surface_count()):
 			var original: Material = mesh.mesh.surface_get_material(surface)
-			if original == null:
-				continue
-			var tags := original.resource_name.split("_")
-			if tags.size() != 3 or tags[2] != "false":
-				continue
-			var material_id := int(tags[1])
-			if not materials.has(material_id):
-				var ink := ShaderMaterial.new()
-				ink.shader = Finishes
-				ink.set_shader_parameter("family",material_id)
-				materials[material_id] = ink
-			mesh.set_surface_override_material(surface,materials[material_id])
+			var detail: Array = finish_data.get(String(mesh.name), [])
+			var material := finishes.for_surface(original, detail)
+			if material != original:
+				mesh.set_surface_override_material(surface,material)
 		if String(mesh.name).begins_with("PN_Solid_"):
 			mesh.create_trimesh_collision()
 		if i % 35 == 34:
@@ -532,12 +537,15 @@ func _apply_sun() -> void:
 	var direction := Daylight.direction(date,float(authored.site.sunTime),float(scene_meta.get("sunBearing",0)))
 	var twilight := clampf((direction.y+0.13)/0.37,0,1)
 	var warm := clampf(1.0-absf(direction.y-0.095)*6.5,0,1)
-	sun.light_color = Color("#fff7e8").lerp(Color("#ffc386"),warm)
-	sun.light_energy = 1.58*pow(maxf(direction.y,0),0.48)
-	sky.ambient_light_energy = lerpf(0.22,0.77,twilight)
+	darkness = 1.0 - smoothstep(-0.14,0.10,direction.y)
+	sun.light_color = Color("#fff3e3").lerp(Color("#ffc28a"),warm)
+	sun.light_energy = 1.74*pow(maxf(direction.y,0),0.47)
+	sky.ambient_light_energy = lerpf(0.16,0.72,twilight)
 	var atmosphere: ProceduralSkyMaterial = sky.sky.sky_material
-	atmosphere.sky_top_color = Color("#0c172d").lerp(Color("#4c7fa9"),twilight)
-	atmosphere.sky_horizon_color = Color("#23364a").lerp(Color("#f0c7ab").lerp(Color("#d4e4e7"),twilight),twilight)
+	atmosphere.sky_top_color = Color("#101a2b").lerp(Color("#5485b3"),twilight)
+	atmosphere.sky_horizon_color = Color("#233748").lerp(Color("#d1dedd").lerp(Color("#f2c39d"),warm*0.68),twilight)
+	sky.fog_light_color = atmosphere.sky_horizon_color
+	finishes.daylight(1.0-darkness)
 	sun.look_at(-direction if absf(direction.y) < 0.999 else -direction + Vector3(0.001,0,0))
 	last_light_center = Vector3.INF
 
@@ -836,29 +844,49 @@ func _update_lights(at: Vector3) -> void:
 	if last_light_center.is_finite() and last_light_center.distance_squared_to(at) < 9.0:
 		return
 	last_light_center = at
-	var nearby := []
+	var near_inside := []
+	var near_outside := []
 	for point in lamp_locations:
 		var position := vec(point.position)
-		var distance := position.distance_squared_to(at)
-		if distance < 35.0*35.0:
-			nearby.append([distance,position,point])
+		var delta := position - at
+		var outside := bool(point.get("outside",false))
+		var just_walk := mode == "Explore"
+		var limit := (48.0 if outside else 27.0) if just_walk else (125.0 if outside else 55.0)
+		if delta.length_squared() >= limit*limit:
+			continue
+		var bucket := near_outside if outside else near_inside
+		var distance := delta.length_squared() + delta.y*delta.y*(3.0 if just_walk and not outside else 0.0)
+		bucket.append([distance,position,point])
+	near_inside.sort_custom(func(a,b): return a[0]<b[0])
+	near_outside.sort_custom(func(a,b): return a[0]<b[0])
+	var high := current_quality == 2
+	var outside_budget := (16 if high else 9) if mode != "Explore" else (11 if high else 6)
+	var inside_budget := 13 if high else 7
+	var nearby := near_inside.slice(0,inside_budget)
+	if darkness > 0.035:
+		nearby.append_array(near_outside.slice(0,outside_budget))
 	nearby.sort_custom(func(a,b): return a[0]<b[0])
-	var count := 16 if current_quality == 2 else 9
+	var count := nearby.size()
 	while lamps.size() < count:
 		var light := SpotLight3D.new()
-		light.rotation.x = -PI/2
-		light.light_color = Color("#ffe4b7")
-		light.spot_angle = 65.0
+		light.light_specular = 0.54
 		add_child(light)
 		lamps.append(light)
 	for i in range(lamps.size()):
 		var light := lamps[i]
-		light.visible = i < min(nearby.size(),count)
+		light.visible = i < count
 		if light.visible:
 			light.position = nearby[i][1]
-			light.light_energy = float(nearby[i][2].intensity) * 1.40
-			light.spot_range = float(nearby[i][2].reach) * 1.65
-			light.shadow_enabled = i < 3 and current_quality > 0
+			var fixture: Dictionary = nearby[i][2]
+			var outside := bool(fixture.get("outside",false))
+			var target := vec(fixture.target) if outside else light.position + Vector3.DOWN
+			light.look_at(target,Vector3.FORWARD)
+			light.light_color = Color("#ffd49a") if outside else Color("#ffead1")
+			light.light_energy = float(fixture.intensity) * (5.5*darkness if outside else 1.82)
+			light.spot_range = float(fixture.reach) * (1.11 if outside else 1.47)
+			light.spot_angle = 32.0 if outside else 51.0
+			light.spot_attenuation = 1.15 if outside else 0.87
+			light.shadow_enabled = i < (6 if high else 3) and current_quality > 0
 
 func _use_staged_update() -> bool:
 	if OS.get_name() != "Windows":

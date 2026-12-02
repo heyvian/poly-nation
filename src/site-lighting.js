@@ -56,7 +56,13 @@ function drawSiteCutoffLight(mesh, base, target, {
     return [a,top-0.009,b];
   };
   mesh.quad(lens(-0.66,-0.46),lens(0.66,-0.46),lens(0.66,0.46),lens(-0.66,0.46),SITE_LAMP_AMBER);
-  if (pool) drawSiteLightPool(mesh,target,angle,surface,length,width,opacity,accepts);
+  if (mesh.nativeLights) {
+    // The desktop renderer can throw a real shadowed beam from the fitted hood.
+    // Keep its direction and throw tied to the dry deck or path selected above.
+    const level = Math.min(top-0.22,surface(...target));
+    mesh.nativeLights.push({ position:[hx,top-0.092,hz], target:[target[0],level,target[1]],
+      reach:Math.max(top-level,length*1.2)+0.9, intensity:opacity, outside:true });
+  } else if (pool) drawSiteLightPool(mesh,target,angle,surface,length,width,opacity,accepts);
 }
 
 // Light the outer jambs of the two public entries. The hood stays outside the wall and throws down toward the threshold.

@@ -18,6 +18,8 @@ The designer carries that seasonal change to the public docks. Electric launches
 
 The designer wants people to find entrances, bridge landings, seating and ride queues at night while the surrounding landscape stays dark. Warm recessed fixtures light those specific routes and thresholds. Along the canals the walking side receives light, leaving the water and planted banks quieter.
 
+The designer asked for Parcel 4 to feel inhabited beyond the ring and larger attractions. The resulting site study fits quiet canal outlooks, cycle repair stands, sheltered benches and shared tables along existing routes. Clear spurs bring people off the through path, and seasonal planting, low lamps and removable winter wind screens give these smaller places a reason to be used year-round.
+
 The design decision record traces the project from the first sketches and linked radial clusters to the inhabited annulus, waterborne module exchange, public gantry ride and seasonal landscape. [Illustrated record](../Design_Rationale.html#drEvolution) · [Text record](PARCEL4_DESIGN_RECORD.md)
 
 ## Repair as a public project.

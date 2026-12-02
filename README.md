@@ -5,7 +5,7 @@ A student-directed architectural research instrument for the Poly Nation / Infin
 
 ## Windows 11 Studio
 
-Poly Nation Studio opens the same saved project in a native Godot Forward+ workspace. Use Model or Plan to inspect the design and Explore to walk at eye height. Edit the main building, programme and site settings and save a new portable project JSON. Choose Ultra for indirect lighting, screen-space reflections and contact shadows on a dedicated GPU. Studio caches the solved scene locally and checks for newer Windows releases on launch. [Windows download](https://github.com/heyvian/poly-nation/tree/desktop-distribution) · [Desktop build and feature coverage](desktop/README.md)
+Poly Nation Studio opens the same saved project in a native Godot Forward+ workspace. Use Model or Plan to inspect the design and Explore to walk at eye height. The renderer shades each fitted material at its real scale, with separate looks for grass, paving, concrete, timber, metal, snow, ice and moving water. Warm cutoff lights illuminate the paths and landings after dark. Choose Ultra for indirect lighting, screen-space reflections and contact shadows on a dedicated GPU. Studio caches the solved scene locally and checks for newer Windows releases on launch. [Windows download](https://github.com/heyvian/poly-nation/tree/desktop-distribution) · [Desktop build and feature coverage](desktop/README.md)
 
 The optional Unreal launcher automates the first build on a Windows PC with Unreal Engine 5.6 installed. The Unreal edition is a preview awaiting a verified Windows package. [Unreal launcher and build details](desktop/unreal/README.md)
 
@@ -164,7 +164,7 @@ In **Drawings**, **Show West Village terrain** controls the landscape around the
 
 Use **Design rationale** to open the illustrated ARCH 606 jury deck. Navigate with Previous and Next, the topic links, or the left and right arrow keys. Print shows the complete architectural record. Refreshing the same browser tab reopens the active workspace. Use **Files & export → Save JSON** in the browser where you edited the project, then **Load JSON** in the other instance. The project file carries the model and program edits, material assignments and notes, unique module settings and resolved module designs, site placement and objects, terrain, and any custom Ferris wheel geometry. It also includes Build and Render choices, camera framing, drawing planes and pens, attached Phase 3 photographs, climate and print settings, and completed pollination trials. The app regenerates previews and restarts live occupancy when it opens the file. Older JSON files restore the fields they contain. When terrain is loaded, the Rhino exports use the building's placement in the site model and include the placed site objects.
 
-**How the design changed** traces 32 decisions from the first civic sketches to the current Parcel 4 study. The deck pairs selected earlier drawings with current model views, and the full record includes the underlying sources. [Design decision record](docs/PARCEL4_DESIGN_RECORD.md)
+**How the design changed** traces 33 decisions from the first civic sketches to the current Parcel 4 study. The deck pairs selected earlier drawings with current model views, and the full record includes the underlying sources. [Design decision record](docs/PARCEL4_DESIGN_RECORD.md)
 
 ## Files
 - `index.html` — app markup and entry point. No bundler or build step. WebGL with software Canvas fallback. Native Rhino 3DM uses an optional network CDN and an offline Rhino Python export is also available.

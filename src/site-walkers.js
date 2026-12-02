@@ -1,7 +1,7 @@
 'use strict';
 
 // Trace only the paving and bridge decks that survived the site fit.
-function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked) {
+function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked, pathRooms) {
   const trails = [];
   function add(points, width, kind = 'path') {
     if (points.length < 2) return;
@@ -36,6 +36,10 @@ function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked) {
   }
   for (const bridge of bridges)
     trace(bridge.route,bridge.from,bridge.to,bridge.width,(_,s) => bridge.height(s),() => true,'bridge');
+  for (const { origin, center, link, level } of pathRooms)
+    add([pavementPoint(origin),[link.b[0],link.high+0.009,link.b[1]],[link.a[0],link.low+0.012,link.a[1]],
+      [center[0],level,center[1]]],link.width,'path-room');
+  function pavementPoint([x,z]) { return [x,pavement([x,0,z]),z]; }
   if (plan.publicCutThrough) add(plan.publicCutThrough,2.25,'atrium');
   for (const walk of plan.accesses) {
     const points = ({at,nodes}) => nodes.map(([s,y]) => { const [x,z] = at(s); return [x,y,z]; }),
@@ -74,7 +78,7 @@ function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked) {
   return trails;
 }
 
-function sitePedestrianNetwork(plan, { vectors, plan: roads, cutsAt, bridgesAt }) {
+function sitePedestrianNetwork(plan, { vectors, plan: roads, cutsAt, bridgesAt }, pathRooms = []) {
   const range = plan.terrain.size/2,
     blocked = p => {
       const [x,,z] = p, box = { minX:x,maxX:x,minZ:z,maxZ:z };
@@ -82,7 +86,7 @@ function sitePedestrianNetwork(plan, { vectors, plan: roads, cutsAt, bridgesAt }
     },
     trails = siteWalkingTrails(vectors.paths,roads.bridges,plan,([x,,z]) =>
       siteTerrainHeight(plan.terrain,x,z)+SITE_PATH_SURFACE,
-    ([x,,z]) => Math.abs(x) <= range && Math.abs(z) <= range,blocked),
+    ([x,,z]) => Math.abs(x) <= range && Math.abs(z) <= range,blocked,pathRooms),
     nodes = [], edges = [], buckets = new Map(), cell = 2;
   function link(a,b) {
     if (edges[a].some(edge => edge.to === b)) return;
@@ -96,7 +100,7 @@ function sitePedestrianNetwork(plan, { vectors, plan: roads, cutsAt, bridgesAt }
   for (const [trail,{points,width,kind}] of trails.entries()) for (const [i,p] of points.entries()) {
     const id = nodes.length, first = i === 0, last = i === points.length-1,
       heading = sub(points[Math.min(i+1,points.length-1)],points[Math.max(0,i-1)]),
-      node = {id,p,trail,width,kind,end:first||last,heading:Math.atan2(heading[2],heading[0])};
+      node = {id,p,trail,width,kind,end:first||last,pause:kind==='path-room' && last,heading:Math.atan2(heading[2],heading[0])};
     nodes.push(node);
     edges.push([]);
     if (!first) link(id-1,id);
@@ -153,7 +157,9 @@ function placeDistrictVisitors(network, count, seed, position, existing = []) {
 
 function advanceDistrictVisitors(people, network, elapsed, winter) {
   for (const a of people) {
-    let remaining = elapsed*a.speed*(winter ? 0.89 : 1);
+    const waiting = Math.min(elapsed,a.pause ?? 0);
+    a.pause = (a.pause ?? 0)-waiting;
+    let remaining = (elapsed-waiting)*a.speed*(winter ? 0.89 : 1);
     while (remaining > 0) {
       const choices = network.edges[a.node];
       if (!choices.length) break;
@@ -174,6 +180,11 @@ function advanceDistrictVisitors(people, network, elapsed, winter) {
         a.previous = a.node;
         a.node = to;
         a.edge = null;
+        // District visitors can stop to look or rest at a fitted destination.
+        if (network.nodes[to].pause && a.rng() < 0.72) {
+          a.pause = 4.5+a.rng()*10;
+          break;
+        }
       }
     }
   }
