@@ -1,5 +1,9 @@
 # Changelog
 
+## One-file Unreal launcher preview
+
+- Add a Windows launcher that opens a cached or published Unreal build and can build from `main` when Unreal Engine 5.6 is installed. The current ready-to-run download remains the Godot edition.
+
 ## Unreal Engine Windows Studio source
 
 - Add Unreal Model, Plan and Explore views backed by the existing fitted project and its saved material, programme and site settings. Reuse the Render workspace's material grain with Unreal lighting.

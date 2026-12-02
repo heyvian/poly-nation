@@ -56,7 +56,7 @@ try {
     Invoke-BuildTool $Editor @($Project, '-run=pythonscript', "-script=$MaterialScript", '-unattended', '-NullRHI', '-nosplash')
     $Archive = Join-Path $Stage 'Cooked'
     Invoke-BuildTool $UAT @('BuildCookRun', "-project=$Project", '-platform=Win64', '-clientconfig=Shipping',
-        '-build', '-cook', '-map=/Engine/Maps/Entry', '-stage', '-pak', '-archive', "-archivedirectory=$Archive", '-unattended')
+        '-build', '-cook', '-map=/Engine/Maps/Entry', '-stage', '-pak', '-prereqs', '-archive', "-archivedirectory=$Archive", '-unattended')
     $PackageFolder = Get-ChildItem -LiteralPath $Archive -Directory | Where-Object {
         Test-Path -LiteralPath (Join-Path $_.FullName 'PolyNationUnreal.exe')
     } | Select-Object -First 1

@@ -7,7 +7,7 @@ A student-directed architectural research instrument for the Poly Nation / Infin
 
 Poly Nation Studio opens the same saved project in a native Godot Forward+ workspace. Use Model or Plan to inspect the design and Explore to walk at eye height. Edit the main building, programme and site settings and save a new portable project JSON. Choose Ultra for indirect lighting, screen-space reflections and contact shadows on a dedicated GPU. Studio caches the solved scene locally and checks for newer Windows releases on launch. [Windows download](https://github.com/heyvian/poly-nation/tree/desktop-distribution) · [Desktop build and feature coverage](desktop/README.md)
 
-The Unreal Engine 5.6 edition has a separate build and release process for native 3D and an embedded project workspace. It requires a licensed Windows Unreal installation to package and verify. [Unreal source and Windows build](desktop/unreal/README.md)
+The optional Unreal launcher automates the first build on a Windows PC with Unreal Engine 5.6 installed. The Unreal edition is a preview awaiting a verified Windows package. [Unreal launcher and build details](desktop/unreal/README.md)
 
 ## Design workflow
 

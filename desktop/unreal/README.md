@@ -2,6 +2,12 @@
 
 This source tree is the Unreal Engine 5.6 edition of Poly Nation Studio for Windows 11. The Unreal build and packaging steps require a Windows installation of Unreal. The current Windows download uses the existing Godot edition until a verified Unreal package is published.
 
+## Windows launcher preview
+
+Save `Poly-Nation-Unreal.bat` and double-click it. The launcher downloads and opens the published Windows app when the Unreal release is available. Until then, it finds Unreal Engine 5.6 on your PC, checks for or offers to install the Microsoft Windows build tools, downloads local copies of its other dependencies, and builds and opens the app. Install Unreal Engine 5.6 through Epic Games Launcher once for this first-time build. The launcher reopens the same build on later runs. A Windows Unreal run is still needed to verify the local build path. [Download the Unreal launcher](https://raw.githubusercontent.com/heyvian/poly-nation/main/Poly-Nation-Unreal.bat)
+
+Run the launcher with `--refresh` to explicitly fetch or build again. If setup stops, it shows the location of its log. Build files and portable tools are stored under `%LOCALAPPDATA%\PolyNationUnrealLauncher`.
+
 ## Project workflow
 
 Open a Poly Nation project JSON. The bundled solver resolves the saved layout, module and material choices, site placement, buildings, waterways, rides and landscape. Unreal loads that scene into **Model**, **Plan** and **Explore**. The baked mesh keeps the chosen colours and the native materials use the project's grain for paths, grass, snow, concrete and cladding. Unreal supplies dynamic sky, Lumen, physically based materials and local downward-facing lighting.
