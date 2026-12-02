@@ -2,6 +2,8 @@
 
 Poly Nation Studio runs as a native application on Windows 11 x64. Download the ZIP, extract it into one folder, and open **Poly Nation Studio.exe**. Use the native file picker or drop an exported Poly Nation project JSON into the window. No server account is needed. [Studio releases](https://github.com/heyvian/poly-nation/tree/desktop-distribution)
 
+The directions below cover the current Godot download. The source for the Unreal edition includes its own Windows packager, feature coverage and separate update feed. [Unreal edition](unreal/README.md)
+
 ## Workspaces
 
 - **Model** is the orbitable 3D building and site. **Plan** shows the same scene from above.

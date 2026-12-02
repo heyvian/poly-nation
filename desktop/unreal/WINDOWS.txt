@@ -1,0 +1,9 @@
+Poly Nation Studio · Unreal edition
+
+Extract the entire ZIP before starting PolyNationUnreal.exe. Leave the generator and helper in the extracted directory. Use a current Windows 11 GPU driver and install the Microsoft Edge WebView2 Runtime if it is missing. The helper uses it to reconstruct the exact project from JSON.
+
+Open JSON takes a saved Poly Nation project. Model orbits the building and Plan looks straight down. Explore uses a mouse and WASD. Hold Shift to move faster, press Escape to release the mouse, and use E at a lift or the tower swings. In the lift, press Q to choose the floor and E to travel. The weather and time controls are available in the Unreal views.
+
+Project tools opens the original editing and drawing workspace. Choose View in Unreal after changing the design. In an Unreal view, Save JSON writes the project with the current seasonal settings.
+
+The optional DLSS button is available when the build includes NVIDIA DLSS and the current hardware is supported. Unreal's temporal super resolution is the standard setting.

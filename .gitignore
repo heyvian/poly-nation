@@ -4,3 +4,8 @@ __pycache__/
 
 desktop/viewer/.godot/
 desktop/viewer/dist/
+desktop/unreal/Binaries/
+desktop/unreal/Content/Studio/
+desktop/unreal/DerivedDataCache/
+desktop/unreal/Intermediate/
+desktop/unreal/Saved/

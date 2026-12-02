@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -15,8 +16,25 @@ import (
 )
 
 const studioChannel = "https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/"
-const distribution = "Poly-Nation-Studio-Windows-x64.zip"
-const studioExe = "Poly Nation Studio.exe"
+
+type releaseChannel struct {
+	manifest, prefix, archiveBase, archive, executable string
+	compressedLimit                                    int64
+	installedLimit                                     uint64
+}
+
+var godotRelease = releaseChannel{
+	"windows-latest.json", "desktop-v", studioChannel,
+	"Poly-Nation-Studio-Windows-x64.zip", "Poly Nation Studio.exe", 240 << 20, 800 << 20,
+}
+
+// Each engine has its own update channel so a Studio update never silently changes engines.
+var unrealRelease = releaseChannel{
+	"unreal-windows-latest.json", "unreal-v", "https://github.com/heyvian/poly-nation/releases/download/",
+	"Poly-Nation-Studio-Unreal-Windows-x64.zip", "PolyNationUnreal.exe", 2 << 30, 12 << 30,
+}
+
+var releaseVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 
 type releaseInfo struct {
 	Tag    string `json:"tag"`
@@ -25,7 +43,7 @@ type releaseInfo struct {
 
 func version(s string) [3]int {
 	var output [3]int
-	for i, field := range strings.Split(strings.TrimPrefix(s, "desktop-v"), ".") {
+	for i, field := range strings.Split(s, ".") {
 		if i == 3 {
 			return [3]int{}
 		}
@@ -50,12 +68,12 @@ func newer(next, installed string) bool {
 
 // Stage a complete version in user storage. A running Windows executable can
 // stay where it is, and the previous version remains available for recovery.
-func stageUpdate(installed, storage string) error {
+func stageUpdate(installed, storage string, channel releaseChannel) error {
 	if runtime.GOOS != "windows" {
 		return nil
 	}
-	client := &http.Client{Timeout: 2 * time.Minute}
-	req, err := http.NewRequest("GET", studioChannel+"windows-latest.json?t="+strconv.FormatInt(time.Now().Unix(), 10), nil)
+	client := &http.Client{Timeout: 15 * time.Second}
+	req, err := http.NewRequest("GET", studioChannel+channel.manifest+"?t="+strconv.FormatInt(time.Now().Unix(), 10), nil)
 	if err != nil {
 		return err
 	}
@@ -74,14 +92,15 @@ func stageUpdate(installed, storage string) error {
 	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&release); err != nil {
 		return err
 	}
-	if !strings.HasPrefix(release.Tag, "desktop-v") || !newer(release.Tag, installed) {
+	releaseNumber := strings.TrimPrefix(release.Tag, channel.prefix)
+	if releaseNumber == release.Tag || !releaseVersion.MatchString(releaseNumber) || !newer(releaseNumber, installed) {
 		return nil
 	}
 	if !strings.HasPrefix(release.Digest, "sha256:") || len(release.Digest) != 71 {
 		return fmt.Errorf("the release feed did not contain a SHA-256 digest")
 	}
 	target := filepath.Join(storage, "versions", release.Tag)
-	entry := filepath.Join(target, studioExe)
+	entry := filepath.Join(target, channel.executable)
 	if _, err := os.Stat(entry); err == nil {
 		return os.WriteFile(filepath.Join(storage, "next-version.txt"), []byte(release.Tag), 0600)
 	}
@@ -93,27 +112,28 @@ func stageUpdate(installed, storage string) error {
 		return err
 	}
 	defer os.RemoveAll(draft)
-	download, err := client.Get(studioChannel + release.Tag + "/" + distribution)
+	download, err := (&http.Client{Timeout: 20 * time.Minute}).Get(channel.archiveBase + release.Tag + "/" + channel.archive)
 	if err != nil {
 		return err
 	}
 	defer download.Body.Close()
+	host := download.Request.URL.Hostname()
 	if download.StatusCode != 200 || download.Request.URL.Scheme != "https" ||
-		download.Request.URL.Host != "raw.githubusercontent.com" {
+		(host != "raw.githubusercontent.com" && host != "github.com" && host != "release-assets.githubusercontent.com" && host != "objects.githubusercontent.com") {
 		return fmt.Errorf("the release archive could not be retrieved securely")
 	}
 	archive := filepath.Join(draft, "release.zip")
-	if err := receive(archive, io.LimitReader(download.Body, 240<<20)); err != nil {
+	if err := receive(archive, io.LimitReader(download.Body, channel.compressedLimit)); err != nil {
 		return err
 	}
 	if digest, err := sha256File(archive); err != nil || digest != release.Digest {
 		return fmt.Errorf("the release archive did not match its published SHA-256 digest")
 	}
 	unpacked := filepath.Join(draft, "app")
-	if err := unpackRelease(archive, unpacked); err != nil {
+	if err := unpackRelease(archive, unpacked, channel.installedLimit); err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(unpacked, studioExe)); err != nil {
+	if _, err := os.Stat(filepath.Join(unpacked, channel.executable)); err != nil {
 		return fmt.Errorf("the release archive is missing the Studio executable")
 	}
 	if err := os.Rename(unpacked, target); err != nil {
@@ -122,7 +142,7 @@ func stageUpdate(installed, storage string) error {
 	return os.WriteFile(filepath.Join(storage, "next-version.txt"), []byte(release.Tag), 0600)
 }
 
-func unpackRelease(archive, destination string) error {
+func unpackRelease(archive, destination string, limit uint64) error {
 	bundle, err := zip.OpenReader(archive)
 	if err != nil {
 		return err
@@ -131,10 +151,10 @@ func unpackRelease(archive, destination string) error {
 	var size uint64
 	for _, entry := range bundle.File {
 		name := filepath.FromSlash(entry.Name)
-		size += entry.UncompressedSize64
-		if !filepath.IsLocal(name) || size > 800<<20 || entry.Mode()&os.ModeSymlink != 0 {
+		if !filepath.IsLocal(name) || entry.UncompressedSize64 > limit-size || entry.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("the release archive contains an invalid entry")
 		}
+		size += entry.UncompressedSize64
 		path := filepath.Join(destination, name)
 		if entry.FileInfo().IsDir() {
 			if err := os.MkdirAll(path, 0700); err != nil {

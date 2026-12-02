@@ -25,6 +25,13 @@ const maxProject = 384 << 20
 const maxScene = 800 << 20
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--studio-host" {
+		if err := hostStudio(os.Args[2]); err != nil {
+			_ = os.WriteFile(filepath.Join(os.Args[2], "host-error.txt"), []byte(err.Error()), 0600)
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) == 4 && os.Args[1] == "--webview-bake" {
 		if err := runEmbedded(os.Args[2], os.Args[3]); err != nil {
 			log.Fatal(err)
@@ -32,7 +39,13 @@ func main() {
 		return
 	}
 	if len(os.Args) == 4 && os.Args[1] == "--update" {
-		if err := stageUpdate(os.Args[2], os.Args[3]); err != nil {
+		if err := stageUpdate(os.Args[2], os.Args[3], godotRelease); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if len(os.Args) == 4 && os.Args[1] == "--update-unreal" {
+		if err := stageUpdate(os.Args[2], os.Args[3], unrealRelease); err != nil {
 			log.Fatal(err)
 		}
 		return
@@ -59,13 +72,9 @@ func bake(project, out string) error {
 	if err != nil || !info.Mode().IsRegular() || info.Size() > maxProject {
 		return errors.New("Choose a readable Poly Nation JSON project under 384 MB.")
 	}
-	exe, err := os.Executable()
+	exe, root, err := generatorRoot()
 	if err != nil {
 		return err
-	}
-	root := filepath.Join(filepath.Dir(exe), "generator")
-	if env := os.Getenv("POLY_NATION_GENERATOR"); env != "" {
-		root = env
 	}
 	index, err := os.ReadFile(filepath.Join(root, "index.html"))
 	if err != nil {

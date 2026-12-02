@@ -7,6 +7,8 @@ A student-directed architectural research instrument for the Poly Nation / Infin
 
 Poly Nation Studio opens the same saved project in a native Godot Forward+ workspace. Use Model or Plan to inspect the design and Explore to walk at eye height. Edit the main building, programme and site settings and save a new portable project JSON. Choose Ultra for indirect lighting, screen-space reflections and contact shadows on a dedicated GPU. Studio caches the solved scene locally and checks for newer Windows releases on launch. [Windows download](https://github.com/heyvian/poly-nation/tree/desktop-distribution) · [Desktop build and feature coverage](desktop/README.md)
 
+The Unreal Engine 5.6 edition has a separate build and release process for native 3D and an embedded project workspace. It requires a licensed Windows Unreal installation to package and verify. [Unreal source and Windows build](desktop/unreal/README.md)
+
 ## Design workflow
 
 Use **Find settings** in the header or press **Ctrl+K** or **⌘K**. Search by name or keyword and choose a match to open its workspace, tab, and section. Search for **solar panels** to find the mast, gantry, and module options. The module option appears when **Generate unique units** is enabled.

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreal Engine Windows Studio source
+
+- Add Unreal Model, Plan and Explore views backed by the existing fitted project and its saved material, programme and site settings. Reuse the Render workspace's material grain with Unreal lighting.
+- Add live Calgary daylight and seasonal scenes, moving lift cabs with a floor choice, module doors and a roof swing ride to the Unreal implementation.
+- Embed the existing authoring workspace and add a Win64 packager with optional DLSS and a separate update channel. Unreal packaging and runtime verification are pending on Windows.
+
 ## Live seasons, cabin doors and tower swings in Windows Studio
 
 - Change Calgary date and time with a live slider and Day and Night presets. Switch between the site's summer and winter geometry without leaving the view. Each prepared season stays available for quick switching.
