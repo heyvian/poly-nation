@@ -1623,30 +1623,31 @@ function drawModuleLaundry(mesh, model, { slot, neighbor, side, seed }, base, pr
   }
 }
 
-// Keep opening extents and program boundaries shared by the preview and the cost takeoff.
-function coreFacadeSpans(
-  model,
-  floor,
-  storey = buildStorey(model, floor),
-  slidePortals = null
-) {
-  const { base: y, soffit } = storey, head = dockBayHead(storey),
-    fullHeightHoles = lobbyHoles(model.lobby, floor),
-    doorHoles = [];
-  for (const slot of model.slots)
-    if (slot.f === floor) {
-      if (slot.firehallPortal) doorHoles.push([slot.angle, Math.atan(model.marineHall.connection.width / (2 * model.R))]);
-      else if (!slot.blocked) doorHoles.push([slot.angle, dockBayOpening(model, slot).half]);
-    }
+// A floor edge can close the wall joint around a door sill. Full-height
+// openings reserve the exterior all the way through the edge.
+function coreFacadeTallOpenings(model, floor, slidePortals = null) {
+  const holes = lobbyHoles(model.lobby,floor);
   for (const connection of model.feature.slide?.connections || []) {
     if (connection.floor !== floor) continue;
     const portal = slidePortals?.find((entry) => entry.floor === floor);
-    fullHeightHoles.push(
+    holes.push(
       portal
         ? [(portal.start + portal.end) / 2, (portal.end - portal.start) / 2]
         : [connection.angle, Math.min(0.35, 1.45 / model.R)]
     );
   }
+  return holes;
+}
+
+// Keep opening extents and program boundaries shared by the preview and the cost takeoff.
+function coreFacadeSpans(model, floor, storey = buildStorey(model,floor), slidePortals = null) {
+  const { base:y, soffit } = storey, head = dockBayHead(storey),
+    fullHeightHoles = coreFacadeTallOpenings(model,floor,slidePortals), doorHoles = [];
+  for (const slot of model.slots)
+    if (slot.f === floor) {
+      if (slot.firehallPortal) doorHoles.push([slot.angle, Math.atan(model.marineHall.connection.width / (2 * model.R))]);
+      else if (!slot.blocked) doorHoles.push([slot.angle, dockBayOpening(model, slot).half]);
+    }
   return [
     ...openArcs([...fullHeightHoles, ...doorHoles]).map((span) => ({
       span,

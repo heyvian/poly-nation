@@ -11,31 +11,36 @@ function coreLiftFloors(model, thickness) {
     const depth = Math.min(2.5, (q.r + 0.15) * Math.sin(q.end - q.start) - 0.25),
       inner = q.r + 0.16, outer = Math.sqrt(Math.max(0, (q.R - 0.16) ** 2 - depth ** 2)),
       radius = (inner + outer) / 2, width = Math.min(2.45, outer - inner),
-      base = q.f === roof ? model.roofPlan.y : dockWalkLevel(buildStorey(model, q.f, thickness)),
+      storey = q.f === roof ? null : buildStorey(model,q.f,thickness),
+      base = storey ? dockWalkLevel(storey) : model.roofPlan.y,
+      underside = storey?.underside ?? model.roofPlan.y - (thickness ?? model.slabThickness ?? BUILD_SECTION.slabThickness),
       frame = craneFrame(null, q.end);
     if (depth < 1.25 || width < 1.24) return [];
-    return [{ q, depth, width, radius, base, opening: Math.min(1.34, width - 0.28),
+    return [{ q, depth, width, radius, base, underside, opening: Math.min(1.34, width - 0.28),
       name: q.block + '/' + q.f, landing: frame.point(radius, 0.87, base),
       seat: frame.point(radius, -depth * 0.55, base), yaw: q.end + Math.PI / 2 }];
   });
 }
 
 function drawCoreLiftLanding(mesh, lift, height, rooftop) {
-  const { q, radius, base, opening, name } = lift,
+  const { q, radius, base, underside, opening, name } = lift,
     { sector, mark } = mesh, { point } = craneFrame(mesh, q.end),
     wall = rgb('#c1c5bb'), frame = rgb('#536d67'), leaf = rgb('#82928e'), light = rgb('#f3cf8b'),
-    half = opening / 2, head = 2.22;
+    half = opening / 2, head = 2.22, skirt = underside-base, shaftHeight = height-skirt;
   const panel = (start, end, bottom, h, color, offset = 0, thickness = 0.16) => {
     const [x, y, z] = point((start + end) / 2, offset, base + bottom);
     mesh.box(x, y, z, thickness, h, end - start, q.end, color);
   };
   mark('Assembly_Core_Lift_Shaft', name);
-  const back = craneFrame(mesh, q.start).point((q.r + q.R) / 2, 0, base);
-  mesh.box(...back, 0.15, height, q.R - q.r, q.start, wall);
-  sector(q.r, q.r + 0.14, q.start, q.end, base, height, wall);
-  sector(q.R - 0.14, q.R, q.start, q.end, base, height, wall);
-  panel(q.r, radius - half, 0, height, wall, 0.05);
-  panel(radius + half, q.R, 0, height, wall, 0.05);
+  // The slab stops at the shaft. Its walls continue across the depth of the
+  // slab, with a solid apron under each landing sill.
+  const back = craneFrame(mesh,q.start).point((q.r+q.R)/2,0,underside);
+  mesh.box(...back,0.15,shaftHeight,q.R-q.r,q.start,wall);
+  sector(q.r,q.r+0.14,q.start,q.end,underside,shaftHeight,wall);
+  sector(q.R-0.14,q.R,q.start,q.end,underside,shaftHeight,wall);
+  panel(q.r,radius-half,skirt,shaftHeight,wall,0.05);
+  panel(radius+half,q.R,skirt,shaftHeight,wall,0.05);
+  panel(radius-half,radius+half,skirt,-skirt,wall,0.05);
   panel(radius - half, radius + half, head, height - head, wall, 0.05);
   panel(radius - half - 0.08, radius + half + 0.08, head, 0.095, frame, 0.144, 0.066);
   for (const side of [-1, 1]) {

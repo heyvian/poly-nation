@@ -42,7 +42,7 @@ function drawingOutlineBody({ layer, name }) {
   if (/^Roof_Commercial_Retail/.test(layer)) return name;
   if (/^(Atrium_(Glass|Roof_Ridge)|Assembly_Greenhouse)/.test(layer)) return 'Atrium roof';
   if (
-    /^(Core_|Facade_|Roof_Public_Deck|Assembly_(Foundation|Floor_|Roof_Deck|Exterior_Walls|Room_Partitions|Ring_Beams|Columns|Roof_Framing))/.test(
+    /^(Core_|Facade_|Roof_Public_Deck|Assembly_(Foundation|Floor_|Roof_Deck|Exterior_(?:Walls|Slab_Edge)|Atrium_Slab_Edge|Room_Partitions|Ring_Beams|Columns|Roof_Framing))/.test(
       layer
     )
   )

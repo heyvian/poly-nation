@@ -322,11 +322,13 @@ function drawAtriumRoomFinish(mesh,model,floor,storey,palette,massingRooms=false
       if((v-u)*r<.21) continue;
       mesh.mark('Atrium_Earth_Plaster','Mineral plaster on the atrium room wall');
       mesh.sector(surface-.019,surface+.007,u,v,wainscot,top-wainscot,palette.earth);
+      mesh.mark('Atrium_Wainscot_Mortar','Continuous backing at the ceramic joints');
+      mesh.sector(surface-.021,surface+.004,u,v,bottom,wainscot-bottom,rgb('#8c8271'));
       mesh.mark('Atrium_Ceramic_Wainscot','Glazed clay around the atrium');
       const n=Math.ceil((v-u)*r/.36), count=4, h=(wainscot-bottom)/count;
       for(let i=0;i<n;i++) for(let j=0;j<count;j++) {
         const s=u+(v-u)*i/n+.001/r,t=u+(v-u)*(i+1)/n-.001/r;
-        const y=bottom+j*h+.005,z=y+h-.010,face=surface-.028;
+        const y=bottom+j*h+.005,z=y+h-.010,face=surface-.037;
         mesh.quad(mesh.ringPoint(face,s,y),mesh.ringPoint(face,t,y),mesh.ringPoint(face,t,z),mesh.ringPoint(face,s,z),
           palette.tiles[(i*3+j*7+floor)%palette.tiles.length]);
       }

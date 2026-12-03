@@ -1,5 +1,10 @@
 # Changelog
 
+## Close unintended wall joints
+
+- Continue lift shaft enclosure through the slab depth and join the walls under each sill. Fit room returns to the same curved or faceted boundary as their wall faces.
+- Close slab-edge joints on the atrium perimeter and exterior façade around the fitted openings and add a continuous mortar backing to the atrium tiles. The shared assembly carries these fixes into Build, Explore, drawings and Windows Studio 0.3.13.
+
 ## Atrium climbing wall and Infinite Rinse services
 
 - Mount most of the climbing panels close to the atrium wall. Fit local overhangs over real service runs, with separate brackets and ties to the core. Keep the dry belay area and the bridge and stair clearance checks.

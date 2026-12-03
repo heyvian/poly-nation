@@ -837,6 +837,20 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     if (rim > model.r) for (const arc of openArcs([...openings, ...shafts.map(shaftOpening)]))
       sector(model.r, rim, ...arc, y, slabThickness, concrete, null, false, null, slabOutline);
   }
+  // Cover the wall-to-slab seam with a continuous fascia. Set its face just
+  // ahead of the slab so the two surfaces stay distinct in close-up renders.
+  function drawCoreSlabEdge(level, underside, openings) {
+    mesh.mark('Assembly_Exterior_Slab_Edge','Concrete floor edge joining the facade panels');
+    for (const [start,end] of openArcs(openings))
+      sector(model.R-0.16,model.R+0.020,start,end,underside-0.002,level-underside+0.004,concrete,null,false,null,outline);
+  }
+  function drawAtriumSlabEdge(level, underside, openings, shafts) {
+    // Follow the actual inner slab edge. The lobby voids have their own deck
+    // edges and the lift enclosure closes its own opening through the slab.
+    mesh.mark('Assembly_Atrium_Slab_Edge','Continuous concrete edge between atrium storeys');
+    for (const [start,end] of openArcs([...openings,...shafts.map(shaftOpening)]))
+      sector(model.r-0.019,model.r+0.13,start,end,underside-0.002,level-underside+0.004,concrete);
+  }
   function floorFrame(y, openings, gallery, floor, shafts = []) {
     for (const radius of new Set([inside, inner, outside])) {
       const arcs = openArcs([...(gallery && radius >= gallery ? [] : openings),
@@ -909,6 +923,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     if (layers.slabs) {
       mark('Assembly_Floor_' + (f + 1));
       floorSlab(y, openings, shafts);
+      if (f) drawAtriumSlabEdge(base,y,openings,shafts);
       if (f === 1 && model.lobby.gallery) {
         mark('Assembly_Lobby_Galleries');
         for (const [angle, half] of openings) {
@@ -967,43 +982,54 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       mark('Assembly_Exterior_Walls_' + (f + 1));
       for (const wall of coreFacadeSpans(model, f, storey, slidePortals))
         drawMaterialFacade(mesh, model, f, wall.span, wall.y, wall.height, preview);
+      if (layers.slabs) drawCoreSlabEdge(base,y,coreFacadeTallOpenings(model,f,slidePortals));
     }
     if (layers.walls) {
       mark('Assembly_Room_Partitions_' + (f + 1));
+      const returns = new Set();
       for (const room of model.rooms) {
         if (room.f !== f || room.R - room.r < 0.16) continue;
-        const wall = Math.min(0.12, (room.R - room.r) / 4),
-          door = (room.start + room.end) / 2,
+        const wall = Math.min(0.12,(room.R-room.r)/4), door = (room.start+room.end)/2,
           doorSide = room.facadeFacing ? room.r : room.R,
-          doorway = Math.min(0.6 / doorSide, (room.end - room.start) * 0.28),
-          doorHead = 2.15;
-        const wallColor =
-          preview.programColors && PROGRAMS[room.id] ? rgb(PROGRAMS[room.id].color) : partition;
-        const [low, high] = room.facadeFacing ? [room.r, room.r + wall] : [room.R - wall, room.R];
+          doorway = Math.min(0.6/doorSide,(room.end-room.start)*0.28),
+          [low,high] = room.facadeFacing ? [room.r,room.r+wall] : [room.R-wall,room.R],
+          doorHead = 2.15, wallColor = preview.programColors && PROGRAMS[room.id] ? rgb(PROGRAMS[room.id].color) : partition,
+          floorEdge = layers.slabs ? y : base,
+          leaf = (a,b,from,to,bottom,top) =>
+            sector(a,b,from,to,bottom,top-bottom,wallColor,null,false,null,outline);
+        // Extend the backing into the floor joint, including the strip underneath
+        // door openings. Keep the room and shared-lobby passages at their fitted sizes.
         if (!room.facadeFacing)
-          sector(room.r, room.r + wall, room.start, room.end, base, clearHeight, wallColor);
+          leaf(room.r,room.r+wall,room.start,room.end,room.r<=model.r+0.001 ? floorEdge : base,soffit);
+        else if (floorEdge<base && room.r<=model.r+0.001)
+          leaf(low,high,room.start,room.end,floorEdge,base);
         if (room.sharedLobby && !roomUses.get(room)?.directEntry) {
-          sector(low, high, room.start, room.end, base, clearHeight, wallColor);
+          leaf(low,high,room.start,room.end,base,soffit);
         } else {
-          for (const [a, z] of [[room.start, door - doorway], [door + doorway, room.end]])
-            sector(low, high, a, z, base, clearHeight, wallColor);
-          sector(low, high, door - doorway, door + doorway, base + doorHead,
-            clearHeight - doorHead, wallColor);
+          for (const [a,b] of [[room.start,door-doorway],[door+doorway,room.end]])
+            leaf(low,high,a,b,base,soffit);
+          leaf(low,high,door-doorway,door+doorway,base+doorHead,soffit);
         }
-        for (const angle of [room.start, room.end]) {
-          const portal = room.sharedLobby;
-          const sideWall = (a, b, y, height) => {
-            if (b > a) at((a + b) / 2, angle, y, wall, height, b - a, wallColor);
-          };
-          if (!portal || Math.abs(angle - portal.angle) > 1e-7) {
-            sideWall(room.r, room.R, base, clearHeight);
+        for (const angle of [room.start,room.end]) {
+          const portal = room.sharedLobby, half = wall/(room.r+room.R),
+            sideWall = (a,b,bottom,top) => {
+              if (b <= a) return;
+              const key = [mod(angle,TAU),a,b,bottom,top].map(x=>x.toFixed(6)).join('/');
+              if (returns.has(key)) return;
+              returns.add(key);
+              // Use the same curved or faceted boundary as the wall leaf. A
+              // radial return shares its end with the face rather than stopping short of it.
+              leaf(a,b,angle-half,angle+half,bottom,top);
+            },
+            outside = room.facadeFacing ? room.R-0.035 : room.R;
+          if (!portal || angDist(angle,portal.angle)>1e-7) {
+            sideWall(room.r,outside,base,soffit);
             continue;
           }
-          const from = portal.r - portal.width / 2, to = portal.r + portal.width / 2,
-            head = 2.3;
-          sideWall(room.r, from, base, clearHeight);
-          sideWall(to, room.R, base, clearHeight);
-          sideWall(from, to, base + head, clearHeight - head);
+          const from = portal.r-portal.width/2, to = portal.r+portal.width/2;
+          sideWall(room.r,from,base,soffit);
+          sideWall(to,outside,base,soffit);
+          sideWall(from,to,base+2.3,soffit);
         }
       }
       drawAtriumRoomFinish(mesh,model,f,storey,atrium);
@@ -1048,6 +1074,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   if (full && layers.slabs) {
     mark('Assembly_Roof_Deck');
     floorSlab(model.roofPlan.y - slabThickness, [], roofLifts);
+    if (layers.facade) drawCoreSlabEdge(model.roofPlan.y,model.roofPlan.y-slabThickness,[]);
   }
   if (full && layers.frame) {
     mark('Assembly_Roof_Framing');

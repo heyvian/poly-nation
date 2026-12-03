@@ -56,7 +56,7 @@ Two ground-floor lobbies face each other on an axis perpendicular to the lift co
 
 Optional bridges pass close to the mast and connect the upper corridors. They let the designer compare whether shorter routes change encounter patterns. Stacking the bridges keeps the crossings on one axis. A radial arrangement changes the view and orientation of each crossing. Glazed guards line the bridges, upper lobby galleries and open atrium edges to preserve views into the greenhouse.
 
-The designer proposed deeper bridge decks with a midspan bearing at the fixed mast sleeve. A curved stair follows the atrium wall down one floor where both landings fit. Separating flights on successive levels distributes routes and views through the atrium. The mast, bearings, foundations and egress remain schematic.
+The designer proposed deeper bridge decks with a midspan bearing at the fixed mast sleeve. A curved stair follows the atrium wall down one floor where both landings fit. Separating flights on successive levels distributes routes and views through the atrium. The solid atrium floor edges and lift enclosures meet through the slab depth. The edges follow the fitted floor and stop at deliberate gallery and lobby openings. The mast, bearings, foundations and egress remain schematic.
 
 ### Exposed heat recovery at the atrium edge
 

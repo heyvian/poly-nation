@@ -115,6 +115,49 @@ with serve_lab(root) as url, sync_playwright() as p:
     }''')
     assert all(result.values()), result
 
+    wall_joints = page.evaluate("""() => {
+      const lift = coreLiftFloors(model).find(stop=>stop.q.f===1), {q,base,underside,radius,opening} = lift,
+        shell = meshBuilder(), {soffit} = buildStorey(model,1);
+      drawCoreLiftLanding(shell,lift,soffit-base,false);
+      const geometry = shell.solid.slice(0,shell.groups.find(g=>g.layer==='Assembly_Core_Lift_Leaf').solid),
+        assembly = buildAssemblyMesh(model,{slabs:true},2,{assignments:{},view:state}),
+        edge = assembly.groups.findIndex(g=>g.layer==='Assembly_Atrium_Slab_Edge'),
+        fascia = edge<0 ? [] : assembly.solid.slice(assembly.groups[edge].solid,assembly.groups[edge+1].solid);
+      // Cast a horizontal ray through the shaft's static enclosure, omitting the moving doors.
+      function hits(a,b,mesh=geometry) {
+        const [x,y,z] = a, dx=b[0]-x, dz=b[2]-z;
+        for (let i=0;i<mesh.length;i+=30) {
+          const tri=[i,i+10,i+20].map(k=>mesh.slice(k,k+3));
+          const cross = tri.flatMap((p,j)=>{
+            const q=tri[(j+1)%3];
+            return (p[1]<y)===(q[1]<y) ? [] : [drawingMix(p,q,(y-p[1])/(q[1]-p[1]))];
+          });
+          if (cross.length!==2) continue;
+          const [p,q]=cross, ex=q[0]-p[0], ez=q[2]-p[2], den=dx*ez-dz*ex;
+          if (Math.abs(den)<1e-9) continue;
+          const u=((p[0]-x)*ez-(p[2]-z)*ex)/den, v=((p[0]-x)*dz-(p[2]-z)*dx)/den;
+          if (u>0 && u<1 && v>=0 && v<=1) return true;
+        }
+        return false;
+      }
+      const joint=(base+underside)/2, a=(q.start+q.end)/2, point=craneFrame(null,q.end).point,
+        frameRay=(r,y)=>hits(point(r,0.42,y),point(r,-0.42,y)),
+        radial=(r,y,angle=a)=>[r*Math.cos(angle),y,r*Math.sin(angle)],
+        atEdge=angle=>hits(radial(model.r-0.1,joint,angle),radial(model.r+0.2,joint,angle),fascia),
+        room=model.rooms.find(room=>room.f===1 && room.r===model.r),
+        lobby=lobbyHoles(model.lobby,1)[0];
+      return {
+        curvedSide:hits(radial(q.r-0.15,joint),radial(q.r+0.23,joint)),
+        sill:frameRay(radius,joint),
+        doorway:!frameRay(radius,base+1.07),
+        fixedJamb:frameRay(radius+opening/2+0.20,base+1.07),
+        atriumJoint:atEdge((room.start+room.end)/2),
+        lobbyVoid:!lobby || !atEdge(lobby[0]),
+        shaftOwnsItsJoint:!atEdge(a)
+      };
+    }""")
+    assert all(wall_joints.values()), wall_joints
+
     climbing = page.evaluate('''() => {
       const fitted = planAtriumClimbing(model), options = { assignments: {}, view: state },
         full = buildAssemblyMesh(model, {slabs: true}, 0, options),
