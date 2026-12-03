@@ -2475,8 +2475,22 @@ $('openScoreDetails').onclick = () => {
   if (innerWidth < 900 || innerHeight <= 600) tab.parentElement.scrollIntoView({ block: 'start' });
 };
 const exportMenu = document.querySelector('.file-menu');
+// Follow the same published Windows release as Studio's updater.
+exportMenu.addEventListener('toggle', async () => {
+  if (!exportMenu.open) return;
+  const channel = 'https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/';
+  try {
+    const response = await fetch(channel + 'windows-latest.json', { cache: 'no-cache' });
+    if (!response.ok) return;
+    const { tag } = await response.json();
+    if (typeof tag === 'string' && /^desktop-v\d+\.\d+\.\d+$/.test(tag))
+      $('windowsStudioDownload').href = channel + tag + '/Poly-Nation-Studio-Windows-x64.zip';
+  } catch {
+    // The link still opens the release page if the manifest is unavailable.
+  }
+});
 document.addEventListener('click', (e) => {
-  if (!exportMenu.contains(e.target) || e.target.closest('.file-menu-content button'))
+  if (!exportMenu.contains(e.target) || e.target.closest('.file-menu-content button, .file-menu-content a'))
     exportMenu.open = false;
 });
 document.addEventListener('keydown', (e) => {

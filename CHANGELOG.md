@@ -1,5 +1,9 @@
 # Changelog
 
+## Windows Studio download in the web app
+
+- Add the latest Windows Studio download to the Files & export menu, using the same release feed as the desktop updater.
+
 ## Furnished core rooms and complementary module interiors
 
 - Fit private Love Hotel suites, small Senior Care homes, specialized Daycare modules, Firehall crew and response spaces, and an expanded Infinite Rinse programme inside the generated shells and reused vehicles.

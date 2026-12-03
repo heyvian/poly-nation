@@ -55,7 +55,19 @@
  Find settings
 </button>
 <button id="projectSettingsToggle" type="button" aria-controls="design-panel" aria-expanded="true">Project settings</button>
-<details class="file-menu"><summary>Files &amp; export</summary><div class="file-menu-content"><button id="import">Load JSON</button><input accept=".json,application/json" hidden="" id="importFile" type="file"/><button id="export" title="Save the project, material choices, site objects and drawing evidence">Save JSON</button><div class="menu-label">3D geometry</div><button id="export3DM">Export 3DM</button><button id="exportRhinoScript" title="Offline alternative: run this generated Python script inside Rhino">Rhino script</button></div></details><span aria-live="polite" id="exportStatus" role="status"></span><span class="credit" id="saveStatus" style="align-self:center"></span></div></header>
+<details class="file-menu">
+ <summary>Files &amp; export</summary>
+ <div class="file-menu-content">
+  <button id="import">Load JSON</button>
+  <input accept=".json,application/json" hidden="" id="importFile" type="file"/>
+  <button id="export" title="Save the project, material choices, site objects and drawing evidence">Save JSON</button>
+  <div class="menu-label">3D geometry</div>
+  <button id="export3DM">Export 3DM</button>
+  <button id="exportRhinoScript" title="Offline alternative: run this generated Python script inside Rhino">Rhino script</button>
+  <div class="menu-label">Desktop app</div>
+  <a id="windowsStudioDownload" href="https://github.com/heyvian/poly-nation/tree/desktop-distribution" target="_blank" rel="noopener">Download Windows Studio</a>
+ </div>
+</details><span aria-live="polite" id="exportStatus" role="status"></span><span class="credit" id="saveStatus" style="align-self:center"></span></div></header>
 <dialog id="settingsSearchDialog" class="settings-search" aria-labelledby="settingsSearchTitle">
  <div class="settings-search-heading">
   <h2 id="settingsSearchTitle">Find settings</h2>

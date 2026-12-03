@@ -964,6 +964,17 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 .live-project.settings-collapsed { grid-template-columns: minmax(0, 1fr); }
 body:not(.dr-open) .header-actions > #projectSettingsToggle { display: inline-flex; }
 body:not(.dr-open) .header-actions > .file-menu { display: block; }
+.file-menu-content a {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  color: var(--accent);
+  font-weight: 600;
+}
+.file-menu-content a:hover { background: #e2ebe3; }
+.file-menu-content a:focus-visible { outline: 2px solid #527b67; outline-offset: 2px; }
 .header-actions > #openSettingsSearch {
  display: inline-flex;
  align-items: center;
