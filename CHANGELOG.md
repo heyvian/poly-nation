@@ -1,5 +1,9 @@
 # Changelog
 
+## Little Wien mural and Windows Studio 0.3.21
+
+- Paint “I miss my crush” in larger rose lettering with a dark outline. Enlarge the yellow spade, club and diamond to sit alongside the three-V heart at a similar scale.
+
 ## Explore crowd exposure and Windows Studio 0.3.20
 
 - Render Explore visitors at 65% opacity with directional shutter trails. The treatment includes ride passengers and canal visitors in both Explore views.

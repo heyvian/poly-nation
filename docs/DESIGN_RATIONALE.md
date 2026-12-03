@@ -36,6 +36,8 @@ The designer specifies built concrete edges for the public canals. The wall, foo
 
 “Housing on the bridge now!” and “Take over Crowchild.” link the words near the core to a neighbouring proposal. Other hands write against concentrated wealth, landlords and creosote, and for pleasure, play, the outdoors and kindness in the food system. The named pieces concentrate in Parcel 4, with the “Little Wien” mural at the mapped fork just beyond it. These walls give each named mural clear concrete, with overlapping tags and roller buffs on other stretches.
 
+At the fork, the larger rose lettering of “I miss my crush” has a dark outline. The yellow spade, club and diamond sit at a similar scale to the yellow heart that carries the three Vs.
+
 ### The public proposition
 
 Putting care, recreation and a working remediation landscape in close proximity asks who gets to spend time on a site in transition. The river, the treatment system and the civic building operate at different scales and on different time horizons.
