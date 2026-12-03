@@ -186,7 +186,7 @@ The model shows the wheels captive on the rails and the articulated mounts that 
 
 ### A swing through the atrium
 
-The Prater-inspired ride puts the mast at the centre of occupied space. Its boarding platform sits at the ridge of the greenhouse roof. Stairs rise over the glazing. Tapered radial trusses carry the chair suspension back to the rotating collar, following the designer’s section sketch.
+The Prater-inspired ride puts the mast at the centre of occupied space. Its boarding platform sits at the ridge of the greenhouse roof. Stairs rise over the glazing. Tapered radial trusses carry the chair suspension back to the rotating collar, following the designer’s section sketch. The designer chose side-by-side seats so two people can share the ride and the view. Each place has its own back and lap bar, with four chains linking the shared yoke to the crown. Smaller platforms fit fewer pairs.
 
 ### Play along the canal
 

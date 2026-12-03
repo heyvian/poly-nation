@@ -13,17 +13,21 @@ function exploreRides(scene, graph, toWorld) {
     };
   const swing = graph.nodes.find(node => node.kind === 'swing' && graph.reachable.has(node.id));
   if (swing) {
-    const ride = placed.feature.ride, anchor = toWorld(swing.p), seats = 18;
+    const ride = placed.feature.ride, anchor = toWorld(swing.p);
     rides.push({ id: 'tower-swing', name: 'Tower swings', anchor, range: 2.6,
       docked: () => ['Boarding','Unloading'].includes(renderedSwingPose(ride).phase),
       seat: () => {
-        const angle = Math.atan2(swing.p[2],swing.p[0]), pose = renderedSwingPose(ride);
-        return mod(Math.round((angle-pose.angle)*seats/TAU),seats);
+        const pose = renderedSwingPose(ride);
+        let nearest = Infinity, index = 0;
+        for (let i = 0; i < pose.gondolas * 2; i++) {
+          const gap = distance(swing.p, swingRiderFrame(pose, i).point(0));
+          if (gap < nearest) [nearest,index] = [gap,i];
+        }
+        return index;
       },
       eye(index) {
-        const pose = renderedSwingPose(ride), angle = pose.angle + index*TAU/seats;
-        return { point: toWorld([pose.rad*Math.cos(angle),pose.seatY+1.18,pose.rad*Math.sin(angle)]),
-          forward: worldDirection(heading(angle+Math.PI/2)) };
+        const rider = swingRiderFrame(renderedSwingPose(ride), index);
+        return { point: toWorld(rider.point(SWING_RIDER_EYE)), forward: worldDirection(rider.forward) };
       } });
   }
   const station = scene.district && placed.sitePlan.gantryBoarding, crane = placed.crane;

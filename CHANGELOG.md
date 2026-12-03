@@ -1,5 +1,11 @@
 # Changelog
 
+## Forward-facing paired tower swings
+
+- Keep the tower swing phase continuous as the visitor simulation pauses, resumes or rebuilds. Use the same direction of travel for the seats, riders and passenger camera.
+- Give each gondola two individual seats on a shared yoke, with four chain lines, modeled end links, clevises and individual lap bars. Fit the number of gondolas to the clear width at the roof platform.
+- Use the updated swing assembly in the browser and Windows Studio 0.3.4. Keep the paired silhouette in the print kit.
+
 ## Windows Studio download in the web app
 
 - Add the latest Windows Studio download to the Files & export menu, using the same release feed as the desktop updater.

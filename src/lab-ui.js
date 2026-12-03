@@ -572,10 +572,9 @@ function placeMotionVertices(vertices, start, length, placement, inverse = false
   }
 }
 
-let swingAngle = 0,
-  swingLast = 0,
+let swingLast = 0,
   swingDrawLast = 0,
-  standaloneSwingClock = 0,
+  liveSwingClock = 0,
   companionDrawAfter = 0,
   modelMotionFrame = 0;
 
@@ -605,8 +604,7 @@ function prepareSwingMesh(mesh, ride = model.feature.ride) {
 }
 // Update only the animated swing vertices using the shared ride pose.
 function renderedSwingPose(ride) {
-  const occupied = occupancy && (state.simRunning || occupancy.people.some(a => a.rideSeat != null || a.rideQueued));
-  return swingPose(ride, occupied ? occupancy.clock : standaloneSwingClock);
+  return swingPose(ride, liveSwingClock);
 }
 function rotateSwingMesh(mesh, context, renderer) {
   if (!mesh.swingParts?.length) return;
@@ -646,8 +644,12 @@ function animateSwingFrame(now) {
       const elapsed = simLast ? Math.min(1.5, (now - simLast) / 1000) : 0;
       simLast = now;
       simDrawLast = now;
+      // A paused or rebuilt visitor simulation picks up the current ride phase.
+      // Trial simulations keep their own deterministic time.
+      const previous = occupancy.clock;
+      occupancy.swingOffset = liveSwingClock - previous;
       tickOccupancy(elapsed);
-      standaloneSwingClock = occupancy.clock;
+      liveSwingClock += occupancy.clock - previous;
       if (target) {
         if (target.massing) {
           refreshPopulation();
@@ -662,7 +664,7 @@ function animateSwingFrame(now) {
       target.mesh.swingParts?.length
     ) {
       if (!state.simRunning && !occupancy?.people.some((a) => a.rideSeat != null || a.rideQueued))
-        standaloneSwingClock += dt;
+        liveSwingClock += dt;
       if (now - swingDrawLast >= (target.renderer ? 30 : 180)) {
         swingDrawLast = now;
         rotateSwingMesh(target.mesh, target.context, target.renderer);

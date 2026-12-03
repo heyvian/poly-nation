@@ -408,7 +408,8 @@ func _verify_native_scene() -> void:
 		_change_mode("Explore")
 		walker.position = swing.anchor
 		var platform := PhysicsRayQueryParameters3D.create(swing.anchor+Vector3.UP*0.16,swing.anchor-Vector3.UP*0.42)
-		if get_world_3d().direct_space_state.intersect_ray(platform).is_empty() or swing.pieces.size() != 55:
+		var chains_per_chair: int = swing.suspension.get("eyes",[[-0.22,0.0],[0.22,0.0]]).size()
+		if get_world_3d().direct_space_state.intersect_ray(platform).is_empty() or swing.pieces.size() != 1+swing.gondolas*(1+chains_per_chair):
 			_fail("The tower swing is missing its platform or articulated seat assemblies.")
 			return
 		_swing_action()
@@ -419,6 +420,12 @@ func _verify_native_scene() -> void:
 		swing.advance(29.0,walker.position)
 		if swing.eye().y < boarding_height+5.0:
 			_fail("The passenger viewpoint did not ascend with the swings.")
+			return
+		var from_seat := swing.eye()
+		var heading := swing.view_heading()
+		swing.advance(0.08,walker.position)
+		if (swing.eye()-from_seat).dot(Vector3(cos(heading),0,sin(heading))) <= 0.0:
+			_fail("The passenger camera faced against the swings' direction of travel.")
 			return
 		_swing_action()
 		swing.advance(float(swing.data.duration)-swing.clock-0.2,walker.position)
@@ -511,7 +518,7 @@ func _install_scene(result: Dictionary) -> void:
 	trip.clear()
 	move_doors.clear()
 	lift_heights.clear()
-	swing.configure(scene_meta.get("swing"),scene_meta.get("moving",{}),baked_nodes)
+	swing.configure(scene_meta.get("swing"),scene_meta.get("moving",{}),baked_nodes,keep_view)
 	for door in scene_meta.get("move", []):
 		door["amount"] = 0.0
 		move_doors.append(door)

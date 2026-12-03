@@ -161,7 +161,8 @@ function desktopScene(mesh, center, finishResolver) {
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
-// Use the same fitted crown, paired chains, seats, and complete calibrated ride cycle as web Explore.
+// Ship the shared ride pose and suspension coordinates so the native viewers
+// animate the same crown, four chain attachments and side-by-side chairs.
 function desktopSwing(scene, graph, point, angle) {
   const { placed, mesh } = scene, ride = placed.feature.ride,
     landing = graph.nodes.find(node => node.kind === 'swing' && graph.reachable.has(node.id)),
@@ -176,6 +177,8 @@ function desktopSwing(scene, graph, point, angle) {
   const interval = 0.125, count = SWING_CYCLE_TOTAL / interval;
   return { anchor:landing ? point(landing.p) : null, pivot:point([0,0,0]), angle, interval, duration:SWING_CYCLE_TOTAL,
     boarding:SWING_CYCLE.boarding, unload:SWING_CYCLE.unload, attach:rest.attach,
+    gondolas:rest.gondolas, suspension:SWING_SUSPENSION,
+    rider:{ across:SWING_RIDER_SPACING/2, along:SWING_RIDER_ALONG, height:SWING_RIDER_EYE },
     frames:Array.from({length:count+1},(_,i)=>{
       const pose = swingPose(ride,clock+i*interval);
       return [pose.crown,pose.rad,pose.seatY,pose.angle];

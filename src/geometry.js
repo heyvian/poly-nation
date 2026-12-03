@@ -606,34 +606,120 @@ function swingPose(ride, clock) {
     seatY = crown - length * Math.cos(tilt) - 0.35,
     angle =
       omega * (round * ((C.ascent * 0.76) / 2 + C.cruise + (C.descent * 0.76) / 2) + integral);
-  return { phase, round, t, crown, rad, attach, seatY, angle, speed: omega * v * rad * 3.6, tilt };
+  return { phase, round, t, crown, rad, attach, seatY, angle, speed: omega * v * rad * 3.6, tilt,
+    gondolas: ride.gondolas ?? SWING_GONDOLAS };
 }
+// Seat width is radial, and the open front points along the direction of travel.
+const SWING_SUSPENSION = {
+  crownDrop: 0.075, seatAnchor: 0.275,
+  eyes: [[-0.53, -0.24], [0.53, -0.24], [-0.53, 0.24], [0.53, 0.24]]
+};
+const SWING_RIDER_ALONG = -0.08;
+const SWING_RIDER_EYE = 1.14;
+
+function swingGondolaFrame(pose, index) {
+  const a = pose.angle + index * TAU / pose.gondolas, c = Math.cos(a), s = Math.sin(a);
+  const at = (radius, y, across, along) =>
+    [(radius + across) * c - along * s, y, (radius + across) * s + along * c];
+  return {
+    azimuth: a,
+    heading: a + Math.PI / 2,
+    forward: [-s, 0, c],
+    seat: (across, along, up) => at(pose.rad, pose.seatY + up, across, along),
+    crown: (across, along, up) => at(pose.attach, pose.crown + up, across, along)
+  };
+}
+
+function swingRiderFrame(pose, seat) {
+  const chair = swingGondolaFrame(pose, Math.floor(seat / 2)),
+    across = (seat % 2 ? -1 : 1) * SWING_RIDER_SPACING / 2;
+  return { heading: chair.heading, forward: chair.forward,
+    point: up => chair.seat(across, SWING_RIDER_ALONG, up) };
+}
+
+function drawSwingChain(mesh, eye, anchor, forward, steel) {
+  const direction = unit(sub(anchor, eye)), length = Math.hypot(...sub(anchor, eye)),
+    crossChain = cross(direction, forward),
+    step = Math.min(0.135, length / 8),
+    point = (distance, across, axis) => eye.map((v,k) => v + direction[k] * distance + axis[k] * across);
+  // Model alternating open links at the fittings and a slender strand across the span.
+  // A fixed number of faces keeps the live mesh ranges the same throughout the cycle.
+  drawAssemblyMember(mesh, point(step * 1.65, 0, forward), point(length - step * 1.65, 0, forward), 0.027, steel);
+  const profile = [[0, -0.62], [0.47, -0.34], [0.47, 0.34], [0, 0.62], [-0.47, 0.34], [-0.47, -0.34]];
+  for (const end of [0, length]) for (let link = 0; link < 2; link++) {
+    const station = end ? end - step * (link + 0.49) : step * (link + 0.49),
+      axis = link % 2 ? forward : crossChain,
+      outer = profile.map(([x,y]) => point(station + y * step, x * 0.078, axis)),
+      inner = profile.map(([x,y]) => point(station + y * step * 0.73, x * 0.049, axis));
+    for (let j = 0; j < profile.length; j++) {
+      const k = (j + 1) % profile.length;
+      mesh.quad(outer[j], outer[k], inner[k], inner[j], steel);
+      mesh.quad(inner[j], inner[k], outer[k], outer[j], steel);
+    }
+  }
+}
+
+function drawSwingGondola(mesh, chair, index, steel, brackets) {
+  const shell = rgb(['#ad5f4d', '#4f7571', '#b38b49'][index % 3]),
+    cushion = rgb(['#cc9278', '#8db7aa', '#d0aa65'][index % 3]),
+    trim = rgb('#e9ce9f'), rubber = rgb('#404b49'), { seat, heading } = chair,
+    width = SWING_SEAT_WIDTH, depth = SWING_SEAT_DEPTH;
+  const block = (across, along, up, w, d, h, color) =>
+    mesh.box(...seat(across, along, up), w, h, d, heading, color);
+  const tube = (a,b,w,color) => drawAssemblyMember(mesh, seat(...a), seat(...b), w, color, w, heading);
+  // The yoke is one piece. Two shaped shells, handholds and lap bars make the separate places readable.
+  block(0, 0, 0.015, width, depth, 0.12, steel);
+  block(0, 0.30, 0.072, width - 0.045, 0.087, 0.084, shell);
+  for (const [across, along] of SWING_SUSPENSION.eyes) {
+    block(across, along, 0.10, 0.135, 0.15, 0.18, brackets);
+    tube([across,along,0.035], [across,along,0.30], 0.057, steel);
+  }
+  for (const side of [-1,1]) {
+    const x = side * SWING_RIDER_SPACING / 2;
+    block(x, -0.03, 0.124, 0.51, 0.60, 0.077, shell);
+    block(x, -0.001, 0.20, 0.455, 0.52, 0.079, cushion);
+    // The back shell rakes away from travel and leaves the boarding side open.
+    const back = [[-0.24, -0.267, 0.22], [0.24, -0.267, 0.22], [0.24, -0.323, 0.64],
+      [0.18, -0.348, 0.76], [-0.18, -0.348, 0.76], [-0.24, -0.323, 0.64]],
+      skin = (along) => back.map(([a,b,h]) => seat(x+a,b+along,h));
+    const front = skin(0.045), rear = skin(-0.018);
+    for (let i = 1; i < front.length - 1; i++) {
+      mesh.tri(front[0], front[i], front[i+1], cushion);
+      mesh.tri(rear[0], rear[i+1], rear[i], shell);
+    }
+    for (let i = 0; i < front.length; i++) {
+      const j = (i+1)%front.length;
+      mesh.quad(front[i], rear[i], rear[j], front[j], shell);
+    }
+    for (const edge of [x-0.222, x+0.222]) {
+      tube([edge,-0.25,0.38], [edge,0.15,0.42], 0.048, steel);
+      tube([edge,0.15,0.42], [edge,0.26,0.49], 0.050, trim);
+    }
+    tube([x-0.21,0.26,0.49], [x+0.21,0.26,0.49], 0.066, rubber);
+    block(x, -0.365, 0.48, 0.21, 0.022, 0.052, trim);
+  }
+}
+
 function buildSwing(b, ride, pose, articulated = false) {
   const { sector, box, ringPoint } = b,
-    crownR = pose.attach + 0.28,
-    seatColor = rgb('#be866d'),
-    chainColor = rgb('#526760'),
-    frame = rgb('#c98b4b'),
-    rail = rgb('#e2af61'),
+    crownR = pose.attach + 0.65,
+    steel = rgb('#526760'),
+    frame = rgb('#bf884d'),
+    rail = rgb('#dfb06a'),
     low = pose.crown,
     rise = 2.72,
     inner = ride.towerRadius + (ride.solarMast ? Math.min(0.18, (crownR - ride.towerRadius) * 0.3) : 0),
     hub = inner + Math.min(0.24, (crownR - inner) * 0.25);
-  // Register the guide collar on the mast and keep the suspension loads on the two crown girders.
+  // Register the guide collar on the mast and group the chain eyes at their own crown yokes.
   if (articulated) b.mark('Desktop_Swing_Crown', 'crown');
   sector(inner, hub, 0, TAU, low, rise, frame);
-  sector(inner, hub + 0.075, 0, TAU, low, 0.31, chainColor);
-  sector(inner, hub + 0.075, 0, TAU, low + rise - 0.30, 0.30, chainColor);
-  sector(Math.max(hub, crownR - 0.56), crownR, 0, TAU, low, 0.14, rail);
-  // Solid radial trusses read from both sides. Their top chords fall from the mast to the chain ring.
+  sector(inner, hub + 0.075, 0, TAU, low, 0.31, steel);
+  sector(inner, hub + 0.075, 0, TAU, low + rise - 0.30, 0.30, steel);
+  sector(Math.max(hub, crownR - 0.55), crownR, 0, TAU, low, 0.19, rail);
   const brace = (a,z) => drawAssemblyMember(b,a,z,0.11,frame);
-  for (let i = 0; i < 18; i++) {
+  for (let i = 0; i < pose.gondolas; i++) {
     if (articulated) b.mark('Desktop_Swing_Crown', 'crown');
-    // Azimuth increases during rotation. The seat faces along that tangent,
-    // with its two suspension chains on the radial sides.
-    const a = pose.angle + (i * TAU) / 18,
-      heading = a + Math.PI / 2,
-      [x, y, z] = ringPoint(pose.rad, a, pose.seatY);
+    const chair = swingGondolaFrame(pose, i), a = chair.azimuth;
     if (i % 3 === 0) {
       const [px, , pz] = ringPoint(crownR - 0.63, a, low);
       drawFixedRideMarker(b,[px,low-0.01,pz],a,i/3,0.17);
@@ -644,32 +730,16 @@ function buildSwing(b, ride, pose, articulated = false) {
     brace(truss(0, true), truss(1));
     const web = [truss(0), truss(0.25, true), truss(0.48), truss(0.72, true), truss(1)];
     for (let j = 1; j < web.length; j++) brace(web[j - 1], web[j]);
-    for (const offset of [-0.22, 0.22]) {
-      const eye = ringPoint(pose.attach + offset, a, low - 0.074), anchor = ringPoint(pose.rad + offset, a, y + 0.31);
-      if (articulated) b.mark('Desktop_Swing_Crown', 'crown');
-      box(eye[0],low-0.12,eye[2],0.145,0.15,0.17,a,chainColor);
-      if (articulated) b.mark('Desktop_Swing_Chain', i + '/' + offset);
-      drawAssemblyMember(b,eye,anchor,0.033,chainColor);
+    box(...chair.crown(0, 0, -0.07), 1.18, 0.16, 0.64, chair.heading, steel);
+    for (const [across, along] of SWING_SUSPENSION.eyes)
+      box(...chair.crown(across, along, -0.12), 0.16, 0.19, 0.17, chair.heading, rail);
+    for (const [link, [across, along]] of SWING_SUSPENSION.eyes.entries()) {
+      if (articulated) b.mark('Desktop_Swing_Chain', i + '/' + link);
+      drawSwingChain(b, chair.crown(across, along, -SWING_SUSPENSION.crownDrop),
+        chair.seat(across, along, SWING_SUSPENSION.seatAnchor), chair.forward, steel);
     }
     if (articulated) b.mark('Desktop_Swing_Seat', String(i));
-    box(x, y, z, SWING_SEAT_WIDTH, 0.24, SWING_SEAT_DEPTH, heading, seatColor);
-    box(
-      x - 0.2 * Math.cos(heading),
-      y + 0.24,
-      z - 0.2 * Math.sin(heading),
-      SWING_SEAT_WIDTH,
-      0.48,
-      0.1,
-      heading,
-      seatColor
-    );
-    const seat = (along, across, rise) => [x + Math.cos(heading)*along - Math.sin(heading)*across, y + rise,
-      z + Math.sin(heading)*along + Math.cos(heading)*across];
-    for (const side of [-1,1]) {
-      drawAssemblyMember(b,seat(0.16,side*0.34,0.22),seat(0.16,side*0.34,0.50),0.048,chainColor);
-      drawAssemblyMember(b,seat(-0.21,side*0.34,0.48),seat(0.16,side*0.34,0.50),0.052,chainColor);
-    }
-    drawAssemblyMember(b,seat(0.16,-0.34,0.50),seat(0.16,0.34,0.50),0.058,rail);
+    drawSwingGondola(b, chair, i, steel, rail);
   }
 }
 // Permanent construction and lightweight module families share one comparison library.

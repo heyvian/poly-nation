@@ -91,7 +91,7 @@ function printAtriumMast(ctx, ride) {
 // Use a fixed ride pose to show the swings' place within the atrium at model scale.
 function printAtriumSwings(ctx, ride, mast) {
   const { mm, minWall, clearance, add, instructions, limit } = ctx, pose = swingPose(ride, 0),
-    count = 8, armRadius = Math.max(mast.shaft + 4 * minWall, mm(pose.attach)),
+    count = Math.min(8, pose.gondolas), armRadius = Math.max(mast.shaft + 4 * minWall, mm(pose.attach)),
     seatRadius = Math.max(armRadius + 3 * minWall, mm(pose.rad)),
     drop = Math.max(3 * minWall, mm(pose.crown - pose.seatY)),
     base = mm(pose.crown), thickness = Math.max(1.6 * minWall, mm(0.35)),
@@ -110,25 +110,28 @@ function printAtriumSwings(ctx, ride, mast) {
     ctx.warnings.push('The swing crown is omitted because its one-piece span exceeds the build plate at this scale.');
     return;
   }
-  add('swing-crown', 'Swings', 'Eight-arm schematic swing crown', printAtriumSleeve(
+  add('swing-crown', 'Swings', 'Schematic swing crown with ' + count + ' arms', printAtriumSleeve(
     [[base, crown], [base + thickness, crown]], [[base, opening], [base + thickness, opening]]
   ), { notes: ['Print the crown flat. Slide over the upper mast and fix at the display height after checking fit.',
     `Set the underside ${base.toFixed(1)} mm above the atrium ground datum.`] });
   const spar = Math.max(1.5 * minWall, mm(0.31)), seatWidth = Math.max(2 * minWall, mm(SWING_SEAT_WIDTH)),
     seatDepth = Math.max(2 * minWall, mm(SWING_SEAT_DEPTH)),
+    notch = Math.min(seatWidth * 0.15, Math.max(mm(0.075), minWall * 0.4)),
     silhouette = [[armRadius - grip, 0], [armRadius + grip / 2, 0], [seatRadius + spar / 2, -drop + seatDepth],
       [seatRadius + seatWidth / 2, -drop + seatDepth], [seatRadius + seatWidth / 2, -drop],
+      [seatRadius + notch, -drop], [seatRadius + notch, -drop + seatDepth * 0.28],
+      [seatRadius - notch, -drop + seatDepth * 0.28], [seatRadius - notch, -drop],
       [seatRadius - seatWidth / 2, -drop], [seatRadius - seatWidth / 2, -drop + spar],
       [armRadius - grip, -spar]],
     chairs = printExtrude(silhouette, -spar / 2, spar / 2);
   for (let i = 0; i < count; i++) {
     const angle = i * pitch, c = Math.cos(angle), s = Math.sin(angle),
       label = String(i + 1).padStart(2, '0');
-    add(`swing-seat-${label}`, 'Swings', `Simplified swing ${i + 1} of ${count}`, chairs,
+    add(`swing-seat-${label}`, 'Swings', `Simplified paired swing ${i + 1} of ${count}`, chairs,
       { assembly: ([r, y, t]) => [r * c + t * s, r * s - t * c, base + y],
         notes: ['Print flat on its side. Fix the saddle flush beneath one crown arm with a small amount of suitable adhesive.'] });
   }
-  if (drop > 6 * grip) instructions.push('The eight swing seats represent a fixed ride pose. Assemble after the tall mast has been stood on its base.');
+  if (drop > 6 * grip) instructions.push('The paired swing seats represent a fixed ride pose. Assemble after the tall mast has been stood on its base.');
 }
 
 // End shoes sit on the floor ledges and a separate collar marks the mast-side bearing.

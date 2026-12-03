@@ -1813,8 +1813,10 @@ function swingMastRadius(radius) {
   return Math.min(2.2, radius * 0.64 * 0.37);
 }
 
-const SWING_SEAT_WIDTH = 0.85;
-const SWING_SEAT_DEPTH = 0.52;
+const SWING_GONDOLAS = 18;
+const SWING_SEAT_WIDTH = 1.24;
+const SWING_SEAT_DEPTH = 0.74;
+const SWING_RIDER_SPACING = 0.56;
 
 // The swing makes the atrium a destination. The slide connects Infinite Rinse rooms directly.
 // Ease the sleeve into a broad circular run. The straight at each wall stays centered between columns.
@@ -1853,6 +1855,7 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
     originalPlatform = Math.min(8.2, r * 0.64),
     boardingRadius = Math.max(towerRadius + 0.18, originalPlatform - 0.55),
     seatOuterEdge = Math.hypot(boardingRadius + SWING_SEAT_WIDTH / 2, SWING_SEAT_DEPTH / 2),
+    chairHalfAngle = Math.atan2(SWING_SEAT_DEPTH / 2 + 0.10, boardingRadius - SWING_SEAT_WIDTH / 2),
     // Leave room for the stair in a small atrium without expanding the chair orbit.
     platformRadius = Math.min(seatOuterEdge + 1, Math.max(originalPlatform, r - 0.9));
   const flightRadius = 12,
@@ -1861,6 +1864,7 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
     towerRadius,
     solarMast: state.solarMast === true,
     boardingRadius,
+    gondolas: clamp(Math.floor(Math.PI / chairHalfAngle), 2, SWING_GONDOLAS),
     platformRadius,
     glassInnerRadius: platformRadius,
     height: 117,

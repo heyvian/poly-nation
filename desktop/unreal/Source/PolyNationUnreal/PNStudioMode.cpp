@@ -504,10 +504,14 @@ void APNStudioPawn::FinishScene()
     if (const auto S = Object(Scene,TEXT("swing")))
     {
         SwingAnchor = Point(*S,TEXT("anchor"));
-        SwingTime = SwingTurn = 0;
-        bSwingActive = false;
+        if (!bPreserveView)
+        {
+            SwingTime = SwingTurn = 0;
+            bSwingActive = false;
+        }
     }
     SwingSeat = -1;
+    TickSwing(0.f,true);
     NearLift.Reset();
     LiftFrom.Reset();
     LiftTo.Reset();
@@ -878,7 +882,9 @@ void APNStudioPawn::EnterOrTravel()
         {
             const FVector Relative = SwingAnchor-Point(*Swing,TEXT("pivot"));
             const double Angle = FMath::Atan2(Relative.Y,Relative.X)-Swing->GetNumberField(TEXT("angle"))-SwingTurn;
-            SwingSeat = (FMath::RoundToInt(Angle*18/(2*PI))%18+18)%18;
+            int32 Gondolas = 18;
+            Swing->TryGetNumberField(TEXT("gondolas"),Gondolas);
+            SwingSeat = (FMath::RoundToInt(Angle*Gondolas/(2*PI))%Gondolas+Gondolas)%Gondolas;
             SwingTime = FMath::Max(0.,Swing->GetNumberField(TEXT("boarding"))-4);
             bSwingActive = true;
             bExitSwing = false;
@@ -979,9 +985,9 @@ void APNStudioPawn::TickLift(float Delta)
     }
 }
 
-void APNStudioPawn::TickSwing(float Delta)
+void APNStudioPawn::TickSwing(float Delta, bool bRefresh)
 {
-    if (!bSwingActive) return;
+    if (!bSwingActive && !bRefresh) return;
     const auto Ride = Object(Scene,TEXT("swing"));
     if (!Ride) return;
     const auto& Frames = Ride->GetArrayField(TEXT("frames"));
@@ -997,33 +1003,47 @@ void APNStudioPawn::TickSwing(float Delta)
     const FVector Pivot = Point(*Ride,TEXT("pivot"));
     const double Turn = SwingTurn+Pose(3);
     const double Attach = Ride->GetNumberField(TEXT("attach"));
+    const auto Suspension = Object(Ride,TEXT("suspension"));
+    const auto Rider = Object(Ride,TEXT("rider"));
+    int32 Gondolas = 18;
+    Ride->TryGetNumberField(TEXT("gondolas"),Gondolas);
+    const double CrownDrop = Suspension ? Suspension->GetNumberField(TEXT("crownDrop")) : .074;
+    const double SeatAnchor = Suspension ? Suspension->GetNumberField(TEXT("seatAnchor")) : .31;
+    const auto* Eyes = Suspension ? &Suspension->GetArrayField(TEXT("eyes")) : nullptr;
     const FQuat Spin(FVector::UpVector,Turn);
     const FVector SpinOffset = Pivot-Spin.RotateVector(Pivot);
     MoveBinding(TEXT("Desktop_Swing_Crown/crown"),FTransform(Spin,SpinOffset+FVector(0,0,(Pose(0)-Rest[0]->AsNumber())*100)));
 
     // Use the fitted ride's original path for the steel crown, the articulated chains and the passenger view.
-    for (int32 I = 0; I < 18; ++I)
+    for (int32 I = 0; I < Gondolas; ++I)
     {
-        const double Azimuth = Ride->GetNumberField(TEXT("angle"))+I*2*PI/18;
+        const double Azimuth = Ride->GetNumberField(TEXT("angle"))+I*2*PI/Gondolas;
         const double Heading = Azimuth+Turn;
         const FVector R = Radial(Heading);
         const FVector Shift = R*((Pose(1)-Rest[1]->AsNumber())*100)+FVector(0,0,(Pose(2)-Rest[2]->AsNumber())*100);
         MoveBinding(FString::Printf(TEXT("Desktop_Swing_Seat/%d"),I),FTransform(Spin,SpinOffset+Shift));
-        for (const double Side : {-.22,.22})
+        for (int32 LinkIndex = 0; LinkIndex < (Eyes ? Eyes->Num() : 2); ++LinkIndex)
         {
+            const double Side = Eyes ? (*Eyes)[LinkIndex]->AsArray()[0]->AsNumber() : (LinkIndex ? .22 : -.22);
+            const double Along = Eyes ? (*Eyes)[LinkIndex]->AsArray()[1]->AsNumber()*100 : 0;
             const double Radius = (Attach+Side)*100;
-            const FVector Before = Pivot+Radial(Azimuth)*Radius+FVector(0,0,(Rest[0]->AsNumber()-.074)*100);
-            const FVector Eye = Pivot+R*Radius+FVector(0,0,(Pose(0)-.074)*100);
-            const FVector Chain = R*(Pose(1)-Attach)+FVector(0,0,Pose(2)+.384-Pose(0));
-            const double Length = FMath::Abs(Rest[2]->AsNumber()+.384-Rest[0]->AsNumber());
+            const FVector Before = Pivot+Radial(Azimuth)*Radius+Radial(Azimuth+PI/2)*Along+
+                FVector(0,0,(Rest[0]->AsNumber()-CrownDrop)*100);
+            const FVector Eye = Pivot+R*Radius+Radial(Heading+PI/2)*Along+FVector(0,0,(Pose(0)-CrownDrop)*100);
+            const FVector Chain = R*(Pose(1)-Attach)+FVector(0,0,Pose(2)+SeatAnchor+CrownDrop-Pose(0));
+            const double Length = FMath::Abs(Rest[2]->AsNumber()+SeatAnchor+CrownDrop-Rest[0]->AsNumber());
             const FQuat Tilt = FQuat::FindBetweenNormals(-FVector::UpVector,Chain.GetSafeNormal());
             FTransform Link(Tilt*Spin,FVector::ZeroVector,FVector(1,1,Chain.Size()/FMath::Max(.01,Length)));
             Link.SetTranslation(Eye-Link.TransformPosition(Before));
-            MoveBinding(FString::Printf(TEXT("Desktop_Swing_Chain/%d/%s"),I,Side < 0 ? TEXT("-0.22") : TEXT("0.22")),Link);
+            const FString Key = Eyes ? FString::FromInt(LinkIndex) : (LinkIndex ? TEXT("0.22") : TEXT("-0.22"));
+            MoveBinding(FString::Printf(TEXT("Desktop_Swing_Chain/%d/%s"),I,*Key),Link);
         }
         if (I == SwingSeat)
         {
-            SwingEye = Pivot+R*(Pose(1)*100)+FVector(0,0,(Pose(2)+1.18)*100);
+            const double Across = Rider ? Rider->GetNumberField(TEXT("across")) : 0;
+            const double Along = Rider ? Rider->GetNumberField(TEXT("along")) : 0;
+            const double Height = Rider ? Rider->GetNumberField(TEXT("height")) : 1.18;
+            SwingEye = Pivot+R*((Pose(1)+Across)*100)+Radial(Heading+PI/2)*(Along*100)+FVector(0,0,(Pose(2)+Height)*100);
             SwingYaw = Heading+PI/2;
         }
     }

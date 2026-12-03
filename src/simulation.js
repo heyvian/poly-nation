@@ -1050,7 +1050,7 @@ function vRepels(a, b) {
 // Use the same ride phase as the renderer to queue, seat, move, and unload simulated riders.
 function advanceRide(s) {
   const ride = s.m.feature.ride,
-    pose = swingPose(ride, s.clock),
+    pose = swingPose(ride, s.clock + (s.swingOffset ?? 0)),
     node = s.graph.nodes.find((n) => n.kind === 'swing');
   if (!node) return;
   const queue = s.people
@@ -1076,7 +1076,7 @@ function advanceRide(s) {
     for (const a of queue) {
       let seat = 0;
       while (taken.has(seat)) seat++;
-      if (seat >= 18) break;
+      if (seat >= pose.gondolas * 2) break;
       a.rideQueued = false;
       a.rideSeat = seat;
       taken.add(seat);
@@ -1088,9 +1088,9 @@ function advanceRide(s) {
   let k = 0;
   for (const a of s.people) {
     if (a.rideSeat != null) {
-      const theta = pose.angle + (a.rideSeat * TAU) / 18;
-      a.p = [pose.rad * Math.cos(theta), pose.seatY + 0.24, pose.rad * Math.sin(theta)];
-      a.angle = theta + Math.PI / 2;
+      const chair = swingRiderFrame(pose, a.rideSeat);
+      a.p = chair.point(0.28);
+      a.angle = chair.heading;
       continue;
     }
     if (a.rideQueued) {

@@ -54,7 +54,7 @@ private:
     void OpenLift(const TSharedPtr<FJsonObject>& Stop, double Width);
     void MoveBinding(const FString& Binding, const FTransform& Transform);
     void TickModuleDoors();
-    void TickSwing(float Delta);
+    void TickSwing(float Delta, bool bRefresh = false);
     FString ActionLabel() const;
     void UpdateExploreInput(float Delta);
     FString FindBaker() const;
