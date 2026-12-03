@@ -9,6 +9,7 @@ const siteWorkspace = (() => {
     condition = $('siteCondition'),
     depth = $('siteCanalDepth'),
     waterToggle = $('siteShowWater'),
+    subgradeField = $('siteSubgradeField'), subgradeHeight = $('siteSubgradeHeight'), subgradeValue = $('siteSubgradeValue'),
     contours = $('siteContours'),
     bearing = $('siteBearing'),
     grade = $('siteGrade'),
@@ -61,6 +62,7 @@ const siteWorkspace = (() => {
     design = null,
     lastDesign = null;
   let focusBuilding = false, terrainNeedsFit = true, importedCamera = false, freightPin = null, districtWalk = null;
+  let cutStudy = null, subgradeOffset = null;
   const initialAttractions = () => ({ wheel:[350,321],coasters:[],swings:[],docks:[],bumpers:[],forests:[],plazas:[] });
   let attractions = initialAttractions(), placementDraft = [], attractionNotice = '',
     selectedObject = '', movingObject = null, attractionCache = null,
@@ -130,7 +132,9 @@ const siteWorkspace = (() => {
     linkDesign.checked = saved.linkDesign !== false;
     contours.checked = saved.contours !== false;
     waterToggle.checked = saved.water !== false;
-    mode = saved.mode === 'terrain' ? 'terrain' : 'plan';
+    mode = ['terrain', 'subgrade'].includes(saved.mode) ? saved.mode : 'plan';
+    subgradeOffset = Number.isFinite(saved.subgradeOffset) ? saved.subgradeOffset : null;
+    if (mode === 'subgrade') Object.assign(view, SITE_SUBGRADE_CAMERA);
     freightPin = validSitePoint(saved.freightPin) ? saved.freightPin : null;
     const placed = saved.attractions;
     if (placed) {
@@ -186,7 +190,7 @@ const siteWorkspace = (() => {
   }
 
   function siteSettings() {
-    return { pin, condition: condition.value, plan: sourcePicker.value, mode, landmarks,
+    return { pin, condition: condition.value, plan: sourcePicker.value, mode, landmarks, subgradeOffset,
       depth: depth.value, grade: grade.value, lookout: lookout.value, boatCapacity: Number(boatCapacity.value),
       linkDesign: linkDesign.checked, bearing: bearing.value, contours: contours.checked, water: waterToggle.checked,
       season: season.value, sunDate: sunDate.value, sunTime: sunTime.valueAsNumber, motion: animationToggle.checked,
@@ -255,6 +259,11 @@ const siteWorkspace = (() => {
 
   function placedModel(model) {
     return supportPlan(model) ? supportCache.get(model).placed : model;
+  }
+
+  function subgradeStudy(model) {
+    const plan = supportPlan(model);
+    return plan ? siteSubgradeStudy(model, plan, sceneOptions().canalDepth) : null;
   }
 
   const linked = () => Boolean(terrain && linkDesign.checked);
@@ -425,7 +434,7 @@ const siteWorkspace = (() => {
   }
 
   function present() {
-    if (panel.hidden || mode !== 'terrain' || !scene) return;
+    if (panel.hidden || mode === 'plan' || !scene) return;
     if (compassAzimuth !== view.az || compassElevation !== view.el) {
       compassAzimuth = view.az;
       compassElevation = view.el;
@@ -448,26 +457,41 @@ const siteWorkspace = (() => {
       sunTime.setAttribute('aria-valuetext', clock);
       $('siteSunStatus').textContent = `Sun ${degrees(light.altitude)}° altitude · ${degrees(light.azimuth)}° azimuth from north.`;
       $('siteWinterStatus').hidden = season.value !== 'winter';
-      if (scene) scene.siteLighting = light;
+      if (scene && mode !== 'subgrade') scene.siteLighting = light;
       present();
     }
     document.dispatchEvent(new Event('west-village-light'));
   }
 
   function rebuild(fit = false) {
-    if (!terrain || !building || mode !== 'terrain' || panel.hidden) return;
-    const plan = supportPlan(building), placed = placedModel(building);
+    if (!terrain || !building || mode === 'plan' || panel.hidden) return;
+    if (!renderer && !fallback) {
+      context = canvas.getContext('webgl', { antialias: true, alpha: false });
+      renderer = createWebGLRenderer(context);
+      if (!renderer) fallback = createSoftwareRenderer(canvas);
+    }
+    const plan = supportPlan(building);
+    if (mode === 'subgrade') {
+      if (cutStudy?.plan !== plan) cutStudy = subgradeStudy(building);
+      syncSiteSubgradeHeight(subgradeField, subgradeHeight, subgradeValue, cutStudy, subgradeOffset);
+      scene = siteSubgradeCut(cutStudy, subgradeHeight.valueAsNumber);
+      if (renderer) uploadWebGLMesh(context, renderer, scene);
+      assembly = attractionMotion = null;
+      $('siteFocus').hidden = $('siteCanalDetail').hidden = $('siteCirculationStatus').hidden = true;
+      if (!importedCamera && (fit || terrainNeedsFit)) fitCurrentView();
+      terrainNeedsFit = importedCamera = false;
+      present();
+      return;
+    }
+    cutStudy = null;
+    $('siteFocus').hidden = false;
+    const placed = placedModel(building);
     if (!assembly || assembly.sitePlan !== plan) {
       const { assignments, layers, craneSettings } = assemblyOptions;
       assembly = buildAssemblyMesh(placed, layers, 0, {
         assignments, view: { seed: state.seed }, craneSettings, liveMotion: true, programColors: false, structureView: false, finishJoints: false
       });
       assembly.sitePlan = plan;
-    }
-    if (!renderer && !fallback) {
-      context = canvas.getContext('webgl', { antialias: true, alpha: false });
-      renderer = createWebGLRenderer(context);
-      if (!renderer) fallback = createSoftwareRenderer(canvas);
     }
     ({ mesh: scene, motion: attractionMotion } = composeSeasonalScene(assembly, building, assemblyOptions.assignments));
     $('siteCanalDetail').hidden = !scene.canalWallViews?.length;
@@ -488,7 +512,7 @@ const siteWorkspace = (() => {
   // The saved placement and terrain still serve the shared design and the plan editor.
   function releaseTerrainPreview() {
     if (renderer || fallback) releaseModelRenderer(canvas, context, renderer, fallback);
-    assembly = scene = attractionMotion = context = renderer = fallback = null;
+    assembly = scene = attractionMotion = cutStudy = context = renderer = fallback = null;
   }
 
   function renderConditions() {
@@ -651,7 +675,8 @@ const siteWorkspace = (() => {
 
   function fitCurrentView() {
     if (!scene || !building) return;
-    fitParcel(scene, building, view, canvas, attractionMotion, focusBuilding);
+    if (mode === 'subgrade') fitModel(scene, view, canvas);
+    else fitParcel(scene, building, view, canvas, attractionMotion, focusBuilding);
   }
 
   function focusCanalWalls() {
@@ -1212,7 +1237,7 @@ const siteWorkspace = (() => {
     lastDesign = activeDesign;
     updatePlan();
     syncStatus();
-    if (panel.hidden || mode !== 'terrain') terrainNeedsFit ||= fit;
+    if (panel.hidden || mode === 'plan') terrainNeedsFit ||= fit;
     else rebuild(fit);
     save();
     document.dispatchEvent(new CustomEvent('west-village-change', { detail: { model } }));
@@ -1235,13 +1260,21 @@ const siteWorkspace = (() => {
   }
 
   function setMode(value, draw = true) {
+    if (mode !== value && [mode, value].includes('subgrade')) {
+      stopModelMotion();
+      scene = attractionMotion = null;
+      terrainNeedsFit = true;
+      Object.assign(view, value === 'subgrade' ? SITE_SUBGRADE_CAMERA : { az: -0.84, el: 0.57 });
+    }
     if (mode !== value && attractionMotion) attractionMotion.time = 0;
     mode = value;
     save();
     if (panel.hidden) return;
     const showPlan = mode === 'plan';
     $('sitePlaceMode').setAttribute('aria-pressed', String(showPlan));
-    $('siteTerrainMode').setAttribute('aria-pressed', String(!showPlan));
+    $('siteTerrainMode').setAttribute('aria-pressed', String(mode === 'terrain'));
+    $('siteSubgradeMode').setAttribute('aria-pressed', String(mode === 'subgrade'));
+    subgradeField.hidden = mode !== 'subgrade' || !terrain;
     $('sitePlanPanel').hidden = $('sitePlanField').hidden = $('sitePlanExtentField').hidden = !showPlan;
     $('siteTerrainPanel').hidden = showPlan;
     if (showPlan || !scene) $('siteCirculationStatus').hidden = true;
@@ -1275,7 +1308,7 @@ const siteWorkspace = (() => {
         refreshSurface();
         terrainError = '';
         const placing = !panel.hidden && mode === 'plan' && !['select','building'].includes(attractionTool.value);
-        setMode(placing ? 'plan' : 'terrain', false);
+        setMode(placing || mode === 'subgrade' ? mode : 'terrain', false);
         changed({ fit: true });
       });
     } catch {
@@ -1614,6 +1647,12 @@ const siteWorkspace = (() => {
 
   $('sitePlaceMode').onclick = () => { if (!editorBusy) setMode('plan'); };
   $('siteTerrainMode').onclick = () => { if (!editorBusy) setMode('terrain'); };
+  $('siteSubgradeMode').onclick = () => { if (!editorBusy) setMode('subgrade'); };
+  subgradeHeight.oninput = () => {
+    subgradeOffset = subgradeHeight.valueAsNumber;
+    syncSiteSubgradeHeight(subgradeField, subgradeHeight, subgradeValue, cutStudy, subgradeOffset);
+  };
+  subgradeHeight.onchange = () => { rebuild(); save(); };
   $('siteFocus').onclick = () => {
     focusBuilding = true;
     fitCurrentView();
@@ -1754,6 +1793,7 @@ const siteWorkspace = (() => {
       return registration;
     },
     placedModel,
+    subgradeStudy,
     // Reuse the current registration and fitted site objects on the Phase 3 site sheet.
     phase3Plan(model) {
       const { position, bearing } = sceneOptions(), plan = supportPlan(model);

@@ -1,5 +1,10 @@
 # Changelog
 
+## Below-grade Firehall views
+
+- Add a north-up Site and Render cutaway with adjustable height for the canal launch, rescue slips and quay access. Project the ground-floor crew hallway as a dashed outline when it sits above the cut.
+- Add an adjustable below-grade vector plan for standalone SVG and PDF export. Include the standard cut in the West Village site sections.
+
 ## Planted Infinite Rinse atrium and heat-recovery rooms
 
 - Give the detailed atrium planted filtration cells, wet planting media, ceramic overflow pieces and layered ground finishes. Wrap the interior mast in curved laminated timber and give the crossings timber treads, soffits and bearings. Massing keeps the schematic beds.

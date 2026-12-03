@@ -815,8 +815,13 @@
     <option value="structure">Structural load study</option>
     <option value="cranes">Crane study drawings</option>
     <option value="site-sections">West Village site sections</option>
+    <option value="site-subgrade">Below-grade site plan</option>
     <option value="phase3">All deliverables · Phase 3</option>
    </select>
+  </label>
+  <label class="drawing-view-field" id="drawingSubgradeField" hidden>
+   <span class="render-light-label">Cut relative to ground floor <output id="drawingSubgradeValue" for="drawingSubgradeHeight"></output></span>
+   <input id="drawingSubgradeHeight" type="range" step="0.1">
   </label>
   <div id="phase3DrawingControls" hidden>
    <p class="hint">Print the complete packet at actual size on A0 landscape. <a href="references/261113-ARCH-606-PHASE-3.pdf" target="_blank" rel="noopener">Phase 3 assignment</a></p>
@@ -1127,6 +1132,10 @@
   <label class="drawing-view-field">View
    <select id="renderLevel"></select>
   </label>
+  <label class="drawing-view-field" id="renderSubgradeField" hidden>
+   <span class="render-light-label">Cut relative to ground floor <output id="renderSubgradeValue" for="renderSubgradeHeight"></output></span>
+   <input id="renderSubgradeHeight" type="range" step="0.1">
+  </label>
   <label class="drawing-view-field">
    <span class="render-light-label">Atrium daylight exposure <output id="renderDaylightValue" for="renderDaylight">100%</output></span>
    <input id="renderDaylight" type="range" min="0" max="100" value="100">
@@ -1297,8 +1306,13 @@
    <div class="site-modes" role="group" aria-label="Site view">
     <button type="button" id="sitePlaceMode" aria-pressed="true">Place on plan</button>
     <button type="button" id="siteTerrainMode" aria-pressed="false">3D terrain</button>
+    <button type="button" id="siteSubgradeMode" aria-pressed="false">Below grade</button>
    </div>
    <div class="site-toolbar-actions">
+    <label class="site-plan-select site-subgrade-select" id="siteSubgradeField" hidden>
+     <span>Cut relative to ground floor <output id="siteSubgradeValue" for="siteSubgradeHeight"></output></span>
+     <input id="siteSubgradeHeight" type="range" step="0.1">
+    </label>
     <label class="site-plan-select" id="sitePlanExtentField">Plan extent
      <select id="sitePlanExtent"><option value="parcel">Parcel 4</option><option value="district">District</option></select>
     </label>
@@ -1617,6 +1631,7 @@
 <script defer src="src/site-public-realm.js"></script>
 <script defer src="src/site-placed-plazas.js"></script>
 <script defer src="src/site-foundation.js"></script>
+<script defer src="src/site-subgrade.js"></script>
 <script defer src="src/atrium-envelope.js"></script>
 <script defer src="src/site.js"></script>
 <script defer src="src/materials.js"></script>

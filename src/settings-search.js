@@ -11,6 +11,7 @@ const SETTING_KEYWORDS = {
   siteSunTime: 'time of day nighttime night daylight sunset sunrise',
   siteVisitors: 'people walkers occupancy population crowd',
   siteAttractionTool: 'rides attractions ocean motion rollercoaster ferris wheel',
+  siteSubgradeMode: 'firehall fireboat rescue slips below ground subgrade basement cutaway',
   drawingSiteContext: 'site context lines opacity light darker',
   renderInterior: 'lighting brightness night',
   materialScope: 'assign materials finishes cladding'

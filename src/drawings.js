@@ -9,6 +9,7 @@ const openDrawingWorkspace = (() => {
     exportButton = $('exportDrawing'),
     printButton = $('printDrawing'),
     generatePhase3Button = $('generatePhase3Packet'),
+    subgradeField = $('drawingSubgradeField'), subgradeHeight = $('drawingSubgradeHeight'), subgradeValue = $('drawingSubgradeValue'),
     storageKey = 'poly-nation-drawings-v1',
     svgNS = 'http://www.w3.org/2000/svg',
     layerNS = 'http://www.inkscape.org/namespaces/inkscape',
@@ -36,8 +37,10 @@ const openDrawingWorkspace = (() => {
       'west',
       'northwest'
     ],
-    viewNames = ['axo', 'plan', 'elevation', 'aligned'];
+    viewNames = ['axo', 'plan', 'elevation', 'aligned'],
+    siteScales = [50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 5000];
   const centeredPlacement = () => ({ x: 0, y: 0, ground: false, modelUnits: true });
+  const siteDrawingDocument = () => ['site-sections', 'site-subgrade'].includes(settings.document);
   footer.setAttribute('fill', '#243c30');
   footer.setAttribute('font-family', 'system-ui, sans-serif');
   footer.setAttribute('font-size', '11');
@@ -78,6 +81,7 @@ const openDrawingWorkspace = (() => {
     craneSetSupport: 'all',
     siteTerrain: null,
     siteContextStrength: 55,
+    subgradeOffset: null,
     planSheet: 'single',
     glazing: false,
     selected: null,
@@ -138,6 +142,7 @@ const openDrawingWorkspace = (() => {
         cutFill: saved.cutFill !== false,
         siteTerrain: typeof saved.siteTerrain === 'boolean' ? saved.siteTerrain : saved.showSite === true ? true : null,
         siteContextStrength: Number.isFinite(saved.siteContextStrength) ? clamp(saved.siteContextStrength, 0, 100) : 55,
+        subgradeOffset: Number.isFinite(saved.subgradeOffset) ? saved.subgradeOffset : null,
         planSheet: saved.planSheet === 'floors' ? 'floors' : 'single',
         azimuth:
           Number.isInteger(saved.azimuth) && compassPoints[saved.azimuth] ? saved.azimuth : 5,
@@ -908,14 +913,96 @@ const openDrawingWorkspace = (() => {
   // Export the same section artwork used in the preview, including its current context opacity.
   function siteDrawingPreview(svg, title, index) {
     const preview = document.createElement('figure'), button = document.createElement('button'), vector = () => svg.cloneNode(true);
+    const name = { axo: 'foundation-axo', 'subgrade-plan': 'below-grade-plan' }[svg.dataset.siteSection] ?? 'section-' + (index + 1);
     preview.className = 'lobby-axo-page';
     button.type = 'button';
     button.textContent = 'Export SVG';
     button.setAttribute('aria-label', `Export ${title} as SVG`);
     button.onclick = () => downloadBlob(new XMLSerializer().serializeToString(vector()), 'image/svg+xml',
-      `poly-nation-${state.seed}-site-${svg.dataset.siteSection === 'axo' ? 'foundation-axo' : 'section-' + (index + 1)}.svg`);
+      `poly-nation-${state.seed}-site-${name}.svg`);
     preview.append(button, svg);
     return { preview, vector };
+  }
+
+  // Give the wet floor its own drawing so the slips can be read as a plan beside the Firehall sections.
+  function renderSiteSubgradePlan(study, index, offset = study.initial) {
+    const { plan } = study, bay = plan.boatBay, paper = SITE_SECTION_PAPER,
+      w = paper.width * DRAWING_PIXELS_PER_INCH, h = paper.height * DRAWING_PIXELS_PER_INCH,
+      margin = 48, top = 142, ink = '#223b35', rule = '#9aaea1',
+      title = bay ? 'Firehall · Below-grade plan' : 'Below-grade site plan', svg = studySVG(w, h, title),
+      mesh = siteSubgradeCut(study, offset),
+      geometry = drawingGeometry(mesh, sourceModel, {
+        include: ({ layer }) => !/Ripples|Concrete_Details|Overhead_Crew_Connection/.test(layer)
+      }),
+      pens = drawingPens({ widths: [0.16], colors: ['#657971'] }),
+      frame = renderDrawing(geometry, SITE_SUBGRADE_CAMERA, [], paper, 'auto', false, centeredPlacement(), true, pens,
+        { region: { width: w - 2 * margin, height: h - top - 91 }, washLightness: 0.31, scales: siteScales }),
+      tile = floorView(frame, '', margin, top), [area] = tile.children,
+      colours = area.querySelector('[data-layer="Colour wash"]');
+    colours.replaceChildren(...frame.exportFills().map(({ fill, d }) => svgElement('path', { fill, d })));
+    markSvgLayer(colours, 'Colour fills');
+    tile.replaceChildren(area);
+    svg.classList.add('drawing-sheet');
+    svg.setAttribute('width', paper.width + 'in');
+    svg.setAttribute('height', paper.height + 'in');
+    svg.setAttribute('font-family', 'system-ui, sans-serif');
+    svg.dataset.siteSection = 'subgrade-plan';
+    svg.dataset.siteParcel = '4';
+    studyMark(svg, 'rect', { width: w, height: h, fill: '#ffffff' });
+    svg.append(tile);
+    const text = (x, y, content, size, options = {}) => studyMark(svg, 'text', { x, y, fill: ink, 'font-size': size, ...options }, content);
+    text(margin, 40, 'POLY NATION  /  WEST VILLAGE  /  PARCEL 4', 15, { 'font-weight': 700, 'letter-spacing': 1.4 });
+    text(w - margin, 40, 'PN–SI–' + String(index + 1).padStart(2, '0'), 16, { 'text-anchor': 'end' });
+    text(margin, 78, title, 32, { 'font-weight': 680 });
+    text(margin, 106, `Horizontal cut at ${siteSubgradeHeightLabel(offset)} relative to the ground floor.`, 15);
+    for (const y of [125, h - 76]) studyMark(svg, 'line', { x1: margin, y1: y, x2: w - margin, y2: y, stroke: rule });
+    const project = ([x, z]) => [frame.originX + dot([x, 0, z], frame.basis.right) * frame.scale,
+      frame.originY - dot([x, 0, z], frame.basis.up) * frame.scale];
+    if (bay && offset < 0) studyMark(area, 'polygon', { points: bay.connection.outline.map(project).join(' '),
+      fill: 'none', stroke: ink, 'stroke-width': 1.5, 'stroke-dasharray': '4 3' });
+    if (bay && plan.floor + offset > bay.deck) {
+      const centerLane = bay.slipCenters[Math.floor(bay.slipCenters.length / 2)],
+        labels = [
+          [bay.point(bay.rim - bay.boat.length * 0.73, centerLane), 'Rescue boat slips'],
+          [bay.point((bay.back + bay.quayBack) / 2, 0), bay.serviceFloor > bay.deck + 0.45 ? 'Quay stairs to crew level' : 'Service quay'],
+          [bay.point(bay.end + 1.0, centerLane), bay.primaryCanal ? 'Launch into primary canal' : 'Launch into canal'],
+          [bay.connection.outline.reduce(([atX, atZ], [x, z], _, points) => [atX + x / points.length, atZ + z / points.length], [0, 0]),
+            offset < 0 ? 'Dashed outline · crew hallway above' : 'Ground-floor crew hallway']
+        ];
+      const marks = studyMark(area, 'g', { 'aria-label': 'Firehall plan locations' });
+      markSvgLayer(marks, 'Firehall plan locations');
+      for (const [i, [point, label]] of labels.entries()) {
+        const [px, py] = project(point);
+        studyMark(marks, 'circle', { cx: px, cy: py, r: 10, fill: '#fff', stroke: ink, 'stroke-width': 1.1 });
+        studyMark(marks, 'text', { x: px, y: py + 4, fill: ink, 'font-size': 11, 'font-weight': 700, 'text-anchor': 'middle' }, String(i + 1));
+        text(margin + (i % 2) * 277, h - 50 + Math.floor(i / 2) * 23, `${i + 1}   ${label}`, 13);
+      }
+    }
+    if (bay) {
+      // Locate the enlarged cut in the actual relationship between ring, crew hallway and canal.
+      const insetSize = 252, left = w - margin - insetSize, insetTop = top + 33,
+        [cx, cz] = plan.position, footprint = [...bay.outline, ...bay.clearance, ...(bay.workshop?.outline ?? [])],
+        radius = Math.max(plan.radius, ...footprint.map(([x, z]) => Math.max(Math.abs(x - cx), Math.abs(z - cz)))) + 8,
+        scale = insetSize / (2 * radius), centre = insetSize / 2,
+        mapPoint = ([x, z]) => [centre - (x - cx) * scale, centre - (z - cz) * scale],
+        path = points => 'M' + points.map(point => mapPoint(point).map(value => value.toFixed(1)).join(',')).join('L') + 'Z',
+        locator = studyMark(svg, 'svg', { x: left, y: insetTop, width: insetSize, height: insetSize, overflow: 'hidden', 'data-site-locator': 'firehall' }),
+        canal = plan.surface.proposed.filter(triangle => [[0, cx], [1, cz]].every(([axis, origin]) =>
+          triangle.some(p => p[axis] <= origin + radius) && triangle.some(p => p[axis] >= origin - radius))),
+        ring = [sourceModel.R, sourceModel.r].map(r => Array.from({ length: 96 }, (_, i) => {
+          const angle = i * TAU / 96, reach = r === sourceModel.R ? coreBoundaryRadius(sourceModel, r, angle - plan.angle) : r;
+          return [cx + reach * Math.cos(angle), cz + reach * Math.sin(angle)];
+        }));
+      text(left, insetTop - 12, 'Firehall and permanent ring', 14, { 'font-weight': 650 });
+      studyMark(locator, 'rect', { width: insetSize, height: insetSize, fill: '#f4f5ef', stroke: rule });
+      studyMark(locator, 'path', { d: canal.map(path).join(''), fill: '#b5d0d5' });
+      studyMark(locator, 'path', { d: ring.map(path).join(''), fill: '#d6dfd5', 'fill-rule': 'evenodd', stroke: '#758b80' });
+      studyMark(locator, 'path', { d: [bay.outline, bay.connection.outline, bay.workshop?.outline].filter(Boolean).map(path).join(''),
+        fill: '#647e72', stroke: ink, 'stroke-width': 0.8 });
+    }
+    const indicator = studyMark(svg, 'g', { fill: ink, 'font-size': 13 });
+    drawScaleIndicator(indicator, frame.denominator, w - margin, h - 37, ink, frame.basis);
+    return siteDrawingPreview(svg, title, index);
   }
 
   // Put the north–south section line back on its mapped parcel for orientation.
@@ -1109,7 +1196,7 @@ const openDrawingWorkspace = (() => {
       contextTop = plan.foundation + contextGeometry.points.reduce((peak, point) => Math.max(peak, point[1]), 0),
       w = paper.width * DRAWING_PIXELS_PER_INCH, h = paper.height * DRAWING_PIXELS_PER_INCH,
       margin = 48, ink = '#223b35', rule = '#9aaea1', water = '#83afb8', earth = '#e6decb',
-      scales = [50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 5000],
+      scales = siteScales,
       pens = drawingPens({ mode: 'component', widths: [0.31, 0.20, 0.13], colors: ['#3b5c51', '#54574e', '#8a9790'],
         components: { core: 0, circulation: 0, docks: 1, modules: 2, rides: 2, site: 2 } }),
       pale = drawingPens({ widths: [0.14], colors: ['#abb2af'] }),
@@ -1298,6 +1385,7 @@ const openDrawingWorkspace = (() => {
 
       return siteDrawingPreview(svg, title, index);
     });
+    sections.push(renderSiteSubgradePlan(siteWorkspace.subgradeStudy(sourceModel), sections.length));
     sections.push(renderSiteFoundationAxo(study, contextGeometry, scales, pale, sections.length));
     const lettering = renderCanalLettering(study, sections.length);
     if (lettering) sections.push(lettering);
@@ -1562,17 +1650,20 @@ const openDrawingWorkspace = (() => {
     try {
       if (settings.document) {
         lobbyPages = settings.document === 'lobbies' ? renderLobbyPages(paper) : [];
-        sitePages = settings.document === 'site-sections' ? renderSiteSections() : [];
+        const subgrade = settings.document === 'site-subgrade' ? siteWorkspace.subgradeStudy(sourceModel) : null;
+        syncSiteSubgradeHeight(subgradeField, subgradeHeight, subgradeValue, subgrade, settings.subgradeOffset);
+        sitePages = subgrade ? [renderSiteSubgradePlan(subgrade, 0, subgradeHeight.valueAsNumber)] :
+          settings.document === 'site-sections' ? renderSiteSections() : [];
         const pages = settings.document === 'lobbies'
           ? lobbyPages.map(({ preview }) => preview)
-          : settings.document === 'site-sections' ? sitePages.map(({ preview }) => preview)
+          : siteDrawingDocument() ? sitePages.map(({ preview }) => preview)
             : drawingSetPages(settings.document, siteWorkspace.designModel(sourceModel), sourceAssignments);
         $('printDocument').disabled = !pages.length;
         if (!pages.length) {
           const message = document.createElement('p');
           message.className = 'hint';
-          message.textContent = settings.document === 'site-sections'
-            ? 'Load live terrain in Site to generate sections for the current placement.'
+          message.textContent = siteDrawingDocument()
+            ? 'Load live terrain in Site to generate drawings for the current placement.'
             : 'No shared lobbies in this design. Set an Attract relationship in Massing to generate one where space allows.';
           pages.push(message);
         }
@@ -1946,6 +2037,7 @@ const openDrawingWorkspace = (() => {
     $('phase3DrawingControls').hidden = $('phase3DrawingStatus').hidden = generatePhase3Button.hidden = !phase3;
     $('printDocument').textContent = phase3 ? 'Print / save Phase 3 PDF' : 'Print / save PDF';
     $('siteDrawingControls').hidden = settings.document !== 'site-sections';
+    if (settings.document !== 'site-subgrade' || !siteWorkspace.hasTerrain) subgradeField.hidden = true;
     $('drawingSiteContext').value = settings.siteContextStrength;
     $('drawingSiteContextValue').value = settings.siteContextStrength + '%';
     syncLobbyControls();
@@ -2096,6 +2188,11 @@ const openDrawingWorkspace = (() => {
     queueDrawing();
   }
   $('drawingDocument').onchange = (event) => selectDocument(event.target.value);
+  subgradeHeight.oninput = () => {
+    settings.subgradeOffset = subgradeHeight.valueAsNumber;
+    subgradeValue.textContent = siteSubgradeHeightLabel(settings.subgradeOffset);
+  };
+  subgradeHeight.onchange = queueDrawing;
   $('openPhase3Deliverables').onclick = () => selectDocument('phase3');
   generatePhase3Button.onclick = renderPhase3;
   function syncPhase3Photos(message = '') {
@@ -2648,7 +2745,7 @@ const openDrawingWorkspace = (() => {
       window.print();
       return;
     }
-    if (settings.document === 'site-sections') {
+    if (siteDrawingDocument()) {
       if (!sitePages.length) return;
       prepareVectorPrint(sitePages.map(({ vector }) => vector()), SITE_SECTION_PAPER);
       window.print();
@@ -2741,7 +2838,7 @@ const openDrawingWorkspace = (() => {
       if (cranePages.length && !$('printDocument').disabled)
         prepareVectorPrint(cranePages.map(({ vector }) => vector()), CRANE_DRAWING_PAPER);
     }
-    else if (settings.document === 'site-sections') {
+    else if (siteDrawingDocument()) {
       if (sitePages.length) prepareVectorPrint(sitePages.map(({ vector }) => vector()), SITE_SECTION_PAPER);
     }
     else if (settings.document === 'lobbies' && lobbyPages.length)

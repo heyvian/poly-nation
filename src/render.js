@@ -168,15 +168,18 @@ const openRenderWorkspace = (() => {
     extent = $('renderExtent'),
     daylight = $('renderDaylight'),
     interior = $('renderInterior'),
+    subgradeField = $('renderSubgradeField'), subgradeHeight = $('renderSubgradeHeight'), subgradeValue = $('renderSubgradeValue'),
     camera = { az: -0.8, el: 0.63, zoom: 1, pan: 0, panX: 0 };
   let assembly, lighting, envelope, source, signature, assignments, context, renderer, fallback, motion;
   let conditions, lightStamp, districtView;
   let cut = Infinity, importedCamera = false, retainedLevel = 0;
-  registerModelMotion(panel, () => assembly ? { mesh: assembly, context, renderer, cut, present,
+  let cutStudy, cutStudySource, subgradeOffset = null, cutStudyRevision;
+  const belowGrade = () => level.value === '-1';
+  registerModelMotion(panel, () => assembly && !belowGrade() ? { mesh: assembly, context, renderer, cut, present,
     tick: (now) => siteWorkspace.animateSeasonalScene(now, assembly, motion, context, renderer, cut) } : null);
   function present() {
     if (!assembly || panel.hidden) return;
-    lightRenderScene(assembly, conditions, Number(daylight.value) / 100, Number(interior.value) / 100);
+    if (!belowGrade()) lightRenderScene(assembly, conditions, Number(daylight.value) / 100, Number(interior.value) / 100);
     $('renderDaylightValue').textContent = daylight.value + '%';
     $('renderInteriorValue').textContent = interior.value + '%';
     if (renderer) paintWebGL(canvas, context, renderer, camera);
@@ -191,9 +194,11 @@ const openRenderWorkspace = (() => {
       lighting.roofTransmission = renderRoofTransmission(envelope, light);
       lightStamp = next;
     }
-    $('renderConditions').textContent = `${winter ? 'Winter' : 'Summer'} · ${date} · ${clock} · ${Math.round(light.altitude * 180 / Math.PI)}° sun altitude · Set in Site`;
+    $('renderConditions').textContent = belowGrade() ? 'Below-grade cutaway · Study daylight' :
+      `${winter ? 'Winter' : 'Summer'} · ${date} · ${clock} · ${Math.round(light.altitude * 180 / Math.PI)}° sun altitude · Set in Site`;
     $('renderLoadTerrain').hidden = siteWorkspace.hasTerrain;
     extent.disabled = !siteWorkspace.hasTerrain;
+    for (const control of [extent, modules, daylight, interior]) control.closest('label').hidden = belowGrade();
   }
 
   function fitView() {
@@ -203,6 +208,26 @@ const openRenderWorkspace = (() => {
   }
 
   function rebuild(fit = false) {
+    if (belowGrade()) {
+      const revision = siteWorkspace.revision;
+      if (!cutStudy || cutStudySource !== source || cutStudyRevision !== revision) {
+        cutStudy = siteWorkspace.subgradeStudy(source);
+        cutStudySource = source;
+        cutStudyRevision = revision;
+      }
+      syncSiteSubgradeHeight(subgradeField, subgradeHeight, subgradeValue, cutStudy, subgradeOffset);
+      assembly = siteSubgradeCut(cutStudy, subgradeHeight.valueAsNumber);
+      // The section uses the same concrete and water surfaces, lit for legibility at any saved time of day.
+      prepareRenderSurfaces(assembly, source, assignments, false);
+      if (renderer) uploadWebGLMesh(context, renderer, assembly);
+      motion = envelope = null;
+      syncConditions();
+      if (fit) fitView();
+      present();
+      return;
+    }
+    cutStudy = null;
+    subgradeField.hidden = true;
     const scene = buildRenderScene(source, assignments, {
       visible: Number(level.value), extent: extent.value, modules: modules.checked, gpu: Boolean(renderer), lighting
     });
@@ -233,7 +258,8 @@ const openRenderWorkspace = (() => {
   $('renderSnapshot').onclick = () => {
     if (!assembly) return;
     present();
-    const { winter, date } = conditions, status = $('renderSnapshotStatus');
+    const { winter, date } = conditions, status = $('renderSnapshotStatus'),
+      subject = belowGrade() ? 'below-grade' : winter ? 'winter' : 'summer';
     (fallback?.canvas ?? canvas).toBlob((image) => {
       if (!image) {
         status.textContent = 'The browser could not capture this view.';
@@ -241,7 +267,7 @@ const openRenderWorkspace = (() => {
       }
       const url = URL.createObjectURL(image), download = document.createElement('a');
       download.href = url;
-      download.download = `poly-nation-${winter ? 'winter' : 'summer'}-${date}.png`;
+      download.download = `poly-nation-${subject}-${date}.png`;
       download.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       status.textContent = 'Snapshot downloaded.';
@@ -250,9 +276,19 @@ const openRenderWorkspace = (() => {
   extent.onchange = () => rebuild(true);
   for (const control of [daylight, interior]) control.oninput = present;
   level.onchange = () => {
+    const wasBelowGrade = retainedLevel === -1;
     retainedLevel = Number(level.value);
+    if (belowGrade() || wasBelowGrade) {
+      stopModelMotion();
+      Object.assign(camera, belowGrade() ? SITE_SUBGRADE_CAMERA : { az: -0.8, el: 0.63 });
+    }
     rebuild(true);
   };
+  subgradeHeight.oninput = () => {
+    subgradeOffset = subgradeHeight.valueAsNumber;
+    syncSiteSubgradeHeight(subgradeField, subgradeHeight, subgradeValue, cutStudy, subgradeOffset);
+  };
+  subgradeHeight.onchange = () => { if (belowGrade()) rebuild(); };
   modules.onchange = () => rebuild();
   function open(model, materials, fit = true) {
     if (!renderer && !fallback) {
@@ -268,24 +304,33 @@ const openRenderWorkspace = (() => {
     assignments = materials;
     signature = next;
     if (!lighting || changed) lighting = makeRenderLighting(model, state.seed);
-    if (changed) {
+    const hasTerrain = siteWorkspace.hasTerrain;
+    const wasBelowGrade = belowGrade();
+    if (changed || !level.options.length || hasTerrain !== Boolean(level.querySelector('option[value="-1"]'))) {
       level.replaceChildren(
         new Option('Whole building', '0'),
         ...model.layers.map((_, i) => new Option(
-          i === 0 ? 'Ground floor cutaway' : 'Cutaway through level ' + (i + 1), String(i + 1)))
+          i === 0 ? 'Ground floor cutaway' : 'Cutaway through level ' + (i + 1), String(i + 1))),
+        ...(hasTerrain ? [new Option('Below-grade cutaway', '-1')] : [])
       );
-      level.value = String(Math.min(retainedLevel, model.layers.length));
+      level.value = String(retainedLevel < 0 && !hasTerrain ? 0 : Math.min(retainedLevel, model.layers.length));
     }
-    rebuild(!importedCamera && (changed && fit || districtView !== (siteWorkspace.hasTerrain && extent.value !== 'building')));
+    if (!importedCamera && belowGrade() && !wasBelowGrade) Object.assign(camera, SITE_SUBGRADE_CAMERA);
+    const reframe = belowGrade() ? !wasBelowGrade || changed : changed && fit || wasBelowGrade || districtView !== (hasTerrain && extent.value !== 'building');
+    rebuild(!importedCamera && reframe);
     importedCamera = false;
   }
   open.exportDesign = () => ({
     extent: extent.value, level: retainedLevel, daylight: daylight.valueAsNumber, interior: interior.valueAsNumber,
-    modules: modules.checked, camera: { ...camera }
+    modules: modules.checked, camera: { ...camera }, subgradeOffset
   });
   open.restoreDesign = (saved) => {
     restoreProjectSelect(extent, saved.extent);
-    retainedLevel = Number.isInteger(saved.level) ? clamp(saved.level, 0, 10) : 0;
+    retainedLevel = Number.isInteger(saved.level) ? clamp(saved.level, -1, 10) : 0;
+    subgradeOffset = Number.isFinite(saved.subgradeOffset) ? saved.subgradeOffset : null;
+    // The saved view may have changed while the same project model is still active.
+    signature = null;
+    level.replaceChildren();
     for (const [control, value] of [[daylight, saved.daylight], [interior, saved.interior]])
       if (Number.isFinite(value)) control.value = clamp(value, Number(control.min), Number(control.max));
     if (typeof saved.modules === 'boolean') modules.checked = saved.modules;
@@ -293,7 +338,7 @@ const openRenderWorkspace = (() => {
   };
   open.close = () => {
     releaseModelRenderer(canvas, context, renderer, fallback);
-    assembly = motion = lighting = envelope = context = renderer = fallback = null;
+    assembly = motion = lighting = envelope = cutStudy = cutStudySource = context = renderer = fallback = null;
   };
   return open;
 })();

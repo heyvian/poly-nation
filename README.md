@@ -137,6 +137,8 @@ Dry bays with at least 2.7 m of modeled headroom and a route to grade can house 
 
 An enclosed hallway connects a nearby usable ground-floor dock bay to the crew gallery and workshop. The hall can widen into a dry repair room where the bank allows. Glazed lanterns light the slips. Sectional doors rise into tracks above the craft, solid wall panels seal the spaces between the doors, and foundations stay out of the launch space. A switchback stair and service lift reach the lower quay at higher banks. Site Drawings includes the hall in plan, longitudinal section and cross-section. Where no canal hall fits, the ring can hold the permanent Firehall programme.
 
+With terrain loaded, select **Site → Below grade** or **Render → View → Below-grade cutaway** to inspect the Firehall slips. The cut is measured from the main ground floor. Use **Plan** for north-up or orbit for an oblique view. The dashed outline shows the ground-floor crew hallway above the cut. In **Drawings → Document sets → Below-grade site plan**, set the cut and export the vector SVG or a single-sheet PDF. The West Village site sections include the standard cut alongside the vertical Firehall sections.
+
 Pumphouse Theatre uses the exact vector footprint from the studio plan with an estimated 9 m extrusion above local grade. With the site linked, paths, bridge structures and the theatre are checked against each floor’s installed dock envelope and the corridor swept from the crane staging position to the dock. Affected bays are omitted from the frame and layout. The climbing wall favours the resulting blank façade where its ground landing and climbing clearance fit.
 
 
