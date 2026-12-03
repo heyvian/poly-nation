@@ -7,9 +7,10 @@ signal save_requested
 signal mode_selected(mode: String)
 signal quality_selected(quality: int)
 signal capture_requested
+signal photo_requested
 signal regenerate(values: Dictionary)
 signal lift_requested(stop: int)
-signal swing_requested
+signal action_requested
 signal daylight_changed(date: String, minutes: float)
 signal season_changed(season: String)
 signal life_changed(setting: String, enabled: bool)
@@ -39,9 +40,10 @@ var time_label: Label
 var season_picker: OptionButton
 var life_box: VBoxContainer
 var life_options: Dictionary = {}
-var swing_button: Button
+var action_button: Button
 var save_button: Button
 var capture_button: Button
+var photo_button: Button
 var mode: String = "Model"
 var busy := false
 
@@ -124,6 +126,11 @@ func _ready() -> void:
 	quality.select(1)
 	quality.item_selected.connect(func(index): quality_selected.emit(index))
 	top.add_child(quality)
+	photo_button = button("Photo", func(): photo_requested.emit())
+	photo_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	photo_button.tooltip_text = "Photo mode  ·  P"
+	photo_button.disabled = true
+	top.add_child(photo_button)
 	var side := PanelContainer.new()
 	side.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	side.offset_top = 69
@@ -285,14 +292,14 @@ func _ready() -> void:
 	lift_button = button("Take lift  ·  E", func(): lift_requested.emit(floor_select.get_selected_id()))
 	lift_box.add_child(lift_button)
 	lift_box.hide()
-	swing_button = button("Board Tower swings",func(): swing_requested.emit())
-	swing_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	swing_button.offset_top = -111
-	swing_button.offset_bottom = -64
-	swing_button.offset_left = -5
-	swing_button.offset_right = 205
-	base.add_child(swing_button)
-	swing_button.hide()
+	action_button = button("Board Tower swings",func(): action_requested.emit())
+	action_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	action_button.offset_top = -111
+	action_button.offset_bottom = -64
+	action_button.offset_left = -5
+	action_button.offset_right = 205
+	base.add_child(action_button)
+	action_button.hide()
 	_set_view_buttons(false)
 
 func set_status(message: String, working := false) -> void:
@@ -301,6 +308,7 @@ func set_status(message: String, working := false) -> void:
 	progress.visible = working
 	busy = working
 	season_picker.disabled = working
+	photo_button.disabled = working or save_button.disabled
 	for option in life_options.values():
 		option.disabled = working
 
@@ -331,6 +339,7 @@ func show_project(filename: String, info: Dictionary, authored: Dictionary) -> v
 	set_season(str(authored.site.season))
 	save_button.disabled = false
 	capture_button.disabled = false
+	photo_button.disabled = false
 	_set_view_buttons(true)
 
 func show_mode(id: String) -> void:
@@ -338,8 +347,14 @@ func show_mode(id: String) -> void:
 	for view in view_buttons:
 		view_buttons[view].set_pressed_no_signal(view == mode)
 	lift_box.hide()
-	swing_button.hide()
-	hint.text = "WASD walk   ·   Shift faster   ·   Esc releases mouse" if id == "Explore" else "Drag to orbit   ·   Scroll to zoom   ·   Middle drag to pan"
+	action_button.hide()
+	if id == "Explore":
+		show_speed(1)
+	else:
+		hint.text = "Drag to orbit   ·   Scroll to zoom   ·   Middle drag to pan"
+
+func show_speed(speed: int) -> void:
+	hint.text = "WASD walk   ·   Shift %d×   ·   Esc releases mouse" % speed
 
 func show_lift(stops: Array, origin: int, onboard := false) -> void:
 	if origin < 0:
@@ -370,10 +385,10 @@ func _emit_daylight() -> void:
 func set_season(season: String) -> void:
 	season_picker.select(1 if season == "winter" else 0)
 
-func show_swing(text: String) -> void:
-	swing_button.visible = not text.is_empty()
-	if swing_button.visible:
-		swing_button.text = text + "  ·  E"
+func show_action(text: String) -> void:
+	action_button.visible = not text.is_empty()
+	if action_button.visible:
+		action_button.text = text + "  ·  E"
 
 func _set_view_buttons(enabled: bool) -> void:
 	for item in view_buttons.values():

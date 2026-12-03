@@ -11,8 +11,10 @@ function desktopTrack(tracks, id, duration, interval, pose, returnTrip = false) 
   tracks[id] = { type: 'track', duration, returnTrip, frames: Array.from({ length: count + 1 }, (_, i) => pose(i * duration / count)) };
 }
 
-function desktopRideMotion({ mesh, motion, placed }, point, authored) {
-  const tracks = {};
+function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
+  const tracks = {}, rides = [], at = ([x,z], y) => [x,y,z],
+    board = (id, name, anchor, part, eye, forward, rule, other = {}) =>
+      rides.push({ id, name, anchor, part, eye, forward, rule, range:2.65, ...other });
   if (motion) {
     const { features, terrain, airship, customWheel, winter } = motion, wheel = features.wheel;
     if (wheel) {
@@ -20,6 +22,8 @@ function desktopRideMotion({ mesh, motion, placed }, point, authored) {
       tracks.wheel = { type: 'wheel', pivot: [x,wheel.y,z], tangent: [u-x,0,v-z],
         depth: [s-x,0,t-z], radius: SITE_WHEEL_RADIUS-1.7, water: wheel.water, custom: customWheel,
         spokes: siteWheelPose(0).spokes };
+      board('wheel','Ferris wheel',at(wheel.at(0,wheel.center-2.53),wheel.water+0.47),
+        'wheel',[x,0,z],desktopYaw(wheel.normal+Math.PI),'wheel',{ range:2.25 });
     }
     for (const [i, coaster] of (features.coasters ?? []).filter(Boolean).entries()) {
       siteCoasterTrainPose(coaster,0);
@@ -28,38 +32,56 @@ function desktopRideMotion({ mesh, motion, placed }, point, authored) {
         const { p, forward, up } = siteCoasterTrainPose(coaster,time).car(j);
         return desktopPose(p,forward,up);
       });
+      const car = Math.floor((coaster.cars-1)/2), {p,forward,up} = siteCoasterTrainPose(coaster,0).car(car);
+      board(`coaster-${i}`,'Roller coaster',at(coaster.station,coaster.approach.levels.at(-1)[1]),
+        `coaster-${i}-${car}`,p.map((value,j)=>value+up[j]*1.40),forward,'stop',{ period,end:6.35,range:3.1 });
     }
     for (const [i, ride] of (features.swings ?? []).filter(Boolean).entries()) {
       const rest = siteSwingBoatPose(ride,terrain,0), [x,z] = ride.at(0,rest.middle), direction = desktopYaw(ride.tangent);
+      board(`boat-${i}`,'Ocean Motion',at(ride.landing,ride.water+0.64),`boat-${i}`,
+        rest.point(0.53,0,1.65),direction,'stop',{ period:34,end:4.7,also:29.8 });
       desktopTrack(tracks,`boat-${i}`,34,0.10,time => {
         const { pitch } = siteSwingBoatPose(ride,terrain,time), cos = Math.cos(pitch), sin = Math.sin(pitch);
         return desktopPose([x,rest.axle,z], [direction[0]*cos,sin,direction[2]*cos],
           [-direction[0]*sin,cos,-direction[2]*sin]);
       });
-      const bank = desktopYaw(ride.normal), at = (u,v,h) => {
+      const bank = desktopYaw(ride.normal), atGate = (u,v,h) => {
         const [sx,sz] = ride.at(u,rest.middle+v);
         return [sx,ride.water+h,sz];
       };
       desktopTrack(tracks,`boat-${i}-threshold`,34,0.10,time => {
         const open = siteSwingBoatGate(time), rotation = Math.atan2(0.30*open,0.30-0.18*open), sin = Math.sin(rotation);
-        return desktopPose(at(0,-1.36,0.66),direction,[bank[0]*sin,Math.cos(rotation),bank[2]*sin]);
+        return desktopPose(atGate(0,-1.36,0.66),direction,[bank[0]*sin,Math.cos(rotation),bank[2]*sin]);
       });
       for (const side of [-1,1]) desktopTrack(tracks,`boat-${i}-gate-${side}`,34,0.10,time => {
         const rotation = siteSwingBoatGate(time)*Math.PI/2, c = -side*Math.cos(rotation), s = -Math.sin(rotation);
-        return desktopPose(at(side*0.89,-1.35,1.16),[direction[0]*c+bank[0]*s,0,direction[2]*c+bank[2]*s]);
+        return desktopPose(atGate(side*0.89,-1.35,1.16),[direction[0]*c+bank[0]*s,0,direction[2]*c+bank[2]*s]);
       });
     }
     for (const [i, ride] of (features.bumpers ?? []).filter(Boolean).entries()) {
       const level = ride.water+(winter ? 0.105 : 0.04), duration = 160, steps = Math.ceil(duration/0.3),
-        samples = ride.launch.map(() => []);
+        samples = ride.launch.map(() => []),
+        deck = ride.approach.levels.at(-1)[1],
+        fleet = siteBumperFleet(ride,0), axis = siteLine(ride.at(0,ride.from+1.18),ride.tangent),
+        station = ride.at(0,ride.from+1.18);
+      const berth = fleet.map((car,j)=>({j,gap:Math.hypot(car.x-station[0],car.z-station[1])}))
+        .sort((a,b)=>a.gap-b.gap)[0];
+      if (berth) {
+        const car = fleet[berth.j], side = dot(sub([car.x,car.z],station),axis(1).map((n,k)=>n-station[k])),
+          dock = ride.at(clamp(side,-2.45,2.45),ride.from+1.98), part = `bumper-${i}-${berth.j}`;
+        board(part,'Bumper hovercraft',at(dock,deck),part,[car.x,level+1.51,car.z],desktopYaw(car.angle),'bumper',
+          { range:2.25 });
+      }
       for (let sample=0; sample<=steps; sample++)
         siteBumperFleet(ride,sample*duration/steps).forEach(({x,z,angle},j) => samples[j].push(desktopPose([x,level,z],desktopYaw(angle))));
-      samples.forEach((frames,j) => { tracks[`bumper-${i}-${j}`] = { type:'track', duration, returnTrip:true, frames }; });
+      samples.forEach((frames,j) => { tracks[`bumper-${i}-${j}`] = { type:'track', duration, returnTrip:true,
+        stop:j===berth?.j ? 7 : 0, frames }; });
     }
     for (const route of motion.nativeCanal ?? []) desktopTrack(tracks,route.id,route.duration,0.12,time => {
       const {p,angle} = siteCanalLifePose(route,time);
       return desktopPose(p,desktopYaw(angle));
     });
+    desktopDockTrips(motion, placed.sitePlan, tracks, board);
     desktopTrack(tracks,'blimp',84,0.20,time => {
       const { position:[x,z], cargo, heading } = siteCargoFlightPose(airship,time);
       return desktopPose([x,cargo,z],desktopYaw(heading));
@@ -74,7 +96,9 @@ function desktopRideMotion({ mesh, motion, placed }, point, authored) {
       if (group.layer.startsWith('Site_Cargo_Blimp_') && !group.nativeMotion) group.nativeMotion = 'blimp';
   }
   const crane = placed.crane;
-  if (crane && !mesh.craneLogistics && craneTravelStage(state.craneStage) && authored.workspaces?.craneMotion?.paused !== true) {
+  const station = crane?.runway === 'elevated' && craneRideStage(state.craneStage) && placed.sitePlan?.gantryBoarding;
+  if (crane && !mesh.craneLogistics && craneTravelStage(state.craneStage) &&
+      (station || authored.workspaces?.craneMotion?.paused !== true)) {
     // The elevated ring has uninterrupted rails. Moat gantries retain their
     // study pose until the native viewer can coordinate their bascule crossings.
     if (crane.runway !== 'moat') {
@@ -84,10 +108,92 @@ function desktopRideMotion({ mesh, motion, placed }, point, authored) {
         if (group.layer === 'Crane_Motion_End' || group.layer === 'Crane_Caterpillar_End') moving = false;
         if (moving) group.nativeMotion = 'gantry';
       }
-      tracks.gantry = { type: 'orbit', pivot: point([0,0,0]), period: state.craneStage === 'idle' ? 82 : 58 };
+      const period = state.craneStage === 'idle' ? 82 : 58;
+      tracks.gantry = { type: 'orbit', pivot: point([0,0,0]), period, stop: station ? 8.5 : 0 };
+      if (station) {
+        const cars = craneCaterpillarPose(crane, crane.boarding.angle, 1);
+        for (let side=0; side<2; side++) {
+          const { angle, shift, lift } = cars[side*(crane.boarding.cars ?? 5)], radius = crane.tower+shift,
+            anchor = at(station.at((side*2-1)*7.0,station.platformInside+0.60),station.deck),
+            eye = point([radius*Math.cos(angle),crane.groundRail+lift+1.49,radius*Math.sin(angle)]),
+            forward = sub(point(desktopYaw(angle+Math.PI/2)),point([0,0,0]));
+          board(`gantry-${side}`,'Gantry ride',anchor,'gantry',eye,forward,'stop',{period:period+8.5,end:8.5});
+        }
+      }
     }
   }
-  return tracks;
+  for (const node of graph.nodes.filter(node => node.slidePath && graph.reachable.has(node.id))) {
+    const path = node.slidePath.map(point), lengths = [0];
+    for (let i=1;i<path.length;i++) lengths.push(lengths.at(-1)+Math.hypot(...sub(path[i],path[i-1])));
+    const slide = `slide-${node.id}`;
+    board(slide,'Waterslide',path[0],slide,path[0],[1,0,0],'slide',
+      {path,lengths,duration:lengths.at(-1)/6.2,exit:path.at(-1),range:2.2});
+  }
+  return { tracks, rides };
+}
+
+// A rented craft starts and ends at its existing berth. Only connect a berth
+// to a fitted canal course when the hull fits along the connecting leg.
+function desktopDockTrips(motion, plan, tracks, board) {
+  const { features, canal, winter } = motion, privateReach = plan.boatBay?.clearance,
+    open = p => plan.water?.overlaps(p) && !(privateReach && siteInsideOutline(p,privateReach)),
+    kindHeight = { electric:1.27, rowboat:0.96, kayak:0.89, canoe:1.02, sled:0.94, iceBike:1.57, snowmobile:1.48 };
+  for (const [i,dock] of (features.docks ?? []).entries()) if (dock) {
+    const { float, normal, water } = dock,
+      otherDocks = features.docks.filter(Boolean).map(p=>p.float.footprint),
+      moored = float.fleet[winter ? 'winter' : 'summer'];
+    for (const item of moored) {
+      const { kind, point:[x,z], y, angle, width, length, tie, label } = item,
+        out = siteLine([x,z],normal), launch = out(Math.max(1.50,width+0.52)),
+        hull = (p, heading) => siteFootprintAt(p,width+0.10,length+0.15,heading),
+        clear = (p, heading) => hull(p,heading).every(q=>open(q) &&
+          !otherDocks.some(outline=>siteInsideOutline(q,outline))),
+        reach = (a,b,heading) => {
+          const segments = Math.max(1,Math.ceil(Math.hypot(...sub(a,b))/0.60));
+          return Array.from({length:segments+1},(_,j)=>drawingMix(a,b,j/segments)).every(p=>clear(p,heading));
+        };
+      if (!reach([x,z], launch, angle)) continue;
+      const nearby = canal.filter(route=>Math.hypot(route.points[0][0]-x,route.points[0][2]-z)<42),
+        choices = nearby.flatMap(({points})=>points.slice(0,-1).filter((_,j)=>j%4===0).map(sample=>{
+          const q = [sample[0],sample[2]], j=points.indexOf(sample);
+          return { q, distance:Math.hypot(...sub(q,launch)), points, j };
+        })).sort((a,b)=>a.distance-b.distance);
+      const course = choices.find(({q,distance})=>distance<=17 &&
+        reach(launch,q,Math.atan2(q[1]-launch[1],q[0]-launch[0])));
+      let waypoints;
+      if (course) {
+        const { points,j } = course, ring = points.slice(0,-1);
+        waypoints = [[x,z],launch,...[...ring.slice(j),...ring.slice(0,j+1)].map(([u,,v])=>[u,v]),launch,[x,z]];
+      } else {
+        // Narrow coves can still offer an out-and-back along a fitted parallel reach.
+        const lane = siteLine(launch,angle);
+        const end = [16,-16,11,-11,7,-7].map(d=>lane(d)).find(q=>reach(launch,q,angle));
+        if (!end) continue;
+        waypoints = [[x,z],launch,end,launch,[x,z]];
+      }
+      const lengths = [0];
+      for (let j=1;j<waypoints.length;j++) lengths.push(lengths.at(-1)+Math.hypot(...sub(waypoints[j],waypoints[j-1])));
+      const total = lengths.at(-1), cruise = ({electric:3.05,rowboat:1.55,kayak:2.02,canoe:1.65,sled:2.60,iceBike:3.1,snowmobile:4.5})[kind],
+        duration = total/cruise+2.8, direction = desktopYaw(angle),
+        routePose = distance => {
+          const i = Math.max(1,lengths.findIndex(s=>s>=distance));
+          return drawingMix(waypoints[i-1],waypoints[i],clamp((distance-lengths[i-1])/Math.max(0.001,lengths[i]-lengths[i-1]),0,1));
+        };
+      const id = `dock-${i}-${kind}`;
+      desktopTrack(tracks,id,duration,0.12,time=>{
+        if (time<=1.4 || time>=duration-1.4) return desktopPose([x,y,z],direction);
+        const distance = clamp((time-1.4)*cruise,0,total), [u,v] = routePose(distance),
+          a = routePose(Math.max(0,distance-0.8)), b = routePose(Math.min(total,distance+0.8)),
+          weight = clamp(Math.min(distance,total-distance)/2.1,0,1),
+          heading = Math.atan2(b[1]-a[1],b[0]-a[0]),
+          forward = desktopYaw(angle + Math.atan2(Math.sin(heading-angle),Math.cos(heading-angle))*weight);
+        return desktopPose([u,y,v],forward);
+      });
+      tracks[id].dispatch = true;
+      board(id,label,[tie[0],water+0.35,tie[1]],id,[x,y+kindHeight[kind],z],direction,'launch',
+        { duration,range:1.8 });
+    }
+  }
 }
 
 // Use the solver's actual public walking graph, including intermediate points on
@@ -179,5 +285,5 @@ function desktopPeople(scene, graph, point, authored) {
 }
 
 function desktopLife(scene, graph, point, authored) {
-  return { tracks: desktopRideMotion(scene,point,authored), actors: desktopPeople(scene,graph,point,authored) };
+  return { ...desktopRideMotion(scene,graph,point,authored), actors: desktopPeople(scene,graph,point,authored) };
 }

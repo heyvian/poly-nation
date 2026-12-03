@@ -6,9 +6,12 @@ const Daylight = preload("res://daylight.gd")
 const Swing = preload("res://tower_swing.gd")
 const SiteMotion = preload("res://site_motion.gd")
 const Population = preload("res://site_population.gd")
+const Photos = preload("res://photo_mode.gd")
+const RideAccess = preload("res://ride_access.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const EYE = 1.64
+const WALK_SPEEDS := [1,2,3,5]
 
 var ui: Node
 var view: Camera3D
@@ -40,6 +43,11 @@ var trip: Dictionary = {}
 var move_doors: Array = []
 var swing := Swing.new()
 var site_motion := SiteMotion.new()
+var ride_access := RideAccess.new()
+var photo := Photos.new()
+var sprint := 0
+var water_seconds := 0.0
+var door_target: Dictionary = {}
 var population := Population.new()
 var rides_running := true
 var show_people := true
@@ -69,9 +77,10 @@ func _ready() -> void:
 	ui.mode_selected.connect(_change_mode)
 	ui.quality_selected.connect(_quality)
 	ui.capture_requested.connect(_capture_dialog)
+	ui.photo_requested.connect(_toggle_photo)
 	ui.regenerate.connect(_regenerate)
 	ui.lift_requested.connect(_take_lift)
-	ui.swing_requested.connect(_swing_action)
+	ui.action_requested.connect(_action)
 	ui.daylight_changed.connect(_daylight_changed)
 	ui.season_changed.connect(_season_changed)
 	ui.life_changed.connect(_life_changed)
@@ -82,6 +91,10 @@ func _ready() -> void:
 		if not files.is_empty():
 			_open_project(files[0]))
 	_make_world()
+	add_child(photo)
+	photo.build(ui,view)
+	photo.close_requested.connect(_toggle_photo)
+	photo.capture_requested.connect(_take_photo)
 	var args := OS.get_cmdline_user_args()
 	if args.size() >= 2 and args[0] == "--smoke":
 		smoke = true
@@ -219,6 +232,36 @@ func _capture(path: String) -> void:
 		ui.set_status("Saved " + path.get_file())
 	else:
 		ui.set_status("The screenshot could not be saved.")
+
+func _toggle_photo() -> void:
+	if world == null or working or photo.capturing:
+		return
+	dragged = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if photo.active:
+		photo.finish()
+		frame_layer.show()
+		if mode != "Explore":
+			_orbit_view()
+		return
+	frame_layer.hide()
+	photo.start()
+	if mode != "Explore":
+		_orbit_view()
+
+func _take_photo() -> void:
+	if not photo.active or photo.capturing:
+		return
+	dragged = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var image: Image = await photo.expose()
+	if image == null or image.is_empty():
+		photo._notice.text = "The camera could not capture a frame."
+		return
+	_dialog("Save a Poly Nation photograph","png",func(path: String):
+		if not path.to_lower().ends_with(".png"):
+			path += ".png"
+		photo._notice.text = "Saved " + path.get_file() if image.save_png(path) == OK else "The photograph could not be saved.",true)
 
 func _baker() -> String:
 	var override := OS.get_environment("POLY_NATION_BAKER")
@@ -375,8 +418,18 @@ func _verify_native_scene() -> void:
 		var along := Vector3(cos(door.yaw),0,sin(door.yaw))
 		walker.position = vec(door.sill) - along * 1.04 + Vector3.UP * 0.032
 		_update_doors(1.0)
+		if door.get("private", false):
+			if door_target != door or float(door.amount) > 0.01 or not walker.test_move(walker.transform,along*1.8):
+				_fail("The private module door did not start closed and collidable.")
+				return
+			_change_mode("Explore")
+			walker.position = vec(door.sill) - along * 1.04 + Vector3.UP * 0.032
+			_update_doors(0.0)
+			_action()
+			_update_doors(1.0)
+			await get_tree().physics_frame
 		if float(door.amount) < 0.99 or walker.test_move(walker.transform,along*1.8):
-			_fail("The native winter module doorway is blocked.")
+			_fail("The native module doorway is blocked after opening.")
 			return
 	for door in move_doors.filter(func(leaf): return leaf.get("lobby",false) and leaf.side > 0):
 		var along := Vector3(cos(door.yaw),0,sin(door.yaw))
@@ -464,6 +517,8 @@ func _verify_native_scene() -> void:
 		if world != summer_world or scene_meta.winter:
 			_fail("The cached summer scene did not restore.")
 			return
+	if not _verify_photo():
+		return
 	print("NATIVE_READY seed=%d floors=%d modules=%d meshes=%d lifts=%d" % [
 		int(scene_meta.seed), int(scene_meta.floors), int(scene_meta.modules), baked_nodes.size(), access.size()])
 	get_tree().quit(0)
@@ -479,10 +534,12 @@ func _verify_site_life() -> bool:
 			_fail("A moving site feature has no bound geometry: " + name)
 			return false
 		initial[name] = nodes[0].transform
+		if scene_meta.life.tracks[name].get("dispatch",false):
+			site_motion.launch(name)
 	var stationary := initial.duplicate()
 	for sample in [9.0,15.0,24.0,38.0]:
 		site_motion.clock = sample
-		site_motion.advance(0.0)
+		site_motion.advance(1.0)
 		for name in stationary.keys():
 			var current: Transform3D = site_motion.parts[name][0].transform
 			if not current.is_equal_approx(initial[name]):
@@ -491,6 +548,7 @@ func _verify_site_life() -> bool:
 		_fail("A bound site feature still has its starting pose: " + str(stationary.keys()))
 		return false
 	site_motion.clock = first
+	site_motion.departures.clear()
 	site_motion.advance(0.0)
 	if not population.actors.is_empty():
 		population.advance(0.1,focus,true,true)
@@ -508,6 +566,80 @@ func _verify_site_life() -> bool:
 			_fail("The population visibility controls did not hide its geometry.")
 			return false
 	print("NATIVE_LIFE tracks=%d figures=%d" % [scene_meta.life.tracks.size(),population.actors.size()])
+	return _verify_boarding()
+
+func _verify_boarding() -> bool:
+	var names: Array[String] = []
+	var first := site_motion.clock
+	for stop in ride_access.stops:
+		site_motion.clock = 0.0
+		site_motion.advance(0.0)
+		ride_access.nearby(vec(stop.anchor))
+		if ride_access.near.get("id","") != stop.id or not ride_access.docked(stop):
+			_fail("A fitted ride could not board at its landing: " + str(stop.name))
+			return false
+		ride_access.interact()
+		var boarding := ride_access.eye()[0]
+		var sample := 12.0
+		if stop.rule == "launch" or stop.rule == "slide":
+			sample = float(stop.duration)*0.42
+		site_motion.advance(sample)
+		ride_access.advance(sample)
+		if boarding.distance_to(ride_access.eye()[0]) < 0.35:
+			_fail("A passenger camera did not follow the ride: " + str(stop.name))
+			return false
+		if stop.rule == "wheel":
+			site_motion.clock = 31.0
+			site_motion.advance(0.0)
+			if ride_access.can_leave():
+				_fail("The Ferris wheel offered to unload the wrong cabin.")
+				return false
+			site_motion.clock = 31.0*float(site_motion.wheel.spokes)
+		elif stop.rule == "bumper":
+			site_motion.clock = 2.0*float(site_motion.tracks[stop.part].duration)+4.0+float(site_motion.tracks[stop.part].stop)
+		else:
+			site_motion.clock = float(stop.get("period",stop.get("duration",0)))
+		site_motion.advance(0.0 if stop.rule != "launch" else float(stop.duration))
+		ride_access.advance(float(stop.get("duration",0))+0.1)
+		if stop.rule == "slide" or stop.rule == "launch":
+			if not ride_access.completed:
+				_fail("A complete trip did not reach its exit for " + str(stop.name))
+				return false
+		elif not ride_access.docked(stop) or not ride_access.can_leave():
+			_fail("A ride could not unload at its return stop: " + str(stop.name))
+			return false
+		names.append(str(stop.name))
+		ride_access.leave()
+	site_motion.clock = first
+	site_motion.advance(0.0)
+	print("NATIVE_BOARDING ",names)
+	return true
+
+func _verify_photo() -> bool:
+	var original := view.fov
+	_toggle_photo()
+	var seconds := water_seconds
+	var time := site_motion.clock
+	_process(0.25)
+	_physics_process(0.25)
+	if not photo.active or photo.playing or seconds != water_seconds or time != site_motion.clock:
+		_fail("Photo mode did not freeze the scene and water.")
+		return false
+	photo._lens.select(8)
+	photo._apply()
+	if view.fov >= 30.0 or view.attributes == null:
+		_fail("The 105 mm photo lens did not configure the camera.")
+		return false
+	photo.set_playing(true)
+	_process(0.25)
+	if water_seconds <= seconds or site_motion.clock <= time:
+		_fail("Play time did not resume scene motion.")
+		return false
+	_toggle_photo()
+	if photo.active or not is_equal_approx(original,view.fov):
+		_fail("Exiting Photo mode did not restore the Explore camera.")
+		return false
+	print("NATIVE_PHOTO clocks and optics verified")
 	return true
 
 func _read_scene(path: String) -> Dictionary:
@@ -577,6 +709,7 @@ func _install_scene(result: Dictionary) -> void:
 				baked_nodes[id].transform = Transform3D.IDENTITY
 	trip.clear()
 	move_doors.clear()
+	door_target.clear()
 	lift_heights.clear()
 	swing.configure(scene_meta.get("swing"),scene_meta.get("moving",{}),baked_nodes,keep_view)
 	rides_running = authored.site.get("motion",true)
@@ -587,9 +720,11 @@ func _install_scene(result: Dictionary) -> void:
 		swing.clock = maxf(0.0,float(swing.data.boarding)-2.0)
 	var life: Dictionary = scene_meta.get("life",{})
 	site_motion.configure(life.get("tracks",{}),scene_meta.get("moving",{}),baked_nodes,keep_view)
+	ride_access.configure(life.get("rides",[]),site_motion)
 	population.configure(world,life.get("actors",[]),bool(scene_meta.winter),keep_view)
 	for door in scene_meta.get("move", []):
 		door["amount"] = 0.0
+		door["open"] = false
 		move_doors.append(door)
 	for stop in scene_meta.get("lift",[]):
 		lift_heights[int(stop.bank)] = float(stop.base)
@@ -645,10 +780,14 @@ func _change_mode(id: String) -> void:
 		_end_trip()
 		if swing.seat >= 0:
 			_leave_swing()
+		if not ride_access.ride.is_empty():
+			_leave_ride()
+		ride_access.leave()
 		walking_saved = true
 	mode = id
 	ui.show_mode(id)
 	if mode == "Explore":
+		ui.show_speed(WALK_SPEEDS[sprint])
 		if not walking_saved:
 			walker.position = entry + Vector3(0,0.18,0)
 			yaw = spawn_yaw
@@ -660,7 +799,7 @@ func _change_mode(id: String) -> void:
 		_orbit_view()
 
 func _orbit_view() -> void:
-	if mode == "Plan":
+	if mode == "Plan" and not photo.active:
 		view.projection = Camera3D.PROJECTION_ORTHOGONAL
 		view.size = radius * 1.45
 		view.position = focus + Vector3(0, maxf(100.0,radius), 0)
@@ -672,15 +811,46 @@ func _orbit_view() -> void:
 		view.look_at(focus)
 
 func _walk_view() -> void:
+	if not ride_access.ride.is_empty():
+		var seat := ride_access.eye()
+		var along := seat[1].rotated(seat[2],-yaw)
+		var right := along.cross(seat[2]).normalized()
+		if right.length_squared() < 0.001:
+			right = Vector3.RIGHT
+		view.position = seat[0]
+		view.look_at(view.position+along.rotated(right,pitch),seat[2])
+		return
 	view.position = swing.eye() if swing.seat >= 0 else walker.position + Vector3(0,EYE,0)
 	var heading := yaw+swing.view_heading() if swing.seat >= 0 else yaw
 	view.look_at(view.position + Vector3(cos(heading)*cos(pitch),sin(pitch),sin(heading)*cos(pitch)))
 
 func _unhandled_input(event: InputEvent) -> void:
-	if world == null:
+	if world == null or photo.capturing:
 		return
 	if event.is_action_pressed("ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if photo.active and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			_toggle_photo()
+		else:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		match event.keycode:
+			KEY_P:
+				_toggle_photo()
+				get_viewport().set_input_as_handled()
+				return
+			KEY_SPACE:
+				if photo.active:
+					photo.set_playing(not photo.playing)
+					get_viewport().set_input_as_handled()
+					return
+			KEY_SHIFT:
+				if mode == "Explore" and not photo.active:
+					sprint = (sprint+1)%WALK_SPEEDS.size()
+					ui.show_speed(WALK_SPEEDS[sprint])
+			KEY_E:
+				_action()
+				return
 	if event is InputEventMouseButton:
 		if mode == "Explore":
 			if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -695,17 +865,31 @@ func _unhandled_input(event: InputEvent) -> void:
 			yaw += event.relative.x * 0.0024
 			pitch = clampf(pitch-event.relative.y*0.0024,-1.47,1.47)
 		elif mode != "Explore" and dragged:
-			if mode == "Plan" or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+			if mode == "Plan" and not photo.active or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 				focus -= (view.global_basis.x * event.relative.x - view.global_basis.y * event.relative.y) * radius/790.0
 			else:
 				orbit.x -= event.relative.x * 0.006
 				orbit.y = clampf(orbit.y + event.relative.y * 0.006,0.03,1.53)
 			_orbit_view()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E and mode == "Explore":
-		if trip.is_empty() and not swing.label(walker.position).is_empty():
-			_swing_action()
-		else:
-			_take_lift(ui.selected_lift())
+
+func _action() -> void:
+	if world == null or working or photo.active or mode != "Explore":
+		return
+	if not trip.is_empty():
+		_take_lift(ui.selected_lift())
+	elif not ride_access.ride.is_empty() or not ride_access.label().is_empty():
+		var on_ride := not ride_access.ride.is_empty()
+		var message := ride_access.interact()
+		if not message.is_empty():
+			ui.set_status(message)
+		if not on_ride and not ride_access.ride.is_empty():
+			_board_ride()
+	elif not swing.label(walker.position).is_empty():
+		_swing_action()
+	elif not door_target.is_empty():
+		door_target.open = not door_target.open
+	else:
+		_take_lift(ui.selected_lift())
 
 func _life_changed(setting: String, enabled: bool) -> void:
 	if authored.is_empty():
@@ -728,18 +912,24 @@ func _show_seasonal_visitors() -> void:
 			baked_nodes[id].visible = show_people
 
 func _process(delta: float) -> void:
-	if world == null:
+	if world == null or photo.active and not photo.playing:
 		return
-	if rides_running:
+	water_seconds += delta
+	RenderingServer.global_shader_parameter_set("studio_seconds",water_seconds)
+	if rides_running or photo.active or not ride_access.ride.is_empty() or not ride_access.waiting.is_empty():
 		site_motion.advance(delta)
 	population.advance(delta,view.position,show_people,show_wildlife)
 
 func _physics_process(delta: float) -> void:
 	if world == null:
 		return
+	if photo.active and not photo.playing:
+		if mode == "Explore":
+			_walk_view()
+		return
 	var on_swing := swing.seat >= 0
-	if rides_running or on_swing or swing.queued or swing.active and smoke:
-		swing.advance(delta,walker.position,rides_running and not smoke)
+	if rides_running or photo.active or on_swing or swing.queued or swing.active and smoke:
+		swing.advance(delta,walker.position,(rides_running or photo.active) and not smoke)
 	if mode != "Explore":
 		_update_lights(focus)
 		return
@@ -747,18 +937,51 @@ func _physics_process(delta: float) -> void:
 		_leave_swing()
 	elif not on_swing and swing.seat >= 0:
 		_board_swing()
+	var on_ride := not ride_access.ride.is_empty()
+	if not trip.is_empty() or swing.seat >= 0:
+		ride_access.near = {}
+		ride_access.waiting = {}
+	elif not on_ride:
+		ride_access.nearby(walker.position)
+	ride_access.advance(delta)
+	if ride_access.completed:
+		_leave_ride()
+	elif not on_ride and not ride_access.ride.is_empty():
+		_board_ride()
 	if not trip.is_empty():
 		_advance_trip(delta)
-	elif swing.seat < 0:
+	elif swing.seat < 0 and ride_access.ride.is_empty():
 		_walk(delta)
 		_find_landing()
-	var ride_action := swing.label(walker.position) if trip.is_empty() and not working else ""
-	ui.show_swing(ride_action)
-	if not ride_action.is_empty():
-		ui.show_lift([], -1)
 	_update_doors(delta)
-	_update_lights(swing.eye() if swing.seat >= 0 else walker.position)
+	var action := ""
+	if trip.is_empty() and not working:
+		action = ride_access.label()
+		if action.is_empty():
+			action = swing.label(walker.position)
+		if action.is_empty() and ride_access.ride.is_empty() and not door_target.is_empty():
+			action = "Close module door" if door_target.open else "Open module door"
+	ui.show_action(action)
+	if not action.is_empty() or not ride_access.ride.is_empty():
+		ui.show_lift([], -1)
 	_walk_view()
+	_update_lights(view.position)
+
+func _board_ride() -> void:
+	door_target = {}
+	yaw = 0.0
+	pitch = 0.0
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	ui.set_status("Aboard " + str(ride_access.ride.name))
+
+func _leave_ride() -> void:
+	walker.position = ride_access.exit_position()
+	var along := vec(ride_access.ride.forward)
+	yaw = atan2(along.z,along.x)
+	pitch = 0.0
+	walker.velocity = Vector3.ZERO
+	ride_access.leave()
+	ui.set_status("Back on foot")
 
 func _swing_action() -> void:
 	if working or mode != "Explore" or not trip.is_empty():
@@ -794,7 +1017,7 @@ func _walk(delta: float) -> void:
 		motion = Vector2(
 			int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),
 			int(Input.is_physical_key_pressed(KEY_W))-int(Input.is_physical_key_pressed(KEY_S))).normalized()
-	var speed := 4.5 if Input.is_physical_key_pressed(KEY_SHIFT) else 2.5
+	var speed := 2.5*float(WALK_SPEEDS[sprint])
 	var direction := (Vector3(cos(yaw),0,sin(yaw))*motion.y + Vector3(-sin(yaw),0,cos(yaw))*motion.x)*speed
 	walker.velocity.x = direction.x
 	walker.velocity.z = direction.z
@@ -931,18 +1154,35 @@ func _shift(binding: String, offset: Vector3) -> void:
 			baked_nodes[id].position = offset
 
 func _update_doors(delta: float) -> void:
+	door_target = {}
+	var closest := 1.85
 	for door in move_doors:
 		var offset := walker.position - vec(door.sill)
 		var along := Vector3(cos(door.yaw),0,sin(door.yaw))
 		var across := Vector3(-along.z,0,along.x)
 		var near := absf(offset.y) < 0.7 and absf(offset.dot(along)) < 1.95 and absf(offset.dot(across)) < float(door.get("reach",1.1))
-		var amount := move_toward(float(door.amount),1.0 if near else 0.0,delta*3.5)
+		var opening := near
+		var private_entry := bool(door.get("private",false))
+		if private_entry:
+			var gap := offset.length()
+			if gap > 2.50:
+				door.open = false
+			if near and gap < closest and swing.seat < 0 and ride_access.ride.is_empty():
+				closest = gap
+				door_target = door
+			opening = door.open
+		var amount := move_toward(float(door.amount),1.0 if opening else 0.0,delta*(1.65 if private_entry else 3.5))
 		if float(door.amount) == amount:
 			continue
 		door.amount = amount
 		for id in door.nodes:
 			if baked_nodes.has(id):
-				baked_nodes[id].position = across * float(door.get("travel",0.744)) * float(door.side) * amount
+				if private_entry:
+					var hinge := vec(door.hinge)
+					var rotation := Basis(Vector3.UP,amount*1.56)
+					baked_nodes[id].transform = Transform3D(rotation,hinge-rotation*hinge)
+				else:
+					baked_nodes[id].position = across * float(door.get("travel",0.744)) * float(door.side) * amount
 
 func _update_lights(at: Vector3) -> void:
 	if last_light_center.is_finite() and last_light_center.distance_squared_to(at) < 9.0:

@@ -583,7 +583,7 @@ const siteWorkspace = (() => {
     }
     if (winter) drawWinterPatioEnclosures(mesh, placed, plan, snowOptions);
     drawSitePublicRealm(mesh, plan, winter, features.plazas.filter(Boolean));
-    drawSiteAttractions(mesh, features, terrain, 0, false, null, winter);
+    drawSiteAttractions(mesh, features, terrain, 0, false, null, winter, nativeMotion);
     const canal = study ? (study.canal ??= {})[winter ? 'winter' : 'summer'] ??= fitSiteCanalLife(plan,features,winter) :
       fitSiteCanalLife(plan,features,winter);
     drawSiteIceAccess(mesh,canal.ramps);

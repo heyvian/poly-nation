@@ -473,7 +473,7 @@ function drawCraneGantry(mesh, crane, pose, paint) {
   if (craneRideStage(pose.stage) && crane.runway !== 'elevated')
     drawCraneScenicCabin(mesh, crane, pose, paint, steel);
   mark('Crane_Motion_End');
-  if (craneRideStage(pose.stage) && crane.runway === 'elevated') drawCraneCaterpillar(mesh, crane, angle);
+  if (craneRideStage(pose.stage) && crane.runway === 'elevated') drawCraneCaterpillar(mesh, crane, angle, pose.boarding ?? 0);
 }
 
 function transferSwivelY(crane, pose) {

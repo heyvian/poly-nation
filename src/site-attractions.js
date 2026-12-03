@@ -454,7 +454,7 @@ function drawSiteRideAccess(mesh, access, wood, steel, winter = false) {
   }
 }
 
-function drawSiteSmallBoat(mesh, point, y, angle, length, color, wood, pitch = 0, kind = 'canoe') {
+function drawSiteSmallBoat(mesh, point, y, angle, length, color, wood, pitch = 0, kind = 'canoe', clearScreen = false) {
   const c = Math.cos(pitch), s = Math.sin(pitch);
   const at = (u, v, h) => {
     const [x, z] = siteLine(point, angle, v)(u * c - h * s);
@@ -478,8 +478,12 @@ function drawSiteSmallBoat(mesh, point, y, angle, length, color, wood, pitch = 0
     for (const u of [-0.69, 0.68]) drawAssemblyMember(mesh, at(u,-0.46,0.38), at(u,0.46,0.38), 0.22, trim, 0.14);
     drawAssemblyMember(mesh, at(-1.70,0,0.05), at(-1.70,0,0.47), 0.25, motor, 0.19);
     drawAssemblyMember(mesh, at(0.31,0.22,0.22), at(0.31,0.22,0.63), 0.30, color, 0.25);
-    mesh.quad(at(0.43,-0.10,0.56), at(0.43,0.49,0.56), at(0.24,0.44,0.85), at(0.24,-0.04,0.85), screen);
-    mesh.quad(at(0.24,-0.04,0.85), at(0.24,0.44,0.85), at(0.43,0.49,0.56), at(0.43,-0.10,0.56), screen);
+    const pane = [at(0.43,-0.10,0.56), at(0.43,0.49,0.56), at(0.24,0.44,0.85), at(0.24,-0.04,0.85)];
+    if (clearScreen) mesh.quad(...pane,screen,mesh.glass,0.40);
+    else {
+      mesh.quad(...pane,screen);
+      mesh.quad(...pane.reverse(),screen);
+    }
     drawAssemblyMember(mesh, at(0.24,-0.04,0.85), at(0.24,0.44,0.85), 0.027, trim);
     return;
   }
@@ -626,6 +630,14 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         }
       }
       member(rotor(0, 0, -5), rotor(0, 0, 5), 1.35, dark);
+      if (nativeMotion) for (const side of [-1,1]) {
+        const bearing = rotor(0,-0.13,side*1.95);
+        siteRideBox(mesh,[bearing[0],bearing[2]],bearing[1]-0.74,1.38,1.52,1.62,p.normal,steel);
+        for (const x of [-0.48,0.48]) for (const depth of [-0.41,0.41]) {
+          const bolt = rotor(x,-0.72,side*1.95+depth);
+          siteRideBox(mesh,[bolt[0],bolt[2]],bolt[1],0.13,0.105,0.15,p.normal,dark);
+        }
+      }
       // The boarding platform approaches the side of a cabin and the step extends only during the stop.
       const bank = p.at(0, p.from - 3.2);
       drawSiteRideAccess(mesh, p.approach, wood, steel, winter);
@@ -683,6 +695,20 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
           }
         }
         siteRideBox(mesh, center, deck + 0.328, 1.7, 0.12, 1.95, p.tangent, wood);
+        if (nativeMotion) {
+          // Thin steel glazing retainers and a sill stay clear of the seated sightline.
+          for (let j = 0; j < 9; j++) {
+            member(point(rings[2],j),point(rings[3],j),0.047,dark);
+            member(point(rings[3],j),point(rings[4],j),0.041,dark);
+            for (const height of [2,4]) member(point(rings[height],j),point(rings[height],j+1),0.057,steel);
+          }
+          for (const side of [-1,1]) {
+            const seat = siteLine(center,p.tangent,0)(side*0.75);
+            siteRideBox(mesh,seat,deck+0.47,1.12,0.29,0.38,p.tangent,dark);
+            siteRideBox(mesh,seat,deck+0.76,1.14,0.095,0.42,p.tangent,wood);
+            siteRideBox(mesh,siteLine(seat,p.tangent)(side*0.17),deck+0.84,1.11,0.46,0.065,p.tangent,wood);
+          }
+        }
         // Spread a warm colour sequence through the eaves of the level cabins.
         for (const side of [-1,1])
           drawFixedRideMarker(mesh,[x+side*1.27*Math.cos(p.tangent),deck+2.13,z+side*1.27*Math.sin(p.tangent)],p.tangent,i,0.23);
@@ -806,6 +832,12 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         for (const along of [from, to]) member(at3(outer(along),level), at3(outer(along),level + 0.98), 0.061, framePaint);
       }
       drawSiteRideAccess(mesh, approach, wood, steel, winter);
+      if (nativeMotion) for (const along of [-length*0.39, length*0.39]) {
+        const gateEnd = at3(outer(along),level+0.91), trackEnd = at3(siteLine(station,stationAngle,-side*0.72)(along),level+0.91);
+        member(gateEnd,trackEnd,0.045,dark);
+        member(at3(outer(along),level),gateEnd,0.075,framePaint);
+        siteRideBox(mesh,outer(along),level+0.97,0.18,0.16,0.18,stationAngle,steel);
+      }
     } else {
       const train = siteCoasterTrainPose(coaster, time);
       mesh.mark('Site_Attraction_Coaster_Cars', 'Poly Nation train with teal frames, timber bands and programme colours');
@@ -832,8 +864,16 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
           cladding(0.64,0.82,inlay);
           cladding(0.82,1,shell);
           tube(car(-0.67,half*0.56,0.64),car(0.62,half*0.48,0.54),0.054,badgePaint);
-          for (const axle of [-0.43,0.43])
+          for (const axle of [-0.43,0.43]) {
             tube(car(axle,half*0.47,0.13),car(axle,half*0.60,0.13),0.27,spine,true);
+            if (nativeMotion) {
+              // Captured bogies put a guide roller beside each rail and a second wheel under it.
+              tube(car(axle,half*0.56,-0.17),car(axle,half*0.65,-0.17),0.137,dark,true);
+              tube(car(axle+0.08,half*0.68,-0.04),car(axle+0.08,half*0.68,0.06),0.115,spine,true);
+              tube(car(axle,half*0.65,-0.23),car(axle,half*0.65,0.14),0.052,bearingPaint,true);
+              tube(car(axle,half*0.58,0.13),car(axle,half*0.63,0.13),0.084,bearingPaint,true);
+            }
+          }
           mesh.quad(car(-0.42,half*0.07,0.69),car(-0.42,half*0.43,0.69),
             car(-0.56,half*0.43,1.05),car(-0.56,half*0.07,1.05),dark);
           tube(car(-0.29,half*0.08,0.72),car(-0.06,half*0.42,0.61),0.09,framePaint);
@@ -910,6 +950,11 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         for (const u of [-1.55,1.55]) member(joint,boat(u,side*0.91,0.57),0.21,steel);
       }
       drawOceanMotionBoat(mesh, center, base, p.tangent, pitch, accent, steel, cream);
+      if (nativeMotion) for (const side of [-1,1]) {
+        member(boat(-2.82,side*0.72,0.38),boat(2.82,side*0.72,0.38),0.075,dark);
+        for (const along of [-2.34,-1.16,0,1.16,2.34])
+          member(boat(along,side*0.70,0.47),boat(along,side*0.74,0.77),0.037,steel);
+      }
       for (const [i, along] of [-3.13,-1.17,0.71,2.71].entries()) for (const side of [-1,1]) {
         // A level bracket keeps the hood opening down through the boat's swing.
         drawFixedRideMarker(mesh,boat(along,side*0.79,1.08),p.tangent,i,0.20);
@@ -929,7 +974,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       }
     }
   }
-  if (!moving) for (const p of plans.docks ?? []) if (p) {
+  if (!moving) for (const [dockIndex, p] of (plans.docks ?? []).entries()) if (p) {
     const { center, width, length, fleet } = p.float, y = p.water + 0.35;
     mesh.mark('Site_Attraction_Canal_Dock', 'Bank gangway and seasonal public float');
     footing(p.supports[0], 0.62); footing(p.supports[1], 0.62);
@@ -945,6 +990,6 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         b = siteLine(center, p.tangent, width / 2 - 0.04)(station);
       mesh.line(at3(a, y + 0.008), at3(b, y + 0.008), rgb('#9b825e'));
     }
-    drawSiteDockFleet(mesh, fleet, winter, y, 'Site_Attraction_Canal_Dock', cream, steel);
+    drawSiteDockFleet(mesh, fleet, winter, y, 'Site_Attraction_Canal_Dock', cream, steel, nativeMotion ? dockIndex : null);
   }
 }

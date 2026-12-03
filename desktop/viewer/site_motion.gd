@@ -7,6 +7,8 @@ var parts: Dictionary = {}
 var tracks: Dictionary = {}
 var wheel: Dictionary = {}
 var gantry: Dictionary = {}
+var transforms: Dictionary = {}
+var departures: Dictionary = {}
 
 static func point(p: Array) -> Vector3:
 	return Vector3(float(p[0]),float(p[1]),float(p[2]))
@@ -24,6 +26,8 @@ func configure(data: Dictionary, bindings: Dictionary, meshes: Dictionary, keep_
 	tracks.clear()
 	wheel.clear()
 	gantry.clear()
+	transforms.clear()
+	departures.clear()
 	for key in bindings:
 		if not key.begins_with("Desktop_Motion/"):
 			continue
@@ -44,16 +48,20 @@ func configure(data: Dictionary, bindings: Dictionary, meshes: Dictionary, keep_
 				wheel.depth = point(clip.depth)
 				wheel.axis = wheel.tangent.cross(Vector3.UP)
 			"orbit":
-				gantry = {"pivot": point(clip.pivot), "period": float(clip.period)}
+				gantry = {"pivot": point(clip.pivot), "period": float(clip.period), "stop": float(clip.get("stop",0))}
 			"track":
 				var frames: Array[Transform3D] = []
 				for frame in clip.frames:
 					frames.append(pose(frame))
-				tracks[name] = {"frames": frames, "rest": frames[0].affine_inverse(),
-					"duration": float(clip.duration), "return_trip": clip.get("returnTrip",false)}
+				if frames.size() < 2 or float(clip.duration) <= 0.0:
+					continue
+				tracks[name] = {"frames": frames, "rest": frames[0].affine_inverse(), "duration": float(clip.duration),
+					"return_trip": clip.get("returnTrip",false), "stop": float(clip.get("stop",0)),
+					"dispatch": clip.get("dispatch",false)}
 	advance(0.0)
 
 func _set_part(name: String, transform: Transform3D) -> void:
+	transforms[name] = transform
 	for mesh in parts.get(name,[]):
 		mesh.transform = transform
 
@@ -77,15 +85,29 @@ func _run_wheel() -> void:
 	var reach := minf(0.94,minf(phase*2.75,(5.0-phase)*2.75)) if not wheel.custom and phase < 5.0 else 0.0
 	_set_part("wheel-step",Transform3D(Basis.IDENTITY,wheel.depth * reach))
 
-func _track_pose(track: Dictionary) -> Transform3D:
+func transform_for(name: String) -> Transform3D:
+	return transforms.get(name,Transform3D.IDENTITY)
+
+func launch(name: String) -> void:
+	departures[name] = 0.0
+
+func dispatched(name: String) -> bool:
+	return departures.has(name)
+
+func _track_pose(name: String, track: Dictionary) -> Transform3D:
 	var duration: float = track.duration
 	var at := fposmod(clock,duration)
 	var turn := 0.0
-	if track.return_trip:
+	if track.dispatch:
+		at = minf(duration,float(departures.get(name,0)))
+	elif track.return_trip:
 		# Hovercraft return along the same open water, turning at either end of
 		# the recorded course so the fan never points against their travel.
-		var phase := fposmod(clock,2.0*duration+4.0)
-		if phase < duration:
+		var stop: float = track.stop
+		var phase := fposmod(clock,2.0*duration+4.0+stop) - stop
+		if phase < 0:
+			at = 0.0
+		elif phase < duration:
 			at = phase
 		elif phase < duration+2.0:
 			at = duration
@@ -108,11 +130,16 @@ func _track_pose(track: Dictionary) -> Transform3D:
 
 func advance(delta: float) -> void:
 	clock += delta
+	for name in departures.keys():
+		departures[name] = float(departures[name])+delta
+		if float(departures[name]) >= float(tracks[name].duration):
+			departures.erase(name)
 	if not wheel.is_empty():
 		_run_wheel()
 	if not gantry.is_empty():
 		var pivot: Vector3 = gantry.pivot
-		var spin := Basis(Vector3.UP,-fposmod(clock,gantry.period)*TAU/float(gantry.period))
+		var phase := maxf(0.0,fposmod(clock,float(gantry.period)+float(gantry.stop))-float(gantry.stop))
+		var spin := Basis(Vector3.UP,-phase*TAU/float(gantry.period))
 		_set_part("gantry",Transform3D(spin,pivot-spin*pivot))
 	for name in tracks:
-		_set_part(name,_track_pose(tracks[name]))
+		_set_part(name,_track_pose(name,tracks[name]))

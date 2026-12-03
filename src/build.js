@@ -1198,6 +1198,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       cutPlan,
       enclosure: furnished || layers.facade,
       entryClosed: dockSealMode(model) !== 'summer',
+      privateEntry: preview.nativeMotion,
       autoEntry: preview.walkthrough && dockSealMode(model) === 'winter',
       craneLifting: Boolean(model.crane),
       interiors: furnished || (layers.moduleInteriors ?? layers.walls),
@@ -1257,7 +1258,11 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     const liveCrane = preview.liveMotion && full &&
       (infrastructurePose?.stage === 'parked' || craneTravelStage(infrastructurePose?.stage) || infrastructurePose?.logistics);
     drawCraneInfrastructure(mesh, model, crane, paint, full, cutY, infrastructurePose, liveCrane, !layers.frame);
-    if (cranePose) drawCraneGantry(mesh, crane, cranePose, paint);
+    if (cranePose) {
+      const nativeStation = preview.nativeMotion && crane.runway === 'elevated' && craneRideStage(cranePose.stage)
+        ? crane.boarding : null;
+      drawCraneGantry(mesh, crane, nativeStation ? { ...cranePose, angle: nativeStation.angle, boarding: 1 } : cranePose, paint);
+    }
   }
   if (layers.slabs) drawElevatedArrivals(mesh, model);
   const H = layers.swings && full ? ride.height : crane && full ? crane.head + crane.depth : (floors + Number(full)) * floorHeight;

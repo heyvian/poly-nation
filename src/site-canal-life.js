@@ -104,7 +104,7 @@ function drawSiteCanalLife(mesh, routes, time, nativeMotion = false) {
     mesh.mark('Site_Canal_Public_Travel',kind+' on the fitted public canal reach');
     if (nativeMotion) mesh.groups.at(-1).nativeMotion = route.id;
     if (!winter) {
-      drawSiteSmallBoat(mesh,[x,z],y,angle,style.length,rgb(style.color),timber,0,kind);
+      drawSiteSmallBoat(mesh,[x,z],y,angle,style.length,rgb(style.color),timber,0,kind,nativeMotion);
       const seat = kind === 'electric' ? -0.55 : 0.02;
       drawDistrictSeatedPerson(mesh,(u,v,h)=>at(seat+u,v,h+(kind==='electric'?0.42:0.24)),i+5,kind==='rowboat'?-1:1);
       if (kind==='rowboat' || kind==='kayak' || kind==='canoe') {
@@ -200,8 +200,8 @@ function drawDistrictRidePassengers(mesh, motion, plan, limit, nativeMotion = fa
       (u,v,h)=>pose.point(along+u,v+(i%2===0?-0.41:0.41),0.82+h),i+3,i<2?1:-1]));
   }
   if (!crane?.boarding || crane.runway !== 'elevated' || !craneRideStage(state.craneStage)) return used;
-  const angle = state.craneBearing*Math.PI/180+(nativeMotion?0:craneAnimation.angle),
-    cars = craneCaterpillarPose(crane,angle,nativeMotion?0:craneAnimation.boarding), [x,z] = plan.position;
+  const angle = nativeMotion ? crane.boarding.angle : state.craneBearing*Math.PI/180+craneAnimation.angle,
+    cars = craneCaterpillarPose(crane,angle,nativeMotion?1:craneAnimation.boarding), [x,z] = plan.position;
   for (const index of [0,crane.boarding.cars ?? 5]) {
     const car = cars[index];
     if (!car) continue;

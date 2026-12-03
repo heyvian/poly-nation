@@ -63,6 +63,27 @@ function drawModuleEntryDoor({ box }, wall, closed = false, markLeaf) {
   }
 }
 
+function drawPrivateModuleDoor(mesh, local, slot, wall) {
+  const { box } = local, { width, height, jamb, header, finish } = DOCK_ENTRY,
+    half = width / 2, plane = wall + 0.035, trim = rgb('#5e665d'),
+    timber = rgb('#a48766'), panel = rgb('#ac8e6c'), brass = rgb('#bca275');
+  box(0, wall / 2, finish + height, width + 2 * jamb, wall, header, trim);
+  for (const side of [-1, 1]) {
+    box(side * (half + jamb / 2), wall / 2, finish, jamb, wall, height, trim);
+    box(side * (half - 0.013), plane - 0.036, finish, 0.029, 0.027, height, trim);
+  }
+  box(0, plane, finish, width, 0.16, 0.022, trim);
+  mesh.mark('Assembly_Module_Private_Door', String(slot.i));
+  box(0, plane, finish + 0.026, width - 0.018, 0.056, height - 0.040, timber);
+  for (const face of [-1, 1]) {
+    box(0, plane + face * 0.031, finish + 0.156, width - 0.206, 0.013, height - 0.34, panel);
+    box(half - 0.14, plane + face * 0.046, finish + 0.94, 0.045, 0.026, 0.16, trim);
+    box(half - 0.203, plane + face * 0.072, finish + 1.025, 0.15, 0.042, 0.032, brass);
+    box(0, plane + face * 0.030, finish + 0.044, width - 0.036, 0.008, 0.083, trim);
+  }
+  for (const y of [0.23, 1.06, 1.92]) box(-half + 0.016, plane + 0.023, finish + y, 0.033, 0.048, 0.105, brass);
+}
+
 function drawNominalDockModule(mesh, slot, x, base, z, color, gloss = 0, enclosure = true, entryClosed = false) {
   const local = moduleParts(mesh, slot, x, base, z), { box } = local,
     { width, height, depth } = MODULE,
@@ -116,9 +137,13 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
   elevation(false, 1, [plan.endOpening]);
   if (enclosure) {
     if (assembly) mesh.mark('Assembly_Module_Entry', reference);
-    drawModuleEntryDoor(local, wall, options.entryClosed, options.autoEntry ? side =>
+    if (options.privateEntry) drawPrivateModuleDoor(mesh, local, slot, wall);
+    else drawModuleEntryDoor(local, wall, options.entryClosed, options.autoEntry ? side =>
       mesh.mark('Assembly_Module_Auto_Door', slot.i + '/' + side) : null);
-    if (plan.retrofit) drawModuleRetrofitFittings(mesh, local, plan, appearance, reference);
+    if (plan.retrofit) {
+      if (options.privateEntry) mesh.mark('Assembly_Module_Entry', reference);
+      drawModuleRetrofitFittings(mesh, local, plan, appearance, reference);
+    }
   }
   if (cover && !options.cutPlan) {
     if (assembly) mesh.mark('Assembly_Module_Roof', reference);

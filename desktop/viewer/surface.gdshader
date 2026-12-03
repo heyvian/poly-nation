@@ -9,6 +9,7 @@ uniform vec4 finish = vec4(2.6, 0.003, 0.85, 0.0); // Repeat in metres, relief, 
 uniform float sheen = 0.0;
 uniform bool horizontal_grain = false;
 uniform float lamp_output = 0.0;
+global uniform float studio_seconds;
 varying vec3 surface_point;
 varying vec3 surface_normal;
 
@@ -34,7 +35,7 @@ void fragment() {
 		vec2 uv = horizontal ? surface_point.xz : vec2(abs(n.x) > abs(n.z) ? surface_point.z : surface_point.x, surface_point.y);
 		if (horizontal_grain) { uv = uv.yx; }
 		vec2 material_uv = (uv + vec2(0.31, 0.13)) / finish.x;
-		vec3 grain = texture(finish_maps, vec3(material_uv, float(family))).rgb;
+		vec3 grain = texture(finish_maps, vec3(material_uv, family == 29 ? 8.0 : float(family))).rgb;
 		float highlight = grain.r - 0.5;
 		float height = grain.g;
 		float range = length(VERTEX);
@@ -51,10 +52,12 @@ void fragment() {
 				tint *= mix(vec3(0.89, 0.99, 0.89), vec3(1.19, 1.08, 0.83), dry);
 			}
 			highlight += (patch - 0.5) * 0.7;
-		} else if (family == 8) {
-			vec2 travel = vec2(TIME * 0.019, -TIME * 0.011);
+		} else if (family == 8 || family == 29) {
+			// World X faces west and Z faces north. The texture moves southeast.
+			float speed = family == 29 ? 1.85 : 0.23;
+			vec2 travel = vec2(0.707107) * studio_seconds * speed / finish.x;
 			vec3 waves = texture(finish_maps, vec3(material_uv + travel, 8.0)).rgb;
-			float cross_wave = texture(finish_maps, vec3(material_uv.yx * 0.63 - travel * 0.73, 8.0)).g;
+			float cross_wave = texture(finish_maps, vec3((material_uv + travel).yx * 0.63, 8.0)).g;
 			height = waves.g * 0.69 + cross_wave * 0.31;
 			highlight = (waves.r - 0.5) * 0.44;
 			tint *= vec3(0.92, 1.04, 1.06);
@@ -82,5 +85,5 @@ void fragment() {
 	ALBEDO = max(tint, vec3(0.001));
 	ROUGHNESS = clamp(roughness, 0.05, 0.99);
 	METALLIC = metallic;
-	SPECULAR = family == 8 ? 0.48 : 0.35;
+	SPECULAR = family == 8 || family == 29 ? 0.48 : 0.35;
 }

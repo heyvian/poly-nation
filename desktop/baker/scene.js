@@ -2,7 +2,7 @@
 
 const DESKTOP_FINISH = {
   brushed:13, patina:14, weatheredWood:15, stucco:16, aggregate:17, textile:18, floor:19,
-  soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27, rideLens:28
+  soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27, rideLens:28, river:29
 };
 
 // Use the actually fitted finish of each cassette, including generated reuse
@@ -38,8 +38,10 @@ function desktopFinishResolver(placed, assignments) {
       profile = facade ? finish(facade) : null;
     const fabric = /Awnings?|Fabric|Curtains?|Umbrellas?|_(?:Rugs?|Yarn|Fibre)$/.test(layer),
       pools = /Grass|Water|Graffiti|Snow|Ice|Plaza/.test(layer),
-      glass = !fabric && !pools && /Glaz|Glass|Guard|Windows?|Skylight|Assembly_Module_(?:Skin|Entry|Auto_Door|Roof)|Lobby_(?:Auto_)?Door|Patio_Enclosure|Lift_Cab/i.test(layer);
+      glass = !fabric && !pools && /Glaz|Glass|Guard|Windows?|Skylight|Gondola|Caterpillar_Cars|Moored_Boats|Canal_Public_Travel|Assembly_Module_(?:Skin|Entry|Auto_Door|Roof)|Lobby_(?:Auto_)?Door|Patio_Enclosure|Lift_Cab/i.test(layer);
     const layerProfile = /Graffiti/.test(layer) ? 0 : /(?:^|[^a-z])ice(?:$|[^a-z])|frozen/i.test(layer) && !/Deflector/.test(layer) ? F.ice :
+      /^Site Bow River (?:water|wheel opening)$/i.test(layer) ? F.river :
+      /^Assembly_Module_Private_Door$/.test(layer) ? S.timber :
       /^Atrium_(?:Ceramic_Wainscot|Bathing_Pool_Ceramic|Filter_Bed_Ceramic)$/.test(layer) ? F.ceramic :
       /^Atrium_Earth_Plaster$/.test(layer) ? F.stucco :
       /^Atrium_Filter_Bed_(?:Media|Gravel)$/.test(layer) ? F.soil :
@@ -86,7 +88,7 @@ function desktopScene(mesh, center, finishResolver) {
     for (const [index, group] of mesh.groups.entries()) {
       const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length;
       if (end <= from || layer === 'Swing_Crown_and_Seats' || (layer === 'Reference' && kind !== 'solid')) continue;
-      const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer),
+      const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Module_Private_Door|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer),
         binding = group.nativeMotion ? 'Desktop_Motion' : movement?.[1] ?? '',
         label = group.nativeMotion ?? name, occupied = /^(?:Site_Attraction_Passengers|Site_Canal_Public_Travel)$/.test(layer);
       const finishFor = finishResolver(layer,name);
@@ -95,7 +97,7 @@ function desktopScene(mesh, center, finishResolver) {
         const blend = kind === 'glass' && a[i+9] < 0.99;
         const tile = binding ? label : bounds(a[i],a[i+1],a[i+2]);
         const rideLens = kind === 'solid' && a[i+9] === RIDE_LENS,
-          collides = !binding && !rideLens && under(layer, kind, a, i);
+          collides = (!binding || binding === 'Assembly_Module_Private_Door') && !rideLens && under(layer, kind, a, i);
         const finish = finishFor(style,blend,rideLens,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0);
         return [tile, style, blend, collides, binding, ...finish, occupied].join('|');
       };
@@ -213,7 +215,7 @@ async function bakeDesktopProject() {
       {moving,finishes,occupied,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)), lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
     const lobbyFronts = lobbyEntranceFronts(placed),
-      move = Object.entries(moving).filter(([key])=>/^Assembly_(?:Module|Lobby)_Auto_Door\//.test(key)).map(([key,nodes])=>{
+      move = Object.entries(moving).filter(([key])=>/^Assembly_(?:(?:Module|Lobby)_Auto_Door|Module_Private_Door)\//.test(key)).map(([key,nodes])=>{
       const [layer,id,side] = key.split('/');
       if (layer === 'Assembly_Lobby_Auto_Door') {
         const door = lobbyFronts[Number(id)];
@@ -222,8 +224,13 @@ async function bakeDesktopProject() {
       }
       const slot = placed.slots.find(x=>x.i===Number(id));
       const transform = craneFrame(null,slot.angle);
-      return {nodes,sill:point(transform.point(dockFootRadius(placed),0,dockWalkLevel(buildStorey(placed,slot.f)))),
-        yaw:slot.angle+angle, side:Number(side)};
+      const floor = dockWalkLevel(buildStorey(placed,slot.f)), foot = dockFootRadius(placed), yaw = slot.angle+angle;
+      if (layer === 'Assembly_Module_Private_Door') {
+        const { wall } = furnishedModulePlan(placed, slot, assignments, placed.seed);
+        return { nodes, yaw, sill:point(transform.point(foot+wall+0.035,0,floor)),
+          hinge:point(transform.point(foot+wall+0.035,-DOCK_ENTRY.width/2+0.009,floor)), private:true };
+      }
+      return {nodes,sill:point(transform.point(foot,0,floor)), yaw, side:Number(side)};
     });
     const roomLights = placed.slots.filter(slot => !slot.blocked && (slot.p !== EMPTY || slot.use === 'retail'))
       .map(slot => ({ position:point(craneFrame(null,slot.angle).point(dockFootRadius(placed)+4,0,

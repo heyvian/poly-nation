@@ -36,6 +36,7 @@ const PROFILES := [
 	Vector4(1, 0, 0.52, 0),          # sheltered luminaire lens
 	Vector4(1.56, 0.001, 0.49, 0),   # multiwall polycarbonate skin
 	Vector4(1, 0, 0.68, 0),          # dim carnival marker under an opaque hood
+	Vector4(5.8, 0.046, 0.11, 0),     # faster Bow River current
 ]
 
 var _materials: Dictionary = {}

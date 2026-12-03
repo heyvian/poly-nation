@@ -72,16 +72,17 @@ function siteDockFloatFit(dock, clear, terrain, variation) {
   return best;
 }
 
-function drawSiteDockFleet(mesh, fleet, winter, deck, layer, wood, steel) {
+function drawSiteDockFleet(mesh, fleet, winter, deck, layer, wood, steel, nativeDock = null) {
   for (const item of fleet?.[winter ? 'winter' : 'summer'] ?? []) {
     const { kind, label, point: [x, z], y, angle, length, color, tie } = item;
     mesh.mark(layer + (winter ? '_Winter_Equipment' : '_Moored_Boats'), label);
+    if (nativeDock !== null) mesh.groups.at(-1).nativeMotion = `dock-${nativeDock}-${kind}`;
     if (winter) {
       drawSiteIceEquipment(mesh, item, wood, steel);
     } else {
-      drawSiteSmallBoat(mesh, [x, z], y, angle, length, rgb(color), wood, 0, kind);
+      drawSiteSmallBoat(mesh, [x, z], y, angle, length, rgb(color), wood, 0, kind, nativeDock !== null);
       // A short line to the quay edge keeps the middle of the walk clear.
-      mesh.line([x, y + 0.21, z], [tie[0], deck + 0.025, tie[1]], steel);
+      if (nativeDock === null) mesh.line([x, y + 0.21, z], [tie[0], deck + 0.025, tie[1]], steel);
     }
   }
 }

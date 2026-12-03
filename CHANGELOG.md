@@ -1,5 +1,11 @@
 # Changelog
 
+## Windows Studio 0.3.15 photography and ride access
+
+- Freeze time in Photo mode and set lens, aperture, shutter, ISO, focus and neutral density. Resume motion and save a frame-accumulated long exposure as PNG.
+- Board fitted rides and guided canal craft with E. Add clearer gondola glazing, modeled bearings and glazing retainers, and captured coaster bogie details. Drive the Bow River's visible southeast current faster than the canal surface.
+- Fit operable solid doors to private module entrances. Tap Shift to cycle through 1×, 2×, 3× and 5× while walking.
+
 ## Saved 609 defaults and curved CLT mast
 
 - Use the designer's 609 project on first web launch. Reset to it from Files & export while keeping local autosave for returning sessions.
