@@ -255,7 +255,7 @@ const exploreWorkspace = (() => {
         } else if (queued.docked()) board(queued);
       }
     }
-    const doorsMoving = access.updateModuleDoors(feet, dt);
+    const doorsMoving = access.updateEntryDoors(feet, dt);
     syncCamera();
     updateAction();
     if (now-lastPaint < 32) return false;
@@ -432,7 +432,7 @@ const exploreWorkspace = (() => {
     recordButton.disabled = !canvas.captureStream || !window.MediaRecorder;
     scene.mesh.renderLighting.roofTransmission = renderRoofTransmission(climateEnvelope(placed,scene.conditions.winter),scene.conditions.light);
     prepareCompanionMotion(scene.mesh,placed,context,renderer,Infinity,district);
-    access.updateModuleDoors(feet,1);
+    access.updateEntryDoors(feet,1);
     syncCamera();
     updateAction();
     scene.mesh.perspectiveRanges = exploreDrawRanges(scene.mesh,scene.motion);

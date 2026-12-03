@@ -1042,6 +1042,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     if (lounge.f < floors)
       drawBridgeLounge(mesh, lounge, buildStorey(model, lounge.f, slabThickness).base + 0.006);
   }
+  if (layers.facade) drawLobbyEntrances(mesh, model, slabThickness, cutY, preview.walkthrough);
   const roofLifts = liftFloors.filter(({ q }) => q.f === model.layers.length);
   if (full && layers.slabs) {
     mark('Assembly_Roof_Deck');

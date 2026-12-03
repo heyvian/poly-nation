@@ -332,6 +332,18 @@ function siteFirehallQuayAccess(bay) {
   return { width, landing, start, end, middle, flights: [flight1, flight2], lift };
 }
 
+function siteFirehallCrewDecks(bay) {
+  const side = bay.connection.side;
+  if (!side) return [];
+  const { halfWidth, sideLane, quayBack, rim } = bay,
+    decks = (side === 2 ? [-1, 1] : [side]).map(edge => {
+      const sides = [edge * halfWidth, edge * (halfWidth - sideLane)].sort((a, b) => a - b);
+      return [quayBack - 0.07, rim - 0.04, ...sides];
+    });
+  if (side === 2) decks.push([rim - 2.10, rim, -halfWidth, halfWidth]);
+  return decks;
+}
+
 function drawSiteFirehallQuayAccess(mesh, bay, access, concrete, steel, paving) {
   const { point, angle, deck, serviceFloor, ceiling, halfWidth, quayBack } = bay,
     { width, landing, start, end, middle, flights: [first, second], lift } = access,
@@ -397,6 +409,26 @@ function drawSiteFirehallQuayAccess(mesh, bay, access, concrete, steel, paving) 
     mesh.line(at(u+0.05,across,y+0.06),at(u+0.05,across,y+2.11),steel);
     box(u,across,y+2.15,liftWidth,0.16,0.17,steel);
   }
+}
+
+// Model sheets use the same hall and deck as the site views, in the core's local datum.
+function drawFittedFirehall(mesh, model, plan, { winter = false, local = false } = {}) {
+  const bay = plan?.boatBay;
+  if (!bay) return mesh;
+  const target = mesh.mark ? mesh : meshBuilder(), kinds = ['solid', 'glass', 'lines'],
+    concrete = rgb('#b3b1a1'), steel = rgb('#546e65'), paving = sitePavingColor(winter),
+    starts = local ? Object.fromEntries(kinds.map(kind => [kind, target[kind].length])) : null;
+  drawSiteFirehallBoatHall(target, bay, plan.terrain, concrete, steel, paving, winter);
+  drawSiteFirehallJoint(target, bay, model, plan, concrete, steel, paving);
+  if (starts) for (const kind of kinds)
+    placeMotionVertices(target[kind], starts[kind], target[kind].length - starts[kind], plan, true);
+  // A Massing mesh already closed its builder. Preserve its group offsets when appending the annex.
+  if (target !== mesh) {
+    for (const group of target.groups) mesh.groups.push({ ...group,
+      ...Object.fromEntries(kinds.map(kind => [kind, group[kind] + mesh[kind].length])) });
+    for (const kind of kinds) for (const value of target[kind]) mesh[kind].push(value);
+  }
+  return mesh;
 }
 
 function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, winter = false) {
@@ -493,14 +525,14 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
   // the slip heads bears on the jambs and leaves the boat envelope open below.
   if (joint.side) {
     mesh.mark('Site_Firehall_Crew_Deck_Surface', 'Ring-level crew gallery to the dry workshop');
+    for (const [from, to, left, right] of siteFirehallCrewDecks(bay))
+      transverse((from + to) / 2, left, right, serviceFloor - 0.24, to - from, 0.24, paving);
     const sides = frontEntry ? [-1,1] : [joint.side];
     for (const side of sides) {
-      const edge = side * (halfWidth - sideLane), center = side * (halfWidth - sideLane / 2);
-      longitudinal(quayBack - 0.07, rim - 0.04, center, serviceFloor - 0.24, sideLane, 0.24, paving);
+      const edge = side * (halfWidth - sideLane);
       longitudinal(quayBack, rim - (frontEntry ? 2.15 : 0.16), edge, serviceFloor, 0.09, 1.04, walls);
     }
     if (frontEntry) {
-      transverse(rim - 1.05, -halfWidth, halfWidth, serviceFloor - 0.24, 2.10, 0.24, paving);
       transverse(rim - 2.08, -halfWidth + sideLane, halfWidth - sideLane, serviceFloor, 0.09, 1.04, walls);
     }
   }

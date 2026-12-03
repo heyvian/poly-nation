@@ -344,8 +344,8 @@ func _verify_native_scene() -> void:
 	# Exercise the imported bodies and a complete cab journey before publishing a package.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	if ui.toolbar.size.y > 76 or ui.wordmark.get_line_count() != 1:
-		_fail("The native toolbar extends beyond the header.")
+	if ui.toolbar.size.y > 76 or ui.wordmark.get_line_count() != 1 or ui.date_label.get_line_count() != 1:
+		_fail("A native header or date label wraps outside its control.")
 		return
 	var ray := PhysicsRayQueryParameters3D.create(entry+Vector3.UP, entry-Vector3.UP*2.4)
 	if get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
@@ -369,13 +369,21 @@ func _verify_native_scene() -> void:
 	if sun.light_energy < 0.2:
 		_fail("The day control did not restore sunlight.")
 		return
-	if not move_doors.is_empty():
-		var door: Dictionary = move_doors[0]
+	var module_doors := move_doors.filter(func(door): return not door.get("lobby",false))
+	if not module_doors.is_empty():
+		var door: Dictionary = module_doors[0]
 		var along := Vector3(cos(door.yaw),0,sin(door.yaw))
 		walker.position = vec(door.sill) - along * 1.04 + Vector3.UP * 0.032
 		_update_doors(1.0)
 		if float(door.amount) < 0.99 or walker.test_move(walker.transform,along*1.8):
 			_fail("The native winter module doorway is blocked.")
+			return
+	for door in move_doors.filter(func(leaf): return leaf.get("lobby",false) and leaf.side > 0):
+		var along := Vector3(cos(door.yaw),0,sin(door.yaw))
+		walker.position = vec(door.sill) + along * 0.56 + Vector3.UP * 0.042
+		_update_doors(1.0)
+		if float(door.amount) < 0.99 or baked_nodes[door.nodes[0]].position.length() < float(door.travel)-0.05 or walker.test_move(walker.transform,-along*1.13):
+			_fail("The glazed lobby doorway did not open across the public approach.")
 			return
 	var access: Array = scene_meta.lift
 	if access.size() > 1:
@@ -920,14 +928,14 @@ func _update_doors(delta: float) -> void:
 		var offset := walker.position - vec(door.sill)
 		var along := Vector3(cos(door.yaw),0,sin(door.yaw))
 		var across := Vector3(-along.z,0,along.x)
-		var near := absf(offset.y) < 0.7 and absf(offset.dot(along)) < 1.95 and absf(offset.dot(across)) < 1.1
+		var near := absf(offset.y) < 0.7 and absf(offset.dot(along)) < 1.95 and absf(offset.dot(across)) < float(door.get("reach",1.1))
 		var amount := move_toward(float(door.amount),1.0 if near else 0.0,delta*3.5)
 		if float(door.amount) == amount:
 			continue
 		door.amount = amount
 		for id in door.nodes:
 			if baked_nodes.has(id):
-				baked_nodes[id].position = across * 0.744 * float(door.side) * amount
+				baked_nodes[id].position = across * float(door.get("travel",0.744)) * float(door.side) * amount
 
 func _update_lights(at: Vector3) -> void:
 	if last_light_center.is_finite() and last_light_center.distance_squared_to(at) < 9.0:

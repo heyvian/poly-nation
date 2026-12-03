@@ -32,6 +32,7 @@ var action_column: VBoxContainer
 var toolbar: PanelContainer
 var wordmark: Label
 var daylight_box: VBoxContainer
+var date_label: Label
 var date_field: LineEdit
 var time_slider: HSlider
 var time_label: Label
@@ -126,12 +127,13 @@ func _ready() -> void:
 	var side := PanelContainer.new()
 	side.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	side.offset_top = 69
-	side.offset_right = 268
+	side.offset_right = 286
 	side.offset_bottom = -44
 	side.add_theme_stylebox_override("panel", box_style("#192720f5", 15))
 	base.add_child(side)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
 	side.add_child(scroll)
 	action_column = VBoxContainer.new()
 	action_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -154,7 +156,13 @@ func _ready() -> void:
 	daylight_box.add_child(HSeparator.new())
 	daylight_box.add_child(label("Daylight and season", 18, Color("#eff3df")))
 	var date_row := HBoxContainer.new()
-	date_row.add_child(label("Date"))
+	date_row.add_theme_constant_override("separation", 10)
+	# The compact sidebar uses wrapping for paragraphs, while inline field labels
+	# retain their full word width next to expanding inputs.
+	date_label = label("Date")
+	date_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	date_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	date_row.add_child(date_label)
 	date_field = LineEdit.new()
 	date_field.placeholder_text = "YYYY-MM-DD"
 	date_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -212,6 +220,8 @@ func _ready() -> void:
 		var row := HBoxContainer.new()
 		var wording := label(entry[1])
 		wording.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		wording.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		wording.autowrap_mode = TextServer.AUTOWRAP_WORD
 		row.add_child(wording)
 		var number := SpinBox.new()
 		number.min_value = entry[2]
@@ -228,6 +238,8 @@ func _ready() -> void:
 		var row := HBoxContainer.new()
 		var wording := label({"dockSeal":"Dock setting","atriumBridges":"Atrium bridges"}[definition[0]])
 		wording.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		wording.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		wording.autowrap_mode = TextServer.AUTOWRAP_WORD
 		row.add_child(wording)
 		var picker := OptionButton.new()
 		for choice in definition[1]:

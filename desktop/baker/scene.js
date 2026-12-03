@@ -38,7 +38,7 @@ function desktopFinishResolver(placed, assignments) {
       profile = facade ? finish(facade) : null;
     const fabric = /Awnings?|Fabric|Curtains?|Umbrellas?|_(?:Rugs?|Yarn|Fibre)$/.test(layer),
       pools = /Grass|Water|Graffiti|Snow|Ice|Plaza/.test(layer),
-      glass = !fabric && !pools && /Glaz|Glass|Guard|Windows?|Skylight|Assembly_Module_(?:Skin|Entry|Auto_Door|Roof)|Patio_Enclosure|Lift_Cab/i.test(layer);
+      glass = !fabric && !pools && /Glaz|Glass|Guard|Windows?|Skylight|Assembly_Module_(?:Skin|Entry|Auto_Door|Roof)|Lobby_(?:Auto_)?Door|Patio_Enclosure|Lift_Cab/i.test(layer);
     const layerProfile = /Graffiti/.test(layer) ? 0 : /(?:^|[^a-z])ice(?:$|[^a-z])|frozen/i.test(layer) && !/Deflector/.test(layer) ? F.ice :
       /^Atrium_(?:Ceramic_Wainscot|Bathing_Pool_Ceramic|Filter_Bed_Ceramic)$/.test(layer) ? F.ceramic :
       /^Atrium_Earth_Plaster$/.test(layer) ? F.stucco :
@@ -85,7 +85,7 @@ function desktopScene(mesh, center, finishResolver) {
     for (const [index, group] of mesh.groups.entries()) {
       const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length;
       if (end <= from || layer === 'Swing_Crown_and_Seats' || (layer === 'Reference' && kind !== 'solid')) continue;
-      const movement = /^(Assembly_Core_Lift_(?:Leaf|Cab|Cab_Door)|Assembly_Module_Auto_Door|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer),
+      const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer),
         binding = group.nativeMotion ? 'Desktop_Motion' : movement?.[1] ?? '',
         label = group.nativeMotion ?? name;
       const finishFor = finishResolver(layer,name);
@@ -210,8 +210,15 @@ async function bakeDesktopProject() {
       life = live ? desktopLife(scene,graph,point,authored) : null,
       {moving,finishes,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)), lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
-    const move = Object.entries(moving).filter(([key])=>key.startsWith('Assembly_Module_Auto_Door/')).map(([key,nodes])=>{
-      const [,id,side] = key.split('/'), slot = placed.slots.find(x=>x.i===Number(id));
+    const lobbyFronts = lobbyEntranceFronts(placed),
+      move = Object.entries(moving).filter(([key])=>/^Assembly_(?:Module|Lobby)_Auto_Door\//.test(key)).map(([key,nodes])=>{
+      const [layer,id,side] = key.split('/');
+      if (layer === 'Assembly_Lobby_Auto_Door') {
+        const door = lobbyFronts[Number(id)];
+        return { nodes, sill:point(door.centre), yaw:door.yaw+angle, side:Number(side),
+          travel:door.slide, reach:door.opening/2+0.28, lobby:true };
+      }
+      const slot = placed.slots.find(x=>x.i===Number(id));
       const transform = craneFrame(null,slot.angle);
       return {nodes,sill:point(transform.point(dockFootRadius(placed),0,dockWalkLevel(buildStorey(placed,slot.f)))),
         yaw:slot.angle+angle, side:Number(side)};

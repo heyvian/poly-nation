@@ -1074,9 +1074,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
     const route = { ...room.route, width: 1.9 };
     slab(route, outer, level, route.nodes[0][0], level);
   }
-  const { boatBay } = plan;
-  drawSiteFirehallBoatHall(mesh, boatBay, terrain, concrete, steel, paving, winter);
-  if (boatBay?.connection) drawSiteFirehallJoint(mesh, boatBay, model, plan, concrete, steel, paving);
+  drawFittedFirehall(mesh, model, plan, { winter });
   for (const access of plan.accesses) {
     mesh.mark('Site_Access_Lobby_Walks', 'Graded approaches to the ground-floor lobbies');
     for (const route of access.innerWalk ? [access.innerWalk, access] : [access]) {

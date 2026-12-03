@@ -1,5 +1,11 @@
 # Changelog
 
+## Firehall drawing coverage and glazed lobby entrances
+
+- Include the fitted Firehall and its enclosed area in the programme schedule, plans, programme axonometrics and circulation diagrams. Show the crew hallway and the lower quay, and add a dedicated quay plan to the Phase 3 packet.
+- Enclose both public lobbies with wide glazed panels, solid bases and upper panels. Show the paired glazed doors in the assembly and drawings, and open them on approach in Explore.
+- Fix the wrapping date label and sidebar spacing in Windows Studio 0.3.10. Carry the glazed entrances and their door motion into the native viewer.
+
 ## Site life in Windows Studio 0.3.9
 
 - Drive fitted ride motion and cargo blimp flight in the native scene. Give the tower swings continuous cycles and keep the boarding interaction at the roof platform.

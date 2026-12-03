@@ -61,14 +61,17 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
       return diagram(svg, note);
     }
     const mesh = atrium ? siteWorkspace.composeDesign(assembly, model, {
-      includeTerrain: true, includeCanalBanks: true, canalGraffiti: false }) : assembly,
+      includeTerrain: true, includeCanalBanks: true, canalGraffiti: false }) : frame || assembled
+      ? drawFittedFirehall(assembly, selected, selected.sitePlan, { local: true }) : assembly,
       az = dock ? bay.angle + 0.95 : selected.lobby.angle + Math.PI / 2,
       el = dock || frame || assembled ? 0.48 : 0, basis = orbitBasis({ az, el }),
       sectionNormal = dock ? [-Math.sin(bay.angle), 0, Math.cos(bay.angle)] : basis.back,
       along = dock ? [Math.cos(bay.angle), 0, Math.sin(bay.angle)] : basis.right,
       storey = dock ? buildStorey(selected, bay.f).base : 0,
       clip = frame || assembled ? [] : [{ normal: sectionNormal, offset: 0.45 }],
-      extent = selected.R + (dock ? 0 : MODULE.depth + 5),
+      extent = Math.max(selected.R + (dock ? 0 : MODULE.depth + 5), ...(frame || assembled
+        ? studyFloor(selected, 0, 'program').filter(shape => shape.siteAnnex)
+          .flatMap(shape => shape.points.map(point => Math.hypot(...point) + 3)) : [])),
       side = (station, y) => [along[0] * station, y, along[2] * station];
     if (dock) clip.push({ normal: along, offset: extent - 4, flip: true },
       { normal: along, offset: extent + MODULE.depth + 1 }, { normal: [0, 1, 0], offset: storey - 0.9, flip: true },
@@ -113,7 +116,7 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
     if (kind === 'programme-axo' || kind === 'circulation-axo' || kind === 'circulation-plan') {
       const programme = kind === 'programme-axo', exploded = kind !== 'circulation-plan',
         crossing = !exploded && selected.sitePlan?.publicCutThrough,
-        entries = programme ? PROGRAMME_LEGEND : [...CIRCULATION_LEGEND,
+        entries = programme ? PROGRAMME_LEGEND : [...circulationStudyLegend(selected),
           ...(!exploded && selected.sitePlan ? [['Canal below floor', '#c0dce2']] : []),
           ...(crossing ? [['Fitted way through', '#855b2e']] : [])],
         svg = studySVG(780, 516 + Math.ceil(entries.length / 3) * 22, programme ? 'Programme allocation' : 'Circulation and public access'),

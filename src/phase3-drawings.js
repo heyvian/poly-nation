@@ -103,7 +103,7 @@ function phase3Index(model, site, photos) {
     ['2A', 'Orthographic site plan · 1:500', 'Current placement and public network'],
     ['2B1 / 2B2', 'Programme diagrams, uses and axonometric', 'Current core and removable modules'],
     ['2C1', 'Updated physical massing model · 1:500', 'Earlier model photos and photo appendix'],
-    ['2D1 / 2D2', 'Building plans and two sections · 1:200', 'Current building drawings'],
+    ['2D1 / 2D2', 'Building plans and sections · 1:200', site.plan?.boatBay ? 'Includes a separate Firehall quay plan' : 'Current building drawings'],
     ['3A1', 'Urban 1:1000, building 1:200, tectonic 1:25', 'Material axonometrics, earlier earth account and models'],
     ['3A2 / 3A3', 'Structural and circulation axonometrics', 'Current assembly and movement diagrams'],
     ['3B1', 'Building physical model · 1:200', 'Assembly study and photo appendix'],
@@ -207,8 +207,9 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
     if (r) studyMark(layer, 'circle', { cx, cy, r: r * 2, fill: r === model.crane?.tower ? 'none' : styles.building,
       stroke: color, 'stroke-width': 1.45, ...(r === model.crane?.tower ? {'stroke-dasharray':'5 4'} : {}) });
   for (const shape of studyFloor(model, 0, 'program').filter(shape => !shape.base))
-    polygon(shape.points.map(located), shape.role === 'module' ? '#d6dfd2' : styles.building,
-      { stroke: '#6c8175', 'stroke-width': 0.5 });
+    polygon(shape.points.map(located), shape.siteAnnex ? shape.color : shape.role === 'module' ? '#d6dfd2' : styles.building,
+      { stroke: '#6c8175', 'stroke-width': 0.5, ...(shape.siteAnnex ? { 'data-firehall': shape.role } : {}) });
+  if (plan?.boatBay) mapLabel(plan.boatBay.at((plan.boatBay.rim + plan.boatBay.back) / 2), 'Marine firehall', 8);
   if (plan?.publicCutThrough) {
     const connection = plan.publicCutThrough.map(([x, , z]) => [x, z]);
     route(connection, 7.3, '#fffaf1');
@@ -323,7 +324,8 @@ function phase3Programme(model) {
   phase3Inset(page, programmeAreaFigure(model), { x: 45, y: 145, width: 1095, height: 505 });
   phase3Lines(page, 54, 720, [
     fmt(model.total) + ' m² total enclosed area in the project schedule. The diagram compares the five assigned programmes.',
-    'Shared circulation, service and retail are accounted for separately from these five programme groups.'
+    'Shared circulation, service and retail are accounted for separately from these five programme groups.',
+    ...(model.sitePlan?.boatBay ? firehallScheduleNote(model).split('. ').map((sentence,i) => i === 0 ? sentence + '.' : sentence) : [])
   ], 12);
   return page;
 }
@@ -428,7 +430,8 @@ function phase3Projection(code, title, note, geometry, renderPens, { az, el = 0,
   renderPens(ink, frame);
   if (sectionLines) phase3SectionLines(graphic, frame, sectionLines);
   if (keys) phase3DrawingKeys(graphic, frame, keys);
-  if (denominator) phase3ScaleBar(page, denominator, denominator === 25 ? 2 : 10, rect.x + 7, rect.y + rect.height - 16);
+  if (denominator) phase3ScaleBar(page, denominator, denominator === 25 ? 2 : 10,
+    rect.x + 7, keys?.length ? rect.y + 24 : rect.y + rect.height - 16);
   if (frame.cropped && denominator)
     phase3Text(page, rect.x + rect.width - 7, rect.y + rect.height - 12, 'Extent clipped at the stated scale', 9, { 'text-anchor': 'end' });
   if (north) phase3NorthArrow(page, rect.x + rect.width - 22, rect.y + 44);
@@ -506,9 +509,9 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
     layers = { ...Object.fromEntries(Object.keys(BUILD_LAYERS).map(key => [key, true])),
       dockStructure: buildViewLayers().dockStructure, slabThickness: design.slabThickness },
     massing = buildMesh(design, false, view, preview),
-    architecture = ({ layer }) => !/^(Reference|Site_(?!Canal_Lookout_))/.test(layer),
+    architecture = ({ layer }) => !/^(Reference|Site_(?!(?:Canal_Lookout|Firehall)_))/.test(layer),
     building = ({ layer }) => architecture({ layer }) && !/Plaza|^Crane_(Ground|Runway|Boarding)/.test(layer),
-    geometry = drawingGeometry(massing, design, { include: architecture }),
+    geometry = drawingGeometry(drawFittedFirehall(massing, design, site.plan, { local: true }), design, { include: architecture }),
     project = (code, title, note, settings, source = geometry) =>
       phase3Projection(code, title, note, source, renderPens, settings),
     archive = (...args) => () => phase3ArchiveSheet(...args),
@@ -517,7 +520,8 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
   let materials;
   function materialGeometry() {
     // Show the fabric of the core and docks independent of the full height of the ride mast.
-    return materials ??= drawingGeometry(buildAssemblyMesh(design, { ...layers, swings: false, crane: false }, 0, preview),
+    return materials ??= drawingGeometry(drawFittedFirehall(buildAssemblyMesh(design, { ...layers, swings: false, crane: false }, 0, preview),
+      design, site.plan, { local: true }),
       design, { include: building });
   }
   function interior(code, title, note, az, eyeLevel, reach) {
@@ -567,13 +571,36 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
       { name: 'B', az: lobbyCut + Math.PI / 2, span: design.R + MODULE.depth + 5 }];
   const floors = [...new Set([0, Math.floor(design.layers.length / 2)])];
   for (const floor of floors) jobs.push(() => {
-    const level = buildStorey(design, floor);
+    const level = buildStorey(design, floor), bay = floor === 0 && site.plan?.boatBay;
+    let keys;
+    if (bay) {
+      const [x, z] = bay.at((bay.serviceBack + bay.quayBack) / 2), [px, pz] = site.plan.position,
+        cos = Math.cos(bearing), sin = Math.sin(bearing);
+      keys = [['Marine firehall', [(x - px) * cos + (z - pz) * sin, level.base, (z - pz) * cos - (x - px) * sin]]];
+    }
     return project('2D1 / ' + (floor === 0 ? '01' : '02'), studyFloorName(floor, design) + ' · Building plan',
-      floor === 0 ? 'The arrows locate and orient sections AA and BB. The heavy line marks construction cut 1.2 m above the floor.'
+      floor === 0 ? 'The arrows locate sections AA and BB. The heavy line marks the cut 1.2 m above the floor.' +
+        (site.plan?.boatBay ? ' The Firehall quay also has its own sheet.' : '')
         : 'Plan cut 1.2 m above the finished floor. The heavy line marks cut construction.',
-      { az: planCamera, el: Math.PI / 2, denominator: 200, north: true, color: true, sectionLines: floor === 0 ? sections : null,
+      { az: planCamera, el: Math.PI / 2, denominator: 200, north: true, color: true, sectionLines: floor === 0 ? sections : null, keys,
         planes: [{ normal: [0, 1, 0], offset: level.base + 1.2 },
           { normal: [0, 1, 0], offset: level.underside - 0.03, flip: true }] }, materialGeometry());
+  });
+  if (site.plan?.boatBay) jobs.push(() => {
+    const cut = siteWorkspace.subgradeStudy(model), bay = site.plan.boatBay,
+      scene = drawingGeometry(siteSubgradeCut(cut, cut.initial), design, {
+        include: ({ layer }) => !/Ripples|Concrete_Details/.test(layer)
+      }),
+      point = ([x, z]) => [x, site.plan.floor + cut.initial, z],
+      crew = bay.connection.outline.reduce(([x,z], [u,v], _, all) => [x + u/all.length, z + v/all.length], [0,0]);
+    return project('2D1 / FH', 'Marine firehall · Below-grade quay plan',
+      `Cut ${siteSubgradeHeightLabel(cut.initial)} relative to the ground floor. The launch opens to the fitted canal.`,
+      { ...SITE_SUBGRADE_CAMERA, denominator: 100, north: true, color: true, keys: [
+        ['Rescue boat berths', point(bay.at((bay.rim + bay.back) / 2))],
+        [cut.initial < 0 ? 'Crew hallway above' : 'Crew hallway', point(crew)],
+        [siteFirehallQuayAccess(bay) ? 'Quay and stairs' : 'Service quay', point(bay.at((bay.quayBack + bay.back) / 2))],
+        ['Canal launch', point(bay.at(bay.end))]
+      ] }, scene);
   });
   const onAxis = (a, r, y) => [r * Math.cos(a), y, r * Math.sin(a)],
     atriumFloor = design.roofPlan.y,
@@ -650,8 +677,9 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
       return page;
     },
     () => phase3Axonometric('3A3', 'Circulation · Exploded axonometric',
-      'Amber lobbies and plum bridge-end stairs connect the public route across floors. Docked modules appear in pale outline.',
-      design, 'circulation', CIRCULATION_LEGEND),
+      'Amber lobbies and plum bridge-end stairs connect the public route.' +
+      (site.plan?.boatBay ? ' Rust marks the crew hallway and lower quay.' : ' Docked modules appear in pale outline.'),
+      design, 'circulation', circulationStudyLegend(design)),
     () => project('3B1', 'Building model · 1:200 assembly reference',
       'Current core, docks and skin as a reference for the physical model recorded in the photo appendix.',
       { az: axo + Math.PI, el: 0.55, denominator: 200, color: true }, materialGeometry()),

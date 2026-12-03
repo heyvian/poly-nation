@@ -22,6 +22,7 @@ const CIRCULATION_COLOURS = {
   lift: '#948eac',
   bridge: '#438f92',
   stair: '#784361',
+  firehall: '#aa6656',
   module: '#eef0eb'
 };
 const STUDY_INK = '#3c564d';
@@ -39,11 +40,25 @@ const PROGRAMME_LEGEND = [
   ['Retail', '#ad91c7'], ['Public lobbies', CIRCULATION_COLOURS.lobby]
 ];
 
+function circulationStudyLegend(model) {
+  return model.sitePlan?.boatBay ? [...CIRCULATION_LEGEND, ['Firehall crew route and quay', CIRCULATION_COLOURS.firehall]] : CIRCULATION_LEGEND;
+}
+
+function firehallScheduleNote(model) {
+  const hall = model.sitePlan?.boatBay ?? model.marineHall;
+  if (!hall) return '';
+  const drop = hall.serviceFloor - hall.deck,
+    location = hall.southBank ? 'south bank of the primary canal' : hall.primaryCanal ? 'primary canal' : 'fitted canal branch';
+  return `Marine firehall · ${fmt(hall.area)} m² included in permanent programme · ${hall.capacity} rescue-boat berths · ${location}. ` +
+    `The crew hallway leads from the ground-floor ring to the marine workshop${drop > 1.5 ? `, with a stair and service lift to the quay ${drop.toFixed(1)} m below` : ' and the service quay'}.`;
+}
+
 // Compare the studio brief with the occupied floor area without counting the same module twice.
 function programmeStudyRows(model) {
   return PROGRAMS.map(({ name, color, goal }, id) => ({
     name, color, goal, permanent: model.core[id],
-    modules: model.slots.filter(slot => !slot.blocked && slot.p === id).length * MODULE.area
+    modules: model.slots.filter(slot => !slot.blocked && slot.p === id).length * MODULE.area,
+    marine: id === FIREHALL ? (model.sitePlan?.boatBay ?? model.marineHall)?.area : null
   }));
 }
 
@@ -60,7 +75,7 @@ function programmeAreaFigure(model) {
     studyMark(figure, 'line', { x1: u, x2: u, y1: 59, y2: 329, stroke: '#d6ded5' });
     studyMark(figure, 'text', { x: u, y: 350, fill: STUDY_INK, 'font-size': 12, 'text-anchor': 'middle' }, fmt(value) + ' m²');
   }
-  rows.forEach(({ name, color, goal, permanent, modules }, i) => {
+  rows.forEach(({ name, color, goal, permanent, modules, marine }, i) => {
     const y = 83 + i * 53;
     studyMark(figure, 'text', { x: 28, y, fill: STUDY_INK, 'font-size': 15, 'font-weight': 650 }, name);
     studyMark(figure, 'rect', { x, y: y - 14, width: at(permanent) - x, height: 16, fill: color });
@@ -68,7 +83,7 @@ function programmeAreaFigure(model) {
     studyMark(figure, 'line', { x1: at(goal), x2: at(goal), y1: y - 18, y2: y + 6,
       stroke: '#374c42', 'stroke-width': 2.2, 'stroke-dasharray': '4 2' });
     studyMark(figure, 'text', { x, y: y + 19, fill: STUDY_INK, 'font-size': 11.5 },
-      fmt(permanent) + ' m² permanent + ' + fmt(modules) + ' m² modular · ' + fmt(goal) + ' m² target');
+      fmt(permanent) + ' m² permanent' + (marine ? ' incl. canal hall' : '') + ' + ' + fmt(modules) + ' m² modular · ' + fmt(goal) + ' m² target');
   });
   return figure;
 }
@@ -498,11 +513,32 @@ function studyFloor(model, floor, kind) {
   if (floor === 0 && bay?.connection) {
     const [sx, sz] = site.position, c = Math.cos(site.angle), s = Math.sin(site.angle),
       local = ([x, z]) => [(x - sx) * c + (z - sz) * s, (z - sz) * c - (x - sx) * s],
-      out = (points, color, height, code) => shapes.push({ points: points.map(local), color, height, code, siteAnnex: true }),
-      color = programme ? PROGRAMS[FIREHALL].color : '#e1e5dc', height = bay.roofLevel - site.floor;
-    out(bay.connection.outline, color, height, '');
-    out(bay.outline, color, height, programme ? 'FH' : '');
-    if (bay.workshop) out(bay.workshop.outline, color, height - 0.45, '');
+      out = (points, color, low, high, role, code = '') => shapes.push({ points: points.map(local), color,
+        height: high - low, baseY: low - site.floor, code, base: false, siteAnnex: true, role }),
+      color = programme ? PROGRAMS[FIREHALL].color : '#e9d8d0', crew = programme ? color : CIRCULATION_COLOURS.firehall,
+      quad = (from, to, left, right) => [bay.point(from,left), bay.point(to,left), bay.point(to,right), bay.point(from,right)];
+    out(bay.outline, color, bay.deck, programme ? bay.roofLevel : bay.deck + 0.10, 'firehall', 'Firehall');
+    if (bay.workshop) out(bay.workshop.outline, color, bay.serviceFloor,
+      programme ? bay.roofLevel - 0.45 : bay.serviceFloor + 0.10, 'firehall-workshop');
+    out(bay.connection.outline, crew, bay.serviceFloor, programme ? bay.roofLevel : bay.serviceFloor + 0.11, 'firehall-connection');
+    if (!programme) {
+      out(quad(bay.quayBack, bay.back, -bay.halfWidth, bay.halfWidth), crew, bay.deck, bay.deck + 0.14, 'firehall-quay');
+      out(quad(bay.serviceBack, bay.quayBack, -bay.halfWidth, bay.halfWidth), '#deb6a8',
+        bay.serviceFloor, bay.serviceFloor + 0.10, 'firehall-workshop-floor');
+      for (const stations of siteFirehallCrewDecks(bay))
+        out(quad(...stations), crew, bay.serviceFloor, bay.serviceFloor + 0.11, 'firehall-crew-gallery');
+      const access = siteFirehallQuayAccess(bay);
+      for (const flight of access?.flights ?? []) {
+        // The two real flights resolve the level change from the crew hallway to the quay.
+        const count = flight.risers, w = access.width / 2;
+        for (let j = 0; j < count; j++) {
+          const a = flight.from + (flight.to - flight.from) * j / count,
+            b = flight.from + (flight.to - flight.from) * (j + 1) / count,
+            y = flight.upper + (flight.lower - flight.upper) * j / count;
+          out(quad(flight.station - w, flight.station + w, a, b), crew, y, y + 0.03, 'firehall-stair');
+        }
+      }
+    }
   }
   return shapes;
 }
@@ -588,11 +624,14 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
     for (const { level, shapes } of plates)
       for (const shape of shapes)
         for (const vertex of shape.points) {
-          const [x, y] = raw(vertex, level * stack + shape.height);
-          minX = Math.min(minX, x);
-          maxX = Math.max(maxX, x);
-          minY = Math.min(minY, y);
-          maxY = Math.max(maxY, y);
+          const local = shape.baseY ?? 0;
+          for (const elevation of [local, local + shape.height]) {
+            const [x, y] = raw(vertex, level * stack + elevation);
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+            minY = Math.min(minY, y);
+            maxY = Math.max(maxY, y);
+          }
         }
   }
   const scale = Math.min(
@@ -613,6 +652,7 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
         : kind === 'circulation' && role === 'lobby' ? '#986429' : '#526a5d',
       'stroke-width': kind === 'circulation' && role === 'module' ? 0.48 : plan ? 0.65 : 0.8,
       ...(kind === 'circulation' && role ? { 'data-circulation-role': role } : {}),
+      ...(role.startsWith('firehall') ? { 'data-firehall': role } : {}),
       'stroke-linejoin': 'round'
     });
   }
@@ -636,24 +676,26 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
         shape.points.length;
     const order = plan
       ? shapes
-      : [...shapes].sort((a, b) => Number(b.base) - Number(a.base) || midpoint(a) - midpoint(b));
+      : [...shapes].sort((a, b) => Number(b.base) - Number(a.base) ||
+        (kind === 'circulation' ? Number(Boolean(a.siteAnnex)) - Number(Boolean(b.siteAnnex)) ||
+          (a.siteAnnex ? a.baseY - b.baseY : 0) : 0) || midpoint(a) - midpoint(b));
     for (const shape of order) {
-      const roofHeight = y + shape.height;
+      const lower = y + (shape.baseY ?? 0), roofHeight = lower + shape.height;
       if (!plan && shape.height > 0.1) {
         const shade = rgb(shape.color).map((channel) => Math.round(channel * 210));
         for (let i = 0; i < shape.points.length; i++) {
           const a = shape.points[i],
             b = shape.points[(i + 1) % shape.points.length],
-            side = [project(a, y), project(b, y), project(b, roofHeight), project(a, roofHeight)];
+            side = [project(a, lower), project(b, lower), project(b, roofHeight), project(a, roofHeight)];
           const [p, q, r] = side;
           if ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0)
-            polygon(side, `rgb(${shade.join(',')})`);
+            polygon(side, `rgb(${shade.join(',')})`, shape.siteAnnex ? svg : building, shape.role);
         }
       }
       const points = shape.points.map((point) => project(point, roofHeight));
       const target = shape.siteAnnex ? svg : building;
       polygon(points, shape.color, target, shape.role);
-      if (plan && shape.code) {
+      if ((plan || exploded && shape.role === 'firehall') && shape.code) {
         const [x, y] = points
           .reduce(([sx, sy], [px, py]) => [sx + px, sy + py], [0, 0])
           .map((sum) => sum / points.length);
@@ -665,9 +707,10 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
               x,
               y: y + 2.2,
               'text-anchor': 'middle',
-              'font-size': planRadius ? 8 : 7,
+              'font-size': shape.siteAnnex ? 10 : planRadius ? 8 : 7,
               'font-weight': 650,
-              fill: '#273b34'
+              fill: '#273b34',
+              ...(shape.siteAnnex ? { 'paint-order': 'stroke', stroke: '#fffdf7', 'stroke-width': '2.4' } : {})
             },
             shape.code
           );
@@ -942,7 +985,7 @@ function drawingSetPages(name, model, assignments) {
     ['Retail', '#ad91c7'],
     ['Lobby atriums', CIRCULATION_COLOURS.lobby]
   ];
-  const routes = CIRCULATION_LEGEND;
+  const routes = circulationStudyLegend(model);
   function legend(entries) {
     const list = document.createElement('ul');
     list.className = 'study-legend';
@@ -979,12 +1022,18 @@ function drawingSetPages(name, model, assignments) {
     page.append(wrapper, units, legend(programmes));
     if (model.sitePlan) {
       const note = document.createElement('p'), site = model.sitePlan,
-        dry = (site.lowerRooms ?? []).reduce((sum, room) => sum + room.area, 0),
-        marine = site.boatBay?.area ?? 0;
+        dry = (site.lowerRooms ?? []).reduce((sum, room) => sum + room.area, 0);
       note.textContent = `West Village · ${(site.terrain.datum + site.floor).toFixed(2)} m ground floor elevation` +
         `${model.siteGeometry?.canalArea ? ` · ${fmt(model.siteGeometry.canalArea)} m² of ground plate open at the water` : ''}` +
-        (marine ? `. The ${fmt(marine)} m² canal wing is the permanent Firehall programme.` : '.') +
+        '.' +
         (dry ? ` The separate site area schedule records ${fmt(dry)} m² of dry lower-level space.` : '');
+      page.append(note);
+    }
+    const marine = firehallScheduleNote(model);
+    if (marine) {
+      const note = document.createElement('p');
+      note.dataset.firehallSchedule = '';
+      note.textContent = marine;
       page.append(note);
     }
     const interiors = add('Programme · Core rooms and module interiors',
@@ -1045,7 +1094,8 @@ function drawingSetPages(name, model, assignments) {
   } else if (name === 'circulation') {
     add(
       'Circulation · Exploded axonometric',
-      'Follow the amber lobbies and the plum stairs from atrium bridge landings to the level below. Modules appear as pale outlines.'
+      'Follow the amber lobbies and the plum stairs from atrium bridge landings to the level below. Modules appear as pale outlines.' +
+      (model.sitePlan?.boatBay ? ' The rust route connects the ground-floor ring to the Firehall quay.' : '')
     ).append(studyModelFigure(model, 'circulation', { exploded: true }), legend(routes));
     for (let floor = 0; floor <= model.layers.length; floor++) {
       const canal = floor === 0 && model.sitePlan?.surface, crossing = floor === 0 && model.sitePlan?.publicCutThrough,
@@ -1055,7 +1105,7 @@ function drawingSetPages(name, model, assignments) {
           : floor === model.layers.length ? 'The public walk follows the open roof ring.'
           : 'Shared lobbies, corridors, lifts, bridges and stair landings at this level.';
       add(`${studyFloorName(floor, model)} · Circulation plan`, description).append(
-        studyModelFigure(model, 'circulation', { floor }), legend([...routes,
+        studyModelFigure(model, 'circulation', { floor }), legend([...(floor === 0 ? routes : CIRCULATION_LEGEND),
           ...(canal ? [['Canal below floor', '#c0dce2']] : []),
           ...(crossing ? [['Fitted way through', '#855b2e']] : [])]));
     }

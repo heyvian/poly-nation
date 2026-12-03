@@ -91,27 +91,35 @@ function drawCoreLiftCab(mesh, lift) {
 // indices stay in the existing Render buffers.
 function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
   const { mesh, placed } = scene, parts = new Map();
-  for (const [i, { layer, name, solid }] of mesh.groups.entries()) {
-    if (!/^Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Module_Auto_Door)$/.test(layer)) continue;
-    const end = mesh.groups[i + 1]?.solid ?? mesh.solid.length;
-    const original = new Float32Array(mesh.solid.slice(solid, end));
-    parts.set(layer + '/' + name, { solid, original, moved: original.slice(), offset: [0,0,0] });
+  for (const [i, group] of mesh.groups.entries()) {
+    const { layer, name } = group;
+    if (!/^Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
+    const buffers = ['solid','glass'].flatMap(kind => {
+      const start = group[kind], end = mesh.groups[i + 1]?.[kind] ?? mesh[kind].length;
+      if (start === end) return [];
+      const original = new Float32Array(mesh[kind].slice(start, end));
+      return [{ kind, start, original, moved: original.slice() }];
+    });
+    parts.set(layer + '/' + name, { buffers, offset: [0,0,0] });
   }
   function shift(layer, name, dx, dy, dz) {
     const part = parts.get('Assembly_' + layer + '/' + name);
     if (!part || dx === part.offset[0] && dy === part.offset[1] && dz === part.offset[2]) return;
-    const { solid, original, moved } = part;
     part.offset = [dx,dy,dz];
-    for (let i = 0; i < original.length; i += 10) {
-      moved[i] = original[i] + dx;
-      moved[i + 1] = original[i + 1] + dy;
-      moved[i + 2] = original[i + 2] + dz;
-      mesh.solid[solid + i] = moved[i];
-      mesh.solid[solid + i + 1] = moved[i + 1];
-      mesh.solid[solid + i + 2] = moved[i + 2];
+    for (const { kind, start, original, moved } of part.buffers) {
+      for (let i = 0; i < original.length; i += 10) {
+        moved[i] = original[i] + dx;
+        moved[i + 1] = original[i + 1] + dy;
+        moved[i + 2] = original[i + 2] + dz;
+        mesh[kind][start + i] = moved[i];
+        mesh[kind][start + i + 1] = moved[i + 1];
+        mesh[kind][start + i + 2] = moved[i + 2];
+      }
+      if (renderer) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, renderer.buffers[kind]);
+        gl.bufferSubData(gl.ARRAY_BUFFER, start * 4, moved);
+      }
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, renderer.buffers.solid);
-    gl.bufferSubData(gl.ARRAY_BUFFER, solid * 4, moved);
   }
   const angle = scene.district ? placed.sitePlan.angle : 0, banks = new Map(), stops = [];
   for (const local of coreLiftFloors(placed)) {
@@ -136,8 +144,12 @@ function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
     .map(slot => {
       const sill = dockFootRadius(placed), { point } = craneFrame(null,slot.angle),
         door = toWorld(point(sill, 0, dockWalkLevel(buildStorey(placed,slot.f))));
-      return { id: slot.i, door, yaw: slot.angle + angle, open: 0 };
+      return { id: slot.i, door, yaw: slot.angle + angle, open: 0, layer: 'Module_Auto_Door',
+        slide: DOCK_ENTRY.width / 2 + DOCK_ENTRY.jamb - 0.006, reach: 1.1 };
     });
+  for (const { id, centre, yaw, opening, slide } of lobbyEntranceFronts(placed))
+    if (parts.has('Assembly_Lobby_Auto_Door/' + id + '/1'))
+      doors.push({ id, door: toWorld(centre), yaw: yaw + angle, open: 0, layer: 'Lobby_Auto_Door', slide, reach: opening / 2 + 0.28 });
   function moveDoor(stop, open) {
     const angle = stop.yaw - Math.PI / 2;
     for (const side of [-1,1]) {
@@ -152,21 +164,21 @@ function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
     shift('Core_Lift_Cab', bank.id, 0, y - bank.base, 0);
     for (const side of [-1,1]) shift('Core_Lift_Cab_Door', bank.id + '/' + side, 0, y - bank.base, 0);
   }
-  function updateModuleDoors(feet, seconds) {
+  function updateEntryDoors(feet, seconds) {
     let changed = false;
     for (const door of doors) {
       const [dx, dy, dz] = sub(feet, door.door), c = Math.cos(door.yaw), s = Math.sin(door.yaw),
-        approach = Math.abs(dy) < 0.6 && Math.abs(dx*c + dz*s) < 1.95 && Math.abs(-dx*s + dz*c) < 1.1,
+        approach = Math.abs(dy) < 0.6 && Math.abs(dx*c + dz*s) < 1.95 && Math.abs(-dx*s + dz*c) < door.reach,
         next = clamp(door.open + (approach ? 1 : -1) * seconds * 3.6, 0, 1);
       if (next === door.open) continue;
       changed = true;
       door.open = next;
       for (const side of [-1,1]) {
-        const slide = side * (DOCK_ENTRY.width / 2 + DOCK_ENTRY.jamb - 0.006) * next;
-        shift('Module_Auto_Door', door.id + '/' + side, -s * slide, 0, c * slide);
+        const slide = side * door.slide * next;
+        shift(door.layer, door.id + '/' + side, -s * slide, 0, c * slide);
       }
     }
     return changed;
   }
-  return { stops, moveDoor, moveCab, updateModuleDoors };
+  return { stops, moveDoor, moveCab, updateEntryDoors };
 }

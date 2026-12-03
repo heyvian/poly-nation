@@ -1686,6 +1686,82 @@ function coreFacadeSegments(model, floor, [start, end]) {
   return spans;
 }
 
+// Close the public thresholds on a short chord, so the door tracks stay straight
+// even in the round core. The side panels meet the actual façade on both ends.
+function lobbyEntranceFronts(model, slabThickness) {
+  const { R, lobby } = model, bays = lobbyBays(lobby);
+  if (!bays.length) return [];
+  const outline = coreOutline(model),
+    base = dockWalkLevel(buildStorey(model, 0, slabThickness)),
+    top = buildStorey(model, lobby.levels - 1, slabThickness).soffit,
+    rim = (angle, y = base) => outline?.point(R, angle, y) ?? [R * Math.cos(angle), y, R * Math.sin(angle)];
+  return bays.map(({ angle, span }, id) => {
+    const half = Math.min(span * 0.42, Math.atan2(3.7, R)), from = angle - half, to = angle + half,
+      a = rim(from), b = rim(to), tangent = unit(sub(b, a)), yaw = Math.atan2(-tangent[0], tangent[2]),
+      centre = drawingMix(a, b, 0.5), width = Math.hypot(...sub(b, a)), opening = Math.min(3.4, width * 0.475);
+    return { id, base, top, centre, yaw, opening, slide: opening / 2 + 0.025, width, a, b,
+      returns: [[angle - span / 2, from], [to, angle + span / 2]].map(([start, end]) =>
+        [start, ...coreFaceDividers(outline, start, end), end].map(theta => rim(theta))) };
+  });
+}
+
+// Clear glass at eye height keeps the view across the atrium. A solid base,
+// insulated upper panels and the door header contain the glass to the entry zone.
+function drawLobbyEntrances(mesh, model, slabThickness, cutY, walkthrough = false) {
+  const frame = rgb('#49615a'), plinth = rgb('#a5a79a'), spandrel = rgb('#927b62'), glaze = rgb('#bed6d4');
+  for (const { id, base, top, centre, yaw, opening, a, b, returns } of lobbyEntranceFronts(model, slabThickness)) {
+    const limit = Math.min(top, cutY), head = Math.min(limit, base + 2.66), glassTop = Math.min(limit - 0.11, base + 4.90);
+    if (limit <= base) continue;
+    const name = id ? 'Opposite public lobby' : 'Main public lobby',
+      atHeight = ([x, , z], h) => [x, h, z],
+      infill = (p, q, low, high, color, depth = 0.16) => {
+        if (high <= low + 0.001) return;
+        const length = Math.hypot(...sub(q, p)), [x, , z] = drawingMix(p, q, 0.5),
+          angle = Math.atan2(p[0] - q[0], q[2] - p[2]);
+        if (length > 0.001) mesh.box(x, low, z, length, high - low, depth, angle, color, true);
+      },
+      pane = (p, q, low, high) => {
+        if (high <= low + 0.001) return;
+        mesh.quad(atHeight(p, low), atHeight(q, low), atHeight(q, high), atHeight(p, high), glaze, mesh.glass, 0.26);
+      },
+      front = (distance, inward = 0) => [centre[0] - distance * Math.sin(yaw) - inward * Math.cos(yaw), base,
+        centre[2] + distance * Math.cos(yaw) - inward * Math.sin(yaw)],
+      left = front(-opening / 2), right = front(opening / 2);
+    function bay(p, q, door = false) {
+      const height = door ? head : base + 0.42, length = Math.hypot(...sub(q, p)),
+        width = Math.min(0.075, length * 0.19), inset = width / Math.max(0.001, length),
+        l = drawingMix(p, q, inset), r = drawingMix(q, p, inset);
+      mesh.mark('Assembly_Lobby_Envelope', name);
+      if (!door) infill(p, q, base, Math.min(limit, height), plinth);
+      infill(p, q, Math.max(base, glassTop), limit, spandrel);
+      infill(p, q, Math.max(base, head - 0.07), Math.min(limit, head + 0.10), frame);
+      infill(p, l, base, limit, frame);
+      infill(r, q, base, limit, frame);
+      mesh.mark('Assembly_Lobby_Glazing', name);
+      if (!door) pane(l, r, height, Math.min(glassTop, head - 0.07));
+      pane(l, r, head + 0.10, glassTop);
+    }
+    for (const chain of [returns[0], [a, left], [right, b], returns[1]])
+      for (let i = 1; i < chain.length; i++) {
+        const p = chain[i - 1], q = chain[i], count = Math.ceil(Math.hypot(...sub(q, p)) / 2.32);
+        for (let panel = 0; panel < count; panel++) bay(drawingMix(p, q, panel / count), drawingMix(p, q, (panel + 1) / count));
+      }
+    bay(left, right, true);
+    for (const side of [-1, 1]) {
+      mesh.mark(walkthrough ? 'Assembly_Lobby_Auto_Door' : 'Assembly_Lobby_Door', `${id}/${side}`);
+      const p = front(side * 0.014, 0.14), q = front(side * (opening / 2 - 0.018), 0.14),
+        length = Math.hypot(...sub(q, p)), l = drawingMix(p, q, Math.min(0.12, 0.065 / length)),
+        r = drawingMix(q, p, Math.min(0.12, 0.065 / length));
+      infill(p, q, base + 0.015, Math.min(head - 0.10, base + 0.15), frame, 0.064);
+      infill(p, q, head - 0.155, head - 0.083, frame, 0.064);
+      infill(p, l, base + 0.02, head - 0.083, frame, 0.064);
+      infill(r, q, base + 0.02, head - 0.083, frame, 0.064);
+      infill(l, r, base + 1.0, Math.min(base + 1.04, head - 0.09), frame, 0.056);
+      pane(l, r, base + 0.15, head - 0.155);
+    }
+  }
+}
+
 function drawMaterialFacade(b, model, floor, span, y, height, preview) {
   const outline = coreOutline(model);
   for (const { start: a, end: z, program } of coreFacadeSegments(model, floor, span)) {
@@ -4140,29 +4216,8 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
       );
       line(ringPoint(m.R, k, sideBase), ringPoint(m.R, k, top - 0.2), frame);
     }
-    const portal = Math.min(span * 0.32, 2.8 / m.R);
-    for (const [x1, x2] of [
-      [a, angle - portal],
-      [angle + portal, z]
-    ])
-      if (x2 > x1) {
-        const n = Math.max(1, Math.ceil((x2 - x1) / 0.07));
-        for (let j = 0; j < n; j++) {
-          const u = x1 + ((x2 - x1) * j) / n,
-            v = x1 + ((x2 - x1) * (j + 1)) / n;
-          quad(
-            ringPoint(m.R, u, base),
-            ringPoint(m.R, v, base),
-            ringPoint(m.R, v, top - 0.2),
-            ringPoint(m.R, u, top - 0.2),
-            glaze,
-            glass,
-            0.32
-          );
-          line(ringPoint(m.R, u, base), ringPoint(m.R, u, top - 0.2), frame);
-        }
-      }
   }
+  if (exporting || view.showFacade) drawLobbyEntrances(b, m, slabThickness, cutY);
   // Outdoor forecourt — the approach stays within the reserved entrance wedge, then
   // widens beyond the module tips. Furniture never occupies the primary entry axis.
   if (m.plaza) {
