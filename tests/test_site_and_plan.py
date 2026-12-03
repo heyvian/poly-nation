@@ -376,17 +376,32 @@ with serve_lab(root) as url, sync_playwright() as p:
     }''')
     assert page.evaluate('''() => {
       const terrain = {size: 400, count: 9, datum: 1040, elevations: Array(81).fill(1040)},
-        plan = {terrain, position: [0,0], foundation: 0},
-        aircraft = siteCargoFlight(model, plan, {coasters: []}),
-        first = siteCargoFlightPose(aircraft,0), later = siteCargoFlightPose(aircraft,24), back = siteCargoFlightPose(aircraft,84),
+        plan = {terrain, position: [0,0], foundation: 0}, attractions = {coasters: []},
+        registration = siteWorkspace.registration,
+        aircraft = siteCargoFlight(model,plan,attractions,registration),
+        repositioned = siteCargoFlight(model,{...plan,position:[16,9]},attractions,registration),
+        alternate = siteCargoFlight({...model,seed:model.seed+1},plan,attractions,registration),
+        pose = time => siteCargoFlightPose(aircraft,time),
+        first = pose(0), later = pose(24), back = pose(aircraft.duration),
         start = meshBuilder(), moving = meshBuilder();
       drawSiteCargoBlimp(start,aircraft,0);
       drawSiteCargoBlimp(moving,aircraft,24);
       const module = start.groups.find(group => group.layer === 'Site_Cargo_Blimp_Module'),
         along = [Math.cos(first.heading), Math.sin(first.heading)], after = start.solid.slice(module?.solid),
-        projected = after.filter((_,i) => i % 10 === 0).map((x,i) => x*along[0]+after[i*10+2]*along[1]);
+        projected = after.filter((_,i) => i % 10 === 0).map((x,i) => x*along[0]+after[i*10+2]*along[1]),
+        lap = aircraft.duration/3, samples = Array.from({length:240},(_,i)=>pose(lap*i/80)),
+        turn = (a,b) => Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b))),
+        cargoHeights = samples.map(p=>p.cargo);
       return first.cargo > model.feature.ride.height && Math.hypot(...sub(first.position,later.position)) > 40 &&
         Math.hypot(...sub(first.position,back.position)) < 1e-7 && module &&
+        turn(first.heading,back.heading) < 1e-7 && Math.abs(first.cargo-back.cargo) < 1e-7 &&
+        westVillageInside(westVillageToPage(aircraft.center,registration)) &&
+        Math.hypot(...sub(aircraft.center,repositioned.center)) < 1e-7 &&
+        Math.hypot(...sub(later.position,siteCargoFlightPose(alternate,24).position)) > 1 &&
+        samples.slice(0,80).some((p,i)=>Math.hypot(...sub(p.position,samples[i+80].position))>8) &&
+        Math.max(...cargoHeights)-Math.min(...cargoHeights) > 2 &&
+        Math.min(...cargoHeights) >= model.feature.ride.height+6 &&
+        samples.every((p,i)=>turn(p.heading,samples[(i+1)%samples.length].heading)<0.30) &&
         Math.abs(Math.max(...projected)-Math.min(...projected)-MODULE.depth) < 1e-6 &&
         start.solid[0] !== moving.solid[0] && ['solid','lines','glass'].every(kind =>
           start[kind].length === moving[kind].length && moving[kind].every(Number.isFinite));

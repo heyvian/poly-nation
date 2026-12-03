@@ -1,5 +1,9 @@
 # Changelog
 
+## Parcel 4 blimp route and Windows Studio 0.3.22
+
+- Give the cargo blimp three distinct passes around Parcel 4 with gradual changes in altitude, turning and distance from the centre. Use the same seeded route in the browser and Studio.
+
 ## Little Wien mural and Windows Studio 0.3.21
 
 - Paint “I miss my crush” in larger rose lettering with a dark outline. Enlarge the yellow spade, club and diamond to sit alongside the three-V heart at a similar scale.

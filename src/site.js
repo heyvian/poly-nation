@@ -587,7 +587,7 @@ const siteWorkspace = (() => {
     const canal = study ? (study.canal ??= {})[winter ? 'winter' : 'summer'] ??= fitSiteCanalLife(plan,features,winter) :
       fitSiteCanalLife(plan,features,winter);
     drawSiteIceAccess(mesh,canal.ramps);
-    const airship = siteCargoFlight(placed, plan, features);
+    const airship = siteCargoFlight(placed, plan, features, registration);
     mesh.siteCargoFlight = airship;
     const motion = { features, airship, terrain, canal:canal.routes, crane:placed.crane, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
       time: 0, phase: staticScene || nativeMotion ? 0 : attractionTime, winter, customWheel: Boolean(wheelOBJ),
@@ -752,13 +752,13 @@ const siteWorkspace = (() => {
       include(x, wheel.water, z, wheel.y + SITE_WHEEL_RADIUS + 2);
     }
     if (!focusBuilding && mesh.siteCargoFlight) {
-      const flight = mesh.siteCargoFlight;
+      const flight = mesh.siteCargoFlight, samples = Math.ceil(flight.duration/3.5);
       // Keep the moving air delivery visible throughout the whole-parcel framing.
-      for (let i = 0; i < 12; i++) {
-        const { position: [x,z], heading, cargo } = siteCargoFlightPose(flight, i * 7);
+      for (let i = 0; i < samples; i++) {
+        const { position: [x,z], heading, cargo } = siteCargoFlightPose(flight, i*flight.duration/samples);
         for (const u of [-35,35]) {
           const [a,b] = siteLine([x,z], heading)(u);
-          include(a, cargo + 22.5, b, cargo + 33.5);
+          include(a, cargo, b, cargo + 33.5);
         }
       }
     }

@@ -1,21 +1,55 @@
 'use strict';
 
-function siteCargoFlight(model, plan, attractions) {
-  const span = Math.max(model.R + MODULE.depth, model.crane?.extent ?? 0),
-    radius = [span + 12, span + 38],
-    terrainTop = siteTerrainMaximum(plan.terrain, plan.position, Math.max(...radius) + 40),
+function siteCargoFlight(model, plan, attractions, registration) {
+  const span = Math.max(model.R + MODULE.depth, model.crane?.extent ?? 0), radius = [span + 12, span + 38],
+    parcel = registration ? westVillageParcel(registration) : null,
+    center = parcel ? siteCargoParcelCenter(parcel) : plan.position,
+    bearing = registration ? Math.atan2(-registration.b,-registration.a) : 0,
+    roll = random((model.seed ^ 0x7a3299d1) >>> 0),
+    waves = terms => terms.map(([rate,amount])=>({ rate,amount,phase:roll()*TAU })),
+    width = waves([[1,0.08],[2,0.12],[4,0.075],[7,0.035]]),
+    course = waves([[2,0.14],[5,0.075]]),
+    level = waves([[1,1.35],[2,0.8],[5,0.45]]),
+    reach = Math.max(...radius) * (1 + width.reduce((sum,wave)=>sum+wave.amount,0)),
+    terrainTop = siteTerrainMaximum(plan.terrain,center,reach+40),
     towerTop = plan.foundation + Math.max(model.roofPlan.y, model.feature.ride?.height ?? 0, model.crane?.head ?? 0),
     gantryTop = (plan.runway?.head ?? plan.foundation) + (model.crane?.depth ?? 0),
     wheelTop = attractions.wheel ? attractions.wheel.y + SITE_WHEEL_RADIUS + 2 : -Infinity,
     coasterTop = Math.max(-Infinity, ...attractions.coasters.flatMap(ride => ride?.track.map(([,y]) => y + 2) ?? []));
-  // Give the suspended cassette a continuous air route clear of the modeled site and moving rides.
-  return { center: plan.position, radius, cargoLevel: Math.max(terrainTop, towerTop, gantryTop, wheelTop, coasterTop) + 6 };
+  const cargoLevel = Math.max(terrainTop,towerTop,gantryTop,wheelTop,coasterTop)+6+
+    level.reduce((sum,wave)=>sum+wave.amount,0);
+  // The variation seed fits three distinct circuits into a continuous course around Parcel 4.
+  return { center,bearing,radius,width,course,level,cargoLevel,duration:252 };
 }
 
-function siteCargoFlightPose({ center, radius: [rx, rz], cargoLevel }, time) {
-  const phase = 1.14 + TAU * time / 84, s = Math.sin(phase), c = Math.cos(phase);
-  return { position: [center[0] + rx*c, center[1] + rz*s],
-    heading: Math.atan2(rz*c, -rx*s), cargo: cargoLevel + 0.85 * Math.sin(2*phase) };
+function siteCargoParcelCenter(parcel) {
+  let x = 0, z = 0, area = 0;
+  for (const [i,[a,b]] of parcel.entries()) {
+    const [c,d] = parcel[(i+1)%parcel.length], cross = a*d-b*c;
+    x += (a+c)*cross;
+    z += (b+d)*cross;
+    area += cross;
+  }
+  return [x/(3*area),z/(3*area)];
+}
+
+function siteCargoFlightPose({ center,bearing,radius:[rx,rz],width,course,level,cargoLevel,duration }, time) {
+  const phase = TAU * mod(time,duration) / duration;
+  function sample(terms) {
+    let value = 0, slope = 0;
+    for (const { rate,amount,phase:offset } of terms) {
+      const angle = rate*phase+offset;
+      value += amount*Math.sin(angle);
+      slope += rate*amount*Math.cos(angle);
+    }
+    return [value,slope];
+  }
+  const [drift,driftRate] = sample(width), [turn,turnRate] = sample(course), [rise] = sample(level),
+    angle = 1.14 + 3*phase + turn, radiusScale = 1+drift, turnSpeed = (3+turnRate)*radiusScale,
+    x = Math.cos(angle), z = Math.sin(angle);
+  return { position:siteLine(center,bearing,rz*radiusScale*z)(rx*radiusScale*x),
+    heading:bearing+Math.atan2(rz*(driftRate*z+turnSpeed*x),rx*(driftRate*x-turnSpeed*z)),
+    cargo:cargoLevel+rise };
 }
 
 function drawSiteCargoBlimp(mesh, flight, time, nativeMotion = false) {

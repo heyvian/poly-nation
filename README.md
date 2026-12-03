@@ -129,7 +129,7 @@ The proposed canals have concrete retaining walls with casting seams, coping, an
 
 In **Site**, the module transfer tool finds a canal reach below the gantry that fits the reference 18 m cassette on a pontoon. Use **Module crane → Canal delivery preview** or **Canal removal preview** with the desired dock level and bearing. The previews run in summer and use the fitted swivel to align the module with the radial dock guides. In public ride mode, cars run on both sides of the gantry and stop at the ground-connected boarding station where one fits. **Site visitors** controls the pedestrians in Site and Render independently of building occupancy.
 
-A cargo blimp circles the site with an 18 m cassette on a suspended spreader frame. **Animate site rides and deliveries** pauses that flight and the district rides. **Drawings → West Village site sections** includes bank elevations and a location plan for the housing and Crowchild graffiti.
+A cargo blimp carries an 18 m cassette on a suspended spreader frame. It makes three different passes around Parcel 4 before the route repeats. The project seed varies its turns, distance from the parcel centre and altitude. **Animate site rides and deliveries** pauses that flight and the district rides. **Drawings → West Village site sections** includes bank elevations and a location plan for the housing and Crowchild graffiti.
 
 With the site linked, building visitors continue from the lobby landings onto connected paths and bridges, then return on foot or by wheelchair. The live counts follow the building and district routes separately. **Building visitors** sets the building population. **Site visitors** adds public walkers, who can take the fitted public route through the atrium.
 

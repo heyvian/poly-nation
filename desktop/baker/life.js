@@ -82,14 +82,15 @@ function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
       return desktopPose(p,desktopYaw(angle));
     });
     desktopDockTrips(motion, placed.sitePlan, tracks, board);
-    desktopTrack(tracks,'blimp',84,0.20,time => {
+    const duration = airship.duration;
+    desktopTrack(tracks,'blimp',duration,0.20,time => {
       const { position:[x,z], cargo, heading } = siteCargoFlightPose(airship,time);
       return desktopPose([x,cargo,z],desktopYaw(heading));
     });
-    for (const side of [-1,1]) desktopTrack(tracks,`blimp-propeller-${side}`,84,0.045,time => {
+    for (const side of [-1,1]) desktopTrack(tracks,`blimp-propeller-${side}`,duration,0.045,time => {
       const { position, cargo, heading } = siteCargoFlightPose(airship,time),
         [x,z] = siteLine(position,heading,side*7.2)(-5.2), direction = desktopYaw(heading),
-        theta = Math.round(84*16/TAU)*TAU*time/84, sin = Math.sin(theta);
+        theta = Math.round(duration*16/TAU)*TAU*time/duration, sin = Math.sin(theta);
       return desktopPose([x,cargo+22.8-8.92,z],direction,[-direction[2]*sin,Math.cos(theta),direction[0]*sin]);
     });
     for (const group of mesh.groups)
