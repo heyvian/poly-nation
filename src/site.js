@@ -881,7 +881,7 @@ const siteWorkspace = (() => {
       vectors = siteDistrictReroutedVectors(siteDistrictVectors(registration, WEST_VILLAGE_CIRCULATION), reroute),
       scale = westVillageScale(registration);
     overlay.replaceChildren();
-    function line(points, width, color) {
+    function line(points, width, color, label) {
       const item = document.createElementNS(ns, 'polyline');
       item.setAttribute('points', points.map(p => westVillageToPage(p, registration).join(',')).join(' '));
       item.setAttribute('stroke', color);
@@ -889,6 +889,11 @@ const siteWorkspace = (() => {
       item.setAttribute('stroke-linecap', 'round');
       item.setAttribute('stroke-linejoin', 'round');
       item.setAttribute('fill', 'none');
+      if (label) {
+        const title = document.createElementNS(ns, 'title');
+        title.textContent = label;
+        item.append(title);
+      }
       overlay.append(item);
     }
     for (const path of vectors.paths) line(path.points, path.width, '#c19059');
@@ -901,6 +906,16 @@ const siteWorkspace = (() => {
         .filter(tie => tie?.a);
       for (const tie of ties) line([tie.a, tie.b], tie.width, '#9a724a');
       if (support.publicCutThrough) line(support.publicCutThrough.map(([x,,z])=>[x,z]), 2.3, '#9a724a');
+    }
+    if (building) {
+      const placed = support ? placedModel(building) : building, atrium = planAtriumClimbing(placed),
+        exterior = placed.feature.climbing, { position, bearing } = sceneOptions(),
+        facing = bearing * Math.PI / 180;
+      for (const [r, angle, half, label] of [
+        ...(exterior ? [[exterior.face, exterior.angle, exterior.half, 'Outdoor climbing wall']] : []),
+        ...(atrium ? [[atrium.rows[0].radius, atrium.pad.angle, atrium.rows[0].width / (2 * atrium.rows[0].radius), 'Atrium climbing wall']] : [])
+      ]) line(Array.from({ length: 9 }, (_, i) => siteLine(position, angle + facing + (i / 4 - 1) * half)(r)),
+        0.8, '#5d7068', label);
     }
   }
 

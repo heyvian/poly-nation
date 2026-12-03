@@ -15,6 +15,7 @@ function exploreGround(mesh) {
       /^Infinite_Rinse_.*(?:Walk|Crossing|Boarding)/
     ],
     obstacles = [
+      /^Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame|Heat_Pipes))/,
       /^(?:Assembly_|Infinite_Rinse_|Swing_(?:Tower|Boarding)|Roof_(?:Railings|Lift_Service)|Crane_.*(?:Columns|Piers|Barrier))/,
       /^Site_(?:District_Pumphouse|District_Path_Furniture|District_Pedestrian_Bridge_Rails|Canal_Concrete_Walls|Canal_Lookout_Guards)/,
       /^Site_(?:Foundation_Stem_Walls|Gantry_Ride_Lift|Moat_Guards|Access_Handrails|.*(?:Boarding|Retaining_Walls|Stairs|Dock|Parklet|Plaza|Patio_Enclosure))/

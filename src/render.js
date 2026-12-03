@@ -111,7 +111,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
       ...buildViewLayers(),
       frame: true, walls: true, slabs: true, facade: true,
       docks: modules, modules, moduleInteriors: moduleInteriors || !district || visible > 0, moduleRoofs: true,
-      slide: true, swings: true, crane: true, roofRetail: true
+      slide: true, climbing: true, swings: true, crane: true, roofRetail: true
     };
   const mesh = buildAssemblyMesh(placed, layers, visible, {
     assignments, view: { seed: state.seed }, craneSettings: state, liveMotion: true, walkthrough,

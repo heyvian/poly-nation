@@ -238,9 +238,54 @@ function printAtriumCanopy(ctx, ride, mast) {
   instructions.push('Print the roof cut templates at actual size. Cut the glazing from 1 mm acrylic and fit it into the printed rebates. Dry-fit all roof cassettes before joining them.');
 }
 
+// Give the climbing parts a flat back for printing. Keep the changing width
+// and lean of the silhouette at model scale.
+function printClimbingPart(ctx, id, label, angle, radius, facing, rows) {
+  const { add, mm, minWall } = ctx, c = Math.cos(angle), s = Math.sin(angle),
+    project = ({ angle: a, radius: r, width, y }) => {
+      const center = -facing * mm(r * Math.sin(a - angle)), half = mm(width) / 2,
+        front = Math.max(minWall, mm(facing * (r * Math.cos(a - angle) - radius))),
+        z = mm(y);
+      return [[center - half, z, 0], [center + half, z, 0],
+        [center + half, z, front], [center - half, z, front]];
+    }, rings = rows.map(project), triangles = [],
+    quad = (a,b,c,d) => triangles.push([a,b,c],[a,c,d]);
+  quad(...rings[0]);
+  quad(...rings.at(-1).slice().reverse());
+  for (let i = 1; i < rings.length; i++) for (let j = 0; j < 4; j++) {
+    const k = (j + 1) % 4;
+    quad(rings[i-1][j], rings[i][j], rings[i][k], rings[i-1][k]);
+  }
+  add(id, 'Climbing walls', label, triangles, {
+    assembly: ([x,y,z]) => {
+      const across = -facing * x, edge = mm(radius) + facing * z;
+      return [c * edge - s * across, -s * edge - c * across, y];
+    },
+    notes: ['Print with the flat face on the bed. Use the plan and elevation to position the wall.']
+  });
+}
+
+function printClimbingWalls(ctx) {
+  const { model, mm, minWall } = ctx, wall = planAtriumClimbing(model), outdoor = model.feature.climbing;
+  if (wall) {
+    const a = wall.pad.angle, radius = Math.max(...wall.rows.map(q => q.radius * Math.cos(q.angle - a))) + minWall / mm(1);
+    printClimbingPart(ctx, 'climb-atrium', 'Meandering atrium climbing wall', a, radius, -1, wall.rows);
+  }
+  if (outdoor) {
+    const count = Math.ceil(outdoor.width / 5.5), width = outdoor.width / count;
+    for (let i = 0; i < count; i++) {
+      const angle = outdoor.angle - outdoor.half + (i + .5) * 2 * outdoor.half / count;
+      printClimbingPart(ctx, 'climb-outdoor-' + (i + 1), 'Outdoor climbing wall · panel ' + (i + 1),
+        angle, outdoor.face - Math.max(.28, minWall / mm(1)), 1,
+        [0.08, outdoor.height].map(y => ({ angle, radius: outdoor.face, width, y })));
+    }
+  }
+}
+
 function planPrintAtrium(ctx) {
   const ride = ctx.model.feature.ride, mast = printAtriumMast(ctx, ride);
   printAtriumSwings(ctx, ride, mast);
+  printClimbingWalls(ctx);
   if (ctx.detail === 'massing') return;
   for (const bridge of ctx.model.circulation.bridges ?? []) printAtriumBridge(ctx, bridge, mast);
   printAtriumCanopy(ctx, ride, mast);

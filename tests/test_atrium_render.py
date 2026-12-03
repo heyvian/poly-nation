@@ -115,6 +115,26 @@ with serve_lab(root) as url, sync_playwright() as p:
     }''')
     assert all(result.values()), result
 
+    climbing = page.evaluate('''() => {
+      const fitted = planAtriumClimbing(model), options = { assignments: {}, view: state },
+        full = buildAssemblyMesh(model, {slabs: true}, 0, options),
+        cut = buildAssemblyMesh(model, {slabs: true}, 1, options),
+        hidden = buildAssemblyMesh(model, {slabs: true, climbing: false}, 0, options),
+        component = 'Climbing_Atrium_Wall', cutGroup = cut.groups.findIndex(g => g.layer === component),
+        vertices = cut.solid.slice(cut.groups[cutGroup]?.solid, cut.groups[cutGroup + 1]?.solid),
+        overlapWater = { ...model, sitePlan: { position: [0, 0], angle: 0, water: { overlaps: () => true } } };
+      return {
+        paired: fitted?.rows.length > 2 && full.groups.some(g => g.layer === component) &&
+          full.groups.some(g => g.layer === 'Climbing_L1_Wall'),
+        bends: fitted?.rows.some(q => angDist(q.angle, fitted.pad.angle) * model.r > 0.5),
+        cut: cutGroup >= 0 && vertices.length > 0 && vertices.every((v, i) =>
+          i % 10 !== 1 || v <= buildStorey(model, 0).soffit + 1e-7),
+        hidden: hidden.groups.every(g => !g.layer.startsWith('Climbing_')),
+        dryBelay: !planAtriumClimbing(overlapWater)
+      };
+    }''')
+    assert all(climbing.values()), climbing
+
     paired_lobbies = page.evaluate('''() => {
       const previous = state;
       state = { ...defaults(), seed: 609, dockVariant: 14, floors: 6, modules: 53, affinity: 0,

@@ -1691,6 +1691,7 @@ function exportProjectData() {
         climbingWall: m.feature.climbing
           ? { ...m.feature.climbing, blocked: [...m.feature.climbing.blocked] }
           : null,
+        atriumClimbingWall: planAtriumClimbing(placed),
         blockedSlots: [...m.blocked],
         slideBlockedSlots: [...m.feature.blocked]
       },

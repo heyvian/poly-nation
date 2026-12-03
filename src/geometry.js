@@ -1952,7 +1952,7 @@ function drawGreenhouseGround(mesh, model, top) {
     { box, mark, sector, quad } = mesh,
     surface = top - 0.075;
   mark('Infinite_Rinse_Greenhouse_Beds');
-  beds.forEach(({ x, z, width, depth }, i) =>
+  atriumClimbBeds(model, beds, axis).forEach(({ x, z, width, depth }, i) =>
     box(x, surface, z, width, 0.26, depth, axis, rgb(i % 2 ? '#8fb8a8' : '#91b6c4'))
   );
   mark('Infinite_Rinse_Perimeter_Walk');
@@ -4421,71 +4421,8 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
       }
     }
 
-  // Full-height outdoor climbing wall. The reserved dock strip stays unoccupied.
-  const climbing = m.feature.climbing;
-  if (climbing) {
-    const c = climbing,
-      lo = c.angle - c.half,
-      hi = c.angle + c.half,
-      face = rgb('#baaa91'),
-      holdColors = ['#ae6a59', '#537e94', '#d5ac56', '#81749c', '#719879'].map(rgb),
-      rgen = random(view.seed ^ 0x6acd9b7);
-    mark('Climbing_Ground_Approach');
-    sector(m.R + 0.02, m.R + 3.8, lo, hi, -0.19, 0.19, rgb('#bfae9c'));
-    for (let f = 0; f < view.floors && f * floorH < c.height; f++) {
-      if (!visible(f)) continue;
-      const y = f * floorH + 0.08,
-        hgt = Math.min(floorH, c.height - y);
-      if (hgt <= 0) continue;
-      mark(`Climbing_L${f + 1}_Wall`);
-      sector(m.R + 0.015, c.face, lo, hi, y, hgt, face);
-      mark(`Climbing_L${f + 1}_Holds`);
-      const rows = 7,
-        cols = Math.max(1, Math.floor(c.width / 0.68));
-      for (let j = 0; j < rows; j++)
-        for (let k = 0; k < cols; k++) {
-          const a = lo + ((hi - lo) * (k + 0.5 + (rgen() - 0.5) * 0.64)) / cols,
-            rad = c.face + 0.045,
-            h = y + 0.25 + j * 0.52 + rgen() * 0.18;
-          if (h + 0.2 > y + hgt) continue;
-          box(
-            rad * Math.cos(a),
-            h,
-            rad * Math.sin(a),
-            0.13 + rgen() * 0.13,
-            0.1 + rgen() * 0.1,
-            0.1,
-            a,
-            holdColors[(j + k * 2) % holdColors.length]
-          );
-        }
-      mark(`Climbing_L${f + 1}_Route_Lines`);
-      for (let k = 1; k < Math.max(2, Math.floor(c.width / 2.2)); k++) {
-        const a = lo + ((hi - lo) * k) / Math.max(2, Math.floor(c.width / 2.2));
-        line(
-          ringPoint(c.face + 0.015, a, y + 0.08),
-          ringPoint(c.face + 0.015, a, y + hgt - 0.03),
-          rgb('#8b8276')
-        );
-      }
-    }
-    if (exporting || !cut || cutY >= c.height) {
-      mark('Climbing_Top_Anchors');
-      for (let k = 0; k < Math.max(1, Math.floor(c.width / 2.2)); k++) {
-        const a = lo + ((hi - lo) * (k + 0.5)) / Math.max(1, Math.floor(c.width / 2.2));
-        box(
-          (c.face + 0.04) * Math.cos(a),
-          c.height - 0.2,
-          (c.face + 0.04) * Math.sin(a),
-          0.16,
-          0.12,
-          0.12,
-          a,
-          rgb('#776b60')
-        );
-      }
-    }
-  }
+  drawExteriorClimbing(b, m, cut ? cutY : Infinity);
+  drawAtriumClimbing(b, m, cut ? cutY : Infinity);
   // Central swing tower, platform and glass annulus. Open-air deck (not enclosed area).
   const ride = m.feature.ride;
   drawSwingMast(b, m, cut ? Math.min(cutY, ride.height) : ride.height, preview);

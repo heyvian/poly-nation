@@ -1058,6 +1058,10 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       cabs.add(lift.q.block);
     }
   }
+  if (layers.climbing !== false) {
+    drawExteriorClimbing(mesh, model, cutY);
+    drawAtriumClimbing(mesh, model, cutY);
+  }
   if (layers.swings) {
     drawSwingMast(mesh, model, Math.min(cutY, ride.height), preview);
     if (full) drawSwingAboveRoof(mesh, model, true);
@@ -1233,6 +1237,7 @@ const BUILD_LAYERS = {
   moduleInteriors: 'buildModuleInteriors',
   moduleRoofs: 'buildModuleRoofs',
   slide: 'buildSlide',
+  climbing: 'buildClimbing',
   swings: 'buildSwings',
   crane: 'buildCrane',
   roofRetail: 'buildRoofRetail'

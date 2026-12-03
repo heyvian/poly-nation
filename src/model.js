@@ -2900,6 +2900,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
     coreEnvelope: state.coreEnvelope,
     dockSeal: state.dockSeal,
     atriumHeat: state.atriumHeat,
+    climbWidth: state.climbWidth,
     solarMast: state.solarMast,
     solarGantry: state.solarGantry,
     moduleEntranceGap: moduleEntranceGap(R, slotN),

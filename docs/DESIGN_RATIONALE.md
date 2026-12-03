@@ -200,6 +200,8 @@ The slide leaves an upper Infinite Rinse room from a stepped boarding platform. 
 
 Climbers start and finish at the public promenade. The slide bows outward at a crossing with the climbing wall, and the affected docking space is reserved. The study represents a clearance strategy. Ride operations, separation from process water and pool hydraulics require specialist design.
 
+The designer asked for a second wall inside the atrium. Its dry belay bay sits beside the perimeter walk. The face wanders sideways and leans into the void where the modeled stairs, bridges and outlooks leave room. Coloured holds, a separate frame and top-rope anchors describe a climb that returns to its own base. Where a nearby Infinite Rinse room can feed it, painted supply and return pipes run behind the face on the climbing frame. The modeled route and clearances are schematic study assumptions.
+
 *Figure. Ride, slide and climb are linked to their surroundings, not placed independently as objects. Schematic only.*
 
 *Figure. The basin follows the tube’s exit heading and extends into the receiving room. Its length adjusts with the room geometry. The diagram describes the architectural relationship.*

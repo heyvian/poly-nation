@@ -1,5 +1,10 @@
 # Changelog
 
+## Two climbing walls
+
+- Carry the outdoor wall and holds from Massing into the shared detailed assembly. Show both walls in site views, drawings, exports and Windows Studio 0.3.6, with flat-backed parts for the print kit.
+- Fit a climbing wall inside the atrium with a dry ground-level belay bay. Vary the lean and width as it rises, protect bridges, stairs and outlooks, and bring painted supply and return branches through its frame where an Infinite Rinse wall can serve it.
+
 ## Infinite Rinse heat services and fibre art
 
 - Fit several sizes of exposed pipe and warm-air outlet to the atrium-facing rooms. Route horizontal mains between nearby rooms and risers where rooms stack, with openings and stair approaches kept clear.

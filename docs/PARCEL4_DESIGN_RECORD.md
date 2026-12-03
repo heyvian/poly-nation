@@ -263,3 +263,7 @@ The designer also asked for permanent uses that make the core a working building
 ## 35. Let heat recovery become part of the atrium
 
 The designer liked seeing Infinite Rinse pipes and vents from the public lobby and asked for differences that make the services feel like a working system. Larger painted mains connect rooms across the wall and up the atrium. Smaller returns and branches stay close to each room. Round diffusers, upright louvres and wide grilles give different wall bays their own scale. The designer wanted the colours to feel like Infinite Rinse and asked for fibre art and yarn bombing. Selected pipes wear striped sleeves, and longer woven pieces hang into the open atrium above the public crossing. The exact colours, diameters and fitted clearances are implementation studies. [Exposed heat recovery](DESIGN_RATIONALE.md#exposed-heat-recovery-at-the-atrium-edge)
+
+## 36. A climb through the atrium
+
+The designer asked to bring the existing climbing wall into the detailed views and add an indoor counterpart. They wanted the atrium route to wander upward around the circulation, with pipes integrated into the wall. The indoor wall rises from a dry bay off the perimeter walk. Its face varies in lean and width, with the upper end trimmed where the route would reach a protected stair, outlook or bridge. A nearby Infinite Rinse room can feed two painted pipes tucked behind the holds on the wall frame. The wall geometry, bay fit and clearance envelopes are computational studies. [Climb and return](DESIGN_RATIONALE.md#climb-and-return)
