@@ -1223,7 +1223,7 @@ const siteWorkspace = (() => {
       if (!placed) {
         attractionNotice = {
           coaster:guideAreas ? 'No supported circuit fits along this line. Try a longer line with more room beside it for turns and dry foundations.' :
-            'No supported circuit fits this outline. Give the station, turns and dry foundations more room.',
+            'No circuit passed the fit checks. Try widening a tight part of the outline or leaving a longer dry edge for the station and supports.',
           bumper:'This reach needs a usable bank landing and room to launch the fleet.',
           plaza:'This location needs a dry, level pocket near a path.'
         }[kind] ?? 'There is no clear bank and shore access near this point.';

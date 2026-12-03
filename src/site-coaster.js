@@ -148,25 +148,28 @@ function coasterPieceRoute(corners, targetRadius, minimumRadius = 7.5) {
 }
 
 // Trace inset circuits through the arms of a drawn outline and test their finished rails against it.
-function coasterInsetRoutes(outline, safe) {
+function coasterInsetRoutes(outline, safe, tight = false) {
   const [minX, maxX] = [Math.min(...outline.map(p => p[0])), Math.max(...outline.map(p => p[0]))],
     [minZ, maxZ] = [Math.min(...outline.map(p => p[1])), Math.max(...outline.map(p => p[1]))],
     pitch = Math.max(1.9, Math.sqrt((maxX - minX) * (maxZ - minZ) / 7800)),
     radius = clamp(Math.min(maxX - minX, maxZ - minZ) * 0.28, 14, 42),
     cols = Math.ceil((maxX - minX) / pitch), rows = Math.ceil((maxZ - minZ) / pitch), stride = cols + 1,
+    margins = tight ? [3.8, 5.4, 7, 8.6, 10.2, 11.8] : [4.6, 6.2, 7.8, 9.4, 11, 12.6],
+    scales = tight ? [1.7, 2.7, 4.0, 5.0, 6.5, 8.0] : [1.7, 2.7, 4.0, 5.0],
+    minimumRadius = tight ? 4.8 : 7.5,
     results = [], seen = new Set();
   if (cols < 4 || rows < 4) return results;
   function offer(corners, turnRadius, edge) {
     const key = corners.map(point => point.map(v => Math.round(v * 2)).join('/')).sort().join('|') + ':' + turnRadius;
     if (seen.has(key)) return;
     seen.add(key);
-    const candidate = coasterPieceRoute(corners, turnRadius);
+    const candidate = coasterPieceRoute(corners, turnRadius, minimumRadius);
     if (!candidate) return;
     const { track } = candidate, area = coasterPlanArea(track);
     if (area > 105 && track.length > 27 && track.every(([x,,z]) => safe([x,z], 1.28)))
       results.push({ ...candidate, area, edge });
   }
-  for (const margin of [4.6, 6.2, 7.8, 9.4, 11, 12.6]) {
+  for (const margin of margins) {
     const mask = new Uint8Array(rows * cols);
     for (let z = 0; z < rows; z++) for (let x = 0; x < cols; x++)
       mask[z * cols + x] = Number(safe([minX + (x + 0.5) * pitch, minZ + (z + 0.5) * pitch], margin));
@@ -203,7 +206,7 @@ function coasterInsetRoutes(outline, safe) {
         guide = sampled.map((p,i) => p.map((v,j) =>
           (sampled[mod(i-1,sampled.length)][j]+2*v+sampled[(i+1)%sampled.length][j])/4));
       for (const samples of [sampled,guide])
-        for (const scale of [1.7, 2.7, 4.0, 5.0])
+        for (const scale of scales)
           offer(coasterGuideCorners(samples,pitch*scale),radius,margin);
     }
   }
@@ -597,15 +600,18 @@ function siteCoasterCarCount(stationLength) {
 function siteCoasterFit(outline, terrain, clear, clearance = point => siteTerrainHeight(terrain,...point) + 1.1,
   supportClear = clear, supportMemberClear) {
   if (outline.length < 3) return null;
-  const safe = coasterOutlineCheck(outline), infields = coasterInfieldRoutes(outline,safe).slice(0,3),
-    edges = new Map();
-  for (const route of coasterInsetRoutes(outline,safe)) {
-    if (!edges.has(route.edge)) edges.set(route.edge,[]);
-    const nearby = edges.get(route.edge);
-    if (nearby.length < 2) nearby.push(route);
+  const safe = coasterOutlineCheck(outline), infields = coasterInfieldRoutes(outline,safe).slice(0,3);
+  function contourRoutes(tight = false) {
+    const edges = new Map();
+    for (const route of coasterInsetRoutes(outline,safe,tight)) {
+      if (!edges.has(route.edge)) edges.set(route.edge,[]);
+      const nearby = edges.get(route.edge);
+      if (nearby.length < 2) nearby.push(route);
+    }
+    const candidates = [...edges.values()];
+    return [...candidates.map(q=>q[0]),...candidates.map(q=>q[1]).filter(Boolean)];
   }
-  const candidates = [...edges.values()],
-    routes = [...infields,...candidates.map(q=>q[0]),...candidates.map(q=>q[1]).filter(Boolean)];
+  const routes = [...infields,...contourRoutes()];
   let best = null;
   function tryRoute({ track: route, area, infield = false, stacked = false, pieces }, compact = false) {
     const regular = coasterStations(route,area,terrain,safe,clear,clearance,compact),
@@ -676,6 +682,13 @@ function siteCoasterFit(outline, terrain, clear, clearance = point => siteTerrai
   }
   if (!best) for (const route of coasterOvalRoutes(outline,safe)) {
     tryRoute(route,true);
+    if (best) break;
+  }
+  // Try the tight contour in both directions so the lift and return can swap sides of a crossing.
+  if (!best) for (const route of contourRoutes(true)) {
+    tryRoute(route);
+    if (!best) tryRoute({ ...route, track:[...route.track].reverse(),
+      pieces:[...route.pieces].reverse().map(piece => ({ ...piece, turn:-piece.turn })) });
     if (best) break;
   }
   return best;

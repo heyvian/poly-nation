@@ -103,6 +103,18 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     expect(page.locator('#siteAttractionStatus')).to_contain_text('inside Parcel 4')
     expect(finish).to_be_disabled()
 
+    assert page.evaluate('''() => {
+      // A jagged inside corner needs the same tight pieces that already work in compact ovals.
+      const outline = [[-43.5,78.6],[-49.2,62.9],[-44.5,-0.5],[-28.7,-57.8],[-5.9,-54.2],
+        [22.3,-55.2],[62.3,-69],[84.8,-41.9],[60.4,-25.9],[2.1,-10.3],[3.2,2.1],[5,17.2],
+        [17.8,35.6],[18.8,56.6],[-12.7,69.2]],
+        terrain = {size:800, count:17, datum:1050, elevations:Array(289).fill(1050)},
+        ride = siteCoasterFit(outline,terrain,() => true);
+      return ride && ride.pieces.some(({radius}) => radius < 7.5) &&
+        ride.track.some(([x]) => x > 60) && ride.track.every(([x,,z]) => siteInsideOutline([x,z],outline)) &&
+        ride.structure.bents.length >= 4;
+    }''')
+
     phone = browser.new_page(viewport={'width': 390, 'height': 850}, is_mobile=True, has_touch=True)
     plan = setup(phone, url)
     phone.locator('#siteAttractionTool').select_option('coaster-line')

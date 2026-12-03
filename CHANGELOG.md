@@ -1,8 +1,9 @@
 # Changelog
 
-## Coaster area drawing
+## Coaster area drawing and Windows Studio 0.3.25
 
 - Accept plan clicks across the visible map at any zoom so reverse-L coaster outlines can reach into the lower-left area. Keep counting corners while the temporary closing edge crosses the draft.
+- Try compact curves along concave outlines in both directions when the initial circuits fail. Check the new layouts for a boarding straight, rail clearance and supported spans.
 
 ## Atrium timber geometry and Windows Studio 0.3.24
 
