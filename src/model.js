@@ -2805,7 +2805,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
   if (marineDock) {
     // Fit the permanent Firehall wing to the canal and reserve the docks it conflicts with.
     const probe = { R, r, width, slots, slotN, circulation, blocked, lobby, feature, layers, roofPlan, floorHeight,
-      slabThickness: state.slabThickness, coreEnvelope: state.coreEnvelope };
+      slabThickness: state.slabThickness, coreEnvelope: state.coreEnvelope, siteGeometry };
     probe.crane = planModuleCrane(probe, state.craneRunway);
     probe.plaza = designPlaza(R, lobby, slots, feature.climbing, probe.crane);
     marineHall = siteContext.fitFirehall(probe, siteGeometry.floor);

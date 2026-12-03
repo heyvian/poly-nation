@@ -502,6 +502,7 @@ function studyFloor(model, floor, kind) {
       color = programme ? PROGRAMS[FIREHALL].color : '#e1e5dc', height = bay.roofLevel - site.floor;
     out(bay.connection.outline, color, height, '');
     out(bay.outline, color, height, programme ? 'FH' : '');
+    if (bay.workshop) out(bay.workshop.outline, color, height - 0.45, '');
   }
   return shapes;
 }

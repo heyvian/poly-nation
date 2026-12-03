@@ -1,5 +1,10 @@
 # Changelog
 
+## Firehall on the south bank
+
+- Fit the hall on the south bank of the primary canal before considering other banks. Fit compact parallel lanes and a dry repair room where the bank widens. Use the first eligible nearby ground-floor bay for an enclosed crew hallway.
+- Close the wall between garage doors and around the workshop. Keep piers outside the launch apron and door tracks overhead, add roof lanterns and carry the new hall into site views, sections, exports and Windows Studio 0.3.7.
+
 ## Two climbing walls
 
 - Carry the outdoor wall and holds from Massing into the shared detailed assembly. Show both walls in site views, drawings, exports and Windows Studio 0.3.6, with flat-backed parts for the print kit.

@@ -699,10 +699,8 @@ function siteFoundationPlan(model, terrain, {
     crosses = Boolean(anchor),
     ground = water.overlaps(position, envelope) ? siteGroundStorey(model, terrain, position, angle, radius, water) : null,
     groundAtPin = siteTerrainHeight(terrain, ...position), crane = model.crane,
-    wingSupportClearance = boatBay?.wingUnderRail ? siteFoundationWater({ proposed: [
-      [boatBay.outline[0], boatBay.outline[1], boatBay.outline[2]],
-      [boatBay.outline[0], boatBay.outline[2], boatBay.outline[3]]
-    ] }, position, reach + radius) : null,
+    wingSupportClearance = boatBay ? siteFoundationWater({ proposed: [...siteFirehallFootprints(boatBay), boatBay.connection.outline, boatBay.clearance]
+      .filter(Boolean).flatMap(([a,b,c,d]) => [[a,b,c],[a,c,d]]) }, position, reach + radius) : null,
     context = registration && siteDistrictObstacles(registration, terrain, districtSurface),
     network = registration && siteDistrictVectors(registration, WEST_VILLAGE_CIRCULATION),
     moatBounds = craneMoatBounds(crane),
@@ -735,7 +733,7 @@ function siteFoundationPlan(model, terrain, {
   if (boatBay && Math.abs(boatBay.serviceFloor - floor) > 1e-8) {
     const shift = floor - boatBay.serviceFloor;
     Object.assign(boatBay, { serviceFloor: floor, roofLevel: boatBay.roofLevel + shift,
-      ceiling: boatBay.ceiling + shift, deck: Math.min(floor, boatBay.level + 0.84) });
+      roofTop: boatBay.roofTop + shift, ceiling: boatBay.ceiling + shift, deck: Math.min(floor, boatBay.level + 0.84) });
   }
   const workshopProfile = siteFirehallBankProfile(boatBay,basicProfile),
     terrace = workshopProfile || moduleLanes.length ? { ...terrain,
@@ -778,7 +776,7 @@ function siteFoundationPlan(model, terrain, {
         .map(access => Math.max(...runway.radii.map(radius => siteWalkHeight(access.nodes, radius))))),
       headroom = Math.max(siteTerrainMaximum(terrain, position, runway.radii[1] + 0.7), arrivalLevel) + 2.6 + deepestBeam,
       channel = runway.spans.length ? water.level + water.clearance + deepestBeam : -Infinity,
-      wingHead = boatBay?.wingUnderRail ? boatBay.roofLevel + 0.4 + deepestBeam : -Infinity,
+      wingHead = boatBay?.wingUnderRail ? boatBay.roofTop + 0.4 + deepestBeam : -Infinity,
       contextHead = runway.contextTop + 0.4 + deepestBeam,
       lift = Math.max(0, headroom - naturalHead, channel - naturalHead, wingHead - naturalHead, contextHead - naturalHead),
       available = Math.max(0, crane.roofRail - crane.groundRail - 5.0);
@@ -1368,35 +1366,36 @@ function siteSectionCuts(plan, dockStructure = 'side-truss') {
     const bay = plan.boatBay, across = (station) => bay.point((bay.back + bay.rim) / 2, station),
       quayAccess = siteFirehallQuayAccess(bay);
     cuts.push({ kind: 'boat-garage', title: 'Firehall · Wet berth and marine workshop',
-      note: `${bay.capacity} covered slips for ${bay.boat.length} m response craft open onto the ${bay.primaryCanal ? 'main canal' : 'fitted branch'}. One in three sectional doors is shown raised.` +
+      note: `${bay.slipCenters.length} covered lanes house ${bay.capacity} response craft opening onto the ${bay.southBank ? 'main canal from its south bank' : bay.primaryCanal ? 'main canal' : 'fitted branch'}.` +
+        (bay.tandem ? ' The deeper lanes carry two craft in tandem.' : '') +
         (quayAccess ? ' The workshop connects to the lower quay by a switchback stair and service lift.' : ''),
-      at: bay.at, angle: bay.angle, from: bay.serviceBack - 4, to: bay.end + 8, crown: bay.ceiling + 1.65,
+      at: bay.at, angle: bay.angle, from: (bay.workshop?.base ?? bay.serviceBack) - 4, to: bay.end + 8, crown: bay.roofTop + 1.2,
       recede: bay.berthWidth / 2 + 0.9,
       labels: [
         [bay.serviceBack + 3.2, bay.serviceFloor + 1.12, 'Marine workshop and gear storage', -8],
         [bay.back - 1.35, bay.deck + 0.02, 'Continuous crew transfer quay', 26],
         [(bay.back + bay.rim) / 2, bay.level + 0.9, `${bay.boat.length} m response craft`],
-        [bay.rim, bay.ceiling - 0.77, 'Overhead door, open for launch', -7],
+        [bay.rim, bay.ceiling - 0.77, 'Overhead sectional door', -7],
         [bay.end + 0.6, bay.level - 0.3, 'Canal water entering the launch apron', 42]
       ] });
     cuts.push({ kind: 'boat-hall-cross', title: 'Firehall · Across the wet berths',
       note: `Each ${bay.berthWidth} m clear slip has a pedestrian quay at its side. The hulls, door openings and pile locations follow the marine-only layout.`,
       at: across, angle: bay.angle + Math.PI / 2, from: -bay.halfWidth - 3, to: bay.halfWidth + 3,
-      crown: bay.ceiling + 1.65, recede: 3.4,
+      crown: bay.roofTop + 1.2, recede: 3.4,
       labels: [
-        [0, bay.roofLevel, 'Slab aligned with the first elevated core floor'],
-        [bay.slipCenters[0], bay.level + 1.32, 'Covered 5.25 m clear slip'],
+        [0, bay.roofTop, 'Glazed roof lanterns over wet berths'],
+        [bay.slipCenters[0], bay.level + 1.32, `Covered ${bay.berthWidth} m clear slip`],
         [-bay.halfWidth + 0.82, bay.level - 1.25, 'Pile line under crew quay']
       ] });
     const { connection } = bay, heading = connection.angle + plan.angle,
       threshold = Math.hypot(...sub(connection.path[0], plan.position));
     cuts.push({ kind: 'boat-core-joint', title: 'Firehall · Where the canal wing meets the core',
-      note: 'The ground-floor ring opens directly into the workshop. The first elevated slab and its steel frame continue out over the wet berths.',
-      at: siteLine(plan.position, heading), angle: heading, from: threshold - 13, to: threshold + 22,
+      note: 'An enclosed hall connects the nearest usable ground-floor bay to the crew route along the slips.',
+      at: siteLine(plan.position, heading), angle: heading, from: threshold - 13, to: threshold + Math.max(22, connection.gap + 12),
       crown: bay.roofLevel + 4.4, recede: 8,
       labels: [[threshold - 5, plan.floor + 0.12, 'Ground-floor ring corridor'],
-        [threshold + 0.55, plan.floor + 2.1, 'Direct workshop entrance'],
-        [threshold + 5.6, bay.roofLevel, 'Continuous first elevated slab', -23]] });
+        [threshold + 0.55, plan.floor + 2.1, 'Enclosed ground-floor connection'],
+        [threshold + Math.max(5.6,connection.gap), bay.roofLevel, 'Weather roof and upper frame', -23]] });
   }
   const envelopeCut = canalAtriumSectionCut(plan);
   if (envelopeCut) cuts.push(envelopeCut);

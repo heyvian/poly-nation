@@ -8,6 +8,7 @@ function exploreGround(mesh) {
       /^(Reference|Site terrain|.*(?:Promenade|_Plaza|Walkable|_Bridge_Deck|_Deck_Surface))/i,
       /^Site_(?:District_Paths|District_Pedestrian_Bridge_(?:Decks|Approaches)|Foundation_Platform|Canal_Lookout_Deck)/,
       /^Site_(?:Access_(?:Lobby_Walks|Stairs|Ramps|Moat_Approaches)|Gantry_Ride_Boarding|Firehall_Quay_Stair|Canal_Atrium_Water_Stair)/,
+      /^Site_Firehall_Boat_Core_Joint$/,
       /^Site_Attraction_.*(?:Stairs|Gangway|Bank_Path|Boarding|Station|Dock)/,
       /^Assembly_(?:Floor_|Roof_Deck|Greenhouse_Ground|Atrium_(?:Bridges|.*Stair)|Lobby_Galleries|Open_)/,
       /^(?:Assembly_Module_(?:Chassis|Terrace|Dock_Collar)|Assembly_Dock_(?:Threshold|Passage)|Circulation_.*_Dock_Thresholds)/,
@@ -16,6 +17,7 @@ function exploreGround(mesh) {
     ],
     obstacles = [
       /^Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame|Heat_Pipes))/,
+      /^Site_Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure)/,
       /^(?:Assembly_|Infinite_Rinse_|Swing_(?:Tower|Boarding)|Roof_(?:Railings|Lift_Service)|Crane_.*(?:Columns|Piers|Barrier))/,
       /^Site_(?:District_Pumphouse|District_Path_Furniture|District_Pedestrian_Bridge_Rails|Canal_Concrete_Walls|Canal_Lookout_Guards)/,
       /^Site_(?:Foundation_Stem_Walls|Gantry_Ride_Lift|Moat_Guards|Access_Handrails|.*(?:Boarding|Retaining_Walls|Stairs|Dock|Parklet|Plaza|Patio_Enclosure))/

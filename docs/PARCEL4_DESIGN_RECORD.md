@@ -267,3 +267,9 @@ The designer liked seeing Infinite Rinse pipes and vents from the public lobby a
 ## 36. A climb through the atrium
 
 The designer asked to bring the existing climbing wall into the detailed views and add an indoor counterpart. They wanted the atrium route to wander upward around the circulation, with pipes integrated into the wall. The indoor wall rises from a dry bay off the perimeter walk. Its face varies in lean and width, with the upper end trimmed where the route would reach a protected stair, outlook or bridge. A nearby Infinite Rinse room can feed two painted pipes tucked behind the holds on the wall frame. The wall geometry, bay fit and clearance envelopes are computational studies. [Climb and return](DESIGN_RATIONALE.md#climb-and-return)
+
+## 37. Put the Firehall on the south bank
+
+The designer redlined the strip south of the wide canal and shared their compact arrangement of wet slips. They had tested room for boats to leave and turn and asked that the port use the south bank whenever it can reach the ring. They identified beams across the boat openings and gaps around the garage and its connection to the building. They asked for a ground-level hallway to the nearest usable module bay.
+
+The study fits the slips to the primary south bank first. The boat lanes run parallel from garage doors to canal, with compact tandem layouts available when frontage is tight. A wider dry workroom fits on the landward side where there is room. The enclosed hallway reaches the ground-floor ring and connects to a gallery above the door heads where it crosses the launch. Jambs, sidewalls and the roof enclose the hall. Raised tracks, clear water routes, and piles beside the slips leave the modeled boat envelope open. The roof lanterns, bay profiles, wall thicknesses and modeled clearances are implementation decisions. [Marine Firehall study](DESIGN_RATIONALE.md#a-connected-ground-crossing)

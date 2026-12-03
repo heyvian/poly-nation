@@ -6,10 +6,11 @@ const SITE_FIREBOAT = Object.freeze({ length: 11.6, beam: 3.6, draft: 1.1, airDr
 const SITE_MIN_FIREBOAT_DEPTH = Number((SITE_FIREBOAT.draft + 0.55).toFixed(2));
 const SITE_BOAT_SLIP = 5.25;
 const SITE_BOAT_QUAY = 1.65;
-const SITE_FIREHALL_JOINT_MAX = 4.8;
+const SITE_FIREHALL_JOINT_MAX = 33;
 const SITE_FIREHALL_QUAY_RISER = 0.168;
 const SITE_FIREHALL_QUAY_FLIGHT_LIMIT = 18;
-const SITE_FIREHALL_SHALLOW_CUT = 0.50;
+const SITE_FIREHALL_BANK_CUT_LIMIT = 4.2;
+const SITE_FIREHALL_LANTERN_RISE = 1.02;
 
 function siteFirehallReserve(capacity) {
   return (capacity * (SITE_BOAT_SLIP + SITE_BOAT_QUAY) + SITE_BOAT_QUAY) * 26 + 42;
@@ -24,7 +25,9 @@ function siteFirehallPortals(model, position, bearing, water) {
         q.kind !== 'elevator' && q.kind !== 'lobbyDivider' && angDist(angle, (q.start + q.end) / 2) <= (q.end - q.start) / 2 + 1e-7);
     if (model.blocked.has(slot) && (!candidate.contextReserved && !candidate.siteReserved || !frontage ||
         model.lobby.blocked.has(slot) || model.feature.blocked.has(slot) || model.feature.climbing?.blocked.has(slot))) continue;
-    if (siteDryWalk(water, position, angle + bearing, radius - 1.25, radius + 0.4, 4.3))
+    // A wet dock reserve can already have a usable ring floor above the canal.
+    if (frontage && model.siteGeometry?.span && !model.siteGeometry.span.raised ||
+        siteDryWalk(water, position, angle + bearing, radius - 1.25, radius + 0.4, 4.3))
       portals.push({ slot, angle, at, radius });
   }
   return portals;
@@ -38,17 +41,19 @@ function siteFirehallJoint(bay, portals, position, water, floor, context) {
     faces = [
       { side: 0, point: bay.point(bay.serviceBack), normal: axes.map(value => -value), tangent: across,
         low: -bay.halfWidth, high: bay.halfWidth, value: crossAt },
+      { side: 2, point: bay.point(bay.rim), normal: axes, tangent: across,
+        low: -bay.halfWidth, high: bay.halfWidth, value: crossAt },
       ...[-1, 1].map(side => ({ side, point: bay.point(bay.serviceBack, side * bay.halfWidth),
-        normal: across.map(value => side * value), tangent: axes, low: bay.serviceBack, high: bay.quayBack, value: alongAt }))
+        normal: across.map(value => side * value), tangent: axes, low: bay.serviceBack, high: bay.rim - 1.4, value: alongAt }))
     ];
   let best = null;
   for (const portal of portals) for (const face of faces) {
-    const { slot, angle, at, radius } = portal, start = at(radius - 0.46), out = sub(at(radius + 1), at(radius)),
+    const { slot, angle, at, radius } = portal, start = at(radius - 0.55), out = sub(at(radius + 1), at(radius)),
       denominator = dot(out, face.normal);
-    if (denominator > -0.54) continue;
+    if (denominator > -0.36) continue;
     const station = dot(sub(face.point, position), face.normal) / denominator,
       gap = station - radius, target = at(station), value = face.value(target),
-      width = face.side ? 4.1 : Math.min(7.2, bay.halfWidth),
+      width = face.side ? 3.3 : Math.min(5.2, bay.halfWidth),
       faceHalf = width / 2 + 0.18;
     if (gap < -0.25 || gap > SITE_FIREHALL_JOINT_MAX || value < face.low + faceHalf + 0.1 ||
         value > face.high - faceHalf - 0.1) continue;
@@ -58,12 +63,14 @@ function siteFirehallJoint(bay, portals, position, water, floor, context) {
         face.normal[axis] * 0.22),
       outline = [root(-1), tip(-1), tip(1), root(1)],
       floorArea = Math.max(0, gap) * width,
-      score = gap + 2.3 * (1 + denominator) - 0.015 * width;
-    if (score >= (best?.score ?? Infinity) || water.overlapsFootprint(outline) ||
-        context?.(outline, floor - 0.25, bay.roofLevel)) continue;
+      score = gap + 2.3 * (1 + denominator) + (face.side === 2 ? 3 : Number(face.side !== 0)) - 0.015 * width,
+      overWater = water.overlapsFootprint(outline), deckSoffit = floor - 0.47;
+    if (score >= (best?.score ?? Infinity) ||
+        ((overWater || face.side === 2) && deckSoffit < bay.level + bay.boat.airDraft + 0.40) ||
+        context?.(outline, deckSoffit, bay.roofLevel)) continue;
     const inside = target.map((coord, axis) => coord - face.normal[axis] * 1.25);
     best = { slot, angle, side: face.side, station: value, width, openingWidth: 2 * faceHalf,
-      path: [start, target, inside], outline, gap, area: floorArea, score };
+      path: [start, target, inside], outline, gap, area: floorArea, overWater, score };
   }
   return best;
 }
@@ -112,108 +119,156 @@ function siteFirehallClearsFeatures(model, position, bearing, outline, connectio
     inWing(position[0] + x * c - z * s, position[1] + x * s + z * c, slide.tubeRadius + 0.15));
 }
 
-// The permanent Firehall wing holds the workshop, service quay and response slips.
-// Its joint reaches the core corridor that serves Firehall modules, while the fit
-// keeps the approach to the public lobbies clear.
-function siteFirehallBoatBay(model, position, surface, terrain, accessAngle, boatCapacity, { floor, context }) {
-  if (!surface?.proposed?.length) return null;
-  const capacity = Number(boatCapacity) === 6 ? 6 : 3,
-    reach = model.R + 65,
-    district = siteFoundationWater(surface, position, reach + 25),
-    canal = siteFoundationWater({ proposed: surface.proposed }, position, reach + 25),
-    primary = (surface.primaryCanal ?? []).slice(1).map((end, i) => [surface.primaryCanal[i], end]),
-    slipPitch = SITE_BOAT_SLIP + SITE_BOAT_QUAY, halfWidth = (capacity * slipPitch + SITE_BOAT_QUAY) / 2,
-    level = surface.level - terrain.datum,
-    deck = clamp(floor, level + 0.21, level + 0.84), roofLevel = floor + model.floorHeight,
-    plateDepth = model.slabThickness ?? BUILD_SECTION.slabThickness, ceiling = roofLevel - plateDepth,
-    slipCenters = Array.from({ length: capacity }, (_, i) => (i - (capacity - 1) / 2) * slipPitch),
-    sectionCenter = slipCenters[Math.floor((capacity - 1) / 2)],
-    bearing = accessAngle - model.lobby.angle,
-    portals = siteFirehallPortals(model, position, bearing, district),
-    { crane } = model;
-  // The ring and workshop stay at site grade. Taller banks use two stair flights and a service lift to the crew quay.
-  const quaySteps = Math.ceil((floor - deck) / SITE_FIREHALL_QUAY_RISER);
-  if (!portals.length || floor < level + 0.21 || ceiling < level + SITE_FIREBOAT.airDraft + 0.37 ||
-      quaySteps > 2 * SITE_FIREHALL_QUAY_FLIGHT_LIMIT) return null;
-  let best = null;
-  for (const { origin, angle: normal, distance } of siteBoatBankSamples(surface.proposed, position, reach)) {
-    if (distance < model.R - 12) continue;
-    const mainBank = primary.some(line => canalWalkDistance(origin,line).distance < 15),
-      setbacks = mainBank ? [11, 7, 4.8, 14.5] : [11];
-    // The wide reach offers maneuvering room beyond the mouth. Test shorter aprons before moving to a branch.
-    for (const setback of setbacks) for (const variation of [0, -0.10, 0.10, -0.21, 0.21, -0.32, 0.32, -0.45, 0.45, -0.61, 0.61]) {
-      const angle = normal + variation, cos = Math.cos(angle), sin = Math.sin(angle),
-        rim = -setback, back = rim - SITE_FIREBOAT.length - 3.3, quayBack = back - 4.85, serviceBack = quayBack - 6.25,
-        point = (station, offset = 0) => [origin[0] + station * cos - offset * sin, origin[1] + station * sin + offset * cos],
-        at = (station) => point(station, sectionCenter),
-        localStation = (world) => (world[0] - origin[0]) * cos + (world[1] - origin[1]) * sin,
-        localOffset = (world) => (world[1] - origin[1]) * cos - (world[0] - origin[0]) * sin,
-        nearest = (from, to) => point(clamp(localStation(position), from, to), clamp(localOffset(position), -halfWidth, halfWidth)),
-        radialDistance = p => Math.hypot(...sub(p, position)),
-        backDistance = radialDistance(nearest(serviceBack, quayBack));
-      if (backDistance < model.R - 0.3 || backDistance > model.R + SITE_FIREHALL_JOINT_MAX + 0.4 ||
-          radialDistance(nearest(quayBack, 3)) < model.R + 0.15) continue;
-      const bay = { origin, angle, at, point, back, serviceBack, quayBack, rim, halfWidth, level, deck,
-        serviceFloor: floor, ceiling, roofLevel, plateDepth, wallThickness: facadeThickness(model),
-        capacity, slipCenters, berthWidth: SITE_BOAT_SLIP, boat: SITE_FIREBOAT };
-      const connection = siteFirehallJoint(bay, portals, position, district, floor, context);
-      if (!connection) continue;
-      const crossProbes = [-halfWidth + 0.35, ...slipCenters, halfWidth - 0.35],
-        intervals = Math.ceil(halfWidth), spacing = 2 * halfWidth / intervals;
-      let mouth = [], bestMouth = [];
-      for (let i = 0; i <= intervals; i++) {
-        const offset = -halfWidth + i * spacing, span = canal.spans(along => point(along, offset), -6, 18)
-          .find(([from, to]) => from <= 7 && to - from >= 2.9);
-        if (!span) { mouth = []; continue; }
-        mouth.push({ offset, edge: span[0], width: span[1]-span[0] });
-        if (mouth.length > bestMouth.length) bestMouth = [...mouth];
-      }
-      // Parallel slips share a maneuvering basin. The canal connection needs one clear mouth.
-      if ((bestMouth.length - 1) * spacing < 8.2) continue;
-      const end = Math.max(0.55, ...bestMouth.map(({ edge }) => edge + 1.25)),
-        outline = [point(serviceBack, -halfWidth), point(rim, -halfWidth), point(rim, halfWidth), point(serviceBack, halfWidth)],
-        dryCorners = [outline[0], point(quayBack, -halfWidth), point(quayBack, halfWidth), outline[3]],
-        radialExtent = Math.max(...outline.map(radialDistance)),
-        moat = craneMoatBounds(crane),
-        radiusNear = radialDistance(nearest(serviceBack, rim)),
-        wingUnderRail = crane?.runway === 'elevated' && radialExtent > crane.tower - crane.groundGauge / 2 - 1.1 &&
-          radiusNear < crane.tower + crane.groundGauge / 2 + 1.1;
-      if (outline.some(p => p.some(coord => Math.abs(coord) > terrain.size / 2 - 4)) ||
-          (moat && radialExtent > moat.inner - 0.8 && radiusNear < moat.outer + 0.8) ||
-          context?.(outline, deck - 0.3, roofLevel) || district.overlapsFootprint(dryCorners) ||
-          !siteFirehallClearsFeatures(model, position, bearing, outline, connection, floor, roofLevel)) continue;
-      const highBank = Math.max(...[serviceBack, (serviceBack+quayBack)/2, quayBack].flatMap(station =>
-        crossProbes.map(offset => siteTerrainHeight(terrain, ...point(station, offset)) - floor)));
-      if (highBank > 0.15 && (!mainBank || highBank + 0.14 > SITE_FIREHALL_SHALLOW_CUT)) continue;
-      if ([...outline, ...connection.outline].some(([x, z]) => {
-        const dx = x - position[0], dz = z - position[1], along = dx * Math.cos(accessAngle) + dz * Math.sin(accessAngle),
-          across = dz * Math.cos(accessAngle) - dx * Math.sin(accessAngle);
-        return Math.abs(along) < model.R + 23 && Math.abs(across) < 5.4;
-      })) continue;
-      // Check the actual water reached by the apron. Either bank can win if it has a dry connection to the core.
-      const primaryCanal = primary.length > 0 && bestMouth.filter(({edge, width, offset}) =>
-        primary.some(line => canalWalkDistance(point(edge+width/2,offset),line).distance < 6)).length >= bestMouth.length/2,
-        canalWidth = bestMouth.map(({width}) => width*Math.cos(variation)).sort((a,b) => a-b)[Math.floor(bestMouth.length/2)],
-        [a, b, c, d] = [point(quayBack, -halfWidth), point(end, -halfWidth), point(end, halfWidth), point(quayBack, halfWidth)],
-        bankCut = highBank > 0.15 ? highBank + 0.14 : 0,
-        score = connection.score * 3 + Math.abs(variation) + radialExtent * 0.07 - 0.12 * canalWidth +
-          Math.abs(setback-11)*0.12 + bankCut * 1.8;
-      if (bankCut && !primaryCanal) continue;
-      if (best && (best.primaryCanal && !primaryCanal || best.primaryCanal === primaryCanal && score >= best.score)) continue;
-      best = { ...bay, connection, outline, end, wingUnderRail, primaryCanal, canalWidth, bankCut, triangles: [[a, b, c], [a, c, d]],
-        area: (rim - serviceBack) * 2 * halfWidth + connection.area,
-        maintenanceArea: (quayBack - serviceBack) * 2 * halfWidth + connection.area,
-        contextReach: Math.max(radialExtent, ...[b, c].map(radialDistance)) + 8, score };
-    }
-  }
-  return best;
+// Match launch water to the widest mapped canal before comparing nearby banks.
+// The registered canal centerline runs west to east on the south-down plan.
+function siteFirehallMainBank(origin, normal, primary) {
+  const edge = primary.map(([a,b]) => ({ ...canalWalkDistance(origin, [a,b]), axis: unit(sub(b,a)) }))
+    .sort((a,b) => a.distance - b.distance)[0];
+  return edge && edge.distance < 17 ? {
+    south: dot(sub(origin,edge.nearest), [-edge.axis[1],edge.axis[0]]) > 2.0 &&
+      dot([Math.cos(normal),Math.sin(normal)], [-edge.axis[1],edge.axis[0]]) < -0.16
+  } : null;
 }
 
-// Shape a shallow pad around the dry workshop and its joint, then blend back to surveyed grade.
+function siteFirehallProfiles(capacity) {
+  const abreast = { lanes: capacity, tandem: 0, slip: 5.10, quay: 1.45 };
+  return capacity === 6 ? [abreast, { lanes: 4, tandem: 2, slip: 5.10, quay: 1.45 },
+    { lanes: 6, tandem: 0, slip: 4.8, quay: 1.25 }, { lanes: 4, tandem: 2, slip: 4.8, quay: 1.25 }]
+    : [abreast, { lanes: 3, tandem: 0, slip: 4.8, quay: 1.25 }];
+}
+
+function siteFirehallBoatBay(model, position, surface, terrain, accessAngle, boatCapacity, { floor, context }) {
+  if (!surface?.proposed?.length) return null;
+  const capacity = Number(boatCapacity) === 6 ? 6 : 3, reach = model.R + 76,
+    district = siteFoundationWater(surface, position, reach + 28),
+    canal = siteFoundationWater({ proposed: surface.proposed }, position, reach + 28),
+    primary = (surface.primaryCanal ?? []).slice(1).map((end, i) => [surface.primaryCanal[i], end]),
+    level = surface.level - terrain.datum, bearing = accessAngle - model.lobby.angle,
+    deck = clamp(floor, level + 0.21, level + 0.84), roofLevel = floor + model.floorHeight,
+    plateDepth = model.slabThickness ?? BUILD_SECTION.slabThickness, ceiling = roofLevel - plateDepth,
+    portals = siteFirehallPortals(model, position, bearing, district), { crane } = model,
+    reachQuay = Math.ceil((floor - deck) / SITE_FIREHALL_QUAY_RISER);
+  if (!portals.length || floor < level + 0.21 || ceiling < level + SITE_FIREBOAT.airDraft + 0.37 ||
+      reachQuay > 2 * SITE_FIREHALL_QUAY_FLIGHT_LIMIT) return null;
+  const banks = siteBoatBankSamples(surface.proposed, position, reach)
+    .filter(sample => sample.distance >= model.R - 13)
+    .map(sample => ({ ...sample, main: siteFirehallMainBank(sample.origin, sample.angle, primary) }));
+  // Fully search the south bank before letting a closer bank or a branch win.
+  for (const tier of [0,1,2]) {
+    let best = null;
+    for (const { origin, angle: normal, main } of banks) {
+      if (tier === 0 ? !main?.south : tier === 1 ? !main || main.south : false) continue;
+      const rims = tier < 2 ? [-1.35, 0.55, -3.8, -6.6, -10.8] : [-4.7, -8.1, -11.0, -1.3];
+      for (const profile of siteFirehallProfiles(capacity)) for (const rim of rims)
+        for (const offsetAngle of [0, -0.12, 0.12, -0.25, 0.25, -0.41, 0.41, -0.57, 0.57]) {
+          const angle = normal + offsetAngle, cos = Math.cos(angle), sin = Math.sin(angle),
+            { lanes, tandem, slip, quay } = profile, pitch = slip + quay,
+            sideLane = quay + 0.62, halfWidth = lanes * pitch / 2 + sideLane - quay / 2,
+            slipCenters = Array.from({ length: lanes }, (_, i) => (i - (lanes - 1) / 2) * pitch),
+            endClear = 2.27, singleBack = rim - SITE_FIREBOAT.length - endClear,
+            back = singleBack - (tandem ? SITE_FIREBOAT.length + 0.75 : 0),
+            quayBack = back - (reachQuay > 9 ? 4.85 : 3.45), serviceBack = quayBack - 4.35,
+            point = (s, across = 0) => [origin[0] + s*cos - across*sin, origin[1] + s*sin + across*cos],
+            at = (s) => point(s, slipCenters[Math.floor((lanes - 1) / 2)]),
+            radial = p => Math.hypot(...sub(p, position)),
+            localStation = dot(sub(position, origin), [cos, sin]), localAcross = dot(sub(position, origin), [-sin, cos]),
+            nearest = (a,b,pad=0) => radial(point(clamp(localStation,a,b), clamp(localAcross, -halfWidth + pad, halfWidth - pad)));
+          if (nearest(serviceBack,rim) < model.R - 0.18 || nearest(serviceBack,rim) > model.R + SITE_FIREHALL_JOINT_MAX + 1.0) continue;
+          const box = (a,b,lo=-halfWidth,hi=halfWidth) => [point(a,lo),point(b,lo),point(b,hi),point(a,hi)],
+            outline = box(serviceBack,rim), dry = box(serviceBack,quayBack),
+            radialExtent = Math.max(...outline.map(radial)), moat = craneMoatBounds(crane);
+          const roofTop = roofLevel + SITE_FIREHALL_LANTERN_RISE;
+          if (outline.some(p => p.some(v => Math.abs(v) > terrain.size/2 - 4)) ||
+              (moat && radialExtent > moat.inner - 0.8 && nearest(serviceBack, rim) < moat.outer + 0.8) ||
+              district.overlapsFootprint(dry) || context?.(outline, deck - 0.3, roofTop)) continue;
+          const bay = { origin, angle, at, point, back, singleBack, quayBack, serviceBack, rim, halfWidth, sideLane, level, deck,
+            serviceFloor: floor, ceiling, roofLevel, roofTop, plateDepth, wallThickness: facadeThickness(model),
+            capacity, slipCenters, tandem, berthWidth: slip, quayWidth: quay, boat: SITE_FIREBOAT };
+          const connection = siteFirehallJoint(bay, portals, position, district, floor, context);
+          if (!connection || !siteFirehallClearsFeatures(model, position, bearing, outline, connection, floor, roofTop)) continue;
+          const obstructsLobby = p => {
+            const [dx, dz] = sub(p, position), along = dx * Math.cos(accessAngle) + dz * Math.sin(accessAngle),
+              cross = dz * Math.cos(accessAngle) - dx * Math.sin(accessAngle);
+            return Math.abs(along) < model.R + 23 && Math.abs(cross) < 4.1;
+          };
+          if ([...outline, ...connection.outline].some(obstructsLobby)) continue;
+          // Test both sides of every launch lane. Extend the cut apron until each
+          // slip reaches continuous canal water, keeping room to turn beyond the doors.
+          const laneHalf = SITE_FIREBOAT.beam / 2 + 0.38, release = [],
+            sides = slipCenters.flatMap(c => [c-laneHalf,c,c+laneHalf]);
+          for (const across of sides) {
+            const span = canal.spans(station => point(station,across), rim - 1.5, 32)
+              .find(([from,to]) => from < rim + 18 && to - Math.max(from,rim) >= (tier < 2 ? 8.0 : 5.4));
+            if (!span) break;
+            release.push({ across, enter: span[0], leave: span[1] });
+          }
+          if (release.length !== sides.length) continue;
+          const end = Math.max(rim + 1.0, ...release.map(q => q.enter + 1.10)),
+            far = Math.min(...release.map(q => q.leave)),
+            primaryCanal = primary.length > 0 && release.filter(({ across, enter, leave }) => primary.some(line =>
+              canalWalkDistance(point((Math.max(enter,rim)+leave)/2,across),line).distance < 8.3)).length >= release.length / 2,
+            canalWidth = release.map(q => q.leave-q.enter).sort((a,b)=>a-b)[Math.floor(release.length/2)];
+          if (far < end + (tier < 2 ? 6.65 : 4.20) || tier < 2 && !primaryCanal) continue;
+          const clearance = box(rim - 0.30, Math.min(far - 0.2,end+11.6), -halfWidth + 0.12, halfWidth - 0.12);
+          if (context?.(clearance, level - SITE_FIREBOAT.draft, level + SITE_FIREBOAT.airDraft + 0.34)) continue;
+          const probes = [-halfWidth+0.35,0,halfWidth-0.35],
+            bankRise = Math.max(...[serviceBack, (serviceBack+quayBack)/2, quayBack].flatMap(s =>
+              probes.map(x => siteTerrainHeight(terrain,...point(s,x)) - floor)));
+          if (bankRise > SITE_FIREHALL_BANK_CUT_LIMIT || !primaryCanal && bankRise > 0.15) continue;
+          const bankCut = bankRise > 0.15 ? bankRise + 0.14 : 0,
+            wingUnderRail = crane?.runway === 'elevated' &&
+              Math.max(radialExtent,...connection.outline.map(radial)) > crane.tower - crane.groundGauge / 2 - 1.1 &&
+              nearest(serviceBack,rim) < crane.tower + crane.groundGauge / 2 + 1.1,
+            [a,b,c,d] = box(quayBack,end),
+            turning = Math.min(...release.map(q => q.leave-rim)),
+            score = connection.score * 0.66 + Math.abs(offsetAngle)*8 + radialExtent * 0.055 + bankCut*3.0 +
+              Math.abs(rim)*0.32 - 0.16*turning + (tandem ? 1.0 : 0) + (slip < 5 ? 1.6 : 0);
+          if (score >= (best?.score ?? Infinity)) continue;
+          best = { ...bay, connection, outline, end, wingUnderRail, primaryCanal, southBank: !!main?.south && primaryCanal,
+            canalWidth, bankCut, clearance, triangles: [[a,b,c],[a,c,d]], score,
+            area: (rim-serviceBack)*2*halfWidth + connection.area,
+            maintenanceArea: (quayBack-serviceBack)*2*halfWidth + (connection.side ? sideLane*(rim-quayBack) : 0) + connection.area,
+            contextReach: Math.max(radialExtent, ...clearance.map(radial)) + 8 };
+        }
+    }
+    if (best) return siteFirehallWorkshop(best, model, position, bearing, terrain, district, context);
+  }
+  return null;
+}
+
+// Put the larger dry workroom where the land behind the slips actually widens.
+// The narrow service strip still works where this extension cannot fit.
+function siteFirehallWorkshop(bay, model, position, bearing, terrain, water, context) {
+  const { serviceBack, halfWidth, point, roofLevel, serviceFloor, connection } = bay;
+  for (const [width,depth] of [[6.4,4.7],[5.1,3.4],[4.3,2.7]]) for (const side of [-1,1]) {
+    const center = side*(halfWidth-width/2-0.75), from = center-width/2, to = center+width/2,
+      base = serviceBack-depth, area = width*depth;
+    if (bay.area+area > siteFirehallReserve(bay.capacity) ||
+        !connection.side && Math.abs(center-connection.station) < (width+connection.openingWidth)/2+0.3) continue;
+    const outline = [point(base,from),point(serviceBack+0.13,from),point(serviceBack+0.13,to),point(base,to)],
+      rise = Math.max(...outline.map(p=>siteTerrainHeight(terrain,...p)-serviceFloor));
+    if (rise > SITE_FIREHALL_BANK_CUT_LIMIT || water.overlapsFootprint(outline) ||
+        context?.(outline,serviceFloor-0.3,roofLevel) ||
+        outline.some(p=>Math.hypot(...sub(p,position)) < model.R+0.10) ||
+        !siteFirehallClearsFeatures(model,position,bearing,outline,connection,serviceFloor,roofLevel)) continue;
+    return { ...bay, workshop: {from,to,base,center,outline}, area: bay.area+area,
+      maintenanceArea: bay.maintenanceArea+area, bankCut: Math.max(bay.bankCut, rise > 0.15 ? rise+0.14 : 0),
+      contextReach: Math.max(bay.contextReach,...outline.map(p=>Math.hypot(...sub(p,position))+8)) };
+  }
+  return bay;
+}
+
+function siteFirehallFootprints(bay) {
+  return [bay.outline,...(bay.workshop ? [bay.workshop.outline] : [])];
+}
+
+// Grade the footprint down to the ring threshold, with bank-side retaining
+// returns at the workshop. Keep the terrain underneath a spanning link intact.
 function siteFirehallBankProfile(bay, profile) {
   if (!bay?.bankCut) return profile;
-  const faces = [bay.outline, bay.connection.outline].map(outline => siteDistrictRegion(outline).planes),
-    floorEdge = bay.serviceFloor - 0.14, blend = 1.65;
+  const faces = [...siteFirehallFootprints(bay), ...(!bay.connection.overWater ? [bay.connection.outline] : [])]
+      .map(outline => siteDistrictRegion(outline).planes),
+    floorEdge = bay.serviceFloor - 0.14, blend = 1.30;
   return (x,z,y) => {
     const height = profile ? profile(x,z,y) : y;
     if (height <= floorEdge) return height;
@@ -224,22 +279,27 @@ function siteFirehallBankProfile(bay, profile) {
   };
 }
 
+function siteFirehallDoorRaised(bay, index) {
+  const count = bay.slipCenters.length;
+  return index === (count === 3 ? 1 : count - 2) || count >= 4 && index === 0;
+}
+
 // Recover local coordinate helpers from the stored wing origin and bearing.
 function siteHydrateFirehall(data) {
   if (!data) return null;
   const [x, z] = data.origin, c = Math.cos(data.angle), s = Math.sin(data.angle),
     point = (station, across = 0) => [x + station * c - across * s, z + station * s + across * c],
-    sectionCenter = data.slipCenters[Math.floor((data.capacity - 1) / 2)];
+    sectionCenter = data.slipCenters[Math.floor((data.slipCenters.length - 1) / 2)];
   return { ...data, point, at: (station) => point(station, sectionCenter) };
 }
 
 // Reserve module bays that overlap the wing at its height, ground bays over
 // the basin, and the facade bay used by the workshop joint.
 function siteFirehallDockConflicts(bay, model, position, bearing) {
-  const planes = [bay.outline, bay.connection.outline].map(corners => siteDistrictRegion(corners).planes),
+  const planes = [...siteFirehallFootprints(bay), bay.connection.outline].map(corners => siteDistrictRegion(corners).planes),
     basin = siteFoundationWater({ proposed: bay.triangles }, position, model.R + 100), blocked = new Set();
   for (const slot of model.slots) {
-    if (slot.blocked || bay.serviceFloor + slot.f * model.floorHeight - BUILD_SECTION.rootDepth > bay.roofLevel + 0.14) continue;
+    if (slot.blocked || bay.serviceFloor + slot.f * model.floorHeight - BUILD_SECTION.rootDepth > bay.roofTop + 0.14) continue;
     const { corners, angle } = siteModuleFootprint(model, slot, position, bearing),
       footprint = corners.map(([x, z]) => [x, 0, z]), axis = [Math.cos(angle), Math.sin(angle)],
       touchesWing = planes.some(outline => {
@@ -248,7 +308,7 @@ function siteFirehallDockConflicts(bay, model, position, bearing) {
         const closest = Math.min(...overlap.map(([x, , z]) => dot(sub([x, z], position), axis))),
           bottom = bay.serviceFloor + slot.f * model.floorHeight - dockTrussDepth(clamp((closest - model.R) /
             (MODULE.depth + BUILD_SECTION.dockGap), 0, 1)) - 0.14;
-        return bottom < bay.roofLevel + 0.12;
+        return bottom < bay.roofTop + 0.12;
       });
     if (touchesWing || slot.f === 0 && basin.overlapsFootprint(corners)) blocked.add(slot.i);
   }
@@ -342,8 +402,8 @@ function drawSiteFirehallQuayAccess(mesh, bay, access, concrete, steel, paving) 
 function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, winter = false) {
   if (!bay) return;
   const { back, quayBack, serviceBack, rim, halfWidth, angle, point, level, deck, serviceFloor, ceiling, roofLevel,
-    plateDepth, wallThickness, slipCenters, boat } = bay,
-    walls = rgb('#c9c8bf'), siding = walls, trim = rgb('#e3c6a0'), roof = rgb('#c7c8bd'), glass = rgb('#8caeae'),
+    plateDepth, wallThickness, slipCenters, boat, berthWidth, quayWidth, sideLane, connection: joint } = bay,
+    walls = rgb('#b7b9af'), siding = rgb('#6c534a'), trim = rgb('#ddba8e'), roof = rgb('#667a73'), glass = rgb('#92b3b5'),
     red = rgb('#a7483c'), white = rgb('#eadfca'), dark = rgb('#3c514f'),
     box = (along, across, y, width, height, length, color) => {
       const [x, z] = point(along, across);
@@ -352,16 +412,20 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
     vertex = (along, across, y) => { const [x, z] = point(along, across); return [x, y, z]; },
     longitudinal = (from, to, cross, y, width, height, color) => box((from + to) / 2, cross, y, width, height, to - from, color),
     transverse = (along, from, to, y, length, height, color) => box(along, (from + to) / 2, y, to - from, height, length, color),
-    outerQuays = [-halfWidth + SITE_BOAT_QUAY / 2, halfWidth - SITE_BOAT_QUAY / 2],
+    fingersEdge = (berthWidth + quayWidth) / 2,
+    outerQuays = [slipCenters[0] - fingersEdge, slipCenters.at(-1) + fingersEdge],
     fingers = [outerQuays[0], ...slipCenters.slice(1).map((right, i) => (slipCenters[i] + right) / 2), outerQuays[1]],
-    frames = [serviceBack + 0.25, quayBack, (back + rim) / 2, rim - 0.16];
-  mesh.mark('Site_Firehall_Boat_Garage', 'Enclosed canal fireboat hall and connected launch apron');
+    frames = [serviceBack + 0.25, quayBack, (back + rim) / 2, rim - 0.30],
+    frontEntry = joint.side === 2, roofFace = rim - 0.16,
+    doorHead = Math.min(frontEntry ? serviceFloor - 0.44 : ceiling - 0.38,
+      Math.max(level + boat.airDraft + 0.43, deck + 3.91));
+  mesh.mark('Site_Firehall_Boat_Garage_Deck_Surface', 'Service quay and parallel finger piers');
   transverse((back + quayBack) / 2, -halfWidth, halfWidth, deck - 0.26, back - quayBack, 0.26, paving);
   for (const cross of fingers) {
-    longitudinal(back, rim + 1.35, cross, deck - 0.26, SITE_BOAT_QUAY, 0.26, paving);
+    longitudinal(back, rim + 0.26, cross, deck - 0.26, quayWidth, 0.26, paving);
     for (const station of [back + 0.9, (back + rim) / 2, rim - 1.2]) {
-      box(station, cross - SITE_BOAT_QUAY / 2 + 0.17, deck, 0.18, 0.26, 0.2, steel);
-      box(station, cross + SITE_BOAT_QUAY / 2 - 0.17, deck, 0.18, 0.26, 0.2, steel);
+      box(station, cross - quayWidth / 2 + 0.17, deck, 0.18, 0.26, 0.2, steel);
+      box(station, cross + quayWidth / 2 - 0.17, deck, 0.18, 0.26, 0.2, steel);
     }
   }
 
@@ -376,12 +440,32 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
   }
 
   mesh.mark('Site_Firehall_Boat_Maintenance', 'Marine workshop, gear storage, washdown and continuous transfer quay');
-  const joint = bay.connection, rear = joint.side === 0,
-    opening = rear ? [joint.station - joint.openingWidth / 2, joint.station + joint.openingWidth / 2] : null;
-  for (const [from, to] of opening ? [[-halfWidth, opening[0]], [opening[1], halfWidth]] : [[-halfWidth, halfWidth]])
-    transverse(serviceBack + wallThickness / 2, from, to, serviceFloor, wallThickness, ceiling - serviceFloor, walls);
+  const rear = joint.side === 0,
+    opening = rear ? [joint.station - joint.openingWidth / 2, joint.station + joint.openingWidth / 2] : null,
+    shopEntry = bay.workshop && [bay.workshop.center-1.28,bay.workshop.center+1.28],
+    rearCuts = [opening,shopEntry].filter(Boolean).sort(([a],[b])=>a-b),
+    rearSpans = [-halfWidth,...rearCuts.flat(),halfWidth];
+  for (let i=1;i<rearSpans.length;i+=2) {
+    const [from,to] = [rearSpans[i-1],rearSpans[i]];
+    transverse(serviceBack + wallThickness / 2, from, to, serviceFloor - 0.26, wallThickness, ceiling - serviceFloor + 0.26, walls);
+  }
   if (opening) transverse(serviceBack + 0.16, ...opening, ceiling - 0.38, 0.34, 0.38, steel);
-  const clearOfDoor = (offset, width) => !rear || Math.abs(offset - joint.station) > (width + joint.openingWidth) / 2 + 0.22;
+  if (shopEntry) {
+    const { base, center, from, to } = bay.workshop, w=to-from,
+      top=ceiling-0.38, timber=rgb('#b9956d');
+    mesh.mark('Site_Firehall_Workshop_Deck_Surface', 'Dry gear repair and washdown workroom');
+    transverse((base+serviceBack)/2,from,to,serviceFloor-0.28,serviceBack-base+.08,0.28,concrete);
+    mesh.mark('Site_Firehall_Workshop_Enclosure', 'Set-back dry workroom under a lower metal roof');
+    transverse(serviceBack+0.12,...shopEntry,serviceFloor+2.37,0.32,ceiling-serviceFloor-2.37,walls);
+    transverse(base+0.12,from,to,serviceFloor-0.25,0.24,top-serviceFloor+0.25,walls);
+    for (const edge of [from,to]) longitudinal(base,serviceBack+0.12,edge,serviceFloor-0.25,0.24,top-serviceFloor+0.25,siding);
+    transverse((base+serviceBack)/2,from-.14,to+.14,top,serviceBack-base+.32,0.22,roof);
+    transverse((base+serviceBack)/2,from+.12,to-.12,top-.03,serviceBack-base,0.04,walls);
+    transverse(base+0.53,from+.40,to-.40,serviceFloor,0.79,0.91,steel);
+    transverse(base+0.53,from+.34,to-.34,serviceFloor+0.91,0.88,0.06,timber);
+    box(base+1.87,center+w/2-.51,serviceFloor,0.78,2.13,1.2,siding);
+  }
+  const clearOfDoor = (offset, width) => rearCuts.every(([a,b]) => offset + width/2 + .22 < a || offset - width/2 - .22 > b);
   for (const offset of slipCenters) {
     if (clearOfDoor(offset, 2.95)) {
       box(serviceBack + 0.86, offset, serviceFloor, 2.85, 0.96, 0.68, steel);
@@ -405,18 +489,40 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
   transverse(quayBack - 0.44, -halfWidth, halfWidth, equipmentTrack, 0.28, 0.32, steel);
   for (const offset of slipCenters) box(quayBack - 0.44, offset, equipmentTrack - 0.30, 0.4, 0.4, 0.5, siding);
 
-  mesh.mark('Site_Firehall_Boat_Structure', 'Core-aligned wing slab, perimeter posts and canal-side portal frames');
+  // Keep the upper staff route inside the weather envelope. The crossing above
+  // the slip heads bears on the jambs and leaves the boat envelope open below.
+  if (joint.side) {
+    mesh.mark('Site_Firehall_Crew_Deck_Surface', 'Ring-level crew gallery to the dry workshop');
+    const sides = frontEntry ? [-1,1] : [joint.side];
+    for (const side of sides) {
+      const edge = side * (halfWidth - sideLane), center = side * (halfWidth - sideLane / 2);
+      longitudinal(quayBack - 0.07, rim - 0.04, center, serviceFloor - 0.24, sideLane, 0.24, paving);
+      longitudinal(quayBack, rim - (frontEntry ? 2.15 : 0.16), edge, serviceFloor, 0.09, 1.04, walls);
+    }
+    if (frontEntry) {
+      transverse(rim - 1.05, -halfWidth, halfWidth, serviceFloor - 0.24, 2.10, 0.24, paving);
+      transverse(rim - 2.08, -halfWidth + sideLane, halfWidth - sideLane, serviceFloor, 0.09, 1.04, walls);
+    }
+  }
+
+  mesh.mark('Site_Firehall_Boat_Structure', 'Sealed wall returns with boat-hall roof framing above the slip envelopes');
   for (const side of [-1, 1]) {
     const connected = joint.side === side, cross = side * (halfWidth - wallThickness / 2),
       mouth = connected ? [joint.station - joint.openingWidth / 2, joint.station + joint.openingWidth / 2] : null,
       runs = mouth ? [[serviceBack, mouth[0]], [mouth[1], rim]] : [[serviceBack, rim]],
-      low = deck - 0.12;
+      low = level - 0.27;
     for (const [from, to] of runs) {
       longitudinal(from, to, cross, low, wallThickness, ceiling - low, walls);
     }
     if (mouth) {
       longitudinal(...mouth, cross, ceiling - 0.38, 0.36, 0.38, steel);
+      longitudinal(...mouth, cross, low, wallThickness, serviceFloor - low - 0.03, walls);
       for (const jamb of mouth) box(jamb, cross, serviceFloor, 0.21, ceiling - serviceFloor, 0.23, steel);
+    }
+    for (let along = serviceBack + 0.55; along < rim - 0.8; along += 0.56) {
+      if (mouth && along > mouth[0]-0.2 && along < mouth[1]+0.2) continue;
+      box(along, side*(halfWidth+0.012), serviceFloor+0.10, 0.055,
+        ceiling-serviceFloor-0.38, 0.056, siding);
     }
   }
   for (const station of frames) {
@@ -431,24 +537,45 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
       box(station, cross, floor, 0.27, ceiling - floor, 0.28, steel);
     }
   }
-  const doorHead = Math.min(ceiling - 0.16, Math.max(level + boat.airDraft + 0.35, Math.min(deck + 4.1, ceiling - 0.42)));
-  for (const offset of slipCenters) {
-    box(rim - 0.16, offset, doorHead, SITE_BOAT_SLIP + 0.24, ceiling - doorHead, 0.46, walls);
-    for (const side of [-1, 1]) box(rim - 0.16, offset + side * (SITE_BOAT_SLIP / 2 + 0.07),
-      deck - 0.14, doorHead - deck + 0.14, 0.17, 0.28, steel);
+  mesh.mark('Site_Firehall_Mouth_Enclosure', 'Solid harbor-facing piers and sealed wall above the sectional doors');
+  const openings = slipCenters.map(offset => [offset - berthWidth / 2, offset + berthWidth / 2]),
+    frontSolid = [[-halfWidth, openings[0][0]], ...openings.slice(1).map(([start],i)=>[openings[i][1],start]),
+      [openings.at(-1)[1], halfWidth]],
+    portal = frontEntry ? [joint.station-joint.openingWidth/2,joint.station+joint.openingWidth/2] : null;
+  for (const [a,b] of frontSolid) {
+    transverse(roofFace, a,b, level-0.26, 0.36, doorHead-level+0.26, walls);
+    transverse(roofFace+0.195, a+0.08,b-0.08, level+0.10, 0.06, doorHead-level-0.21, siding);
+  }
+  const facadeBand = (from,to,low,high) => {
+    if (to - from > 0.025 && high > low)
+      transverse(roofFace,from,to,low,0.36,high-low,walls);
+  };
+  facadeBand(-halfWidth,halfWidth,doorHead,portal ? serviceFloor : ceiling);
+  if (portal) {
+    facadeBand(-halfWidth,portal[0],serviceFloor,ceiling);
+    facadeBand(portal[1],halfWidth,serviceFloor,ceiling);
+  }
+  transverse(rim + 0.22,-halfWidth,halfWidth,doorHead + 0.22,0.85,0.17,roof);
+  for (const [i,[a,b]] of openings.entries()) {
+    for (const side of [a,b]) box(roofFace+0.18,side,level-0.21,0.095,doorHead-level+0.21,0.10,steel);
+    const textY = doorHead + 0.54;
+    if (textY < ceiling - 0.24 && (!portal || textY < serviceFloor - 0.20 || a > portal[1] || b < portal[0])) {
+      transverse(rim + 0.045,(a+b)/2-.38,(a+b)/2+.38,textY,0.10,0.28,siding);
+      for (let j=0;j<=i;j++) box(rim+0.105,(a+b)/2+(j-i/2)*0.115,textY+.049,0.041,0.175,0.018,trim);
+    }
   }
   // The service basin stays wet under the doors. Tracks and raised panels leave the boat openings unobstructed.
-  const sill = level + 0.09, doorHeight = doorHead - sill, rows = Math.ceil(doorHeight / 0.48),
-    spacing = doorHeight / rows, width = SITE_BOAT_SLIP - 0.13, track = rgb('#63736f'),
+  const sill = level - 0.062, doorHeight = doorHead - sill, rows = Math.ceil(doorHeight / 0.48),
+    spacing = doorHeight / rows, width = berthWidth + 0.025, track = rgb('#63736f'),
     enamel = [rgb('#a65c4f'), rgb('#b36959')], gasket = rgb('#6f4842');
   mesh.mark('Site_Firehall_Garage_Door_Tracks', 'Galvanized jamb guides and overhead tracks at each slip');
   for (const offset of slipCenters) for (const side of [-1, 1]) {
-    const cross = offset + side * (width / 2 + 0.035);
+    const cross = offset + side * (width / 2 + 0.055);
     box(rim - 0.37, cross, sill, 0.105, doorHeight + 0.08, 0.14, track);
     longitudinal(rim - doorHeight - 0.6, rim - 0.31, cross, doorHead + 0.055, 0.105, 0.12, track);
   }
   for (const [index, offset] of slipCenters.entries()) {
-    const open = index % 3 === (bay.capacity === 3 ? 1 : 2);
+    const open = siteFirehallDoorRaised(bay,index);
     mesh.mark(open ? 'Site_Firehall_Garage_Doors_Open' : 'Site_Firehall_Garage_Doors_Closed',
       `Slip ${index + 1} sectional door · ${open ? 'raised' : 'closed'}`);
     for (let row = 0; row < rows; row++) {
@@ -458,32 +585,24 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
         continue;
       }
       const y = sill + row * spacing;
-      box(rim - 0.34, offset, y, width, spacing - 0.015, 0.115, color);
+      box(rim - 0.34, offset, y, width, spacing + 0.006, 0.115, color);
+      if (row) box(rim - 0.275,offset,y,width,0.022,0.023,gasket);
       if (windowBand) for (const across of [-1.45, 0, 1.45])
         box(rim - 0.275, offset + across, y + 0.08, 0.96, spacing - 0.16, 0.033, glass);
       if (!row) box(rim - 0.30, offset, y, width, 0.054, 0.17, gasket);
     }
   }
-  mesh.mark('Site_Firehall_Boat_Floor_Plate', 'First elevated slab extended over the marine hall');
-  const plateRear = serviceBack - 0.035, plateFront = rim + 0.035, plateEdge = halfWidth + 0.035,
-    panels = Math.ceil((plateFront - plateRear) / 2.6), bays = Math.ceil(2 * plateEdge / 2.6);
-  for (let i = 0; i < panels; i++) for (let j = 0; j < bays; j++) {
-    const a = plateRear + (plateFront - plateRear) * i / panels, b = plateRear + (plateFront - plateRear) * (i + 1) / panels,
-      lo = plateEdge * (2 * j / bays - 1), hi = plateEdge * (2 * (j + 1) / bays - 1),
-      slab = y => [vertex(a, lo, y), vertex(a, hi, y), vertex(b, hi, y), vertex(b, lo, y)];
-    mesh.quad(...slab(roofLevel), roof);
-    mesh.quad(...slab(ceiling).reverse(), roof);
-  }
-  for (const edge of [-plateEdge, plateEdge]) longitudinal(plateRear, plateFront, edge, ceiling, 0.08, plateDepth, roof);
-  for (const end of [plateRear, plateFront]) transverse(end, -plateEdge, plateEdge, ceiling, 0.08, plateDepth, roof);
+  drawSiteFirehallRoof(mesh, bay, vertex, longitudinal, transverse, roof, siding);
 
   // The same slips show boats afloat in summer and on cradles in winter.
   mesh.mark(winter ? 'Site_Firehall_Winter_Boat_Storage' : 'Site_Firehall_Rescue_Boat',
     winter ? 'Fireboats stored on hoist cradles above canal ice' : 'Compact fire response vessels at the interior berths');
-  const center = (back + rim) / 2, hull = [[-0.5, -0.48], [-0.5, 0.48], [0.22, 0.5], [0.41, 0.31], [0.5, 0], [0.41, -0.31], [0.22, -0.5]];
+  const lead = rim - boat.length / 2 - 1.2, hull = [[-0.5, -0.48], [-0.5, 0.48], [0.22, 0.5], [0.41, 0.31], [0.5, 0], [0.41, -0.31], [0.22, -0.5]];
   const stowed = winter ? Math.max(0, Math.min(boat.draft + 0.06, ceiling - level - 2.91)) : 0,
     hullLevel = level + stowed;
-  for (const offset of slipCenters) {
+  const vessels = slipCenters.flatMap((offset,i) => i < bay.tandem ?
+    [[offset,lead],[offset,lead-boat.length-0.75]] : [[offset,lead]]);
+  for (const [offset,center] of vessels) {
     const hullPoint = ([u, v], y, scale = 1) => vertex(center + u * boat.length * scale, offset + v * boat.beam * scale, y);
     if (winter) for (const station of [center - 2.7, center + 2.7]) {
       transverse(station, offset - boat.beam / 2, offset + boat.beam / 2, hullLevel - boat.draft - 0.08, 0.32, 0.16, steel);
@@ -508,20 +627,67 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
   }
 }
 
+// Cut the roof plate around glazed lanterns. The sloping opaque half sheds
+// rain away from the glazed half, and solid triangular end caps close the hall.
+function drawSiteFirehallRoof(mesh, bay, at, longitudinal, transverse, enamel, trim) {
+  const { quayBack, serviceBack, rim, halfWidth, roofLevel: high, ceiling: low, plateDepth } = bay,
+    from = quayBack+1.35, to = rim-4.8, nightGlass = rgb('#98b5b5'), roof = rgb('#a2ada4'),
+    monitors = bay.slipCenters.filter((v,i) => i%2===0).map(mid => [mid-1.04,mid+1.04]),
+    stations = [serviceBack-0.055, from, to, rim+0.40],
+    sides = [-halfWidth-0.055, ...monitors.flat(), halfWidth+0.055],
+    flat = (a,b,c,d,y) => [at(a,c,y),at(a,d,y),at(b,d,y),at(b,c,y)];
+  mesh.mark('Site_Firehall_Boat_Floor_Plate', 'Continuous roof plate around the marine daylight lanterns');
+  for (let i=1;i<stations.length;i++) for (let j=1;j<sides.length;j++) {
+    const a=stations[i-1], b=stations[i], c=sides[j-1], d=sides[j];
+    if (i===2 && j%2===0) continue;
+    mesh.quad(...flat(a,b,c,d,high),roof);
+    mesh.quad(...flat(a,b,c,d,low).reverse(),roof);
+  }
+  const rear=stations[0], front=stations.at(-1);
+  for (const edge of [sides[0],sides.at(-1)]) longitudinal(rear,front,edge,low,0.14,plateDepth,enamel);
+  for (const end of [rear,front]) transverse(end,sides[0],sides.at(-1),low,0.16,plateDepth,enamel);
+  // The roof opening is sealed to its curb on all four sides.
+  for (const [c,d] of monitors) {
+    const mid=c+0.77*(d-c), peak=bay.roofTop, curb=high+0.15;
+    mesh.mark('Site_Firehall_Roof_Lantern_Frame', 'Raised asymmetric metal and glass lantern');
+    for (const v of [c,d]) longitudinal(from,to,v,low,0.105,curb-low,enamel);
+    for (const s of [from,to]) {
+      transverse(s,c,d,low,0.12,curb-low,enamel);
+      const points=[at(s,c,curb),at(s,d,curb),at(s,mid,peak)];
+      mesh.tri(...(s===from ? points : points.slice().reverse()),trim);
+    }
+    mesh.quad(at(from,c,curb),at(from,mid,peak),at(to,mid,peak),at(to,c,curb),enamel);
+    mesh.quad(at(from,c,curb-0.034),at(to,c,curb-0.034),at(to,mid,peak-0.034),at(from,mid,peak-0.034),roof);
+    longitudinal(from,to,mid,peak-0.056,0.095,0.065,enamel);
+    const count=Math.ceil((to-from)/1.25);
+    for (let i=0;i<=count;i++) {
+      const s=from+(to-from)*i/count;
+      drawAssemblyMember(mesh,at(s,mid,peak),at(s,d,curb),0.051,enamel);
+    }
+    mesh.mark('Site_Firehall_Roof_Lantern_Glazing', 'Diffused daylight over the workshop and slips');
+    const pane=[at(from,mid,peak),at(from,d,curb),at(to,d,curb),at(to,mid,peak)];
+    mesh.quad(...pane,nightGlass,mesh.glass,0.58);
+    mesh.quad(...pane.slice().reverse(),nightGlass,mesh.glass,0.58);
+  }
+}
+
 function drawSiteFirehallJoint(mesh, bay, model, plan, concrete, steel, paving) {
   const { connection, ceiling, roofLevel, wallThickness } = bay, { floor, terrain } = plan,
-    points = connection.outline, slab = rgb('#c7c8bd'), walls = rgb('#c9c8bf'),
+    points = connection.outline, slab = rgb('#7d8b82'), walls = rgb('#b7b9af'),
     at = ([x, z], y) => [x, y, z],
-    face = (height, color) => mesh.quad(...points.map(point => at(point, height)), color);
+    face = (height, color, upwards) => mesh.quad(...(upwards ? points.slice().reverse() : points).map(point => at(point, height)), color);
   mesh.mark('Site_Firehall_Boat_Core_Joint', 'Continuous core slab and thickened façade at the marine wing');
-  face(floor, paving);
-  face(floor - 0.22, concrete);
-  face(ceiling, slab);
-  face(roofLevel, slab);
+  for (const [y,color,up] of [[floor,paving,true],[floor-0.22,concrete,false],[ceiling,slab,false],[roofLevel,slab,true]])
+    face(y,color,up);
   for (const [a, b] of [[points[0], points[1]], [points[3], points[2]]]) {
     const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
-    if (length > 0.06) mesh.box((a[0] + b[0]) / 2, floor - 0.22, (a[1] + b[1]) / 2,
-      wallThickness, roofLevel - floor + 0.22, length, Math.atan2(dz, dx), walls, true);
+    if (length <= 0.06) continue;
+    const angle=Math.atan2(dz,dx), cx=(a[0]+b[0])/2, cz=(a[1]+b[1])/2;
+    mesh.box(cx,floor-0.22,cz,wallThickness,roofLevel-floor+0.22,length+0.10,angle,walls,true);
+    if (length >= 1.0) {
+      mesh.box(cx,floor-0.22,cz,wallThickness+.06,0.35,length,angle,steel);
+      mesh.box(cx,ceiling-0.15,cz,wallThickness+.06,0.22,length,angle,slab);
+    }
   }
   mesh.mark('Site_Firehall_Boat_Core_Bearings', 'Radial roof girder connections and dry-bank foundation continuation');
   const portal = model.slots[connection.slot], cap = side => {
@@ -531,9 +697,11 @@ function drawSiteFirehallJoint(mesh, bay, model, plan, concrete, steel, paving) 
   for (const [side, tip] of [[-1, points[1]], [1, points[2]]]) {
     const root = cap(side), depth = 0.36, level = ceiling - depth / 2;
     drawAssemblyMember(mesh, at(root, level), at(tip, level), 0.22, steel, depth);
-    const y = Math.min(siteTerrainHeight(terrain, ...tip) - 0.34, floor - 0.40);
-    mesh.box(tip[0], y, tip[1], 0.44, floor - y - 0.20, 0.44, 0, concrete);
-    drawSitePile(mesh, tip[0], tip[1], y, concrete, SITE_PILE_DISPLAY_LENGTH, 0.17);
+    if (!connection.overWater && !plan.water?.overlaps(tip,0.45) && connection.side !== 2) {
+      const y = Math.min(siteTerrainHeight(terrain, ...tip) - 0.34, floor - 0.40);
+      mesh.box(tip[0], y, tip[1], 0.44, floor - y - 0.20, 0.44, 0, concrete);
+      drawSitePile(mesh, tip[0], tip[1], y, concrete, SITE_PILE_DISPLAY_LENGTH, 0.17);
+    }
     mesh.box(tip[0], floor, tip[1], 0.22, ceiling - floor, 0.22, bay.angle, steel);
   }
 }

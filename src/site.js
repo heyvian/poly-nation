@@ -779,7 +779,7 @@ const siteWorkspace = (() => {
             : ' The lobby approaches need a different alignment to meet dry grade.',
           dryArea = supports.lowerRooms.reduce((total, room) => total + room.area, 0),
           dry = dryArea > 0 ? ` ${Math.round(dryArea)} m² of additional lower-level programme.` : '',
-          boat = supports.boatBay ? ` The ${supports.boatBay.capacity}-boat Firehall opens to the ${supports.boatBay.primaryCanal ? 'main canal' : 'best-fitting branch'}.` +
+          boat = supports.boatBay ? ` The ${supports.boatBay.capacity}-boat Firehall opens to the ${supports.boatBay.southBank ? 'main canal from its south bank' : supports.boatBay.primaryCanal ? 'main canal' : 'fitted branch'}.` +
               (siteFirehallQuayAccess(supports.boatBay) ? ' A switchback stair and service lift link the workshop to the lower quay.' : '')
             : condition.value !== 'proposed' ? '' : sceneOptions().canalDepth < SITE_MIN_FIREBOAT_DEPTH
               ? ` The fireboat hall needs at least ${SITE_MIN_FIREBOAT_DEPTH.toFixed(2)} m of modeled water for draft and under-keel clearance.`
@@ -906,6 +906,13 @@ const siteWorkspace = (() => {
         .filter(tie => tie?.a);
       for (const tie of ties) line([tie.a, tie.b], tie.width, '#9a724a');
       if (support.publicCutThrough) line(support.publicCutThrough.map(([x,,z])=>[x,z]), 2.3, '#9a724a');
+      if (support.boatBay) {
+        const bay = support.boatBay;
+        for (const outline of [...siteFirehallFootprints(bay),bay.connection.outline])
+          line([...outline,outline[0]], 0.64, '#804f45', 'Marine Firehall');
+        for (const offset of bay.slipCenters)
+          line([bay.point(bay.rim-2.0,offset),bay.point(bay.end+1.7,offset)], 0.48, '#5d7e80', 'Boat launch');
+      }
     }
     if (building) {
       const placed = support ? placedModel(building) : building, atrium = planAtriumClimbing(placed),

@@ -115,6 +115,7 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     if (/Path_Grain|Paving_Grain/.test(layer)) return 0;
     if (/^Climbing_.*_(Holds|Deck_Surface)$/.test(layer)) return 0;
     if (layer === 'Climbing_Atrium_Heat_Pipes') return F.steel;
+    if (/^Site_Firehall_(?:Garage_Door|Roof_Lantern_Frame|Boat_Floor_Plate)/.test(layer)) return F.steel;
     if (/Path|Ring_Walk|Promenade|Climbing_Wall_Public_Plaza|Public_Realm_Terrace|Lobby_Walk|Bridge_Approach/.test(layer)) return F.paving;
     if (/Bank_Retaining|Concrete|Footings|Abutments|Foundation|Shear_Wall/.test(layer)) return F.concrete;
     if (/Bridge_Deck|Deck_Chair|Canal_Dock|Gantry_Ride_Boarding|Module_Terrace|_Open_|_Gazebo/.test(layer)) return F.timber;

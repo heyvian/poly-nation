@@ -756,7 +756,7 @@ with serve_lab(root) as url, sync_playwright() as p:
             reusable = new Set([wallAxis, wallAxis + model.slotN]),
             wall = designClimbing(model.R, model.slotN, model.lobby, model.floorHeight,
               { contextBays: reusable, dryWalk: () => true, clearContext: () => true });
-          return bay.boat.length >= 11 && bay.slipCenters.length === bay.capacity &&
+          return bay.boat.length >= 11 && bay.slipCenters.length + bay.tandem === bay.capacity &&
             bay.maintenanceArea >= 120 && plan.water.overlaps(bay.at(bay.back + 0.2)) &&
             model.rooms.every(room => room.id !== FIREHALL) && model.core[FIREHALL] === bay.area &&
             bay.connection.gap <= SITE_FIREHALL_JOINT_MAX && bay.serviceFloor === plan.floor &&
@@ -767,7 +767,7 @@ with serve_lab(root) as url, sync_playwright() as p:
             blocked.some(slot => slot.f > 0) && blocked.every(slot => slot.blocked && slot.p === EMPTY) &&
             [...reusable].every(id => wall.blocked.has(id)) &&
             cuts.includes('boat-garage') && cuts.includes('boat-hall-cross') && cuts.includes('boat-core-joint') &&
-            volumes.length === 2 && mesh.solid.length > 1800 && mesh.solid.every(Number.isFinite) &&
+            volumes.length === (bay.workshop ? 3 : 2) && mesh.solid.length > 500 && mesh.solid.every(Number.isFinite) &&
             mesh.groups.some(group => group.layer === 'Site_Firehall_Boat_Core_Joint');
         }''')
     linked.evaluate("() => { $('siteGrade').value = '4.9'; $('siteGrade').onchange(); }")

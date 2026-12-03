@@ -67,7 +67,7 @@ function desktopScene(mesh, center, finishResolver) {
       size = distance < 140 ? 30 : distance < 400 ? 105 : 230;
     return [size,Math.floor(u/size),Math.floor(y/35),Math.floor(v/size)].join('_');
   };
-  const solidBlock = /^(Assembly_|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame|Heat_Pipes))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|Canal_Concrete|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_.*(?:Dock|Stair)))/;
+  const solidBlock = /^(Assembly_|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame|Heat_Pipes))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|Canal_Concrete|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_.*(?:Dock|Stair)|Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure|Quay_Stair)))/;
   const walk = /^(Reference|Site terrain|Atrium_|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
   const under = (layer, kind, vertices, i) => {

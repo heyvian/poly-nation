@@ -278,7 +278,7 @@ function siteAssemblyMesh(
   const mesh = meshBuilder(), siteMoat = supportPlan?.moat, finishedTerrain = supportPlan?.terrain ?? terrain,
     bounds = contextRadius ? siteDiskPlanes(position, contextRadius) : null,
     bankCutsFor = siteDistrictIndex(attractionCuts),
-    cleanBanks = supportPlan?.boatBay ? [siteDistrictRegion(supportPlan.boatBay.outline).planes] : [],
+    cleanBanks = supportPlan?.boatBay ? siteFirehallFootprints(supportPlan.boatBay).map(points=>siteDistrictRegion(points).planes) : [],
     graffitiSite = canalWallDetail && canalGraffiti && registration
       ? { registration, position, radius: model?.R ?? 35, coaster: muralCoaster, swing: muralSwing } : null;
   let districtPaths = null;

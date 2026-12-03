@@ -208,14 +208,13 @@ function siteDistrictReservedLand(model, plan, includeModules = true) {
     }),
     modules = includeModules ? model.slots.filter((slot) => !slot.f && !slot.blocked && dockInUse(slot) && !plan.omitted?.has(slot.i))
       .map((slot) => siteModuleFootprint(model, slot, position, angle).corners) : [], boat = plan.boatBay,
-    hall = boat ? [boat.point(boat.serviceBack, -boat.halfWidth), boat.point(boat.rim, -boat.halfWidth),
-      boat.point(boat.rim, boat.halfWidth), boat.point(boat.serviceBack, boat.halfWidth)] : null,
+    hall = boat ? siteFirehallFootprints(boat) : [],
     wingJoint = boat?.connection ? [boat.connection.outline] : [],
     runwayPiers = plan.runway?.poles.flatMap((azimuth) => plan.runway.radii.map((radius) => {
       const left = siteLine(position, azimuth, -0.68), right = siteLine(position, azimuth, 0.68);
       return [left(radius - 0.68), left(radius + 0.68), right(radius + 0.68), right(radius - 0.68)];
     })) ?? [];
-  return [...[core, ...modules, ...runwayPiers, ...wingJoint, ...(hall ? [hall] : [])].map(siteDistrictRegion),
+  return [...[core, ...modules, ...runwayPiers, ...wingJoint, ...hall].map(siteDistrictRegion),
     ...(includeModules ? plan.gantryBoarding?.protection ?? [] : [])].filter(Boolean);
 }
 
