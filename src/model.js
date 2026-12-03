@@ -74,6 +74,7 @@ const UNASSIGNED = { id: 'unused', name: 'Unassigned', short: '—', goal: 0, co
     grid: true,
     supports: true,
     showModules: true,
+    moduleCutPlans: false,
     showPeople: true,
     showAnimals: true,
     inspect: 0,

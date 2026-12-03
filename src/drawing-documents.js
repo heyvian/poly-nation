@@ -1,6 +1,6 @@
 'use strict';
 
-const DRAWING_DOCUMENTS = ['programme', 'circulation', 'lobbies', 'structure', 'cranes', 'site-sections', 'site-subgrade', 'phase3'];
+const DRAWING_DOCUMENTS = ['programme', 'circulation', 'lobbies', 'module-plans', 'structure', 'cranes', 'site-sections', 'site-subgrade', 'phase3'];
 const PROGRAMME_DRAWING_PAPER = { width: 17, height: 11 };
 const SITE_SECTION_PAPER = { width: 17, height: 11 };
 const LOBBY_DRAWING_SCALES = [25, 50, 75, 100, 125, 150, 200, 250, 500];

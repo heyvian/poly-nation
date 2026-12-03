@@ -83,6 +83,9 @@ const openDrawingWorkspace = (() => {
     siteContextStrength: 55,
     subgradeOffset: null,
     planSheet: 'single',
+    modulePlans: false,
+    modulePlanFloor: 0,
+    modulePlanBay: null,
     glazing: false,
     selected: null,
     planes: [],
@@ -97,6 +100,7 @@ const openDrawingWorkspace = (() => {
     sourceModel = null,
     sourceAssignments = {},
     lobbyPages = [],
+    modulePage = null,
     sitePages = [],
     cranePages = [],
     phase3Pages = [],
@@ -144,6 +148,9 @@ const openDrawingWorkspace = (() => {
         siteContextStrength: Number.isFinite(saved.siteContextStrength) ? clamp(saved.siteContextStrength, 0, 100) : 55,
         subgradeOffset: Number.isFinite(saved.subgradeOffset) ? saved.subgradeOffset : null,
         planSheet: saved.planSheet === 'floors' ? 'floors' : 'single',
+        modulePlans: saved.modulePlans === true,
+        modulePlanFloor: Number.isInteger(saved.modulePlanFloor) ? saved.modulePlanFloor : 0,
+        modulePlanBay: Number.isInteger(saved.modulePlanBay) ? saved.modulePlanBay : null,
         azimuth:
           Number.isInteger(saved.azimuth) && compassPoints[saved.azimuth] ? saved.azimuth : 5,
         paper: Object.hasOwn(paperSizes, saved.paper) ? saved.paper : 'letter',
@@ -386,7 +393,8 @@ const openDrawingWorkspace = (() => {
         ? selected
         : settings.planes.find((plane) => plane.axis === 'horizontal');
     const pitch = modelFloorPitch(sourceModel);
-    const cut = base ? (base.floor != null ? base.offset : mod(base.offset, pitch)) : 1.2;
+    const cut = base ? (base.floor != null ? base.offset : mod(base.offset, pitch))
+      : settings.modulePlans ? modulePlanCutHeight(buildStorey(sourceModel, 0).base) : 1.2;
     // Each plan has its own height cut. Vertical sections can still crop the full set.
     const otherPlanes = settings.planes.filter((plane) => plane.axis === 'vertical');
     return sourceModel.layers.map((_, floor) => ({
@@ -797,6 +805,66 @@ const openDrawingWorkspace = (() => {
       populated,
       regionFills
     };
+  }
+
+  function renderModulePage(model, paper) {
+    const slots = model.slots.filter((slot) =>
+      !slot.blocked && !slot.siteCanalLookout && (slot.p !== EMPTY || slot.use === 'retail'));
+    const floors = [...new Set(slots.map((slot) => slot.f))].sort((a, b) => a - b),
+      floor = $('drawingModulePlanFloor'), bay = $('drawingModulePlanBay'),
+      programme = (slot) => P[slot.p]?.name ?? 'Commercial';
+    const selectedFloor = floors.includes(settings.modulePlanFloor) ? settings.modulePlanFloor : floors[0],
+      candidates = slots.filter((slot) => slot.f === selectedFloor),
+      selected = candidates.find((slot) => slot.j === settings.modulePlanBay) ?? candidates[0];
+    floor.replaceChildren(...floors.map((f) => new Option(studyFloorName(f, model), String(f))));
+    bay.replaceChildren(...candidates.map((slot) => new Option(`Bay ${slot.j + 1} · ${programme(slot)}`, String(slot.j))));
+    floor.disabled = bay.disabled = !selected;
+    if (!selected) return null;
+    floor.value = String(selectedFloor);
+    bay.value = String(selected.j);
+
+    const mesh = meshBuilder(), foot = dockFootRadius(model), { angle } = selected,
+      plan = furnishedModulePlan(model, selected, sourceAssignments, model.seed,
+        moduleExteriorDetails(model, model.seed).balconies.has(selected.i)),
+      materialColour = settings.mode === 'material' || settings.mode === 'combined',
+      preview = {
+        assignments: sourceAssignments,
+        programColors: settings.mode === 'program' || settings.mode === 'combined',
+        finishJoints: materialColour
+      };
+    drawFittedModule(mesh, selected, foot * Math.cos(angle), 0, foot * Math.sin(angle), preview, plan,
+      { assembly: true, enclosure: true, interiors: true, entryClosed: dockSealMode(model) !== 'summer' });
+    if (plan.balcony) drawModuleBalcony(mesh, model, selected, 0, null, false, plan);
+    const frame = renderDrawing(
+      drawingGeometry(mesh, model),
+      { az: angle + Math.PI / 2, el: Math.PI / 2 },
+      [{ normal: [0, 1, 0], offset: modulePlanCutHeight() }],
+      paper, 'auto', false, centeredPlacement(), settings.mode !== 'linework', settings.pens,
+      { cutFill: settings.cutFill, scales: LOBBY_DRAWING_SCALES }
+    );
+    const title = `${studyFloorName(selectedFloor, model)} · Bay ${selected.j + 1} · ${programme(selected)}`,
+      subtitle = `${plan.roomName} · Cut +${MODULE_PLAN_CUT_HEIGHT.toFixed(2)} m above finished floor · Dock entry at left`,
+      tile = floorView(frame, title, 0, 0, true, { mapBasis: null }),
+      header = svgElement('text', {
+        x: frame.margin, y: frame.margin - 9, fill: sheetInk(frame.pens.paper),
+        'font-family': 'system-ui, sans-serif', 'font-size': 11
+      });
+    header.textContent = subtitle;
+    tile.append(header);
+    tile.classList.add('drawing-sheet');
+    tile.setAttribute('width', paper.width + 'in');
+    tile.setAttribute('height', paper.height + 'in');
+    tile.setAttribute('role', 'img');
+    tile.setAttribute('aria-label', title + ' · ' + subtitle);
+    const vector = () => vectorFloorPage(paper, frame, title + ' · ' + subtitle, tile);
+    const page = document.createElement('figure'), button = document.createElement('button');
+    page.className = 'lobby-axo-page';
+    button.type = 'button';
+    button.textContent = 'Export SVG';
+    button.onclick = () => downloadBlob(new XMLSerializer().serializeToString(vector()), 'image/svg+xml',
+      `poly-nation-${model.seed}-module-l${selectedFloor + 1}-bay-${selected.j + 1}-1-${frame.denominator}.svg`);
+    page.append(button, tile);
+    return { preview: page, vector };
   }
 
   function renderLobbyPages(paper) {
@@ -1666,6 +1734,7 @@ const openDrawingWorkspace = (() => {
     timer = 0;
     if (!sourceModel || panel.hidden) return;
     phase3Pages = [];
+    modulePage = null;
     if (settings.document === 'cranes') {
       $('drawingDocumentStage').scrollTop = 0;
       return renderCraneDocument(revision);
@@ -1675,21 +1744,23 @@ const openDrawingWorkspace = (() => {
     try {
       if (settings.document) {
         lobbyPages = settings.document === 'lobbies' ? renderLobbyPages(paper) : [];
+        if (settings.document === 'module-plans') modulePage = renderModulePage(siteWorkspace.designModel(sourceModel), paper);
         const subgrade = settings.document === 'site-subgrade' ? siteWorkspace.subgradeStudy(sourceModel) : null;
         syncSiteSubgradeHeight(subgradeField, subgradeHeight, subgradeValue, subgrade, settings.subgradeOffset);
         sitePages = subgrade ? [renderSiteSubgradePlan(subgrade, 0, subgradeHeight.valueAsNumber)] :
           settings.document === 'site-sections' ? renderSiteSections() : [];
         const pages = settings.document === 'lobbies'
           ? lobbyPages.map(({ preview }) => preview)
-          : siteDrawingDocument() ? sitePages.map(({ preview }) => preview)
-            : drawingSetPages(settings.document, siteWorkspace.designModel(sourceModel), sourceAssignments);
+          : settings.document === 'module-plans' ? (modulePage ? [modulePage.preview] : [])
+            : siteDrawingDocument() ? sitePages.map(({ preview }) => preview)
+              : drawingSetPages(settings.document, siteWorkspace.designModel(sourceModel), sourceAssignments);
         $('printDocument').disabled = !pages.length;
         if (!pages.length) {
           const message = document.createElement('p');
           message.className = 'hint';
-          message.textContent = siteDrawingDocument()
-            ? 'Load live terrain in Site to generate drawings for the current placement.'
-            : 'No shared lobbies in this design. Set an Attract relationship in Massing to generate one where space allows.';
+          message.textContent = settings.document === 'module-plans' ? 'This design has no installed enclosed modules.'
+            : siteDrawingDocument() ? 'Load live terrain in Site to generate drawings for the current placement.'
+              : 'No shared lobbies in this design. Set an Attract relationship in Massing to generate one where space allows.';
           pages.push(message);
         }
         $('documentPages').replaceChildren(...pages);
@@ -1700,7 +1771,7 @@ const openDrawingWorkspace = (() => {
         runway = settings.craneRunway === 'design' ? sourceModel.crane?.runway : settings.craneRunway,
         caterpillar = runway === 'elevated' && craneRideStage(state.craneStage),
         craneBearing = settings.craneBearing ?? (caterpillar ? craneTravelPreview().craneBearing : state.craneBearing),
-        mode = `${settings.source}/${settings.mode}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}`;
+        mode = `${settings.source}/${settings.mode}/${settings.modulePlans}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}`;
       if (!settings.detail && (!geometry || renderedGeometryMode !== mode)) {
         const view = {
           ...state,
@@ -1721,6 +1792,7 @@ const openDrawingWorkspace = (() => {
           assignments: sourceAssignments,
           view,
           structureView: false,
+          furnishedModules: settings.modulePlans,
           craneSettings: view,
           programColors: settings.mode === 'combined' || settings.mode === 'program',
           atriumDetailed: settings.mode === 'material' || settings.mode === 'combined',
@@ -1732,8 +1804,9 @@ const openDrawingWorkspace = (() => {
           model = { ...sourceModel, crane, plaza: designPlaza(R, lobby, slots, feature.climbing, crane) };
         }
         const placed = includeSite ? siteWorkspace.placedModel(model) : model,
+          buildLayers = buildViewLayers(),
           mesh = settings.source === 'build'
-          ? buildAssemblyMesh(placed, buildViewLayers(), 0, preview)
+          ? buildAssemblyMesh(placed, settings.modulePlans ? { ...buildLayers, modules: true } : buildLayers, 0, preview)
           : buildMesh(placed, false, view, preview);
         geometry = drawingGeometry(includeSite ? siteWorkspace.composeDrawing(mesh, model, includeTerrain) : mesh, sourceModel);
         renderedGeometryMode = mode;
@@ -1816,6 +1889,7 @@ const openDrawingWorkspace = (() => {
       status.textContent = 'The drawing could not be rendered.';
       if (settings.document) {
         lobbyPages = [];
+        modulePage = null;
         $('printDocument').disabled = true;
         $('documentPages').textContent = 'The document could not be rendered.';
       }
@@ -1890,6 +1964,7 @@ const openDrawingWorkspace = (() => {
     stopPlacing();
     drag = null;
     sourceModel = geometry = rendered = null;
+    modulePage = null;
     lobbyPages = sitePages = cranePages = phase3Pages = [];
     for (const output of [sheetArtwork, floorTiles, footerScale, $('documentPages')]) output.replaceChildren();
     clearProjectImages();
@@ -2066,6 +2141,7 @@ const openDrawingWorkspace = (() => {
     $('drawingSiteContext').value = settings.siteContextStrength;
     $('drawingSiteContextValue').value = settings.siteContextStrength + '%';
     syncLobbyControls();
+    $('modulePlanDrawingControls').hidden = settings.document !== 'module-plans';
     $('craneDrawingControls').hidden = settings.document !== 'cranes';
     $('drawingCraneSetSupport').value = settings.craneSetSupport;
     $('singleDrawingControls').hidden = $('drawingMainStage').hidden = documentMode;
@@ -2079,6 +2155,7 @@ const openDrawingWorkspace = (() => {
     for (const id of [
       'drawingView',
       'drawingSource',
+      'drawingModulePlans',
       'drawingCraneRunway',
       'drawingRendering',
       'drawingGlazing',
@@ -2099,6 +2176,7 @@ const openDrawingWorkspace = (() => {
       $(id).disabled = !availableLobbies.length;
     }
     $('drawingSource').value = settings.source;
+    $('drawingModulePlans').checked = settings.modulePlans;
     $('drawingCraneRunway').value = settings.craneRunway;
     $('drawingCraneBearing').value = settings.craneBearing ?? '';
     $('drawingCraneBearing').placeholder = `${state.craneBearing}° · Design`;
@@ -2171,6 +2249,23 @@ const openDrawingWorkspace = (() => {
     settings.source = event.target.value;
     queueDrawing();
   };
+  $('drawingModulePlans').onchange = (event) => {
+    settings.modulePlans = event.target.checked;
+    if (settings.modulePlans) {
+      settings.view = 'plan';
+      if (!allPlans() && !settings.planes.some((plane) => plane.axis === 'horizontal')) {
+        const id = Math.max(0, ...settings.planes.map((plane) => plane.id)) + 1;
+        settings.planes.push({
+          id, axis: 'horizontal', floor: 0, offset: modulePlanCutHeight(buildStorey(sourceModel, 0).base),
+          angle: 0, flip: false
+        });
+        settings.selected = id;
+      }
+      stopPlacing();
+      syncSettings();
+    }
+    queueDrawing();
+  };
   $('drawingCraneRunway').onchange = (event) => {
     settings.craneRunway = event.target.value;
     queueDrawing();
@@ -2213,6 +2308,15 @@ const openDrawingWorkspace = (() => {
     queueDrawing();
   }
   $('drawingDocument').onchange = (event) => selectDocument(event.target.value);
+  $('drawingModulePlanFloor').onchange = (event) => {
+    settings.modulePlanFloor = Number(event.target.value);
+    settings.modulePlanBay = null;
+    queueDrawing();
+  };
+  $('drawingModulePlanBay').onchange = (event) => {
+    settings.modulePlanBay = Number(event.target.value);
+    queueDrawing();
+  };
   subgradeHeight.oninput = () => {
     settings.subgradeOffset = subgradeHeight.valueAsNumber;
     subgradeValue.textContent = siteSubgradeHeightLabel(settings.subgradeOffset);
@@ -2801,6 +2905,12 @@ const openDrawingWorkspace = (() => {
       }
       return;
     }
+    if (settings.document === 'module-plans') {
+      if (!modulePage) return;
+      prepareVectorPrint([modulePage.vector()], paperDimensions());
+      window.print();
+      return;
+    }
     prepareDocumentPrint(pages);
     window.print();
   };
@@ -2871,6 +2981,9 @@ const openDrawingWorkspace = (() => {
         lobbyPages.map(({ vector }) => vector()),
         paperDimensions()
       );
+    else if (settings.document === 'module-plans') {
+      if (modulePage) prepareVectorPrint([modulePage.vector()], paperDimensions());
+    }
     else if (settings.document) prepareDocumentPrint($('documentPages'));
     else if (rendered?.populated) prepareVectorPrint([vectorDrawingSheet()], paperDimensions());
   });

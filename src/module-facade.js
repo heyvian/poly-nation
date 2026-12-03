@@ -67,7 +67,7 @@ function drawModuleCladdingJoints(finish, a, b, low, high, point, line, color, s
 // Split the enclosure walls into solids around real openings. The same
 // positions also locate the exposed framing, including around a tapered tip.
 function drawModuleElevation(mesh, plan, point, box, angle, appearance, options) {
-  const { side, sign, apertures, enclosure, finishJoints, framing, post, baySpacing, system } = options,
+  const { side, sign, apertures, enclosure, finishJoints, framing, post, baySpacing, system, cutAt = Infinity } = options,
     { form, length, ceiling, wall, detail } = plan,
     { finish, skin, accent, trim, gloss } = appearance,
     edge = sign < 0 ? 0 : length,
@@ -79,6 +79,7 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
     ? point(sign * (moduleHalfAt(form, along) + normal), along, up)
     : point(along, edge + sign * normal, up);
   function part(center, normal, up, width, depth, height, color, sheen = 0) {
+    height = Math.min(height, cutAt - up);
     if (width <= 0.002 || height <= 0.002) return;
     if (!side) {
       box(center, edge + sign * Math.min(normal, -depth / 2), up, width, depth, height, color, false, sheen);
@@ -125,6 +126,7 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
     }
   }
   function skinPart(a, b, low, high) {
+    high = Math.min(high, cutAt);
     if (b <= a || high <= low) return;
     if (finish.texture === 'logs') return logCourses(a, b, low, high, wall, skin);
     const battens = finish.texture === 'batten', recess = battens ? 0.021 : 0;

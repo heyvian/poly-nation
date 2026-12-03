@@ -102,7 +102,7 @@ function drawRenderFixtures(mesh, model, lighting, visibleLevels) {
 
 // Orbit studies and first-person visits use the same seasonal assembly and surface finishes.
 function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel', modules = true,
-  moduleInteriors = false, walkthrough = false, gpu = true, nativeLighting = false, nativeMotion = false,
+  moduleInteriors = false, moduleCutPlans = false, walkthrough = false, gpu = true, nativeLighting = false, nativeMotion = false,
   lighting = makeRenderLighting(source, state.seed) } = {}) {
   const district = siteWorkspace.hasTerrain && extent !== 'building',
     placed = district ? siteWorkspace.placedModel(source) : siteWorkspace.designModel(source),
@@ -115,14 +115,15 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
     };
   const mesh = buildAssemblyMesh(placed, layers, visible, {
     assignments, view: { seed: state.seed }, craneSettings: state, liveMotion: true, walkthrough, renderDetail: true,
-    finishJoints: gpu && (moduleInteriors || !district || visible > 0)
+    finishJoints: gpu && (moduleInteriors || !district || visible > 0), moduleCutPlans
   });
   if (nativeLighting) mesh.nativeLights = [];
   drawRenderFixtures(mesh, placed, lighting, visible);
   if (!district) drawSiteCoreWallLights(mesh, placed, { position: [0,0], angle: 0, foundation: 0 });
   const localCanal = placed.sitePlan?.anchor && placed.sitePlan.surface?.proposed?.length,
     result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, {
-      extent, forRender: true, nativeMotion, snowOptions: { modules, roof: !visible, level: visible || Infinity }
+      extent, forRender: true, nativeMotion,
+      snowOptions: { modules, roof: !visible, level: visible || Infinity, cutModuleFloor: moduleCutPlans && visible ? visible - 1 : null }
     }) : { mesh: localCanal ? siteWorkspace.composeDesign(mesh, source, { includeTerrain: false, includeCanalBanks: true }) : mesh,
       motion: null },
     plan = district ? placed.sitePlan : null,
@@ -165,6 +166,7 @@ const openRenderWorkspace = (() => {
     modules = $('renderModules'),
     canvas = $('renderCanvas'),
     level = $('renderLevel'),
+    moduleCuts = $('renderModuleCutPlans'),
     extent = $('renderExtent'),
     daylight = $('renderDaylight'),
     interior = $('renderInterior'),
@@ -208,6 +210,8 @@ const openRenderWorkspace = (() => {
   }
 
   function rebuild(fit = false) {
+    moduleCuts.disabled = Number(level.value) <= 0 || !modules.checked;
+    moduleCuts.checked = state.moduleCutPlans;
     if (belowGrade()) {
       const revision = siteWorkspace.revision;
       if (!cutStudy || cutStudySource !== source || cutStudyRevision !== revision) {
@@ -229,7 +233,8 @@ const openRenderWorkspace = (() => {
     cutStudy = null;
     subgradeField.hidden = true;
     const scene = buildRenderScene(source, assignments, {
-      visible: Number(level.value), extent: extent.value, modules: modules.checked, gpu: Boolean(renderer), lighting
+      visible: Number(level.value), extent: extent.value, modules: modules.checked,
+      moduleCutPlans: state.moduleCutPlans, gpu: Boolean(renderer), lighting
     });
     ({ mesh: assembly, motion, cut, district: districtView } = scene);
     envelope = climateEnvelope(scene.placed, scene.conditions.winter);
@@ -290,6 +295,10 @@ const openRenderWorkspace = (() => {
   };
   subgradeHeight.onchange = () => { if (belowGrade()) rebuild(); };
   modules.onchange = () => rebuild();
+  moduleCuts.onchange = () => {
+    saveModuleCutPlanView(moduleCuts.checked);
+    rebuild();
+  };
   function open(model, materials, fit = true) {
     if (!renderer && !fallback) {
       context = canvas.getContext('webgl', { antialias: true, alpha: false });
@@ -297,7 +306,7 @@ const openRenderWorkspace = (() => {
       if (!renderer) fallback = createSoftwareRenderer(canvas);
     }
     const next = JSON.stringify([materials, siteWorkspace.revision, buildViewLayers().dockStructure,
-      state.craneStage, state.craneBearing, state.craneFloor, climateFinStamp(model), siteWorkspace.renderRevision]);
+      state.craneStage, state.craneBearing, state.craneFloor, state.moduleCutPlans, climateFinStamp(model), siteWorkspace.renderRevision]);
     if (assembly && model === source && next === signature) { syncConditions(); return present(); }
     const changed = source !== model;
     source = model;

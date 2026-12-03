@@ -1066,7 +1066,7 @@ function upload(m) {
   massingAppearance = JSON.stringify(assignments);
   const variations = assignments.moduleDesign?.enabled ? { assignments, view, programColors: true, liveMotion: true } : null,
     // Massing shows the canal footprint without its concrete detail or paint layers.
-    mesh = siteWorkspace.composeDesign(buildMesh(placed, false, view, variations), m,
+    mesh = siteWorkspace.composeDesign(buildMesh(placed, false, view, variations, assignments), m,
       { canalWallDetail: false, canalGraffiti: false });
   if (programEditing) prepareProgramTargets(mesh);
   if (software) {
@@ -1345,6 +1345,7 @@ const viewKeys = {
   viewXray: 'xray',
   viewRooms: 'showRooms',
   viewModules: 'showModules',
+  viewModuleCutPlans: 'moduleCutPlans',
   viewFacade: 'showFacade',
   viewRoof: 'showRoofDeck',
   viewSwing: 'animateSwing',
@@ -1380,8 +1381,7 @@ function rebuildDesign({ preserveAllocation = false, notifyViews = true, deferMa
   $('ringWidth').min = state.autoCore ? 5 : Math.min(5, +$('ringWidth').max);
   state.ringWidth = clamp(state.ringWidth, +$('ringWidth').min, +$('ringWidth').max);
   syncControls();
-  for (const [id, key] of Object.entries(viewKeys))
-    $(id).setAttribute('aria-pressed', String(state[key]));
+  syncMassingViewButtons();
   model = derive();
   if (!preserveAllocation && state.allocationMoves.length && !model.allocationApplied) {
     state.allocationMoves = [];
@@ -1850,6 +1850,7 @@ function applySaved(data) {
     'grid',
     'supports',
     'showModules',
+    'moduleCutPlans',
     'showPeople',
     'showAnimals',
     'xray',
@@ -2305,14 +2306,25 @@ $('exportRhinoScript').onclick = () => {
   $('exportStatus').textContent = 'Script saved. In Rhino, run _RunPythonScript to create the 3DM.';
 };
 
+function saveModuleCutPlanView(enabled) {
+  state.moduleCutPlans = enabled;
+  massingMeshDirty = true;
+  queueSave();
+}
+
+function syncMassingViewButtons() {
+  for (const [id, key] of Object.entries(viewKeys))
+    $(id).setAttribute('aria-pressed', String(state[key]));
+  $('viewModuleCutPlans').disabled = !state.inspect || !state.showModules;
+}
+
 // Update the existing model display without rerunning the layout or resetting the simulation.
 function refreshView() {
   if (!model || pending) {
     scheduleUpdate();
     return;
   }
-  for (const [id, key] of Object.entries(viewKeys))
-    $(id).setAttribute('aria-pressed', String(state[key]));
+  syncMassingViewButtons();
   for (const k of ['roof', 'grid', 'supports', 'showModules', 'showPeople', 'showAnimals'])
     $(k).checked = state[k];
   if ($('massingPhase').hidden) massingMeshDirty = true;

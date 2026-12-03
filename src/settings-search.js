@@ -34,6 +34,7 @@ const SETTING_REQUIREMENTS = {
   siteDrawingControls: ['drawingDocument', 'Choose West Village site sections to see this setting.'],
   craneDrawingControls: ['drawingDocument', 'Choose Crane study drawings to see this setting.'],
   lobbyDrawingControls: ['drawingDocument', 'Choose Shared lobby drawings to see this setting.'],
+  modulePlanDrawingControls: ['drawingDocument', 'Choose Module cut plans to see this setting.'],
   singleDrawingControls: ['drawingDocument', 'Choose Single drawing to see this setting.']
 };
 

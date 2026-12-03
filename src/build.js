@@ -1175,7 +1175,9 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       if (layers.facade) drawDockWeatherScreen(mesh, model, slot, storey, occupied);
       continue;
     }
-    drawDockPassage(mesh, model, slot, storey, occupied, layers.facade);
+    const cutPlan = occupied && Boolean(preview.moduleCutPlans && !full && slot.f === floors - 1);
+    drawDockPassage(cutPlan ? modulePlanMesh(mesh, modulePlanCutHeight(base)) : mesh,
+      model, slot, storey, occupied, layers.facade || cutPlan || preview.furnishedModules);
     if (slot.siteCanalLookout) continue;
     if (!occupied) {
       if (slot.use !== 'empty') {
@@ -1190,13 +1192,15 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     const plan = furnishedModulePlan(model, slot, preview.assignments, preview.view.seed,
       exterior.balconies.has(slot.i));
     const [x, , z] = location(foot, 0, base);
+    const furnished = cutPlan || preview.furnishedModules;
     drawFittedModule(mesh, slot, x, base, z, preview, plan, {
       assembly: true,
-      enclosure: layers.facade,
+      cutPlan,
+      enclosure: furnished || layers.facade,
       entryClosed: dockSealMode(model) !== 'summer',
       autoEntry: preview.walkthrough && dockSealMode(model) === 'winter',
       craneLifting: Boolean(model.crane),
-      interiors: layers.moduleInteriors ?? layers.walls,
+      interiors: furnished || (layers.moduleInteriors ?? layers.walls),
       cover: layers.moduleRoofs ?? true
     });
     if (plan.balcony) drawModuleBalcony(mesh, model, slot, base, null, false, plan);
@@ -1289,6 +1293,7 @@ const openBuildWorkspace = (() => {
   const panel = $('buildPhase'),
     canvas = $('buildCanvas'),
     level = $('buildLevel'),
+    moduleCuts = $('buildModuleCutPlans'),
     dockStructure = $('buildDockStructure'),
     slabThickness = $('buildSlabThickness'),
     waterDepth = $('buildWaterDepth'),
@@ -1378,12 +1383,15 @@ const openBuildWorkspace = (() => {
     const layers = buildViewLayers(),
       visibleLevels = Number(level.value),
       choice = DOCK_STRUCTURES[layers.dockStructure];
+    moduleCuts.disabled = !visibleLevels || !layers.modules;
+    moduleCuts.checked = state.moduleCutPlans;
     const placed = siteWorkspace.designModel(copy);
     assembly = siteWorkspace.composeDesign(buildAssemblyMesh(placed, layers, visibleLevels, {
       assignments,
       view: { seed: state.seed },
       programColors: false,
       structureView: false,
+      moduleCutPlans: state.moduleCutPlans,
       finishJoints: Boolean(renderer),
       craneSettings: state, liveMotion: true
     }), copy);
@@ -1416,6 +1424,10 @@ const openBuildWorkspace = (() => {
     saveLayers();
     rebuild(true);
   };
+  moduleCuts.onchange = () => {
+    saveModuleCutPlanView(moduleCuts.checked);
+    rebuild();
+  };
   for (const id of Object.values(BUILD_LAYERS))
     $(id).onchange = () => {
       saveLayers();
@@ -1443,7 +1455,7 @@ const openBuildWorkspace = (() => {
       if (!renderer) fallback = createSoftwareRenderer(canvas);
     }
     const next = JSON.stringify([materialAssignments, siteWorkspace.revision, state.craneStage,
-      state.craneBearing, state.craneFloor,
+      state.craneBearing, state.craneFloor, state.moduleCutPlans,
       climateFinStamp(model)]);
     if (source === model) {
       if (assembly && signature === next) present();

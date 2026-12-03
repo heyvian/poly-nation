@@ -3955,7 +3955,7 @@ function drawPlazaZone(mesh, q, cx, cz, base, i, prefix = 'Public_Plaza_', winte
 
 // Turn the solved programme, circulation and dock reservations into named
 // geometry. A full export draws all floors even when Massing shows a cutaway.
-function buildMesh(m, exporting = false, view = state, preview = null) {
+function buildMesh(m, exporting = false, view = state, preview = null, moduleCutAssignments = {}) {
   const b = meshBuilder(),
     { solid, lines, glass, quad, tri, line, sector, box, ringPoint, mark, groups } = b;
   const coreStructure = preview && materialValues(preview.assignments, 'core').structure;
@@ -4367,9 +4367,10 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
       }
       if (cranePose?.slot?.i === s.i) continue;
       const installed = dockInUse(s), enclosed = s.p !== EMPTY || s.use === 'retail';
+      const cutPlan = enclosed && !exporting && view.moduleCutPlans && view.inspect === s.f + 1;
       if (!installed && !view.programEditing) continue;
-      if (installed) drawDockPassage(b, m, s, storey, enclosed,
-        exporting || view.showFacade && !view.xray && !preview?.structureView);
+      if (installed) drawDockPassage(cutPlan ? modulePlanMesh(b, modulePlanCutHeight(storey.base)) : b,
+        m, s, storey, enclosed, cutPlan || exporting || view.showFacade && !view.xray && !preview?.structureView);
       if (s.siteCanalLookout) continue;
       const a = s.angle, foot = dockFootRadius(m), center = foot + MODULE.depth / 2,
         x = center * Math.cos(a),
@@ -4393,11 +4394,13 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
         continue;
       }
       if (s.p !== EMPTY || s.use === 'retail') {
+        const interiors = cutPlan || preview?.furnishedModules;
         const detailed = values && (EXTERIOR_FINISHES[values.facade].detailed || STRUCTURAL_SYSTEMS[values.structure].logs);
-        if (varied || detailed) {
-          const plan = furnishedModulePlan(m, s, preview.assignments, view.seed, exterior.balconies.has(s.i));
-          drawFittedModule(b, s, foot * Math.cos(a), y, foot * Math.sin(a), preview, plan, {
-            craneLifting: Boolean(m.crane), entryClosed
+        if (varied || detailed || interiors) {
+          const modulePreview = preview ?? { assignments: moduleCutAssignments, programColors: true };
+          const plan = furnishedModulePlan(m, s, modulePreview.assignments, view.seed, exterior.balconies.has(s.i));
+          drawFittedModule(b, s, foot * Math.cos(a), y, foot * Math.sin(a), modulePreview, plan, {
+            craneLifting: Boolean(m.crane), entryClosed, cutPlan, interiors
           });
           if (plan.balcony) drawModuleBalcony(b, m, s, y, null, false, plan);
           continue;

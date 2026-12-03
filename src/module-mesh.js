@@ -1,5 +1,35 @@
 'use strict';
 
+const MODULE_PLAN_CUT_HEIGHT = 1.20;
+const modulePlanCutHeight = (base = 0) => base + DOCK_ENTRY.finish + MODULE_PLAN_CUT_HEIGHT;
+
+function modulePlanMesh(mesh, cutY) {
+  const plane = { x: 0, y: 1, z: 0, level: cutY };
+  function face(vertices, draw, colour, out, alpha) {
+    if (vertices.every((point) => point[1] <= cutY)) {
+      draw(...vertices, colour, out, alpha);
+      return;
+    }
+    const clipped = clipDrawingPolygon(vertices, plane);
+    for (let i = 1; i + 1 < clipped.length; i++)
+      mesh.tri(clipped[0], clipped[i], clipped[i + 1], colour, out, alpha);
+  }
+  function stroke(draw, a, b, colour) {
+    const clipped = clipDrawingLine(a, b, [plane]);
+    if (clipped) draw(...clipped, colour);
+  }
+  return {
+    ...mesh,
+    box(x, y, z, w, h, d, angle, colour, outline, gloss) {
+      if (y < cutY) mesh.box(x, y, z, w, Math.min(h, cutY - y), d, angle, colour, outline, gloss);
+    },
+    tri: (a, b, c, ...style) => face([a, b, c], mesh.tri, ...style),
+    quad: (a, b, c, d, ...style) => face([a, b, c, d], mesh.quad, ...style),
+    line: (a, b, colour) => stroke(mesh.line, a, b, colour),
+    textureLine: (a, b, colour) => stroke(mesh.textureLine, a, b, colour)
+  };
+}
+
 // The local origin is the ring-side door sill. All walls, joists, fittings and
 // windows use these coordinates, so changing a layout never moves the dock.
 function moduleParts(mesh, slot, x, base, z) {
@@ -50,6 +80,7 @@ function drawNominalDockModule(mesh, slot, x, base, z, color, gloss = 0, enclosu
 // Carry varied rooms, terraces and optional services on one standardized cassette.
 // Build can expose the frame or furnishings through independent assembly layers.
 function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
+  if (options.cutPlan) mesh = modulePlanMesh(mesh, modulePlanCutHeight(y));
   const local = moduleParts(mesh, slot, x, y, z), { box, point } = local,
     { values, wall, length, ceiling, patio, form } = plan,
     { assembly = false, enclosure = !preview.structureView, interiors = false, cover = true } = options,
@@ -76,7 +107,8 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
   }
   if (assembly) mesh.mark(enclosure ? 'Assembly_Module_Skin' : 'Assembly_Module_Frame', reference);
   const elevation = (side, sign, apertures) => drawModuleElevation(mesh, plan, point, box, slot.angle, appearance, {
-    side, sign, apertures, enclosure, finishJoints: preview.finishJoints, framing, post, baySpacing, system
+    side, sign, apertures, enclosure, finishJoints: preview.finishJoints, framing, post, baySpacing, system,
+    cutAt: options.cutPlan ? modulePlanCutHeight() : Infinity
   });
   elevation(true, -1, plan.sideWindows[0]);
   elevation(true, 1, plan.sideWindows[1]);
@@ -88,7 +120,7 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
       mesh.mark('Assembly_Module_Auto_Door', slot.i + '/' + side) : null);
     if (plan.retrofit) drawModuleRetrofitFittings(mesh, local, plan, appearance, reference);
   }
-  if (cover) {
+  if (cover && !options.cutPlan) {
     if (assembly) mesh.mark('Assembly_Module_Roof', reference);
     const { profile, stations } = form, { skylight } = plan,
       roofPoint = ([u, v], at, inset = 0) => point(u * (moduleHalfAt(form, at) - inset), at, moduleRoofAt(form, v, at)),

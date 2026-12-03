@@ -1,5 +1,10 @@
 # Changelog
 
+## Furnished module cut plans
+
+- Add a Module cut plans switch to floor cutaways in Massing, Build and Render. Cut the modules on the highest visible floor 1.20 m above their finished floor, exposing partitions, door and window openings, furnishings and terraces.
+- Include fitted modules on project plans and add a printable drawing for any installed enclosed module, with layered SVG export.
+
 ## Close unintended wall joints
 
 - Continue lift shaft enclosure through the slab depth and join the walls under each sill. Fit room returns to the same curved or faceted boundary as their wall faces.
