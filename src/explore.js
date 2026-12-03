@@ -239,7 +239,7 @@ const exploreWorkspace = (() => {
     else if (passenger) {
       passenger.elapsed += dt;
       if (passenger.ride.duration ? passenger.elapsed >= passenger.ride.duration :
-          passenger.exiting && passenger.ride.docked(passenger.seat)) leaveRide();
+          passenger.ride.unloading?.() || passenger.exiting && passenger.ride.docked(passenger.seat)) leaveRide();
     } else {
       const u = Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown')),
         v = Number(has('KeyD'))-Number(has('KeyA')), stride = (has('ShiftLeft','ShiftRight') ? 5.1 : 2.65)*dt;
@@ -407,6 +407,14 @@ const exploreWorkspace = (() => {
       const c = Math.cos(plan.angle), s = Math.sin(plan.angle);
       return [plan.position[0]+c*x-s*z,y+plan.foundation,plan.position[1]+s*x+c*z];
     } : value => [...value];
+    if (scene.mesh.craneExchange) {
+      const cycle = scene.mesh.craneExchange;
+      scene.mesh.motionPlacement = district ? plan : null;
+      cycle.hold = () => {
+        const dock = cycle.docks.get(cycle.frame?.bay);
+        return cycle.frame?.unload && !passenger && feet && craneCycleWithinDock(dock, craneCycleLocalFeet(scene.mesh,feet));
+      };
+    }
     ground = exploreGround(scene.mesh);
     graph = buildNavigation(placed);
     access = prepareExploreAccess(scene,graph,toWorld,ground,context,renderer);

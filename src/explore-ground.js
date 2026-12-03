@@ -27,6 +27,7 @@ function exploreGround(mesh) {
     decoration = /(?:^|_)Ice(?:_|$)|Snow|Graffiti|Paving_Joint|Grain|Shadows|Light|Gondolas|Boarding_Step|_Planting|_Grass|_Rooftop_Panels/i;
   for (const [index, group] of mesh.groups.entries()) {
     const { layer } = group, next = mesh.groups[index + 1];
+    if (group.cyclePart && !group.cyclePart.startsWith(GANTRY_CYCLE_MODULE)) continue;
     if (decoration.test(layer) && !/^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/.test(layer)) continue;
     // The lift trip keeps the visitor inside its car. Winter module doors open on approach.
     if (/^Assembly_(?:Core_Lift_Cab(?:_Door)?|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
@@ -73,6 +74,8 @@ function exploreGround(mesh) {
   }
 
   function blocked(x, z, y) {
+    const cycle = mesh.craneExchange, dock = cycle?.docks.get(cycle.frame?.locked);
+    if (dock && craneCycleWithinDock(dock, craneCycleLocalFeet(mesh,[x,y,z]), true)) return true;
     for (const offset of cells.get(key(x,z))?.obstacles ?? []) {
       const a = offset < 0 ? mesh.glass : mesh.solid, i = offset < 0 ? -offset - 1 : offset;
       // Step over the vertical faces of treads while keeping the shoulders out of walls and guards.
@@ -111,7 +114,7 @@ function exploreDrawRanges(mesh, motion) {
   const ranges = {};
   for (const kind of ['solid', 'glass', 'lines']) {
     const a = mesh[kind], batch = [], count = kind === 'lines' ? 960 : 1440,
-      animated = mesh.groups.flatMap((group,i) => /^Crane_(Traveling|Caterpillar|Moat_Barrier|Drawbridge)|^Swing_Crown|^Assembly_(Core_Lift_(Cab|Cab_Door|Leaf)|(?:Module|Lobby)_Auto_Door)$/.test(group.layer)
+      animated = mesh.groups.flatMap((group,i) => group.cyclePart || /^Crane_(Traveling|Caterpillar|Moat_Barrier|Drawbridge)|^Swing_Crown|^Assembly_(Core_Lift_(Cab|Cab_Door|Leaf)|(?:Module|Lobby)_Auto_Door)$/.test(group.layer)
         ? [[group[kind],mesh.groups[i+1]?.[kind] ?? a.length]] : []),
       movingAt = motion?.starts[kind] ?? a.length;
     // Bounds reference the scene's buffers. Animated ranges stay visible regardless of their initial pose.

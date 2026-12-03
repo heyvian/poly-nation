@@ -115,7 +115,8 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
     };
   const mesh = buildAssemblyMesh(placed, layers, visible, {
     assignments, view: { seed: state.seed }, craneSettings: state, liveMotion: true, walkthrough, renderDetail: true,
-    finishJoints: gpu && (moduleInteriors || !district || visible > 0), moduleCutPlans, nativeMotion
+    finishJoints: gpu && (moduleInteriors || !district || visible > 0), moduleCutPlans, nativeMotion,
+    craneCycle: !nativeLighting || nativeMotion
   });
   if (nativeLighting) mesh.nativeLights = [];
   drawRenderFixtures(mesh, placed, lighting, visible);

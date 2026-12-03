@@ -181,7 +181,7 @@ const materialWorkspace = (() => {
       } else materialSoftware = createSoftwareRenderer(materialCanvas);
     }
     const display = displayStudy(),
-      view = { ...display.view, craneStage: state.craneStage, craneBearing: state.craneBearing, craneFloor: state.craneFloor,
+      view = { ...display.view, liveCraneCycle: true, craneStage: state.craneStage, craneBearing: state.craneBearing, craneFloor: state.craneFloor,
         showRooms: !study.structureView || study.programColors };
     // Depth testing hides seams behind overlapping walls. Keep simplified colors on Canvas.
     const preview = { ...display, atriumDetailed: true, finishJoints: Boolean(materialRenderer), liveMotion: true };

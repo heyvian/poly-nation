@@ -822,6 +822,7 @@ function siteFoundationPlan(model, terrain, {
   plan.publicZones = sitePublicRealm(model, plan, registration, publicNetwork, context);
   plan.pumphousePlaza = fitPumphousePlaza(model, plan, registration, context);
   plan.rinseWells = fitSiteRinseWells(model, plan, registration, paths);
+  if (plan.moduleBerth && plan.gantryBoarding) plan.craneExchange = fitCraneExchange(model, plan, context);
   plan.contextReach = Math.max(plan.contextReach, ...plan.publicZones.map(zone => zone.r + zone.depth));
   return plan;
 }
@@ -883,7 +884,7 @@ function drawSitePiledWall(mesh, at, tangent, run, terrain, top, concrete, cap, 
   }
 }
 
-function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = 2, dryGeometry = null, winter = false, atrium = null) {
+function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = 2, dryGeometry = null, winter = false, atrium = null, movingBarge = false) {
   const { floor, foundation, terrain, water, radius, position, columns, foundationRings } = plan,
     concrete = rgb('#b3b1a1'), stone = rgb('#a6a28f'), steel = rgb('#546e65'), paving = sitePavingColor(winter),
     rail = rgb('#475e57'), beamTop = floor - SITE_PLATFORM_BEAM_TOP;
@@ -1155,7 +1156,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
   mesh.guardDetail = true;
   if (plan.groundCanalBridge) drawGroundCanalBridge(mesh, model, plan, atrium);
   drawCanalAtriumEnclosure(mesh, plan, winter);
-  drawSiteModuleBerth(mesh, plan, winter);
+  drawSiteModuleBerth(mesh, plan, winter, !movingBarge);
   drawPumphousePlaza(mesh, plan, winter);
   drawSiteRinseWells(mesh, plan);
   if (showRunwaySupports) drawSiteGantryBoarding(mesh, plan, winter);

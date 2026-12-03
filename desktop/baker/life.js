@@ -96,20 +96,22 @@ function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
       if (group.layer.startsWith('Site_Cargo_Blimp_') && !group.nativeMotion) group.nativeMotion = 'blimp';
   }
   const crane = placed.crane;
+  const exchange = mesh.craneExchange;
   const station = crane?.runway === 'elevated' && craneRideStage(state.craneStage) && placed.sitePlan?.gantryBoarding;
   if (crane && !mesh.craneLogistics && craneTravelStage(state.craneStage) &&
       (station || authored.workspaces?.craneMotion?.paused !== true)) {
     // The elevated ring has uninterrupted rails. Moat gantries retain their
     // study pose until the native viewer can coordinate their bascule crossings.
     if (crane.runway !== 'moat') {
-      let moving = false;
-      for (const group of mesh.groups) {
-        if (group.layer === 'Crane_Traveling_Gantry' || group.layer === 'Crane_Caterpillar_Pusher') moving = true;
-        if (group.layer === 'Crane_Motion_End' || group.layer === 'Crane_Caterpillar_End') moving = false;
-        if (moving) group.nativeMotion = 'gantry';
+      if (!exchange) {
+        let moving = false;
+        for (const group of mesh.groups) {
+          if (group.layer === 'Crane_Traveling_Gantry' || group.layer === 'Crane_Caterpillar_Pusher') moving = true;
+          if (group.layer === 'Crane_Motion_End' || group.layer === 'Crane_Caterpillar_End') moving = false;
+          if (moving) group.nativeMotion = 'gantry';
+        }
+        tracks.gantry = { type: 'orbit', pivot: point([0,0,0]), period: state.craneStage === 'idle' ? 82 : 58, stop: station ? 8.5 : 0 };
       }
-      const period = state.craneStage === 'idle' ? 82 : 58;
-      tracks.gantry = { type: 'orbit', pivot: point([0,0,0]), period, stop: station ? 8.5 : 0 };
       if (station) {
         const cars = craneCaterpillarPose(crane, crane.boarding.angle, 1);
         for (let side=0; side<2; side++) {
@@ -117,7 +119,8 @@ function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
             anchor = at(station.at((side*2-1)*7.0,station.platformInside+0.60),station.deck),
             eye = point([radius*Math.cos(angle),crane.groundRail+lift+1.49,radius*Math.sin(angle)]),
             forward = sub(point(desktopYaw(angle+Math.PI/2)),point([0,0,0]));
-          board(`gantry-${side}`,'Gantry ride',anchor,'gantry',eye,forward,'stop',{period:period+8.5,end:8.5});
+          board(`gantry-${side}`,'Gantry ride',anchor,'gantry',eye,forward,exchange ? 'exchange' : 'stop',
+            exchange ? {} : {period:tracks.gantry.period+8.5,end:8.5});
         }
       }
     }
@@ -129,7 +132,13 @@ function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
     board(slide,'Waterslide',path[0],slide,path[0],[1,0,0],'slide',
       {path,lengths,duration:lengths.at(-1)/6.2,exit:path.at(-1),range:2.2});
   }
-  return { tracks, rides };
+  const cycle = exchange ? { duration:exchange.duration, pivot:point([0,0,0]), bearing:placed.sitePlan.angle,
+    refs:Object.fromEntries(exchange.refs), docks:Object.fromEntries(exchange.docks),
+    time:authored.workspaces?.craneMotion?.exchangeTime ?? 0,
+    phases:exchange.phases.map(({ start,end,from,to,arc,boarding,unload,bay,changed }) =>
+      ({ start,end,from,to,arc,boarding,unload,bay,changed }))
+  } : null;
+  return { tracks, rides, ...(cycle && { exchange:cycle }) };
 }
 
 // A rented craft starts and ends at its existing berth. Only connect a berth

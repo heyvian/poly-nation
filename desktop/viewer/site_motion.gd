@@ -2,6 +2,9 @@ extends RefCounted
 
 # The fitted meshes start in world coordinates. Apply the change from the bake
 # pose to each moving part, leaving supports, paving and retaining walls fixed.
+const GantryExchange = preload("res://gantry_exchange.gd")
+
+var exchange := GantryExchange.new()
 var clock := 0.0
 var parts: Dictionary = {}
 var tracks: Dictionary = {}
@@ -19,9 +22,10 @@ static func pose(p: Array) -> Transform3D:
 	var z := x.cross(up).normalized()
 	return Transform3D(Basis(x,z.cross(x),z),point(p))
 
-func configure(data: Dictionary, bindings: Dictionary, meshes: Dictionary, keep_time: bool) -> void:
+func configure(data: Dictionary, bindings: Dictionary, meshes: Dictionary, keep_time: bool, exchange_clip: Dictionary = {}) -> void:
 	if not keep_time:
 		clock = 0.0
+	exchange.configure(exchange_clip,keep_time)
 	parts.clear()
 	tracks.clear()
 	wheel.clear()
@@ -128,7 +132,7 @@ func _track_pose(name: String, track: Dictionary) -> Transform3D:
 		current.basis = current.basis.rotated(Vector3.UP,turn)
 	return current * track.rest
 
-func advance(delta: float) -> void:
+func advance(delta: float, feet := Vector3.INF) -> void:
 	clock += delta
 	for name in departures.keys():
 		departures[name] = float(departures[name])+delta
@@ -143,3 +147,8 @@ func advance(delta: float) -> void:
 		_set_part("gantry",Transform3D(spin,pivot-spin*pivot))
 	for name in tracks:
 		_set_part(name,_track_pose(name,tracks[name]))
+	var exchange_parts := exchange.advance(delta,feet)
+	for name in exchange_parts:
+		var next: Transform3D = exchange_parts[name]
+		if not transforms.has(name) or not next.is_equal_approx(transform_for(name)):
+			_set_part(name,next)

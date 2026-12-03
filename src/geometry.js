@@ -4028,7 +4028,8 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
   const cut = !exporting && view.inspect > 0,
     cutY = cut ? buildStorey(m, view.inspect - 1).soffit : Infinity;
   const craneVisible = Boolean(m.crane && (exporting || (!cut && view.showRoofDeck && !view.programEditing))),
-    cranePose = craneVisible ? moduleCranePose(m, m.crane, exporting ? { craneBearing: view.craneBearing } : view) : null;
+    cranePose = craneVisible ? moduleCranePose(m, m.crane, exporting ? { craneBearing: view.craneBearing } : view) : null,
+    exchange = !exporting && craneVisible && view.showModules && view.liveCraneCycle ? craneExchangePlan(m, cranePose.stage) : null;
   for (let f = 0; f < view.floors; f++) {
     if (!visible(f)) continue;
     const y = f * floorH + 0.22;
@@ -4384,6 +4385,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
         (s.p === EMPTY
           ? materialValues(preview.assignments, 'commercial')
           : materialValues(preview.assignments, 'module', s.p, materialSlotKey(m, s)));
+      const moduleStart = b.groups.length, cycleModule = exchange?.candidates.some(({ slot }) => slot.i === s.i);
       mark(
         `Modules_L${s.f + 1}_${s.p === EMPTY ? s.use : P[s.p].id}`,
         `Slot_${s.j}`,
@@ -4403,6 +4405,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
             craneLifting: Boolean(m.crane), entryClosed, cutPlan, interiors
           });
           if (plan.balcony) drawModuleBalcony(b, m, s, y, null, false, plan);
+          if (cycleModule) tagCraneCycleModules(b, moduleStart, s);
           continue;
         }
         if (values) drawMaterialModule(b, s, x, y, z, preview, values, entryClosed);
@@ -4430,6 +4433,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
             true
           );
         }
+        if (cycleModule) tagCraneCycleModules(b, moduleStart, s);
         continue;
       }
       if (varied) drawVariedDockDeck(b, s, x, y, z, view.seed);
@@ -4627,7 +4631,8 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
       (view.craneStage === 'parked' || craneTravelStage(view.craneStage) || cranePose?.logistics) && craneVisible;
     drawCraneInfrastructure(b, m, m.crane, paint, craneVisible, cutY, cranePose, liveCrane);
     if (cranePose?.slot) drawDockInsertionGuides(b, m, cranePose.slot, cranePose.floorY);
-    if (cranePose) drawCraneGantry(b, m.crane, cranePose, paint);
+    if (exchange) drawCraneExchange(b, m, m.crane, exchange, paint);
+    else if (cranePose) drawCraneGantry(b, m.crane, cranePose, paint);
   } else if (craneMoat) drawCraneMoat(b, m, m.crane, rgb(cranePaint(preview?.assignments)), view.craneBearing * Math.PI / 180, false);
 
   // Conceptual users and animals: low-poly occupancy placeholders for scale and inclusivity.
@@ -4804,6 +4809,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
     textureStrokes: b.textureStrokes,
     H: cut ? view.inspect * floorH : ride.height,
     extent,
-    craneMoat
+    craneMoat,
+    craneExchange: b.craneExchange
   };
 }

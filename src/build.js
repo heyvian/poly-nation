@@ -791,6 +791,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       layers.docks && dockStructure === 'cable-stayed' ? stayCollectorAxes(model, dockSlots) : null,
     crane = layers.crane ? model.crane : null,
     cranePose = full && crane ? moduleCranePose(model, crane, preview.craneSettings) : null,
+    exchange = full && layers.modules && preview.liveMotion && preview.craneCycle !== false && cranePose ? craneExchangePlan(model, cranePose.stage) : null,
     extent = Math.max(model.plaza.outer + 2, ...(model.plaza.arrivals ?? []).map(({ end }) => end + 3), crane?.extent ?? 0);
   mark('Reference');
   drawCraneGround(mesh, extent * 3, rgb('#e4e8df'), -0.18, crane);
@@ -1193,6 +1194,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       exterior.balconies.has(slot.i));
     const [x, , z] = location(foot, 0, base);
     const furnished = cutPlan || preview.furnishedModules;
+    const moduleStart = mesh.groups.length;
     drawFittedModule(mesh, slot, x, base, z, preview, plan, {
       assembly: true,
       cutPlan,
@@ -1205,6 +1207,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       cover: layers.moduleRoofs ?? true
     });
     if (plan.balcony) drawModuleBalcony(mesh, model, slot, base, null, false, plan);
+    if (exchange?.candidates.some(candidate => candidate.slot.i === slot.i)) tagCraneCycleModules(mesh, moduleStart, slot);
   }
   if (layers.modules && layers.facade && preview.assignments.moduleDesign?.enabled) {
     for (const span of exterior.laundry)
@@ -1258,7 +1261,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     const liveCrane = preview.liveMotion && full &&
       (infrastructurePose?.stage === 'parked' || craneTravelStage(infrastructurePose?.stage) || infrastructurePose?.logistics);
     drawCraneInfrastructure(mesh, model, crane, paint, full, cutY, infrastructurePose, liveCrane, !layers.frame);
-    if (cranePose) {
+    if (exchange) drawCraneExchange(mesh, model, crane, exchange, paint);
+    else if (cranePose) {
       const nativeStation = preview.nativeMotion && crane.runway === 'elevated' && craneRideStage(cranePose.stage)
         ? crane.boarding : null;
       drawCraneGantry(mesh, crane, nativeStation ? { ...cranePose, angle: nativeStation.angle, boarding: 1 } : cranePose, paint);

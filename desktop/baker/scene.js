@@ -72,7 +72,7 @@ function desktopScene(mesh, center, finishResolver) {
       size = distance < 140 ? 30 : distance < 400 ? 105 : 230;
     return [size,Math.floor(u/size),Math.floor(y/35),Math.floor(v/size)].join('_');
   };
-  const solidBlock = /^(Assembly_|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|Canal_Concrete|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_.*(?:Dock|Stair)|Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure|Quay_Stair)))/;
+  const solidBlock = /^(Assembly_|Crane_Cycle_Dock_Shutter|Crane_Cycle_Ground_Cribs|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|Canal_Concrete|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_.*(?:Dock|Stair)|Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure|Quay_Stair)))/;
   const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
   const under = (layer, kind, vertices, i) => {
@@ -89,22 +89,27 @@ function desktopScene(mesh, center, finishResolver) {
       const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length;
       if (end <= from || layer === 'Swing_Crown_and_Seats' || (layer === 'Reference' && kind !== 'solid')) continue;
       const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Module_Private_Door|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer),
-        binding = group.nativeMotion ? 'Desktop_Motion' : movement?.[1] ?? '',
-        label = group.nativeMotion ?? name, occupied = /^(?:Site_Attraction_Passengers|Site_Canal_Public_Travel)$/.test(layer);
+        part = group.cyclePart ?? group.nativeMotion,
+        binding = part ? 'Desktop_Motion' : movement?.[1] ?? '',
+        label = part ?? name, cycleDoor = group.cyclePart && layer === 'Assembly_Module_Private_Door'
+          ? `${layer}/${name}/${part}` : '',
+        physical = !binding || binding === 'Assembly_Module_Private_Door' ||
+          group.cyclePart?.startsWith(GANTRY_CYCLE_MODULE) || group.cyclePart?.startsWith(GANTRY_CYCLE_GATE),
+        occupied = /^(?:Site_Attraction_Passengers|Site_Canal_Public_Travel)$/.test(layer);
       const finishFor = finishResolver(layer,name);
       const keyFor = i => {
         const style = finishes[i/10] || (layer === 'Desktop_Swing_Chain' ? RENDER_SURFACE.steel : 0);
         const blend = kind === 'glass' && a[i+9] < 0.99;
         const tile = binding ? label : bounds(a[i],a[i+1],a[i+2]);
         const rideLens = kind === 'solid' && a[i+9] === RIDE_LENS,
-          collides = (!binding || binding === 'Assembly_Module_Private_Door') && !rideLens && under(layer, kind, a, i);
+          collides = physical && !rideLens && under(layer, kind, a, i);
         const finish = finishFor(style,blend,rideLens,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0);
-        return [tile, style, blend, collides, binding, ...finish, occupied].join('|');
+        return [tile, style, blend, collides, binding, ...finish, occupied, cycleDoor].join('|');
       };
       sources.push({ a, kind, from, end, keyFor });
       for (let i = from; i+29 < end; i += 30) {
         const key = keyFor(i);
-        if (!bins.has(key)) bins.set(key, { key, name: label, occupied, count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
+        if (!bins.has(key)) bins.set(key, { key, name: label, occupied, cycleDoor, count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
         bins.get(key).count += 3;
       }
     }
@@ -161,6 +166,7 @@ function desktopScene(mesh, center, finishResolver) {
     if (detailed !== profile || sheen !== '0' || crossGrain === 'true')
       finishes[name] = [Number(detailed),Number(sheen),crossGrain === 'true'];
     if (binding) (moving[binding + '/' + bin.name] ??= []).push(name);
+    if (bin.cycleDoor) (moving[bin.cycleDoor] ??= []).push(name);
     if (bin.occupied) occupied.push(name);
   }
   doc.buffers[0].byteLength = size;
@@ -228,7 +234,8 @@ async function bakeDesktopProject() {
       if (layer === 'Assembly_Module_Private_Door') {
         const { wall } = furnishedModulePlan(placed, slot, assignments, placed.seed);
         return { nodes, yaw, sill:point(transform.point(foot+wall+0.035,0,floor)),
-          hinge:point(transform.point(foot+wall+0.035,-DOCK_ENTRY.width/2+0.009,floor)), private:true };
+          hinge:point(transform.point(foot+wall+0.035,-DOCK_ENTRY.width/2+0.009,floor)), private:true,
+          ...(side ? { cyclePart:side } : {}) };
       }
       return {nodes,sill:point(transform.point(foot,0,floor)), yaw, side:Number(side)};
     });

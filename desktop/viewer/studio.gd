@@ -566,12 +566,49 @@ func _verify_site_life() -> bool:
 			_fail("The population visibility controls did not hide its geometry.")
 			return false
 	print("NATIVE_LIFE tracks=%d figures=%d" % [scene_meta.life.tracks.size(),population.actors.size()])
-	return _verify_boarding()
+	return _verify_gantry_exchange() and _verify_boarding()
+
+func _verify_gantry_exchange() -> bool:
+	var exchange = site_motion.exchange
+	if exchange.data.is_empty():
+		return true
+	var time: float = exchange.clock
+	var first: Dictionary = exchange.data.phases[0]
+	var original := "Crane_Cycle_Module_%s_0" % int(first.bay)
+	var replacement := "Crane_Cycle_Module_%s_1" % int(first.bay)
+	var gate := "Crane_Cycle_Gate_%s" % int(first.bay)
+	for part in [original,replacement,gate,"barge","trolley","spreader","cable0"]:
+		if site_motion.parts.get(part,[]).is_empty():
+			_fail("Missing gantry geometry for " + part)
+			return false
+	exchange.clock = 0.0
+	site_motion.advance(0.0)
+	if not site_motion.transform_for(original).is_equal_approx(Transform3D.IDENTITY):
+		_fail("The original cassette did not start in its dock.")
+		return false
+	var installed := false
+	for frame in exchange.data.phases:
+		if int(frame.bay) != int(first.bay) or frame.unload or frame.boarding:
+			continue
+		exchange.clock = float(frame.end)-0.001
+		site_motion.advance(0.0)
+		if site_motion.transform_for(replacement).is_equal_approx(Transform3D.IDENTITY) and 			not site_motion.transform_for(original).is_equal_approx(Transform3D.IDENTITY):
+			installed = true
+			break
+	exchange.clock = time
+	site_motion.advance(0.0)
+	if not installed:
+		_fail("The gantry did not install the replacement cassette.")
+		return false
+	print("NATIVE_GANTRY automatic module exchange verified")
+	return true
 
 func _verify_boarding() -> bool:
 	var names: Array[String] = []
 	var first := site_motion.clock
+	var exchange_start := site_motion.exchange.clock
 	for stop in ride_access.stops:
+		site_motion.exchange.clock = 0.0
 		site_motion.clock = 0.0
 		site_motion.advance(0.0)
 		ride_access.nearby(vec(stop.anchor))
@@ -595,13 +632,15 @@ func _verify_boarding() -> bool:
 				_fail("The Ferris wheel offered to unload the wrong cabin.")
 				return false
 			site_motion.clock = 31.0*float(site_motion.wheel.spokes)
+		elif stop.rule == "exchange":
+			site_motion.exchange.clock = _exchange_unload_time()
 		elif stop.rule == "bumper":
 			site_motion.clock = 2.0*float(site_motion.tracks[stop.part].duration)+4.0+float(site_motion.tracks[stop.part].stop)
 		else:
 			site_motion.clock = float(stop.get("period",stop.get("duration",0)))
 		site_motion.advance(0.0 if stop.rule != "launch" else float(stop.duration))
 		ride_access.advance(float(stop.get("duration",0))+0.1)
-		if stop.rule == "slide" or stop.rule == "launch":
+		if stop.rule in ["slide","launch","exchange"]:
 			if not ride_access.completed:
 				_fail("A complete trip did not reach its exit for " + str(stop.name))
 				return false
@@ -611,9 +650,16 @@ func _verify_boarding() -> bool:
 		names.append(str(stop.name))
 		ride_access.leave()
 	site_motion.clock = first
+	site_motion.exchange.clock = exchange_start
 	site_motion.advance(0.0)
 	print("NATIVE_BOARDING ",names)
 	return true
+
+func _exchange_unload_time() -> float:
+	for frame in site_motion.exchange.data.get("phases",[]):
+		if frame.unload:
+			return float(frame.start)+0.1
+	return 0.0
 
 func _verify_photo() -> bool:
 	var original := view.fov
@@ -719,7 +765,7 @@ func _install_scene(result: Dictionary) -> void:
 	if rides_running and not keep_view and not smoke and not swing.data.is_empty():
 		swing.clock = maxf(0.0,float(swing.data.boarding)-2.0)
 	var life: Dictionary = scene_meta.get("life",{})
-	site_motion.configure(life.get("tracks",{}),scene_meta.get("moving",{}),baked_nodes,keep_view)
+	site_motion.configure(life.get("tracks",{}),scene_meta.get("moving",{}),baked_nodes,keep_view,life.get("exchange",{}))
 	ride_access.configure(life.get("rides",[]),site_motion)
 	population.configure(world,life.get("actors",[]),bool(scene_meta.winter),keep_view)
 	for door in scene_meta.get("move", []):
@@ -917,7 +963,8 @@ func _process(delta: float) -> void:
 	water_seconds += delta
 	RenderingServer.global_shader_parameter_set("studio_seconds",water_seconds)
 	if rides_running or photo.active or not ride_access.ride.is_empty() or not ride_access.waiting.is_empty():
-		site_motion.advance(delta)
+		var walker_feet := walker.position if mode == "Explore" and ride_access.ride.is_empty() and swing.seat < 0 else Vector3.INF
+		site_motion.advance(delta,walker_feet)
 	population.advance(delta,view.position,show_people,show_wildlife)
 
 func _physics_process(delta: float) -> void:
@@ -1157,6 +1204,11 @@ func _update_doors(delta: float) -> void:
 	door_target = {}
 	var closest := 1.85
 	for door in move_doors:
+		var part := str(door.get("cyclePart",""))
+		if not part.is_empty() and not site_motion.transform_for(part).is_equal_approx(Transform3D.IDENTITY):
+			door.open = false
+			door.amount = 0.0
+			continue
 		var offset := walker.position - vec(door.sill)
 		var along := Vector3(cos(door.yaw),0,sin(door.yaw))
 		var across := Vector3(-along.z,0,along.x)

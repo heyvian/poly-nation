@@ -79,7 +79,7 @@ function drawModuleFloat(mesh, center, angle, waterline, layer = 'Site_Module_Tr
   }
 }
 
-function drawSiteModuleBerth(mesh, plan, winter) {
+function drawSiteModuleBerth(mesh, plan, winter, showFloat = true) {
   const berth = plan.moduleBerth;
   if (!berth) return;
   const paint = rgb('#aa8b5b'), steel = rgb('#69746a'), low = plan.water.level;
@@ -90,5 +90,5 @@ function drawSiteModuleBerth(mesh, plan, winter) {
     mesh.box(x, low - 0.18, z, 0.45, 0.56, 0.45, berth.angle, steel);
     mesh.box(x, low + 0.38, z, 0.53, 0.16, 0.53, berth.angle, paint);
   }
-  if (!winter && !craneLogisticsStage(state.craneStage)) drawModuleFloat(mesh, berth.point, berth.heading, low);
+  if (showFloat && !winter && !craneLogisticsStage(state.craneStage)) drawModuleFloat(mesh, berth.point, berth.heading, low);
 }

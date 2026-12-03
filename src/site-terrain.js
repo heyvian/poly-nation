@@ -416,7 +416,7 @@ function siteAssemblyMesh(
   const dryGeometry = siteCanalOpening(supportPlan),
     atriumOpening = supportPlan?.anchor && !supportPlan.canalSpan.raised ? siteCanalOpening(supportPlan, true) : null;
   if (supportPlan && includeFoundations)
-    drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth, dryGeometry, winter, assembly.atriumPalette);
+    drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth, dryGeometry, winter, assembly.atriumPalette, Boolean(assembly.craneExchange));
   if (supportPlan && pathRooms.length) drawSiteParcelPathRooms(mesh,supportPlan,pathRooms,winter);
   const relative = relativeToBuilding || buildingCoordinates;
   function toLocal([x, y, z, nx, ny, nz, r, g, b, alpha]) {
@@ -451,6 +451,7 @@ function siteAssemblyMesh(
     if (extendRunway && group.layer === 'Crane_Elevated_Runway_Columns') continue;
     if (siteMoat && /^(Crane_Moat|Crane_Moat_Water|Crane_Moat_Runway_Piers|Crane_Moat_Guards)$/.test(group.layer)) continue;
     mesh.mark(group.layer, group.name, group.pick);
+    if (group.cyclePart) mesh.groups.at(-1).cyclePart = group.cyclePart;
     // Keep the raised building parts that are drawn to bridge the opening while subtracting the canal below them.
     const protectElevatedParts = (supportPlan?.groundCanalBridge && group.layer === 'Infinite_Rinse_Atrium_Crossing' ||
       /^(Crane_|Dock(?:ing)?_|Modules?_|Assembly_(?:Open_|Module_|Dock_)|Site_Canal_Lookout_|Atrium_Canal_)/.test(group.layer)) &&
@@ -489,6 +490,7 @@ function siteAssemblyMesh(
     }, siteBridges: districtPaths.bridges } : {}),
     H: assembly.H + (relative ? 0 : Math.max(0, foundation)),
     extent: contextRadius || !includeTerrain ? assembly.extent : Math.max(assembly.extent, (terrain?.size ?? 0) / 2),
+    ...(assembly.craneExchange ? { craneExchange: assembly.craneExchange } : {}),
     ...(assembly.craneLogistics ? { craneLogistics: assembly.craneLogistics } : {}),
     ...(buildingCoordinates ? { firstBuildingGroup, northAzimuth: -Math.PI / 2 - angle } : {}),
     // Follow the placed assembly, independently of the district extent and drawing datum.

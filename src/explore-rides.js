@@ -31,16 +31,18 @@ function exploreRides(scene, graph, toWorld) {
       } });
   }
   const station = scene.district && placed.sitePlan.gantryBoarding, crane = placed.crane;
+  const cycle = scene.mesh.craneExchange;
   if (station && crane?.boarding && craneRideStage(state.craneStage)) {
     // Stop on the outer platform near the side-loading cabins, clear of the arriving stair.
     const landings = [-1,1].map(side => point(station.at(side*7.0, station.platformInside+0.60), station.deck));
     for (const [side, anchor] of landings.entries()) {
       const carIndex = side * (crane.boarding.cars ?? 5);
       rides.push({ id: 'gantry-' + side, name: 'Gantry ride', anchor, range: 2.7,
-        docked: () => craneAnimation.dwell > 0 && craneAnimation.boarding > 0.8, seat: () => carIndex,
+        docked: () => cycle ? cycle.frame?.boarding : craneAnimation.dwell > 0 && craneAnimation.boarding > 0.8,
+        unloading: () => cycle?.frame?.unload, seat: () => carIndex,
         eye(index) {
-          const position = (state.craneBearing * Math.PI / 180) + craneAnimation.angle,
-            { angle, shift, lift } = craneCaterpillarPose(crane, position, craneAnimation.boarding)[index],
+          const position = cycle?.frame?.poses.gantry[3] ?? (state.craneBearing * Math.PI / 180) + craneAnimation.angle,
+            { angle, shift, lift } = craneCaterpillarPose(crane, position, cycle?.frame?.carBoarding ?? craneAnimation.boarding)[index],
             r = crane.tower+shift;
           return { point: toWorld([r*Math.cos(angle),crane.groundRail+lift+1.38,r*Math.sin(angle)]),
             forward: worldDirection(heading(angle+Math.PI/2)) };

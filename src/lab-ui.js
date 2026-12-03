@@ -671,7 +671,7 @@ function animateSwingFrame(now) {
         changed = true;
       }
     }
-    if (target?.mesh.craneMotion && (craneTravelStage(state.craneStage) || target.mesh.craneLogistics) && !craneAnimation.paused &&
+    if ((target?.mesh.craneExchange || target?.mesh.craneMotion && (craneTravelStage(state.craneStage) || target.mesh.craneLogistics)) && !craneAnimation.paused &&
         now - craneAnimation.last >= (target.renderer ? (target.mesh.craneLogistics ? 85 : 40) : 180)) {
       const elapsed = craneAnimation.last ? Math.min(0.25, (now - craneAnimation.last) / 1000) : 0;
       craneAnimation.last = now;
@@ -1062,7 +1062,7 @@ function upload(m) {
       (boatBay ? ` The connected marine hall supplies ${fmt(boatBay.area)} m² of permanent Firehall programme.` : '') +
       (extra > 0.5 ? ` ${fmt(extra)} m² of additional site programme outside the area budget.` : '');
   }
-  const view = massingView(), assignments = materialWorkspace.assignments();
+  const view = { ...massingView(), liveCraneCycle: true }, assignments = materialWorkspace.assignments();
   massingAppearance = JSON.stringify(assignments);
   const variations = assignments.moduleDesign?.enabled ? { assignments, view, programColors: true, liveMotion: true } : null,
     // Massing shows the canal footprint without its concrete detail or paint layers.
@@ -1624,7 +1624,7 @@ function exportProjectData() {
         explore: exploreWorkspace.exportDesign(),
         climate: climateWorkspace.exportDesign(),
         print: printWorkspace.exportDesign(),
-        craneMotion: { angle: craneAnimation.angle, elapsed: craneAnimation.elapsed,
+        craneMotion: { angle: craneAnimation.angle, elapsed: craneAnimation.elapsed, exchangeTime: craneAnimation.exchangeTime,
           dwell: craneAnimation.dwell, boarding: craneAnimation.boarding, paused: craneAnimation.paused },
         navigation: projectNavigation.exportDesign()
       },
@@ -1932,6 +1932,7 @@ function applySaved(data) {
   const craneMotion = data.workspaces?.craneMotion;
   Object.assign(craneAnimation, {
     angle: Number.isFinite(craneMotion?.angle) ? mod(craneMotion.angle, TAU) : 0,
+    exchangeTime: Number.isFinite(craneMotion?.exchangeTime) ? Math.max(0, craneMotion.exchangeTime) : 0,
     elapsed: Number.isFinite(craneMotion?.elapsed) ? clamp(craneMotion.elapsed, 0, CRANE_TRANSFER_SECONDS) : 0,
     dwell: Number.isFinite(craneMotion?.dwell) ? clamp(craneMotion.dwell, 0, 8.5) : 0,
     boarding: Number.isFinite(craneMotion?.boarding) ? clamp(craneMotion.boarding, 0, 1) : 0,

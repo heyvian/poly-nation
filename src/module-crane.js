@@ -4,7 +4,7 @@
 // Between transfers, the elevated version carries public ride cars on both sides.
 
 const CRANE_STAGES = {
-  idle: 'Public ride when idle', parked: 'Parked', pickup: '1 · Pick up at grade', hoist: '2 · Hoist beyond the stack',
+  idle: 'Automatic ride and module exchange', parked: 'Parked', pickup: '1 · Pick up at grade', hoist: '2 · Hoist beyond the stack',
   transfer: '3 · Engage the dock guides', insert: '4 · Feed into the dock', travel: 'Unloaded gantry travel',
   caterpillar: 'Caterpillar ride', delivery: 'Canal delivery preview', removal: 'Canal removal preview'
 };
@@ -633,6 +633,7 @@ function drawCraneHoist(mesh, block, member, crane, pose, dark, steel, amber) {
     member([start, t, craneBoomUnderside(crane, start) - 0.34],
       [end, t, craneBoomUnderside(crane, end) - 0.34], 0.21, dark, 0.38);
   }
+  if (pose.exchange) return;
   mesh.mark('Crane_Hoist', 'Two traveling crossheads with independently reeling side hoists');
   for (const { radius: r, boomY: y } of stations) {
     const width = jawHalfWidth * 2 + 0.36;
@@ -692,7 +693,7 @@ function drawCraneCassette(mesh, angle, pose, amber) {
   }
 }
 
-const craneAnimation = { angle: 0, last: 0, paused: false, elapsed: 0, boarding: 0, dwell: 0 };
+const craneAnimation = { angle: 0, last: 0, paused: false, exchangeTime: 0, elapsed: 0, boarding: 0, dwell: 0 };
 
 function craneTravelPreview() {
   return { craneStage: state.craneStage, craneBearing: craneDegrees(state.craneBearing * Math.PI / 180 + craneAnimation.angle) };
@@ -706,12 +707,12 @@ function showCranePosition(model, pose) {
   const crane = model.crane;
   $('craneBearingValue').value = craneDegrees(pose.angle) + '°';
   const above = pose.slot && model.slots.some((slot) => slot.f > pose.slot.f && slot.j === pose.slot.j && !slot.blocked && slot.p !== EMPTY);
-  let message = pose.blocked ? pose.reason ?? 'This level has no clear insertion lane.'
+  let message = pose.exchangeAction ?? (pose.blocked ? pose.reason ?? 'This level has no clear insertion lane.'
     : pose.logistics ? `${pose.action} · Level ${pose.slot.f + 1}, bay ${pose.slot.j + 1}`
       : pose.slot ? `Level ${pose.slot.f + 1} · Bay ${pose.slot.j + 1}${above ? ' · Occupied above' : ''}`
       : craneRideStage(pose.stage) ? (craneAnimation.paused ? 'Public gantry ride paused' :
         crane.runway === 'elevated' ? craneAnimation.dwell ? 'Caterpillar ride · Boarding' : 'Caterpillar ride · Cars on both sides' : 'Public gantry ride · Scenic cabin')
-        : pose.stage === 'travel' ? 'Unloaded gantry travel' : 'Parked';
+        : pose.stage === 'travel' ? 'Unloaded gantry travel' : 'Parked');
   if (crane.runway === 'moat') {
     const axis = crane.gateAngles.find((a) => barrierLift(crane, a, pose.angle) < Math.PI / 2);
     if (axis != null) {
@@ -749,7 +750,12 @@ function refreshCraneControls(model) {
       : 'Two roof runways need 1.8 m between rails and at least three clear pier locations.';
     return;
   }
-  showCranePosition(model, pose);
+  const exchange = state.craneStage === 'idle' && craneExchangePlan(siteWorkspace.designModel(model),'idle');
+  if (exchange) {
+    const frame = craneCycleFrame(craneCycleTimetable(exchange,crane,model),craneAnimation.exchangeTime);
+    park.textContent = craneAnimation.paused ? 'Resume cycle' : 'Pause cycle';
+    showCranePosition(model,{ ...pose, exchangeAction:frame.action, angle:frame.poses.gantry[3] });
+  } else showCranePosition(model, pose);
 }
 
 function elevatedArrivalWidth(arrival, station) {
@@ -825,7 +831,7 @@ function initCraneControls() {
     state.craneRunway = runway.value;
     if (state.craneRunway !== 'elevated' && state.craneStage === 'caterpillar') state.craneStage = 'travel';
     craneAnimation.angle = 0;
-    craneAnimation.elapsed = craneAnimation.dwell = craneAnimation.boarding = 0;
+    craneAnimation.exchangeTime = craneAnimation.elapsed = craneAnimation.dwell = craneAnimation.boarding = 0;
     craneAnimation.last = 0;
     craneAnimation.paused = false;
     scheduleUpdate();
@@ -838,7 +844,7 @@ function initCraneControls() {
     state.craneFloor = clamp(Math.round($('craneFloor').valueAsNumber || 1), 1, model?.layers.length ?? 10);
     state.craneBearing = Number($('craneBearing').value);
     craneAnimation.angle = 0;
-    craneAnimation.elapsed = craneAnimation.dwell = craneAnimation.boarding = 0;
+    craneAnimation.exchangeTime = craneAnimation.elapsed = craneAnimation.dwell = craneAnimation.boarding = 0;
     craneAnimation.last = 0;
     craneAnimation.paused = false;
     refreshCraneControls(model);
@@ -851,7 +857,7 @@ function initCraneControls() {
     state.craneBearing = Number.isFinite(degrees) ? clamp(Math.round(degrees), 0, 359) : state.craneBearing;
     $('craneBearing').value = $('craneBearingDegrees').value = String(state.craneBearing);
     craneAnimation.angle = 0;
-    craneAnimation.elapsed = craneAnimation.dwell = craneAnimation.boarding = 0;
+    craneAnimation.exchangeTime = craneAnimation.elapsed = craneAnimation.dwell = craneAnimation.boarding = 0;
     craneAnimation.last = 0;
     const current = craneLogisticsStage(state.craneStage) ? siteWorkspace.placedModel(model) : model,
       mesh = software ? softwareMesh : gpu?.mesh, pose = moduleCranePose(current, current.crane, state);
@@ -884,7 +890,6 @@ function initCraneControls() {
       craneAnimation.paused = !craneAnimation.paused;
       craneAnimation.last = 0;
       refreshCraneControls(model);
-      showCranePosition(model, { angle: requested, stage: state.craneStage });
       return;
     }
     $('craneBearing').value = String(craneDegrees(requested));
@@ -929,6 +934,7 @@ function initCraneControls() {
 // Record the traveling geometry's spans within the mesh buffers so animation
 // can update them in place while the rails and permanent building stay fixed.
 function prepareCraneMotion(mesh, crane = model?.crane) {
+  if (prepareCraneExchange(mesh)) return;
   if (!(state.craneStage === 'parked' || craneTravelStage(state.craneStage) || mesh.craneLogistics) || !crane) return;
   const start = mesh.groups.find((g) => g.layer === 'Crane_Traveling_Gantry'),
     end = mesh.groups.find((g) => g.layer === 'Crane_Motion_End');
@@ -956,6 +962,14 @@ function prepareCraneMotion(mesh, crane = model?.crane) {
 }
 
 function animateCraneMotion(mesh, dt, gl, renderer) {
+  if (mesh.craneExchange) {
+    if (!mesh.craneExchange.hold?.()) craneAnimation.exchangeTime += dt;
+    const frame = paintCraneExchange(mesh, craneAnimation.exchangeTime, gl, renderer);
+    if ($('moduleCraneControls')?.open) showCranePosition(model, {
+      angle: frame.poses.gantry[3], stage: 'idle', exchangeAction: frame.action
+    });
+    return;
+  }
   if (mesh.craneLogistics) {
     const { logistics, paint } = mesh.craneLogistics;
     craneAnimation.elapsed = Math.min(CRANE_TRANSFER_SECONDS, craneAnimation.elapsed + dt);

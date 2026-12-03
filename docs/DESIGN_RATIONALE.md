@@ -192,7 +192,7 @@ The designer’s early sketches treat pleasure as a reason to share a district. 
 
 ### The public gantry between transfers
 
-Modules arrive by canal on a float. The gantry picks one up, turns the cassette and feeds it into a radial dock. Departing units take the same route in reverse. Between transfers, cars on both sides of the gantry carry passengers along the level elevated runway. A station linked to the district path by stairs and a lift where feasible provides public boarding. The structure that makes it possible to change the building becomes one of the reasons to visit it. [Fitted berth and boarding plan from variation 609](../assets/rationale/gantry-plan.webp)
+Modules arrive by canal on a float. Between transfers, cars on both sides of the gantry carry passengers for two laps along the level elevated runway. The gantry then sets the incoming module on a dry crib near the chosen dock. It sets the outgoing module on a second crib, installs the replacement and returns the outgoing cassette to the float. A station linked to the district path by stairs and a lift where feasible provides public boarding. The structure that makes it possible to change the building becomes one of the reasons to visit it. [Fitted berth and boarding plan from variation 609](../assets/rationale/gantry-plan.webp)
 
 The designer also imagines a cargo blimp bringing in the next room. Its arrival makes the same removable cassette visible above the site, suspended from its four pickup points on a spreader frame.
 

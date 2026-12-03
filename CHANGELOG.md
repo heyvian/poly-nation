@@ -1,5 +1,10 @@
 # Changelog
 
+## Automatic gantry exchange and Windows Studio 0.3.16
+
+- Run two public gantry laps, unload the riders, and swap a fitted dock module with an incoming canal load. Stage the two modules on separate dry cribs, then return the outgoing module to the barge. The sequence picks among eligible docks in seeded order and loops across the animated study views and Studio.
+- Hold freight during the final stop while an Explore visitor is inside the selected unit. Keep the dock entrance closed through the exchange. The ride remains available in winter and on layouts without a fitted exchange.
+
 ## Windows Studio 0.3.15 photography and ride access
 
 - Freeze time in Photo mode and set lens, aperture, shutter, ISO, focus and neutral density. Resume motion and save a frame-accumulated long exposure as PNG.

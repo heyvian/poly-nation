@@ -54,6 +54,8 @@ func label() -> String:
 
 func docked(stop: Dictionary) -> bool:
 	match stop.rule:
+		"exchange":
+			return _motion.exchange.boarding()
 		"wheel":
 			return fposmod(_motion.clock,31.0) < 5.0
 		"stop":
@@ -116,6 +118,8 @@ func advance(delta: float) -> void:
 		completed = elapsed >= float(ride.duration)
 	elif ride.rule == "launch":
 		completed = elapsed >= float(ride.duration) and not _motion.dispatched(ride.part)
+	elif ride.rule == "exchange" and _motion.exchange.unloading():
+		completed = true
 	elif leaving and _motion.clock-departure_clock > 0.15 and docked(ride) and can_leave():
 		completed = true
 
