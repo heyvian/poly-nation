@@ -772,6 +772,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     partition = rgb('#e1dacc');
   const atrium = atriumMaterialPalette(preview.assignments, preview.renderDetail ? 2 : 1);
   mesh.atriumPalette = atrium;
+  mesh.guardDetail = true;
   const coreValues = materialValues(preview.assignments, 'core'),
     coreSystem = STRUCTURAL_SYSTEMS[coreValues.structure],
     coreFrame = rgb(coreSystem.color);

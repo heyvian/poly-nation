@@ -56,6 +56,10 @@ function desktopRideMotion({ mesh, motion, placed }, point, authored) {
         siteBumperFleet(ride,sample*duration/steps).forEach(({x,z,angle},j) => samples[j].push(desktopPose([x,level,z],desktopYaw(angle))));
       samples.forEach((frames,j) => { tracks[`bumper-${i}-${j}`] = { type:'track', duration, returnTrip:true, frames }; });
     }
+    for (const route of motion.nativeCanal ?? []) desktopTrack(tracks,route.id,route.duration,0.12,time => {
+      const {p,angle} = siteCanalLifePose(route,time);
+      return desktopPose(p,desktopYaw(angle));
+    });
     desktopTrack(tracks,'blimp',84,0.20,time => {
       const { position:[x,z], cargo, heading } = siteCargoFlightPose(airship,time);
       return desktopPose([x,cargo,z],desktopYaw(heading));
@@ -88,7 +92,7 @@ function desktopRideMotion({ mesh, motion, placed }, point, authored) {
 
 // Use the solver's actual public walking graph, including intermediate points on
 // curved routes and slopes, and avoid stairs and narrow spurs for bicycles.
-function desktopVisitorRoute(graph, start, rng, place, legal, distance) {
+function desktopVisitorRoute(graph, start, rng, place, legal, distance, lane = 0) {
   const points = [place(graph.nodes[start].p)];
   let here = start, previous = -1, travelled = 0;
   for (let i=0; i<900 && travelled<distance; i++) {
@@ -97,7 +101,13 @@ function desktopVisitorRoute(graph, start, rng, place, legal, distance) {
     if (!choices.length) break;
     const along = graph.nodes[here].trail == null ? null : choices.find(edge => graph.nodes[edge.to].trail === graph.nodes[here].trail);
     const edge = along && rng()<0.74 ? along : choices[Math.floor(rng()*choices.length)];
-    points.push(...edge.path.slice(1).map(place));
+    const next = graph.nodes[edge.to];
+    points.push(...edge.path.slice(1).map((p,i,tail) => {
+      if (!next.width || !lane) return place(p);
+      const previous = i ? tail[i-1] : edge.path[0], angle = Math.atan2(p[2]-previous[2],p[0]-previous[0]),
+        offset = siteVisitorLane(Math.min(graph.nodes[here].width,next.width),lane);
+      return place([p[0]-Math.sin(angle)*offset,p[1],p[2]+Math.cos(angle)*offset]);
+    }));
     travelled += edge.len;
     previous = here;
     here = edge.to;
@@ -106,7 +116,7 @@ function desktopVisitorRoute(graph, start, rng, place, legal, distance) {
 }
 
 function desktopPeople(scene, graph, point, authored) {
-  const actors = [], { placed, mesh, conditions } = scene, winter = conditions.winter,
+  const actors = [], { placed, mesh, conditions, motion } = scene, winter = conditions.winter,
     rng = random((placed.seed ^ 0x52c7ef51) >>> 0), position = placed.sitePlan?.position,
     walking = mesh.siteVisitorMotion?.walking,
     outdoor = walking?.network, pick = pool => pool[Math.floor(rng()*pool.length)],
@@ -131,15 +141,15 @@ function desktopPeople(scene, graph, point, authored) {
       pool = near.length ? near : outdoor.nodes,
       cyclists = pool.filter(node => outdoor.edges[node.id].some(edge => bicycle(node,outdoor.nodes[edge.to],edge))),
       dogWalk = pool.filter(node => outdoor.edges[node.id].some(edge => publicRoute(node,outdoor.nodes[edge.to],edge))),
-      identity = p => p, count = clamp(Number(authored.site?.visitors ?? 45),0,160);
+      identity = p => p, count = Math.max(0,clamp(Number(authored.site?.visitors ?? 45),0,160)-(motion?.nativeVisitors ?? 0));
     for (let i=0; i<count; i++) {
       const bike = cyclists.length && i%6===2, wheelchair = !bike && i%17===7,
         legal = bike ? bicycle : wheelchair ? (a,b,edge) => edge.kind !== 'stairs' : human;
       stride(bike ? 'cycle' : wheelchair ? 'chair' : 'walk', (bike ? 3.1+rng()*1.35 : 0.9+rng()*0.65)*(winter ? 0.83 : 1),
-        desktopVisitorRoute(outdoor,pick(bike ? cyclists : pool).id,rng,identity,legal,bike ? 340 : 140));
+        desktopVisitorRoute(outdoor,pick(bike ? cyclists : pool).id,rng,identity,legal,bike ? 340 : 140,0.27+(i%4)*0.22));
     }
     for (let i=0; dogWalk.length && i<4; i++) {
-      const start = pick(dogWalk), path = desktopVisitorRoute(outdoor,start.id,rng,identity,publicRoute,135);
+      const start = pick(dogWalk), path = desktopVisitorRoute(outdoor,start.id,rng,identity,publicRoute,135,0.9);
       stride('dog',1.12,path);
     }
     const { plan, landscape } = walking, centre = plan.position;

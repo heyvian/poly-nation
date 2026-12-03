@@ -56,6 +56,10 @@ function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked, pat
   }
   for (const { link } of plan.publicZones ?? []) if (link?.a)
     add([[link.b[0],link.high+0.009,link.b[1]],[link.a[0],link.low+0.012,link.a[1]]],link.width,'plaza');
+  if (plan.pumphousePlaza) {
+    const { origin, center, level } = plan.pumphousePlaza;
+    add([[origin[0],level-0.018,origin[1]],[center[0],level,center[1]]],1.5,'plaza');
+  }
   if (plan.gantryBoarding) {
     const { at, deck, platformOutside } = plan.gantryBoarding;
     for (const side of [-1,1]) add(Array.from({length:10},(_,i) => {
@@ -88,7 +92,7 @@ function sitePedestrianNetwork(plan, { vectors, plan: roads, cutsAt, bridgesAt }
   for (const [trail,{points,width,kind}] of trails.entries()) for (const [i,p] of points.entries()) {
     const id = nodes.length, first = i === 0, last = i === points.length-1,
       heading = sub(points[Math.min(i+1,points.length-1)],points[Math.max(0,i-1)]),
-      node = {id,p,trail,width,kind,end:first||last,pause:kind==='path-room' && last,heading:Math.atan2(heading[2],heading[0])};
+      node = {id,p,trail,width,kind,end:first||last,pause:['path-room','plaza'].includes(kind) && last,heading:Math.atan2(heading[2],heading[0])};
     nodes.push(node);
     edges.push([]);
     if (!first) link(id-1,id);
@@ -133,21 +137,36 @@ function placeDistrictVisitors(network, count, seed, position, existing = []) {
     near = network.nodes.filter(({p,component}) => network.components[component].length >= 5 &&
       Math.hypot(p[0]-position[0],p[2]-position[1]) < 178),
     pool = near.length ? near : network.nodes;
+  const occupied = new Set(existing.map(person=>person.node));
   return Array.from({length:count},(_,i) => {
     if (existing[i]) return existing[i];
     const rng = random((seed ^ Math.imul(i+1,0x7a1f0b26)) >>> 0),
       pick = values => values[Math.floor(rng()*values.length)],
-      {id,p,heading} = pick(pool);
-    return {node:id,p,angle:heading,rng,travel:0,speed:0.86+rng()*0.66,
-      style:{h:1.16+rng()*0.73,cloth:pick(coats),skin:pick(faces)}};
+      start = Array.from({length:8},()=>pick(pool)).find(node=>!occupied.has(node.id)) ?? pick(pool),
+      {id,p,heading} = start;
+    occupied.add(id);
+    return {node:id,p,angle:heading,rng,travel:0,speed:0.86+rng()*0.66,lane:0.20+rng()*0.73,
+      dog:i%12===5,style:{h:1.16+rng()*0.73,cloth:pick(coats),skin:pick(faces)}};
   });
+}
+
+function siteVisitorLane(width, lane) {
+  return Math.max(0,Math.min(2.8,width/2-0.38))*lane;
 }
 
 function advanceDistrictVisitors(people, network, elapsed, winter) {
   for (const a of people) {
+    const crowd = people.filter(b=>b!==a && Math.abs(a.p[1]-b.p[1])<0.55 &&
+      Math.hypot(a.p[0]-b.p[0],a.p[2]-b.p[2])<1.5);
+    const forward = [Math.cos(a.angle),0,Math.sin(a.angle)],
+      ahead = crowd.some(b=>{
+        const offset = sub(b.pose??b.p,a.pose??a.p);
+        return dot(offset,forward)>0.02 && dot(offset,forward)<0.93 &&
+          Math.abs(offset[0]*forward[2]-offset[2]*forward[0])<0.53;
+      });
     const waiting = Math.min(elapsed,a.pause ?? 0);
     a.pause = (a.pause ?? 0)-waiting;
-    let remaining = (elapsed-waiting)*a.speed*(winter ? 0.89 : 1);
+    let remaining = (elapsed-waiting)*a.speed*(winter ? 0.89 : 1)*(ahead?0.30:1);
     while (remaining > 0) {
       const choices = network.edges[a.node];
       if (!choices.length) break;
@@ -175,15 +194,33 @@ function advanceDistrictVisitors(people, network, elapsed, winter) {
         }
       }
     }
+    const current = network.nodes[a.node], next = network.nodes[a.edge?.to ?? a.node],
+      direction = [-Math.sin(a.angle),0,Math.cos(a.angle)],
+      width = Math.min(current.width,next.width, a.edge?.kind==='stairs' ? 1.6 : Infinity),
+      room = siteVisitorLane(width,1), normal = siteVisitorLane(width,a.lane);
+    let padding = 0;
+    for (const neighbour of crowd) {
+      const offset = sub(neighbour.pose??neighbour.p,a.p), sideways = dot(offset,direction)-normal,
+        distance = Math.hypot(dot(offset,forward),sideways);
+      if (distance<0.72) padding -= Math.sign(sideways||0.01)*(0.72-distance)*0.9;
+    }
+    const across = clamp(normal+padding,-room,room);
+    a.side = (a.side ?? across)+(across-(a.side ?? across))*Math.min(1,elapsed*5);
+    a.pose = a.p.map((x,i)=>x+direction[i]*a.side);
   }
 }
 
-function drawDistrictVisitors(people, visible) {
-  const mesh = meshBuilder();
+function drawDistrictVisitors(people, visible, mesh = meshBuilder()) {
   for (const a of people) {
-    if (!visible(a.p)) continue;
-    lowPolyPerson(mesh.box,a.p[0],a.p[1]+0.022,a.p[2],a.angle,
+    const p = a.pose ?? a.p;
+    if (!visible(p)) continue;
+    if (state.showPeople) lowPolyPerson(mesh.box,p[0],p[1]+0.022,p[2],a.angle,
       { ...a.style,stride:Math.sin(a.travel*10.9)*0.102 });
+    if (a.dog && state.showAnimals) {
+      const facing = [Math.cos(a.angle),Math.sin(a.angle)];
+      lowPolyDog(mesh.box,p[0]-facing[0]*0.89,p[1]+0.015,p[2]-facing[1]*0.89,a.angle,
+        {s:0.9,stride:Math.sin(a.travel*9)*0.058});
+    }
   }
   return mesh;
 }

@@ -395,45 +395,31 @@ function lowPolyWheelchair(box, quad, tri, x, y, z, a, opt = {}) {
   at(0, 1.27, -0.06, 0.25, 0.065, 0.24, rgb('#66564a'));
 }
 function lowPolyDog(box, x, y, z, a, opt = {}) {
-  const s = opt.s || 1,
-    col = rgb(opt.col || '#b79269');
-  box(x, y + 0.33 * s, z, 0.92 * s, 0.42 * s, 0.3 * s, a, col, true);
-  box(
-    x + 0.44 * s * Math.cos(a),
-    y + 0.45 * s,
-    z + 0.44 * s * Math.sin(a),
-    0.34 * s,
-    0.24 * s,
-    0.22 * s,
-    a,
-    col,
-    true
-  );
-  for (const side of [-1, 1])
-    box(
-      x + 0.52 * s * Math.cos(a) + side * 0.08 * -Math.sin(a),
-      y + 0.58 * s,
-      z + 0.52 * s * Math.sin(a) + side * 0.08 * Math.cos(a),
-      0.05 * s,
-      0.12 * s,
-      0.05 * s,
-      a,
-      rgb('#82684f'),
-      true
-    );
-  for (const sx of [-0.25, 0.15])
-    for (const sz of [-0.09, 0.09])
-      box(
-        x + sx * s * Math.cos(a) + sz * -Math.sin(a),
-        y + 0.12 * s,
-        z + sx * s * Math.sin(a) + sz * Math.cos(a),
-        0.08 * s,
-        0.24 * s,
-        0.08 * s,
-        a,
-        col,
-        true
-      );
+  const scale = opt.s || 1, fur = rgb(opt.col || '#ad8a66'), dark = rgb('#5f5044'),
+    chest = rgb('#c6ab87'), nose = rgb('#392f2d'), c = Math.cos(a), s = Math.sin(a),
+    stride = opt.stride ?? 0;
+  const at = (along,side,level,width,height,length,paint,yaw=a) =>
+    box(x+(c*along-s*side)*scale,y+level*scale,z+(s*along+c*side)*scale,
+      width*scale,height*scale,length*scale,yaw,paint,true);
+  at(-0.07,0,0.36,0.24,0.23,0.59,fur);
+  at(0.17,0,0.29,0.275,0.30,0.24,fur);
+  at(-0.30,0,0.35,0.27,0.21,0.25,fur);
+  at(0.31,0,0.43,0.18,0.22,0.23,chest);
+  at(0.45,0,0.52,0.20,0.181,0.23,fur);
+  at(0.59,0,0.51,0.135,0.11,0.19,chest);
+  at(0.676,0,0.546,0.102,0.063,0.040,nose);
+  for (const side of [-1,1]) {
+    at(0.41,side*0.091,0.53,0.067,0.16,0.12,dark,a+side*0.19);
+    at(0.505,side*0.103,0.617,0.013,0.022,0.024,nose);
+    for (const front of [-1,1]) {
+      const leg = front===1 ? 0.20 : -0.29, step = stride*side*front;
+      at(leg+step*0.35,side*0.104,0.18,0.085,0.22,0.105,fur);
+      at(leg+step,side*0.117,0.025,0.052,0.17,0.061,chest);
+      at(leg+step+0.028,side*0.117,0.015,0.065,0.046,0.102,dark);
+    }
+  }
+  for (let i=0;i<4;i++) at(-0.41-i*0.069,stride*i*0.25,0.45+i*0.033,
+    0.089-i*0.013,0.084-i*0.014,0.11,fur,a+stride*2.5);
 }
 function lowPolyBird(box, x, y, z, a, opt = {}) {
   const s = opt.s || 1,
@@ -1455,20 +1441,27 @@ function moduleExteriorDetails(model, seed) {
 }
 
 // Vacant public decks use the same footprint in Massing and Build.
-function drawDockDeck({ box }, slot, x, base, z, angle, color) {
+function drawDockDeck(mesh, slot, x, base, z, angle, color) {
+  const { box } = mesh;
   const thickness = MODULE_CASSETTE_DEPTH, y = base + DOCK_ENTRY.finish;
   box(x, y - thickness, z, MODULE.width, thickness, MODULE.depth, angle, color, true);
   const T = [-Math.sin(angle), Math.cos(angle)],
     D = [Math.cos(angle), Math.sin(angle)],
     rail = rgb('#687e73');
-  for (const side of [-1, 1]) {
-    const tx = x + side * 2.15 * T[0],
-      tz = z + side * 2.15 * T[1];
-    box(tx, y + 1.02, tz, 0.09, 0.08, MODULE.depth, angle, rail);
-    for (const d of [-8.7, -3, 3, 8.7])
-      box(tx + d * D[0], y, tz + d * D[1], 0.07, 1.06, 0.07, angle, rail);
+  if (mesh.guardDetail) {
+    const edge = (forward,side) => [x+forward*D[0]+side*2.15*T[0],y,z+forward*D[1]+side*2.15*T[1]];
+    for (const side of [-1,1]) drawGuardPanel(mesh,edge(-8.92,side),edge(8.92,side),rail,{endPost:true});
+    drawGuardPanel(mesh,edge(8.92,-1),edge(8.92,1),rail,{endPost:true});
+  } else {
+    for (const side of [-1, 1]) {
+      const tx = x + side * 2.15 * T[0],
+        tz = z + side * 2.15 * T[1];
+      box(tx, y + 1.02, tz, 0.09, 0.08, MODULE.depth, angle, rail);
+      for (const d of [-8.7, -3, 3, 8.7])
+        box(tx + d * D[0], y, tz + d * D[1], 0.07, 1.06, 0.07, angle, rail);
+    }
+    box(x + 8.92 * D[0], y + 1.02, z + 8.92 * D[1], 4.32, 0.08, 0.09, angle, rail);
   }
-  box(x + 8.92 * D[0], y + 1.02, z + 8.92 * D[1], 4.32, 0.08, 0.09, angle, rail);
   if (slot.use === 'garden') {
     for (const d of [-5.8, 0, 5.8])
       for (const side of [-1, 1]) {
@@ -1523,10 +1516,12 @@ function drawModuleBalcony(mesh, model, slot, base, pick = null, showDoor = true
     tri(point(0, 0, bottom), low, nextLow, slab);
     tri(point(0, 0, deck), nextTop, top, slab);
     quad(low, top, nextTop, nextLow, slab);
-    for (const up of [deck + 0.13, deck + guard]) line(curve(i, up), curve(i + 1, up), rail);
+    if (!mesh.guardDetail) for (const up of [deck + 0.13, deck + guard]) line(curve(i, up), curve(i + 1, up), rail);
   }
   quad(curve(segments, bottom), curve(segments, deck), curve(0, deck), curve(0, bottom), slab);
-  for (let i = 0; i <= segments; i += 2) {
+  if (mesh.guardDetail) {
+    for (let i=0; i<segments; i+=2) drawGuardPanel(mesh,curve(i,deck),curve(i+2,deck),rail,{endPost:i+2===segments});
+  } else for (let i = 0; i <= segments; i += 2) {
     const [x, y, z] = curve(i, deck);
     box(x, y, z, 0.045, guard, 0.045, slot.angle, rail);
   }
@@ -1973,21 +1968,68 @@ function mastSolarLayout(ride) {
     Array.from({length:6}, (_, j) => ({ y: low + i*1.82, angle: (j+0.5)*TAU/6, width }))).flat();
 }
 
-// The bridge edges and swing stairs use the same glass guards.
-function glassGuards({ quad, glass, line, ringPoint }) {
-  const guardGlass = rgb('#c7dbd9'),
-    guardFrame = rgb('#987753');
+// Guard components have depth and a deck connection so they read in the 3D exports.
+function drawGuardPanel(mesh, a, b, paint, { glazed = false, endPost = false, height = 1.10 } = {}) {
+  const run = Math.hypot(b[0]-a[0],b[2]-a[2]);
+  if (run < 0.045) return;
+  const rise = ([x,y,z], lift) => [x,y+lift,z],
+    angle = Math.atan2(b[2]-a[2],b[0]-a[0]), nx = -Math.sin(angle), nz = Math.cos(angle),
+    count = Math.ceil(run / (glazed ? 1.45 : 1.85)), cap = (p,q,r) =>
+      drawAssemblyMember(mesh,rise(p,height),rise(q,height),r,paint);
+  function post(p) {
+    mesh.box(p[0],p[1],p[2],0.14,0.023,0.14,angle,paint);
+    drawAssemblyMember(mesh,rise(p,0.018),rise(p,height),glazed ? 0.043 : 0.054,paint);
+  }
+  cap(a,b,glazed ? 0.052 : 0.061);
+  for (let i = 0; i < count; i++) {
+    const p = drawingMix(a,b,i/count), q = drawingMix(a,b,(i+1)/count), length = run/count;
+    post(p);
+    if (glazed && length > 0.11) {
+      const left = drawingMix(p,q,0.037/length), right = drawingMix(q,p,0.037/length),
+        glass = rgb('#aec9cb'), edge = (p,y,n) => [p[0]+n*nx,p[1]+y,p[2]+n*nz],
+        pane = sign => [edge(left,0.075,sign*0.008),edge(right,0.075,sign*0.008),
+          edge(right,height-0.035,sign*0.008),edge(left,height-0.035,sign*0.008)],
+        front = pane(1), back = pane(-1);
+      mesh.quad(...front,glass,mesh.glass,0.24);
+      // The small laminated edge reads against the slab even when the glass front is transparent.
+      mesh.quad(back[0],front[0],front[3],back[3],glass,mesh.glass,0.48);
+      mesh.quad(front[1],back[1],back[2],front[2],glass,mesh.glass,0.48);
+      drawAssemblyMember(mesh,rise(p,0.065),rise(q,0.065),0.038,paint);
+    } else if (!glazed) {
+      const divisions = Math.ceil(length/0.124);
+      drawAssemblyMember(mesh,rise(p,0.105),rise(q,0.105),0.031,paint);
+      for (let j=1; j<divisions; j++) {
+        const at = drawingMix(p,q,j/divisions);
+        drawAssemblyMember(mesh,rise(at,0.105),rise(at,height-0.026),0.023,paint);
+      }
+    }
+  }
+  if (endPost) post(b);
+}
+
+function glassGuards(mesh) {
+  const guardFrame = rgb('#647d74');
   function glassGuard(a, b) {
-    const head = ([x, y, z]) => [x, y + 1.1, z];
-    const topA = head(a), topB = head(b);
-    quad(a, b, topB, topA, guardGlass, glass, 0.38);
-    line(topA, topB, guardFrame);
+    if (mesh.guardDetail) drawGuardPanel(mesh,a,b,guardFrame,{glazed:true,endPost:true});
+    else {
+      const top = ([x,y,z]) => [x,y+1.10,z];
+      mesh.quad(a,b,top(b),top(a),rgb('#c7dbd9'),mesh.glass,0.38);
+      mesh.line(top(a),top(b),guardFrame);
+    }
   }
   function curvedGlassGuard(radius, y, start, end, outline = null) {
-    const cuts = coreBoundaryAngles(outline, start, end), point = outline?.point ?? ringPoint;
-    for (let i = 1; i < cuts.length; i++) {
-      if (cuts[i] - cuts[i - 1] > 1e-9)
-        glassGuard(point(radius, cuts[i - 1], y), point(radius, cuts[i], y));
+    const point = outline?.point ?? mesh.ringPoint;
+    if (!mesh.guardDetail) {
+      const cuts = coreBoundaryAngles(outline,start,end);
+      for (let i=1;i<cuts.length;i++) if (cuts[i]-cuts[i-1]>1e-9)
+        glassGuard(point(radius,cuts[i-1],y),point(radius,cuts[i],y));
+      return;
+    }
+    const ends = [start,...(outline ? coreFaceDividers(outline,start,end) : []),end].sort((a,b)=>a-b);
+    for (let i = 1; i < ends.length; i++) {
+      const from = ends[i-1], to = ends[i], pieces = Math.max(1,Math.ceil((to-from)*radius/1.38));
+      for (let k=0; k<pieces; k++) drawGuardPanel(mesh,point(radius,from+(to-from)*k/pieces,y),
+        point(radius,from+(to-from)*(k+1)/pieces,y),guardFrame,{glazed:true,endPost:i===ends.length-1 && k===pieces-1});
     }
   }
   return { glassGuard, curvedGlassGuard };
@@ -2012,10 +2054,11 @@ function drawRoofPromenadeGuards(mesh, model) {
       }
       for (let i = 1; i < boundaries.length; i++) {
         const a = boundaries[i-1], b = boundaries[i];
-        drawAssemblyMember(mesh, point(a,y+1.07), point(b,y+1.07), 0.069, steel);
-        mesh.line(point(a,y+0.51), point(b,y+0.51), steel);
-        drawAssemblyMember(mesh, point(a,y), point(a,y+1.09), 0.065, steel);
-        if (i === boundaries.length-1 && openings.length) drawAssemblyMember(mesh, point(b,y), point(b,y+1.09), 0.065, steel);
+        if (mesh.guardDetail) drawGuardPanel(mesh,point(a,y),point(b,y),steel,{endPost:i===boundaries.length-1 && openings.length>0});
+        else {
+          drawAssemblyMember(mesh,point(a,y+1.07),point(b,y+1.07),0.069,steel);
+          drawAssemblyMember(mesh,point(a,y),point(a,y+1.09),0.065,steel);
+        }
       }
     }
   }

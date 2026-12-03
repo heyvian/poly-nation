@@ -1,5 +1,11 @@
 # Changelog
 
+## Inhabited canals, Pumphouse arrival and Infinite Rinse infrastructure
+
+- Fit a Pumphouse forecourt with a low timber stage and freestanding seating beside the nearby lobby approach. Model the north-bank injection wellheads and lower-core recovery pipework, with a dedicated site cut and drawing.
+- Show people on fitted ride seats and in public summer boats. Add winter walkers, skaters, cross-country skiers and small vehicles on proposed canal ice, with dock-to-ice access where it fits. Give paths more varied walking lines, spacing and better-proportioned dogs.
+- Detail guards with solid handrails, post plates, glass panels and metal pickets at the main public and module edges. Carry the site changes into Windows Studio 0.3.11.
+
 ## Firehall drawing coverage and glazed lobby entrances
 
 - Include the fitted Firehall and its enclosed area in the programme schedule, plans, programme axonometrics and circulation diagrams. Show the crew hallway and the lower quay, and add a dedicated quay plan to the Phase 3 packet.

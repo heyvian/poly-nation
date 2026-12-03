@@ -9,7 +9,7 @@ const siteWorkspace = (() => {
     condition = $('siteCondition'),
     depth = $('siteCanalDepth'),
     waterToggle = $('siteShowWater'),
-    subgradeField = $('siteSubgradeField'), subgradeHeight = $('siteSubgradeHeight'), subgradeValue = $('siteSubgradeValue'),
+    subgradeField = $('siteSubgradeField'), subgradeTarget = $('siteSubgradeTarget'), subgradeHeight = $('siteSubgradeHeight'), subgradeValue = $('siteSubgradeValue'),
     contours = $('siteContours'),
     bearing = $('siteBearing'),
     grade = $('siteGrade'),
@@ -133,6 +133,7 @@ const siteWorkspace = (() => {
     contours.checked = saved.contours !== false;
     waterToggle.checked = saved.water !== false;
     mode = ['terrain', 'subgrade'].includes(saved.mode) ? saved.mode : 'plan';
+    subgradeTarget.value = saved.subgradeTarget === 'rinse' ? 'rinse' : 'firehall';
     subgradeOffset = Number.isFinite(saved.subgradeOffset) ? saved.subgradeOffset : null;
     if (mode === 'subgrade') Object.assign(view, SITE_SUBGRADE_CAMERA);
     freightPin = validSitePoint(saved.freightPin) ? saved.freightPin : null;
@@ -190,7 +191,7 @@ const siteWorkspace = (() => {
   }
 
   function siteSettings() {
-    return { pin, condition: condition.value, plan: sourcePicker.value, mode, landmarks, subgradeOffset,
+    return { pin, condition: condition.value, plan: sourcePicker.value, mode, landmarks, subgradeOffset, subgradeTarget:subgradeTarget.value,
       depth: depth.value, grade: grade.value, lookout: lookout.value, boatCapacity: Number(boatCapacity.value),
       linkDesign: linkDesign.checked, bearing: bearing.value, contours: contours.checked, water: waterToggle.checked,
       season: season.value, sunDate: sunDate.value, sunTime: sunTime.valueAsNumber, motion: animationToggle.checked,
@@ -261,9 +262,9 @@ const siteWorkspace = (() => {
     return supportPlan(model) ? supportCache.get(model).placed : model;
   }
 
-  function subgradeStudy(model) {
+  function subgradeStudy(model, target = 'firehall') {
     const plan = supportPlan(model);
-    return plan ? siteSubgradeStudy(model, plan, sceneOptions().canalDepth) : null;
+    return plan ? siteSubgradeStudy(model, plan, sceneOptions().canalDepth, target) : null;
   }
 
   const linked = () => Boolean(terrain && linkDesign.checked);
@@ -472,7 +473,10 @@ const siteWorkspace = (() => {
     }
     const plan = supportPlan(building);
     if (mode === 'subgrade') {
-      if (cutStudy?.plan !== plan) cutStudy = subgradeStudy(building);
+      subgradeTarget.querySelector('[value=rinse]').disabled = !plan.rinseWells;
+      if (subgradeTarget.value==='rinse' && !plan.rinseWells) subgradeTarget.value = 'firehall';
+      if (cutStudy?.plan !== plan || cutStudy.target !== subgradeTarget.value)
+        cutStudy = subgradeStudy(building,subgradeTarget.value);
       syncSiteSubgradeHeight(subgradeField, subgradeHeight, subgradeValue, cutStudy, subgradeOffset);
       scene = siteSubgradeCut(cutStudy, subgradeHeight.valueAsNumber);
       if (renderer) uploadWebGLMesh(context, renderer, scene);
@@ -580,15 +584,24 @@ const siteWorkspace = (() => {
     if (winter) drawWinterPatioEnclosures(mesh, placed, plan, snowOptions);
     drawSitePublicRealm(mesh, plan, winter, features.plazas.filter(Boolean));
     drawSiteAttractions(mesh, features, terrain, 0, false, null, winter);
+    const canal = study ? (study.canal ??= {})[winter ? 'winter' : 'summer'] ??= fitSiteCanalLife(plan,features,winter) :
+      fitSiteCanalLife(plan,features,winter);
+    drawSiteIceAccess(mesh,canal.ramps);
     const airship = siteCargoFlight(placed, plan, features);
     mesh.siteCargoFlight = airship;
-    const motion = { features, airship, terrain, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
+    const motion = { features, airship, terrain, canal:canal.routes, crane:placed.crane, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
       time: 0, phase: staticScene || nativeMotion ? 0 : attractionTime, winter, customWheel: Boolean(wheelOBJ) };
     drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter, nativeMotion);
     drawSiteCargoBlimp(mesh, airship, motion.phase, nativeMotion);
     if (staticScene) return { mesh, motion: null };
+    if (nativeMotion) {
+      motion.nativeCanal = districtCanalTravel(motion,visitors.valueAsNumber);
+      drawSiteCanalLife(mesh,motion.nativeCanal,motion.phase,true);
+      motion.nativeVisitors = motion.nativeCanal.length +
+        drawDistrictRidePassengers(mesh,motion,plan,Math.floor(visitors.valueAsNumber/2),true);
+    }
     if (walking) {
-      mesh.siteVisitorMotion = { walking, time: 0, winter,
+      mesh.siteVisitorMotion = { walking, motion, time: 0, winter,
         get people() { return walking.people; },
         visible: ([x,,z]) => !contextRadius || Math.hypot(x-plan.position[0],z-plan.position[1]) < contextRadius };
       syncDistrictPopulation(mesh);
@@ -621,20 +634,26 @@ const siteWorkspace = (() => {
     const elapsed = people.time ? Math.min(1.2, (now - people.time) / 1000) : 0;
     people.time = now;
     const changed = syncDistrictPopulation(mesh, elapsed);
-    syncDistrictCounts(people.people.length);
+    syncDistrictCounts(people.count);
     if (!changed) return rides;
     updateScenePopulation(mesh, gl, gpu, cut, !Number.isFinite(cut));
     return true;
   }
 
   function syncDistrictPopulation(mesh, elapsed = 0) {
-    const { walking, winter, visible } = mesh.siteVisitorMotion, { network, plan } = walking,
-      count = network.nodes.length ? visitors.valueAsNumber : 0, previous = walking.people.length,
-      previouslyDrawn = Boolean(mesh.sitePopulation);
-    if (previous !== count)
-      walking.people = placeDistrictVisitors(network,count,state.seed,plan.position,walking.people);
-    if (count) advanceDistrictVisitors(walking.people, network, elapsed, winter);
-    mesh.sitePopulation = count && state.showPeople ? drawDistrictVisitors(walking.people,visible) : null;
+    const activity = mesh.siteVisitorMotion, { walking, winter, visible, motion } = activity,
+      { network, plan } = walking, count = network.nodes.length ? visitors.valueAsNumber : 0,
+      previouslyDrawn = Boolean(mesh.sitePopulation), population = meshBuilder(),
+      canal = districtCanalTravel(motion,count);
+    if (state.showPeople) drawSiteCanalLife(population,canal,motion.phase);
+    const riders = state.showPeople ? drawDistrictRidePassengers(population,motion,plan,Math.floor(count/2)) : 0,
+      walkingCount = Math.max(0,count-canal.length-riders);
+    if (walking.people.length !== walkingCount)
+      walking.people = placeDistrictVisitors(network,walkingCount,state.seed,plan.position,walking.people);
+    if (walkingCount) advanceDistrictVisitors(walking.people,network,elapsed,winter);
+    activity.count = count;
+    mesh.sitePopulation = count && (state.showPeople || state.showAnimals) ?
+      drawDistrictVisitors(walking.people,visible,population) : null;
     return previouslyDrawn || Boolean(mesh.sitePopulation);
   }
 
@@ -1274,6 +1293,7 @@ const siteWorkspace = (() => {
     $('sitePlaceMode').setAttribute('aria-pressed', String(showPlan));
     $('siteTerrainMode').setAttribute('aria-pressed', String(mode === 'terrain'));
     $('siteSubgradeMode').setAttribute('aria-pressed', String(mode === 'subgrade'));
+    subgradeTarget.closest('label').hidden = mode !== 'subgrade' || !terrain;
     subgradeField.hidden = mode !== 'subgrade' || !terrain;
     $('sitePlanPanel').hidden = $('sitePlanField').hidden = $('sitePlanExtentField').hidden = !showPlan;
     $('siteTerrainPanel').hidden = showPlan;
@@ -1648,6 +1668,11 @@ const siteWorkspace = (() => {
   $('sitePlaceMode').onclick = () => { if (!editorBusy) setMode('plan'); };
   $('siteTerrainMode').onclick = () => { if (!editorBusy) setMode('terrain'); };
   $('siteSubgradeMode').onclick = () => { if (!editorBusy) setMode('subgrade'); };
+  subgradeTarget.onchange = () => {
+    subgradeOffset = null;
+    rebuild(true);
+    save();
+  };
   subgradeHeight.oninput = () => {
     subgradeOffset = subgradeHeight.valueAsNumber;
     syncSiteSubgradeHeight(subgradeField, subgradeHeight, subgradeValue, cutStudy, subgradeOffset);

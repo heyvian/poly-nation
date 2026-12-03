@@ -727,15 +727,11 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
             start = edge(a), end = edge(b), deck = (a + b) / 2 >= seatFrom && (a + b) / 2 <= seatTo,
             exposed = Math.max(start[1] - ground(start), end[1] - ground(end)),
             rise = ([x, y, z], d) => [x, y + d, z],
-            railTop = clipDrawingLine(rise(start, 1.13), rise(end, 1.13), viewCuts),
-            midRail = clipDrawingLine(rise(start, 0.57), rise(end, 0.57), viewCuts),
+            railBase = clipDrawingLine(start, end, viewCuts),
             girder = clipDrawingLine(rise(start, -depth / 2), rise(end, -depth / 2), viewCuts);
           if (!deck && exposed < 0.55) continue;
-          if (railTop) drawAssemblyMember(mesh, ...railTop, 0.073, rail);
-          if (midRail) mesh.line(...midRail, rail);
+          if (railBase) drawGuardPanel(mesh,...railBase,rail,{endPost:i===count-1});
           if (girder) drawAssemblyMember(mesh, ...girder, 0.13, beam, depth);
-          if (viewCuts.every((plane) => drawingDistance(start, plane) <= 0))
-            mesh.box(start[0], start[1], start[2], 0.095, 1.15, 0.095, part.angle, rail);
         }
       }
     }

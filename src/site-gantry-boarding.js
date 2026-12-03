@@ -64,8 +64,7 @@ function drawSiteGantryBoarding(mesh, plan, winter = false) {
   }
   for (let i = -ends; i < ends; i += 2.5) {
     if (i > -2.8 && i < 2.8) continue;
-    drawAssemblyMember(mesh, p(i,outer), p(i,outer,deck+1.10), 0.066, rail);
-    drawAssemblyMember(mesh, p(i,outer,deck+1.10), p(Math.min(i+2.5,ends),outer,deck+1.10), 0.063, rail);
+    drawGuardPanel(mesh,p(i,outer),p(Math.min(i+2.5,ends),outer),rail,{endPost:i+2.5>=ends});
     if (Math.abs(i) > 4.5) {
       const landing = 7 + Math.round((Math.abs(i) - 7) / 3.95) * 3.95;
       if (Math.abs(Math.abs(i) - landing) > 0.8) drawAssemblyMember(mesh,

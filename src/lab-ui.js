@@ -55,7 +55,7 @@ function updateScenePopulation(mesh, context, renderer, cut, roofVisible) {
   mesh.population = population;
   if (mesh.motionPlacement) for (const kind of ['solid', 'lines'])
     placeMotionVertices(population[kind], 0, population[kind].length, mesh.motionPlacement);
-  if (mesh.sitePopulation && state.showPeople) for (const kind of ['solid', 'lines'])
+  if (mesh.sitePopulation) for (const kind of ['solid', 'lines'])
     population[kind] = population[kind].concat(mesh.sitePopulation[kind]);
   if (renderer && context) {
     for (const k of ['solid', 'lines']) {

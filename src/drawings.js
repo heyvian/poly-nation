@@ -926,10 +926,12 @@ const openDrawingWorkspace = (() => {
 
   // Give the wet floor its own drawing so the slips can be read as a plan beside the Firehall sections.
   function renderSiteSubgradePlan(study, index, offset = study.initial) {
-    const { plan } = study, bay = plan.boatBay, paper = SITE_SECTION_PAPER,
+    const { plan } = study, rinse = study.target === 'rinse' ? plan.rinseWells : null,
+      bay = rinse ? null : plan.boatBay, paper = SITE_SECTION_PAPER,
       w = paper.width * DRAWING_PIXELS_PER_INCH, h = paper.height * DRAWING_PIXELS_PER_INCH,
       margin = 48, top = 142, ink = '#223b35', rule = '#9aaea1',
-      title = bay ? 'Firehall · Below-grade plan' : 'Below-grade site plan', svg = studySVG(w, h, title),
+      title = rinse ? 'Infinite Rinse groundwater network' : bay ? 'Firehall · Below-grade plan' : 'Below-grade site plan',
+      svg = studySVG(w, h, title),
       mesh = siteSubgradeCut(study, offset),
       geometry = drawingGeometry(mesh, sourceModel, {
         include: ({ layer }) => !/Ripples|Concrete_Details|Overhead_Crew_Connection/.test(layer)
@@ -946,7 +948,7 @@ const openDrawingWorkspace = (() => {
     svg.setAttribute('width', paper.width + 'in');
     svg.setAttribute('height', paper.height + 'in');
     svg.setAttribute('font-family', 'system-ui, sans-serif');
-    svg.dataset.siteSection = 'subgrade-plan';
+    svg.dataset.siteSection = rinse ? 'groundwater-plan' : 'subgrade-plan';
     svg.dataset.siteParcel = '4';
     studyMark(svg, 'rect', { width: w, height: h, fill: '#ffffff' });
     svg.append(tile);
@@ -958,6 +960,28 @@ const openDrawingWorkspace = (() => {
     for (const y of [125, h - 76]) studyMark(svg, 'line', { x1: margin, y1: y, x2: w - margin, y2: y, stroke: rule });
     const project = ([x, z]) => [frame.originX + dot([x, 0, z], frame.basis.right) * frame.scale,
       frame.originY - dot([x, 0, z], frame.basis.up) * frame.scale];
+    if (rinse) {
+      const annotation = points => points.map(project).map(point=>point.join(',')).join(' '),
+        mark = (point,n) => {
+          const [cx,cy] = project(point);
+          studyMark(area,'circle',{cx,cy,r:10,fill:'#fff',stroke:ink,'stroke-width':1.1});
+          studyMark(area,'text',{x:cx,y:cy+4,fill:ink,'font-size':11,'font-weight':700,'text-anchor':'middle'},String(n));
+        },
+        header = rinse.wellheads[Math.floor(rinse.wellheads.length/2)],
+        service = [rinse.combine[0],rinse.combine[2]],
+        rim = Array.from({length:97},(_,i)=>siteLine(plan.position,i*TAU/96)(sourceModel.R));
+      studyMark(area,'polyline',{points:annotation(rim),fill:'none',stroke:'#bac2b7','stroke-width':1.2,'stroke-dasharray':'4 4'});
+      studyMark(area,'polyline',{points:annotation([...rinse.wellheads]),fill:'none',stroke:'#467b83','stroke-width':2.6});
+      studyMark(area,'polyline',{points:annotation([header,service]),fill:'none',stroke:'#467b83','stroke-width':2.6,'stroke-dasharray':'7 4'});
+      const [tx,tz] = rinse.takeoff, [x,,z] = rinse.endpoint;
+      studyMark(area,'polyline',{points:annotation([[tx,tz],service,[x,z]]),fill:'none',stroke:'#af785b','stroke-width':2.6});
+      for (const [index,[point,label]] of [[header,'North injection wells'],[service,'Lower-core recovery manifold'],
+        [[x,z],'Riser to Infinite Rinse programme']].entries()) {
+        mark(point,index+1);
+        text(margin+index*286,h-49,String(index+1)+'   '+label,13);
+      }
+      text(margin,h-28,'Blue · treated-water injection   /   Terracotta · groundwater recovery   /   Dashed ring · core above',12);
+    }
     if (bay && offset < 0) studyMark(area, 'polygon', { points: bay.connection.outline.map(project).join(' '),
       fill: 'none', stroke: ink, 'stroke-width': 1.5, 'stroke-dasharray': '4 3' });
     if (bay && plan.floor + offset > bay.deck) {
@@ -1386,6 +1410,7 @@ const openDrawingWorkspace = (() => {
       return siteDrawingPreview(svg, title, index);
     });
     sections.push(renderSiteSubgradePlan(siteWorkspace.subgradeStudy(sourceModel), sections.length));
+    if (plan.rinseWells) sections.push(renderSiteSubgradePlan(siteWorkspace.subgradeStudy(sourceModel,'rinse'),sections.length));
     sections.push(renderSiteFoundationAxo(study, contextGeometry, scales, pale, sections.length));
     const lettering = renderCanalLettering(study, sections.length);
     if (lettering) sections.push(lettering);

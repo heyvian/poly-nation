@@ -820,6 +820,8 @@ function siteFoundationPlan(model, terrain, {
   plan.gantryBoarding = siteGantryBoarding(model, plan, paths, context);
   plan.climbingPlaza = siteClimbingPlaza(model, plan, publicNetwork, context);
   plan.publicZones = sitePublicRealm(model, plan, registration, publicNetwork, context);
+  plan.pumphousePlaza = fitPumphousePlaza(model, plan, registration, context);
+  plan.rinseWells = fitSiteRinseWells(model, plan, registration, paths);
   plan.contextReach = Math.max(plan.contextReach, ...plan.publicZones.map(zone => zone.r + zone.depth));
   return plan;
 }
@@ -1150,9 +1152,12 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
       }
     }
   }
+  mesh.guardDetail = true;
   if (plan.groundCanalBridge) drawGroundCanalBridge(mesh, model, plan, atrium);
   drawCanalAtriumEnclosure(mesh, plan, winter);
   drawSiteModuleBerth(mesh, plan, winter);
+  drawPumphousePlaza(mesh, plan, winter);
+  drawSiteRinseWells(mesh, plan);
   if (showRunwaySupports) drawSiteGantryBoarding(mesh, plan, winter);
 }
 

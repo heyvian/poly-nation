@@ -412,8 +412,7 @@ function drawSiteRideAccess(mesh, access, wood, steel, winter = false) {
     if (next[0] - previous[0] < 1e-5) continue;
     for (const side of [-1, 1]) {
       drawAssemblyMember(mesh, edge(previous, side, -0.12), edge(next, side, -0.12), 0.13, steel);
-      if (i === 1 || i === levels.length - 1 || i % 4 === 0) drawAssemblyMember(mesh,
-        edge(previous, side), edge(previous, side, 1.04), 0.061, steel);
+
     }
   }
   if (access.path && terrain) {
@@ -451,7 +450,7 @@ function drawSiteRideAccess(mesh, access, wood, steel, winter = false) {
   for (const side of [-1, 1]) {
     const hand = levels.filter((_, i) => i === 0 || i === levels.length - 1 || i % 4 === 0);
     for (let i = 1; i < hand.length; i++)
-      drawAssemblyMember(mesh, edge(hand[i - 1], side, 1.04), edge(hand[i], side, 1.04), 0.066, steel);
+      drawGuardPanel(mesh,edge(hand[i-1],side),edge(hand[i],side),steel,{endPost:i===hand.length-1});
   }
 }
 
@@ -676,7 +675,8 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
           const low = rings[band], high = rings[band + 1],
             corners = [point(low, j + 1), point(low, j), point(high, j), point(high, j + 1)];
           const door = j === 0 && band >= 1 && band <= 3;
-          mesh.quad(...corners, door ? rgb('#729296') : band >= 2 && band <= 3 ? glass : body);
+          if (band >= 2 && band <= 3) mesh.quad(...corners,glass,mesh.glass,0.44);
+          else mesh.quad(...corners,door ? rgb('#729296') : body);
           if (door || band >= 2 && band <= 3) {
             mesh.line(corners[1], corners[2], steel);
             mesh.line(corners[2], corners[3], steel);

@@ -66,7 +66,7 @@ func configure(root: Node3D, definitions: Array, is_winter: bool, keep_time: boo
 	var material := StandardMaterial3D.new()
 	material.vertex_color_use_as_albedo = true
 	material.roughness = 0.79
-	for setup in [["body",sphere,9],["limb",cylinder,20],["tire",tire,2]]:
+	for setup in [["body",sphere,14],["limb",cylinder,20],["tire",tire,2]]:
 		var field := MultiMesh.new()
 		field.transform_format = MultiMesh.TRANSFORM_3D
 		field.use_colors = true
@@ -160,14 +160,26 @@ func _rider(frame: Transform3D, style: int, cadence: float, chair: bool) -> void
 func _ground_animal(frame: Transform3D, kind: String, gait: float, style: int) -> void:
 	if kind == "dog":
 		var fur := HAZEL.lerp(OAT,style%6/9.0)
-		_body(frame,Vector3(-0.02,0.41,0),Vector3(0.66,0.34,0.26),fur)
-		_body(frame,Vector3(0.35,0.55,0),Vector3(0.27,0.27,0.245),fur)
-		_body(frame,Vector3(0.49,0.509,0),Vector3(0.18,0.13,0.16),SHADE)
-		_limb(frame,Vector3(-0.33,0.46,0),Vector3(-0.59,0.61,sin(gait)*0.095),0.084,fur)
+		var chest := fur.lerp(OAT,0.31)
+		_body(frame,Vector3(-0.07,0.455,0),Vector3(0.70,0.27,0.255),fur)
+		_body(frame,Vector3(0.20,0.445,0),Vector3(0.26,0.35,0.292),fur)
+		_body(frame,Vector3(-0.30,0.443,0),Vector3(0.228,0.269,0.26),fur)
+		_limb(frame,Vector3(0.22,0.49,0),Vector3(0.42,0.622,0),0.19,chest)
+		_body(frame,Vector3(0.427,0.619,0),Vector3(0.255,0.214,0.192),fur,-0.10)
+		_body(frame,Vector3(0.554,0.579,0),Vector3(0.21,0.116,0.132),chest)
+		_body(frame,Vector3(0.646,0.593,0),Vector3(0.051,0.061,0.087),BLACK)
+		var tail := Vector3(-0.58,0.569,sin(gait)*0.074)
+		_limb(frame,Vector3(-0.37,0.49,0),tail,0.077,fur)
+		_limb(frame,tail,tail+Vector3(-0.146,0.063,sin(gait)*0.062),0.045,fur)
 		for side in [-1,1]:
-			for along in [-0.27,0.20]:
-				_limb(frame,Vector3(along,0.38,side*0.094),Vector3(along+sin(gait*1.7)*side*signf(along)*0.112,0.035,side*0.115),0.076,fur)
-			_body(frame,Vector3(0.32,0.59,side*0.119),Vector3(0.123,0.169,0.072),HAZEL)
+			for along in [-0.272,0.195]:
+				var step := sin(gait*1.39)*float(side)*signf(along)
+				var joint := Vector3(along+0.034+step*0.083,0.214,side*0.115)
+				var paw := Vector3(along+step*0.108,0.038+maxf(0.0,step)*0.051,side*0.118)
+				_limb(frame,Vector3(along,0.405,side*0.095),joint,0.086,fur)
+				_limb(frame,joint,paw,0.048,chest)
+			_body(frame,Vector3(0.39,0.611,side*0.105),Vector3(0.11,0.161,0.060),HAZEL,0.34)
+			_body(frame,Vector3(0.482,0.662,side*0.085),Vector3(0.029,0.030,0.024),BLACK)
 		return
 	var hare := kind == "hare"
 	var fur := OAT.lerp(Color("#f4f5ef"),0.7) if winter and hare else HAZEL.lerp(OAT,0.22 if hare else 0.06)
@@ -205,7 +217,7 @@ func _place(actor: Dictionary, delta: float, observer: Vector3) -> Transform3D:
 	var points: PackedVector3Array = actor.points
 	var lengths: PackedFloat32Array = actor.lengths
 	var total: float = actor.total
-	var travelled: float = actor.origin+time*actor.speed
+	var travelled: float = actor.origin+time*actor.speed-float(actor.get("spacing_delay",0.0))
 	var position := fposmod(travelled,total if actor.loop else 2.0*total)
 	var returning := position > total
 	if returning:
@@ -239,13 +251,35 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool) -> v
 		return
 	time += delta
 	written.clear()
+	var positions: Array[Vector3] = []
 	for actor in actors:
+		positions.append(actor.get("last_position",Vector3.INF))
+	for id in actors.size():
+		var actor := actors[id]
 		if not (people if actor.human else wildlife):
 			continue
 		var frame := _place(actor,delta,observer)
 		if not frame.origin.is_finite():
 			continue
-		var gait := (time*float(actor.speed)+float(actor.origin))*(11.1 if actor.kind == "walk" else 6.8)
+		if actor.human:
+			# Approach more slowly when someone occupies the same lane or crosses ahead.
+			var advance := frame.basis.x.normalized()
+			var offset := Vector3.ZERO
+			for other in positions.size():
+				if other == id or not actors[other].human or not positions[other].is_finite():
+					continue
+				var gap := positions[other]-frame.origin
+				var forward := gap.dot(advance)
+				var side := gap.dot(frame.basis.z)
+				if absf(gap.y) > 0.40 or gap.length_squared() > 0.92*0.92:
+					continue
+				if forward > 0.06 and absf(side) < 0.39:
+					actor.spacing_delay = float(actor.get("spacing_delay",0.0))+delta*float(actor.speed)*0.58
+				if gap.length_squared() < 0.60*0.60:
+					offset += frame.basis.z*(-0.15 if side >= 0.0 else 0.15)
+			frame.origin += offset.limit_length(0.23)
+			actor.last_position = frame.origin
+		var gait := (time*float(actor.speed)+float(actor.origin)-float(actor.get("spacing_delay",0.0)))*(11.1 if actor.kind == "walk" else 6.8)
 		var style := int(actor.style)
 		match actor.kind:
 			"walk": _person(frame,style,gait)

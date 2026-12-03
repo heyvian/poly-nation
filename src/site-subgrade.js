@@ -4,9 +4,10 @@ const SITE_SUBGRADE_CAMERA = Object.freeze({ az: -Math.PI / 2, el: Math.PI / 2 }
 
 // The quay, canal and crew connection use the installed site datums. Frame the fitted
 // hall and its launch apron, or the raised core when there is no marine wing.
-function siteSubgradeStudy(model, plan, canalDepth) {
-  const bay = plan.boatBay, { floor, position: [x, z] } = plan, reach = plan.radius,
-    footprint = bay ? [...bay.outline, ...bay.clearance, ...bay.connection.outline, ...(bay.workshop?.outline ?? [])] :
+function siteSubgradeStudy(model, plan, canalDepth, target = 'firehall') {
+  const rinse = target === 'rinse' ? plan.rinseWells : null,
+    bay = rinse ? null : plan.boatBay, { floor, position: [x, z] } = plan, reach = plan.radius,
+    footprint = rinse ? [...rinse.wellheads,[rinse.combine[0],rinse.combine[2]],[rinse.endpoint[0],rinse.endpoint[2]]] : bay ? [...bay.outline, ...bay.clearance, ...bay.connection.outline, ...(bay.workshop?.outline ?? [])] :
       [[x - reach, z - reach], [x + reach, z + reach]],
     xs = footprint.map(p => p[0]), zs = footprint.map(p => p[1]),
     minX = Math.min(...xs) - 5, maxX = Math.max(...xs) + 5,
@@ -14,9 +15,9 @@ function siteSubgradeStudy(model, plan, canalDepth) {
     extent = Math.max(maxX - minX, maxZ - minZ) / 2,
     roomLevels = plan.lowerRooms.map(room => room.level), waterLevel = plan.water?.level,
     lowerLevel = Math.min(bay?.deck ?? floor, waterLevel < floor ? waterLevel : floor, ...roomLevels, floor - 0.6),
-    bottom = lowerLevel - (bay ? Math.max(1.3, canalDepth) : 1.3),
+    bottom = rinse ? rinse.buried-2 : lowerLevel - (bay ? Math.max(1.3, canalDepth) : 1.3),
     min = Math.ceil((lowerLevel - floor + 0.05) * 10) / 10, max = 1.5,
-    first = bay ? Math.max(bay.deck + 1.25, bay.level + bay.boat.airDraft + 0.15) :
+    first = rinse ? floor+0.15 : bay ? Math.max(bay.deck + 1.25, bay.level + bay.boat.airDraft + 0.15) :
       roomLevels.length ? Math.max(...roomLevels) + 1.2 : floor - 0.45,
     initial = clamp(Math.round((first - floor) * 10) / 10, min, max),
     sides = [{ x: 1, y: 0, z: 0, level: maxX }, { x: -1, y: 0, z: 0, level: -minX },
@@ -29,22 +30,30 @@ function siteSubgradeStudy(model, plan, canalDepth) {
         const line = clipDrawingLine(...bank.line, sides);
         return line ? [{ ...bank, line }] : [];
       });
-    // Open water at the working slips keeps the rescue boats and the launch route visible.
-    addSiteWater(mesh, plan.terrain, { faces, banks }, { showWater: true, canalDepth, canalGraffiti: false });
+    if (rinse) {
+      // Keep the bank alignment legible above the buried pipework without covering the header.
+      mesh.mark('Site_Infinite_Rinse_Canal_Outline','Canal bank projected over the underground network');
+      for (const { kind,line } of banks) if (kind==='proposed') mesh.line(...line,rgb('#9eaeaa'));
+    } else {
+      // Open water at the working slips keeps the rescue boats and the launch route visible.
+      addSiteWater(mesh, plan.terrain, { faces, banks }, { showWater: true, canalDepth, canalGraffiti: false });
+    }
   }
   drawSiteFoundations(mesh, model, plan, false, canalDepth, siteCanalOpening(plan));
-  return { plan, mesh, min, max, initial, extent, sides, bottom, centre: [(minX + maxX) / 2, (minZ + maxZ) / 2] };
+  return { plan, mesh, min, max, initial, extent, sides, bottom, target:rinse?'rinse':'firehall', centre: [(minX + maxX) / 2, (minZ + maxZ) / 2] };
 }
 
 // Clip the shared geometry at the selected elevation while retaining its named mesh layers.
 function siteSubgradeCut(study, offset) {
-  const { plan, mesh: source, extent, sides, bottom, centre: [x, z], min, max, initial } = study,
+  const { plan, mesh: source, extent, sides, bottom, centre: [x, z], min, max, initial, target } = study,
     height = plan.floor + clamp(offset ?? initial, min, max), mesh = meshBuilder(),
     planes = [{ x: 0, y: 1, z: 0, level: height }, { x: 0, y: -1, z: 0, level: -bottom }, ...sides];
   for (const [index, group] of source.groups.entries()) {
     // Keep the launch banks and opposite quay as context. Isolated piles and fixtures
     // read as floating fragments once the surrounding grade is removed.
-    if (plan.boatBay && !/^Site (?:canal|Bow River|moat|water banks)|^Site_(?:Firehall_|Canal_(?:Concrete|Atrium_Dock))/.test(group.layer)) continue;
+    if (target === 'rinse' && !/^Site_(?:Infinite_Rinse|Foundation_(?:Stem|Platforms)|Canal_Concrete)/.test(group.layer) &&
+      !/^Site (?:canal water|Bow River water)$/.test(group.layer)) continue;
+    if (target !== 'rinse' && plan.boatBay && !/^Site (?:canal|Bow River|moat|water banks)|^Site_(?:Firehall_|Canal_(?:Concrete|Atrium_Dock))/.test(group.layer)) continue;
     if (group.layer === 'Site_Atrium_Engineered_Fill') continue;
     mesh.mark(group.layer, group.name);
     for (const kind of ['solid', 'glass', 'lines']) {
@@ -62,7 +71,7 @@ function siteSubgradeCut(study, offset) {
     }
     if (['solid', 'glass', 'lines'].every(kind => mesh[kind].length === mesh.groups.at(-1)[kind])) mesh.groups.pop();
   }
-  const outline = plan.boatBay?.connection.outline;
+  const outline = target === 'rinse' ? null : plan.boatBay?.connection.outline;
   if (outline && height < plan.floor) {
     // Project the crew route in plan so the lower slips still read in relation to the occupied ring.
     mesh.mark('Site_Firehall_Overhead_Crew_Connection', 'Dashed projection of ground-floor crew hallway');

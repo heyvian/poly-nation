@@ -582,6 +582,7 @@ func _install_scene(result: Dictionary) -> void:
 	rides_running = authored.site.get("motion",true)
 	show_people = authored.state.get("showPeople",true)
 	show_wildlife = authored.state.get("showAnimals",true)
+	_show_seasonal_visitors()
 	if rides_running and not keep_view and not smoke and not swing.data.is_empty():
 		swing.clock = maxf(0.0,float(swing.data.boarding)-2.0)
 	var life: Dictionary = scene_meta.get("life",{})
@@ -716,9 +717,15 @@ func _life_changed(setting: String, enabled: bool) -> void:
 		"people":
 			show_people = enabled
 			authored.state.showPeople = enabled
+			_show_seasonal_visitors()
 		"wildlife":
 			show_wildlife = enabled
 			authored.state.showAnimals = enabled
+
+func _show_seasonal_visitors() -> void:
+	for id in scene_meta.get("occupied",[]):
+		if baked_nodes.has(id):
+			baked_nodes[id].visible = show_people
 
 func _process(delta: float) -> void:
 	if world == null:

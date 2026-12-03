@@ -9,6 +9,7 @@ function exploreGround(mesh) {
       /^Site_(?:District_Paths|District_Pedestrian_Bridge_(?:Decks|Approaches)|Foundation_Platform|Canal_Lookout_Deck)/,
       /^Site_(?:Access_(?:Lobby_Walks|Stairs|Ramps|Moat_Approaches)|Gantry_Ride_Boarding|Firehall_Quay_Stair|Canal_Atrium_Water_Stair)/,
       /^Site_Firehall_Boat_Core_Joint$/,
+      /^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/,
       /^Site_Attraction_.*(?:Stairs|Gangway|Bank_Path|Boarding|Station|Dock)/,
       /^Assembly_(?:Floor_|Roof_Deck|Greenhouse_Ground|Atrium_(?:Bridges|.*Stair)|Lobby_Galleries|Open_)/,
       /^(?:Assembly_Module_(?:Chassis|Terrace|Dock_Collar)|Assembly_Dock_(?:Threshold|Passage)|Circulation_.*_Dock_Thresholds)/,
@@ -26,7 +27,7 @@ function exploreGround(mesh) {
     decoration = /(?:^|_)Ice(?:_|$)|Snow|Graffiti|Paving_Joint|Grain|Shadows|Light|Gondolas|Boarding_Step|_Planting|_Grass|_Rooftop_Panels/i;
   for (const [index, group] of mesh.groups.entries()) {
     const { layer } = group, next = mesh.groups[index + 1];
-    if (decoration.test(layer)) continue;
+    if (decoration.test(layer) && !/^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/.test(layer)) continue;
     // The lift trip keeps the visitor inside its car. Winter module doors open on approach.
     if (/^Assembly_(?:Core_Lift_Cab(?:_Door)?|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
     const walks = walkable.some(pattern => pattern.test(layer)), blocks = obstacles.some(pattern => pattern.test(layer));

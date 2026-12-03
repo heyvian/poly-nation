@@ -74,6 +74,7 @@ function desktopScene(mesh, center, finishResolver) {
   const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
   const under = (layer, kind, vertices, i) => {
+    if (/^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/.test(layer)) return vertices[i+4] > 0.55;
     if (ornament.test(layer)) return false;
     if (kind === 'glass') return /Guard|Glazing|Module_Skin|Patio_Enclosure/.test(layer) && Math.abs(vertices[i+4]) < 0.8;
     return solidBlock.test(layer) || /^Atrium_(?:Filter_Bed_Media|Bathing_Pool_Ceramic|Mast_Timber)/.test(layer) ||
@@ -87,7 +88,7 @@ function desktopScene(mesh, center, finishResolver) {
       if (end <= from || layer === 'Swing_Crown_and_Seats' || (layer === 'Reference' && kind !== 'solid')) continue;
       const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer),
         binding = group.nativeMotion ? 'Desktop_Motion' : movement?.[1] ?? '',
-        label = group.nativeMotion ?? name;
+        label = group.nativeMotion ?? name, occupied = /^(?:Site_Attraction_Passengers|Site_Canal_Public_Travel)$/.test(layer);
       const finishFor = finishResolver(layer,name);
       const keyFor = i => {
         const style = finishes[i/10] || (layer === 'Desktop_Swing_Chain' ? RENDER_SURFACE.steel : 0);
@@ -96,12 +97,12 @@ function desktopScene(mesh, center, finishResolver) {
         const rideLens = kind === 'solid' && a[i+9] === RIDE_LENS,
           collides = !binding && !rideLens && under(layer, kind, a, i);
         const finish = finishFor(style,blend,rideLens,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0);
-        return [tile, style, blend, collides, binding, ...finish].join('|');
+        return [tile, style, blend, collides, binding, ...finish, occupied].join('|');
       };
       sources.push({ a, kind, from, end, keyFor });
       for (let i = from; i+29 < end; i += 30) {
         const key = keyFor(i);
-        if (!bins.has(key)) bins.set(key, { key, name: label, count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
+        if (!bins.has(key)) bins.set(key, { key, name: label, occupied, count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
         bins.get(key).count += 3;
       }
     }
@@ -136,7 +137,7 @@ function desktopScene(mesh, center, finishResolver) {
       bin.write += 28;
     }
   }
-  const moving = {}, finishes = {};
+  const moving = {}, finishes = {}, occupied = [];
   for (const bin of bins.values()) {
     const [, profile, alpha, solid, binding, detailed, sheen, crossGrain] = bin.key.split('|'),
       material = profile + '/' + alpha;
@@ -158,11 +159,12 @@ function desktopScene(mesh, center, finishResolver) {
     if (detailed !== profile || sheen !== '0' || crossGrain === 'true')
       finishes[name] = [Number(detailed),Number(sheen),crossGrain === 'true'];
     if (binding) (moving[binding + '/' + bin.name] ??= []).push(name);
+    if (bin.occupied) occupied.push(name);
   }
   doc.buffers[0].byteLength = size;
   const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
     chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
-  return { moving, finishes, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
+  return { moving, finishes, occupied, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
@@ -208,7 +210,7 @@ async function bakeDesktopProject() {
       entry = graph.nodes[graph.entry]?.p ?? [placed.R+4,0.4,0], toward = next ?? [0,0,0],
       swing = desktopSwing(scene,graph,point,angle),
       life = live ? desktopLife(scene,graph,point,authored) : null,
-      {moving,finishes,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)), lights = mesh.renderLighting;
+      {moving,finishes,occupied,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)), lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
     const lobbyFronts = lobbyEntranceFronts(placed),
       move = Object.entries(moving).filter(([key])=>/^Assembly_(?:Module|Lobby)_Auto_Door\//.test(key)).map(([key,nodes])=>{
@@ -232,7 +234,7 @@ async function bakeDesktopProject() {
       sunlight:conditions.light.direction, sunBearing:mesh.renderBearing ?? 0,
       winter:conditions.winter, day:conditions.date, time:conditions.clock,
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
-      move, moving, swing, finishes, ...(life && {life}),
+      move, moving, swing, finishes, occupied, ...(life && {life}),
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36).map(light=>({
         position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),
         reach:light.reach, intensity:light.intensity
