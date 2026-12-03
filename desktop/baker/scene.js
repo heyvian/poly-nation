@@ -46,7 +46,9 @@ function desktopFinishResolver(placed, assignments) {
       /Floor|Public_Walking/.test(layer) && !/Canal|Site|Grass|Walkway/.test(layer) ? F.floor : null;
     const crossGrain = ['log-siding','larch-lap','vinyl'].includes(facade),
       lamp = /Render_Downlights|Lights|Lighting|Downlights|Heaters/.test(layer),
-      room = layer.startsWith('Assembly_Module_Interior_') && cassette ? [[cassette.upholstery,F.textile],...furniture] : null;
+      coreInterior = /^Assembly_Core_Interior_([^_]+)_/.exec(layer),
+      accent = coreInterior ? rgb(PROGRAMS.find(program => program.id === coreInterior[1]).color) : cassette?.upholstery,
+      room = accent && /Assembly_(Core|Module)_Interior_/.test(layer) ? [[accent,F.textile],...furniture] : null;
     return (style, blended, rideLens, red, green, blue, gloss) => {
       if (rideLens) return [F.rideLens,0,false];
       if (blended) return [glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];

@@ -241,126 +241,28 @@ function drawFittedModuleTerrace(mesh, slot, x, y, z, plan) {
 }
 
 function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference) {
-  if (plan.retrofit) {
-    drawRetrofitInterior(mesh, moduleParts(mesh, slot, x, y, z), plan, reference);
-    return;
-  }
   const { box } = moduleParts(mesh, slot, x, y, z),
-    { inside, aisleEdge, ceiling, zones, program } = plan,
-    partition = rgb('#e4dfd4'), wood = rgb('#bb9d76'), cream = rgb('#e8ded1'),
-    metal = rgb('#657a79'), porcelain = rgb('#e4eae5'),
-    upholstery = rgb(PROGRAMS[slot.p]?.color ?? '#819d97'),
-    aisleWall = 0.10,
-    roomCenter = (inside + aisleEdge) / 2;
+    { inside, aisleEdge, ceiling, zones, roomName } = plan,
+    partition = rgb('#e4dfd4'), accent = rgb(PROGRAMS[slot.p]?.color ?? '#819d97'),
+    aisleWall = 0.10, roomCenter = (inside + aisleEdge) / 2, floor = DOCK_ENTRY.finish;
   for (const zone of zones) {
-    const { start, end, use } = zone, span = end - start, middle = (start + end) / 2;
+    const { start, end, use } = zone, span = end - start,
+      high = Math.min(ceiling, moduleRoofAt(plan.form, ceiling, start), moduleRoofAt(plan.form, ceiling, end)) - 0.025;
     if (zone.partition) {
-      mesh.mark('Assembly_Module_Interior_Partitions', `${reference} · ${use}`);
-      const door = start + Math.min(0.81, span / 2), doorWidth = 0.86,
-        openingStart = door - doorWidth / 2, openingEnd = door + doorWidth / 2;
-      for (const [a, b] of [[start, openingStart], [openingEnd, end]])
-        box(aisleEdge, (a + b) / 2, 0, aisleWall, b - a, ceiling, partition);
-      box(aisleEdge, door, 2.12, aisleWall, doorWidth, ceiling - 2.12, partition);
-      if (zone.closeStart) box(roomCenter, start, 0, inside - aisleEdge, aisleWall, ceiling, partition);
-      if (zone.closeEnd) box(roomCenter, end, 0, inside - aisleEdge, aisleWall, ceiling, partition);
+      mesh.mark('Assembly_Module_Interior_Partitions', reference);
+      const door = start + Math.min(0.81, span / 2), doorWidth = Math.min(span - 0.18, 0.89),
+        head = Math.min(2.12, high - 0.1);
+      for (const [a, b] of [[start, door - doorWidth / 2], [door + doorWidth / 2, end]])
+        box(aisleEdge, (a + b) / 2, floor, aisleWall, b - a, high - floor, partition);
+      box(aisleEdge, door, head, aisleWall, doorWidth, high - head, partition);
+      if (zone.closeStart) box(roomCenter, start, floor, inside - aisleEdge, aisleWall, high - floor, partition);
+      if (zone.closeEnd) box(roomCenter, end, floor, inside - aisleEdge, aisleWall, high - floor, partition);
     }
-    mesh.mark('Assembly_Module_Interior_' + use, reference);
-    if (use === 'bath') {
-      box(inside - 0.51, middle, 0, 0.91, Math.min(1.28, span - 0.27), 0.10, porcelain);
-      box(inside - 0.48, middle, 0.10, 0.82, 0.07, 1.95, rgb('#abc6c0'));
-      box(aisleEdge + 0.55, end - 0.39, 0, 0.39, 0.58, 0.42, porcelain);
-      box(inside - 1.28, start + 0.39, 0, 0.63, 0.43, 0.82, wood);
-      box(inside - 1.28, start + 0.39, 0.82, 0.57, 0.39, 0.08, porcelain);
-    } else if (use === 'bed' || use === 'bunk' || use === 'quiet') {
-      const narrow = use !== 'bed', width = narrow ? 0.96 : 1.40, center = inside - width / 2 - 0.07,
-        bedAlong = end - 1.08;
-      box(center, bedAlong, 0, width, 2.02, 0.31, wood);
-      for (const height of use === 'bunk' ? [0.31, 1.52] : [0.31]) {
-        box(center, bedAlong, height, width, 2.02, 0.18, upholstery);
-        box(center, bedAlong + 0.64, height + 0.18, width * 0.70, 0.36, 0.10, cream);
-      }
-      if (use === 'bunk') for (const at of [bedAlong - 0.94, bedAlong + 0.94])
-        box(center, at, 0.27, width + 0.04, 0.065, 1.51, metal);
-      box(aisleEdge + 0.33, end - 0.37, 0, 0.51, 0.52, 0.54, wood);
-    } else if (['cubbies', 'locker', 'storage'].includes(use)) {
-      const count = Math.floor((span - 0.12) / 0.37);
-      for (let i = 0; i < count; i++) {
-        const at = start + 0.26 + i * 0.37;
-        box(inside - 0.23, at, 0, 0.42, 0.35, use === 'locker' ? 1.86 : 0.83, i % 2 ? wood : upholstery);
-      }
-      if (use !== 'storage') box(roomCenter - 0.19, middle, 0, 0.45, span * 0.70, 0.43, wood);
-    } else if (use === 'rinse' || use === 'treatment') {
-      const count = Math.max(1, Math.floor((span - 0.22) / 1.85));
-      for (let i = 0; i < count; i++) {
-        const at = start + (span * (i + 0.5)) / count;
-        box(inside - 0.64, at, 0, 1.18, Math.min(1.58, span / count - 0.12), 0.48, porcelain);
-        box(inside - 0.64, at, 0.48, 0.94, Math.min(1.37, span / count - 0.24), 0.023, rgb('#7aadb8'));
-        box(inside - 0.16, at, 0.51, 0.095, 0.095, 0.46, metal);
-      }
-    } else if (use === 'office' || use === 'meeting' || use === 'play' || use === 'shop' || use === 'counter') {
-      if (use === 'play') {
-        const rugLength = Math.min(2.1, span * 0.33), rugAlong = end - 0.64 * rugLength;
-        box(inside - 1.1, rugAlong, 0.004, 1.61, rugLength, 0.014, rgb('#d8c491'));
-      }
-      const count = Math.max(1, Math.floor(span / 3.15));
-      for (let i = 0; i < count; i++) {
-        const at = start + (span * (i + 0.5)) / count, low = use === 'play', display = use === 'shop' || use === 'counter',
-          height = low ? 0.48 : display ? 0.92 : 0.72;
-        box(inside - 0.76, at, 0.025, 0.16, 0.37, height - 0.06, metal);
-        box(inside - 0.76, at, height - 0.055, 1.08, Math.min(span / count - 0.28, 1.48), 0.055, wood);
-        if (!display) box(inside - 1.55, at, 0, 0.43, 0.44, low ? 0.29 : 0.46, upholstery);
-        if (use === 'office') box(inside - 0.41, at, height, 0.05, 0.41, 0.29, metal);
-        if (use === 'shop') box(inside - 0.75, at, height, 0.43, 0.61, 0.12, cream);
-      }
-    } else {
-      // The main social room sits toward the daylight at the outer end.
-      // Kitchen runs and furniture stay on the room side of the continuous aisle.
-      if (['senior', 'love', 'fire'].includes(program) && span >= 2.65) {
-        const counter = Math.min(2.85, span * 0.28);
-        box(inside - 0.30, start + counter / 2 + 0.08, 0, 0.56, counter, 0.88, wood);
-        box(inside - 0.30, start + counter / 2 + 0.08, 0.88, 0.59, counter, 0.055, porcelain);
-      }
-      const at = end - Math.min(1.25, span * 0.29), depth = Math.min(1.94, span * 0.49);
-      box(inside - 0.46, at, 0, 0.78, depth, 0.44, upholstery);
-      box(inside - 0.16, at, 0.44, 0.18, depth, 0.39, upholstery);
-      box(inside - 1.35, at, 0, 0.54, Math.min(0.93, depth), 0.39, wood);
-      if (span > 5.4 && ['senior', 'love', 'fire'].includes(program)) {
-        const dining = start + span * 0.48;
-        box(inside - 0.73, dining, 0, 0.10, 0.13, 0.69, metal);
-        box(inside - 0.73, dining, 0.68, 0.94, 1.18, 0.06, wood);
-        for (const side of [-1, 1]) box(inside - 0.73, dining + side * 0.75, 0, 0.43, 0.41, 0.45, upholstery);
-      }
-    }
-  }
-}
-
-// Keep furniture within the narrower donor shell and place it along the aisle.
-function drawRetrofitInterior(mesh, { box }, plan, reference) {
-  const { form, inside, aisleEdge, zones } = plan, wood = rgb('#bca88a'), fabric = rgb('#819a8b'),
-    porcelain = rgb('#dedfd6'), steel = rgb('#576e66'), start = plan.length - plan.retrofit.shell,
-    finish = Math.max(0.55, form.nose + 0.22), last = plan.length - finish,
-    cabinetWidth = Math.max(0.32, Math.min(inside - aisleEdge - 0.12, 1.02)), center = inside - cabinetWidth / 2 - 0.06;
-  mesh.mark('Assembly_Module_Interior_Partitions', reference);
-  for (const zone of zones) {
-    const from = Math.max(zone.start + 0.08, start + 0.32), to = Math.min(zone.end - 0.08, last), run = to - from;
-    if (run < 0.45) continue;
-    if (zone.partition) box(center, from, 0.055, cabinetWidth, 0.068, form.eave - 0.13, wood);
-    if (zone.use === 'bath') {
-      box(center, from + run * 0.44, 0.055, Math.min(0.73, cabinetWidth), 0.45, 0.47, porcelain);
-      box(center, to - 0.25, 0.055, Math.min(cabinetWidth,0.54), 0.46, 0.86, wood);
-      box(center, to - 0.25, 0.915, Math.min(cabinetWidth,0.54), 0.46, 0.066, porcelain);
-      continue;
-    }
-    const bed = ['bed','bunk'].includes(zone.use), working = ['office','meeting','shop','cubbies','treatment','rinse'].includes(zone.use);
-    if (bed || !working) {
-      const seat = Math.min(run, bed ? 2.06 : 1.48), station = from + seat / 2;
-      box(center, station, 0.055, cabinetWidth, seat, 0.38, wood);
-      box(center, station, 0.435, cabinetWidth, seat, 0.15, fabric);
-      if (!bed) box(inside - 0.15, station, 0.58, 0.14, seat, 0.37, fabric);
-    } else {
-      box(center, from + run / 2, 0.055, cabinetWidth, Math.min(1.40, run), 0.79, wood);
-      box(center, from + run / 2, 0.845, cabinetWidth, Math.min(1.40, run), 0.068, steel);
-    }
+    mesh.mark('Assembly_Module_Interior_' + use, reference, { programme: roomName });
+    const furniture = (across, along, up, w, d, h, color) =>
+      box(aisleEdge + 0.09 + across, start + 0.09 + along, floor + up, w, d,
+        Math.min(h, high - floor - up), color);
+    furnishProgrammeStrip(furniture, use, inside - aisleEdge - 0.18, span - 0.18, accent);
   }
 }
 

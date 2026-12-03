@@ -775,6 +775,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     coreFrame = rgb(coreSystem.color);
   const full = !levels,
     floors = levels || model.layers.length,
+    roomUses = layers.walls ? coreProgrammePlans(model) : null,
+    showInteriors = roomUses && (!full || !preview.liveMotion || preview.walkthrough),
     cutY = full ? Infinity : buildStorey(model, floors - 1, slabThickness).soffit,
     ride = model.feature.ride,
     slide = layers.slide && model.feature.slide,
@@ -977,7 +979,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         const [low, high] = room.facadeFacing ? [room.r, room.r + wall] : [room.R - wall, room.R];
         if (!room.facadeFacing)
           sector(room.r, room.r + wall, room.start, room.end, base, clearHeight, wallColor);
-        if (room.sharedLobby) {
+        if (room.sharedLobby && !roomUses.get(room)?.directEntry) {
           sector(low, high, room.start, room.end, base, clearHeight, wallColor);
         } else {
           for (const [a, z] of [[room.start, door - doorway], [door + doorway, room.end]])
@@ -1004,6 +1006,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       drawAtriumHeatServices(mesh, model, f, storey);
       for (const lift of lifts) drawCoreLiftLanding(mesh, lift, clearHeight - DOCK_ENTRY.finish, false);
     }
+    if (showInteriors) for (const room of model.rooms)
+      if (room.f === f) drawFurnishedCoreRoom(mesh, model, room, roomUses.get(room), base);
     if (layers.slabs || layers.walls) for (const hub of model.circulation.hubs) {
       if (hub.f !== f || !hub.layout) continue;
       mark(`Circulation_L${f + 1}_Shared_Lobby`, `Lobby ${hub.start.toFixed(3)}`);

@@ -101,7 +101,7 @@ function phase3Index(model, site, photos) {
     ['1A2', '3D study model or artefact', 'Study proposal and photo appendix'],
     ['1B1', 'Two urban site-analysis graphics', 'Historical geology and water / soil risks'],
     ['2A', 'Orthographic site plan · 1:500', 'Current placement and public network'],
-    ['2B1 / 2B2', 'Programme diagram and axonometric', 'Current core and removable modules'],
+    ['2B1 / 2B2', 'Programme diagrams, uses and axonometric', 'Current core and removable modules'],
     ['2C1', 'Updated physical massing model · 1:500', 'Earlier model photos and photo appendix'],
     ['2D1 / 2D2', 'Building plans and two sections · 1:200', 'Current building drawings'],
     ['3A1', 'Urban 1:1000, building 1:200, tectonic 1:25', 'Material axonometrics, earlier earth account and models'],
@@ -328,6 +328,28 @@ function phase3Programme(model) {
   return page;
 }
 
+function phase3ProgrammeInteriors(model, assignments) {
+  const page = phase3Sheet('2B1 / USES', 'Programme · Core rooms and module interiors',
+    'Room and cassette types fitted to this variation. A shared commons occupies one room in the area schedule.');
+  phase3Text(page, 275, 133, 'Permanent rooms', 15, { 'font-weight': 700 });
+  phase3Text(page, 727, 133, 'Module interiors', 15, { 'font-weight': 700 });
+  for (const [i, { program, rooms, cassettes }] of programmeInteriorSchedule(model, assignments).entries()) {
+    const y = 157 + 126 * i;
+    phase3Rule(page, 53, y - 4, 1136, y - 4, '#c5d0c6');
+    studyMark(page, 'circle', { cx: 60, cy: y + 17, r: 4.8, fill: program.color });
+    phase3Text(page, 74, y + 21, program.name, 15, { 'font-weight': 700 });
+    const columns = values => values.length
+      ? [values.slice(0, Math.ceil(values.length / 2)), values.slice(Math.ceil(values.length / 2))]
+      : [['—'], []];
+    for (const [j, [a,b]] of [columns(rooms), columns(cassettes)].entries()) {
+      const x = j === 0 ? 275 : 727;
+      phase3Lines(page, x, y + 20, a, 11, 16);
+      phase3Lines(page, x + 216, y + 20, b, 11, 16);
+    }
+  }
+  return page;
+}
+
 function phase3Axonometric(code, title, note, model, kind, legend) {
   const page = phase3Sheet(code, title, note);
   phase3Inset(page, studyModelFigure(model, kind, { exploded: true }),
@@ -535,6 +557,7 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
     archive('1B1 / 02', 'Urban site analysis · Water and soil risks', archiveReference, 10),
     () => phase3SitePlan(design, site),
     () => phase3Programme(design),
+    () => phase3ProgrammeInteriors(design, assignments),
     () => phase3Axonometric('2B2', 'Programme · Exploded axonometric', 'Programme colours stay consistent across floors and docked modules.',
       design, 'program', PROGRAMME_LEGEND),
     archive('2C1', 'Physical massing model · 1:500', 'Photographs from the earlier massing study. The updated model can be documented in the photo appendix.', 30)

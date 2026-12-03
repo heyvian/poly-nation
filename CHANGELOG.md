@@ -1,5 +1,11 @@
 # Changelog
 
+## Furnished core rooms and complementary module interiors
+
+- Fit private Love Hotel suites, small Senior Care homes, specialized Daycare modules, Firehall crew and response spaces, and an expanded Infinite Rinse programme inside the generated shells and reused vehicles.
+- Furnish permanent rooms with laundry, kitchens, workrooms and shared gathering spaces. Fit a Daycare and Senior Care commons when their rooms have a compatible approach.
+- Include the fitted uses in the Programme and Phase 3 documents and the portable project JSON. Use the same furnished assembly in Build, Render, Explore and Windows Studio 0.3.3.
+
 ## Connected ground-floor circulation in Parcel 4
 
 - Remove the façade apron and the disconnected outer path arcs. Stop the graded lobby approaches at the mapped junctions, and use a crossing through the atrium where both thresholds fit.

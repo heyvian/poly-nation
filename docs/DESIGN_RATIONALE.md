@@ -94,6 +94,14 @@ The greenhouse floor counts once beneath the full-height void. Enclosed retail, 
 
 *Figure. Starting targets and proposed shares of permanent core space. The generated area schedule records how much can be built within the budget.*
 
+### Give each room a job
+
+The designer asked for recognizably different interiors as well as different shells. Love Hotel cassettes are private suites with a bed and bathroom. Many make space for adult play furniture. The core carries laundry, linen storage, reception and guest spaces. Senior Care cassettes are small homes with different household layouts. Their permanent rooms can provide communal cooking, dining, care and activities.
+
+Daycare spreads play, naps, art, movement and family support across the spaces it has available. The permanent rooms give the programme a place for arrivals, meals and gathering. A commons can serve Daycare and Senior Care where both reach it from nearby, with the room counted once. The Firehall pairs the canal slips and workshop with response equipment, crew accommodations and training spaces around the ring. Infinite Rinse has the broadest range of uses, from treatment, sampling and propagation to teaching, repair and water play.
+
+The fitted partitions set the available space for furniture and equipment. Inside a cassette, a side aisle connects the dock threshold to the rooms and terrace. The core furniture sits beside the room approach and makes way for shared-lobby doors. The current programme schedule shows which uses fit the selected variation.
+
 ## Relationships are the design input.
 
 The Topology Designer lets the designer specify which programmes should draw together, keep apart or share the building without a preference.

@@ -192,7 +192,7 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
       const pane = -wall * (detail === 'frames' ? 0.74 : 0.46),
         corners = [locate(a + 0.05, pane, bottom + 0.047), locate(a + 0.05, pane, top - 0.042),
           locate(b - 0.05, pane, top - 0.042), locate(b - 0.05, pane, bottom + 0.047)];
-      mesh.quad(...corners, glass, mesh.glass, 0.77);
+      mesh.quad(...corners, glass, mesh.glass, aperture.private ? 1 : 0.77);
       if (mullion) part(center, -0.03, bottom, 0.045, 0.10, top - bottom, trim);
     }
     if (!side || !plan.unique) continue;
@@ -257,7 +257,7 @@ function drawModulePatioDoor(mesh, at, part, aperture, wall, skin, trim, glass) 
     if (split > 0.15) part(center, -0.054, sill, span, 0.059, split - sill, wood);
     part(center, -0.048, split - 0.019, span, 0.085, 0.055, trim);
     mesh.quad(at(left, pane, split + 0.036), at(left, pane, top - 0.044), at(right, pane, top - 0.044),
-      at(right, pane, split + 0.036), glass, mesh.glass, 0.76);
+      at(right, pane, split + 0.036), glass, mesh.glass, aperture.private ? 1 : 0.76);
     if (double) part(center, -0.035, sill, 0.051, 0.10, top - sill - 0.035, trim);
     if (doorStyle === 'french') {
       for (const u of [left + span * 0.25, right - span * 0.25])
@@ -290,7 +290,7 @@ function drawShapedModuleWindow(mesh, point, opening, reverse, wall, skin, trim,
     quad([at(u, 0), at(v, 0), at(v, -wall), at(u, -wall)], trim);
     quad([at(u, 0.009), at(v, 0.009), at(next, pane), at(inner, pane)], trim);
     const triangle = [point(center, pane, middle), at(inner, pane), at(next, pane)];
-    mesh.tri(...(reverse ? triangle.reverse() : triangle), glass, mesh.glass, 0.81);
+    mesh.tri(...(reverse ? triangle.reverse() : triangle), glass, mesh.glass, opening.private ? 1 : 0.81);
     mesh.line(at(u, 0.011), at(v, 0.011), trim);
   }
 }

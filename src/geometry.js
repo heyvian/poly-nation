@@ -4068,7 +4068,7 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
     drawCanalLookouts(b, m.siteCanalLookouts.filter(({ type }) => type === 'dock'), buildStorey(m, 1).base);
   }
   // Separate room thresholds and paired shared doors: diagrammatic lines, not detailed door openings.
-  for (const d of circulation.doors) {
+  for (const d of [...circulation.doors, ...additionalProgrammeDoors(m)]) {
     if (!visible(d.f)) continue;
     const y = dockWalkLevel(buildStorey(m, d.f)) + 0.012,
       co = rgb(d.kind === 'shared' ? '#5d805f' : '#66786f');

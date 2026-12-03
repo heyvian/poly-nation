@@ -888,8 +888,10 @@ function applyProgramEdit(selection, program) {
 function programLocationLabel({ room, slot }) {
   const program = P[room?.id ?? slot.p]?.name;
   const level = 'L' + ((room?.f ?? slot.f) + 1);
-  if (room) return level + ' · Room ' + (model.rooms.indexOf(room) + 1) + ' · ' + program;
-  return level + ' · Dock ' + (slot.j + 1) + ' · ' + (program || 'Available for a module');
+  if (room) return level + ' · Room ' + (model.rooms.indexOf(room) + 1) + ' · ' +
+    (coreProgrammePlans(model).get(room)?.name ?? program);
+  const plan = slot.p >= 0 && furnishedModulePlan(model, slot, materialWorkspace.assignments(), model.seed);
+  return level + ' · Dock ' + (slot.j + 1) + ' · ' + (plan?.roomName || program || 'Available for a module');
 }
 
 function initProgrammingEditor() {
@@ -1622,6 +1624,7 @@ function exportProjectData() {
   if (!model) return;
   const m = model, placed = siteWorkspace.designModel(m), site = placed.sitePlan,
     materials = materialWorkspace.exportDesign(),
+    roomProgrammes = coreProgrammePlans(m),
     balconies = moduleExteriorDetails(placed, state.seed).balconies,
     data = {
       schemaVersion: PROJECT_SCHEMA_VERSION,
@@ -1720,9 +1723,9 @@ function exportProjectData() {
         roomPacking: m.circulation.roomPacking,
         regions: m.circulation.regions,
         hubs: m.circulation.hubs,
-        doors: m.circulation.doors
+        doors: [...m.circulation.doors, ...additionalProgrammeDoors(m)]
       },
-      coreRooms: m.rooms.map((s) => ({ ...s, program: P[s.id].id })),
+      coreRooms: m.rooms.map((s) => ({ ...s, program: P[s.id].id, interior: roomProgrammes.get(s) })),
       vacancies: VACANCY.map((v, i) => ({
         ...v,
         percentage: state.vacancy[i],

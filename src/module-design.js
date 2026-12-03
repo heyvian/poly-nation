@@ -176,45 +176,25 @@ function moduleSkylight(form, sample) {
 // compact services near the ring and give the remaining span to the main use.
 function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false) {
   const design = moduleMaterialSelection(model, slot, assignments, seed),
-    { program, length, form, unique, broad, windowStyle } = design,
+    { program, length, form, unique, broad, windowStyle, retrofit } = design,
     doorWidth = DOCK_ENTRY.width + 2 * DOCK_ENTRY.jamb,
     doorHeight = DOCK_ENTRY.finish + DOCK_ENTRY.height + DOCK_ENTRY.header,
     wall = design.values.structure === 'stacked-timber' ? 0.23 : form.kind === 'streamliner' ? 0.15 : form.kind === 'hip' ? 0.26 : 0.18,
-    inside = form.half - wall,
-    aisleEdge = -inside + 1.18,
-    entry = DOCK_ENTRY.landing,
-    usable = length - entry - Math.max(wall + 0.06, Math.min(form.nose + 0.10, length === 9 ? 1.15 : 1.78)),
-    fireBunks = program === 'fire' && model.slots.filter((other) =>
-      other.p === slot.p && other.i < slot.i && !other.blocked).length % 2 === 0,
-    zonesFor = {
-      senior: [['bath', 1.82], ['bed', 2.7], ['living', 0]],
-      love: [['bath', 1.78], ['bed', 2.65], ['lounge', 0]],
-      fire: fireBunks ? [['locker', 1.55], ['bath', 1.6], ['bunk', 2.55], ['bunk', 0]] :
-        [['office', 2.45], ['meeting', 2.65], ['crew', 0]],
-      day: [['cubbies', 1.55], ['bath', 1.65], ['play', 0]],
-      rinse: [['locker', 1.85], ['bath', 1.68], ['rinse', 0]],
-      retail: [['counter', 2.32], ['shop', 0]],
-      unused: [['storage', 2.42], ['flex', 0]]
-    };
-  const arrangement = zonesFor[program].slice(), last = arrangement.pop();
-  // Longer homes can accommodate a second bedroom. In compact firehall bunk
-  // units a single bunk room leaves more usable area than two tiny compartments.
-  if (program === 'senior' && length > 13 && broad < 0.65) arrangement.push(['bed', 2.6]);
-  if (program === 'fire' && fireBunks && length === 9) arrangement.pop();
-  if (program === 'fire' && fireBunks && length >= 13.5) arrangement.push(['bunk', 2.65]);
-  if (program === 'fire' && fireBunks && length === MODULE.depth) arrangement.push(['bunk', 2.65], ['bunk', 2.55]);
-  if (program === 'love' && length > 13 && broad > 0.55) arrangement.unshift(['storage', 1.35]);
-  if (program === 'day' && length > 13) arrangement.push(['quiet', 2.45]);
-  if (program === 'rinse' && length > 13) arrangement.push(['treatment', 2.8]);
-
+    endOfRooms = length - Math.max(wall + 0.06, form.nose + 0.12),
+    // Narrow reused shells still keep one continuous aisle from the common threshold.
+    inside = moduleHalfAt(form, endOfRooms) - wall,
+    aisleEdge = -inside + (retrofit ? 0.86 : 1.18),
+    entry = Math.max(DOCK_ENTRY.landing, retrofit ? length - retrofit.shell + 0.48 : 0),
+    interior = cassetteProgramme(model, slot, program, seed, length,
+      inside - aisleEdge - 0.18, endOfRooms - entry, retrofit);
   let start = entry;
-  const zones = [...arrangement, last].map(([use, size]) => {
-    const end = size ? start + size : entry + usable;
+  const zones = interior.zones.map(([use, size]) => {
+    const end = size ? start + size : endOfRooms;
     const zone = { use, start, end };
     start = end;
     return zone;
   });
-  const privateZones = ['bath', 'bed', 'bunk', 'office', 'meeting', 'quiet', 'treatment', 'storage'];
+  const privateZones = ['bath', 'bed', 'bunk', 'office', 'meeting', 'quiet', 'nap', 'treatment', 'storage'];
   for (const [i, zone] of zones.entries()) {
     zone.partition = privateZones.includes(zone.use);
     zone.closeStart = zone.partition && !zones[i - 1]?.partition;
@@ -228,21 +208,27 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false)
       return Array.from({ length: count }, (_, i) => {
         const center = start + (i + 0.5) * (end - start) / count,
           zone = zones.find(({ start, end }) => center >= start && center <= end),
-          privateRoom = zone?.use === 'bath' || zone?.use === 'locker',
+          privateRoom = program === 'love' || ['bath', 'locker', 'bed', 'nap'].includes(zone?.use),
           top = Math.min(form.eave - 0.12, id === 'school-bus' ? 2.39 : 2.47);
-        return { center, width: privateRoom ? glass * 0.52 : glass, top,
+        return { center, width: privateRoom ? glass * 0.52 : glass, top, private: privateRoom,
           bottom: top - (privateRoom ? 0.48 : id === 'school-bus' ? 0.74 : 1.13),
           shape: id === 'school-bus' || id === 'c-train' ? 'square' : 'rounded', mullion: id === 'c-train' };
       });
     }
-    return zones.flatMap((zone, i) => {
+    // A fully matched facade family retains its window rhythm as the room uses change.
+    const glazingZones = unique && moduleSimilarity(assignments, program) < 100 ? zones : Array.from({ length: 4 }, (_, i) => ({
+      start:entry + i * (endOfRooms - entry) / 4, end:entry + (i + 1) * (endOfRooms - entry) / 4,
+      use: i === 0 ? 'bath' : 'living'
+    }));
+    return glazingZones.flatMap((zone, i) => {
       // Keep glazing in front of the furnishings it serves and out of the
       // curved tail. A private room still gets a raised sill.
       if (side < 0 && zone.partition && (i + Number(broad > 0.5)) % 2 === 0 && windowStyle !== 'portholes') return [];
       const end = Math.min(zone.end, length - Math.max(wall + 0.05, form.nose)), distance = end - zone.start;
       if (distance < 0.72) return [];
-      const high = zone.use === 'bath' || zone.use === 'locker' || windowStyle === 'clerestory',
-        publicRoom = ['living', 'lounge', 'play', 'shop', 'crew', 'rinse'].includes(zone.use),
+      const privateRoom = program === 'love' || ['bath', 'locker', 'bed', 'nap'].includes(zone.use),
+        high = privateRoom || windowStyle === 'clerestory',
+        publicRoom = !zone.partition,
         spacing = { ribbon: 3.65, punched: 2.35, portholes: 1.70, picture: 4.2, clerestory: 2.70, paired: 2.2 },
         count = Math.max(1, Math.floor(distance / spacing[windowStyle])),
         styleWidth = { ribbon: 2.68, punched: 1.25, portholes: 0.91, picture: 2.36, clerestory: 1.74, paired: 1.48 },
@@ -252,7 +238,7 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false)
         bottom = top - (high ? 0.42 : shape === 'round' ? Math.min(0.88, width) : windowStyle === 'ribbon' ? 0.72 : publicRoom ? 1.36 : 1.08);
       return Array.from({ length: count }, (_, j) => ({
         center: zone.start + (j + 0.5) * distance / count, width,
-        bottom, top, shape, mullion: windowStyle === 'paired' || windowStyle === 'picture' || width > 2.05
+        bottom, top, shape, private: privateRoom, mullion: windowStyle === 'paired' || windowStyle === 'picture' || width > 2.05
       }));
     });
   };
@@ -261,14 +247,15 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false)
     door = Math.min(doorHeight, form.eave - 0.07),
     patioWidth = design.patioDoor === 'sliding' && unique ? 1.65 : design.patioDoor === 'french' ? 1.40 : 1.15,
     endWindow = { center: 0, width: Math.min(2.35, 1.44 * endHalf), bottom: 0.85,
-      top: Math.min(form.eave - 0.135, 2.44), shape: form.kind === 'streamliner' ? 'rounded' : 'square' };
+      top: Math.min(form.eave - 0.135, 2.44), private: program === 'love', shape: form.kind === 'streamliner' ? 'rounded' : 'square' };
   return {
     ...design, wall, inside, aisleEdge, patio, balcony, doorWidth, doorHeight, zones,
+    use: interior.id, roomName: interior.name,
     roof: form.kind, ceiling: form.eave,
     sideWindows: [-1, 1].map(sideWindows),
     endOpening: patio || balcony
       ? { center: Math.max(-endHalf + patioWidth / 2 + 0.045, patio ? -1.05 : -0.85), width: patioWidth,
-        bottom: 0, top: door, door: true, doorStyle: design.patioDoor }
+        bottom: 0, top: door, door: true, private: program === 'love', doorStyle: design.patioDoor }
       : endWindow
   };
 }

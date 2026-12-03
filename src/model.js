@@ -282,6 +282,8 @@ function reserveDocksWithoutClearApproach(circulation, radius, width, slotN, blo
 
 // Preferred gross program-zone sizes. The global minimum is enforced by the packing pass.
 const FIREHALL = PROGRAMS.findIndex((program) => program.id === 'fire');
+const DAYCARE = PROGRAMS.findIndex((program) => program.id === 'day');
+const SENIOR_CARE = PROGRAMS.findIndex((program) => program.id === 'senior');
 const ROOM_RANGES = [
   [150, 540],
   [80, 210],
@@ -2877,6 +2879,7 @@ function derive(dockVariant = state.dockVariant, siteContext =
     r,
     width,
     slabThickness: state.slabThickness,
+    separateCareProgrammes: programsRepel(DAYCARE, SENIOR_CARE),
     floorHeight,
     ringPer,
     court,

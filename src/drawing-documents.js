@@ -986,6 +986,24 @@ function drawingSetPages(name, model, assignments) {
         (dry ? ` The separate site area schedule records ${fmt(dry)} m² of dry lower-level space.` : '');
       page.append(note);
     }
+    const interiors = add('Programme · Core rooms and module interiors',
+      'Uses fitted to the current floor plates and cassettes. A shared commons occupies one room in the area schedule.');
+    const tableWrap = document.createElement('div'), useTable = document.createElement('table'),
+      headers = useTable.createTHead().insertRow(), body = useTable.createTBody();
+    tableWrap.className = 'study-table';
+    for (const title of ['Programme', 'Permanent rooms', 'Module interiors']) {
+      const cell = document.createElement('th');
+      cell.scope = 'col';
+      cell.textContent = title;
+      headers.append(cell);
+    }
+    for (const { program, rooms, cassettes } of programmeInteriorSchedule(model, assignments)) {
+      const line = body.insertRow();
+      for (const value of [program.name, rooms.join(' · '), cassettes.join(' · ')])
+        line.insertCell().textContent = value || '—';
+    }
+    tableWrap.append(useTable);
+    interiors.append(tableWrap);
     const exploded = add(
       'Programme · Exploded axonometric',
       'The separated floor plates show the internal room layouts and external programme modules.'

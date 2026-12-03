@@ -294,13 +294,21 @@ function buildNavigation(m, includeBridgeSeats = true) {
         }
       }
     }
+  const commons = [...coreProgrammePlans(m)].find(([, detail]) => detail.directEntry)?.[0];
   for (const c of cells) {
     if (!c.sharedLobby) continue;
     const { id, angle, r, along } = c.sharedLobby,
       hub = servicedHubs.get(id);
-    if (!hub) continue;
-    const approach = Number.isFinite(along) ? [sharedLobbyPoint(hub, along, 0, yFor(hub.f))] : [];
-    connect(c.node, hub.node, [...pathWithin(c, angle, r), ...approach, nodes[hub.node].p]);
+    if (hub) {
+      const approach = Number.isFinite(along) ? [sharedLobbyPoint(hub, along, 0, yFor(hub.f))] : [];
+      connect(c.node, hub.node, [...pathWithin(c, angle, r), ...approach, nodes[hub.node].p]);
+    }
+    if (commons?.f === c.f && commons.start === c.start && commons.end === c.end) {
+      const door = (c.start + c.end) / 2,
+        corridor = cells.find(d => d.kind === 'corridor' && d.f === c.f && Math.abs(d.r - c.R) < eps &&
+          [door, door - TAU, door + TAU].some(a => a >= d.start - eps && a <= d.end + eps));
+      if (corridor) join(c, corridor, door, c.R);
+    }
   }
   for (const hub of servicedHubs.values()) {
     const entries = hub.layout.publicEntries ?? [{ ...hub.layout.publicEntry, radius: hub.R }],
