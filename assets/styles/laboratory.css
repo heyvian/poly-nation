@@ -379,6 +379,8 @@
 .material-display label { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; font-size: 12px; }
 .material-controls .material-display label { gap: 8px; min-height: 28px; margin: 0; line-height: 1.35; }
 .material-controls .material-display input[type="checkbox"] { flex: none; margin: 0; }
+#atriumMaterialFields label { display: grid; gap: 3px; margin-bottom: 8px; }
+#atriumMaterialFields select { width: 100%; }
 #moduleSimilarity { display: grid; gap: 6px; margin: 8px 0; }
 #moduleSimilarity[hidden] { display: none; }
 #moduleSimilarity label { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin: 0; }

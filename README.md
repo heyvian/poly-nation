@@ -45,7 +45,9 @@ The enclosure can be 9, 13.5 or 18 m long. Shorter units leave a private terrace
 
 Choose **Water slide** under **Apply to** for a colour picker, a hex field and a matte-to-gloss slider. The colour and sheen are saved with the material study and used by Build and material drawings.
 
-Choose **Crane & swing steelwork** to paint both lattices with a colour picker or hex value. The swing mast uses the steel lattice in every workspace.
+Choose **Crane & swing steelwork** to paint both lattices with a colour picker or hex value. The interior timber wrap sits on the fixed swing mast.
+
+In **Materials → Apply to → Greenhouse atrium**, choose the mast wrap, walkway finish, wall finish and filtration planting. The default combines curved timber dowels, larch, earth plaster, glazed clay and planted marsh beds. The optional bathing court fits a separate dry pocket when its approach clears the existing circulation. The choices are saved in project JSON. Detailed views show the constructed beds, and Render and Explore add denser planting and gravel. Massing keeps the basic layout. In the programme schedule, heat-recovery saunas and steam rooms appear where Infinite Rinse core rooms or cassettes can fit them.
 
 **Drawings** creates plan, elevation and axonometric sheets. Add and move horizontal or vertical clipping planes to draw sections. A vertical plane snaps near the midpoint when you drag its slider. Use **Center** to place it exactly on the building axis and **Align view** to look square to the cut. Choose Letter or Tabloid, portrait or landscape, and an architectural scale. **Auto fit** picks the largest listed scale that fits the view on the sheet. The footer shows the drawing ratio and a metric scale bar. Plans and axonometrics also show a north arrow that follows the view. Export a physically sized SVG or use **Print / PDF** with actual-size printing.
 

@@ -247,16 +247,22 @@ function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference) {
     aisleWall = 0.10, roomCenter = (inside + aisleEdge) / 2, floor = DOCK_ENTRY.finish;
   for (const zone of zones) {
     const { start, end, use } = zone, span = end - start,
-      high = Math.min(ceiling, moduleRoofAt(plan.form, ceiling, start), moduleRoofAt(plan.form, ceiling, end)) - 0.025;
+      high = Math.min(ceiling, moduleRoofAt(plan.form, ceiling, start), moduleRoofAt(plan.form, ceiling, end)) - 0.025,
+      heated = use==='sauna' || use==='steam', lining = heated ? rgb(use==='sauna' ? '#b18b64' : '#89a69b') : partition;
     if (zone.partition) {
       mesh.mark('Assembly_Module_Interior_Partitions', reference);
       const door = start + Math.min(0.81, span / 2), doorWidth = Math.min(span - 0.18, 0.89),
         head = Math.min(2.12, high - 0.1);
       for (const [a, b] of [[start, door - doorWidth / 2], [door + doorWidth / 2, end]])
-        box(aisleEdge, (a + b) / 2, floor, aisleWall, b - a, high - floor, partition);
-      box(aisleEdge, door, head, aisleWall, doorWidth, high - head, partition);
-      if (zone.closeStart) box(roomCenter, start, floor, inside - aisleEdge, aisleWall, high - floor, partition);
-      if (zone.closeEnd) box(roomCenter, end, floor, inside - aisleEdge, aisleWall, high - floor, partition);
+        box(aisleEdge, (a + b) / 2, floor, aisleWall, b - a, high - floor, lining);
+      box(aisleEdge, door, head, aisleWall, doorWidth, high - head, lining);
+      if (zone.closeStart || heated) box(roomCenter, start, floor, inside - aisleEdge, aisleWall, high - floor, lining);
+      if (zone.closeEnd || heated && end < plan.length - .35) box(roomCenter, end, floor, inside - aisleEdge, aisleWall, high - floor, lining);
+      if (heated) {
+        box(inside-.045,(start+end)/2,floor,.06,span,high-floor,lining);
+        box(roomCenter,(start+end)/2,high-.045,inside-aisleEdge,span,.048,lining);
+        for (const sign of [-1,1]) box(aisleEdge,door+sign*(doorWidth/2-.028),floor,.128,.061,head-floor,lining);
+      }
     }
     mesh.mark('Assembly_Module_Interior_' + use, reference, { programme: roomName });
     const furniture = (across, along, up, w, d, h, color) =>

@@ -99,7 +99,7 @@ function renderFacadeSurface(finish) {
 
 // Named assembly and district layers identify receiving surfaces, including the user-assigned cladding of each cassette.
 function prepareRenderSurfaces(mesh, model, assignments, winter) {
-  const F = RENDER_SURFACE, core = materialValues(assignments,'core'),
+  const F = RENDER_SURFACE, core = materialValues(assignments,'core'), atrium = atriumMaterialSettings(assignments),
     coreFrame = /wood|timber/i.test(STRUCTURAL_SYSTEMS[core.structure]?.group) ? F.timber :
       /metal/i.test(STRUCTURAL_SYSTEMS[core.structure]?.group) ? F.steel : F.concrete,
     moduleFinish = new Map(model.slots.map(slot => [
@@ -109,6 +109,11 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     if (layer === 'Reference' || /Graffiti|Lights|Lighting|Joints|Cracks|Ripples|Visitors|Downlights|Foundation_Grid/i.test(layer)) return 0;
     if (layer === 'Site terrain') return winter ? F.snow : F.grass;
     if (/Snow|\bice\b|Broken_Ice/i.test(layer)) return F.snow;
+    if (/^Atrium_(?:Filter|Bathing)_Water$/.test(layer)) return F.water;
+    if (/^(Atrium_Mast_Timber|Assembly_Atrium_Timber_Soffit|Assembly_.*Interior_(?:rinse_)?sauna)/.test(layer)) return F.timber;
+    if (/^(Infinite_Rinse_(?:Atrium_Crossing|Perimeter_Walk)|Assembly_Atrium_(?:Bridges|Bearings|(?:Canal_)?Stair)|Site_Canal_Atrium_Ground_Bridge|Atrium_Bathing_Pool_Approach)/.test(layer))
+      return atrium.walks==='concrete' ? F.concrete : F.timber;
+    if (/^Atrium_.*(?:Earth_Plaster|Gravel|Ceramic|Bed_Media)|^Assembly_.*Interior_(?:rinse_)?steam/.test(layer)) return F.masonry;
     if (/^Site (Bow River|canal|moat).*water|Wheel_Opening|Moat_Water|Open_Water|Fountain_Water|Bow River wheel opening/i.test(layer)) return F.water;
     if (/Site water banks/i.test(layer)) return mesh.groups.some(({ layer }) => layer === 'Site_Canal_Concrete_Walls') ? F.concrete : F.masonry;
     if (/Juniper|Medians|Planting|Roof_Gardens|Grove/.test(layer) && !/Depot/.test(layer)) return F.foliage;

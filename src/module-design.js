@@ -194,7 +194,7 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false)
     start = end;
     return zone;
   });
-  const privateZones = ['bath', 'bed', 'bunk', 'office', 'meeting', 'quiet', 'nap', 'treatment', 'storage'];
+  const privateZones = ['bath', 'bed', 'bunk', 'office', 'meeting', 'quiet', 'nap', 'treatment', 'storage', 'sauna', 'steam'];
   for (const [i, zone] of zones.entries()) {
     zone.partition = privateZones.includes(zone.use);
     zone.closeStart = zone.partition && !zones[i - 1]?.partition;
@@ -208,7 +208,7 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false)
       return Array.from({ length: count }, (_, i) => {
         const center = start + (i + 0.5) * (end - start) / count,
           zone = zones.find(({ start, end }) => center >= start && center <= end),
-          privateRoom = program === 'love' || ['bath', 'locker', 'bed', 'nap'].includes(zone?.use),
+          privateRoom = program === 'love' || ['bath', 'locker', 'bed', 'nap', 'sauna', 'steam'].includes(zone?.use),
           top = Math.min(form.eave - 0.12, id === 'school-bus' ? 2.39 : 2.47);
         return { center, width: privateRoom ? glass * 0.52 : glass, top, private: privateRoom,
           bottom: top - (privateRoom ? 0.48 : id === 'school-bus' ? 0.74 : 1.13),
@@ -226,7 +226,7 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false)
       if (side < 0 && zone.partition && (i + Number(broad > 0.5)) % 2 === 0 && windowStyle !== 'portholes') return [];
       const end = Math.min(zone.end, length - Math.max(wall + 0.05, form.nose)), distance = end - zone.start;
       if (distance < 0.72) return [];
-      const privateRoom = program === 'love' || ['bath', 'locker', 'bed', 'nap'].includes(zone.use),
+      const privateRoom = program === 'love' || ['bath', 'locker', 'bed', 'nap', 'sauna', 'steam'].includes(zone.use),
         high = privateRoom || windowStyle === 'clerestory',
         publicRoom = !zone.partition,
         spacing = { ribbon: 3.65, punched: 2.35, portholes: 1.70, picture: 4.2, clerestory: 2.70, paired: 2.2 },

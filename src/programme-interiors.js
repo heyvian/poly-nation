@@ -33,8 +33,10 @@ const MODULE_PROGRAMME = {
     ['Water sampling laboratory', 'sample-lab', [['locker', 1.55], ['lab', 0]]],
     ['Field classroom', 'field-classroom', [['cubbies', 1.45], ['classroom', 0]]],
     ['Propagation greenhouse', 'propagation', [['rinse', 1.85], ['grow', 0]]],
+    ['Heat-recovery sauna', 'rinse-sauna', [['sauna', 0]]],
     ['Water play laboratory', 'water-play', [['bath', 1.68], ['water-play', 0]]],
     ['Filter media workshop', 'filter-workshop', [['storage', 1.45], ['filters', 0]]],
+    ['Heat-recovery steam room', 'rinse-steam', [['steam', 0]]],
     ['Pump and heat recovery', 'pump-room', [['locker', 1.45], ['pumps', 0]]],
     ['Canal interpretation gallery', 'interpretation', [['storage', 1.40], ['exhibit', 0]]],
     ['Upcycling and repair', 'repair-shop', [['storage', 1.45], ['repair', 0]]]
@@ -81,6 +83,14 @@ function cassetteProgramme(model, slot, program, seed, length, width, depth, ret
       zones: [...zones.slice(0, -1), ['play-bench', 0]] };
   if (id === 'bunkhouse' && length >= 13.5)
     return { name, id, zones: [...zones.slice(0, -1), ['bunk', 2.52], zones.at(-1)] };
+  if (id === 'rinse-sauna' || id === 'rinse-steam') {
+    if (width < 1.2 || depth < 5.3) {
+      const [name,id,zones] = MODULE_PROGRAMME.rinse[1];
+      return { name,id,zones };
+    }
+    const use=zones[0][0], forecourt=[['locker',1.47],['bath',1.64]];
+    return { name,id,zones: depth > 8.8 ? [...forecourt,[use,4.2],['lounge',0]] : [...forecourt,[use,0]] };
+  }
   return { name, id, zones };
 }
 
@@ -166,7 +176,17 @@ function coreProgrammePlans(model) {
   for (const [p, {id}] of PROGRAMS.entries()) {
     const rooms = model.rooms.filter(room => room.id === p && !details.has(room)).sort((a,b) => a.f - b.f || center(a) - center(b));
     let index = 0;
+    // Keep the first treatment room and the slide landings. Assign sealed
+    // recovery rooms to fitted spaces near the atrium's warm service routes.
+    if (id==='rinse') {
+      const study=rooms.filter(q=>!q.slideLanding).slice(2).filter(q=>q.R-q.r>3.45 && (q.end-q.start)*q.r>4.0)
+        .sort((a,b)=>a.r-b.r || a.f-b.f),
+        uses=[['Heat-recovery sauna','sauna'],['Heat-recovery steam room','steam']];
+      for(const [i,[name,use]] of uses.entries()) if (study[i])
+        details.set(study[i],{name,use,secondary:use});
+    }
     for (const room of rooms) {
+      if (details.has(room)) continue;
       if (room.slideLanding && id === 'rinse') {
         const upper = model.feature.slide?.startFloor === room.f;
         details.set(room, {name: upper ? 'Waterslide launch room' : 'Waterslide receiving pool', use: upper ? 'slide-launch' : 'slide-pool'});

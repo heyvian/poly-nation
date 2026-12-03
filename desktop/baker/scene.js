@@ -40,6 +40,9 @@ function desktopFinishResolver(placed, assignments) {
       pools = /Grass|Water|Graffiti|Snow|Ice|Plaza/.test(layer),
       glass = !fabric && !pools && /Glaz|Glass|Guard|Windows?|Skylight|Assembly_Module_(?:Skin|Entry|Auto_Door|Roof)|Patio_Enclosure|Lift_Cab/i.test(layer);
     const layerProfile = /Graffiti/.test(layer) ? 0 : /(?:^|[^a-z])ice(?:$|[^a-z])|frozen/i.test(layer) && !/Deflector/.test(layer) ? F.ice :
+      /^Atrium_(?:Ceramic_Wainscot|Bathing_Pool_Ceramic|Filter_Bed_Ceramic)$/.test(layer) ? F.ceramic :
+      /^Atrium_Earth_Plaster$/.test(layer) ? F.stucco :
+      /^Atrium_Filter_Bed_(?:Media|Gravel)$/.test(layer) ? F.soil :
       /Solar_Panel/.test(layer) ? F.solar : fabric ? F.textile : /Gravel|Soil|Mulch/.test(layer) ? F.soil :
       layer === 'Site_Verge_Grass' ? S.foliage :
       /Lobby.*Furniture|Module.*Terrace|Boat.*Deck/.test(layer) ? S.timber :
@@ -68,12 +71,13 @@ function desktopScene(mesh, center, finishResolver) {
     return [size,Math.floor(u/size),Math.floor(y/35),Math.floor(v/size)].join('_');
   };
   const solidBlock = /^(Assembly_|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame|Heat_Pipes))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|Canal_Concrete|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_.*(?:Dock|Stair)|Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure|Quay_Stair)))/;
-  const walk = /^(Reference|Site terrain|Atrium_|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
+  const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
   const under = (layer, kind, vertices, i) => {
     if (ornament.test(layer)) return false;
     if (kind === 'glass') return /Guard|Glazing|Module_Skin|Patio_Enclosure/.test(layer) && Math.abs(vertices[i+4]) < 0.8;
-    return solidBlock.test(layer) || walk.test(layer) && vertices[i+4] > 0.55;
+    return solidBlock.test(layer) || /^Atrium_(?:Filter_Bed_Media|Bathing_Pool_Ceramic|Mast_Timber)/.test(layer) ||
+      walk.test(layer) && vertices[i+4] > 0.55;
   };
   const sources = [];
   for (const kind of ['solid','glass']) {

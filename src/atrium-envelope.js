@@ -316,7 +316,7 @@ function siteAtriumWalkBeds(model, plan) {
 }
 
 // Add deck depth and guards where the existing atrium promenade crosses the canal.
-function drawGroundCanalBridge(mesh, model, plan) {
+function drawGroundCanalBridge(mesh, model, plan, palette = null) {
   const { approaches, ringRadius, width } = model.greenhouse, level = plan.floor,
     metal = rgb('#57716a'), glass = rgb('#a8cfd4'),
     cos = Math.cos(plan.angle), sin = Math.sin(plan.angle), [x, z] = plan.position,
@@ -344,7 +344,8 @@ function drawGroundCanalBridge(mesh, model, plan) {
     const axis = Math.atan2(b[1] - a[1], b[0] - a[0]), at = siteLine(a, axis), length = Math.hypot(...sub(a,b));
     for (const [from, to] of plan.water.spans(at, 0, length)) {
       const [x,z] = at((from + to) / 2);
-      mesh.box(x, level - 0.23, z, width, 0.21, to - from, axis, metal, true);
+      mesh.box(x, level - 0.23, z, width, 0.21, to - from, axis,
+        palette?.timber ? palette.boards[2] : metal, true);
       for (const side of [-1, 1]) {
         const outer = siteLine(a, axis, side * (width / 2 - 0.055));
         guard(outer(0), outer(length), [[from, to]]);

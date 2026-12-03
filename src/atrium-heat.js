@@ -88,10 +88,10 @@ function atriumHeatLayout(model) {
   return floors;
 }
 
-function drawAtriumServiceTube(mesh, points, diameter, color) {
+function drawAtriumServiceTube(mesh, points, diameter, color, steps = 10) {
   if (points.length < 2) return;
   let side;
-  const radius = diameter / 2, steps = 10, rings = points.map((point,i) => {
+  const radius = diameter / 2, rings = points.map((point,i) => {
     const axis = unit(sub(points[Math.min(i+1,points.length-1)], points[Math.max(i-1,0)])),
       ref = Math.abs(axis[1]) < 0.85 ? [0,1,0] : [1,0,0];
     if (side) side = unit(side.map((x,k) => x - axis[k] * dot(side,axis)));

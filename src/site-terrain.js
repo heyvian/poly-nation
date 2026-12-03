@@ -416,7 +416,7 @@ function siteAssemblyMesh(
   const dryGeometry = siteCanalOpening(supportPlan),
     atriumOpening = supportPlan?.anchor && !supportPlan.canalSpan.raised ? siteCanalOpening(supportPlan, true) : null;
   if (supportPlan && includeFoundations)
-    drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth, dryGeometry, winter);
+    drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth, dryGeometry, winter, assembly.atriumPalette);
   if (supportPlan && pathRooms.length) drawSiteParcelPathRooms(mesh,supportPlan,pathRooms,winter);
   const relative = relativeToBuilding || buildingCoordinates;
   function toLocal([x, y, z, nx, ny, nz, r, g, b, alpha]) {

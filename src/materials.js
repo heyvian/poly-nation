@@ -184,7 +184,7 @@ const materialWorkspace = (() => {
       view = { ...display.view, craneStage: state.craneStage, craneBearing: state.craneBearing, craneFloor: state.craneFloor,
         showRooms: !study.structureView || study.programColors };
     // Depth testing hides seams behind overlapping walls. Keep simplified colors on Canvas.
-    const preview = { ...display, finishJoints: Boolean(materialRenderer), liveMotion: true };
+    const preview = { ...display, atriumDetailed: true, finishJoints: Boolean(materialRenderer), liveMotion: true };
     const placed = siteWorkspace.designModel(display.model);
     mesh = siteWorkspace.composeDesign(buildMesh(placed, false, view, preview), display.model);
     prepareCompanionMotion(mesh, placed, materialGL, materialRenderer);
@@ -544,6 +544,18 @@ const materialWorkspace = (() => {
     $('cranePaintHex').setCustomValidity('');
     $('resetCranePaint').hidden = !paintHex(study.assignments.mast?.paintHex);
   }
+  const atriumFields = { mast: 'atriumMastMaterial', walks: 'atriumWalkMaterial', walls: 'atriumWallMaterial',
+    filter: 'atriumFilterMaterial', pool: 'atriumPoolMaterial' };
+  for (const [field,id] of Object.entries(atriumFields)) {
+    const input = $(id);
+    input.replaceChildren(...Object.entries(ATRIUM_MATERIAL_OPTIONS[field]).map(([value,label])=>option(label,value)));
+    input.onchange = () => changePaint(field,input.value);
+  }
+  function syncAtriumMaterials() {
+    $('atriumMaterialFields').hidden = scope.value !== 'atrium';
+    const values = atriumMaterialSettings(study.assignments);
+    for (const [field,id] of Object.entries(atriumFields)) $(id).value = values[field];
+  }
   $('cranePaintPicker').onchange = (event) => changePaint('paintHex', event.target.value);
   $('resetCranePaint').onclick = () => changePaint('paintHex', '');
   const craneHex = $('cranePaintHex');
@@ -586,6 +598,7 @@ const materialWorkspace = (() => {
     syncPaint(assignment, program);
     syncSlidePaint();
     syncCranePaint();
+    syncAtriumMaterials();
     syncAssemblyHeaders();
   }
   function syncTargets() {
@@ -689,7 +702,8 @@ const materialWorkspace = (() => {
   function refreshPalette(field, id) {
     const family = materialFamily(),
       catalogue = MATERIAL_CATALOGUES[field],
-      entries = family === 'mast' ? [] : Object.entries(catalogue).filter(([key]) => materialCompatible(field, key, family)),
+      entries = family === 'mast' || scope.value === 'atrium' ? [] :
+        Object.entries(catalogue).filter(([key]) => materialCompatible(field, key, family)),
       filters = $(field + 'Families'),
       previous = filters.value,
       groups = [...new Set(entries.map(([, preset]) => preset.group))];
@@ -833,7 +847,7 @@ const materialWorkspace = (() => {
     },
     restoreDesign(saved) {
       const assignments = Object.fromEntries(Object.entries(saved.assignments ?? {}).filter(([key, value]) =>
-        /^(building|core|modules|commercial|roofRetail|slide|mast|moduleDesign|(?:core|module)Program:\d+|module:\d+:\d+:\d+:-?\d+)$/.test(key) &&
+        /^(building|core|modules|commercial|roofRetail|slide|mast|atrium|moduleDesign|(?:core|module)Program:\d+|module:\d+:\d+:\d+:-?\d+)$/.test(key) &&
         value && typeof value === 'object' && !Array.isArray(value)));
       // A newer project can carry settings for docks that are temporarily unoccupied.
       study = {

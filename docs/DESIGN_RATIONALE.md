@@ -62,6 +62,12 @@ The designer proposed deeper bridge decks with a midspan bearing at the fixed ma
 
 The designer asked to bring the services through Infinite Rinse walls that face the atrium. Small returns and larger painted mains show where heat moves between rooms on the same floor and between rooms stacked above one another. Warm-air outlets include round diffusers, tall louvres and broad slotted grilles. Teal and blue sit alongside ochre, coral and lilac. Some sleeves are yarn-bombed, and knotted fibre pieces hang into the atrium. The larger pieces sit beyond the guard line, where they can be seen from several floors. The proposed heating loop and clean-air supply are drawn schematically.
 
+### A planted treatment landscape
+
+The designer wanted the greenhouse to read as a working organic filtration stage. Gravel inlets, planted sedge beds and open polishing water make different stages visible beside the public route. Wet soil, glazed overflow pieces and reed seed heads give the beds different textures. The cells sit on dry ground between the crossings, canal stairs and climbing area. The landscape is the default. In the optional bathing study, a small separate basin fits where a dry pocket and its approach leave room. The designer cited the Borden Park Natural Swimming Pool. The Eden Project rainforest biome offers another reference for walking through layered indoor planting. [Borden Park Natural Swimming Pool](https://canadianarchitect.com/raic-medal-for-innovation-in-architecture-borden-park-natural-swimming-pool/) · [Eden Project rainforest biome](https://www.edenproject.com/visit/whats-here/rainforest-biome)
+
+Curving laminated timber dowels follow the fixed steel mast from the atrium floor toward the canopy. The grain continues across decking, curved stair stringers and ribbed bridge soffits. Earth plaster and glazed clay line the walls. The dowels and bridge finishes are architectural elements of the study. Load transfer, humidity control and the treatment performance require design development.
+
 ### Pitched glass roof and two-storey pavilions
 
 The designer raised the greenhouse ridge by up to about two storeys and used occasional second storeys on the rooftop shops to vary the skyline. The swing boarding platform completes the glazed roof at the mast. Steel side trusses bear at the public roof and boarding rim, carrying the stair above the panes. A sealed curb meets the glass below the platform. Both storeys of an enclosed shop count toward the area cap.
@@ -99,6 +105,8 @@ The greenhouse floor counts once beneath the full-height void. Enclosed retail, 
 The designer asked for recognizably different interiors as well as different shells. Love Hotel cassettes are private suites with a bed and bathroom. Many make space for adult play furniture. The core carries laundry, linen storage, reception and guest spaces. Senior Care cassettes are small homes with different household layouts. Their permanent rooms can provide communal cooking, dining, care and activities.
 
 Daycare spreads play, naps, art, movement and family support across the spaces it has available. The permanent rooms give the programme a place for arrivals, meals and gathering. A commons can serve Daycare and Senior Care where both reach it from nearby, with the room counted once. The Firehall pairs the canal slips and workshop with response equipment, crew accommodations and training spaces around the ring. Infinite Rinse has the broadest range of uses, from treatment, sampling and propagation to teaching, repair and water play.
+
+The designer added saunas and steam rooms as public uses for recovered process heat. Where rooms and cassettes fit them, timber bench tiers serve the sauna and glazed ceramic seats line the steam room. A secondary loop transfers heat across an exchanger. The steam room uses a separate clean-water supply, and the detailed equipment and operating temperatures remain design studies.
 
 The fitted partitions set the available space for furniture and equipment. Inside a cassette, a side aisle connects the dock threshold to the rooms and terrace. The core furniture sits beside the room approach and makes way for shared-lobby doors. The current programme schedule shows which uses fit the selected variation.
 

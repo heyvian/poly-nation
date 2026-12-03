@@ -1607,6 +1607,7 @@ const openDrawingWorkspace = (() => {
           structureView: false,
           craneSettings: view,
           programColors: settings.mode === 'combined' || settings.mode === 'program',
+          atriumDetailed: settings.mode === 'material' || settings.mode === 'combined',
           finishJoints: settings.mode === 'material' || settings.mode === 'combined'
         };
         let model = sourceModel;

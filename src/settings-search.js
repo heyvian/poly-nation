@@ -28,6 +28,7 @@ const SETTING_REQUIREMENTS = {
   paintPalette: ['materialScope', 'Choose All modules or Modules by program to see this setting.'],
   slidePaintPalette: ['materialScope', 'Choose Water slide to see this setting.'],
   cranePaintPalette: ['materialScope', 'Choose Crane & swing steelwork to see this setting.'],
+  atriumMaterialFields: ['materialScope', 'Choose Greenhouse atrium to see this setting.'],
   phase3DrawingControls: ['drawingDocument', 'Choose All deliverables · Phase 3 to see this setting.'],
   siteDrawingControls: ['drawingDocument', 'Choose West Village site sections to see this setting.'],
   craneDrawingControls: ['drawingDocument', 'Choose Crane study drawings to see this setting.'],

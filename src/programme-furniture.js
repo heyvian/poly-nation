@@ -129,6 +129,30 @@ function furnishProgrammeStrip(box, use, width, depth, accent) {
         else sink(at, Math.min(1.32, span * 0.77));
       });
       break;
+    case 'sauna': case 'steam': {
+      const dry=use==='sauna', liner=rgb(dry ? '#b18b64' : '#6e928b'),
+        seat=rgb(dry ? '#c4a47a' : '#90aca0'), run=depth*.68, station=depth*.57;
+      put(edge(.075),depth/2,.015,.055,depth-.09,2.04,liner);
+      if (dry) for(const [w,y] of [[.83,.30],[.56,.78]]) {
+        const x=edge(w);
+        for(const end of [-1,1]) put(x,station+end*run*.38,.025,w*.65,.09,y-.025,wood);
+        for(let i=0;i<5;i++) put(x+(i/4-.5)*w*.80,station,y,w*.16,run,.055,seat);
+      } else {
+        put(edge(.68),station,0,.68,run,.42,liner);
+        put(edge(.70),station,.42,.70,run,.052,seat);
+        for(let j=1;j<4;j++) put(edge(.077),station,.51+j*.35,.062,run,.012,seat);
+      }
+      // The local exchanger or steam outlet uses clean secondary services.
+      const kit=Math.min(.57,depth*.21), entry=depth*.135;
+      put(edge(.38),entry,.08,.38,kit,dry?.59:.35,steel);
+      for(const [i,ink] of [rgb('#ba7952'),blue].entries()) {
+        put(edge(.055),entry+(i-.5)*kit*.6,.19,.043,.045,1.28,ink);
+        put(edge(.14),entry+(i-.5)*kit*.6,1.42,.14,.045,.052,ink);
+      }
+      if (dry) for(let j=0;j<4;j++)
+        put(edge(.26)+(j%2)*.12,entry+(j<2 ? -.10 : .10),.663,.10,.12,.064,ceramic);
+      break;
+    }
     case 'filters': case 'pumps': case 'grow':
       repeat(use === 'grow' ? 1.37 : 2.45, (at, span, i) => {
         if (use === 'grow') {

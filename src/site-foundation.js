@@ -881,7 +881,7 @@ function drawSitePiledWall(mesh, at, tangent, run, terrain, top, concrete, cap, 
   }
 }
 
-function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = 2, dryGeometry = null, winter = false) {
+function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = 2, dryGeometry = null, winter = false, atrium = null) {
   const { floor, foundation, terrain, water, radius, position, columns, foundationRings } = plan,
     concrete = rgb('#b3b1a1'), stone = rgb('#a6a28f'), steel = rgb('#546e65'), paving = sitePavingColor(winter),
     rail = rgb('#475e57'), beamTop = floor - SITE_PLATFORM_BEAM_TOP;
@@ -1152,7 +1152,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
       }
     }
   }
-  if (plan.groundCanalBridge) drawGroundCanalBridge(mesh, model, plan);
+  if (plan.groundCanalBridge) drawGroundCanalBridge(mesh, model, plan, atrium);
   drawCanalAtriumEnclosure(mesh, plan, winter);
   drawSiteModuleBerth(mesh, plan, winter);
   if (showRunwaySupports) drawSiteGantryBoarding(mesh, plan, winter);

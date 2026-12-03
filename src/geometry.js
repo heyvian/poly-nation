@@ -1947,28 +1947,44 @@ function drawRoofPromenadeGuards(mesh, model) {
 
 // The ground promenade is the receiving level of the lowest public stair.
 // Use the same basin and crossing positions in both massing and assemblies.
-function drawGreenhouseGround(mesh, model, top) {
+function drawGreenhouseGround(mesh, model, top, palette = null) {
   const { axis, points, approaches, ringRadius, width, beds } = model.greenhouse,
     { box, mark, sector, quad } = mesh,
-    surface = top - 0.075;
-  mark('Infinite_Rinse_Greenhouse_Beds');
-  atriumClimbBeds(model, beds, axis).forEach(({ x, z, width, depth }, i) =>
-    box(x, surface, z, width, 0.26, depth, axis, rgb(i % 2 ? '#8fb8a8' : '#91b6c4'))
-  );
+    surface = top - 0.075, plots = atriumClimbBeds(model, beds, axis);
+  if (palette) drawAtriumFilterLandscape(mesh,model,top,plots,palette);
+  else {
+    mark('Infinite_Rinse_Greenhouse_Beds');
+    plots.forEach(({ x, z, width, depth }, i) =>
+      box(x, surface, z, width, 0.26, depth, axis, rgb(i % 2 ? '#8fb8a8' : '#91b6c4')));
+  }
   mark('Infinite_Rinse_Perimeter_Walk');
-  sector(model.r - 1.25, model.r, 0, TAU, surface, 0.075, rgb('#d6dfce'));
+  sector(model.r - 1.25, model.r, 0, TAU, surface, 0.075, palette?.boards[0] ?? rgb('#d6dfce'));
+  if (palette?.timber) drawAtriumWalkJoints(mesh,(q,r)=>mesh.ringPoint(r,q,top+.006),0,TAU,model.r-1.25,model.r,
+    palette.boards[3],.22/model.r);
   mark('Infinite_Rinse_Atrium_Crossing');
-  const crossing = rgb('#e9d6ae');
+  const crossing = palette?.boards[1] ?? rgb('#e9d6ae');
   const edge = ([x, z], side) => [
     x - (Math.sin(axis) * side * width) / 2, top + 0.005,
     z + (Math.cos(axis) * side * width) / 2
   ];
-  if (ringRadius) sector(ringRadius - width / 2, ringRadius + width / 2, 0, TAU, surface, 0.08, crossing);
+  if (ringRadius) {
+    sector(ringRadius - width / 2, ringRadius + width / 2, 0, TAU, surface, 0.08, crossing);
+    if (palette?.timber) drawAtriumWalkJoints(mesh,(q,r)=>mesh.ringPoint(r,q,top+.011),0,TAU,ringRadius-width/2,
+      ringRadius+width/2,palette.boards[3],.20/ringRadius);
+  }
   const paths = approaches ?? points.slice(1).map((point, i) => [points[i], point]);
   for (const [a, b] of paths) {
     const forward = (b[0] - a[0]) * Math.cos(axis) + (b[1] - a[1]) * Math.sin(axis),
       first = forward > 0 ? b : a, last = forward > 0 ? a : b;
     quad(edge(first, -1), edge(last, -1), edge(last, 1), edge(first, 1), crossing);
+    if (palette?.timber) {
+      const span=Math.hypot(...sub(last,first));
+      if (span>.02) drawAtriumWalkJoints(mesh,(d,sign)=>{
+        const p=edge(first.map((v,i)=>v+(last[i]-v)*d/span),sign);
+        p[1]+=.006;
+        return p;
+      },0,span,-1,1,palette.boards[3]);
+    }
   }
 }
 
@@ -1978,12 +1994,12 @@ function atriumBridgeDepth(radius, bridge) {
   return clamp(halfSpan / 25, 0.44, 1.24);
 }
 
-function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = []) {
+function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = [], palette = null) {
   const { quad } = mesh,
     { glassGuard } = glassGuards(mesh),
     { heading, width, offset } = bridge,
-    boxGirder = rgb('#839089'),
-    bottom = top - atriumBridgeDepth(radius, bridge),
+    boxGirder = palette?.timber ? palette.boards[2] : rgb('#839089'),
+    bottom = top - atriumBridgeDepth(radius, bridge) + (palette?.timber ? .14 : 0),
     left = offset - width / 2,
     right = offset + width / 2,
     cos = Math.cos(heading),
@@ -2018,6 +2034,7 @@ function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = []) {
     }
     glassGuard(point(from), point(limit));
   }
+  drawAtriumBridgeTimber(mesh,radius,bridge,top,palette);
 }
 
 function canalLookoutPoint({ type, angle, side, root }, station, out, y) {
@@ -2102,7 +2119,7 @@ function drawCanalLookouts(mesh, lookouts, top) {
 
 // The brackets sit below deck level. The visible sleeve is fixed, separate from
 // the ride's moving assembly, and represents a connection for engineering study.
-function drawAtriumBridgeBearing(mesh, radius, bridge, top, color) {
+function drawAtriumBridgeBearing(mesh, radius, bridge, top, color, palette = null) {
   const { heading, width, offset } = bridge,
     mast = swingMastRadius(radius),
     bottom = top - atriumBridgeDepth(radius, bridge),
@@ -2114,8 +2131,13 @@ function drawAtriumBridgeBearing(mesh, radius, bridge, top, color) {
   mesh.sector(mast - 0.035, mast + 0.19, 0, TAU, bottom - 0.93, 1.12, color);
   for (const along of [-0.33, 0.33]) {
     const end = point(support, along, bottom - 0.12);
-    drawAssemblyMember(mesh, point(mast + 0.075, along, bottom - 0.76), end, 0.2, color);
-    drawAssemblyMember(mesh, point(mast + 0.070, along, bottom - 0.12), end, 0.22, color);
+    if (palette?.timber) {
+      const width=support-mast,
+        joints=[point(mast+.075,along,bottom-.76),point(mast+width*.41,along,bottom-.47),end];
+      for (let i=1;i<joints.length;i++)
+        drawAssemblyMember(mesh,joints[i-1],joints[i],.25,palette.boards[i-1],.27,heading);
+    } else drawAssemblyMember(mesh, point(mast + 0.075, along, bottom - 0.76), end, 0.2, color);
+    drawAssemblyMember(mesh, point(mast + 0.070, along, bottom - 0.12), end, 0.22, palette?.timber ? palette.boards[2] : color);
   }
   const [x, y, z] = point(support - 0.06, 0, bottom - 0.13);
   mesh.box(x, y, z, 1.05, 0.15, 0.58, heading, color);
@@ -2132,14 +2154,14 @@ function atriumStairAngles(stair) {
 
 // Draw treads and closed risers above twin curved stringers. Only the landing
 // sectors touch the atrium wall so the stair follows the void without cutting rooms.
-function drawAtriumStair(mesh, r, stair, high, low, deck) {
+function drawAtriumStair(mesh, r, stair, high, low, deck, palette = null) {
   const { sector, ringPoint, line } = mesh,
     { glassGuard } = glassGuards(mesh),
     { top, bottom, half, width, risers } = stair,
     { direction, start, end } = atriumStairAngles(stair),
     flightAngle = end - start,
     rise = (high - low) / risers,
-    steel = rgb('#576c65'),
+    steel = rgb('#576c65'), stringer = palette?.timber ? palette.boards[2] : steel,
     inner = r - width - 0.06,
     outer = r - 0.06,
     sectorSpan = (from, to, y, height, far = outer) =>
@@ -2160,13 +2182,13 @@ function drawAtriumStair(mesh, r, stair, high, low, deck) {
   }
   for (const radius of [inner + 0.095, outer - 0.075]) {
     for (let i = 0; i < risers - 1; i++) {
-      drawAssemblyMember(mesh, point(radius, i, -0.22), point(radius, i + 1, -0.22), 0.12, steel, 0.28);
+      drawAssemblyMember(mesh, point(radius, i, -0.22), point(radius, i + 1, -0.22), 0.12, stringer, 0.28);
       if (i % 3 === 0) glassGuard(point(radius, i), point(radius, Math.min(risers - 1, i + 3)));
     }
     // Pick up the stringers at each ring landing, outside the clear stair width.
     for (const [i, angle, y] of [[0, top, high], [risers - 1, bottom, low]])
       drawAssemblyMember(mesh, point(radius, i, -0.22), ringPoint(radius, angle, y - 0.19),
-        0.12, steel, 0.28);
+        0.12, stringer, 0.28);
   }
   for (const [i, angle, y] of [[0, top - direction * half, high], [risers - 1, bottom + direction * half, low]])
     line(point(outer - 0.075, i, 1.1), ringPoint(outer - 0.075, angle, y + 1.1), steel);
@@ -3821,6 +3843,9 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
     edge = rgb('#a3aea3'),
     ground = rgb('#e4e8df');
   const { glassGuard, curvedGlassGuard } = glassGuards(b);
+  const atrium = exporting || preview?.atriumDetailed
+    ? atriumMaterialPalette(preview?.assignments ?? materialWorkspace.assignments()) : null;
+  if (atrium) b.atriumPalette = atrium;
   const outline = coreOutline(m);
   const floorH = modelFloorPitch(m),
     slabThickness = m.slabThickness ?? BUILD_SECTION.slabThickness,
@@ -3849,11 +3874,11 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
   sector(0, m.R + 0.25, 0, TAU, 0, Math.min(0.18, buildStorey(m, 0).underside), slab, null, false, null, outline);
   mark('Infinite_Rinse_Greenhouse');
   const greenhouseLevel = m.greenhouse ? 0.46 : 0.3;
-  sector(0, m.r, 0, TAU, 0.19, greenhouseLevel - 0.19, rgb('#c8d7c2'));
+  sector(0, m.r, 0, TAU, 0.19, greenhouseLevel - 0.19, rgb(atrium ? '#c4b7a1' : '#c8d7c2'));
   // Symbolic biofiltration beds and paths, all within the central courtyard.
   const rr = m.r;
   if (m.greenhouse) {
-    drawGreenhouseGround(b, m, dockWalkLevel(buildStorey(m, 0)));
+    drawGreenhouseGround(b, m, dockWalkLevel(buildStorey(m, 0)), atrium);
   } else {
     // Preserve the original bed layout for saved studies and layouts without lobby atriums.
     const num = Math.max(2, Math.min(6, Math.floor(rr / 5))),
@@ -3966,6 +3991,8 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
       line(ringPoint(ra, room.start + gap, top), ringPoint(rb, room.start + gap, top), seam);
       line(ringPoint(rb, room.start + gap, y + 0.25), ringPoint(rb, room.start + gap, top), seam);
     }
+    if (atrium && !preview?.structureView && (exporting || view.showRooms && !view.xray))
+      drawAtriumRoomFinish(b,m,f,buildStorey(m,f),atrium,true);
     if (exporting || (preview && view.showRooms && !view.xray && !view.programEditing))
       drawAtriumHeatServices(b, m, f, buildStorey(m, f), cut ? view.inspect : view.floors);
   }
@@ -4027,16 +4054,17 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
     if (!visible(bridge.f)) continue;
     const top = dockWalkLevel(buildStorey(m, bridge.f));
     mark(`Atrium_Bridge_L${bridge.f + 1}`);
-    drawAtriumBridge(b, rr, bridge, top, rgb('#d9bb87'), bridge.f === 1 ? m.siteCanalLookouts : undefined);
+    drawAtriumBridge(b, rr, bridge, top, atrium?.boards[0] ?? rgb('#d9bb87'),
+      bridge.f === 1 ? m.siteCanalLookouts : undefined, atrium);
     mark(`Atrium_Bridge_Bearing_L${bridge.f + 1}`);
-    drawAtriumBridgeBearing(b, rr, bridge, top, rgb('#69796d'));
+    drawAtriumBridgeBearing(b, rr, bridge, top, rgb('#69796d'), atrium);
   }
   for (const stair of circulation.stairs ?? []) {
     if (!visible(stair.f) || !visible(stair.f - 1)) continue;
     mark(stair.canal ? 'Atrium_Canal_Stair_L2' : `Atrium_Stair_L${stair.f + 1}`,
       stair.canal ? 'Dry canal-side stair between the atrium and Level 2' : `Bridge stair to level ${stair.f}`);
     drawAtriumStair(b, rr, stair, dockWalkLevel(buildStorey(m, stair.f)),
-      dockWalkLevel(buildStorey(m, stair.f - 1)), rgb('#d9bb87'));
+      dockWalkLevel(buildStorey(m, stair.f - 1)), atrium?.boards[0] ?? rgb('#d9bb87'), atrium);
   }
   for (let floor = 1; floor < view.floors; floor++) {
     if (!visible(floor)) continue;
@@ -4426,6 +4454,7 @@ function buildMesh(m, exporting = false, view = state, preview = null) {
   // Central swing tower, platform and glass annulus. Open-air deck (not enclosed area).
   const ride = m.feature.ride;
   drawSwingMast(b, m, cut ? Math.min(cutY, ride.height) : ride.height, preview);
+  drawAtriumMastTimber(b,m,cutY,atrium);
   if (exporting || !view.inspect) {
     drawSwingAboveRoof(b, m);
     const pitch = ride.roofPitch,

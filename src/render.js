@@ -114,7 +114,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
       slide: true, climbing: true, swings: true, crane: true, roofRetail: true
     };
   const mesh = buildAssemblyMesh(placed, layers, visible, {
-    assignments, view: { seed: state.seed }, craneSettings: state, liveMotion: true, walkthrough,
+    assignments, view: { seed: state.seed }, craneSettings: state, liveMotion: true, walkthrough, renderDetail: true,
     finishJoints: gpu && (moduleInteriors || !district || visible > 0)
   });
   if (nativeLighting) mesh.nativeLights = [];

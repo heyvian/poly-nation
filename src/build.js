@@ -770,6 +770,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     liftFloors = coreLiftFloors(model, slabThickness),
     concrete = rgb('#c7c8bd'),
     partition = rgb('#e1dacc');
+  const atrium = atriumMaterialPalette(preview.assignments, preview.renderDetail ? 2 : 1);
+  mesh.atriumPalette = atrium;
   const coreValues = materialValues(preview.assignments, 'core'),
     coreSystem = STRUCTURAL_SYSTEMS[coreValues.structure],
     coreFrame = rgb(coreSystem.color);
@@ -817,8 +819,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   if (layers.slabs && model.greenhouse) {
     const { base: ground, underside } = buildStorey(model, 0, slabThickness);
     mark('Assembly_Greenhouse_Ground');
-    sector(0, model.r, 0, TAU, underside, slabThickness, rgb('#c8d7c2'));
-    drawGreenhouseGround(mesh, model, ground);
+    sector(0, model.r, 0, TAU, underside, slabThickness, rgb('#c4b7a1'));
+    drawGreenhouseGround(mesh, model, ground, atrium);
   }
   // The divider axes are shared by docks, columns and the roof runway. Mid-bay beams share the slab strip.
   const bayCount = model.slotN;
@@ -1003,6 +1005,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           sideWall(from, to, base + head, clearHeight - head);
         }
       }
+      drawAtriumRoomFinish(mesh,model,f,storey,atrium);
       drawAtriumHeatServices(mesh, model, f, storey, floors);
       for (const lift of lifts) drawCoreLiftLanding(mesh, lift, clearHeight - DOCK_ENTRY.finish, false);
     }
@@ -1064,6 +1067,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   }
   if (layers.swings) {
     drawSwingMast(mesh, model, Math.min(cutY, ride.height), preview);
+    drawAtriumMastTimber(mesh,model,cutY,atrium);
     if (full) drawSwingAboveRoof(mesh, model, true);
   }
   // The boarding deck closes the inner ring when visible. Otherwise the roof shows its glazed cap.
@@ -1181,24 +1185,24 @@ function buildAssemblyMesh(model, layers, levels, preview) {
 
   // The guard glazing belongs to the walking surfaces, independent of façade visibility.
   if (layers.slabs) {
-    mark('Assembly_Atrium_Bridges');
     for (const bridge of model.circulation.bridges ?? []) {
       if (bridge.f >= floors) continue;
       const { base } = buildStorey(model, bridge.f, slabThickness);
-      drawAtriumBridge(mesh, model.r, bridge, base, concrete, bridge.f === 1 ? model.siteCanalLookouts : undefined);
+      mark('Assembly_Atrium_Bridges');
+      drawAtriumBridge(mesh, model.r, bridge, base, atrium.boards[0], bridge.f === 1 ? model.siteCanalLookouts : undefined, atrium);
     }
     if (floors > 1) drawCanalLookouts(mesh, model.siteCanalLookouts, buildStorey(model, 1, slabThickness).base);
     mark('Assembly_Atrium_Bearings');
     for (const bridge of model.circulation.bridges ?? []) {
       if (bridge.f >= floors) continue;
-      drawAtriumBridgeBearing(mesh, model.r, bridge, buildStorey(model, bridge.f, slabThickness).base, coreFrame);
+      drawAtriumBridgeBearing(mesh, model.r, bridge, buildStorey(model, bridge.f, slabThickness).base, coreFrame, atrium);
     }
     for (const stair of model.circulation.stairs ?? []) {
       if (stair.f >= floors) continue;
       mark(stair.canal ? 'Assembly_Atrium_Canal_Stair_L2' : `Assembly_Atrium_Stair_L${stair.f + 1}`,
         stair.canal ? 'Dry canal-side stair between the atrium and Level 2' : `Bridge stair to level ${stair.f}`);
       drawAtriumStair(mesh, model.r, stair, buildStorey(model, stair.f, slabThickness).base,
-        buildStorey(model, stair.f - 1, slabThickness).base, rgb('#c4ae87'));
+        buildStorey(model, stair.f - 1, slabThickness).base, atrium.boards[0], atrium);
     }
   }
   if (slide) {

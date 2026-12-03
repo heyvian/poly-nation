@@ -1,5 +1,11 @@
 # Changelog
 
+## Planted Infinite Rinse atrium and heat-recovery rooms
+
+- Give the detailed atrium planted filtration cells, wet planting media, ceramic overflow pieces and layered ground finishes. Wrap the interior mast in curved laminated timber and give the crossings timber treads, soffits and bearings. Massing keeps the schematic beds.
+- Add saved Materials controls for the mast wrap, walkways, wall finish and filtration. A small bathing court is optional and fits only in an available dry pocket.
+- Fit saunas and steam rooms into suitable Infinite Rinse core rooms and cassettes, with bench tiers, warm service fittings and clean secondary heat transfer. Carry the detailed atrium and fitted programme into Windows Studio 0.3.8.
+
 ## Firehall on the south bank
 
 - Fit the hall on the south bank of the primary canal before considering other banks. Fit compact parallel lanes and a dry repair room where the bank widens. Use the first eligible nearby ground-floor bay for an enclosed crew hallway.
