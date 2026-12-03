@@ -1,5 +1,10 @@
 # Changelog
 
+## Infinite Rinse heat services and fibre art
+
+- Fit several sizes of exposed pipe and warm-air outlet to the atrium-facing rooms. Route horizontal mains between nearby rooms and risers where rooms stack, with openings and stair approaches kept clear.
+- Show painted supply and return lines, round and rectangular vents, striped yarn sleeves and hanging fibre pieces. Carry the fitted services into the shared assembly and Windows Studio 0.3.5.
+
 ## Forward-facing paired tower swings
 
 - Keep the tower swing phase continuous as the visitor simulation pauses, resumes or rebuilds. Use the same direction of travel for the seats, riders and passenger camera.

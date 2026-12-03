@@ -120,6 +120,7 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     if (layer === 'Assembly_Module_Skin') return moduleFinish.get(name) ?? F.sheet;
     if (/Module_Roof|Solar_Panel/.test(layer)) return F.roof;
     if (/^Assembly_(Ring_Beams|Columns|Roof_Framing)/.test(layer)) return coreFrame;
+    if (/^Infinite_Rinse_Atrium_Heat_L\d+_(Yarn|Fibre)$/.test(layer)) return 0;
     if (/^Crane_|^Swing_|^Site_Attraction_|^Infinite_Rinse_Atrium_Heat_|Slide|Rail|_Frame|_Beams|_Columns|_Chassis|_Fittings|_Receivers/.test(layer)) return F.steel;
     if (/Deck|Floor|Circulation|Terrace/.test(layer)) return F.paving;
     return F.concrete;

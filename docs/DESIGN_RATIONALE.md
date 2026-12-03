@@ -60,7 +60,7 @@ The designer proposed deeper bridge decks with a midspan bearing at the fixed ma
 
 ### Exposed heat recovery at the atrium edge
 
-The designer asked to bring the services through Infinite Rinse walls that face the atrium. Exposed supply and return pipes and louvred warm-air registers make heat recovery visible along the public route. The wall-mounted assemblies leave room for passing beneath them and shift with the fitted room layout. The proposed secondary heating loop and clean-air supply are drawn schematically. Heat output and ventilation rates would need mechanical design.
+The designer asked to bring the services through Infinite Rinse walls that face the atrium. Small returns and larger painted mains show where heat moves between rooms on the same floor and between rooms stacked above one another. Warm-air outlets include round diffusers, tall louvres and broad slotted grilles. Teal and blue sit alongside ochre, coral and lilac. Some sleeves are yarn-bombed, and knotted fibre pieces hang into the atrium. The larger pieces sit beyond the guard line, where they can be seen from several floors. The proposed heating loop and clean-air supply are drawn schematically.
 
 ### Pitched glass roof and two-storey pavilions
 

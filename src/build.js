@@ -1003,7 +1003,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           sideWall(from, to, base + head, clearHeight - head);
         }
       }
-      drawAtriumHeatServices(mesh, model, f, storey);
+      drawAtriumHeatServices(mesh, model, f, storey, floors);
       for (const lift of lifts) drawCoreLiftLanding(mesh, lift, clearHeight - DOCK_ENTRY.finish, false);
     }
     if (showInteriors) for (const room of model.rooms)
