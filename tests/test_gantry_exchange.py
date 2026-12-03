@@ -29,6 +29,15 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
           return craneCycleFrame(cycle,phase.end-1e-5);
         },
         check = (condition,msg) => { if (!condition) throw Error(msg); };
+      const plan = m.sitePlan, registration = westVillageLandmarkRegistration(siteWorkspace.exportDesign().landmarks),
+        cuts = siteDistrictWalkCuts(plan.terrain,registration,plan.surface,m,plan,[],WEST_VILLAGE_CIRCULATION),
+        mainBridge = cuts.plan.bridges.find(bridge=>bridge.id === 'route-074-1'),
+        shaft = siteFootprintAt(plan.moduleBerth.point,MODULE_FLOAT.width+0.58,MODULE_FLOAT.length+0.75,plan.moduleBerth.heading),
+        obstacles = siteDistrictObstacles(registration,plan.originalTerrain,plan.surface);
+      check(mainBridge && Math.hypot(...sub(mainBridge.midpoint,plan.position))>m.crane.tower+10,
+        'The realigned main crossing did not clear the gantry ring');
+      check(!obstacles(shaft,plan.moduleBerth.deck,plan.foundation+m.crane.head,false),
+        'An overhead obstruction returned to the barge pickup');
       for (const [index,phase] of cycle.phases.entries()) {
         const f = craneCycleFrame(cycle,phase.start), mid = craneCycleFrame(cycle,(phase.start+phase.end)/2);
         check(Object.values(mid.poses).every(p=>p.every(Number.isFinite)),'Non-finite part pose');

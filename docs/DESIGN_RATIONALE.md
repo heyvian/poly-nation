@@ -10,7 +10,7 @@ The designer’s original sketches bring together sex, support, safety and sanct
 
 The designer wants the district's routes to lead through the two lobbies and the atrium where nearby approaches can be joined. Short paths connect the climbing wall and dry terraces to the lobby approaches or planted boulevards. The canal can remain open, close with flat glazing, or change by season. A public stair descends to a mooring dock where it clears the structure, and the bridge and upper-level lookouts bring the water into view.
 
-The gantry clears Pumphouse Theatre and existing circulation, maintains a load path past lobby openings and serves as a public ride between module transfers. Modules arrive and depart by canal, with a cassette tested through the whole travel lane. The modular edge can include dimensionally compatible reused vehicles, changing programmes and owner-selected energy systems.
+The gantry clears Pumphouse Theatre, maintains a load path past lobby openings and serves as a public ride between module transfers. The designer moved the adjacent canal crossing west of the gantry, through the peninsula and back to the southern path, to clear the vertical barge pickup. Modules arrive and depart by canal, with a cassette tested through the whole travel lane. The modular edge can include dimensionally compatible reused vehicles, changing programmes and owner-selected energy systems.
 
 Winter is part of the civic proposition. The atrium can be temperate, while enclosed spaces have independent comfort requirements. Plowed roof walks, volumetric snow, winter patio shelters, protected seating, atmospheric but shielded lighting, a working ride network and a seasonally adapted Firehall keep different kinds of public activity visible.
 

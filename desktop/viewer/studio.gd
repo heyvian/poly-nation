@@ -7,6 +7,7 @@ const Swing = preload("res://tower_swing.gd")
 const SiteMotion = preload("res://site_motion.gd")
 const Population = preload("res://site_population.gd")
 const Photos = preload("res://photo_mode.gd")
+const ExploreVideo = preload("res://explore_video.gd")
 const RideAccess = preload("res://ride_access.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
@@ -45,6 +46,11 @@ var swing := Swing.new()
 var site_motion := SiteMotion.new()
 var ride_access := RideAccess.new()
 var photo := Photos.new()
+var video := ExploreVideo.new()
+var video_title := ""
+var daylight_duration := 0
+var daylight_preview := -1.0
+var daylight_tick := 0.0
 var sprint := 0
 var water_seconds := 0.0
 var door_target: Dictionary = {}
@@ -78,6 +84,8 @@ func _ready() -> void:
 	ui.quality_selected.connect(_quality)
 	ui.capture_requested.connect(_capture_dialog)
 	ui.photo_requested.connect(_toggle_photo)
+	ui.video_requested.connect(_video_dialog)
+	ui.daylight_cycle_changed.connect(_set_daylight_duration)
 	ui.regenerate.connect(_regenerate)
 	ui.lift_requested.connect(_take_lift)
 	ui.action_requested.connect(_action)
@@ -112,6 +120,8 @@ func _ready() -> void:
 			break
 
 func _exit_tree() -> void:
+	if video.active():
+		video.finish()
 	# Cached seasonal scenes are detached from the tree, so normal scene teardown
 	# does not own their collision bodies or GPU resources.
 	for inactive in seasonal_scenes.values():
@@ -219,6 +229,49 @@ func _save_dialog() -> void:
 		file.close()
 		ui.set_status("Saved " + path.get_file()), true)
 
+func _video_dialog(speed: int) -> void:
+	if world == null or mode != "Explore" or photo.active or working or video.active():
+		return
+	_dialog("Save a Poly Nation walk" if speed == 1 else "Save a Poly Nation hyperlapse","avi",
+		func(path: String): _start_video(path,speed),true)
+
+func _start_video(path: String, speed: int) -> void:
+	if not path.to_lower().ends_with(".avi"):
+		path += ".avi"
+	if not video.begin(path,speed):
+		ui.set_status("The video could not be created at that location.")
+		return
+	video_title = get_window().title
+	get_window().title = ("Recording walk" if speed == 1 else "Recording %d× hyperlapse" % speed) + "  ·  F9 to stop"
+	frame_layer.hide()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	RenderingServer.frame_post_draw.connect(_record_video_frame)
+
+func _record_video_frame() -> void:
+	var slot := video.next_frame(Time.get_ticks_usec()/1000000.0)
+	if not video.needs_frame(slot):
+		return
+	var error := video.sample(get_viewport().get_texture().get_image(),slot)
+	if error != OK:
+		_finish_video("Recording size limit reached. " if error == ERR_OUT_OF_MEMORY else "Capture stopped. ")
+
+func _finish_video(notice := "") -> void:
+	if not video.active():
+		return
+	RenderingServer.frame_post_draw.disconnect(_record_video_frame)
+	var saved := video.finish()
+	get_window().title = video_title
+	frame_layer.show()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if saved == OK:
+		ui.set_status(notice + "Saved " + video.path.get_file())
+	elif saved == ERR_UNAVAILABLE:
+		ui.set_status(notice + "No video frames were captured.")
+	elif FileAccess.file_exists(video.temporary):
+		ui.set_status(notice + "The video could not be moved. File: " + video.temporary)
+	else:
+		ui.set_status(notice + "The video could not be saved.")
+
 func _capture_dialog() -> void:
 	if world != null:
 		_dialog("Save a studio screenshot", "png", _capture, true)
@@ -234,7 +287,7 @@ func _capture(path: String) -> void:
 		ui.set_status("The screenshot could not be saved.")
 
 func _toggle_photo() -> void:
-	if world == null or working or photo.capturing:
+	if world == null or working or photo.capturing or video.active():
 		return
 	dragged = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -305,6 +358,7 @@ func _daylight_changed(date: String, minutes: float) -> void:
 		if not working:
 			ui.set_status("Use a date in YYYY-MM-DD format.")
 		return
+	daylight_preview = -1.0
 	authored.site.sunDate = date
 	authored.site.sunTime = roundi(minutes)
 	ui.set_daylight(date,minutes)
@@ -336,6 +390,7 @@ func _open_project(path: String, draft := false) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if not draft:
 		source_file = path
+	_finish_video()
 	var digest := FileAccess.get_sha256(path)
 	if digest.is_empty():
 		ui.set_status("The selected project could not be read.")
@@ -517,7 +572,7 @@ func _verify_native_scene() -> void:
 		if world != summer_world or scene_meta.winter:
 			_fail("The cached summer scene did not restore.")
 			return
-	if not _verify_photo():
+	if not _verify_explore_daylight() or not _verify_photo():
 		return
 	print("NATIVE_READY seed=%d floors=%d modules=%d meshes=%d lifts=%d" % [
 		int(scene_meta.seed), int(scene_meta.floors), int(scene_meta.modules), baked_nodes.size(), access.size()])
@@ -661,6 +716,25 @@ func _exchange_unload_time() -> float:
 			return float(frame.start)+0.1
 	return 0.0
 
+func _verify_explore_daylight() -> bool:
+	var time := float(authored.site.sunTime)
+	_set_daylight_duration(60)
+	daylight_preview = 1430.0
+	_advance_daylight(1.0)
+	if not is_equal_approx(daylight_preview,14.0):
+		_fail("The Explore clock did not cross midnight at the selected speed.")
+		return false
+	_set_daylight_duration(0)
+	_advance_daylight(1.0)
+	if not is_equal_approx(daylight_preview,14.0) or float(authored.site.sunTime) != time:
+		_fail("Pausing Explore did not hold the preview clock.")
+		return false
+	daylight_preview = -1.0
+	ui.display_clock(time)
+	_apply_sun()
+	print("NATIVE_EXPLORE_DAYLIGHT wrap and pause verified")
+	return true
+
 func _verify_photo() -> bool:
 	var original := view.fov
 	_toggle_photo()
@@ -780,6 +854,7 @@ func _install_scene(result: Dictionary) -> void:
 	entry = vec(scene_meta.start)
 	spawn_yaw = atan2(float(scene_meta.forward[2]) - entry.z, float(scene_meta.forward[0]) - entry.x)
 	if not keep_view:
+		daylight_preview = -1.0
 		focus = vec(scene_meta.focus)
 		radius = maxf(46.0, float(scene_meta.extent)*1.55)
 	walking_saved = keep_view and (mode == "Explore" or walking_saved)
@@ -789,9 +864,29 @@ func _install_scene(result: Dictionary) -> void:
 	_change_mode(mode)
 	ui.set_status("Project ready")
 
+func _set_daylight_duration(duration: int) -> void:
+	daylight_duration = duration
+	daylight_tick = 0.0
+	if duration == 0 and daylight_preview >= 0.0:
+		ui.display_clock(daylight_preview)
+		_apply_sun()
+
+func _advance_daylight(delta: float) -> void:
+	if mode != "Explore" or daylight_duration == 0:
+		return
+	if daylight_preview < 0.0:
+		daylight_preview = float(authored.site.sunTime)
+	daylight_preview = fposmod(daylight_preview + delta*1440.0/daylight_duration,1440.0)
+	daylight_tick += delta
+	if daylight_tick >= 0.10:
+		daylight_tick = 0.0
+		ui.display_clock(daylight_preview)
+		_apply_sun()
+
 func _apply_sun() -> void:
 	var date := str(authored.site.sunDate)
-	var direction := Daylight.direction(date,float(authored.site.sunTime),float(scene_meta.get("sunBearing",0)))
+	var minute := daylight_preview if mode == "Explore" and daylight_preview >= 0.0 else float(authored.site.sunTime)
+	var direction := Daylight.direction(date,minute,float(scene_meta.get("sunBearing",0)))
 	var twilight := clampf((direction.y+0.13)/0.37,0,1)
 	var warm := clampf(1.0-absf(direction.y-0.095)*6.5,0,1)
 	darkness = 1.0 - smoothstep(-0.14,0.10,direction.y)
@@ -823,6 +918,7 @@ func _change_mode(id: String) -> void:
 	if world == null:
 		return
 	if mode == "Explore" and id != "Explore":
+		_finish_video()
 		_end_trip()
 		if swing.seat >= 0:
 			_leave_swing()
@@ -832,6 +928,8 @@ func _change_mode(id: String) -> void:
 		walking_saved = true
 	mode = id
 	ui.show_mode(id)
+	ui.display_clock(daylight_preview if mode == "Explore" and daylight_preview >= 0.0 else float(authored.site.sunTime))
+	_apply_sun()
 	if mode == "Explore":
 		ui.show_speed(WALK_SPEEDS[sprint])
 		if not walking_saved:
@@ -881,6 +979,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
+			KEY_F9:
+				_finish_video()
+				get_viewport().set_input_as_handled()
+				return
 			KEY_P:
 				_toggle_photo()
 				get_viewport().set_input_as_handled()
@@ -960,6 +1062,7 @@ func _show_seasonal_visitors() -> void:
 func _process(delta: float) -> void:
 	if world == null or photo.active and not photo.playing:
 		return
+	_advance_daylight(delta)
 	water_seconds += delta
 	RenderingServer.global_shader_parameter_set("studio_seconds",water_seconds)
 	if rides_running or photo.active or not ride_access.ride.is_empty() or not ride_access.waiting.is_empty():

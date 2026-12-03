@@ -109,7 +109,7 @@ Follow the nearest-lift cue to a lift door. Press **E** or **Enter lift** to cal
 
 At a ride platform, press **E** or use the displayed action to board during the loading stop or queue for the next one. Once aboard, press **E** to leave at the next stop. The tower swings, gantry ride, Ferris wheel, coaster, Ocean Motion and waterslide use their modeled routes when fitted. Bumper hovercraft can be boarded or left when a boat is alongside its dock. The ride studies are schematic.
 
-Choose **Record walk**, then **Stop recording → Save video** to download the view in the video format supported by your browser. Closing Explore stops an active recording and keeps the clip available in the current tab. Save JSON carries the viewpoint between instances. The video is a separate download.
+Set **Daylight cycle** in Explore to play a 24-hour loop in 30 seconds, 1 minute, 2 minutes or 5 minutes. **Paused** holds that view’s current time. For video, select **Normal** or a 2×, 4×, 8× or 16× hyperlapse under **Recording speed**, then record and choose **Stop recording → Save video**. Normal recordings use the browser video format. Hyperlapses save as MJPEG AVI at 24 fps, up to 720p. Closing Explore stops an active recording and keeps the clip available in the current tab. Save JSON carries the viewpoint between instances. The video is a separate download.
 
 At night, warm recessed fixtures make paths, entries, bridge landings, terraces and ride boarding areas legible. Cutoff hoods hide the emitter from above. The glow fades across the walking surface and away from the canal. This is a qualitative lighting study.
 

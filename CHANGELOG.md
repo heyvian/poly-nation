@@ -1,5 +1,10 @@
 # Changelog
 
+## Explore daylight and hyperlapse and Windows Studio 0.3.17
+
+- Play the Explore daylight loop in 30 seconds, 1 minute, 2 minutes or 5 minutes. Record walks at normal speed or as a 2×, 4×, 8× or 16× hyperlapse.
+- Move the main canal footbridge west of the gantry and reconnect the district path across the peninsula and branch canal. Check the vertical pickup space above the module barge against the mapped bridges.
+
 ## Automatic gantry exchange and Windows Studio 0.3.16
 
 - Run two public gantry laps, unload the riders, and swap a fitted dock module with an incoming canal load. Stage the two modules on separate dry cribs, then return the outgoing module to the barge. The sequence picks among eligible docks in seeded order and loops across the animated study views and Studio.

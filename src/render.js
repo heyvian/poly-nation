@@ -141,7 +141,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
   return { ...result, placed, conditions, cut, district };
 }
 
-function lightRenderScene(mesh, conditions, exposure, interior) {
+function lightRenderScene(mesh, conditions, exposure, interior, cycling = false) {
   const { light, date, clock } = conditions, [x, y, z] = light.direction, angle = mesh.renderBearing;
   mesh.renderLighting.daylight = exposure * light.direct / 0.43;
   mesh.renderLighting.interior = interior;
@@ -149,10 +149,10 @@ function lightRenderScene(mesh, conditions, exposure, interior) {
   mesh.siteLighting = { ...light, ambient: light.ambient * (1 - light.darkness * 0.34),
     direction: angle === undefined ? light.direction :
       [x * Math.cos(angle) + z * Math.sin(angle), y, -x * Math.sin(angle) + z * Math.cos(angle)] };
-  const stamp = date + clock;
+  const stamp = cycling ? date + '/live/' + Math.floor(performance.now()/1000) + (y < 0.075 ? '/dark' : '') : date + clock;
   if (mesh.sunMapStamp !== stamp) {
     mesh.sunMapStamp = stamp;
-    mesh.renderSunMap = makeRenderSunMap(mesh, mesh.siteLighting.direction, mesh.renderShadowRadius);
+    mesh.renderSunMap = makeRenderSunMap(mesh, mesh.siteLighting.direction, mesh.renderShadowRadius, cycling ? 384 : 768);
   }
 }
 

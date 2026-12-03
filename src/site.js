@@ -519,11 +519,11 @@ const siteWorkspace = (() => {
     assembly = scene = attractionMotion = cutStudy = context = renderer = fallback = null;
   }
 
-  function renderConditions() {
-    const minutes = sunTime.valueAsNumber, date = sunDate.value || sunDate.defaultValue,
+  function renderConditions(minutes = sunTime.valueAsNumber) {
+    const minute = Math.floor(minutes), date = sunDate.value || sunDate.defaultValue,
       light = siteDaylight(date, minutes),
-      clock = `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')} ${light.zone}`;
-    return { light, clock, date, winter: season.value === 'winter' };
+      clock = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')} ${light.zone}`;
+    return { light, clock, date, minutes, winter: season.value === 'winter' };
   }
 
   // Retaining walls stop where the quay and ride stairs open to the water.

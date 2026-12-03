@@ -4,11 +4,12 @@ const exploreWorkspace = (() => {
   const panel = $('explorePhase'), canvas = $('exploreCanvas'), status = $('exploreStatus'),
     interact = $('exploreAction'), liftField = $('exploreLiftField'), liftLevel = $('exploreLiftLevel'), liftHint = $('exploreLiftHint'),
     lookButton = $('exploreLook'), recordButton = $('exploreRecord'), saveButton = $('exploreSave'),
-    recordStatus = $('exploreRecordStatus'), eyeHeight = 1.64, keys = new Set(), touch = new Set();
+    recordStatus = $('exploreRecordStatus'), recordSpeed = $('exploreRecordSpeed'), daylight = $('exploreDaylight'),
+    clock = $('exploreClock'), eyeHeight = 1.64, keys = new Set(), touch = new Set();
   const camera = { eye: [0,eyeHeight,0], az: 0, el: 0, fov: 60 };
   let context, renderer, scene, ground, graph, toWorld, start, feet, rides = [],
     source, signature, opening = 0, queued, passenger, nearby, displayedAction, requestedView, access, liftTrip,
-    yaw = 0, pitch = 0, lastTick = 0, lastPaint = 0, viewDirty = false, drag, recording, lastClip;
+    yaw = 0, pitch = 0, lastTick = 0, lastPaint = 0, viewDirty = false, drag, recording, lastClip, daylightMinutes, roofEnvelope;
 
   const heading = (a, e = 0) => [Math.cos(a)*Math.cos(e), Math.sin(e), Math.sin(a)*Math.cos(e)];
   const azimuth = ([x,,z]) => Math.atan2(z,x);
@@ -18,8 +19,13 @@ const exploreWorkspace = (() => {
   function present() {
     if (!scene || !renderer || panel.hidden) return;
     const settings = openRenderWorkspace.exportDesign();
-    lightRenderScene(scene.mesh, scene.conditions, settings.daylight / 100, settings.interior / 100);
+    const cycling = Number(daylight.value) > 0;
+    if (daylightMinutes !== undefined) scene.conditions = siteWorkspace.renderConditions(daylightMinutes);
+    if (clock.textContent !== scene.conditions.clock) clock.textContent = scene.conditions.clock;
+    scene.mesh.renderLighting.roofTransmission = renderRoofTransmission(roofEnvelope,scene.conditions.light);
+    lightRenderScene(scene.mesh, scene.conditions, settings.daylight / 100, settings.interior / 100, cycling);
     paintWebGL(canvas, context, renderer, camera, canvas, Math.min(1.4, devicePixelRatio || 1));
+    recording?.capture?.(performance.now());
   }
 
   function syncCamera() {
@@ -226,8 +232,10 @@ const exploreWorkspace = (() => {
 
   function tick(now) {
     if (!scene) return false;
-    const dt = lastTick ? Math.min(0.36,(now-lastTick)/1000) : 0;
+    const elapsed = lastTick ? (now-lastTick)/1000 : 0, dt = Math.min(0.36,elapsed);
     lastTick = now;
+    const duration = Number(daylight.value);
+    if (duration) daylightMinutes = mod((daylightMinutes ?? scene.conditions.minutes)+elapsed*1440/duration,1440);
     const animated = siteWorkspace.animateSeasonalScene(now,scene.mesh,scene.motion,context,renderer);
     const has = (...ids) => ids.some(id => keys.has(id) || touch.has(id));
     const turn = Number(has('ArrowRight','KeyL'))-Number(has('ArrowLeft','KeyJ')),
@@ -260,7 +268,7 @@ const exploreWorkspace = (() => {
     updateAction();
     if (now-lastPaint < 32) return false;
     lastPaint = now;
-    const changed = viewDirty || animated || doorsMoving || lifting || Boolean(passenger || keys.size || touch.size || recording);
+    const changed = duration > 0 || viewDirty || animated || doorsMoving || lifting || Boolean(passenger || keys.size || touch.size || recording);
     viewDirty = false;
     return changed;
   }
@@ -332,45 +340,62 @@ const exploreWorkspace = (() => {
     button.addEventListener('lostpointercapture', () => touch.delete(button.dataset.exploreKey));
   }
 
-  // Capture the actual viewport so the file includes site light, ride motion and the visitor's own route.
-  function stopRecording() {
-    if (recording?.recorder.state === 'recording') recording.recorder.stop();
+  // Capture the painted viewport, excluding the controls and crosshair.
+  function syncRecording() {
+    const speed = Number(recordSpeed.value), hyperlapse = speed > 1;
+    recordSpeed.disabled = !scene || Boolean(recording);
+    recordButton.textContent = recording ? 'Stop recording' : hyperlapse ? 'Record hyperlapse' : 'Record walk';
+    recordButton.setAttribute('aria-pressed',String(Boolean(recording)));
+    recordButton.disabled = !scene || (hyperlapse ? !canvas.toBlob : !canvas.captureStream || !window.MediaRecorder);
+    saveButton.disabled = Boolean(recording) || !lastClip;
   }
+
+  function stopRecording() {
+    recording?.stop();
+  }
+
+  daylight.onchange = () => { viewDirty = true; };
+  recordSpeed.onchange = syncRecording;
+  document.addEventListener('visibilitychange',() => {
+    lastTick = 0;
+    if (document.hidden) stopRecording();
+  });
   recordButton.onclick = () => {
     if (recording) return stopRecording();
-    if (!scene || !canvas.captureStream || !window.MediaRecorder) return;
+    if (!scene || recordButton.disabled) return;
     let stream;
+    const seed = source.seed, speed = Number(recordSpeed.value);
+    function finished(blob, notice = '') {
+      if (!recording) return;
+      recording = null;
+      if (blob) lastClip = { blob, seed, speed };
+      recordStatus.textContent = notice || (blob ? 'Recording ready to save.' : 'No frames recorded.');
+      syncRecording();
+    }
     try {
       present();
-      stream = canvas.captureStream(30);
-      const mimeType = ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/mp4']
-        .find(type => MediaRecorder.isTypeSupported(type));
-      const seed = source.seed, recorder = new MediaRecorder(stream, { ...(mimeType && { mimeType }), videoBitsPerSecond: 4_000_000 }),
-        chunks = [];
-      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
-      recorder.onstop = () => {
-        stream.getTracks().forEach(track => track.stop());
-        recording = null;
-        recordButton.textContent = 'Record walk';
-        recordButton.setAttribute('aria-pressed','false');
-        if (chunks.length) lastClip = { blob: new Blob(chunks,{ type: recorder.mimeType }), seed };
-        saveButton.disabled = !lastClip;
-        recordStatus.textContent = chunks.length ? 'Recording ready to save.' : 'No frames recorded.';
-      };
-      recorder.onerror = () => {
-        stream.getTracks().forEach(track => track.stop());
-        recording = null;
-        recordButton.textContent = 'Record walk';
-        recordButton.setAttribute('aria-pressed','false');
-        saveButton.disabled = !lastClip;
-        recordStatus.textContent = 'The browser stopped the recording.';
-      };
-      recorder.start(1000);
-      recording = { recorder };
-      recordButton.textContent = 'Stop recording';
-      recordButton.setAttribute('aria-pressed','true');
-      saveButton.disabled = true;
-      recordStatus.textContent = 'Recording the view.';
+      if (speed > 1) {
+        recording = recordExploreHyperlapse(canvas,speed,finished);
+      } else {
+        stream = canvas.captureStream(30);
+        const mimeType = ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/mp4']
+          .find(type => MediaRecorder.isTypeSupported(type));
+        const recorder = new MediaRecorder(stream,{ ...(mimeType && { mimeType }),videoBitsPerSecond:4_000_000 }),
+          chunks = [];
+        recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+        recorder.onstop = () => {
+          stream.getTracks().forEach(track => track.stop());
+          finished(chunks.length ? new Blob(chunks,{ type:recorder.mimeType }) : null);
+        };
+        recorder.onerror = () => {
+          stream.getTracks().forEach(track => track.stop());
+          finished(null,'The browser stopped the recording.');
+        };
+        recorder.start(1000);
+        recording = { stop:() => { if (recorder.state === 'recording') recorder.stop(); } };
+      }
+      recordStatus.textContent = speed > 1 ? 'Recording a ' + speed + '× hyperlapse.' : 'Recording the view.';
+      syncRecording();
     } catch {
       stream?.getTracks().forEach(track => track.stop());
       recordStatus.textContent = 'This browser could not record the view.';
@@ -378,8 +403,10 @@ const exploreWorkspace = (() => {
   };
   saveButton.onclick = () => {
     if (!lastClip) return;
-    const { blob, seed } = lastClip, extension = blob.type.includes('mp4') ? 'mp4' : 'webm';
-    downloadBlob(blob,blob.type,'poly-nation-walk-' + seed + '.' + extension);
+    const { blob,seed,speed } = lastClip,
+      extension = speed > 1 ? 'avi' : blob.type.includes('mp4') ? 'mp4' : 'webm',
+      name = speed > 1 ? 'hyperlapse-' + speed + 'x' : 'walk';
+    downloadBlob(blob,blob.type,'poly-nation-' + name + '-' + seed + '.' + extension);
   };
   interact.onclick = action;
   $('exploreReset').onclick = returnToEntrance;
@@ -437,8 +464,9 @@ const exploreWorkspace = (() => {
     status.textContent = district ? 'Walk to a loading platform to board.' : 'Load site terrain to explore West Village.';
     $('exploreLoadTerrain').hidden = district;
     lookButton.disabled = $('exploreReset').disabled = false;
-    recordButton.disabled = !canvas.captureStream || !window.MediaRecorder;
-    scene.mesh.renderLighting.roofTransmission = renderRoofTransmission(climateEnvelope(placed,scene.conditions.winter),scene.conditions.light);
+    daylight.disabled = false;
+    syncRecording();
+    roofEnvelope = climateEnvelope(placed,scene.conditions.winter);
     prepareCompanionMotion(scene.mesh,placed,context,renderer,Infinity,district);
     access.updateEntryDoors(feet,1);
     syncCamera();
@@ -453,8 +481,6 @@ const exploreWorkspace = (() => {
       state.craneStage,state.craneBearing,state.craneFloor,climateFinStamp(model)]);
     if (scene && source === model && signature === next && !requestedView) {
       scene.conditions = siteWorkspace.renderConditions();
-      scene.mesh.renderLighting.roofTransmission = renderRoofTransmission(
-        climateEnvelope(scene.placed,scene.conditions.winter),scene.conditions.light);
       present();
       return;
     }
@@ -464,8 +490,12 @@ const exploreWorkspace = (() => {
     });
   }
 
-  for (const event of ['west-village-change','west-village-light'])
-    document.addEventListener(event, () => { if (!panel.hidden && model) open(model,materialWorkspace.assignments()); });
+  for (const event of ['west-village-change','west-village-light']) {
+    document.addEventListener(event, () => {
+      daylightMinutes = undefined;
+      if (!panel.hidden && model) open(model,materialWorkspace.assignments());
+    });
+  }
   new ResizeObserver(present).observe(canvas);
 
   return { open,
@@ -487,7 +517,9 @@ const exploreWorkspace = (() => {
       lastTick = lastPaint = 0;
       releaseModelRenderer(canvas,context,renderer,null);
       scene = ground = graph = source = start = toWorld = context = renderer = queued = passenger = nearby = drag = null;
-      access = liftTrip = null;
+      access = liftTrip = roofEnvelope = null;
+      daylight.disabled = true;
+      syncRecording();
       delete liftLevel.dataset.lift;
       rides = [];
       lookButton.disabled = $('exploreReset').disabled = recordButton.disabled = interact.disabled = true;

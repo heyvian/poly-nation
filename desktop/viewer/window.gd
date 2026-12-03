@@ -7,6 +7,8 @@ signal save_requested
 signal mode_selected(mode: String)
 signal quality_selected(quality: int)
 signal capture_requested
+signal video_requested(speed: int)
+signal daylight_cycle_changed(duration: int)
 signal photo_requested
 signal regenerate(values: Dictionary)
 signal lift_requested(stop: int)
@@ -33,6 +35,7 @@ var action_column: VBoxContainer
 var toolbar: PanelContainer
 var wordmark: Label
 var daylight_box: VBoxContainer
+var explore_box: VBoxContainer
 var date_label: Label
 var date_field: LineEdit
 var time_slider: HSlider
@@ -196,6 +199,27 @@ func _ready() -> void:
 	season_picker.item_selected.connect(func(index): season_changed.emit("winter" if index == 1 else "summer"))
 	daylight_box.add_child(season_picker)
 	daylight_box.hide()
+	explore_box = VBoxContainer.new()
+	explore_box.add_theme_constant_override("separation",7)
+	action_column.add_child(explore_box)
+	action_column.move_child(explore_box,daylight_box.get_index())
+	explore_box.add_child(HSeparator.new())
+	explore_box.add_child(label("Explore camera",18,Color("#eff3df")))
+	explore_box.add_child(label("Daylight cycle"))
+	var cycle := OptionButton.new()
+	for choice in [["Paused",0],["24 hours in 5 min",300],["24 hours in 2 min",120],["24 hours in 1 min",60],["24 hours in 30 sec",30]]:
+		cycle.add_item(choice[0],choice[1])
+	cycle.item_selected.connect(func(index): daylight_cycle_changed.emit(cycle.get_item_id(index)))
+	explore_box.add_child(cycle)
+	explore_box.add_child(label("Recording speed"))
+	var speed := OptionButton.new()
+	speed.add_item("Normal",1)
+	for rate in [2,4,8,16]:
+		speed.add_item("%d× hyperlapse" % rate,rate)
+	explore_box.add_child(speed)
+	explore_box.add_child(button("Record video…",func(): video_requested.emit(speed.get_selected_id())))
+	explore_box.add_child(label("Press F9 to finish recording."))
+	explore_box.hide()
 	life_box = VBoxContainer.new()
 	action_column.add_child(life_box)
 	life_box.add_child(HSeparator.new())
@@ -344,6 +368,7 @@ func show_project(filename: String, info: Dictionary, authored: Dictionary) -> v
 
 func show_mode(id: String) -> void:
 	mode = id
+	explore_box.visible = id == "Explore"
 	for view in view_buttons:
 		view_buttons[view].set_pressed_no_signal(view == mode)
 	lift_box.hide()
@@ -376,6 +401,9 @@ func selected_lift() -> int:
 func set_daylight(date: String, minutes: float) -> void:
 	if date_field.text != date:
 		date_field.text = date
+	display_clock(minutes)
+
+func display_clock(minutes: float) -> void:
 	time_slider.set_value_no_signal(minutes)
 	time_label.text = "Calgary time  %02d:%02d" % [floori(minutes/60.0),int(minutes)%60]
 

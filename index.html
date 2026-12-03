@@ -1196,7 +1196,26 @@
   <label id="exploreLiftField" class="drawing-view-field" hidden>Lift destination
    <select id="exploreLiftLevel"></select>
   </label>
+  <label class="drawing-view-field">Daylight cycle
+   <select id="exploreDaylight" disabled>
+    <option value="0">Paused</option>
+    <option value="300">24 hours in 5 min</option>
+    <option value="120">24 hours in 2 min</option>
+    <option value="60">24 hours in 1 min</option>
+    <option value="30">24 hours in 30 sec</option>
+   </select>
+  </label>
+  <p id="exploreClock" class="hint"></p>
   <div class="explore-recording">
+   <label class="drawing-view-field">Recording speed
+    <select id="exploreRecordSpeed">
+     <option value="1">Normal</option>
+     <option value="2">2× hyperlapse</option>
+     <option value="4">4× hyperlapse</option>
+     <option value="8">8× hyperlapse</option>
+     <option value="16">16× hyperlapse</option>
+    </select>
+   </label>
    <button id="exploreRecord" type="button" aria-pressed="false" disabled>Record walk</button>
    <button id="exploreSave" type="button" disabled>Save video</button>
    <p id="exploreRecordStatus" class="hint" role="status"></p>
@@ -1671,6 +1690,7 @@
 <script defer src="src/explore-ground.js"></script>
 <script defer src="src/explore-access.js"></script>
 <script defer src="src/explore-rides.js"></script>
+<script defer src="src/explore-video.js"></script>
 <script defer src="src/explore.js"></script>
 <script defer src="assets/data/default-project.js"></script>
 <script defer src="src/workspaces.js"></script>

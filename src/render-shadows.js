@@ -2,9 +2,9 @@
 
 // Cache one sun-facing depth raster for the fixed architecture and trees. Orbiting the view
 // and animating the rides reuse it. A parked train does not leave a shadow on the track.
-function makeRenderSunMap(mesh, sun, radius) {
+function makeRenderSunMap(mesh, sun, radius, size = 768) {
   if (sun[1] < 0.075) return null;
-  const size = 768, scale = size/(2*radius), range = Math.max(300,radius*2+mesh.H),
+  const scale = size/(2*radius), range = Math.max(300,radius*2+mesh.H),
     origin = modelViewPivot(mesh), right = sun[1] < 0.9999 ? unit(cross(sun,[0,1,0])) : [1,0,0], up = cross(sun,right),
     depth = new Float32Array(size*size).fill(-Infinity),
     casters = /^(Assembly_(Floor|Exterior|Module|Dock|Roof|Greenhouse|Open|Ring|Columns|Atrium_Bridge)|Crane_|Swing_(Tower|Boarding)|Roof_(Retail|Gazebos)|Site_(District_Pumphouse|Juniper|Attraction_(Coaster_(Track|Bents|Transfer|Station)|River_Wheel_Structure|Canal_Swing_Structure)|Gantry_Ride))/,

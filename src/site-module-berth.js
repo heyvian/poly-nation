@@ -26,7 +26,9 @@ function siteModuleBerth(model, plan, preferred, context, canalDepth) {
     if (preferred && Math.hypot(...sub(point, target)) > 46 || !canal.overlaps(point)) continue;
     for (const yaw of headings) {
       const heading = angle + yaw;
-      if (!floats(point, heading)) continue;
+      const liftShaft = siteFootprintAt(point, widest + 0.58, MODULE_FLOAT.length + 0.75, heading),
+        liftTop = foundation + craneBoomUnderside(crane, station) - 0.72;
+      if (!floats(point, heading) || context?.(liftShaft, deck, liftTop, false)) continue;
       // Check a length of the canal approach with the float in motion, as well as the pickup position.
       let launch = null;
       for (const length of [30, 21, 14, 8, 4.5]) {
