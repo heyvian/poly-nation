@@ -39,7 +39,7 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
         executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'),
         args=['--no-sandbox', '--disable-webgl'],
     )
-    page = browser.new_page(viewport={'width': 1380, 'height': 900})
+    page = browser.new_page(viewport={'width': 1680, 'height': 1000})
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     plan = setup(page, url)
@@ -60,8 +60,25 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
         coasterDistance(fitted.track.at(-1), fitted.track[0]) < 2 && fitted.structure.bents.length > 0;
     }''')
 
+    # Locate zooms to the existing coaster. The wider SVG still shows map beyond its viewBox.
+    page.locator('#siteLocateAttraction').click()
+    page.locator('#siteMoveAttraction').click()
+    plan.scroll_into_view_if_needed()
+    reverse_l = [[338, 333], [377, 324], [368, 403], [296, 403], [295, 383], [340, 378]]
+    assert plan.evaluate('(svg, x) => x < svg.viewBox.baseVal.x', reverse_l[3][0])
+    for point in reverse_l:
+        page.mouse.click(*screen(plan, point))
+    expect(page.locator('#siteAttractionStatus')).to_contain_text('6 points')
+    expect(finish).to_be_enabled()
+    assert page.evaluate('''outline => {
+      const { draft } = siteWorkspace.exportDesign().view;
+      return draft.every(([x,y], i) => Math.hypot(x - outline[i][0], y - outline[i][1]) < 0.5);
+    }''', reverse_l)
+    page.locator('#siteCancelPlacement').click()
+
     page.locator('#siteUndoAttraction').click()
     assert page.evaluate('siteWorkspace.exportDesign().attractions.coasters.length === 0')
+    page.locator('#siteMapFit').click()
     tool.select_option('coaster')
     for point in [[319,390], [345,389], [363,361], [352,338]]:
         page.mouse.click(*screen(plan, point))
@@ -94,4 +111,4 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     expect(plan.locator('[data-site-close-outline]')).to_have_count(0)
     assert not errors, errors
     browser.close()
-    print('Coaster line fit, saved outline, west parcel crossing, area input and mobile sketch passed.')
+    print('Coaster line fit, reverse-L redraw, west parcel crossing, area input and mobile sketch passed.')

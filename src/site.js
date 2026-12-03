@@ -1423,9 +1423,11 @@ const siteWorkspace = (() => {
   function eventOnPlan(event) {
     const screen = plan.getScreenCTM();
     if (!screen) return null;
-    const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(screen.inverse());
-    const [left,top,width,height] = planBox;
-    return x >= left && x <= left+width && y >= top && y <= top+height ? [x,y] : null;
+    // An SVG can show more of the map than its viewBox on a wide or tall screen.
+    const { left, top, right, bottom } = plan.getBoundingClientRect(), { clientX, clientY } = event;
+    if (clientX < left || clientX > right || clientY < top || clientY > bottom) return null;
+    const { x, y } = new DOMPoint(clientX, clientY).matrixTransform(screen.inverse());
+    return [x,y];
   }
   plan.onclick = (event) => {
     if (suppressAttractionClick || editorBusy) return;

@@ -1,5 +1,9 @@
 # Changelog
 
+## Coaster area drawing
+
+- Accept plan clicks across the visible map at any zoom so reverse-L coaster outlines can reach into the lower-left area.
+
 ## Atrium timber geometry and Windows Studio 0.3.24
 
 - Separate the ground timber finish from the slab and trim the straight boards, circular walks and their joints to meet without overlap. Back the staggered CLT mast joints with a recessed timber liner.
