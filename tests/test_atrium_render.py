@@ -184,6 +184,31 @@ with serve_lab(root) as url, sync_playwright() as p:
     }''')
     assert all(climbing.values()), climbing
 
+    heat_runs = page.evaluate('''() => {
+      const rows = atriumHeatLayout(model),
+        rooms = rows.flatMap(({f,bays})=>bays.map((bay,i)=>atriumHeatRoomAssembly(model,f,i,bay))
+          .filter(bay=>bay.pipes.length)),
+        pairedMains = rows.flatMap(row=>row.links).filter(link=>link.pipes.length === 2);
+      const meshes = rows.map(({f})=>{
+        const mesh = meshBuilder(), storey = buildStorey(model,f);
+        drawAtriumHeatServices(mesh,model,f,storey,f+1,false);
+        return { mesh,storey };
+      });
+      return {
+        parallel: rooms.length > 0 && rooms.every(({pipes:[supply,ret]})=>
+          supply.depth === ret.depth && supply.height-ret.height > (supply.diameter+ret.diameter)/2 &&
+          supply.left < ret.left && supply.right > ret.right),
+        separateSleeves: rooms.every(({pipes:[supply,ret]})=>supply.exit>supply.height && ret.exit<ret.height),
+        mains: pairedMains.length > 0 && pairedMains.every(({pipes:[main,ret]})=>
+          ret.diameter < main.diameter && ret.height>main.height && ret.start>=main.start && ret.end<=main.end) &&
+          pairedMains.some(({pipes:[main,ret]})=>ret.start>main.start+0.005 && ret.end<main.end-0.005),
+        visible: meshes.some(({mesh})=>mesh.groups.some(group=>group.name.startsWith('Parallel return'))),
+        cutaway: meshes.every(({mesh,storey})=>mesh.groups.every(g=>!g.layer.endsWith('_Riser')) &&
+          mesh.solid.every((value,i)=>Number.isFinite(value) && (i%10 !== 1 || value<=storey.soffit+1e-6)))
+      };
+    }''')
+    assert all(heat_runs.values()), heat_runs
+
     paired_lobbies = page.evaluate('''() => {
       const previous = state;
       state = { ...defaults(), seed: 609, dockVariant: 14, floors: 6, modules: 53, affinity: 0,

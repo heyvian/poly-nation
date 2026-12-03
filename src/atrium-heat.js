@@ -39,21 +39,26 @@ const ATRIUM_HEAT_STEEL = rgb('#4e6866');
 const ATRIUM_HEAT_FLANGE = rgb('#b99e77');
 
 // The fitter and renderer share the service projections off the atrium wall.
-const ATRIUM_HEAT_MAIN = { height: 2.86, depth: 1.03 };
+const ATRIUM_HEAT_MAIN = { height: 2.67, returnHeight: 3.13, depth: 1.03 };
 const ATRIUM_HEAT_RISER = { inlet: 2.57, outlet: 2.54, depth: 1.48, lowConnection: 2.03 };
 const ATRIUM_HEAT_REGISTER = { low: 2.33, high: 3.06, depth: 0.48 };
-const ATRIUM_HEAT_ROOM_PORTS = [-1.53, 0.16];
 
 function atriumHeatRoomAssembly(model, floor, index, bay) {
   const { angle, width } = bay, scale = Math.min(1,width/4.3),
     seed = ((model.seed ?? 606) + floor*29 + index*11) >>> 0,
     angleAt = x => angle+x*scale/model.r,
-    clearOfRiser = (left,right) => (bay.riserPorts ?? []).every(a => a < angleAt(left) || a > angleAt(right));
-  return { scale, seed, angleAt, register:clearOfRiser(0.24,1.84),
-    pipes:clearOfRiser(-2.04,0.70) ? [
-      { height:2.67, depth:0.53, diameter:0.24+(seed%3)*0.04, paint:ATRIUM_HEAT_PALETTE[seed%ATRIUM_HEAT_PALETTE.length] },
-      { height:2.30, depth:0.35, diameter:0.13+(seed%3)*0.027, paint:ATRIUM_HEAT_PALETTE[(seed+3)%ATRIUM_HEAT_PALETTE.length] }
-    ] : [] };
+    clearOfRiser = (left,right) => (bay.riserPorts ?? []).every(a => a < angleAt(left) || a > angleAt(right)),
+    clearOfMain = (left,right) => (bay.mainPorts ?? []).every(({angle:a,half}) =>
+      a+half < angleAt(left) || a-half > angleAt(right));
+  // The supply and return share a wall offset. Bend them in opposite directions
+  // at staggered stations before bringing each through its own sleeve.
+  const pipes = clearOfRiser(-2.13,0.49) && clearOfMain(-2.04,0.27) ? [
+    { left:-1.79, right:-0.04, height:2.70, exit:3.04, depth:0.46, diameter:0.15+(seed%3)*0.02,
+      paint:ATRIUM_HEAT_PALETTE[seed%ATRIUM_HEAT_PALETTE.length] },
+    { left:-1.58, right:-0.49, height:2.39, exit:2.12, depth:0.46, diameter:0.11+(seed%3)*0.016,
+      paint:ATRIUM_HEAT_PALETTE[(seed+3)%ATRIUM_HEAT_PALETTE.length] }
+  ] : [];
+  return { scale,seed,angleAt,pipes,register:clearOfRiser(0.24,1.84) && clearOfMain(0.17,1.84) };
 }
 
 
@@ -77,13 +82,26 @@ function atriumHeatLayout(model) {
   for (const row of floors) {
     const bays = row.bays.sort((a,b)=>a.angle-b.angle);
     for (const [i, a] of bays.entries()) {
-      const b = bays[(i + 1) % bays.length], start = a.angle + a.width * 0.41 / r,
-        end = b.angle + (i === bays.length - 1 ? TAU : 0) - b.width * 0.41 / r,
+      const b = bays[(i + 1) % bays.length], wrap = i === bays.length-1 ? TAU : 0,
+        start = a.angle + a.width * 0.41 / r, end = b.angle + wrap - b.width * 0.41 / r,
         meters = (end - start) * r, betweenRooms = a.room !== b.room;
       if (Math.min(a.width,b.width)<3.6 || meters < 2.7 || meters > (betweenRooms ? 27 : 12) ||
           !crossesOnlyClearArc(sweep[row.f], start, end)) continue;
-      row.links.push({ start, end, from: a.room, to: b.room, betweenRooms,
-        diameter: betweenRooms ? 0.68 : i % 2 ? 0.38 : 0.49 });
+      const diameter = betweenRooms ? 0.60 : i % 2 ? 0.38 : 0.49,
+        pipes = [{ start,end,height:ATRIUM_HEAT_MAIN.height,diameter }];
+      if (meters >= 4.0) {
+        // Keep the later wall turns within the backing room even in a narrow bay.
+        const tuck = 0.20/r, offset = 0.61/r;
+        pipes.push({ start:start+clamp(a.to-tuck-start,0,offset), end:end-clamp(end-b.from-wrap-tuck,0,offset),
+          height:ATRIUM_HEAT_MAIN.returnHeight,diameter:0.20 });
+      }
+      // Each room wall gives its penetrations separate space from pipes and grilles.
+      for (const pipe of pipes) {
+        const half = (pipe.diameter/2+0.08)/r;
+        (a.mainPorts ??= []).push({ angle:pipe.start,half });
+        (b.mainPorts ??= []).push({ angle:pipe.end-wrap,half });
+      }
+      row.links.push({ from:a.room,to:b.room,betweenRooms,pipes });
     }
   }
   // Stack ports in the overlap of real room spans. Mount the riser just inside
@@ -98,8 +116,9 @@ function atriumHeatLayout(model) {
       if (risers.some(s => angDist(s.angle,run.angle)*r < 5.7) ||
           prev.some(s => angDist(s.angle,run.angle)*r < 1.8)) continue;
       const { lower, upper, ...route } = run, diameter = (f+risers.length)%3 === 0 ? 0.56 : 0.38,
-        nearbyMain = row => Math.max(0,...row.links.filter(({start,end,diameter:main}) =>
-          angDist(run.angle,(start+end)/2) <= (end-start)/2+(diameter/2+main/2+0.10)/r).map(link=>link.diameter)),
+        nearbyMain = row => Math.max(0,...row.links.flatMap(link=>link.pipes)
+          .filter(({start,end,diameter:main}) =>
+            angDist(run.angle,(start+end)/2) <= (end-start)/2+(diameter/2+main/2+0.10)/r).map(pipe=>pipe.diameter)),
         below = nearbyMain(floors[f]), above = nearbyMain(floors[f+1]),
         inlet = below ? ATRIUM_HEAT_RISER.lowConnection : ATRIUM_HEAT_RISER.inlet,
         outlet = above ? ATRIUM_HEAT_RISER.lowConnection : ATRIUM_HEAT_RISER.outlet,
@@ -227,55 +246,67 @@ function drawAtriumHeatServices(mesh, model, floor, { base, soffit }, visibleFlo
     spool = (points,d,c) => tube(atriumPipeElbows(points,1.08*d),d,c),
     wall = climbing ? planAtriumClimbing(model) : null,
     textileClear = (angle,y,half) => !wall || y > wall.top || angDist(angle,wall.pad.angle) > wall.width/(2*(r-1.6))+half;
+  const sleeve = (angle,y,diameter,lip) =>
+    tube([around(angle,y,-0.03),around(angle,y,0.10)],diameter+lip,flange);
+  function bracket(a,b,y,depth,diameter) {
+    const left = around(a,y,depth), right = around(b,y,depth),
+      middle = drawingMix(left,right,0.5), drop = Math.min(0.07,diameter*0.36),
+      stub = 0.04/Math.hypot(...sub(right,left));
+    drawAssemblyMember(mesh,around((a+b)/2,y-drop,0.034),[middle[0],y-drop,middle[2]],0.065,steel);
+    tube([drawingMix(left,right,0.5-stub),drawingMix(left,right,0.5+stub)],diameter+0.052,steel);
+  }
   for (const [index,bay] of fitted.bays.entries()) {
     const {angle,width} = bay, {scale,seed,angleAt,pipes,register} = atriumHeatRoomAssembly(model,floor,index,bay),
-      at = (x,y,d) => around(angleAt(x),base+y,d), [left,right] = ATRIUM_HEAT_ROOM_PORTS;
+      at = (x,y,d) => around(angleAt(x),base+y,d);
     if (pipes.length) {
-      mesh.mark(layer, 'Wall-mounted room supply and return with elbows and sleeves');
-      for (const {height:y,depth:d,diameter,paint} of pipes) {
-        const ports = [[left,y,-0.15],[left,y,d],[right,y,d],[right,y,-0.15]];
-        spool(ports.map(p=>at(...p)),diameter,paint);
-        for (const port of [left,right]) tube([at(port,y,-0.03),at(port,y,0.087)],diameter+0.105,flange);
-        for (const x of [-1.12,-0.26]) {
-          drawAssemblyMember(mesh,at(x,y-0.07,0.04),at(x,y-0.07,d),0.076,steel);
-          tube([at(x-0.042,y,d),at(x+0.042,y,d)],diameter+0.045,steel);
-        }
+      mesh.mark(layer, 'Parallel room supply and return with staggered elbows and wall sleeves');
+      for (const {left,right,height,exit,depth,diameter,paint} of pipes) {
+        spool([[left,height,-0.15],[left,height,depth],[right,height,depth],
+          [right,exit,depth],[right,exit,-0.15]].map(p=>at(...p)),diameter,paint);
+        sleeve(angleAt(left),base+height,diameter,0.10);
+        sleeve(angleAt(right),base+exit,diameter,0.10);
+        bracket(angleAt(left),angleAt(right),base+height,depth,diameter);
       }
-      const {height,depth,diameter} = pipes[0];
-      if (index === 0 && floor % 3 !== 1 && textileClear(angleAt(-0.70),base+height-0.53,0.65/r))
-        drawAtriumFibre(mesh,layer,(t,h,d)=>at(t-0.70,height+h,depth+d),0.70,seed,diameter,floor%2 === 0 ? 0.53 : 0);
+      const {left,right,height,depth,diameter} = pipes[0], first = at(left,height,depth), last = at(right,height,depth),
+        middle = (angleAt(left)+angleAt(right))/2, length = Math.hypot(...sub(last,first)), span = Math.min(0.64,length-0.63);
+      if (index === 0 && floor % 3 !== 1 && span > 0.36 && textileClear(middle,base+height-0.53,(span/2+0.4)/r))
+        drawAtriumFibre(mesh,layer,(t,h,d)=>{
+          const p = drawingMix(first,last,0.57+t/length);
+          return [p[0]-d*Math.cos(middle),p[1]+h,p[2]-d*Math.sin(middle)];
+        },span,seed,diameter);
     }
     if (register) {
       mesh.mark(layer + '_Register', ['Wide slotted register', 'Round diffuser', 'Tall louvre', 'Twin grille'][seed%4]);
       drawAtriumRegister(mesh,at,angle,ATRIUM_HEAT_REGISTER.low,width*scale,seed%4);
     }
   }
-  for (const {start,end,diameter,betweenRooms} of fitted.links) {
-    const y = base+ATRIUM_HEAT_MAIN.height, setback = ATRIUM_HEAT_MAIN.depth,
-      n = Math.max(1,Math.ceil((end-start)*r/3.1)),
-      stations = Array.from({length:n+1},(_,i)=>start+(end-start)*i/n),
-      points = [around(start,y,-0.16), ...stations.map(a=>around(a,y,setback)), around(end,y,-0.16)];
-    mesh.mark(layer + '_Main', betweenRooms ? 'Heat main connecting adjacent Infinite Rinse rooms' : 'Distribution main serving a long Infinite Rinse room');
-    spool(points,diameter,palette[betweenRooms ? 1 : (floor+4)%palette.length]);
-    for (const angle of [start,end])
-      tube([around(angle,y,-0.017),around(angle,y,0.13)],diameter+0.14,flange);
-    for (let i=1;i<stations.length;i++) {
-      const a = stations[i-1], b = stations[i], middle = (a+b)/2;
-      const left = around(a,y,setback), right = around(b,y,setback),
-        center = drawingMix(left,right,0.5), stub = 0.046/Math.hypot(...sub(right,left));
-      drawAssemblyMember(mesh,around(middle,y-0.11,0.027),[center[0],y-0.11,center[2]],0.10,steel);
-      tube([drawingMix(left,right,0.5-stub),drawingMix(left,right,0.5+stub)],diameter+0.09,steel);
-    }
-    // Centre the fixture on a straight spool, away from the climbing face.
-    if (betweenRooms && floor > 0) {
-      const i = Math.floor(n/2), a = stations[i], b = stations[i+1], center = (a+b)/2,
-        first = around(a,y,setback), last = around(b,y,setback), length = Math.hypot(...sub(last,first)),
-        span = Math.min(1.32,length-0.52);
-      if (span>0.50 && textileClear(center,y-1.15,(span/2+0.55)/r))
-        drawAtriumFibre(mesh,layer,(t,h,d)=>{
-          const p = drawingMix(first,last,0.5+t/length);
-          return [p[0]-d*Math.cos(center),p[1]+h,p[2]-d*Math.sin(center)];
-        },span,(model.seed ?? 606)+floor,diameter,1.15);
+  let hangingFibre = false;
+  for (const {pipes,betweenRooms} of fitted.links) {
+    const main = pipes[0], count = Math.ceil((main.end-main.start)*r/3.1),
+      joints = Array.from({length:count-1},(_,i)=>main.start+(main.end-main.start)*(i+1)/count);
+    for (const [i,{start,end,height,diameter}] of pipes.entries()) {
+      const y = base+height, depth = ATRIUM_HEAT_MAIN.depth,
+        stations = [start,...joints.filter(a=>a>start+0.24/r && a<end-0.24/r),end], n = stations.length-1,
+        points = [around(start,y,-0.16), ...stations.map(a=>around(a,y,depth)), around(end,y,-0.16)],
+        paint = i ? drawingMix(palette[(floor+3)%palette.length],steel,0.28) :
+          palette[betweenRooms ? 1 : (floor+4)%palette.length];
+      mesh.mark(layer + '_Main', i ? 'Parallel return turning into the wall at staggered sleeves' :
+        betweenRooms ? 'Heat main connecting adjacent Infinite Rinse rooms' : 'Distribution main serving a long Infinite Rinse room');
+      spool(points,diameter,paint);
+      for (const angle of [start,end]) sleeve(angle,y,diameter,i ? 0.09 : 0.14);
+      for (let j=0;j<n;j+=i ? 2 : 1) bracket(stations[j],stations[j+1],y,depth,diameter);
+      if (!i && betweenRooms && floor > 0 && !hangingFibre) {
+        const j = Math.floor(n/2), a = stations[j], b = stations[j+1], center = (a+b)/2,
+          first = around(a,y,depth), last = around(b,y,depth), length = Math.hypot(...sub(last,first)),
+          span = Math.min(1.22,length-0.60);
+        if (span > 0.50 && textileClear(center,y-1.05,(span/2+0.55)/r)) {
+          drawAtriumFibre(mesh,layer,(t,h,d)=>{
+            const p = drawingMix(first,last,0.5+t/length);
+            return [p[0]-d*Math.cos(center),p[1]+h,p[2]-d*Math.sin(center)];
+          },span,(model.seed ?? 606)+floor,diameter,1.05);
+          hangingFibre = true;
+        }
+      }
     }
   }
   // Assign each vertical link to its lower storey. Cutaways can leave the
@@ -286,8 +317,7 @@ function drawAtriumHeatServices(mesh, model, floor, { base, soffit }, visibleFlo
       points = [[y,-0.16],[y,setback],[high,setback],[high,-0.16]];
     mesh.mark(layer + '_Riser', 'Vertical heat connection between Infinite Rinse rooms');
     spool(points.map(([y,d])=>around(angle,y,d)),diameter,palette[(floor+2)%palette.length]);
-    for (const level of [y,high])
-      tube([around(angle,level,-0.02),around(angle,level,0.13)],diameter+0.13,flange);
+    for (const level of [y,high]) sleeve(angle,level,diameter,0.13);
     const mid = toBase-0.42;
     drawAssemblyMember(mesh,around(angle,mid,0.025),around(angle,mid,setback),0.078,steel);
     tube([around(angle,mid-0.08,setback),around(angle,mid+0.08,setback)],diameter+0.10,steel);

@@ -1,5 +1,9 @@
 # Changelog
 
+## Parallel Infinite Rinse pipework and Windows Studio 0.3.23
+
+- Group atrium supply and return pipes into parallel runs with staggered elbows and separate wall sleeves. Add smaller returns alongside longer mains and fit the climbing wall around the grouped pipes.
+
 ## Parcel 4 blimp route and Windows Studio 0.3.22
 
 - Give the cargo blimp three distinct passes around Parcel 4 with gradual changes in altitude, turning and distance from the centre. Use the same seeded route in the browser and Studio.

@@ -164,19 +164,22 @@ function atriumClimbServices(model) {
   const r = model.r, bands = [];
   for (const floor of atriumHeatLayout(model)) {
     const { f, base } = floor,
-      tube = (kind, from,to,y,depth,diameter) => {
+      tube = (kind, from,to,y,depth,diameter,exit=y) => {
         const collar = diameter/2+0.045, band = collar/r;
-        bands.push({ kind, from:from-band,to:to+band,low:y-collar,high:y+collar,depth:depth+collar });
+        bands.push({ kind, from:from-band,to:to+band,
+          low:Math.min(y,exit)-collar,high:Math.max(y,exit)+collar,depth:depth+collar });
       };
     for (const [i,bay] of floor.bays.entries()) {
       const { angleAt,pipes,register } = atriumHeatRoomAssembly(model,f,i,bay);
-      for (const { height,depth,diameter } of pipes)
-        tube('branch',...ATRIUM_HEAT_ROOM_PORTS.map(angleAt),base+height,depth,diameter);
+      for (const { left,right,height,exit,depth,diameter } of pipes) {
+        tube('branch',angleAt(left),angleAt(right),base+height,depth,diameter);
+        tube('branch',angleAt(right),angleAt(right),base+height,depth,diameter,base+exit);
+      }
       if (register) bands.push({ kind:'register',from:angleAt(0.22),to:angleAt(1.78),
         low:base+ATRIUM_HEAT_REGISTER.low,high:base+ATRIUM_HEAT_REGISTER.high,depth:ATRIUM_HEAT_REGISTER.depth });
     }
-    for (const { start,end,diameter } of floor.links)
-      tube('main',start,end,base+ATRIUM_HEAT_MAIN.height,ATRIUM_HEAT_MAIN.depth+0.09,diameter);
+    for (const { pipes } of floor.links) for (const { start,end,height,diameter } of pipes)
+      tube('main',start,end,base+height,ATRIUM_HEAT_MAIN.depth+0.09,diameter);
     for (const { angle,toBase,diameter,inlet,outlet,depth } of floor.risers) {
       const offset = diameter/2+0.05;
       bands.push({ kind:'riser',from:angle-offset/r,to:angle+offset/r,
@@ -184,6 +187,22 @@ function atriumClimbServices(model) {
     }
   }
   return bands;
+}
+
+function atriumClimbOverhangs(bands) {
+  const envelopes = [];
+  for (const band of bands.sort((a,b)=>a.low-b.low)) {
+    const previous = envelopes.at(-1);
+    // A parallel pair on the same rack shares a panel stand-off.
+    if (previous?.kind === band.kind && band.kind !== 'riser' && band.low < previous.high+0.22) {
+      previous.high = Math.max(previous.high,band.high);
+      previous.depth = Math.max(previous.depth,band.depth);
+    } else {
+      const shallow = band.kind === 'branch';
+      envelopes.push({ ...band, lead:shallow ? 0.80 : 1.15, trail:shallow ? 0.67 : 0.91 });
+    }
+  }
+  return envelopes;
 }
 
 // Most panels sit on short wall brackets. A wider stand-off over a pipe is
@@ -210,9 +229,9 @@ function planAtriumClimbing(model) {
           angDist(angle,(a+b)/2)+(width/2+0.04)/r <= (b-a)/2),
         pad = { angle, inner:r-4.65, outer:r-0.07, y:base, half:(width/2+0.94)/(r-3.1) };
       if (!backed(base) || !atriumClimbPadClear(model,pad,clear)) continue;
-      const bands = service.filter(({from,to})=>angDist(angle,(from+to)/2) <= half+(to-from)/2),
-        stations = [...samples,...bands.flatMap(({low,high})=>[
-          low-1.15,low-margin,high+margin,high+0.91
+      const bands = atriumClimbOverhangs(service.filter(({from,to})=>angDist(angle,(from+to)/2) <= half+(to-from)/2)),
+        stations = [...samples,...bands.flatMap(({low,high,lead,trail})=>[
+          low-lead,low-margin,high+margin,high+trail
         ]).filter(y=>y>base+0.018 && y<base+height-0.018)].sort((a,b)=>a-b),
         rows = [];
       let unbacked = 0;
@@ -223,8 +242,8 @@ function planAtriumClimbing(model) {
         unbacked = attached ? 0 : unbacked+step;
         if (unbacked > pitch+0.06 || bands.some(b=>b.kind==='riser' && y>=b.low-0.16 && y<=b.high+0.16)) break;
         let depth = attached ? ATRIUM_CLIMB_MOUNT : 0.49;
-        for (const {low,high,depth:pipeDepth} of bands) {
-          const projection = Math.min(clamp((y-(low-1.15))/(1.15-margin),0,1),clamp((high+0.91-y)/(0.91-margin),0,1));
+        for (const {low,high,lead,trail,depth:pipeDepth} of bands) {
+          const projection = Math.min(clamp((y-(low-lead))/(lead-margin),0,1),clamp((high+trail-y)/(trail-margin),0,1));
           depth = Math.max(depth,ATRIUM_CLIMB_MOUNT+projection*(pipeDepth+ATRIUM_CLIMB_PANEL+0.14-ATRIUM_CLIMB_MOUNT));
         }
         const radius = r-depth;
@@ -238,11 +257,14 @@ function planAtriumClimbing(model) {
       if (rows.length<5) continue;
       const top = rows.at(-1).y, reach = top-base,
         mountedLength = rows.reduce((length,row,i)=>row.attached && i ? length+row.y-rows[i-1].y : length,0),
+        faceMounted = row => row.attached && r-row.radius <= ATRIUM_CLIMB_MOUNT+0.02,
+        faceLength = rows.slice(1).reduce((length,row,i)=>length+
+          (Number(faceMounted(row))+Number(faceMounted(rows[i])))*0.5*(row.y-rows[i].y),0),
         nearby = bands.filter(({low,high})=>low<top-0.28 && high>base && high<top-0.24),
         coverage = mountedLength/reach,
         pipeBonus = nearby.some(({kind})=>kind==='main') ? 2.35 : nearby.some(({kind})=>kind==='branch') ? 1.45 : 0;
       if (reach<2.1 || coverage<0.67) continue;
-      const rank = reach+width*0.73+coverage*1.8+pipeBonus;
+      const rank = reach+width*0.73+coverage*1.8+pipeBonus+faceLength*0.20;
       if (rank>score) {
         best = { pad,rows,base,top,width,bands:nearby };
         score = rank;
