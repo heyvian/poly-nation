@@ -34,6 +34,55 @@ def setup(page, url):
     expect(page.locator('#exploreReset')).to_be_enabled(timeout=60000)
 
 
+def verify_crowd_exposure(page):
+    result = page.evaluate("""() => {
+      const canvas = document.createElement('canvas');
+      canvas.style.cssText = 'position:fixed;left:-500px;width:256px;height:256px';
+      document.body.append(canvas);
+      const gl = canvas.getContext('webgl',{stencil:true,preserveDrawingBuffer:true}),
+        gpu = createWebGLRenderer(gl), mesh = meshBuilder(), people = exposurePeopleMesh(),
+        camera = {eye:[0,0,0],basis:{right:[1,0,0],up:[0,1,0],back:[0,0,1]}},
+        pixel = (x,y) => {
+          const rgba = new Uint8Array(4);
+          gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+          return rgba[0];
+        };
+      gpu.mesh = { ...mesh,extent:6,H:4 };
+      const paint = () => paintWebGL(canvas,gl,gpu,camera,canvas,1);
+      paint();
+      const background = pixel(128,128);
+      drawExposurePerson({exposure:people},'walker',[0,0,-3],layer => {
+        for (const z of [-3.01,-3])
+          layer.quad([-.23,-.8,z],[.23,-.8,z],[.23,.8,z],[-.23,.8,z],[0,0,0]);
+      });
+      gpu.crowd = people.people;
+      gpu.buffers.crowd = gl.createBuffer();
+      gpu.lengths.crowd = people.solid.length/10;
+      gl.bindBuffer(gl.ARRAY_BUFFER,gpu.buffers.crowd);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(people.solid),gl.STATIC_DRAW);
+      const history = new Map();
+      gpu.crowd[0].point = [-.5,0,-3];
+      updateCrowdExposure(gpu.crowd,history,10);
+      gpu.crowd[0].point = [0,0,-3];
+      updateCrowdExposure(gpu.crowd,history,10.15);
+      paint();
+      const trail = pixel(58,128), leading = pixel(198,128);
+      updateCrowdExposure(gpu.crowd,history,10.5);
+      paint();
+      const still = pixel(128,128), cleared = pixel(58,128);
+      const styles = Array.from({length:77},(_,i)=>visitorAppearance(i));
+      releaseModelRenderer(gl,gpu);
+      canvas.remove();
+      return {background,trail,leading,still,cleared,tones:new Set(styles.map(s=>s.skin)).size,
+        shorter:styles.some(s=>s.h<1.25),older:styles.some(s=>s.hair==='#c2b8ad'),
+        aids:styles.filter(s=>s.aid).map(s=>s.aid)};
+    }""")
+    assert abs(result['still'] / result['background'] - .35) < .025, result
+    assert result['trail'] < result['background'] == result['leading'] == result['cleared'], result
+    assert result['tones'] == 8 and result['shorter'] and result['older'], result
+    assert set(result['aids']) == {'cane', 'crutch'}, result
+
+
 with serve_lab(ROOT) as url, sync_playwright() as playwright:
     browser = playwright.chromium.launch(
         executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'),
@@ -43,6 +92,7 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     setup(page, url)
+    verify_crowd_exposure(page)
     before = viewpoint(page)
     page.keyboard.down('KeyW')
     page.wait_for_timeout(1350)

@@ -553,7 +553,7 @@ const siteWorkspace = (() => {
 
   // Site, Render, and export assemble the same placed district. Exports freeze ride motion at a reproducible pose.
   function composeSeasonalScene(assembly, model, assignments, { extent = 'parcel', forRender = false,
-    snowOptions, staticScene = false, winter = renderConditions().winter, nativeMotion = false } = {}) {
+    snowOptions, staticScene = false, winter = renderConditions().winter, nativeMotion = false, explorePeople = false } = {}) {
     if (!terrain) return { mesh: assembly, motion: null };
     const plan = supportPlan(model), placed = placedModel(model),
       features = fittedSiteAttractions(plan),
@@ -590,7 +590,8 @@ const siteWorkspace = (() => {
     const airship = siteCargoFlight(placed, plan, features);
     mesh.siteCargoFlight = airship;
     const motion = { features, airship, terrain, canal:canal.routes, crane:placed.crane, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
-      time: 0, phase: staticScene || nativeMotion ? 0 : attractionTime, winter, customWheel: Boolean(wheelOBJ) };
+      time: 0, phase: staticScene || nativeMotion ? 0 : attractionTime, winter, customWheel: Boolean(wheelOBJ),
+      exchange: mesh.craneExchange };
     drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter, nativeMotion);
     drawSiteCargoBlimp(mesh, airship, motion.phase, nativeMotion);
     if (staticScene) return { mesh, motion: null };
@@ -601,6 +602,7 @@ const siteWorkspace = (() => {
         drawDistrictRidePassengers(mesh,motion,plan,Math.floor(visitors.valueAsNumber/2),true);
     }
     if (walking) {
+      if (explorePeople) mesh.explorePeople = new Map();
       mesh.siteVisitorMotion = { walking, motion, time: 0, winter,
         get people() { return walking.people; },
         visible: ([x,,z]) => !contextRadius || Math.hypot(x-plan.position[0],z-plan.position[1]) < contextRadius };
@@ -630,7 +632,7 @@ const siteWorkspace = (() => {
 
   function animateSeasonalScene(now, mesh, motion, gl, gpu, cut = Infinity) {
     const rides = animateAttractions(now, mesh, motion, gl, gpu), people = mesh.siteVisitorMotion;
-    if (!people || now - people.time < (gpu ? 135 : 470)) return rides;
+    if (!people || now - people.time < (mesh.explorePeople ? 45 : gpu ? 135 : 470)) return rides;
     const elapsed = people.time ? Math.min(1.2, (now - people.time) / 1000) : 0;
     people.time = now;
     const changed = syncDistrictPopulation(mesh, elapsed);
@@ -645,6 +647,7 @@ const siteWorkspace = (() => {
       { network, plan } = walking, count = network.nodes.length ? visitors.valueAsNumber : 0,
       previouslyDrawn = Boolean(mesh.sitePopulation), population = meshBuilder(),
       canal = districtCanalTravel(motion,count);
+    if (mesh.explorePeople) population.exposure = exposurePeopleMesh();
     if (state.showPeople) drawSiteCanalLife(population,canal,motion.phase);
     const riders = state.showPeople ? drawDistrictRidePassengers(population,motion,plan,Math.floor(count/2)) : 0,
       walkingCount = Math.max(0,count-canal.length-riders);

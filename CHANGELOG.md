@@ -1,5 +1,10 @@
 # Changelog
 
+## Explore crowd exposure and Windows Studio 0.3.20
+
+- Render Explore visitors at 65% opacity with directional shutter trails. The treatment includes ride passengers and canal visitors in both Explore views.
+- Vary ages, body sizes, skin tones, hair and mobility aids. Give people who use wheelchairs the existing accessible routes.
+
 ## Coordinated foundation and transfer drawings and Windows Studio 0.3.19
 
 - Seat the first storey of the canal-side columns and lift-core frames on the fitted transfer deck. The frame uses the correct bearing height for both level and raised canal crossings.

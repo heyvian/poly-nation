@@ -413,7 +413,7 @@ const exploreWorkspace = (() => {
   $('exploreLoadTerrain').onclick = () => $('loadSite').click();
 
   function build(model, materials, next) {
-    context = canvas.getContext('webgl',{ antialias: true, alpha: false, preserveDrawingBuffer: true });
+    context = canvas.getContext('webgl',{ antialias: true, alpha: false, stencil: true, preserveDrawingBuffer: true });
     renderer ??= createWebGLRenderer(context);
     if (!renderer) {
       status.textContent = 'Explore needs WebGL for the first-person Render view.';
@@ -429,6 +429,7 @@ const exploreWorkspace = (() => {
       rides = [];
     }
     scene = buildRenderScene(model,materials,{ moduleInteriors: true, walkthrough: true });
+    scene.mesh.explorePeople ??= new Map();
     const { placed,district } = scene, plan = placed.sitePlan;
     toWorld = district ? ([x,y,z]) => {
       const c = Math.cos(plan.angle), s = Math.sin(plan.angle);

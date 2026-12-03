@@ -237,7 +237,9 @@ function desktopPeople(scene, graph, point, authored) {
     outdoor = walking?.network, pick = pool => pool[Math.floor(rng()*pool.length)],
     stride = (kind,speed,path,loop = false) => {
       if (path.length < 2) return;
-      actors.push({ kind, speed, loop, style: Math.floor(rng()*256), path: path.map(desktopCoordinates) });
+      const style = Math.floor(rng()*256), appearance = ['walk','chair','cycle'].includes(kind)
+        ? visitorAppearance(actors.length+137,{},kind !== 'walk') : undefined;
+      actors.push({ kind, speed, loop, style, appearance, path: path.map(desktopCoordinates) });
     },
     human = (a,b,edge) => !/lift|slide|swing|climb/i.test(edge.kind),
     publicRoute = (a,b,edge) => human(a,b,edge) && ['path','bridge','tie','approach','atrium'].includes(a.kind) &&

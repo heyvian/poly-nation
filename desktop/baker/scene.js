@@ -96,7 +96,8 @@ function desktopScene(mesh, center, finishResolver) {
           ? `${layer}/${name}/${part}` : '',
         physical = !binding || binding === 'Assembly_Module_Private_Door' ||
           group.cyclePart?.startsWith(GANTRY_CYCLE_MODULE) || group.cyclePart?.startsWith(GANTRY_CYCLE_GATE),
-        occupied = /^(?:Site_Attraction_Passengers|Site_Canal_Public_Travel)$/.test(layer);
+        occupied = /^(?:Site_Attraction|Site_Canal)_Passengers$/.test(layer) ? 'passenger' :
+          layer === 'Site_Canal_Public_Travel' ? 'travel' : '';
       const finishFor = finishResolver(layer,name);
       const keyFor = i => {
         const style = finishes[i/10] || (layer === 'Desktop_Swing_Chain' ? RENDER_SURFACE.steel : 0);
@@ -145,7 +146,7 @@ function desktopScene(mesh, center, finishResolver) {
       bin.write += 28;
     }
   }
-  const moving = {}, finishes = {}, occupied = [];
+  const moving = {}, finishes = {}, occupied = [], passengers = [];
   for (const bin of bins.values()) {
     const [, profile, alpha, solid, binding, detailed, sheen, crossGrain] = bin.key.split('|'),
       material = profile + '/' + alpha;
@@ -169,11 +170,12 @@ function desktopScene(mesh, center, finishResolver) {
     if (binding) (moving[binding + '/' + bin.name] ??= []).push(name);
     if (bin.cycleDoor) (moving[bin.cycleDoor] ??= []).push(name);
     if (bin.occupied) occupied.push(name);
+    if (bin.occupied === 'passenger') passengers.push(name);
   }
   doc.buffers[0].byteLength = size;
   const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
     chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
-  return { moving, finishes, occupied, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
+  return { moving, finishes, occupied, passengers, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
@@ -219,7 +221,7 @@ async function bakeDesktopProject() {
       entry = graph.nodes[graph.entry]?.p ?? [placed.R+4,0.4,0], toward = next ?? [0,0,0],
       swing = desktopSwing(scene,graph,point,angle),
       life = live ? desktopLife(scene,graph,point,authored) : null,
-      {moving,finishes,occupied,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)), lights = mesh.renderLighting;
+      {moving,finishes,occupied,passengers,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)), lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
     const lobbyFronts = lobbyEntranceFronts(placed),
       move = Object.entries(moving).filter(([key])=>/^Assembly_(?:(?:Module|Lobby)_Auto_Door|Module_Private_Door)\//.test(key)).map(([key,nodes])=>{
@@ -249,7 +251,7 @@ async function bakeDesktopProject() {
       sunlight:conditions.light.direction, sunBearing:mesh.renderBearing ?? 0,
       winter:conditions.winter, day:conditions.date, time:conditions.clock,
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
-      move, moving, swing, finishes, occupied, ...(life && {life}),
+      move, moving, swing, finishes, occupied, passengers, ...(life && {life}),
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36).map(light=>({
         position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),
         reach:light.reach, intensity:light.intensity

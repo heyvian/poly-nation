@@ -145,7 +145,7 @@ function placeDistrictVisitors(network, count, seed, position, existing = []) {
       start = Array.from({length:8},()=>pick(pool)).find(node=>!occupied.has(node.id)) ?? pick(pool),
       {id,p,heading} = start;
     occupied.add(id);
-    return {node:id,p,angle:heading,rng,travel:0,speed:0.86+rng()*0.66,lane:0.20+rng()*0.73,
+    return {i,node:id,p,angle:heading,rng,travel:0,speed:0.86+rng()*0.66,lane:0.20+rng()*0.73,
       dog:i%12===5,style:{h:1.16+rng()*0.73,cloth:pick(coats),skin:pick(faces)}};
   });
 }
@@ -214,8 +214,10 @@ function drawDistrictVisitors(people, visible, mesh = meshBuilder()) {
   for (const a of people) {
     const p = a.pose ?? a.p;
     if (!visible(p)) continue;
-    if (state.showPeople) lowPolyPerson(mesh.box,p[0],p[1]+0.022,p[2],a.angle,
-      { ...a.style,stride:Math.sin(a.travel*10.9)*0.102 });
+    if (state.showPeople) drawExposurePerson(mesh,'district-'+a.i,p,figure => {
+      const style = mesh.exposure ? visitorAppearance(a.i + 37,a.style) : a.style;
+      lowPolyPerson(figure.box,p[0],p[1]+0.022,p[2],a.angle,{ ...style,stride:Math.sin(a.travel*10.9)*0.102 });
+    });
     if (a.dog && state.showAnimals) {
       const facing = [Math.cos(a.angle),Math.sin(a.angle)];
       lowPolyDog(mesh.box,p[0]-facing[0]*0.89,p[1]+0.015,p[2]-facing[1]*0.89,a.angle,

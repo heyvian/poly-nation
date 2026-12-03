@@ -192,11 +192,15 @@ func _quality(setting: int) -> void:
 	sky.glow_enabled = setting > 0
 	sky.glow_intensity = 0.19
 	sky.fog_enabled = setting > 0
-	get_viewport().use_taa = setting > 0
-	get_viewport().msaa_3d = Viewport.MSAA_2X if setting == 0 else Viewport.MSAA_DISABLED
+	_camera_antialiasing()
 	get_viewport().scaling_3d_scale = 1.0 if setting > 0 else 0.82
 	sun.directional_shadow_max_distance = 350.0 if setting == 2 else 185.0
 	last_light_center = Vector3.INF
+
+func _camera_antialiasing() -> void:
+	var temporal := current_quality > 0 or mode == "Explore"
+	get_viewport().use_taa = temporal
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if temporal else Viewport.MSAA_2X
 
 func _dialog(title: String, ending: String, select: Callable, saving := false) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -607,7 +611,7 @@ func _verify_site_life() -> bool:
 	site_motion.advance(0.0)
 	if not population.actors.is_empty():
 		population.advance(0.1,focus,true,true)
-		var bodies: MultiMesh = population.batches.body
+		var bodies: MultiMesh = population.batches.human_body
 		if bodies.visible_instance_count == 0:
 			_fail("The fitted site activity did not produce any visible figures.")
 			return false
@@ -616,6 +620,22 @@ func _verify_site_life() -> bool:
 		if start.is_equal_approx(population._place(population.actors[0],0.0,focus).origin):
 			_fail("Native figures did not progress along their routes.")
 			return false
+		var direct := bodies.visible_instance_count
+		population.set_exposure(true)
+		population.advance(0.08,focus,true,true)
+		if bodies.visible_instance_count <= direct:
+			_fail("Explore did not sample the moving figures across the shutter interval.")
+			return false
+		if not population.passengers.is_empty():
+			site_motion.advance(0.16)
+			population.advance(0.16,focus,true,true)
+			var visible_trails := false
+			for passenger in population.passengers:
+				visible_trails = visible_trails or not passenger.ghosts.is_empty()
+			if not visible_trails:
+				_fail("Motion trails were missing from the baked ride or canal passengers.")
+				return false
+		population.set_exposure(false)
 		population.advance(0.0,focus,false,false)
 		if bodies.visible_instance_count != 0:
 			_fail("The population visibility controls did not hide its geometry.")
@@ -842,6 +862,8 @@ func _install_scene(result: Dictionary) -> void:
 	site_motion.configure(life.get("tracks",{}),scene_meta.get("moving",{}),baked_nodes,keep_view,life.get("exchange",{}))
 	ride_access.configure(life.get("rides",[]),site_motion)
 	population.configure(world,life.get("actors",[]),bool(scene_meta.winter),keep_view)
+	population.configure_passengers(scene_meta.get("passengers",[]),baked_nodes)
+	population.set_exposure(mode == "Explore")
 	for door in scene_meta.get("move", []):
 		door["amount"] = 0.0
 		door["open"] = false
@@ -927,6 +949,8 @@ func _change_mode(id: String) -> void:
 		ride_access.leave()
 		walking_saved = true
 	mode = id
+	population.set_exposure(mode == "Explore")
+	_camera_antialiasing()
 	ui.show_mode(id)
 	ui.display_clock(daylight_preview if mode == "Explore" and daylight_preview >= 0.0 else float(authored.site.sunTime))
 	_apply_sun()

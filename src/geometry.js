@@ -312,6 +312,33 @@ function meshBuilder() {
 
 // The occupancy simulation supplies poses and positions for these people and
 // animals. Their meshes express scale and variety independently of route finding.
+function visitorAppearance(index, original = {}, seated = false) {
+  const rng = random(Math.imul(index + 1, 0x6c8e9cf5) >>> 0),
+    choose = values => values[Math.floor(rng() * values.length)],
+    age = index % 10,
+    skin = choose(['#e3ba99','#cca07d','#b77e5e','#a16c55','#815446','#613f37','#d6a37f','#edc8ac']),
+    hair = age >= 8 ? choose(['#77706d','#c2b8ad','#a49c94','#504844']) :
+      choose(['#302725','#48332b','#643d30','#ba9463','#262426','#79513c']),
+    hairStyle = choose(['short','long','curly','cropped']),
+    h = age < 2 ? 1.03 + rng() * 0.29 : age === 2 ? 1.39 + rng() * 0.24 : 1.54 + rng() * 0.36,
+    w = (age < 2 ? 0.39 : 0.51) + rng() * 0.20,
+    aid = seated ? null : index % 13 === 4 ? 'cane' : index % 23 === 9 ? 'crutch' : null;
+  return { ...original, h,w,skin,hair,hairStyle,aid,seatScale: 0.63 + h * 0.22 };
+}
+
+function exposurePeopleMesh() {
+  const mesh = meshBuilder();
+  return { ...mesh, people: [], box: (x,y,z,w,h,d,angle,color) => mesh.box(x,y,z,w,h,d,angle,color) };
+}
+
+// Each range contains only the figure and anything it is wearing or carrying.
+function drawExposurePerson(mesh, key, point, draw) {
+  if (!mesh.exposure) return draw(mesh);
+  const layer = mesh.exposure, start = layer.solid.length;
+  draw(layer);
+  layer.people.push({ key, point: [...point], start, end: layer.solid.length });
+}
+
 function lowPolyPerson(box, x, y, z, a, opt = {}) {
   const h = opt.h || 1.68,
     w = opt.w || 0.56,
@@ -347,7 +374,20 @@ function lowPolyPerson(box, x, y, z, a, opt = {}) {
     );
   }
   box(x, y + legH + torsoH, z, head * 0.72, head, head * 0.72, a, skin, true);
-  box(x, y + legH + torsoH + head * 0.9, z, head * 0.8, head * 0.18, head * 0.8, a, hair, true);
+  const cap = opt.hairStyle === 'curly' ? 0.27 : opt.hairStyle === 'cropped' ? 0.11 : 0.18;
+  box(x, y + legH + torsoH + head * 0.9, z, head * 0.8, head * cap, head * 0.8, a, hair, true);
+  if (opt.hairStyle === 'long' || opt.hairStyle === 'curly') {
+    box(x - Math.cos(a) * head * 0.3, y + legH + torsoH - head * 0.11,
+      z - Math.sin(a) * head * 0.3, head * 0.71, head * 0.97, head * 0.43,a,hair,true);
+  }
+  if (opt.aid) {
+    const forward = (opt.stride || 0) * 0.48 + 0.12, side = -w * 0.38,
+      px = x + side * T[0] + Math.cos(a) * forward, pz = z + side * T[1] + Math.sin(a) * forward,
+      crutch = opt.aid === 'crutch', shaft = rgb(crutch ? '#758581' : '#664937');
+    box(px,y,pz,0.035,h*(crutch ? 0.74 : 0.50),0.035,a,shaft,true);
+    box(px,y+h*(crutch ? 0.73 : 0.49),pz,0.048,0.028,crutch ? 0.18 : 0.13,a,dark,true);
+    if (crutch) box(px,y+h*0.51,pz,0.043,0.029,0.115,a,dark,true);
+  }
 }
 function lowPolyWheelchair(box, quad, tri, x, y, z, a, opt = {}) {
   const w = opt.w || 0.7,
@@ -392,7 +432,8 @@ function lowPolyWheelchair(box, quad, tri, x, y, z, a, opt = {}) {
   at(0, 0.67, -0.06, w * 0.54, 0.39, 0.27, cloth);
   for (const sign of [-1, 1]) at(sign * w * 0.39, 0.58, -0.02, 0.09, 0.25, 0.12, cloth);
   at(0, 1.06, -0.06, 0.23, 0.24, 0.22, skin);
-  at(0, 1.27, -0.06, 0.25, 0.065, 0.24, rgb('#66564a'));
+  at(0, 1.27, -0.06, 0.25, opt.hairStyle === 'curly' ? 0.09 : 0.065, 0.24, rgb(opt.hair || '#66564a'));
+  if (opt.hairStyle === 'long') at(0,1.04,-0.14,0.23,0.28,0.10,rgb(opt.hair));
 }
 function lowPolyDog(box, x, y, z, a, opt = {}) {
   const scale = opt.s || 1, fur = rgb(opt.col || '#ad8a66'), dark = rgb('#5f5044'),

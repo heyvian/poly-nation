@@ -101,12 +101,21 @@ function drawSiteCanalLife(mesh, routes, time, nativeMotion = false) {
     const { p:[x,y,z], angle } = siteCanalLifePose(route,time), { kind,style } = route,
       at = (u,v,h) => [x+u*Math.cos(angle)-v*Math.sin(angle),y+h,z+u*Math.sin(angle)+v*Math.cos(angle)],
       winter = ['iceWalk','skates','skis','sled','iceBike','snowmobile'].includes(kind);
-    mesh.mark('Site_Canal_Public_Travel',kind+' on the fitted public canal reach');
-    if (nativeMotion) mesh.groups.at(-1).nativeMotion = route.id;
+    const mark = (person = false) => {
+      mesh.mark(person ? 'Site_Canal_Passengers' : 'Site_Canal_Public_Travel',kind+' on the fitted public canal reach');
+      if (nativeMotion) mesh.groups.at(-1).nativeMotion = route.id;
+    };
+    const rider = (atSeat,style,facing = 1) => {
+      if (nativeMotion) mark(true);
+      drawExposurePerson(mesh,route.id,atSeat(0,0,0.35),figure =>
+        drawDistrictSeatedPerson(figure,atSeat,style,facing,nativeMotion || Boolean(mesh.exposure)));
+      if (nativeMotion) mark();
+    };
+    mark();
     if (!winter) {
       drawSiteSmallBoat(mesh,[x,z],y,angle,style.length,rgb(style.color),timber,0,kind,nativeMotion);
       const seat = kind === 'electric' ? -0.55 : 0.02;
-      drawDistrictSeatedPerson(mesh,(u,v,h)=>at(seat+u,v,h+(kind==='electric'?0.42:0.24)),i+5,kind==='rowboat'?-1:1);
+      rider((u,v,h)=>at(seat+u,v,h+(kind==='electric'?0.42:0.24)),i+5,kind==='rowboat'?-1:1);
       if (kind==='rowboat' || kind==='kayak' || kind==='canoe') {
         const sweep = nativeMotion ? 0.12 : Math.sin(time*2.8+i)*0.48;
         drawAssemblyMember(mesh,at(seat+sweep,-0.76,0.21),at(seat+0.22,0.62,0.72),0.031,timber);
@@ -115,12 +124,18 @@ function drawSiteCanalLife(mesh, routes, time, nativeMotion = false) {
     } else if (style) {
       drawSiteIceEquipment(mesh,{ ...style, point:[x,z],y,angle },timber,steel);
       const seat = kind === 'iceBike' ? [-0.27,0.97] : kind === 'snowmobile' ? [-0.57,0.69] : [-0.17,0.30];
-      drawDistrictSeatedPerson(mesh,(u,v,h)=>at(seat[0]+u,v,seat[1]+h),i+6);
+      rider((u,v,h)=>at(seat[0]+u,v,seat[1]+h),i+6);
     } else {
       const glide = nativeMotion ? 0.12 : Math.sin(time*(kind==='iceWalk'?6.85:2.8)+i),
         balance = kind==='iceWalk' ? 0 : 0.04*glide;
-      lowPolyPerson(mesh.box,x,y+0.03,z,angle,{h:1.69,cloth:['#a06553','#556c86','#826347'][i%3],
-        stride:glide*(kind==='iceWalk'?0.115:0.047)});
+      if (nativeMotion) mark(true);
+      drawExposurePerson(mesh,route.id,[x,y,z],figure => {
+        const opts = {h:1.69,cloth:['#a06553','#556c86','#826347'][i%3],
+          stride:glide*(kind==='iceWalk'?0.115:0.047)};
+        lowPolyPerson(figure.box,x,y+0.03,z,angle,nativeMotion || mesh.exposure
+          ? visitorAppearance(i+79,opts,kind !== 'iceWalk') : opts);
+      });
+      if (nativeMotion) mark();
       if (kind !== 'iceWalk') for (const side of [-1,1]) {
         const tips = kind==='skis' ? [-0.79,0.80] : [-0.14,0.23], along = balance*side*4,
           lead = tips.map(v=>at(v+along,side*0.123,0.041));
@@ -133,10 +148,15 @@ function drawSiteCanalLife(mesh, routes, time, nativeMotion = false) {
 }
 
 // Seat-relative joints are shared by the boats and amusement rides.
-function drawDistrictSeatedPerson(mesh, at, style, facing = 1) {
+function drawDistrictSeatedPerson(mesh, at, style, facing = 1, diverse = false) {
+  const appearance = diverse ? visitorAppearance(style + 62,{},true) : {};
+  if (diverse) {
+    const seat = at, s = appearance.seatScale;
+    at = (u,v,h) => seat(u*s,v*s,h*s);
+  }
   const coats = ['#aa6749','#658987','#6d6d87','#797246','#ba915c','#995f6d'],
-    skin = rgb(['#d5a789','#996c56','#dbb68d','#bb8c70'][style%4]), coat = rgb(coats[style%coats.length]),
-    trouser = rgb('#414d50'), hair = rgb(style%6 ? '#483936' : '#766658'),
+    skin = rgb(appearance.skin ?? ['#d5a789','#996c56','#dbb68d','#bb8c70'][style%4]), coat = rgb(coats[style%coats.length]),
+    trouser = rgb('#414d50'), hair = rgb(appearance.hair ?? (style%6 ? '#483936' : '#766658')),
     body = (u,v,y,depth,width,height,paint) => {
       const ring = lift=>[at(u-depth/2,v-width/2,lift),at(u+depth/2,v-width/2,lift),
         at(u+depth/2,v+width/2,lift),at(u-depth/2,v+width/2,lift)];
@@ -146,7 +166,8 @@ function drawDistrictSeatedPerson(mesh, at, style, facing = 1) {
     };
   body(-0.015*facing,0,0.07,0.23,0.34,0.43,coat);
   body(0.02*facing,0,0.50,0.17,0.17,0.21,skin);
-  body(-0.01*facing,0,0.66,0.21,0.185,0.095,hair);
+  body(-0.01*facing,0,0.66,0.21,0.185,appearance.hairStyle === 'curly' ? 0.134 : 0.095,hair);
+  if (appearance.hairStyle === 'long') body(-0.085*facing,0,0.43,0.075,0.17,0.24,hair);
   for (const side of [-1,1]) {
     drawAssemblyMember(mesh,at(0,side*0.09,0.09),at(0.25*facing,side*0.11,0.06),0.115,trouser);
     drawAssemblyMember(mesh,at(0.25*facing,side*0.11,0.06),at(0.27*facing,side*0.11,-0.19),0.083,trouser);
@@ -166,9 +187,10 @@ function drawDistrictRidePassengers(mesh, motion, plan, limit, nativeMotion = fa
     if (!frames.length || used >= limit) return;
     mesh.mark('Site_Attraction_Passengers','Passengers seated in the actual moving carriage');
     if (nativeMotion) mesh.groups.at(-1).nativeMotion = binding;
-    for (const frame of frames) {
+    for (const [i,[at,style,facing]] of frames.entries()) {
       if (used >= limit) break;
-      drawDistrictSeatedPerson(mesh,...frame);
+      drawExposurePerson(mesh,'ride-'+binding+'-'+i,at(0,0,0.35),figure =>
+        drawDistrictSeatedPerson(figure,at,style,facing,nativeMotion || Boolean(mesh.exposure)));
       used++;
     }
   };
@@ -200,8 +222,11 @@ function drawDistrictRidePassengers(mesh, motion, plan, limit, nativeMotion = fa
       (u,v,h)=>pose.point(along+u,v+(i%2===0?-0.41:0.41),0.82+h),i+3,i<2?1:-1]));
   }
   if (!crane?.boarding || crane.runway !== 'elevated' || !craneRideStage(state.craneStage)) return used;
-  const angle = nativeMotion ? crane.boarding.angle : state.craneBearing*Math.PI/180+craneAnimation.angle,
-    cars = craneCaterpillarPose(crane,angle,nativeMotion?1:craneAnimation.boarding), [x,z] = plan.position;
+  const exchange = motion.exchange?.frame;
+  const angle = nativeMotion ? crane.boarding.angle :
+    exchange?.poses.gantry[3] ?? state.craneBearing*Math.PI/180+craneAnimation.angle,
+    boarding = nativeMotion ? 1 : exchange?.carBoarding ?? craneAnimation.boarding,
+    cars = craneCaterpillarPose(crane,angle,boarding), [x,z] = plan.position;
   for (const index of [0,crane.boarding.cars ?? 5]) {
     const car = cars[index];
     if (!car) continue;
@@ -215,7 +240,9 @@ function drawDistrictRidePassengers(mesh, motion, plan, limit, nativeMotion = fa
           plan.foundation+crane.groundRail+lift+v*Math.sin(roll)+tilted*Math.cos(roll),
           z+radial*Math.sin(bearing)+tangent*Math.cos(bearing)];
       };
-    seats('gantry',[[(u,v,h)=>at(u,v-0.39,h),index+2],[(u,v,h)=>at(u,v+0.39,h),index+4]]);
+    // Both pairs share the same carriage animation binding in the Studio bake.
+    seats(nativeMotion ? 'gantry' : 'gantry-'+index,
+      [[(u,v,h)=>at(u,v-0.39,h),index+2],[(u,v,h)=>at(u,v+0.39,h),index+4]]);
   }
   return used;
 }
