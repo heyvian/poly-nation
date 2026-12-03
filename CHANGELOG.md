@@ -2,7 +2,7 @@
 
 ## Coaster area drawing
 
-- Accept plan clicks across the visible map at any zoom so reverse-L coaster outlines can reach into the lower-left area.
+- Accept plan clicks across the visible map at any zoom so reverse-L coaster outlines can reach into the lower-left area. Keep counting corners while the temporary closing edge crosses the draft.
 
 ## Atrium timber geometry and Windows Studio 0.3.24
 

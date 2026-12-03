@@ -64,11 +64,14 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     page.locator('#siteLocateAttraction').click()
     page.locator('#siteMoveAttraction').click()
     plan.scroll_into_view_if_needed()
-    reverse_l = [[338, 333], [377, 324], [368, 403], [296, 403], [295, 383], [340, 378]]
+    reverse_l = [[377.5, 319.5], [342, 328], [339, 372], [296, 372], [296, 405], [368, 405]]
     assert plan.evaluate('(svg, x) => x < svg.viewBox.baseVal.x', reverse_l[3][0])
-    for point in reverse_l:
+    status = page.locator('#siteAttractionStatus')
+    for count, point in enumerate(reverse_l, start=1):
         page.mouse.click(*screen(plan, point))
-    expect(page.locator('#siteAttractionStatus')).to_contain_text('6 points')
+        expect(status).to_contain_text(f"{count} {'point' if count == 1 else 'points'}")
+        if count in (4, 5):
+            expect(finish).to_be_disabled()
     expect(finish).to_be_enabled()
     assert page.evaluate('''outline => {
       const { draft } = siteWorkspace.exportDesign().view;

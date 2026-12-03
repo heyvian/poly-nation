@@ -1142,9 +1142,9 @@ const siteWorkspace = (() => {
       invalid = drawing && placementDraft.length >= (line ? 2 : 3) && !draftReady,
       invalidHint = line ? 'Keep the line on the mapped site.' : tool === 'juniper' ?
         'Keep the whole outline inside Parcel 4 with no crossed edges. Undo a point to fix it.' :
-        'Keep the outline on the mapped site with no crossed edges. Undo a point to fix it.',
+        'Add another corner or undo a point. The closed outline must stay on the mapped site with no crossed edges.',
       notice = attractionNotice || action + (requiresTerrain ? 'Load terrain to fit this object.' :
-        invalid ? invalidHint : prompts[tool] + points),
+        (invalid ? invalidHint : prompts[tool]) + points),
       live = $('siteAttractionStatus');
     if (live.textContent !== notice) live.textContent = notice;
   }
