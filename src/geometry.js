@@ -2110,8 +2110,12 @@ function drawRoofPromenadeGuards(mesh, model) {
 // Use the same basin and crossing positions in both massing and assemblies.
 function drawGreenhouseGround(mesh, model, top, palette = null) {
   const { axis, points, approaches, ringRadius, width, beds } = model.greenhouse,
-    { box, mark, sector, quad } = mesh,
-    surface = top - 0.075, plots = atriumClimbBeds(model, beds, axis);
+    { box, mark, sector, tri, ringPoint } = mesh,
+    surface = top - ATRIUM_WALK_FINISH_DEPTH, plots = atriumClimbBeds(model, beds, axis),
+    perimeter = model.r - ATRIUM_PERIMETER_WALK_WIDTH, hub = ringRadius + width/2,
+    angles = coreBoundaryAngles(null,0,TAU).slice(0,-1),
+    rim = radius => siteDistrictRegion(angles.map(a=>[radius*Math.cos(a),radius*Math.sin(a)])).planes,
+    limits = perimeter > 0 ? rim(perimeter) : [], opening = ringRadius ? rim(hub) : [];
   if (palette) drawAtriumFilterLandscape(mesh,model,top,plots,palette);
   else {
     mark('Infinite_Rinse_Greenhouse_Beds');
@@ -2119,32 +2123,35 @@ function drawGreenhouseGround(mesh, model, top, palette = null) {
       box(x, surface, z, width, 0.26, depth, axis, rgb(i % 2 ? '#8fb8a8' : '#91b6c4')));
   }
   mark('Infinite_Rinse_Perimeter_Walk');
-  sector(model.r - 1.25, model.r, 0, TAU, surface, 0.075, palette?.boards[0] ?? rgb('#d6dfce'));
-  if (palette?.timber) drawAtriumWalkJoints(mesh,(q,r)=>mesh.ringPoint(r,q,top+.006),0,TAU,model.r-1.25,model.r,
-    palette.boards[3],.22/model.r);
+  sector(perimeter,model.r,0,TAU,surface,ATRIUM_WALK_FINISH_DEPTH,palette?.boards[0] ?? rgb('#d6dfce'));
+  if (palette?.timber) drawAtriumWalkJoints(mesh,(q,r)=>ringPoint(r,q,top+.006),0,TAU,
+    perimeter+.015,model.r-.015,palette.boards[3],.22/model.r);
   mark('Infinite_Rinse_Atrium_Crossing');
   const crossing = palette?.boards[1] ?? rgb('#e9d6ae');
   const edge = ([x, z], side) => [
-    x - (Math.sin(axis) * side * width) / 2, top + 0.005,
+    x - (Math.sin(axis) * side * width) / 2, top,
     z + (Math.cos(axis) * side * width) / 2
   ];
   if (ringRadius) {
-    sector(ringRadius - width / 2, ringRadius + width / 2, 0, TAU, surface, 0.08, crossing);
-    if (palette?.timber) drawAtriumWalkJoints(mesh,(q,r)=>mesh.ringPoint(r,q,top+.011),0,TAU,ringRadius-width/2,
-      ringRadius+width/2,palette.boards[3],.20/ringRadius);
+    sector(ringRadius-width/2,hub,0,TAU,surface,ATRIUM_WALK_FINISH_DEPTH,crossing);
+    if (palette?.timber) drawAtriumWalkJoints(mesh,(q,r)=>ringPoint(r,q,top+.006),0,TAU,
+      ringRadius-width/2+.015,hub-.015,palette.boards[3],.20/ringRadius);
   }
   const paths = approaches ?? points.slice(1).map((point, i) => [points[i], point]);
   for (const [a, b] of paths) {
     const forward = (b[0] - a[0]) * Math.cos(axis) + (b[1] - a[1]) * Math.sin(axis),
       first = forward > 0 ? b : a, last = forward > 0 ? a : b;
-    quad(edge(first, -1), edge(last, -1), edge(last, 1), edge(first, 1), crossing);
+    // Fit the floor and its board seams to the same faceted edges as both rings.
+    const floor = trimDrawingFace([edge(first,-1),edge(last,-1),edge(last,1),edge(first,1)],limits);
+    for (const part of outsideDrawingRegions(floor,opening.length ? [opening] : []))
+      for (let i=1;i+1<part.length;i++) tri(part[0],part[i],part[i+1],crossing);
     if (palette?.timber) {
       const span=Math.hypot(...sub(last,first));
       if (span>.02) drawAtriumWalkJoints(mesh,(d,sign)=>{
         const p=edge(first.map((v,i)=>v+(last[i]-v)*d/span),sign);
         p[1]+=.006;
         return p;
-      },0,span,-1,1,palette.boards[3]);
+      },0,span,-1,1,palette.boards[3],.22,limits,opening);
     }
   }
 }
@@ -2315,8 +2322,8 @@ function atriumStairAngles(stair) {
 
 // Draw treads and closed risers above twin curved stringers. Only the landing
 // sectors touch the atrium wall so the stair follows the void without cutting rooms.
-function drawAtriumStair(mesh, r, stair, high, low, deck, palette = null) {
-  const { sector, ringPoint, line } = mesh,
+function drawAtriumStair(mesh, r, stair, high, low, deck, palette = null, groundWalk = false) {
+  const { sector, ringPoint, line, quad } = mesh,
     { glassGuard } = glassGuards(mesh),
     { top, bottom, half, width, risers } = stair,
     { direction, start, end } = atriumStairAngles(stair),
@@ -2325,13 +2332,23 @@ function drawAtriumStair(mesh, r, stair, high, low, deck, palette = null) {
     steel = rgb('#576c65'), stringer = palette?.timber ? palette.boards[2] : steel,
     inner = r - width - 0.06,
     outer = r - 0.06,
-    sectorSpan = (from, to, y, height, far = outer) =>
-      sector(inner, far, Math.min(from, to), Math.max(from, to), y - height, height, deck),
+    sectorSpan = (from, to, y, height, far = outer, hideTop = false) =>
+      sector(inner, far, Math.min(from, to), Math.max(from, to), y - height, height, deck, null, hideTop),
     point = (rad, i, dy = 0) =>
       ringPoint(rad, start + flightAngle * i / (risers - 1), high - rise * (i + 0.5) + dy);
 
   for (const [angle, y] of [[top, high], [bottom, low]]) {
-    sectorSpan(angle - half, angle + half, y, 0.24, r + 0.012);
+    const shared = groundWalk && y === low;
+    sectorSpan(angle-half,angle+half,y,0.24,r+0.012,shared);
+    if (shared && inner < r-ATRIUM_PERIMETER_WALK_WIDTH) {
+      // The ground promenade already supplies the finish under this landing.
+      const edge = r-ATRIUM_PERIMETER_WALK_WIDTH,
+        angles = coreBoundaryAngles(null,angle-half,angle+half);
+      for (let i=1;i<angles.length;i++) {
+        const a = angles[i-1], b = angles[i];
+        quad(ringPoint(inner,a,y),ringPoint(inner,b,y),ringPoint(edge,b,y),ringPoint(edge,a,y),deck);
+      }
+    }
     glassGuard(ringPoint(inner, angle - half, y), ringPoint(inner, angle + half, y));
   }
   for (let i = 0; i < risers - 1; i++) {
@@ -4034,7 +4051,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
   mark('Core_Foundation');
   sector(0, m.R + 0.25, 0, TAU, 0, Math.min(0.18, buildStorey(m, 0).underside), slab, null, false, null, outline);
   mark('Infinite_Rinse_Greenhouse');
-  const greenhouseLevel = m.greenhouse ? 0.46 : 0.3;
+  const greenhouseLevel = m.greenhouse ? dockWalkLevel(buildStorey(m,0))-ATRIUM_WALK_FINISH_DEPTH : 0.3;
   sector(0, m.r, 0, TAU, 0.19, greenhouseLevel - 0.19, rgb(atrium ? '#c4b7a1' : '#c8d7c2'));
   // Symbolic biofiltration beds and paths, all within the central courtyard.
   const rr = m.r;
@@ -4226,7 +4243,8 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
     mark(stair.canal ? 'Atrium_Canal_Stair_L2' : `Atrium_Stair_L${stair.f + 1}`,
       stair.canal ? 'Dry canal-side stair between the atrium and Level 2' : `Bridge stair to level ${stair.f}`);
     drawAtriumStair(b, rr, stair, dockWalkLevel(buildStorey(m, stair.f)),
-      dockWalkLevel(buildStorey(m, stair.f - 1)), atrium?.boards[0] ?? rgb('#d9bb87'), atrium);
+      dockWalkLevel(buildStorey(m, stair.f - 1)), atrium?.boards[0] ?? rgb('#d9bb87'), atrium,
+      Boolean(m.greenhouse && stair.f === 1));
   }
   for (let floor = 1; floor < view.floors; floor++) {
     if (!visible(floor)) continue;

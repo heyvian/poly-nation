@@ -39,12 +39,16 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     assert page.evaluate('''() => {
       const placed = siteWorkspace.designModel(model), palette = atriumMaterialSettings(materialWorkspace.assignments()),
         sample = (cut, style) => {
-          const sectorCalls = [];
-          drawAtriumMastTimber({mark() {}, sector(...args) { sectorCalls.push(args); }}, placed, cut, style);
-          return sectorCalls;
+          const panels = [], backing = [];
+          let layer;
+          drawAtriumMastTimber({mark(name) { layer = name; }, sector(...args) {
+            (layer.endsWith('_Backing') ? backing : panels).push(args);
+          }}, placed, cut, style);
+          return { panels,backing };
         },
-        rings = sample(Infinity, palette), cut = rings[0][4] + 1,
-        clipped = sample(cut, palette), [first, , , second, , , third] = rings,
+        {panels:rings,backing:[liner]} = sample(Infinity,palette), cut = rings[0][4]+1,
+        {panels:clipped,backing:[clippedLiner]} = sample(cut,palette), [first, , , second, , , third] = rings,
+        steel = sample(Infinity,{mast:'steel'}),
         tolerance = 1e-6;
       return rings.length > 9 && rings.length % 3 === 0 &&
         Math.abs(second[2] - first[2] - Math.PI / 3) < tolerance &&
@@ -54,7 +58,9 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
           end - start < TAU / 3 && outer > inner) &&
         placed.circulation.bridges.every(b => first[1] < Math.abs(b.offset) - b.width/2) &&
         clipped.length === 3 && clipped.every(panel => Math.abs(panel[4] + panel[5] - cut) < tolerance) &&
-        !sample(Infinity, {mast: "steel"}).length &&
+        liner[1] < first[1] && liner[1] > placed.feature.ride.towerRadius+0.19 &&
+        liner[2] === 0 && liner[3] === TAU && clippedLiner[4]+clippedLiner[5] < cut &&
+        !steel.panels.length && !steel.backing.length &&
         atriumMaterialSettings({atrium:{mast:"dowels"}}).mast === "clt";
     }''')
 

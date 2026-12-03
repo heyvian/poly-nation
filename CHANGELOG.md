@@ -1,5 +1,9 @@
 # Changelog
 
+## Atrium timber geometry and Windows Studio 0.3.24
+
+- Separate the ground timber finish from the slab and trim the straight boards, circular walks and their joints to meet without overlap. Back the staggered CLT mast joints with a recessed timber liner.
+
 ## Parallel Infinite Rinse pipework and Windows Studio 0.3.23
 
 - Group atrium supply and return pipes into parallel runs with staggered elbows and separate wall sleeves. Add smaller returns alongside longer mains and fit the climbing wall around the grouped pipes.

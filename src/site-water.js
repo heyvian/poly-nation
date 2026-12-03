@@ -107,25 +107,7 @@ function siteBankOpenings(bank, openings) {
 }
 
 function terrainOutsideSiteWater(triangle, waterPlanes) {
-  let land = [triangle];
-  for (const boundary of waterPlanes) {
-    land = land.flatMap((polygon) => {
-      if (trimDrawingFace(polygon, boundary).length < 3) return [polygon];
-      let inside = polygon;
-      const outside = [];
-      // A convex triangle's outside is the union of its side half-planes. Retain each
-      // non-overlapping outside piece while sending only the inside on to the next side.
-      for (const plane of boundary) {
-        const { x, y, z, level } = plane;
-        const piece = clipDrawingPolygon(inside, { x: -x, y: -y, z: -z, level: -level });
-        if (piece.length >= 3) outside.push(piece);
-        inside = clipDrawingPolygon(inside, plane);
-        if (inside.length < 3) break;
-      }
-      return outside;
-    });
-  }
-  return land;
+  return outsideDrawingRegions(triangle,waterPlanes);
 }
 
 function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour, moat = false, winter = false,

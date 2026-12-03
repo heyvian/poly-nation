@@ -9,6 +9,8 @@ const ATRIUM_MATERIAL_OPTIONS = {
   filter: { marsh: 'Planted marsh and dark soil', gravel: 'Gravel beds and rushes' },
   pool: { planted: 'Planted beds only', bathing: 'Bathing pool where it fits' }
 };
+const ATRIUM_WALK_FINISH_DEPTH = 0.024;
+const ATRIUM_PERIMETER_WALK_WIDTH = 1.25;
 
 function atriumMaterialSettings(assignments) {
   return Object.fromEntries(Object.entries(ATRIUM_MATERIAL_OPTIONS).map(([field, options]) => {
@@ -246,7 +248,7 @@ function drawAtriumBathingCourt(mesh, model, top, pool, palette) {
 function drawAtriumMastTimber(mesh, model, cut, palette) {
   if (!model.greenhouse || palette?.mast !== 'clt') return;
   const { greenhouse, feature: { ride } } = model,
-    base = buildStorey(model, 0).base + 0.024,
+    ground = buildStorey(model,0).base, base = ground + 0.024,
     canopy = (ride.roofPitch?.ridgeGlazingY ?? model.roofPlan.y) - 0.46,
     top = Math.min(cut, canopy),
     inner = ride.towerRadius + 0.025,
@@ -259,6 +261,13 @@ function drawAtriumMastTimber(mesh, model, cut, palette) {
     panelAngle = TAU / 3,
     halfJoint = 0.015 / outer,
     tones = ['#bc9269', '#b88d64', '#be956c', '#b58a63'].map(rgb);
+  // A recessed liner closes the joints before they can expose the lattice or
+  // bridge collars. It runs to the slab and stops just below the viewing cut.
+  const backing = Math.min(0.032,(outer-inner)*0.5);
+  if (top-base > 0.008) {
+    mesh.mark('Atrium_Mast_Timber_Backing','Recessed timber behind the staggered CLT joints');
+    mesh.sector(inner-0.012,outer-backing,0,TAU,ground,Math.min(top-0.004,canopy-0.022)-ground,rgb('#775940'));
+  }
   for (let course = 0; course < courseCount; course++) {
     const bottom = base + course * courseHeight,
       height = Math.min(top - bottom, courseHeight - 0.018),
@@ -273,11 +282,16 @@ function drawAtriumMastTimber(mesh, model, cut, palette) {
   }
 }
 
-function drawAtriumWalkJoints(mesh, point, start, end, acrossA, acrossB, tone, spacing=.22) {
+function drawAtriumWalkJoints(mesh, point, start, end, acrossA, acrossB, tone, spacing=.22, limits=[], opening=[]) {
   const count=Math.ceil((end-start)/spacing);
   for (let i=1;i<count;i++) {
     const q=start+(end-start)*i/count;
-    mesh.textureLine(point(q,acrossA),point(q,acrossB),tone);
+    const line = clipDrawingLine(point(q,acrossA),point(q,acrossB),limits);
+    if (!line) continue;
+    const cut = opening.length ? clipDrawingLine(...line,opening) : null,
+      visible = cut ? [[line[0],cut[0]],[cut[1],line[1]]] : [line];
+    for (const [a,b] of visible)
+      if (Math.hypot(...sub(b,a)) > 0.004) mesh.textureLine(a,b,tone);
   }
 }
 

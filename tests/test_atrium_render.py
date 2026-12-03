@@ -158,6 +158,42 @@ with serve_lab(root) as url, sync_playwright() as p:
     }""")
     assert all(wall_joints.values()), wall_joints
 
+    timber_walk = page.evaluate('''() => {
+      const mesh = buildAssemblyMesh(model,{slabs:true},1,{assignments:{},view:state,renderDetail:true}),
+        top = buildStorey(model,0).base, {axis,ringRadius,width}=model.greenhouse,
+        perimeter = model.r-ATRIUM_PERIMETER_WALK_WIDTH, hub = ringRadius+width/2,
+        along = [Math.cos(axis),Math.sin(axis)], across = [-along[1],along[0]],
+        at = (r,offset)=>along.map((value,i)=>value*r+offset*across[i]),
+        layers = ['Assembly_Greenhouse_Ground','Infinite_Rinse_Perimeter_Walk','Infinite_Rinse_Atrium_Crossing'];
+      const tops = mesh.groups.flatMap((group,i)=>{
+        if (!layers.includes(group.layer)) return [];
+        const vertices = mesh.solid.slice(group.solid,mesh.groups[i+1]?.solid);
+        const result = [];
+        for (let j=0;j<vertices.length;j+=30)
+          if (vertices[j+4] > .9) result.push([0,10,20].map(k=>vertices.slice(j+k,j+k+3)));
+        return result;
+      });
+      function heights([x,z]) {
+        const sign = ([ax,,az],[bx,,bz]) => (bx-ax)*(z-az)-(bz-az)*(x-ax);
+        return tops.filter(([a,b,c])=>[sign(a,b),sign(b,c),sign(c,a)].every(n=>n < -1e-9)).map(([a])=>a[1]);
+      }
+      const spans = [hub-.09,hub+.09,perimeter-.09,perimeter+.09], close = (a,b)=>Math.abs(a-b)<1e-7;
+      const joints = mesh.groups.flatMap((group,i)=>group.layer === 'Infinite_Rinse_Atrium_Crossing'
+        ? mesh.lines.slice(group.lines,mesh.groups[i+1]?.lines) : []);
+      return {
+        continuous: [1,-1].every(side=>spans.every(r=>{
+          const hits = heights(at(side*r,.31));
+          return hits.filter(y=>close(y,top)).length === 1;
+        })),
+        isolated: heights(at(perimeter+.21,.51)).some(y=>close(y,top-ATRIUM_WALK_FINISH_DEPTH)),
+        joints: joints.length > 20 && Array.from({length:joints.length/20},(_,i)=>{
+          const mid = drawingMix(joints.slice(i*20,i*20+3),joints.slice(i*20+10,i*20+13),.5);
+          return heights([mid[0],mid[2]]).some(y=>close(y,top));
+        }).every(Boolean)
+      };
+    }''')
+    assert all(timber_walk.values()), timber_walk
+
     climbing = page.evaluate('''() => {
       const fitted = planAtriumClimbing(model), options = { assignments: {}, view: state },
         full = buildAssemblyMesh(model, {slabs: true}, 0, options),

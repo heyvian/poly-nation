@@ -873,7 +873,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   if (layers.slabs && model.greenhouse) {
     const { base: ground, underside } = buildStorey(model, 0, slabThickness);
     mark('Assembly_Greenhouse_Ground');
-    sector(0, model.r, 0, TAU, underside, slabThickness, rgb('#c4b7a1'));
+    sector(0,model.r,0,TAU,underside,slabThickness-ATRIUM_WALK_FINISH_DEPTH,rgb('#c4b7a1'));
     drawGreenhouseGround(mesh, model, ground, atrium);
   }
   // The divider axes are shared by docks, columns and the roof runway. Mid-bay beams share the slab strip.
@@ -1295,7 +1295,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       mark(stair.canal ? 'Assembly_Atrium_Canal_Stair_L2' : `Assembly_Atrium_Stair_L${stair.f + 1}`,
         stair.canal ? 'Dry canal-side stair between the atrium and Level 2' : `Bridge stair to level ${stair.f}`);
       drawAtriumStair(mesh, model.r, stair, buildStorey(model, stair.f, slabThickness).base,
-        buildStorey(model, stair.f - 1, slabThickness).base, atrium.boards[0], atrium);
+        buildStorey(model, stair.f - 1, slabThickness).base, atrium.boards[0], atrium,
+        Boolean(model.greenhouse && stair.f === 1));
     }
   }
   if (slide) {

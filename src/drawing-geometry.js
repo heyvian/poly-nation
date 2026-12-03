@@ -234,6 +234,27 @@ function trimDrawingFace(triangle, clips) {
   return polygon;
 }
 
+// Partition a face into non-overlapping pieces outside convex regions.
+function outsideDrawingRegions(polygon, regions) {
+  let pieces = [polygon];
+  for (const region of regions) {
+    pieces = pieces.flatMap(face => {
+      if (trimDrawingFace(face,region).length < 3) return [face];
+      let inside = face;
+      const outside = [];
+      for (const plane of region) {
+        const { x,y,z,level } = plane,
+          piece = clipDrawingPolygon(inside,{ x:-x,y:-y,z:-z,level:-level });
+        if (piece.length >= 3) outside.push(piece);
+        inside = clipDrawingPolygon(inside,plane);
+        if (inside.length < 3) break;
+      }
+      return outside;
+    });
+  }
+  return pieces;
+}
+
 function drawingFaceColor(face, sun, washLightness) {
   const shade = 0.82 + 0.18 * Math.abs(dot(face.normal, sun));
   // Keep the wash light enough for the architectural strokes and section cuts to read over it.
