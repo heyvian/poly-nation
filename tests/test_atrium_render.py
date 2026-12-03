@@ -123,10 +123,16 @@ with serve_lab(root) as url, sync_playwright() as p:
         component = 'Climbing_Atrium_Wall', cutGroup = cut.groups.findIndex(g => g.layer === component),
         vertices = cut.solid.slice(cut.groups[cutGroup]?.solid, cut.groups[cutGroup + 1]?.solid),
         overlapWater = { ...model, sitePlan: { position: [0, 0], angle: 0, water: { overlaps: () => true } } };
+      const direct = fitted?.rows.filter(q=>q.attached && model.r-q.radius <= 0.28).length,
+        branch = fitted?.bands.find(b=>b.kind==='branch'),
+        profile = fitted?.rows.filter(q=>q.y>=branch?.low && q.y<=branch?.high),
+        elbow = atriumPipeElbows([[0,0,0],[1,0,0],[1,0,1]],0.25);
       return {
         paired: fitted?.rows.length > 2 && full.groups.some(g => g.layer === component) &&
           full.groups.some(g => g.layer === 'Climbing_L1_Wall'),
-        bends: fitted?.rows.some(q => angDist(q.angle, fitted.pad.angle) * model.r > 0.5),
+        attached: direct/fitted?.rows.length > 0.65 && fitted.rows.every(q=>angDist(q.angle,fitted.pad.angle)<1e-7),
+        overhang: profile?.length > 0 && profile.every(q=>model.r-q.radius>branch.depth+ATRIUM_CLIMB_PANEL),
+        elbows: elbow.length > 4 && elbow[1][0] === 0.75 && Math.abs(elbow.at(-2)[2]-0.25)<1e-7,
         cut: cutGroup >= 0 && vertices.length > 0 && vertices.every((v, i) =>
           i % 10 !== 1 || v <= buildStorey(model, 0).soffit + 1e-7),
         hidden: hidden.groups.every(g => !g.layer.startsWith('Climbing_')),

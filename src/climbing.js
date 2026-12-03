@@ -140,60 +140,116 @@ function atriumClimbPadClear(model, pad, clear) {
   return true;
 }
 
-function atriumClimbSlice(model, angle, width, y, height, amplitude, phase) {
-  const t = y / height, lean = Math.sin(Math.PI * t), meander =
-    amplitude * lean * (0.72 * Math.sin(t * TAU + phase) + 0.28 * Math.sin(2 * t * TAU - phase));
-  return { angle: angle + meander / (model.r - 2.2), y,
-    radius: model.r - 2.12 - lean * (0.45 + 0.38 * Math.sin(2 * t * TAU + phase)),
-    width: width * (0.87 + 0.13 * Math.cos(t * TAU * 1.55)) };
+const ATRIUM_CLIMB_MOUNT = 0.26;
+const ATRIUM_CLIMB_PANEL = 0.14;
+
+function atriumClimbWallSpans(model) {
+  const r = model.r, byFloor = model.layers.map(()=>[]);
+  for (const room of model.rooms) {
+    if (Math.abs(room.r-r)>0.001 || room.R-room.r<0.16) continue;
+    const { start, end, f } = room, mid = (start+end)/2, jamb = Math.min(0.6/r,(end-start)*0.28)+0.21/r,
+      spans = room.facadeFacing ? [[start,mid-jamb],[mid+jamb,end]] : [[start,end]];
+    byFloor[f].push(...spans);
+  }
+  // Adjacent room faces provide continuous backing across a partition joint.
+  return byFloor.map(spans=>spans.sort((a,b)=>a[0]-b[0]).reduce((joined,[a,b])=>{
+    if (joined.length && a <= joined.at(-1)[1]+1e-6) joined.at(-1)[1] = Math.max(b,joined.at(-1)[1]);
+    else joined.push([a,b]);
+    return joined;
+  },[]));
 }
 
-// Fit a continuous route from a dry pad. Inspect the whole profile, and cap
-// it before a bridge, stair or outlook when a longer profile cannot fit.
+// Measure the fittings already connected to the rooms before placing a wall.
+function atriumClimbServices(model) {
+  const r = model.r, bands = [];
+  for (const floor of atriumHeatLayout(model)) {
+    const { f, base } = floor,
+      tube = (kind, from,to,y,depth,diameter) => {
+        const collar = diameter/2+0.045, band = collar/r;
+        bands.push({ kind, from:from-band,to:to+band,low:y-collar,high:y+collar,depth:depth+collar });
+      };
+    for (const [i,bay] of floor.bays.entries()) {
+      const { angleAt,pipes,register } = atriumHeatRoomAssembly(model,f,i,bay);
+      for (const { height,depth,diameter } of pipes)
+        tube('branch',...ATRIUM_HEAT_ROOM_PORTS.map(angleAt),base+height,depth,diameter);
+      if (register) bands.push({ kind:'register',from:angleAt(0.22),to:angleAt(1.78),
+        low:base+ATRIUM_HEAT_REGISTER.low,high:base+ATRIUM_HEAT_REGISTER.high,depth:ATRIUM_HEAT_REGISTER.depth });
+    }
+    for (const { start,end,diameter } of floor.links)
+      tube('main',start,end,base+ATRIUM_HEAT_MAIN.height,ATRIUM_HEAT_MAIN.depth+0.09,diameter);
+    for (const { angle,toBase,diameter,inlet,outlet,depth } of floor.risers) {
+      const offset = diameter/2+0.05;
+      bands.push({ kind:'riser',from:angle-offset/r,to:angle+offset/r,
+        low:base+inlet-offset,high:toBase+outlet+offset,depth:depth+offset });
+    }
+  }
+  return bands;
+}
+
+// Most panels sit on short wall brackets. A wider stand-off over a pipe is
+// carried back by the panel rails above and below the service space.
 function planAtriumClimbing(model) {
   if (atriumClimbs.has(model)) return atriumClimbs.get(model);
   const requested = model.climbWidth ?? model.feature.climbing?.width;
   if (!requested || !model.greenhouse || model.r < 8.2) return null;
-  const r = model.r, base = buildStorey(model, 0).base + 0.035,
-    height = Math.min(19.8, model.roofPlan.y - base - 1.10),
-    widths = [...new Set([clamp(requested * 0.36, 1.65, 3.6), 1.65])],
-    clear = atriumClimbClearance(model), heat = atriumHeatLayout(model),
-    corners = Math.ceil(TAU * (r - 2.2) / 1.25);
+  const r = model.r, base = buildStorey(model,0).base+0.035,
+    height = Math.min(19.8,model.roofPlan.y-base-1.10),
+    preferredWidth = clamp(requested*0.36,1.65,3.6),
+    widths = [...new Set([preferredWidth,Math.min(preferredWidth,2.45),1.65])],
+    clear = atriumClimbClearance(model), backing = atriumClimbWallSpans(model), service = atriumClimbServices(model),
+    pitch = modelFloorPitch(model), ground = buildStorey(model,0).base,
+    corners = Math.ceil(TAU*r/0.80), margin = 0.13;
   if (height < 2.1) return null;
   let best = null, score = -Infinity;
   for (const width of widths) {
-    for (let i = 0; i < corners; i++) {
-      const angle = model.greenhouse.axis + (i + .5) * TAU / corners,
-        pad = { angle, inner: r - 4.65, outer: r - 1.24, y: base, half: (width / 2 + 1.0) / (r - 3.1) };
-      if (!atriumClimbPadClear(model, pad, clear)) continue;
-      for (const phase of [0.3, 1.85, 3.45, 4.95]) {
-        const amplitude = Math.min(3.7, 0.24 * height, 0.20 * r), count = Math.ceil(height / 0.32), rows = [];
-        for (let j = 0; j <= count; j++) {
-          const slice = atriumClimbSlice(model, angle, width, height * j / count, height, amplitude, phase);
-          slice.y += base;
-          const half = (slice.width / 2 + 0.38) / slice.radius;
-          if (!clear(slice.angle, slice.y, slice.radius - 0.91, slice.radius + 0.69, half)) break;
-          rows.push(slice);
+    const half = (width/2+0.24)/(r-1.8), count = Math.ceil(height/0.28),
+      samples = Array.from({length:count+1},(_,i)=>base+height*i/count);
+    for (let i=0;i<corners;i++) {
+      const angle = mod(model.greenhouse.axis+(i+0.5)*TAU/corners,TAU),
+        backed = y => backing[clamp(Math.floor((y-ground)/pitch),0,backing.length-1)].some(([a,b]) =>
+          angDist(angle,(a+b)/2)+(width/2+0.04)/r <= (b-a)/2),
+        pad = { angle, inner:r-4.65, outer:r-0.07, y:base, half:(width/2+0.94)/(r-3.1) };
+      if (!backed(base) || !atriumClimbPadClear(model,pad,clear)) continue;
+      const bands = service.filter(({from,to})=>angDist(angle,(from+to)/2) <= half+(to-from)/2),
+        stations = [...samples,...bands.flatMap(({low,high})=>[
+          low-1.15,low-margin,high+margin,high+0.91
+        ]).filter(y=>y>base+0.018 && y<base+height-0.018)].sort((a,b)=>a-b),
+        rows = [];
+      let unbacked = 0;
+      for (const y of stations) {
+        const step = y-(rows.at(-1)?.y ?? base);
+        if (rows.length && step < 0.014) continue;
+        const attached = backed(y);
+        unbacked = attached ? 0 : unbacked+step;
+        if (unbacked > pitch+0.06 || bands.some(b=>b.kind==='riser' && y>=b.low-0.16 && y<=b.high+0.16)) break;
+        let depth = attached ? ATRIUM_CLIMB_MOUNT : 0.49;
+        for (const {low,high,depth:pipeDepth} of bands) {
+          const projection = Math.min(clamp((y-(low-1.15))/(1.15-margin),0,1),clamp((high+0.91-y)/(0.91-margin),0,1));
+          depth = Math.max(depth,ATRIUM_CLIMB_MOUNT+projection*(pipeDepth+ATRIUM_CLIMB_PANEL+0.14-ATRIUM_CLIMB_MOUNT));
         }
-        if (rows.length < 5) continue;
-        // Take the pipe sleeves through a real Infinite Rinse wall at a free service height.
-        const service = heat.map(({ base: y, bays }, f) => {
-          const a = rows.find(q => q.y >= y + 1.55);
-          if (!a || a.y > y + 1.9 || rows.at(-1).y < y + 2.3 ||
-              !bays.some(b => angDist(a.angle, b.angle) <= (b.to - b.from) / 2 - 0.47 / r) ||
-              !clear(a.angle, a.y + 0.23, a.radius + 0.29, r, (a.width / 2 + 0.30) / r)) return null;
-          return { f, at: a, y };
-        }).filter(Boolean);
-        const reach = rows.at(-1).y - base, spread = Math.max(...rows.map(q => angDist(angle, q.angle))) * (r - 2.2),
-          rank = reach + 0.71 * width + 0.24 * spread + (service.length ? 1.25 : 0) + 0.12 * service.length;
-        if (rank > score) {
-          best = { pad, rows, base, top: rows.at(-1).y, width, service: service[0] ?? null };
-          score = rank;
-        }
+        const radius = r-depth;
+        // Include the holds and the approach space in front of an overhang.
+        if (!clear(angle,y,radius-0.91,r+0.08,half)) break;
+        rows.push({ angle,y,radius,width,attached });
+      }
+      // End on a wall-mounted or slab-backed panel, clear of the pipe envelope.
+      while (rows.length && (!rows.at(-1).attached || bands.some(({low,high})=>rows.at(-1).y>=low-0.28 && rows.at(-1).y<=high+0.21)))
+        rows.pop();
+      if (rows.length<5) continue;
+      const top = rows.at(-1).y, reach = top-base,
+        mountedLength = rows.reduce((length,row,i)=>row.attached && i ? length+row.y-rows[i-1].y : length,0),
+        nearby = bands.filter(({low,high})=>low<top-0.28 && high>base && high<top-0.24),
+        coverage = mountedLength/reach,
+        pipeBonus = nearby.some(({kind})=>kind==='main') ? 2.35 : nearby.some(({kind})=>kind==='branch') ? 1.45 : 0;
+      if (reach<2.1 || coverage<0.67) continue;
+      const rank = reach+width*0.73+coverage*1.8+pipeBonus;
+      if (rank>score) {
+        best = { pad,rows,base,top,width,bands:nearby };
+        score = rank;
       }
     }
   }
-  atriumClimbs.set(model, best);
+  atriumClimbs.set(model,best);
   return best;
 }
 
@@ -215,60 +271,79 @@ function atriumClimbBeds(model, beds, axis) {
   });
 }
 
-// The climbing face leans and wanders in plan. A separate back frame carries
-// the panels, and the heat branch stays tucked behind the holds.
+// Fit short wall brackets and deeper side frames around independently mounted services.
 function drawAtriumClimbing(mesh, model, cutY) {
   const wall = planAtriumClimbing(model);
   if (!wall) return;
-  const { pad, top, rows, service } = wall, { mark, quad, tri, sector, ringPoint, box } = mesh,
+  const { pad,top,rows,bands:services } = wall, { mark, quad, tri, sector, ringPoint, box } = mesh,
     visible = rows.filter(q => q.y <= cutY), deck = rgb('#b7a18e'), steel = rgb('#4f6763'),
     panels = ['#8a9e91', '#aab0a0', '#879b9d', '#a58d78', '#788f8a', '#9ba899'].map(rgb),
-    point = (q, u, offset = 0) => ringPoint(q.radius + offset + 0.17 * (1 - Math.abs(u)), q.angle + u * q.width / (2 * q.radius), q.y),
+    point = (q, u, offset = 0) => ringPoint(q.radius + offset - 0.03 * (1 - Math.abs(u)), q.angle + u * q.width / (2 * q.radius), q.y),
     bands = [-1, -0.44, 0, 0.48, 1], anchorColor = rgb('#b39a68'),
     rng = random(model.seed ^ 0x66a21cf);
   if (visible.length < 2) return;
   if (visible.length < rows.length && cutY - visible.at(-1).y > 0.015) {
     const a = visible.at(-1), b = rows[visible.length], t = (cutY - a.y) / (b.y - a.y);
-    visible.push({ y: cutY, angle: a.angle + (b.angle - a.angle) * t,
-      radius: a.radius + (b.radius - a.radius) * t, width: a.width + (b.width - a.width) * t });
+    visible.push({ ...a, y:cutY, radius:a.radius+(b.radius-a.radius)*t, attached:false });
   }
   mark('Climbing_Atrium_Belay_Deck_Surface', 'Padded belay bay off the perimeter walk');
   sector(pad.inner, pad.outer, pad.angle - pad.half, pad.angle + pad.half, pad.y - 0.03, 0.04, deck);
-  mark('Climbing_Atrium_Wall', 'Faceted indoor climbing wall');
+  mark('Climbing_Atrium_Wall','Wall-mounted climbing panels with local overhangs at the service pipework');
   for (let i = 1; i < visible.length; i++) {
     const a = visible[i - 1], b = visible[i];
     for (let j = 0; j < bands.length - 1; j++) {
       const u = bands[j], v = bands[j + 1], p = point(a, u), q = point(a, v), r = point(b, v), s = point(b, u),
-        tone = (Math.floor(i / 4) + 3 * j) % panels.length;
+        tone = (Math.floor((a.y-wall.base)/1.22)+3*j)%panels.length;
       tri(p, q, s, panels[tone]);
-      tri(q, r, s, panels[(tone + Number(i % 4 === 0)) % panels.length]);
-      quad(point(a, u, .18), point(b, u, .18), point(b, v, .18), point(a, v, .18), panels[0]);
+      tri(q, r, s, panels[tone]);
+      quad(point(a,u,ATRIUM_CLIMB_PANEL),point(b,u,ATRIUM_CLIMB_PANEL),point(b,v,ATRIUM_CLIMB_PANEL),point(a,v,ATRIUM_CLIMB_PANEL), panels[0]);
     }
     for (const side of [-1, 1]) {
-      const corners = [point(a, side), point(a, side, .18), point(b, side, .18), point(b, side)];
+      const corners = [point(a, side), point(a,side,ATRIUM_CLIMB_PANEL),point(b,side,ATRIUM_CLIMB_PANEL), point(b, side)];
       quad(...(side > 0 ? corners : corners.reverse()), panels[2]);
     }
   }
   for (const [q, end] of [[visible[0], false], [visible.at(-1), true]]) for (let j = 1; j < bands.length; j++) {
-    const u = bands[j - 1], v = bands[j], corners = [point(q, u), point(q, v), point(q, v, .18), point(q, u, .18)];
+    const u = bands[j - 1], v = bands[j], corners = [point(q, u), point(q, v), point(q,v,ATRIUM_CLIMB_PANEL),point(q,u,ATRIUM_CLIMB_PANEL)];
     quad(...(end ? corners : corners.reverse()), panels[2]);
   }
-  mark('Climbing_Atrium_Back_Frame', 'Side posts, crossrails and slab-edge ties');
-  const clear = atriumClimbClearance(model),
-    levels = model.layers.slice(1).map((_, f) => buildStorey(model, f + 1).base - 0.15);
-  for (let i = 1; i < visible.length; i++) {
-    const a = visible[i - 1], b = visible[i];
-    for (const side of [-0.87, 0.87]) drawAssemblyMember(mesh, point(a, side, .24), point(b, side, .24), .11, steel);
-    if (i % 4 === 0 || i === visible.length - 1)
-      drawAssemblyMember(mesh, point(b, -.87, .24), point(b, .87, .24), .095, steel);
-    const bearing = levels.find(y => y >= a.y && y < b.y);
-    if (bearing !== undefined && clear(b.angle, bearing, b.radius + 0.22, model.r + 0.075, 0.25 / model.r))
-      drawAssemblyMember(mesh, point(b, 0, .28), ringPoint(model.r + .075, b.angle, bearing), .15, steel);
+  mark('Climbing_Atrium_Back_Frame','Wall plates and side rails tied to the ring independently of the pipes');
+  const clear = atriumClimbClearance(model), r = model.r,
+    levels = model.layers.slice(1).map((_,f)=>buildStorey(model,f+1).base-0.12),
+    clearOfServices = y => services.every(({low,high})=>y<low-0.14 || y>high+0.14);
+  let lastFix = -Infinity;
+  for (let i=1;i<visible.length;i++) {
+    const a = visible[i-1], b = visible[i], rail = ATRIUM_CLIMB_PANEL+0.029,
+      structuralEdge = levels.find(y=>y>=a.y && y<b.y),
+      fix = b.attached && clearOfServices(b.y) && b.y-lastFix>0.91;
+    if (Math.floor((a.y-wall.base)/1.22) !== Math.floor((b.y-wall.base)/1.22))
+      drawAssemblyMember(mesh,point(b,-0.86,rail),point(b,0.86,rail),0.052,steel);
+    for (const side of [-0.86,0.86])
+      drawAssemblyMember(mesh,point(a,side,rail),point(b,side,rail),0.061,steel);
+    if (!fix && structuralEdge===undefined) continue;
+    const y = fix ? b.y : structuralEdge, t = (y-a.y)/(b.y-a.y),
+      support = { ...b,y,radius:a.radius+(b.radius-a.radius)*t };
+    if (!clearOfServices(y)) continue;
+    for (const side of [-0.86,0.86]) {
+      const [x,,z] = point(support,side,rail), angle = Math.atan2(z,x),
+        tail = ringPoint(r+0.016,angle,y-0.028), nose = [x,y-0.028,z];
+      if (!clear(angle,y,Math.hypot(x,z),r+0.08,0.20/r)) continue;
+      drawAssemblyMember(mesh,tail,nose,0.079,steel);
+      if (y>wall.base+0.17) {
+        drawAssemblyMember(mesh,ringPoint(r+0.019,angle,y-0.16),tail,0.14,steel,0.032,angle);
+        if (Math.hypot(x,z)<r-0.64 && clearOfServices(y-0.22) && b.attached)
+          drawAssemblyMember(mesh,ringPoint(r+0.016,angle,y-0.20),nose,0.053,steel);
+      }
+    }
+    if (fix) lastFix = y;
   }
   mark('Climbing_Atrium_Holds', 'Five coloured lines and larger volumes');
+  let lastHold = wall.base;
   for (let i = 2; i < visible.length; i++) {
     const q = visible[i];
     if (q.y > cutY - 0.20) break;
+    if (q.y-lastHold < 0.30) continue;
+    lastHold = q.y;
     for (let j = 0; j < 5; j++) {
       const u = (j - 2) * 0.35 + (rng() - .5) * .21, [x, y, z] = point(q, u, -.048),
         size = 0.08 + rng() * 0.13 + Number((i + j * 3) % 19 === 0) * .095;
@@ -282,21 +357,6 @@ function drawAtriumClimbing(mesh, model, cutY) {
       const p = point(q, side, -.10);
       drawAssemblyMember(mesh, point(q, side, .16), p, .095, steel);
       drawAtriumServiceTube(mesh, [p, [p[0], p[1] - .13, p[2]]], .145, anchorColor);
-    }
-  }
-  if (service && service.at.y + 0.68 <= cutY) {
-    mark('Climbing_Atrium_Heat_Pipes', 'Infinite Rinse supply and return in the climbing wall frame');
-    for (const [i, side] of [-0.89, 0.89].entries()) {
-      const inlet = service.at, offset = 0.43 + 0.11 * i, path = visible
-        .filter(q => q.y >= inlet.y + 0.46 + 0.16 * i && q.y <= top - 0.34);
-      if (!path.length) continue;
-      const a = inlet.angle + side * inlet.width / (2 * inlet.radius),
-        port = ringPoint(model.r + 0.11, a, inlet.y + i * .23),
-        bend = point({ ...inlet, y: port[1] }, side, offset + .16), d = i ? 0.15 : 0.24;
-      drawAtriumServiceTube(mesh, [port, bend, ...path.map(q => point(q, side, offset))], d, ATRIUM_HEAT_PALETTE[i ? 1 : 0]);
-      drawAtriumServiceTube(mesh, [port, ringPoint(model.r - 0.13, a, port[1])], d + .09, ATRIUM_HEAT_FLANGE);
-      for (let j = 1; j < path.length; j += 7)
-        drawAssemblyMember(mesh, point(path[j], side, offset), point(path[j], side, .20), .072, steel);
     }
   }
 }

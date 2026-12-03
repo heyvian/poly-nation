@@ -269,7 +269,7 @@ function printClimbingWalls(ctx) {
   const { model, mm, minWall } = ctx, wall = planAtriumClimbing(model), outdoor = model.feature.climbing;
   if (wall) {
     const a = wall.pad.angle, radius = Math.max(...wall.rows.map(q => q.radius * Math.cos(q.angle - a))) + minWall / mm(1);
-    printClimbingPart(ctx, 'climb-atrium', 'Meandering atrium climbing wall', a, radius, -1, wall.rows);
+    printClimbingPart(ctx, 'climb-atrium', 'Wall-mounted atrium climbing panels', a, radius, -1, wall.rows);
   }
   if (outdoor) {
     const count = Math.ceil(outdoor.width / 5.5), width = outdoor.width / count;

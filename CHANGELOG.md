@@ -1,5 +1,10 @@
 # Changelog
 
+## Atrium climbing wall and Infinite Rinse services
+
+- Mount most of the climbing panels close to the atrium wall. Fit local overhangs over real service runs, with separate brackets and ties to the core. Keep the dry belay area and the bridge and stair clearance checks.
+- Lay out Infinite Rinse mains, returns and risers as straight lengths joined by elbows, with wall sleeves and clamp supports. Carry the revised geometry into drawings and Windows Studio 0.3.12.
+
 ## Inhabited canals, Pumphouse arrival and Infinite Rinse infrastructure
 
 - Fit a Pumphouse forecourt with a low timber stage and freestanding seating beside the nearby lobby approach. Model the north-bank injection wellheads and lower-core recovery pipework, with a dedicated site cut and drawing.

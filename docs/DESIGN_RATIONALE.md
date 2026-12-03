@@ -60,7 +60,7 @@ The designer proposed deeper bridge decks with a midspan bearing at the fixed ma
 
 ### Exposed heat recovery at the atrium edge
 
-The designer asked to bring the services through Infinite Rinse walls that face the atrium. Small returns and larger painted mains show where heat moves between rooms on the same floor and between rooms stacked above one another. Warm-air outlets include round diffusers, tall louvres and broad slotted grilles. Teal and blue sit alongside ochre, coral and lilac. Some sleeves are yarn-bombed, and knotted fibre pieces hang into the atrium. The larger pieces sit beyond the guard line, where they can be seen from several floors. The proposed heating loop and clean-air supply are drawn schematically.
+The designer asked to bring the services through Infinite Rinse walls that face the atrium. Small returns and larger painted mains show where heat moves between rooms on the same floor and between rooms stacked above one another. Warm-air outlets include round diffusers, tall louvres and broad slotted grilles. Teal and blue sit alongside ochre, coral and lilac. Some sleeves are yarn-bombed, and knotted fibre pieces hang into the atrium. The larger pieces sit beyond the guard line, where they can be seen from several floors. Straight lengths of pipe follow the building in sections, with fixed-radius elbows, wall sleeves and clamps. Where a riser crosses a main, their runs sit at different depths and the wall connection approaches below the main. The proposed heating loop and clean-air supply remain schematic.
 
 ### A planted treatment landscape
 
@@ -214,7 +214,7 @@ The slide leaves an upper Infinite Rinse room from a stepped boarding platform. 
 
 Climbers start and finish at the public promenade. The slide bows outward at a crossing with the climbing wall, and the affected docking space is reserved. The study represents a clearance strategy. Ride operations, separation from process water and pool hydraulics require specialist design.
 
-The designer asked for a second wall inside the atrium. Its dry belay bay sits beside the perimeter walk. The face wanders sideways and leans into the void where the modeled stairs, bridges and outlooks leave room. Coloured holds, a separate frame and top-rope anchors describe a climb that returns to its own base. Where a nearby Infinite Rinse room can feed it, painted supply and return pipes run behind the face on the climbing frame. The modeled route and clearances are schematic study assumptions.
+The designer asked for a second wall inside the atrium, with a dry belay bay beside the perimeter walk. An early version wandered into the atrium and carried pipes that followed the climb. The designer revised it so most panels mount close to the room wall. The Infinite Rinse pipework takes its route from the rooms and building structure. At a crossing, the climbing face projects over the service run and returns to the wall above it. The resulting overhang makes that part of the climb more demanding. Short brackets and side rails transfer the panels back to the core. Pipe clamps have their own attachment. Stairs, bridges and lookouts still govern what fits. The modeled route and clearances are schematic study assumptions.
 
 *Figure. Ride, slide and climb are linked to their surroundings, not placed independently as objects. Schematic only.*
 

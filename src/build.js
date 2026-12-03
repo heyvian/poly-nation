@@ -1007,7 +1007,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         }
       }
       drawAtriumRoomFinish(mesh,model,f,storey,atrium);
-      drawAtriumHeatServices(mesh, model, f, storey, floors);
+      drawAtriumHeatServices(mesh, model, f, storey, floors, layers.climbing !== false);
       for (const lift of lifts) drawCoreLiftLanding(mesh, lift, clearHeight - DOCK_ENTRY.finish, false);
     }
     if (showInteriors) for (const room of model.rooms)
