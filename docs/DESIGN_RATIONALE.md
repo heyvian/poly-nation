@@ -8,7 +8,7 @@ The designer’s original sketches bring together sex, support, safety and sanct
 
 ## The current direction for Parcel 4
 
-The designer wants the district's routes to lead through the two lobbies and the atrium where nearby approaches can be joined. The ring walk, climbing-wall arrival, dry terraces and planted boulevards keep public life around the building as well as inside it. The canal can remain open, close with flat glazing, or change by season. A public stair descends to a mooring dock where it clears the structure, and the bridge and upper-level lookouts bring the water into view.
+The designer wants the district's routes to lead through the two lobbies and the atrium where nearby approaches can be joined. Short paths connect the climbing wall and dry terraces to the lobby approaches or planted boulevards. The canal can remain open, close with flat glazing, or change by season. A public stair descends to a mooring dock where it clears the structure, and the bridge and upper-level lookouts bring the water into view.
 
 The gantry clears Pumphouse Theatre and existing circulation, maintains a load path past lobby openings and serves as a public ride between module transfers. Modules arrive and depart by canal, with a cassette tested through the whole travel lane. The modular edge can include dimensionally compatible reused vehicles, changing programmes and owner-selected energy systems.
 
@@ -134,11 +134,11 @@ The slide needs direct connections into two Infinite Rinse rooms. The designer m
 
 ## The public route wraps the building.
 
-The public realm runs around the building, through its greenhouse and over its roof.
+The public realm follows site paths through the greenhouse and to outdoor destinations. A separate promenade circles the roof.
 
-### A continuous ground loop
+### A connected ground crossing
 
-The designer expanded the entrance plaza into a promenade connecting the two lobbies and the climbing approach. As the canal and existing routes shaped the plan, the continuous ring gave way to dry walks, terraces and pockets where they can fit. Where local walks can reconnect at both ends, the route through the atrium becomes a link in the district network. Patios, seating, planting, sports and gathering areas make walking and lingering part of the same public ground.
+The designer expanded the entrance plaza into a promenade, then questioned the two circular bands visible in the ground-floor plan. In the revised plan the graded approaches run from the district junctions to the lobby doors. Where both ends fit, the atrium crossing becomes part of a district route. Short side paths reach the climbing wall and dry terraces with seating, planting, play and sports where those uses can fit.
 
 At a West Village placement, the ground floor sits near grade. A level span continues across the canal where the structure leaves at least 3.5 m clear above the study water level. A shallower site section uses the first elevated floor and keeps the canal open below it. Graded public walks meet the lobby thresholds directly on the ground floor. The selected deck spans between dry-bank bearings. Docks are omitted wherever their frames cross the required navigation clearance. Where the foundation sits beyond a 5 m horizontal setback from modeled water, concrete stem walls and grade beams follow the inner and outer column lines. The piles illustrate a deep foundation option in the district's alluvial soils. The installation method and founding depth depend on soil, groundwater, contamination and load conditions at the placement. The greenhouse has a separate ground-bearing build-up. The mast bears on an anchored cap and its own pile group, or a bank-to-bank transfer grillage where the channel passes beneath it. A north–south section looks west through the project in Parcel 4, from the Bow River to the parcel's southern edge.
 

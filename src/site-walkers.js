@@ -43,31 +43,19 @@ function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked, pat
   if (plan.publicCutThrough) add(plan.publicCutThrough,2.25,'atrium');
   for (const walk of plan.accesses) {
     const points = ({at,nodes}) => nodes.map(([s,y]) => { const [x,z] = at(s); return [x,y,z]; }),
-      path = points(walk), [s,y] = walk.nodes[0];
+      path = points(walk);
     if (walk.innerWalk) path.unshift(...points(walk.innerWalk));
-    else {
-      const [x,z] = walk.at(Math.min(s,walk.threshold));
-      path.unshift([x,y,z]);
-    }
     add(path,walk.width,'approach');
     const tie = walk.districtTie;
     if (tie?.a) add([[tie.a[0],tie.low+0.012,tie.a[1]],[tie.b[0],tie.high+0.009,tie.b[1]]],tie.width,'tie');
   }
   if (plan.climbingPlaza) {
-    const { at, width, nodes } = plan.climbingPlaza;
+    const { at, width, nodes, tie } = plan.climbingPlaza;
     add(nodes.map(([s,y]) => { const [x,z] = at(s); return [x,y,z]; }),width);
+    if (tie?.a) add([[tie.a[0],tie.low+0.012,tie.a[1]],[tie.b[0],tie.high+0.009,tie.b[1]]],tie.width,'tie');
   }
-  let ring = [];
-  for (const { corners, grade } of plan.ringWalk) {
-    const p = [corners.reduce((sum,point) => sum+point[0],0)/4,grade.reduce((sum,y) => sum+y,0)/4,
-      corners.reduce((sum,point) => sum+point[1],0)/4];
-    if (ring.length && Math.hypot(...sub(p,ring.at(-1))) > 3.35) {
-      add(ring,2.8);
-      ring = [];
-    }
-    ring.push(p);
-  }
-  add(ring,2.8);
+  for (const { link } of plan.publicZones ?? []) if (link?.a)
+    add([[link.b[0],link.high+0.009,link.b[1]],[link.a[0],link.low+0.012,link.a[1]]],link.width,'plaza');
   if (plan.gantryBoarding) {
     const { at, deck, platformOutside } = plan.gantryBoarding;
     for (const side of [-1,1]) add(Array.from({length:10},(_,i) => {

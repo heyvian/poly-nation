@@ -794,8 +794,8 @@ const siteWorkspace = (() => {
           runway = (supports.runway ?? supports.moat?.runway)?.unresolved ? ' Long runway crossings need a separate span study.' : '',
           freight = supports.moduleBerth ? ' A canal transfer float fits below the gantry.' : '',
           boarding = supports.gantryBoarding ? ' The gantry ride boards from a public ground approach.' : '',
-          realm = (supports.publicZones?.length ? ` ${supports.publicZones.length} outdoor programme areas fit on dry land.` : '') +
-            (supports.climbingPlaza ? ' The climbing wall has a public approach from the ring walk.' : ''),
+          realm = (supports.publicZones?.length ? ` ${supports.publicZones.length} dry outdoor spaces connect to public paths.` : '') +
+            (supports.climbingPlaza ? ' A short public path reaches the climbing wall.' : ''),
           theatreDistance = westVillagePumphouseDistance(position, registration),
           theatre = theatreDistance < building.R + 0.35 ? ' The core overlaps Pumphouse Theatre at this pin.'
             : theatreDistance < (building.crane?.extent ?? building.R + MODULE.depth)
@@ -893,7 +893,12 @@ const siteWorkspace = (() => {
     }
     for (const path of vectors.paths) line(path.points, path.width, '#c19059');
     if (support) {
-      const ties = support.accesses.map(access => access.districtTie).filter(tie => tie?.a);
+      for (const access of support.accesses) for (const route of [access.innerWalk,access].filter(Boolean))
+        line(route.nodes.map(([station])=>route.at(station)),route.width,'#9a724a');
+      const climb = support.climbingPlaza;
+      if (climb) line(climb.nodes.map(([station])=>climb.at(station)),climb.width,'#9a724a');
+      const ties = [...support.accesses.map(access=>access.districtTie),climb?.tie,...support.publicZones.map(zone=>zone.link)]
+        .filter(tie => tie?.a);
       for (const tie of ties) line([tie.a, tie.b], tie.width, '#9a724a');
       if (support.publicCutThrough) line(support.publicCutThrough.map(([x,,z])=>[x,z]), 2.3, '#9a724a');
     }

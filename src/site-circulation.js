@@ -60,14 +60,20 @@ function siteDistrictVectors(registration, source) {
     paths: source.paths.map((path) => ({ ...path, width: path.width * scale, points: path.points.map(project) }))
   };
   geometry.ribbons = geometry.paths.flatMap(path => siteDistrictRibbon(path));
-  const segments = geometry.paths.flatMap(path => path.points.slice(1).flatMap((b, i) => {
+  geometry.nearest = siteDistrictPathLookup(geometry.paths);
+  siteDistrictVectorCache.set(registration, { source, geometry });
+  return geometry;
+}
+
+function siteDistrictPathLookup(paths) {
+  const segments = paths.flatMap(path => path.points.slice(1).flatMap((b, i) => {
     const a = path.points[i], vector = sub(b, a), squared = dot(vector, vector);
     if (squared < 0.001) return [];
     return [{ a, vector, squared, width: path.width, id: path.id, heading: Math.atan2(vector[1], vector[0]),
       minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]) }];
   }));
   const nearby = siteDistrictIndex(segments);
-  geometry.nearest = ([x, z], reach = 14, except = null) => {
+  return ([x, z], reach = 14, except = null) => {
     let best = null;
     for (const segment of nearby({ minX: x - reach, maxX: x + reach, minZ: z - reach, maxZ: z + reach })) {
       if (segment.id === except) continue;
@@ -77,8 +83,6 @@ function siteDistrictVectors(registration, source) {
     }
     return best;
   };
-  siteDistrictVectorCache.set(registration, { source, geometry });
-  return geometry;
 }
 
 function siteDistrictRibbon({ points, width }) {
@@ -525,7 +529,7 @@ function siteDistrictReroutedVectors(vectors, reroute) {
       points: [from, ...stops.filter(station => station > from && station < to), to].map(station => route.at(station))
     }));
   });
-  return { ...vectors, paths, ribbons: paths.flatMap(siteDistrictRibbon) };
+  return { ...vectors, paths, ribbons: paths.flatMap(siteDistrictRibbon), nearest:siteDistrictPathLookup(paths) };
 }
 
 // Walking routes and paving share the same fitted bridges, ground openings and atrium connections.

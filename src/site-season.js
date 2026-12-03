@@ -95,7 +95,8 @@ function siteLandscapeFit(model, plan, features, registration) {
   const network = siteDistrictVectors(registration,WEST_VILLAGE_CIRCULATION),
     context = siteDistrictObstacles(registration,plan.originalTerrain,plan.surface),
     use = [...siteDistrictReservedLand(model,plan), ...siteLobbyGroundRegions(plan.accesses),
-      ...plan.publicZones.map(zone=>siteDistrictRegion(zone.bounds)),
+      ...plan.publicZones.flatMap(zone=>[zone.bounds,zone.link?.outline].filter(Boolean).map(siteDistrictRegion)),
+      ...[plan.climbingPlaza?.bounds,plan.climbingPlaza?.tie?.outline].filter(Boolean).map(siteDistrictRegion),
       ...[...features.docks,...features.swings,...(features.bumpers ?? [])].flatMap(ride => ride?.approach.cuts ?? []),
       ...(features.coasters ?? [features.coaster]).filter(Boolean).flatMap(ride => ride.structure.bents.flatMap(bent =>
         bent.feet.map(([x,,z]) => siteDistrictRegion(siteFootprintAt([x,z],1.8))))),
@@ -388,18 +389,6 @@ function drawSiteSeasonFixtures(mesh, model, plan, attractions, layout, winter, 
       if (!plan.water.overlaps([x, z], 0.6)) lamp(x, siteTerrainHeight(plan.terrain, x, z), z, walk.angle, 2.45, 1.35, [a,b],
         (x,z) => siteWalkHeight(walk.nodes, r + (x-a)*Math.cos(walk.angle) + (z-b)*Math.sin(walk.angle))+0.035,dry);
     }
-  }
-  mesh.mark('Site_Public_Promenade_Downlights','Low cutoff lights along the fitted ring promenade');
-  const promenadeLights = [];
-  for (const { corners,grade } of plan.ringWalk ?? []) {
-    const outer = drawingMix(corners[2],corners[3],0.5), inner = drawingMix(corners[0],corners[1],0.5),
-      target = drawingMix(outer,inner,0.46), direction = unit(sub(outer,inner)),
-      p = [outer[0]+direction[0]*0.38,outer[1]+direction[1]*0.38],
-      tangent = Math.atan2(corners[2][1]-corners[3][1],corners[2][0]-corners[3][0]);
-    if (!dry(target) || !layout.clear(p,0.20) || promenadeLights.some(q => Math.hypot(...sub(q,p)) < 11.6)) continue;
-    promenadeLights.push(p);
-    const y = (grade[0]+grade[1]+grade[2]+grade[3])/4;
-    lamp(p[0],atGrade(...p),p[1],tangent,1.26,0.96,target,()=>y,dry);
   }
   for (const zone of [...(plan.publicZones ?? []),...(attractions.plazas ?? []).filter(Boolean)]) {
     mesh.mark('Site_Plaza_Downlights','Warm, low-height lighting at seating and arrival edges');

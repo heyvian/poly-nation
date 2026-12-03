@@ -1,5 +1,11 @@
 # Changelog
 
+## Connected ground-floor circulation in Parcel 4
+
+- Remove the façade apron and the disconnected outer path arcs. Stop the graded lobby approaches at the mapped junctions, and use a crossing through the atrium where both thresholds fit.
+- Give the climbing wall and fitted outdoor terraces short connections to the public paths. Use the same connections for the site plan and animated visitors. Draw the elevated gantry runway in broken line on the Phase 3 site plans.
+- Carry the revised ground-floor geometry into Poly Nation Studio 0.3.2.
+
 ## Parcel 4 ride lights in Godot Studio 0.3.1 and on the web
 
 - Add steady amber, peach and rose accents under ride canopies, handrails and eaves. The lenses brighten at dusk and sit behind opaque hoods. The coaster's coloured lighting runs along its covered boarding area.

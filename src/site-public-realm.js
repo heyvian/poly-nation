@@ -13,11 +13,11 @@ function siteLobbyGroundRegions(accesses) {
 }
 
 // Aim for a short, dry ground connection that can follow nearby grades.
-function sitePublicPathLink(a, b, width, terrain, water, context, low = null) {
+function sitePublicPathLink(a, b, width, terrain, water, context, low = null, targetLevel = null) {
   const length = Math.hypot(...sub(b, a)), angle = Math.atan2(b[1] - a[1], b[0] - a[0]),
     start = low ?? siteTerrainHeight(terrain, ...a) + SITE_PATH_SURFACE,
-    high = siteTerrainHeight(terrain, ...b) + SITE_PATH_SURFACE;
-  if (length < 0.20) return { joined: true };
+    high = targetLevel ?? siteTerrainHeight(terrain, ...b) + SITE_PATH_SURFACE;
+  if (length < 0.20) return !water.overlaps(b) && Math.abs(start - high) <= 0.08 ? { joined: true } : null;
   const outline = siteFootprintAt(a.map((value, i) => (value + b[i]) / 2), width, length + 0.26, angle);
   if (water.overlapsFootprint(outline) || Math.abs(start - high) > length * 0.05 + 0.07 ||
     context?.(outline, Math.min(start, high) - 0.14, Math.max(start, high) + 2.55, false)) return null;
@@ -48,7 +48,7 @@ function siteAtriumDistrictReroute(plan, network, context) {
           if (Math.hypot(...sub(nearest, position)) < plan.radius + 1.1) continue;
           const tie = sitePublicPathLink(from, nearest, Math.min(3.2, access.width, path.width), terrain, water, context, low);
           if (!tie) continue;
-          best = { tie, distance, station: part.from + Math.hypot(...sub(nearest, segment[0])) };
+          best = { tie: { ...tie, station }, distance, station: part.from + Math.hypot(...sub(nearest, segment[0])) };
         }
       }
       return best;
@@ -84,7 +84,7 @@ function siteAtriumPublicWalk(model, plan) {
     }), at(-model.r), at(-model.R + 0.05)];
 }
 
-// Give the climbing wall a public arrival and leave room for the route around the core.
+// Give the climbing wall a public arrival off the connected ground network.
 function siteClimbingPlaza(model, plan, network, context) {
   const climb = model.feature.climbing;
   if (!climb || !network || plan.moat) return null;
@@ -102,36 +102,38 @@ function siteClimbingPlaza(model, plan, network, context) {
     const ground = siteTerrainHeight(terrain, ...at(end)) + 0.085;
     nodes.push([end, ground]);
     const near = network.nearest(at(end), 22),
-      tie = near ? sitePublicPathLink(at(end), near.point, 3.05, terrain, water, context, ground) : null;
-    return { center, bounds, at, angle, width, nodes, start, end, tie };
+      tie = near ? sitePublicPathLink(at(end), near.point, 3.05, terrain, water, context, ground, near.level) : null;
+    if (tie) return { center, bounds, at, angle, width, nodes, start, end, tie };
   }
   return null;
 }
 
-// Retain dry stretches of the ring promenade where water or nearby structures divide the loop.
-function siteRingPublicWalk(model, plan, context) {
-  if (!model.plaza) return [];
-  const { water, terrain, position, angle } = plan, r = model.plaza.mouth + 1.2, width = 2.8,
-    count = Math.max(40, Math.ceil(TAU * r / 2.55)), walk = [];
-  for (let i = 0; i < count; i++) {
-    const a = i * TAU / count + angle, b = (i + 1) * TAU / count + angle,
-      corners = [siteLine(position, a)(r - width / 2), siteLine(position, b)(r - width / 2),
-        siteLine(position, b)(r + width / 2), siteLine(position, a)(r + width / 2)],
-      grade = corners.map(p => siteTerrainHeight(terrain, ...p));
-    if (water.overlapsFootprint(corners) || Math.max(...grade) - Math.min(...grade) > 0.55 ||
-      context?.(corners, Math.min(...grade) - 0.14, Math.max(...grade) + 2.6, false) ||
-      plan.runway?.poles.some(azimuth => Math.abs(plan.runway.radii[0] - r) < 2.9 && angDist(azimuth, (a + b) / 2) * r < 2.1)) continue;
-    walk.push({ corners, grade: grade.map(y => y + SITE_PATH_SURFACE) });
-  }
-  return walk;
+// Outdoor destinations can join a surviving district path or a graded lobby approach.
+function sitePublicApproachNetwork(plan, district) {
+  const approaches = plan.accesses.filter(access => access.districtTie?.joined).flatMap((access,i) =>
+    access.nodes.slice(1).map(([b,y],j) => {
+      const [a,low] = access.nodes[j];
+      return { a:access.at(a), b:access.at(b), low, y, heading:access.angle, width:access.width, id:`lobby-${i}` };
+    }));
+  return { nearest(p, reach, except = null) {
+    let best = district.nearest(p,reach,except);
+    for (const { a,b,low,y,heading,width,id } of approaches) {
+      if (id === except) continue;
+      const { nearest, distance } = canalWalkDistance(p,[a,b]);
+      if (distance > reach || distance >= (best?.distance ?? Infinity)) continue;
+      const t = Math.hypot(...sub(nearest,a))/Math.max(1e-6,Math.hypot(...sub(b,a)));
+      best = { point:nearest,distance,width,heading,id,level:low+(y-low)*t };
+    }
+    return best;
+  } };
 }
 
 function sitePublicRealm(model, plan, registration, network, context) {
   if (!registration || !network || !model.plaza?.zones.length) return [];
   const { position, angle, terrain, water } = plan,
     limit = plan.runway ? model.crane.tower + 20 : plan.moat ? plan.moat.inner - 1.0 : model.plaza.outer,
-    start = model.plaza.mouth + 3.1, reserved = [...siteDistrictReservedLand(model, plan), ...siteLobbyGroundRegions(plan.accesses),
-      ...plan.ringWalk.map(({ corners }) => siteDistrictRegion(corners)),
+    start = model.plaza.mouth + 3.1, occupied = siteDistrictReservedLand(model, plan),
+    reserved = [...occupied, ...siteLobbyGroundRegions(plan.accesses),
       ...(plan.climbingPlaza ? [siteDistrictRegion(plan.climbingPlaza.bounds)] : []),
       ...(plan.gantryBoarding?.tie?.outline ? [siteDistrictRegion(plan.gantryBoarding.tie.outline)] : [])],
     within = p => westVillageInside(westVillageToPage(p, registration)),
@@ -147,8 +149,20 @@ function sitePublicRealm(model, plan, registration, network, context) {
     if (Math.max(...distance) > limit || Math.min(...distance) < start - 5.6 || !bounds.every(within) ||
       water.overlapsFootprint(bounds) || context?.(bounds) || collision(bounds, reserved)) return null;
     const levels = [...bounds, center].map(p => siteTerrainHeight(terrain, ...p)), level = Math.max(...levels),
-      relief = level - Math.min(...levels), near = network.nearest(center, 21);
-    return relief <= (sport ? 0.85 : 1.4) && near ? { bounds, level, relief, near } : null;
+      relief = level - Math.min(...levels);
+    if (relief > (sport ? 0.85 : 1.4)) return null;
+    const along = [Math.cos(heading),Math.sin(heading)], across = [-along[1],along[0]];
+    let near = network.nearest(center,21);
+    for (let i=0; near && i<2; i++) {
+      const toward = unit(sub(near.point,center)),
+        edge = Math.min(depth/2/Math.max(0.001,Math.abs(dot(toward,along))),width/2/Math.max(0.001,Math.abs(dot(toward,across)))),
+        entry = Math.min(near.distance*.8,edge-.08), a = center.map((x,j)=>x+toward[j]*entry),
+        link = sitePublicPathLink(a,near.point,1.85,terrain,water,context,level+.025,near.level);
+      if (link?.outline && link.outline.every(within) && !collision(link.outline,occupied))
+        return { bounds, level, relief, near, link };
+      near = network.nearest(center,21,near.id);
+    }
+    return null;
   }
   // Reserve room for the full courts first. Use smaller gathering spaces where the preferred programme cannot fit.
   for (const original of sorted) {
@@ -165,15 +179,17 @@ function sitePublicRealm(model, plan, registration, network, context) {
         const heading = original.angle + angle + shift, center = siteLine(position, heading)(r),
           candidate = fit(center, heading, width, depth, sports);
         if (!candidate) continue;
-        const { bounds, level, relief, near } = candidate,
+        const { bounds, level, relief, near, link } = candidate,
           cost = 10 * Math.abs(shift) + 0.035 * Math.abs(r - original.r) + 0.13 * near.distance + 0.08 * relief;
         if (best && cost >= best.cost) continue;
-        best = { ...original, kind, angle: heading, r, width, depth, center, bounds, level, cost };
+        best = { ...original, kind, angle: heading, r, width, depth, center, bounds, level, cost, link };
       }
       if (best) break;
     }
     if (!best) continue;
-    reserved.push(siteDistrictRegion(best.bounds));
+    const footprint = [best.bounds,best.link.outline].map(siteDistrictRegion);
+    reserved.push(...footprint);
+    occupied.push(...footprint);
     zones.push(best);
   }
   // Smaller rooms in the landscape use normal furniture sizes and fit between the full courts.
@@ -186,10 +202,10 @@ function sitePublicRealm(model, plan, registration, network, context) {
         width = kind === 'play' ? 6.8 : 5.4, depth = kind === 'play' ? 5.8 : 5.2,
         fitPocket = fit(center, heading, width, depth, false);
       if (!fitPocket || fitPocket.near.distance > 16) continue;
-      const { bounds, level } = fitPocket;
-      reserved.push(siteDistrictRegion(bounds));
-      const start = center.map((value, j) => value + (fitPocket.near.point[j] - value) * Math.min(0.65, 2.5 / Math.max(0.5, fitPocket.near.distance))),
-        link = sitePublicPathLink(start, fitPocket.near.point, 1.75, terrain, water, context, level + 0.025);
+      const { bounds, level, link } = fitPocket;
+      const footprint = [bounds,link.outline].map(siteDistrictRegion);
+      reserved.push(...footprint);
+      occupied.push(...footprint);
       zones.push({ kind, angle: heading, r, width, depth, center, bounds, level, small: true, link });
     }
   }
@@ -205,14 +221,10 @@ function drawSitePublicRealm(mesh, plan, winter = false, onlyZones = null) {
     grain.push({ top, color });
   };
   if (!onlyZones) {
-    mesh.mark('Site_Public_Ring_Walk', 'Segmented public promenade around dry portions of the module ring');
-    for (const { corners, grade } of plan.ringWalk ?? []) {
-      concrete(corners.map(([x, z], i) => [x, grade[i], z]));
-    }
     if (plan.climbingPlaza) {
       const { at, angle, width, nodes, tie } = plan.climbingPlaza, x = -Math.sin(angle) * width / 2, z = Math.cos(angle) * width / 2,
         edge = ([s,y], side) => { const [a,b] = at(s); return [a+x*side,y,b+z*side]; };
-      mesh.mark('Site_Climbing_Wall_Public_Plaza', 'Public approach from the district to the climbing wall and ring walk');
+      mesh.mark('Site_Climbing_Wall_Public_Plaza', 'Public approach from a connected path to the climbing wall');
       for (let i=1; i<nodes.length; i++) {
         const a = nodes[i-1], b = nodes[i];
         concrete([edge(a, 1), edge(b, 1), edge(b, -1), edge(a, -1)]);
@@ -225,7 +237,7 @@ function drawSitePublicRealm(mesh, plan, winter = false, onlyZones = null) {
         mesh.box(x, y + 0.42, z, 0.55, 0.09, 1.79, angle, seat, true);
       }
     }
-    mesh.mark('Site_Public_Path_Grain', 'Concrete aggregate on public promenades and climbing approaches');
+    mesh.mark('Site_Public_Path_Grain', 'Concrete aggregate on the public climbing approach');
     for (const { top, color } of grain) drawSitePavingGrain(mesh, top, color);
   }
   for (const [index, zone] of (onlyZones ?? plan.publicZones ?? []).entries()) {
@@ -305,7 +317,7 @@ function siteParcelPathRooms(plan, registration, features, forests, layout, cuts
     depot = groves.length ? siteBerryDepot(plan,registration,groves,layout) : null,
     wheel = features.wheel, berth = plan.moduleBerth,
     rideAccess = [wheel,...features.docks,...features.swings,...features.bumpers].flatMap(ride => ride?.approach.cuts ?? []),
-    fixed = siteDistrictIndex([...rideAccess,...plan.ringWalk.map(walk=>siteDistrictRegion(walk.corners)),
+    fixed = siteDistrictIndex([...rideAccess,...plan.publicZones.flatMap(zone=>[zone.bounds,zone.link?.outline].filter(Boolean).map(siteDistrictRegion)),
       ...(plan.climbingPlaza ? [siteDistrictRegion(plan.climbingPlaza.bounds)] : []),
       ...(berth ? [berth.point,berth.launch].map(p=>siteDistrictRegion(siteFootprintAt(p,MODULE_FLOAT.width+3,MODULE_FLOAT.length+3,berth.heading))) : []),
       ...(depot ? [siteDistrictRegion(siteFootprintAt(depot.point,depot.width+2,depot.length+2,depot.heading))] : [])].filter(Boolean)),

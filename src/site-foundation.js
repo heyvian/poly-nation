@@ -353,17 +353,30 @@ function siteRunwaySupports(crane, position, angle, water, pitch, wing = null, c
 function siteLobbyPathTie(route, network, terrain, water, context) {
   if (!network || route.innerWalk) return null;
   const [end] = route.nodes.at(-1), start = route.nodes[0][0];
+  const first = Math.max(route.threshold, start - 1), steps = Math.max(1, Math.ceil((end - first) / 1.65));
   let best = null;
-  for (let station = Math.max(route.threshold, start - 1); station < end + 1; station += 1.65) {
+  for (let i = 0; i <= steps; i++) {
+    const station = first + (end - first) * i / steps;
     const a = route.at(station), low = siteWalkHeight(route.nodes, station), near = network.nearest(a, 20);
     if (!near) continue;
-    if (near.distance <= (near.width + route.width) / 2 - 0.33 && !water.overlaps(near.point) &&
-      Math.abs(siteTerrainHeight(terrain, ...near.point) + SITE_PATH_SURFACE - low) < 0.18) return { joined: true };
     const link = sitePublicPathLink(a, near.point, Math.min(3.1, route.width, near.width), terrain, water, context, low),
-      cost = near.distance + 0.14 * Math.abs(station - end);
-    if (link && (!best || cost < best.cost)) best = { ...link, cost };
+      cost = near.distance + 0.036 * (station - start);
+    if (link && (!best || cost < best.cost)) best = { ...link, cost, station };
   }
   return best;
+}
+
+// Bring the deck to the actual façade threshold and stop the outer walk at its junction.
+function finishSiteLobbyWalk(access) {
+  const { station } = access.districtTie ?? {}, entrance = access.innerWalk ?? access;
+  if (Number.isFinite(station)) {
+    const y = siteWalkHeight(access.nodes,station);
+    access.nodes = [...access.nodes.filter(([s])=>s<station-1e-6),[station,y]];
+    access.courts = (access.courts ?? []).map(([kind,court])=>[kind,{...court,end:Math.min(station,court.end)}])
+      .filter(([,court])=>court.end-court.courtStart>=4.5);
+  }
+  const [start,y] = entrance.nodes[0];
+  if (entrance.threshold < start) entrance.nodes.unshift([entrance.threshold,y]);
 }
 
 function siteLowerRooms(model, terrain, position, floor, perimeter, rows, water, accessAngle, moat, bearing, innerRing) {
@@ -797,15 +810,18 @@ function siteFoundationPlan(model, terrain, {
   plan.canalAtrium = planCanalAtriumEnclosure(model, plan, districtSurface, rowAngle);
   plan.groundCanalBridge = Boolean(plan.canalAtrium && !plan.canalSpan.raised && model.greenhouse);
   plan.moduleBerth = siteModuleBerth(model, plan, freightHint, context, canalDepth);
-  plan.gantryBoarding = siteGantryBoarding(model, plan, network, context);
   plan.reroute = siteAtriumDistrictReroute(plan, network, context);
   if (plan.reroute) plan.accesses.forEach((access, i) => { access.districtTie = plan.reroute.ends[i].tie; });
+  for (const access of plan.accesses) finishSiteLobbyWalk(access);
+  if (accesses.length) plan.terrain = { ...terrace, groundProfile:siteLobbyGrade(terrace,accesses,position) };
   if (model.greenhouse && (!plan.anchor || plan.groundCanalBridge) && plan.accesses.length === 2 &&
     plan.accesses.every(access => access.districtTie?.joined && !access.innerWalk))
     plan.publicCutThrough = siteAtriumPublicWalk(model, plan);
-  plan.climbingPlaza = siteClimbingPlaza(model, plan, network, context);
-  plan.ringWalk = registration ? siteRingPublicWalk(model, plan, context) : [];
-  plan.publicZones = sitePublicRealm(model, plan, registration, network, context);
+  const paths = network && siteDistrictReroutedVectors(network,plan.reroute),
+    publicNetwork = paths && sitePublicApproachNetwork(plan,paths);
+  plan.gantryBoarding = siteGantryBoarding(model, plan, paths, context);
+  plan.climbingPlaza = siteClimbingPlaza(model, plan, publicNetwork, context);
+  plan.publicZones = sitePublicRealm(model, plan, registration, publicNetwork, context);
   plan.contextReach = Math.max(plan.contextReach, ...plan.publicZones.map(zone => zone.r + zone.depth));
   return plan;
 }
@@ -901,10 +917,9 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
       drawAssemblyMember(mesh, [x, top - depth / 2, z], [px, top - depth / 2, pz], size + 0.18, steel, depth);
   }
   const platformStart = mesh.solid.length;
-  mesh.mark('Site_Foundation_Platform', 'Dry ground floor and arrival promenade');
+  mesh.mark('Site_Foundation_Platform', 'Dry ground floor within the permanent core');
   const storey = buildStorey(model, 0);
   sector(model.r, model.R, beamTop, SITE_PLATFORM_BEAM_TOP - (storey.base - storey.underside), concrete);
-  sector(model.R, radius, beamTop, SITE_PLATFORM_BEAM_TOP, paving);
   if (dryGeometry) dryGeometry.trimMesh(mesh, platformStart);
   if (model.greenhouse) {
     const courtyardCut = !plan.canalSpan.raised && plan.canalAtrium ? siteCanalOpening(plan, true) : dryGeometry;

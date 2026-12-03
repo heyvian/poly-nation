@@ -170,7 +170,7 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
   };
   const labels = [], styles = {
     river: '#82aab8', canal: '#b9dce0', paths: '#c9b492', building: '#bdcabe', parcel: '#506b49',
-    through: '#855b2e', leisure: '#805c54'
+    through: '#855b2e', leisure: '#805c54', gantry: '#52685e'
   };
   polygon(parcel, '#e1e7d9');
   function water(triangles, fill) {
@@ -186,10 +186,13 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
   const network = siteDistrictReroutedVectors(siteDistrictVectors(registration, WEST_VILLAGE_CIRCULATION), plan?.reroute);
   for (const path of network.paths) route(path.points, path.width * 2, styles.paths);
   for (const access of plan?.accesses ?? []) {
+    for (const walk of [access.innerWalk,access].filter(Boolean))
+      route(walk.nodes.map(([station])=>walk.at(station)),walk.width*2,'#b49b74');
     const tie = access.districtTie;
     if (tie?.a) route([tie.a, tie.b], tie.width * 2, '#b49b74');
   }
-  for (const walk of plan?.ringWalk ?? []) polygon(walk.corners, '#cbb99e');
+  for (const tie of [plan?.climbingPlaza?.tie,...(plan?.publicZones ?? []).map(zone=>zone.link)])
+    if (tie?.a) route([tie.a,tie.b],tie.width*2,'#b49b74');
   for (const zone of [...(plan?.publicZones ?? []), ...[plan?.climbingPlaza].filter(Boolean)])
     polygon(zone.bounds, '#c8c3a5');
   for (const forest of attractions.forests ?? [])
@@ -199,9 +202,10 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
   mapLabel(theatre[0], 'Pumphouse Theatre', 3);
   polygon(parcel, 'none', { stroke: styles.parcel, 'stroke-width': 2, 'stroke-dasharray': '6 4' });
   const [cx, cy] = project(position);
-  for (const [r, color] of [[model.crane?.tower, '#52685e'], [model.R, '#41594c'], [model.r, '#7d9d90']])
+  // An overhead structure projects to plan in broken line so it does not read as a ground path.
+  for (const [r, color] of [[model.crane?.tower, styles.gantry], [model.R, '#41594c'], [model.r, '#7d9d90']])
     if (r) studyMark(layer, 'circle', { cx, cy, r: r * 2, fill: r === model.crane?.tower ? 'none' : styles.building,
-      stroke: color, 'stroke-width': 1.45 });
+      stroke: color, 'stroke-width': 1.45, ...(r === model.crane?.tower ? {'stroke-dasharray':'5 4'} : {}) });
   for (const shape of studyFloor(model, 0, 'program').filter(shape => !shape.base))
     polygon(shape.points.map(located), shape.role === 'module' ? '#d6dfd2' : styles.building,
       { stroke: '#6c8175', 'stroke-width': 0.5 });
@@ -213,7 +217,11 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
   if (view !== 'transfer') mapLabel(position, 'Poly Nation', 7);
   if (view === 'walk') for (const [i, access] of (plan?.accesses ?? []).entries()) {
     const tie = access.districtTie;
-    if (tie?.a && tie?.b) route([tie.a, tie.b], 4.2, styles.through);
+    if (plan.publicCutThrough && tie?.joined) {
+      const trace = access.nodes.map(([station])=>access.at(station));
+      if (tie.b) trace.push(tie.b);
+      route(trace, 4, styles.through);
+    }
     const a = model.lobby.angle + i * Math.PI, door = located([model.R * Math.cos(a), model.R * Math.sin(a)]);
     const [x, y] = project(door);
     studyMark(layer, 'circle', { cx: x, cy: y, r: 4.4, fill: '#fffaf2', stroke: styles.through, 'stroke-width': 2 });
@@ -270,6 +278,7 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
     mapLabel(edge, 'Parcel 4 boundary', 5);
     const entries = [['Bow River', styles.river], ...(condition === 'proposed' ? [['Proposed canals', styles.canal]] : []),
       ['Public paths', styles.paths, 'line'], ['Project footprint', styles.building], ['Parcel boundary', styles.parcel, 'dash'],
+      ...(model.crane?.tower ? [['Gantry overhead', styles.gantry, 'dash']] : []),
       ...(plan?.publicCutThrough ? [['Through the atrium', styles.through, 'line']] : []), ['Site destination', styles.leisure, 'point']];
     phase3Legend(page, entries, 779);
     if (sheet) phase3ScaleBar(page, 500, 50, 50, 733);

@@ -226,8 +226,7 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
     gradeAt = p => siteTerrainHeight(fitTerrain, ...p),
     publicRegions = [
       ...siteLobbyGroundRegions(project?.accesses ?? []),
-      ...(project?.ringWalk ?? []).map(({ corners }) => siteDistrictRegion(corners)),
-      ...(project?.publicZones ?? []).map(({ bounds }) => siteDistrictRegion(bounds)),
+      ...(project?.publicZones ?? []).flatMap(zone=>[zone.bounds,zone.link?.outline].filter(Boolean).map(siteDistrictRegion)),
       ...(project?.climbingPlaza ? [siteDistrictRegion(project.climbingPlaza.bounds)] : [])
     ].filter(Boolean).map(region => {
       const grades = region.points.map(gradeAt);
