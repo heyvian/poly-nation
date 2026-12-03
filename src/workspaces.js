@@ -21,9 +21,6 @@ function rememberWorkspace(workspace) {
 // Start after every workspace and its helpers have loaded.
 initProgrammingEditor();
 initCraneControls();
-restoreSaved();
-initCrossUI();
-wheelRender();
 // All workspaces share the architectural inputs and live simulation. The visible study owns its preview.
 (() => {
   const rationale = $('designRationale'),
@@ -235,5 +232,11 @@ wheelRender();
     // The native viewer only needs the solver and geometry. Leave the browser workspaces closed.
     project.hidden = true;
     for (const { panel } of Object.values(workspaces)) panel.hidden = true;
-  } else showWorkspace(startupWorkspace, startupWorkspace !== 'massing');
+  } else if (restoreSaved()) {
+    initCrossUI();
+    wheelRender();
+    showWorkspace(startupWorkspace, startupWorkspace !== 'massing');
+  } else {
+    appWork.run('Opening Poly Nation…', openDefaultProject);
+  }
 })();

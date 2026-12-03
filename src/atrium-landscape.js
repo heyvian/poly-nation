@@ -3,7 +3,7 @@
 // The atrium has its own interior palette. Its finishes leave the program areas,
 // structure and pedestrian graph available to the same architectural study.
 const ATRIUM_MATERIAL_OPTIONS = {
-  mast: { dowels: 'Curved timber dowels', steel: 'Exposed steel' },
+  mast: { clt: 'Curved CLT rings', steel: 'Exposed steel' },
   walks: { larch: 'Larch decking', oak: 'Smoked oak decking', concrete: 'Brushed concrete' },
   walls: { clay: 'Earth plaster and glazed clay', limestone: 'Lime plaster and matte ceramic', concrete: 'Board-formed concrete' },
   filter: { marsh: 'Planted marsh and dark soil', gravel: 'Gravel beds and rushes' },
@@ -241,38 +241,34 @@ function drawAtriumBathingCourt(mesh, model, top, pool, palette) {
   }
 }
 
-// Timber follows the fixed steel sleeve beneath the glazing. It stays inside
-// the promenade radius at grade and the closest bridge edge higher up.
+// Three curved CLT panels form each course around the fixed steel. Alternate
+// courses rotate by half a panel to stagger their vertical joints.
 function drawAtriumMastTimber(mesh, model, cut, palette) {
-  if (!model.greenhouse || palette?.mast!=='dowels') return;
-  const ride=model.feature.ride,r=ride.towerRadius, base=buildStorey(model,0).base,
-    top=Math.min(cut,(ride.roofPitch?.ridgeGlazingY ?? model.roofPlan.y)-.46),
-    bridgeGap=Math.min(...(model.circulation.bridges??[]).map(b=>Math.abs(b.offset)-b.width/2-r)),
-    spread=clamp(bridgeGap-.11,.18,.66);
-  if (top<base+.10) return;
-  const count=Math.max(12,Math.floor(TAU*r/.275)), sections=Math.max(4,Math.ceil((top-base)/(palette.detail>1 ? 1.36 : 2.05))),
-    tones=['#bb9567','#ae8056','#c7a47a','#9c744f'].map(rgb);
-  mesh.mark('Atrium_Mast_Timber_Dowels','Curved laminated timber on the fixed swing mast');
-  for (let i=0;i<count;i++) {
-    const a=TAU*i/count, d=.112+(i%5)*.017, ribs=[];
-    for (let j=0;j<=sections;j++) {
-      const y=base+(top-base)*j/sections, h=y-base,
-        grade=clamp((h-2.25)/2.4,0,1), raised=.16+.66*grade,
-        fall=spread*raised*(.78+.19*Math.sin(h*.34+i*.55)+.065*Math.sin(h*.7+i)),
-        turn=a+.087*Math.sin(h*.17+i*.34)+.034*Math.sin(h*.41+i*.63);
-      ribs.push(mesh.ringPoint(r+.045+fall,turn,y));
-    }
-    drawAtriumServiceTube(mesh,ribs,d,tones[i%tones.length],palette.detail>1 ? 8 : 6);
-  }
-  mesh.mark('Atrium_Mast_Timber_Bands','Laminated collars holding the dowel cladding');
-  for(let y=base+.30;y<top-.08;y+=4.05) {
-    const thickness=y<base+1 ? .10 : .12;
-    const low=r+.015, high=r+Math.min(.24,spread+.055);
-    for (let i=0;i<36;i++) {
-      const a=i*TAU/36,b=(i+1)*TAU/36,p=(d,q,h=0)=>mesh.ringPoint(d,q,y+h);
-      mesh.quad(p(high,a),p(high,a,thickness),p(high,b,thickness),p(high,b),tones[3]);
-      mesh.quad(p(low,a,thickness),p(low,b,thickness),p(high,b,thickness),p(high,a,thickness),tones[1]);
-      mesh.quad(p(low,a),p(high,a),p(high,b),p(low,b),tones[3]);
+  if (!model.greenhouse || palette?.mast !== 'clt') return;
+  const { greenhouse, feature: { ride } } = model,
+    base = buildStorey(model, 0).base + 0.024,
+    canopy = (ride.roofPitch?.ridgeGlazingY ?? model.roofPlan.y) - 0.46,
+    top = Math.min(cut, canopy),
+    inner = ride.towerRadius + 0.025,
+    walkway = greenhouse.ringRadius - greenhouse.width / 2,
+    bridges = (model.circulation.bridges ?? []).map(bridge => Math.abs(bridge.offset) - bridge.width / 2),
+    outer = Math.min(inner + 0.21, walkway - 0.025, ...bridges.map(edge => edge - 0.10));
+  if (top <= base || outer <= inner) return;
+  const courseCount = Math.max(1, Math.round((canopy - base) / 1.4)),
+    courseHeight = (canopy - base) / courseCount,
+    panelAngle = TAU / 3,
+    halfJoint = 0.015 / outer,
+    tones = ['#bc9269', '#b88d64', '#be956c', '#b58a63'].map(rgb);
+  for (let course = 0; course < courseCount; course++) {
+    const bottom = base + course * courseHeight,
+      height = Math.min(top - bottom, courseHeight - 0.018),
+      rotation = greenhouse.axis + (course % 2) * panelAngle / 2;
+    if (height <= 0) break;
+    for (let panel = 0; panel < 3; panel++) {
+      const start = rotation + panel * panelAngle;
+      mesh.mark('Atrium_Mast_Timber_CLT', `Course ${course + 1} · Panel ${panel + 1}`);
+      mesh.sector(inner, outer, start + halfJoint, start + panelAngle - halfJoint, bottom, height,
+        tones[(course * 3 + panel) % tones.length]);
     }
   }
 }

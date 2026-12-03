@@ -1580,20 +1580,6 @@ $('shuffle').onclick = () => {
   state.allocationMoves = [];
   scheduleUpdate();
 };
-$('reset').onclick = () => {
-  if (
-    !confirm(
-      'Reset all design settings and camera to defaults? Export JSON first if you want to keep this configuration.'
-    )
-  )
-    return;
-  state = defaults();
-  initCrossUI();
-  $('relationStatus').textContent = 'All program pairs begin neutral unless explicitly changed.';
-  camera = { az: -0.84, el: 0.57, zoom: 1, pan: 0, panX: 0 };
-  wheelRender();
-  scheduleUpdate();
-};
 for (const k of ['roof', 'grid', 'supports', 'showModules', 'showPeople', 'showAnimals'])
   $(k).onchange = () => {
     state[k] = $(k).checked;
@@ -1783,9 +1769,11 @@ $('export').onclick = () => {
 const STORAGE_KEY = 'poly-nation-massing-lab-v2.5';
 let saveTimer;
 function saveNow() {
+  if (!model) return;
   try {
-    const crossPollination = { comparisons: cpHistory };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ schemaVersion: 18, state, camera, crossPollination }));
+    const crossPollination = { comparisons: cpHistory },
+      workspaces = { explore: exploreWorkspace.exportDesign() };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ schemaVersion: 18, state, camera, crossPollination, workspaces }));
     $('saveStatus').textContent = 'Saved locally';
   } catch (e) {
     $('saveStatus').textContent = 'Local save unavailable — use JSON';
@@ -1979,13 +1967,18 @@ function restoreSaved() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     const saved = raw ? JSON.parse(raw) : null;
-    if (saved) applySaved(saved);
+    if (!saved) return false;
+    applySaved(saved);
+    if (saved.workspaces && Object.hasOwn(saved.workspaces, 'explore'))
+      exploreWorkspace.restoreDesign(saved.workspaces.explore);
     // Older installations kept this selection in Build only. Migrate it into the design once.
     const legacySlab = Number(localStorage.getItem(LEGACY_SLAB_KEY));
     if (saved?.state?.slabThickness == null && SLAB_DEPTHS.includes(legacySlab))
       state.slabThickness = legacySlab;
+    return true;
   } catch (e) {
     $('saveStatus').textContent = 'Local save unavailable';
+    return false;
   }
 }
 $('import').onclick = () => $('importFile').click();
@@ -2005,17 +1998,28 @@ function restoreProjectInputs(data) {
   wheelRender();
   update({ preserveAllocation: true, notifyViews: false, deferMassing: true });
 }
+function openProject(data) {
+  restoreProjectInputs(data);
+  projectNavigation.restoreDesign(data.workspaces?.navigation);
+  saveNow();
+}
+
+function openDefaultProject() {
+  openProject(structuredClone(POLY_NATION_DEFAULT_PROJECT));
+}
+
+async function resetDefaultProject() {
+  if (!confirm('Replace this project and its site with the 609 defaults? Use Save JSON first to keep your current work.')) return;
+  await appWork.run('Restoring the 609 defaults…', openDefaultProject);
+}
+
+$('resetDefaults').onclick = $('reset').onclick = resetDefaultProject;
 $('importFile').onchange = async () => {
   const f = $('importFile').files[0];
   if (!f) return;
   try {
     const data = JSON.parse(await f.text());
-    await appWork.run('Restoring the design…', () => {
-      // Commit all inputs before rebuilding the selected workspace once.
-      restoreProjectInputs(data);
-      projectNavigation.restoreDesign(data.workspaces?.navigation);
-      saveNow();
-    });
+    await appWork.run('Restoring the design…', () => openProject(data));
   } catch (e) {
     alert('Could not restore configuration: ' + e.message);
   } finally {

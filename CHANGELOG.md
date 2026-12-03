@@ -1,5 +1,10 @@
 # Changelog
 
+## Saved 609 defaults and curved CLT mast
+
+- Use the designer's 609 project on first web launch. Reset to it from Files & export while keeping local autosave for returning sessions.
+- Wrap the fixed swing mast in stacked three-piece curved CLT rings. Stagger adjacent courses by 60°. Show the fitted rings in 3D study views, drawings and Windows Studio 0.3.14.
+
 ## Furnished module cut plans
 
 - Add a Module cut plans switch to floor cutaways in Massing, Build and Render. Cut the modules on the highest visible floor 1.20 m above their finished floor, exposing partitions, door and window openings, furnishings and terraces.

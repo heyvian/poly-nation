@@ -66,7 +66,7 @@ The designer asked to bring the services through Infinite Rinse walls that face 
 
 The designer wanted the greenhouse to read as a working organic filtration stage. Gravel inlets, planted sedge beds and open polishing water make different stages visible beside the public route. Wet soil, glazed overflow pieces and reed seed heads give the beds different textures. The cells sit on dry ground between the crossings, canal stairs and climbing area. The landscape is the default. In the optional bathing study, a small separate basin fits where a dry pocket and its approach leave room. The designer cited the Borden Park Natural Swimming Pool. The Eden Project rainforest biome offers another reference for walking through layered indoor planting. [Borden Park Natural Swimming Pool](https://canadianarchitect.com/raic-medal-for-innovation-in-architecture-borden-park-natural-swimming-pool/) · [Eden Project rainforest biome](https://www.edenproject.com/visit/whats-here/rainforest-biome)
 
-Curving laminated timber dowels follow the fixed steel mast from the atrium floor toward the canopy. The grain continues across decking, curved stair stringers and ribbed bridge soffits. Earth plaster and glazed clay line the walls. The dowels and bridge finishes are architectural elements of the study. Load transfer, humidity control and the treatment performance require design development.
+The designer sketched three curved cross-laminated timber panels around the fixed steel mast, stacked in rings up to the canopy. Every other ring rotates 60° so its vertical seams fall halfway between the joints in the courses above and below. The wrap stops short of the ground promenade and upper bridge edges. Timber continues across decking, curved stair stringers and ribbed bridge soffits. Earth plaster and glazed clay line the walls. Load transfer, humidity control and the treatment performance require design development.
 
 ### Pitched glass roof and two-storey pavilions
 
@@ -116,7 +116,7 @@ The Topology Designer lets the designer specify which programmes should draw tog
 
 ### Attract, repel and neutral
 
-Node distance sets the strength of a pair’s relationship. Attraction favours nearby rooms and docks and can generate shared gathering space. Repulsion prioritizes separation on the same floor, while vertical neighbours and shared public routes are still possible. All pairs start neutral.
+Node distance sets the strength of a pair’s relationship. Attraction favours nearby rooms and docks and can generate shared gathering space. Repulsion prioritizes separation on the same floor, while vertical neighbours and shared public routes are still possible. A neutral pair has no proximity preference.
 
 ### Clustering and priority
 
@@ -126,7 +126,7 @@ The designer can cluster any programme. A selected programme groups even at mini
 
 Firehall modules fill eligible ground-floor bays first. Each successive floor can carry at most as many as the level immediately below. Clustering can then concentrate them around one part of the ring.
 
-*Figure. Example relationship settings, not the default. By default all inter-program relationships are neutral and explicit clustering is off.*
+*Figure. Example topology relationships and clustering settings.*
 
 ## Attraction becomes a place to gather.
 

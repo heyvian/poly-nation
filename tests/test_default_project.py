@@ -1,0 +1,83 @@
+"""Check the published starting project, reset, and its three-piece CLT courses."""
+import os
+import shutil
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+from browser_fixture import serve_lab
+
+
+with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as url, sync_playwright() as playwright:
+    browser = playwright.chromium.launch(
+        executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'),
+        args=['--disable-webgl'],
+    )
+    page = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.goto(url)
+
+    def check_defaults():
+        page.wait_for_function('model?.seed === 609 && !pending && $("appWorking").hidden', timeout=60000)
+        expect(page.locator('#openExplore')).to_have_attribute('aria-current', 'page')
+        assert page.evaluate('''() => {
+          const baseline = POLY_NATION_DEFAULT_PROJECT,
+            site = siteWorkspace.exportDesign(), drawing = openDrawingWorkspace.exportDesign(),
+            build = openBuildWorkspace.exportDesign(), explore = exploreWorkspace.exportDesign(),
+            same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+          return state.floors === baseline.state.floors && state.inspect === baseline.state.inspect &&
+            same(state.relations, baseline.state.relations) && same(state.cluster, baseline.state.cluster) &&
+            siteWorkspace.hasTerrain && siteWorkspace.linked && same(site.pin, baseline.site.pin) &&
+            same(site.attractions, baseline.site.attractions) && site.terrain.count === baseline.site.terrain.count &&
+            build.layers.dockStructure === baseline.workspaces.build.layers.dockStructure &&
+            drawing.settings.document === baseline.workspaces.drawings.settings.document &&
+            same(explore.feet, baseline.workspaces.explore.feet) &&
+            same(materialWorkspace.assignments(), baseline.workspaces.materials.assignments);
+        }''')
+
+    check_defaults()
+    assert page.evaluate('''() => {
+      const placed = siteWorkspace.designModel(model), palette = atriumMaterialSettings(materialWorkspace.assignments()),
+        sample = (cut, style) => {
+          const sectorCalls = [];
+          drawAtriumMastTimber({mark() {}, sector(...args) { sectorCalls.push(args); }}, placed, cut, style);
+          return sectorCalls;
+        },
+        rings = sample(Infinity, palette), cut = rings[0][4] + 1,
+        clipped = sample(cut, palette), [first, , , second, , , third] = rings,
+        tolerance = 1e-6;
+      return rings.length > 9 && rings.length % 3 === 0 &&
+        Math.abs(second[2] - first[2] - Math.PI / 3) < tolerance &&
+        Math.abs(third[2] - first[2]) < tolerance &&
+        rings.every(([inner, outer, start, end]) => inner > placed.feature.ride.towerRadius &&
+          outer < placed.greenhouse.ringRadius - placed.greenhouse.width / 2 &&
+          end - start < TAU / 3 && outer > inner) &&
+        placed.circulation.bridges.every(b => first[1] < Math.abs(b.offset) - b.width/2) &&
+        clipped.length === 3 && clipped.every(panel => Math.abs(panel[4] + panel[5] - cut) < tolerance) &&
+        !sample(Infinity, {mast: "steel"}).length &&
+        atriumMaterialSettings({atrium:{mast:"dowels"}}).mast === "clt";
+    }''')
+
+    page.evaluate('''() => {
+      state.seed = 613;
+      siteWorkspace.restoreDesign({...siteWorkspace.exportDesign(), terrain:null, season:'winter'}, true);
+      materialWorkspace.restoreDesign({...materialWorkspace.exportDesign(), assignments:{atrium:{mast:'steel'}}});
+      saveNow();
+    }''')
+    page.reload()
+    page.wait_for_function('model?.seed === 613 && $("appWorking").hidden', timeout=60000)
+    assert page.evaluate("!siteWorkspace.hasTerrain && atriumMaterialSettings(materialWorkspace.assignments()).mast === 'steel'")
+
+    reset = page.get_by_role('button', name='Reset to defaults')
+    page.locator('.file-menu summary').click()
+    page.once('dialog', lambda dialog: dialog.dismiss())
+    reset.click()
+    assert page.evaluate('state.seed') == 613
+    page.locator('.file-menu summary').click()
+    page.once('dialog', lambda dialog: dialog.accept())
+    reset.click()
+    check_defaults()
+    page.reload()
+    check_defaults()
+    assert not errors, errors
+    print('Published 609 setup, reset confirmation, returning work, site restoration and CLT courses passed.')

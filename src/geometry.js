@@ -3955,7 +3955,7 @@ function drawPlazaZone(mesh, q, cx, cz, base, i, prefix = 'Public_Plaza_', winte
 
 // Turn the solved programme, circulation and dock reservations into named
 // geometry. A full export draws all floors even when Massing shows a cutaway.
-function buildMesh(m, exporting = false, view = state, preview = null, moduleCutAssignments = {}) {
+function buildMesh(m, exporting = false, view = state, preview = null, massingAssignments = {}) {
   const b = meshBuilder(),
     { solid, lines, glass, quad, tri, line, sector, box, ringPoint, mark, groups } = b;
   const coreStructure = preview && materialValues(preview.assignments, 'core').structure;
@@ -4397,7 +4397,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, moduleCut
         const interiors = cutPlan || preview?.furnishedModules;
         const detailed = values && (EXTERIOR_FINISHES[values.facade].detailed || STRUCTURAL_SYSTEMS[values.structure].logs);
         if (varied || detailed || interiors) {
-          const modulePreview = preview ?? { assignments: moduleCutAssignments, programColors: true };
+          const modulePreview = preview ?? { assignments: massingAssignments, programColors: true };
           const plan = furnishedModulePlan(m, s, modulePreview.assignments, view.seed, exterior.balconies.has(s.i));
           drawFittedModule(b, s, foot * Math.cos(a), y, foot * Math.sin(a), modulePreview, plan, {
             craneLifting: Boolean(m.crane), entryClosed, cutPlan, interiors
@@ -4556,7 +4556,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, moduleCut
   // Central swing tower, platform and glass annulus. Open-air deck (not enclosed area).
   const ride = m.feature.ride;
   drawSwingMast(b, m, cut ? Math.min(cutY, ride.height) : ride.height, preview);
-  drawAtriumMastTimber(b,m,cutY,atrium);
+  drawAtriumMastTimber(b, m, cutY, atrium ?? atriumMaterialSettings(preview?.assignments ?? massingAssignments));
   if (exporting || !view.inspect) {
     drawSwingAboveRoof(b, m);
     const pitch = ride.roofPitch,

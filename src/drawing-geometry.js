@@ -39,6 +39,7 @@ function drawingOutlineBody({ layer, name }) {
   if (/^Crane_(Traveling_Gantry|Hoist|Transfer_Carriage|Lifting_Jaws)/.test(layer)) return 'Traveling module gantry';
   if (/^Climbing_L\d+_Wall$/.test(layer)) return 'Climbing wall';
   if (layer === 'Climbing_Atrium_Wall') return 'Atrium climbing wall';
+  if (layer === 'Atrium_Mast_Timber_CLT') return `Mast CLT / ${name}`;
   if (/^Roof_Commercial_Retail/.test(layer)) return name;
   if (/^(Atrium_(Glass|Roof_Ridge)|Assembly_Greenhouse)/.test(layer)) return 'Atrium roof';
   if (
