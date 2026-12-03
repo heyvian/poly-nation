@@ -524,7 +524,8 @@ function drawCraneScenicCabin(mesh, crane, pose, paint, steel) {
     mesh.quad(a,b,c,d,glass,mesh.glass,0.40);
     mesh.line(a,b,steel);
   }
-  block(radial, 0, deck + 2.10, 0.19, 0.044, 0.25, [1.15, 0.78, 0.49]);
+  for (const [i,end] of [-1.15,0,1.15].entries())
+    drawFixedRideMarker(mesh,point(radial+end,0,deck+2.16),pose.angle,i,0.21);
 }
 
 function gantrySolarStations(crane) {
@@ -614,6 +615,7 @@ function drawCraneCaterpillar(mesh, crane, heading, boarding = 0) {
       for (const t of [-0.99, 0.97])
         drawAssemblyMember(mesh, cabin(side * 1.09, 0.44, t), cabin(side * 1.09, 1.03, t), 0.055, dark);
       drawAssemblyMember(mesh, cabin(side * 1.09, 1.03, -0.99), cabin(side * 1.09, 1.03, 0.97), 0.06, dark);
+      drawRideMarker(mesh,(u,v,h)=>cabin(side*0.98+v,0.99+h,0.08+u),i,0.20);
     }
     mesh.quad(cabin(-0.79, 0.77, 1.42), cabin(0.79, 0.77, 1.42), cabin(0.80, 0.50, 1.48), cabin(-0.80, 0.50, 1.48), shell);
     const step = 1.13 + 0.26 * boarding;

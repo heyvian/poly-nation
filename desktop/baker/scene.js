@@ -2,7 +2,7 @@
 
 const DESKTOP_FINISH = {
   brushed:13, patina:14, weatheredWood:15, stucco:16, aggregate:17, textile:18, floor:19,
-  soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27
+  soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27, rideLens:28
 };
 
 // Use the actually fitted finish of each cassette, including generated reuse
@@ -47,7 +47,8 @@ function desktopFinishResolver(placed, assignments) {
     const crossGrain = ['log-siding','larch-lap','vinyl'].includes(facade),
       lamp = /Render_Downlights|Lights|Lighting|Downlights|Heaters/.test(layer),
       room = layer.startsWith('Assembly_Module_Interior_') && cassette ? [[cassette.upholstery,F.textile],...furniture] : null;
-    return (style, blended, red, green, blue, gloss) => {
+    return (style, blended, rideLens, red, green, blue, gloss) => {
+      if (rideLens) return [F.rideLens,0,false];
       if (blended) return [glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];
       const modeled = room?.find(([[r,g,b]]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.012)?.[1];
       const surface = lamp && red > 0.80 ? F.light : modeled ?? layerProfile ?? profile ?? style;
@@ -85,8 +86,9 @@ function desktopScene(mesh, center, finishResolver) {
         const blend = kind === 'glass' && a[i+9] < 0.99;
         const binding = movement?.[1] ?? '';
         const tile = binding ? name : bounds(a[i],a[i+1],a[i+2]);
-        const collides = !binding && under(layer, kind, a, i);
-        const finish = finishFor(style,blend,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0);
+        const rideLens = kind === 'solid' && a[i+9] === RIDE_LENS,
+          collides = !binding && !rideLens && under(layer, kind, a, i);
+        const finish = finishFor(style,blend,rideLens,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0);
         return [tile, style, blend, collides, binding, ...finish].join('|');
       };
       sources.push({ a, kind, from, end, keyFor, name });

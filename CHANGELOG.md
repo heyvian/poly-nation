@@ -1,5 +1,9 @@
 # Changelog
 
+## Parcel 4 ride lights in Godot Studio 0.3.1 and on the web
+
+- Add steady amber, peach and rose accents under ride canopies, handrails and eaves. The lenses brighten at dusk and sit behind opaque hoods. The coaster's coloured lighting runs along its covered boarding area.
+
 ## Godot Studio 0.3.0 material and lighting upgrade
 
 - Shade fitted module cladding and reuse shells with the distinct grain, roughness and sheen of the authored finish. Apply metre-scale grass, paving, concrete, timber and snow detail throughout the model.

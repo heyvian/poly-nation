@@ -625,6 +625,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         member(at3(a, p.water + 1.51), at3(b, p.water + 1.51), 0.071);
         member(at3(a, p.water + 0.46), at3(a, p.water + 1.51), 0.071);
         member(at3(b, p.water + 0.46), at3(b, p.water + 1.51), 0.071);
+        drawFixedRideMarker(mesh,at3(p.at(side*1.11,p.center-2.9),p.water+1.49),p.normal,side+1,0.21);
       }
       if (winter) drawSiteWheelIceProtection(mesh, p, terrain);
       mesh.mark('Site_Attraction_River_Wheel_Control');
@@ -668,8 +669,9 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
           }
         }
         siteRideBox(mesh, center, deck + 0.328, 1.7, 0.12, 1.95, p.tangent, wood);
-        siteRideBox(mesh, center, deck + 2.12, 0.10, 0.035, 0.16, p.tangent, [1.16, 0.79, 0.53]);
-        siteRideBox(mesh, center, deck + 2.156, 0.22, 0.095, 0.26, p.tangent, dark);
+        // Spread a warm colour sequence through the eaves of the level cabins.
+        for (const side of [-1,1])
+          drawFixedRideMarker(mesh,[x+side*1.27*Math.cos(p.tangent),deck+2.13,z+side*1.27*Math.sin(p.tangent)],p.tangent,i,0.23);
       }
       // Geometry stays constant during animation so the dynamic buffer can update in place.
       const deployed = !wheelOBJ && phase < 5, reach = deployed ? Math.min(0.94, phase * 2.75, (5 - phase) * 2.75) : 0;
@@ -768,6 +770,13 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         member(roof(-eave,side*1.19,2.66),roof(eave,side*1.19,2.66),0.083,framePaint);
       }
       member(roof(-eave,0,3.12),roof(eave,0,3.12),0.12,framePaint);
+      // Put the coaster's colour rhythm under the station canopy. The running
+      // rails and the inverted cars stay dark across the wider landscape.
+      for (let i=0, lights=Math.max(3,Math.min(8,Math.round(length/2.7))); i<lights; i++) {
+        const along = length*((i+0.5)/lights-0.5);
+        member(roof(along,side*1.18,2.66),roof(along,side*0.82,2.66),0.04,framePaint);
+        drawFixedRideMarker(mesh,roof(along,side*0.82,2.67),stationAngle,i,0.29);
+      }
       for (const along of [-length * 0.43, 0, length * 0.43]) {
         if (Math.abs(along - gate) < gateHalf) continue;
         const base = outer(along), head = at3(base, y + 2.65), ground = siteTerrainHeight(terrain, ...base);
@@ -871,8 +880,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       mesh.mark('Site_Attraction_Swing_Boat_Shielded_Lights', 'Low boarding markers recessed behind their hoods');
       for (const s of [-3.1, 3.1]) {
         const marker = siteLine(landing, p.tangent, 0.58)(s);
-        siteRideBox(mesh, marker, p.water + 0.67, 0.11, 0.046, 0.17, p.tangent, [1.16, 0.73, 0.41]);
-        siteRideBox(mesh, marker, p.water + 0.715, 0.23, 0.085, 0.28, p.tangent, dark);
+        drawFixedRideMarker(mesh,at3(marker,p.water+0.78),p.tangent,s<0 ? 0 : 3,0.23);
       }
       mesh.mark('Site_Attraction_Swing_Boat_Control');
       siteRideBox(mesh, control, siteTerrainHeight(terrain,...control), 1.75, 2.25, 1.8, p.tangent, steel);
@@ -885,6 +893,10 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         for (const u of [-1.55,1.55]) member(joint,boat(u,side*0.91,0.57),0.21,steel);
       }
       drawOceanMotionBoat(mesh, center, base, p.tangent, pitch, accent, steel, cream);
+      for (const [i, along] of [-3.13,-1.17,0.71,2.71].entries()) for (const side of [-1,1]) {
+        // A level bracket keeps the hood opening down through the boat's swing.
+        drawFixedRideMarker(mesh,boat(along,side*0.79,1.08),p.tangent,i,0.20);
+      }
       // The dock stays outside the hull. Only the hinged threshold reaches across during boarding.
       const gate = coasterEase(Math.min(Math.abs(phase-5), Math.abs(phase-29))/0.8);
       const open = docked ? gate : 0, atGate = (u,v,h) => at3(p.at(u,middle+v),p.water+h);

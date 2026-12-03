@@ -234,11 +234,12 @@ function paintSoftware(
       const incidence = dot(normal,sun), facing = Math.max(0,incidence), shade = 0.74 + 0.26 * Math.abs(incidence);
       const finish = finishes?.[i/10], surfaceSpec = finish === RENDER_SURFACE.water ? 0.27
         : finish === RENDER_SURFACE.glass ? 0.13 : finish === RENDER_SURFACE.steel || finish === RENDER_SURFACE.sheet ? 0.14 : 0,
-        district = m.siteLighting, emissive = district && a[i + 6] > 1.1,
-        highlight = (Math.max(0, a[i + 9] - 1) + surfaceSpec * (district?.direct ?? 0)) *
+        district = m.siteLighting, rideLens = a[i+9] === RIDE_LENS, emissive = district && (a[i + 6] > 1.1 || rideLens),
+        highlight = (rideLens ? 0 : Math.max(0, a[i + 9] - 1) + surfaceSpec * (district?.direct ?? 0)) *
           Math.max(0, dot(normal, reflection)) ** (finish === RENDER_SURFACE.water ? 5 : 14);
       const direct = (district?.direct ?? 0) * facing;
-      let fill = color(a, i, district ? (emissive ? 0.21 + 0.79 * district.darkness : district.ambient + direct) : shade, highlight);
+      let fill = color(a,i,rideLens ? 0.22+0.59*(district?.darkness ?? 0) :
+        district ? (emissive ? 0.21 + 0.79 * district.darkness : district.ambient + direct) : shade,highlight);
       if (district && !emissive) fill = fill.map((channel, j) => Math.round(clamp(channel * district.color[j], 0, 255)));
       if (finish === RENDER_SURFACE.grass) fill = [fill[0]*0.80,fill[1]*0.90,fill[2]*0.73];
       if (m.renderLighting) {
@@ -255,7 +256,7 @@ function paintSoftware(
         alpha: opacity ? Math.max(...opacity) : emissive && a[i + 9] < 1 ? a[i + 9] * district.darkness : Math.min(1, a[i + 9])
       };
       if (opacity) triangle.opacity = opacity;
-      if (finish && Math.abs((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])) > 4)
+      if (!rideLens && finish && Math.abs((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])) > 4)
         triangle.detail = renderSurfaceDetail(finish,a,i,normal,scale);
       if (m.renderSunMap && !emissive && direct > 0.014)
         triangle.shadow = renderShadowTriangle(m.renderSunMap,a,i,facing,direct/(district.ambient+direct));
@@ -349,7 +350,8 @@ function createWebGLRenderer(gl) {
         vec4(screen,distance/uDepth,1.0);
       vec3 n = normalize(aNormal + vec3(.00001));
       vNormal = n;
-      vFinish = aColor.r > 1.1 ? 0. : aFinish;
+      bool rideLens = aColor.a == ${RIDE_LENS.toFixed(1)};
+      vFinish = aColor.r > 1.1 || rideLens ? 0. : aFinish;
       vDirect = 0.;
       vec3 sun = uSiteSun.w > 0. ? uSiteSun.xyz : normalize(vec3(-.4,1.,.65));
       float shade = .74 + .26 * abs(dot(n, sun));
@@ -359,10 +361,15 @@ function createWebGLRenderer(gl) {
         base = aColor.r > 1.1 ? aColor.rgb * mix(.21,1.,uSiteLight.z) : aColor.rgb * (uSiteLight.x + direct) * uSiteColor;
         if (aColor.r <= 1.1) vDirect = direct/max(.001,uSiteLight.x+direct);
       }
-      // Opaque surfaces can store sheen above 1.0 without changing the vertex format or blend.
-      float gloss = max(0., aColor.a - 1.);
+      // Recessed ride lenses fade into view at dusk and leave the existing sheen channel available.
+      if (rideLens) {
+        base = aColor.rgb * mix(.22,.81,uSiteLight.z);
+        vDirect = 0.;
+      }
+      float gloss = rideLens ? 0. : max(0., aColor.a - 1.);
       float sheen = vFinish == 8. ? .27 : vFinish == 10. ? .13 : (vFinish == 5. || vFinish == 12.) ? .14 : 0.;
-      float highlight = (gloss + sheen*uSiteLight.y) * pow(max(0., dot(n, normalize(sun + (uLens.x > .5 ? normalize(-p) : uBack)))), vFinish == 8. ? 5. : 14.);
+      float highlight = rideLens ? 0. : (gloss + sheen*uSiteLight.y) * pow(max(0.,
+        dot(n, normalize(sun + (uLens.x > .5 ? normalize(-p) : uBack)))), vFinish == 8. ? 5. : 14.);
       float opacity = (uSiteSun.w > 0. && aColor.r > 1.1 && aColor.a < 1.) ? aColor.a * uSiteLight.z : min(aColor.a, 1.);
       vColor = vec4(mix(mix(base, vec3(1.), highlight), uTint.rgb, uTint.a), opacity);
     }`;

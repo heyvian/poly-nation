@@ -118,6 +118,10 @@ function drawSiteBumpers(mesh, rides, time, moving, winter) {
         drawAssemblyMember(mesh,fan(j,-0.9),fan(j+1,-0.9),0.055,rubber);
       }
       for (const x of [-0.24,0,0.24]) drawAssemblyMember(mesh,foot(-0.92,x,0.70),foot(-0.92,x,1.32),0.05,rubber);
+      for (const side of [-1,1]) {
+        drawAssemblyMember(mesh,foot(0.17,side*0.52,0.46),foot(0.17,side*0.52,0.61),0.039,steel);
+        drawRideMarker(mesh,(u,v,h)=>foot(0.17+u,side*0.52+v,0.61+h),i,0.14);
+      }
       const blade=time*9+i;
       for (const sign of [-1,1]) mesh.tri(foot(-0.796,0,1.01),
         foot(-0.796,sign*Math.cos(blade)*0.31,1.01+sign*Math.sin(blade)*0.31),

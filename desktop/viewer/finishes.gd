@@ -35,11 +35,14 @@ const PROFILES := [
 	Vector4(1, 0.002, 0.33, 0),      # ceramic
 	Vector4(1, 0, 0.52, 0),          # sheltered luminaire lens
 	Vector4(1.56, 0.001, 0.49, 0),   # multiwall polycarbonate skin
+	Vector4(1, 0, 0.68, 0),          # dim carnival marker under an opaque hood
 ]
 
 var _materials: Dictionary = {}
 var _lens: ShaderMaterial
+var _ride_lens: ShaderMaterial
 var _lamp_output := 0.08
+var _ride_output := 0.0
 
 func has_profiles() -> bool:
 	return not _materials.is_empty()
@@ -73,10 +76,16 @@ func for_surface(original: Material, detail: Array) -> Material:
 		if profile == 26:
 			_lens = mat
 			_lens.set_shader_parameter("lamp_output", _lamp_output)
+		elif profile == 28:
+			_ride_lens = mat
+			_ride_lens.set_shader_parameter("lamp_output", _ride_output)
 		_materials[key] = mat
 	return _materials[key]
 
 func daylight(twilight: float) -> void:
 	_lamp_output = lerpf(1.9, 0.12, twilight)
+	_ride_output = 0.56*pow(1.0-twilight,1.4)
 	if _lens:
 		_lens.set_shader_parameter("lamp_output", _lamp_output)
+	if _ride_lens:
+		_ride_lens.set_shader_parameter("lamp_output", _ride_output)

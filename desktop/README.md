@@ -18,6 +18,8 @@ Studio assigns physical surface profiles from the fitted project, including the 
 
 After dark, warm light falls from the existing hooded fixtures onto paths, balconies, bridges and ride platforms. Studio prioritizes lights near the current view to limit rendering cost. Use **Ultra** on a dedicated GPU to see the stronger indirect light and water reflections.
 
+Small ride lenses add steady amber, peach and rose details below eaves, railings and the coaster station canopy. They brighten automatically at dusk, with the colour confined to the hooded openings.
+
 ## Project and release handling
 
 The native renderer, controls and physics run in Godot. The bundled Poly Nation generator runs the existing solver in the Windows WebView2 Runtime, with a temporary headless browser as a fallback. It uses an authenticated loopback connection while the scene is prepared, applies the saved project’s materials and site placement, then writes a local GLB cache. It closes before rendering begins. The first opening of a large site can take longer than opening its cached scene.

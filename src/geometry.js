@@ -518,6 +518,35 @@ function lowPolySquirrel(box, x, y, z, a, opt = {}) {
     true
   );
 }
+// Use a separate vertex value for dim ride lenses so coloured paint and sheen
+// remain distinct from light in both renderers.
+const RIDE_LENS = 2;
+const RIDE_LENS_PALETTE = ['#ffbd66', '#ffa189', '#f5d3a0', '#f5a0a4'].map(rgb);
+
+function drawRideMarker(mesh, at, index, size = 0.20) {
+  const frame = rgb('#42514a'), color = RIDE_LENS_PALETTE[mod(index,RIDE_LENS_PALETTE.length)],
+    corners = (u,v,h) => [[-u,-v],[u,-v],[u,v],[-u,v]].map(([a,b])=>at(a,b,h)),
+    top = corners(size*0.57,size*0.43,0), rim = corners(size*0.57,size*0.43,-size*0.54),
+    lens = corners(size*0.40,size*0.26,-size*0.12);
+  if (cross(sub(top[1],top[0]),sub(top[2],top[0]))[1]>0) {
+    top.reverse();
+    rim.reverse();
+    lens.reverse();
+  }
+  // Opaque top and four lips hide the recessed face at and above the horizon.
+  mesh.quad(...top.slice().reverse(),frame);
+  for (let i=0; i<4; i++) {
+    const j = (i+1)%4;
+    mesh.quad(top[i],top[j],rim[j],rim[i],frame);
+  }
+  mesh.quad(...lens,color,mesh.solid,RIDE_LENS);
+}
+
+function drawFixedRideMarker(mesh, [x,y,z], angle, index, size) {
+  const c=Math.cos(angle), s=Math.sin(angle);
+  drawRideMarker(mesh,(u,v,h)=>[x+u*c-v*s,y+h,z+u*s+v*c],index,size);
+}
+
 // A repeatable ride cycle, shared by animation and the deterministic visitor simulation.
 const SWING_CYCLE = { boarding: 18, ascent: 22, cruise: 60, descent: 26, unload: 10 };
 const SWING_CYCLE_TOTAL = Object.values(SWING_CYCLE).reduce(
@@ -607,8 +636,7 @@ function buildSwing(b, ride, pose, articulated = false) {
       [x, y, z] = ringPoint(pose.rad, a, pose.seatY);
     if (i % 3 === 0) {
       const [px, , pz] = ringPoint(crownR - 0.63, a, low);
-      box(px, low - 0.088, pz, 0.088, 0.035, 0.14, a, [1.15, 0.76, 0.44]);
-      box(px, low - 0.052, pz, 0.16, 0.093, 0.19, a, frame);
+      drawFixedRideMarker(b,[px,low-0.01,pz],a,i/3,0.17);
     }
     const truss = (span, upper = false) =>
       ringPoint(hub + (crownR - hub) * span, a, low + (upper ? rise * (1 - span) : 0));
@@ -2657,6 +2685,9 @@ function drawSlideLandings(mesh, model, rings, floors, slabThickness) {
           part(edge, base, r, 0.065, handrail - base, 0.065, trim);
         line(point(edge, handrail, back + 0.06), point(edge, handrail, front - 0.06), trim);
       }
+      // A small recessed marker above the landing gives the flume a warm threshold.
+      for (const side of [-1,1])
+        drawFixedRideMarker(mesh,point(side*(width/2-0.09),handrail,back+0.11),angle,side+1,0.15);
       for (let i = 0; i < stairs; i++)
         part(
           0,

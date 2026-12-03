@@ -72,6 +72,10 @@ function drawSiteGantryBoarding(mesh, plan, winter = false) {
         p(i,inner,deck+1.10), p(i,inner), 0.073, rail);
     }
   }
+  for (const side of [-1,1]) for (const [i,s] of [5.2,8.2,11.2,14.2].entries()) {
+    if (s > ends-1.0) continue;
+    drawFixedRideMarker(mesh,p(side*s,outer-0.05,deck+1.10),angle+Math.PI/2,i,0.21);
+  }
   for (const [s, [x,z]] of supported) {
     const y = siteTerrainHeight(plan.terrain, x, z);
     mesh.box(x, y - 0.12, z, 0.88, 0.40, 0.88, angle, concrete, true);

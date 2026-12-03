@@ -23,7 +23,10 @@ void fragment() {
 	vec3 tint = COLOR.rgb;
 	float roughness = finish.z;
 	float metallic = finish.w;
-	if (family == 26) {
+	if (family == 28) {
+		EMISSION = tint * lamp_output;
+		tint *= 0.26;
+	} else if (family == 26) {
 		EMISSION = tint * lamp_output;
 	} else if (family != 0) {
 		vec3 n = normalize(surface_normal);
