@@ -60,6 +60,28 @@ with serve_lab(root) as url, sync_playwright() as p:
               })).filter(({group}) => group.layer.startsWith(prefix));
               const anchors = named('Assembly_Dock_Stay_Anchors');
               const collectors = named('Assembly_Dock_Stay_Collectors');
+              const cables = named('Assembly_Dock_Stays');
+              const fittings = named('Assembly_Dock_Stay_Fittings');
+              const circularPair = ({group, start, end}) => {
+                const floor = Number(group.layer.split('_L').at(-1)) - 1,
+                  bay = Number(group.name.split('_').at(-1)),
+                  slot = model.slots.find(slot => slot.f === floor && slot.j === bay),
+                  storey = buildStorey(model, floor), stay = dockStayConnection(model, storey),
+                  span = BUILD_SECTION.dockGap + MODULE.depth,
+                  point = moduleTipPoint(model, slot, storey.base),
+                  direction = unit(sub(point(0, stay.tipReach - span, stay.lower),point(0, stay.pinReach - span, stay.upper))),
+                  across = [-Math.sin(slot.angle), 0, Math.cos(slot.angle)], up = cross(across, direction),
+                  sections = [new Set(), new Set()];
+                for (let i = start; i < end; i += 10) {
+                  const vertex = mesh.solid.slice(i,i+3), sign = Math.sign(dot(vertex,across)),
+                    head = point(sign*stay.cableOffset,stay.pinReach-span,stay.upper),
+                    offset = sub(vertex,head), u = dot(offset,across), v = dot(offset,up);
+                  if (Math.abs(Math.hypot(u,v)-stay.cableDiameter/2) > 1e-7) return false;
+                  sections[sign > 0 ? 1 : 0].add([Math.round(1e6*u),Math.round(1e6*v)].join());
+                }
+                return sections.every(section => section.size >= 36);
+              };
+              prepareRenderSurfaces(mesh, model, {}, false);
               const uniqueRadialCollectors = collectors.every(({start, end}) => {
                 // Each I-section consists of three boxes, with 36 interleaved vertices per box.
                 const boxSize = 360, memberSize = 3 * boxSize;
@@ -79,6 +101,10 @@ with serve_lab(root) as url, sync_playwright() as p:
                 return axes.size > 0;
               });
               return {
+                roundCables: cables.length > 0 && cables.every(circularPair),
+                modeledFittings: fittings.length === cables.length && fittings.every(({start,end}) => end > start),
+                steelFinish: [...cables,...fittings].every(({start}) =>
+                  mesh.renderSurfaces.solid[start/10] === RENDER_SURFACE.steel),
                 perimeterOnly: anchors.length > 0 && anchors.every(({start, end}) => {
                   for (let i = start; i < end; i += 10)
                     if (Math.hypot(mesh.solid[i], mesh.solid[i+2]) < outside + ringWidth/2 - 0.04)

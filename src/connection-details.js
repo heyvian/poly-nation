@@ -596,8 +596,8 @@ function drawConnectionContext(detail, model, layers, demand, pen) {
   }
 
   if (structure === 'cable-stayed') {
-    const { beamDepth, face, pinReach, plateThickness, flangeThickness } = demand.stay,
-      perimeter = dockPerimeterFaces(model, MODULE.width / 2 + 0.14),
+    const { beamDepth, face, pinReach, plateThickness, flangeThickness, cableOffset, cableDiameter } = demand.stay,
+      perimeter = dockPerimeterFaces(model, cableOffset),
       pinY = -slab - beamDepth / 2,
       bottom = -slab - beamDepth,
       behind = face - plateThickness,
@@ -632,7 +632,7 @@ function drawConnectionContext(detail, model, layers, demand, pen) {
       [pinReach + 0.054, pinY + 0.049],
       [front, pinY + 0.28 * beamDepth]
     ]);
-    fittingPen(pen, pinReach, pinY, angle).plate(0.18, -0.04, 1.36, 0.08);
+    fittingPen(pen, pinReach, pinY, angle).plate(0.18, -cableDiameter / 2, 1.36, cableDiameter);
     cableFork(
       pen,
       pinReach + 0.167 * Math.cos(angle),

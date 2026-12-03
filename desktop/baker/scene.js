@@ -41,6 +41,7 @@ function desktopFinishResolver(placed, assignments) {
       glass = !fabric && !pools && /Glaz|Glass|Guard|Windows?|Skylight|Gondola|Caterpillar_Cars|Moored_Boats|Canal_Public_Travel|Assembly_Module_(?:Skin|Entry|Auto_Door|Roof)|Lobby_(?:Auto_)?Door|Patio_Enclosure|Lift_Cab/i.test(layer);
     const layerProfile = /Graffiti/.test(layer) ? 0 : /(?:^|[^a-z])ice(?:$|[^a-z])|frozen/i.test(layer) && !/Deflector/.test(layer) ? F.ice :
       /^Site Bow River (?:water|wheel opening)$/i.test(layer) ? F.river :
+      /^Assembly_Dock_Stay_Fittings_L/.test(layer) ? F.brushed :
       /^Assembly_Module_Private_Door$/.test(layer) ? S.timber :
       /^Atrium_(?:Ceramic_Wainscot|Bathing_Pool_Ceramic|Filter_Bed_Ceramic)$/.test(layer) ? F.ceramic :
       /^Atrium_Earth_Plaster$/.test(layer) ? F.stucco :

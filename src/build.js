@@ -167,6 +167,8 @@ function dockStayConnection(model, { base, soffit }) {
     lower,
     rise: upper - lower,
     run: tipReach - pinReach,
+    cableOffset: MODULE.width / 2 + 0.34,
+    cableDiameter: 0.08,
     plateWidth: 0.34,
     plateThickness: 0.035
   };
@@ -184,6 +186,36 @@ function drawStayIBeam(block, start, end, bottom, section) {
   block(start, end, bottom, flangeThickness, flangeWidth);
   block(start, end, bottom + beamDepth - flangeThickness, flangeThickness, flangeWidth);
   block(start, end, bottom + flangeThickness, beamDepth - 2 * flangeThickness, webThickness);
+}
+
+// The fork opens around the lug. Extrude its two cheeks once in the stay's local frame.
+const DOCK_STAY_FORK_CHEEKS = [-0.073, 0.05].flatMap(side => extrudePolygon([
+  [-0.057, 0], [-0.028, -0.059], [0.074, -0.073], [0.23, -0.055], [0.257, -0.036],
+  [0.257, 0.036], [0.23, 0.055], [0.074, 0.073], [-0.028, 0.059]
+], side, side + 0.023));
+const DOCK_STAY_SOCKET_END = 0.425;
+
+function drawDockStayFittings(mesh, head, tip, across, stay) {
+  const zinc = rgb('#939d9b'), dark = rgb('#647170'),
+    tube = (a, b, diameter, paint = zinc, sides = 8) => drawAtriumServiceTube(mesh, [a, b], diameter, paint, sides);
+  function socket(pin, toward) {
+    const axis = unit(sub(toward, pin)), up = cross(across, axis),
+      at = (distance, height = 0, side = 0) =>
+        pin.map((value, i) => value + axis[i] * distance + up[i] * height + across[i] * side);
+    for (const [a, b, c] of DOCK_STAY_FORK_CHEEKS) mesh.tri(at(...a), at(...b), at(...c), zinc);
+    tube(at(0, 0, -0.099), at(0, 0, 0.099), 0.066, dark);
+    for (const side of [-1, 1])
+      tube(at(0, 0, side * 0.085), at(0, 0, side * 0.106), 0.102);
+    tube(at(0.217), at(0.377), 0.123);
+    tube(at(0.376), at(DOCK_STAY_SOCKET_END), 0.098, dark);
+    return at;
+  }
+  const fromHead = socket(head, tip);
+  socket(tip, head);
+  const center = (1.12 - stay.pinReach) * Math.hypot(stay.run, stay.rise) / stay.run;
+  tube(fromHead(center - 0.22), fromHead(center + 0.22), 0.147);
+  for (const side of [-1, 1])
+    tube(fromHead(center + side * 0.219), fromHead(center + side * 0.265), 0.121, dark, 6);
 }
 
 // The two sides of a dock land near the dividing grid lines. Neighboring docks
@@ -515,7 +547,7 @@ function drawAlternativeDock(mesh, model, slot, storey, structure, seat = null, 
     span = dockGap + MODULE.depth,
     point = moduleTipPoint(model, slot, storey.base),
     steel = rgb('#657b76'),
-    cable = rgb('#3b5753');
+    cable = rgb('#4e595b');
   const member = (a, b, width, color = steel, depth) =>
     drawAssemblyMember(mesh, a, b, width, color, depth, slot.angle);
   mark('Assembly_Dock_Connections', 'L' + (slot.f + 1) + '_Slot_' + slot.j);
@@ -540,43 +572,58 @@ function drawAlternativeDock(mesh, model, slot, storey, structure, seat = null, 
       point(side, depth, -(seat ?? 0.01) - 0.10), 0.17, steel, 0.2);
   mark(`Assembly_Dock_Node_Links_L${slot.f + 1}`, `Slot_${slot.j}`);
   for (const offset of [-side, side]) {
-    const axis = dockSupportAxis(grid, slot, offset), connection = -span + dockPerimeterFaces(model, offset).outer;
+    const axis = dockSupportAxis(grid, slot, offset);
     for (const height of stay ? [railY, stay.upper] : [railY]) {
-      const root = point(offset, stay ? connection : -span, height);
+      const at = stay && height === stay.upper ? Math.sign(offset) * stay.cableOffset : offset,
+        connection = stay ? dockPerimeterFaces(model, at).outer : 0,
+        root = point(at, connection - span, height);
       member(root, coreSupportPoint(grid, axis, 'outer', root[1]), 0.23);
     }
   }
   if (!stay) return;
+  const pair = [-1, 1].map(sign => {
+    const rail = sign * side, offset = sign * stay.cableOffset;
+    return { rail, offset, head: point(offset, stay.pinReach - span, stay.upper),
+      tip: point(offset, stay.tipReach - span, stay.lower) };
+  });
   mark('Assembly_Dock_Stays_L' + (slot.f + 1), 'Slot_' + slot.j);
-  for (const offset of [-side, side])
-    member(
-      point(offset, stay.tipReach - span, stay.lower),
-      point(offset, stay.pinReach - span, stay.upper),
-      0.08,
-      cable
-    );
+  for (const { head, tip } of pair) {
+    const axis = sub(tip, head), inset = (DOCK_STAY_SOCKET_END - 0.03) / Math.hypot(...axis),
+      start = head.map((value, i) => value + axis[i] * inset),
+      end = tip.map((value, i) => value - axis[i] * inset);
+    // Use enough sides for both the close view and clean silhouettes in the drawing export.
+    drawAtriumServiceTube(mesh, [start, end], stay.cableDiameter, cable, 40);
+  }
+
+  const block = (offset, start, end, bottom, height, width, color = steel) =>
+    box(...point(offset, (start + end) / 2 - span, bottom), width, height, end - start, slot.angle, color);
+  mark('Assembly_Dock_Stay_Fittings_L' + (slot.f + 1), 'Slot_' + slot.j);
+  const across = [-Math.sin(slot.angle), 0, Math.cos(slot.angle)];
+  for (const { rail, offset, head, tip } of pair) {
+    // Weld a seat to the outside of the tip rail to keep the loaded cable clear of the chord.
+    block((rail + offset) / 2, stay.tipReach - 0.145, stay.tipReach + 0.13, railY - 0.136, 0.09,
+      Math.abs(rail - offset) + 0.132);
+    block(offset, stay.tipReach - 0.088, stay.tipReach + 0.055, railY - 0.09, 0.14, 0.068);
+    drawDockStayFittings(mesh, head, tip, across, stay);
+  }
 
   mark('Assembly_Dock_Stay_Anchors_L' + (slot.f + 1), 'Slot_' + slot.j);
-  for (const offset of [-side, side]) {
+  for (const { rail, offset } of pair) {
     const node = dockPerimeterFaces(model, offset).outer,
       { beamDepth, face, pinReach, upper, plateWidth, plateThickness } = stay;
-    function block(start, end, bottom, height, width, color = steel) {
-      const [x, y, z] = point(offset, (start + end) / 2 - span, bottom);
-      box(x, y, z, width, height, end - start, slot.angle, color);
-    }
-    // Keep the bolt head and its short steel receiver in the stay plane. The receiver
+    // Keep the lug and its short steel receiver in the stay plane. The receiver
     // ends at the outer ring, where the shared radial floor grid takes over.
     const bottom = upper - beamDepth / 2,
       behind = face - plateThickness;
-    drawStayIBeam(block, node, behind, bottom, stay);
-    block(behind, face, bottom, beamDepth, plateWidth);
-    block(face, face + plateThickness, bottom, beamDepth, plateWidth, cable);
-    block(face + plateThickness, pinReach, upper - 0.075, 0.15, 0.07);
+    drawStayIBeam((...args) => block(offset, ...args), node, behind, bottom, stay);
+    block(offset, behind, face, bottom, beamDepth, plateWidth);
+    block(offset, face, face + plateThickness, bottom, beamDepth, plateWidth, cable);
+    block(offset, face + plateThickness, pinReach + 0.047, upper - 0.064, 0.128, 0.068);
     // Bring the lower rail back to the same perimeter line without extending its
     // off-axis compression stub across the floor or into the slab.
     const seatBottom = storey.underside - storey.base - 0.2;
-    block(node, -0.04, seatBottom, 0.17, 0.23);
-    block(-0.04, 0, seatBottom, railY + 0.16 - seatBottom, 0.28);
+    block(rail, dockPerimeterFaces(model, rail).outer, -0.04, seatBottom, 0.17, 0.23);
+    block(rail, -0.04, 0, seatBottom, railY + 0.16 - seatBottom, 0.28);
   }
 }
 

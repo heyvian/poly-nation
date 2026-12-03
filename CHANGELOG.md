@@ -1,5 +1,10 @@
 # Changelog
 
+## Cable-stayed dock details and Windows Studio 0.3.18
+
+- Model the same-storey stays as round steel cables with pinned fork sockets and upper tensioners. Use outboard seats at the dock tips to clear the side rails.
+- Share the cable geometry with the Build, Render, Explore and Site views, model-based drawings and Studio. Show the cable and its end fittings with steel finishes in detailed views.
+
 ## Explore daylight and hyperlapse and Windows Studio 0.3.17
 
 - Play the Explore daylight loop in 30 seconds, 1 minute, 2 minutes or 5 minutes. Record walks at normal speed or as a 2×, 4×, 8× or 16× hyperlapse.
