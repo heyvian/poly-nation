@@ -1,5 +1,10 @@
 # Changelog
 
+## Site life in Windows Studio 0.3.9
+
+- Drive fitted ride motion and cargo blimp flight in the native scene. Give the tower swings continuous cycles and keep the boarding interaction at the roof platform.
+- Add walkers, cyclists, wheelchair users and dogs on fitted routes, plus hares, squirrels and regional birds. Add native controls for ride motion, people and wildlife and retain their project settings.
+
 ## Below-grade Firehall views
 
 - Add a north-up Site and Render cutaway with adjustable height for the canal launch, rescue slips and quay access. Project the ground-floor crew hallway as a dashed outline when it sits above the cut.

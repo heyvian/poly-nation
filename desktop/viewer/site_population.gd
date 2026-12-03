@@ -1,0 +1,256 @@
+extends RefCounted
+
+# Instanced parts keep the shared paths inhabited without giving each moving
+# figure its own draw calls or physics body. Routes come from the fitted project.
+const COATS := [Color("#a46150"),Color("#617798"),Color("#9c8757"),Color("#527963"),Color("#88697c"),Color("#c5ae80")]
+const SKIN := [Color("#d9b28b"),Color("#ad7f62"),Color("#825f50"),Color("#c59a75"),Color("#e2be9c")]
+const SHADE := Color("#414846")
+const BLACK := Color("#252e33")
+const OAT := Color("#e6dfcc")
+const HAZEL := Color("#8b7257")
+var actors: Array[Dictionary] = []
+var batches: Dictionary = {}
+var written: Dictionary = {}
+var bounds := AABB()
+var time := 0.0
+var winter := false
+
+func configure(root: Node3D, definitions: Array, is_winter: bool, keep_time: bool) -> void:
+	if not keep_time:
+		time = 0.0
+	var old := root.get_node_or_null("StudioPopulation")
+	if old != null:
+		root.remove_child(old)
+		old.queue_free()
+	actors.clear()
+	batches.clear()
+	bounds = AABB()
+	winter = is_winter
+	for entry in definitions:
+		var points := PackedVector3Array()
+		var distance := PackedFloat32Array()
+		var total := 0.0
+		for value in entry.path:
+			var p := Vector3(float(value[0]),float(value[1]),float(value[2]))
+			if not points.is_empty():
+				var length := points[-1].distance_to(p)
+				if length < 0.001:
+					continue
+				total += length
+			bounds = bounds.expand(p) if not (points.is_empty() and actors.is_empty()) else AABB(p,Vector3.ZERO)
+			points.append(p)
+			distance.append(total)
+		if points.size() < 2:
+			continue
+		var style := int(entry.style)
+		actors.append({ "points": points, "lengths": distance, "total": total, "loop": entry.loop,
+			"kind": entry.kind, "style": style, "speed": float(entry.speed), "origin": total*style/257.0,
+			"heading": NAN, "human": entry.kind in ["walk","chair","cycle"] })
+	if actors.is_empty():
+		return
+	var root_node := Node3D.new()
+	root_node.name = "StudioPopulation"
+	root.add_child(root_node)
+	var sphere := SphereMesh.new()
+	sphere.radial_segments = 10
+	sphere.rings = 5
+	var cylinder := CylinderMesh.new()
+	cylinder.radial_segments = 8
+	cylinder.rings = 0
+	cylinder.height = 1.0
+	var tire := TorusMesh.new()
+	tire.inner_radius = 0.43
+	tire.outer_radius = 0.50
+	tire.rings = 18
+	tire.ring_segments = 6
+	var material := StandardMaterial3D.new()
+	material.vertex_color_use_as_albedo = true
+	material.roughness = 0.79
+	for setup in [["body",sphere,9],["limb",cylinder,20],["tire",tire,2]]:
+		var field := MultiMesh.new()
+		field.transform_format = MultiMesh.TRANSFORM_3D
+		field.use_colors = true
+		field.mesh = setup[1]
+		field.instance_count = actors.size()*int(setup[2])
+		field.visible_instance_count = 0
+		field.custom_aabb = bounds.grow(2.0)
+		var batch := MultiMeshInstance3D.new()
+		batch.multimesh = field
+		batch.material_override = material
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if setup[0] == "tire" else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		root_node.add_child(batch)
+		batches[setup[0]] = field
+
+func _part(shape: String, frame: Transform3D, at: Vector3, size: Vector3, color: Color, local := Basis.IDENTITY) -> void:
+	var group: MultiMesh = batches[shape]
+	var index: int = written.get(shape,0)
+	group.set_instance_transform(index,frame * Transform3D(local.scaled_local(size),at))
+	group.set_instance_color(index,color.srgb_to_linear())
+	written[shape] = index+1
+
+func _limb(frame: Transform3D, a: Vector3, b: Vector3, width: float, color: Color) -> void:
+	var offset := b-a
+	var length := offset.length()
+	if length > 0.001:
+		_part("limb",frame,(a+b)*0.5,Vector3(width,length,width),color,Basis(Quaternion(Vector3.UP,offset/length)))
+
+func _body(frame: Transform3D, at: Vector3, size: Vector3, color: Color, angle := 0.0) -> void:
+	_part("body",frame,at,size,color,Basis(Vector3.BACK,angle))
+
+func _person(frame: Transform3D, style: int, gait: float) -> void:
+	var coat: Color = COATS[style%COATS.size()]
+	var skin: Color = SKIN[floori(style/7.0)%SKIN.size()]
+	_body(frame,Vector3(0,1.12,0),Vector3(0.31,0.58,0.41),coat)
+	_body(frame,Vector3(0.018,1.49,0),Vector3(0.205,0.25,0.183),skin)
+	_body(frame,Vector3(-0.010,1.55,0),Vector3(0.213,0.16,0.19),HAZEL.darkened(0.32+style%4*0.13))
+	for side in [-1,1]:
+		var step := sin(gait)*float(side)
+		var ankle := Vector3(step*0.245,0.065+maxf(0.0,cos(gait)*float(side))*0.11,side*0.101)
+		var knee := Vector3(0.05+step*0.172,0.44,side*0.105)
+		_limb(frame,Vector3(0,0.87,side*0.10),knee,0.146,SHADE)
+		_limb(frame,knee,ankle,0.116,SHADE)
+		_body(frame,ankle+Vector3(0.062,-0.016,0),Vector3(0.23,0.104,0.124),BLACK)
+		var shoulder := Vector3(0,1.29,side*0.197)
+		var hand := Vector3(-step*0.19+0.018,0.842,side*0.211)
+		_limb(frame,shoulder,hand,0.105,coat)
+		_body(frame,hand,Vector3(0.087,0.123,0.076),skin)
+
+func _wheel(frame: Transform3D, hub: Vector3, diameter: float, spin: float) -> void:
+	_part("tire",frame,hub,Vector3(diameter,diameter,diameter),BLACK,Basis(Vector3.RIGHT,PI*0.5))
+	for offset in [0.0,PI/2.0]:
+		var ray := Vector3(cos(spin+offset),sin(spin+offset),0)*diameter*0.44
+		_limb(frame,hub-ray,hub+ray,0.014,OAT)
+
+func _rider(frame: Transform3D, style: int, cadence: float, chair: bool) -> void:
+	var coat: Color = COATS[style%COATS.size()]
+	var skin: Color = SKIN[floori(style/7.0)%SKIN.size()]
+	if not chair:
+		var rear := Vector3(-0.61,0.34,0)
+		var front := Vector3(0.62,0.34,0)
+		var saddle := Vector3(-0.18,0.94,0)
+		var crank := Vector3(-0.03,0.37,0)
+		var mast := Vector3(0.46,0.83,0)
+		for pair in [[rear,saddle],[rear,crank],[crank,saddle],[saddle,mast],[mast,crank],[mast,front]]:
+			_limb(frame,pair[0],pair[1],0.055,coat.lightened(0.16))
+		for hub in [rear,front]:
+			_wheel(frame,hub,0.69,-cadence*1.8)
+		_limb(frame,mast,Vector3(0.43,1.025,0),0.032,SHADE)
+		_limb(frame,Vector3(0.43,1.025,-0.24),Vector3(0.43,1.025,0.24),0.048,SHADE)
+		_body(frame,Vector3(0.018,1.151,0),Vector3(0.27,0.48,0.375),coat,-0.62)
+		_body(frame,Vector3(0.18,1.42,0),Vector3(0.225,0.22,0.19),skin)
+		_body(frame,Vector3(0.17,1.51,0),Vector3(0.258,0.13,0.225),coat.lightened(0.22))
+		for side in [-1,1]:
+			var t := cadence+float(side)*PI/2.0
+			var foot := crank+Vector3(cos(t)*0.153,sin(t)*0.153,side*0.15)
+			var knee := Vector3(0.19+cos(t)*0.105,0.71+sin(t)*0.09,side*0.132)
+			_limb(frame,saddle+Vector3(0,0.045,side*0.102),knee,0.14,SHADE)
+			_limb(frame,knee,foot,0.105,SHADE)
+			_limb(frame,Vector3(0.115,1.25,side*0.172),Vector3(0.43,1.025,side*0.238),0.095,coat)
+	else:
+		_body(frame,Vector3(-0.105,0.89,0),Vector3(0.32,0.51,0.387),coat)
+		_body(frame,Vector3(-0.07,1.23,0),Vector3(0.208,0.238,0.187),skin)
+		for side in [-1,1]:
+			_wheel(frame,Vector3(-0.12,0.32,side*0.289),0.65,-cadence)
+			_body(frame,Vector3(0.38,0.108,side*0.215),Vector3(0.19,0.19,0.085),BLACK)
+			_limb(frame,Vector3(-0.17,0.37,side*0.19),Vector3(0.39,0.23,side*0.213),0.06,SHADE)
+			_limb(frame,Vector3(-0.13,0.99,side*0.187),Vector3(-0.12+sin(cadence)*0.18,0.59,side*0.28),0.105,coat)
+			_limb(frame,Vector3(-0.12,0.63,side*0.102),Vector3(0.29,0.56,side*0.123),0.143,SHADE)
+			_limb(frame,Vector3(0.29,0.56,side*0.123),Vector3(0.41,0.25,side*0.145),0.118,SHADE)
+
+func _ground_animal(frame: Transform3D, kind: String, gait: float, style: int) -> void:
+	if kind == "dog":
+		var fur := HAZEL.lerp(OAT,style%6/9.0)
+		_body(frame,Vector3(-0.02,0.41,0),Vector3(0.66,0.34,0.26),fur)
+		_body(frame,Vector3(0.35,0.55,0),Vector3(0.27,0.27,0.245),fur)
+		_body(frame,Vector3(0.49,0.509,0),Vector3(0.18,0.13,0.16),SHADE)
+		_limb(frame,Vector3(-0.33,0.46,0),Vector3(-0.59,0.61,sin(gait)*0.095),0.084,fur)
+		for side in [-1,1]:
+			for along in [-0.27,0.20]:
+				_limb(frame,Vector3(along,0.38,side*0.094),Vector3(along+sin(gait*1.7)*side*signf(along)*0.112,0.035,side*0.115),0.076,fur)
+			_body(frame,Vector3(0.32,0.59,side*0.119),Vector3(0.123,0.169,0.072),HAZEL)
+		return
+	var hare := kind == "hare"
+	var fur := OAT.lerp(Color("#f4f5ef"),0.7) if winter and hare else HAZEL.lerp(OAT,0.22 if hare else 0.06)
+	var hop := maxf(0.0,sin(gait))*(0.135 if hare else 0.075)
+	_body(frame,Vector3(-0.046,0.17+hop,0),Vector3(0.39 if hare else 0.29,0.239,0.21),fur,0.12)
+	_body(frame,Vector3(0.14,0.235+hop,0),Vector3(0.19,0.176,0.148),fur)
+	if hare:
+		_body(frame,Vector3(-0.24,0.17+hop,0),Vector3(0.114,0.10,0.103),OAT)
+	else:
+		_body(frame,Vector3(-0.23,0.35+hop,sin(gait)*0.029),Vector3(0.135,0.38,0.138),HAZEL,0.44)
+	for side in [-1,1]:
+		var ear := Vector3(0.105,0.307+hop,side*0.052)
+		_body(frame,ear+Vector3(-0.032,0.088 if hare else 0.016,0),Vector3(0.055,0.23 if hare else 0.09,0.046),fur,0.23)
+		_body(frame,Vector3(-0.10,0.071+hop,side*0.081),Vector3(0.20,0.093,0.096),fur)
+
+func _bird(frame: Transform3D, goose: bool, gait: float) -> void:
+	var size := 1.0 if goose else 0.59
+	_body(frame,Vector3.ZERO,Vector3(0.67,0.27,0.36)*size,HAZEL if goose else BLACK)
+	_body(frame,Vector3(-0.01,-0.069*size,0),Vector3(0.49,0.143,0.29)*size,OAT)
+	_body(frame,Vector3(-0.40*size,0.016,0),Vector3(0.35,0.064,0.18)*size,BLACK)
+	if goose:
+		_limb(frame,Vector3(0.197,0.064,0),Vector3(0.57,0.184,0),0.10,BLACK)
+	var head := Vector3(0.565,0.182,0) if goose else Vector3(0.204,0.078,0)
+	_body(frame,head,Vector3(0.135,0.124,0.108)*size,BLACK)
+	if goose:
+		_body(frame,head+Vector3(0,-0.013,0),Vector3(0.109,0.058,0.115),OAT)
+	for side in [-1,1]:
+		var flap := sin(gait*(0.69 if goose else 1.0)) * 0.82
+		var root := Vector3(0.10,0.03,0.12*side)*size
+		var wing := Basis(Vector3.RIGHT,-float(side)*flap)
+		_part("body",frame,root+wing*Vector3(-0.074,0,0.30*side)*size,Vector3(0.34,0.07,0.67)*size,HAZEL if goose else Color("#dce4df"),wing)
+		_part("body",frame,root+wing*Vector3(-0.17,-0.016,0.59*side)*size,Vector3(0.224,0.045,0.40)*size,BLACK,wing)
+
+func _place(actor: Dictionary, delta: float, observer: Vector3) -> Transform3D:
+	var points: PackedVector3Array = actor.points
+	var lengths: PackedFloat32Array = actor.lengths
+	var total: float = actor.total
+	var travelled: float = actor.origin+time*actor.speed
+	var position := fposmod(travelled,total if actor.loop else 2.0*total)
+	var returning := position > total
+	if returning:
+		position = 2.0*total-position
+	var lo := 0
+	var hi := lengths.size()-1
+	while hi-lo > 1:
+		var middle := (hi+lo)>>1
+		if lengths[middle] <= position:
+			lo = middle
+		else:
+			hi = middle
+	var direction := points[hi]-points[lo]
+	var p := points[lo]+direction*((position-lengths[lo])/(lengths[hi]-lengths[lo]))
+	if p.distance_squared_to(observer)>280.0*280.0:
+		return Transform3D(Basis.IDENTITY,Vector3.INF)
+	var heading := float(actor.heading)
+	if Vector2(direction.x,direction.z).length_squared() > 0.00001:
+		var target := atan2(direction.z,direction.x)+(PI if returning else 0.0)
+		heading = target if is_nan(heading) else lerp_angle(heading,target,1.0-exp(-delta*10.0))
+	if is_nan(heading):
+		heading = 0.0
+	actor.heading = heading
+	var height := 1.0
+	if actor.kind == "walk":
+		height = 0.79+int(actor.style)%11*0.025
+	return Transform3D(Basis(Vector3.UP,-heading).scaled_local(Vector3(1,height,1)),p)
+
+func advance(delta: float, observer: Vector3, people: bool, wildlife: bool) -> void:
+	if batches.is_empty():
+		return
+	time += delta
+	written.clear()
+	for actor in actors:
+		if not (people if actor.human else wildlife):
+			continue
+		var frame := _place(actor,delta,observer)
+		if not frame.origin.is_finite():
+			continue
+		var gait := (time*float(actor.speed)+float(actor.origin))*(11.1 if actor.kind == "walk" else 6.8)
+		var style := int(actor.style)
+		match actor.kind:
+			"walk": _person(frame,style,gait)
+			"cycle","chair": _rider(frame,style,gait,actor.kind == "chair")
+			"magpie","goose": _bird(frame,actor.kind == "goose",gait)
+			_: _ground_animal(frame,actor.kind,gait,style)
+	for shape in batches:
+		batches[shape].visible_instance_count = written.get(shape,0)

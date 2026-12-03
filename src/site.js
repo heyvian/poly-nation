@@ -549,7 +549,7 @@ const siteWorkspace = (() => {
 
   // Site, Render, and export assemble the same placed district. Exports freeze ride motion at a reproducible pose.
   function composeSeasonalScene(assembly, model, assignments, { extent = 'parcel', forRender = false,
-    snowOptions, staticScene = false, winter = renderConditions().winter } = {}) {
+    snowOptions, staticScene = false, winter = renderConditions().winter, nativeMotion = false } = {}) {
     if (!terrain) return { mesh: assembly, motion: null };
     const plan = supportPlan(model), placed = placedModel(model),
       features = fittedSiteAttractions(plan),
@@ -583,9 +583,9 @@ const siteWorkspace = (() => {
     const airship = siteCargoFlight(placed, plan, features);
     mesh.siteCargoFlight = airship;
     const motion = { features, airship, terrain, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
-      time: 0, phase: staticScene ? 0 : attractionTime, winter };
-    drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter);
-    drawSiteCargoBlimp(mesh, airship, motion.phase);
+      time: 0, phase: staticScene || nativeMotion ? 0 : attractionTime, winter, customWheel: Boolean(wheelOBJ) };
+    drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter, nativeMotion);
+    drawSiteCargoBlimp(mesh, airship, motion.phase, nativeMotion);
     if (staticScene) return { mesh, motion: null };
     if (walking) {
       mesh.siteVisitorMotion = { walking, time: 0, winter,

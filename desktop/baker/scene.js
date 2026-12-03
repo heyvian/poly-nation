@@ -85,22 +85,23 @@ function desktopScene(mesh, center, finishResolver) {
     for (const [index, group] of mesh.groups.entries()) {
       const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length;
       if (end <= from || layer === 'Swing_Crown_and_Seats' || (layer === 'Reference' && kind !== 'solid')) continue;
-      const movement = /^(Assembly_Core_Lift_(?:Leaf|Cab|Cab_Door)|Assembly_Module_Auto_Door|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer);
+      const movement = /^(Assembly_Core_Lift_(?:Leaf|Cab|Cab_Door)|Assembly_Module_Auto_Door|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer),
+        binding = group.nativeMotion ? 'Desktop_Motion' : movement?.[1] ?? '',
+        label = group.nativeMotion ?? name;
       const finishFor = finishResolver(layer,name);
       const keyFor = i => {
         const style = finishes[i/10] || (layer === 'Desktop_Swing_Chain' ? RENDER_SURFACE.steel : 0);
         const blend = kind === 'glass' && a[i+9] < 0.99;
-        const binding = movement?.[1] ?? '';
-        const tile = binding ? name : bounds(a[i],a[i+1],a[i+2]);
+        const tile = binding ? label : bounds(a[i],a[i+1],a[i+2]);
         const rideLens = kind === 'solid' && a[i+9] === RIDE_LENS,
           collides = !binding && !rideLens && under(layer, kind, a, i);
         const finish = finishFor(style,blend,rideLens,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0);
         return [tile, style, blend, collides, binding, ...finish].join('|');
       };
-      sources.push({ a, kind, from, end, keyFor, name });
+      sources.push({ a, kind, from, end, keyFor });
       for (let i = from; i+29 < end; i += 30) {
         const key = keyFor(i);
-        if (!bins.has(key)) bins.set(key, { key, name, count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
+        if (!bins.has(key)) bins.set(key, { key, name: label, count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
         bins.get(key).count += 3;
       }
     }
@@ -198,14 +199,15 @@ async function bakeDesktopProject() {
     const authored = await response.json();
     if (!authored?.state || typeof authored.state !== 'object') throw new Error('Choose a Poly Nation project JSON file.');
     restoreProjectInputs(authored);
-    const assignments = materialWorkspace.assignments(),
-      scene = buildRenderScene(model,assignments,{walkthrough:true,moduleInteriors:true,gpu:true,nativeLighting:true}),
+    const assignments = materialWorkspace.assignments(), live = window.polyNationNativeLife === true,
+      scene = buildRenderScene(model,assignments,{walkthrough:true,moduleInteriors:true,gpu:true,nativeLighting:true,nativeMotion:live}),
       {placed,district,conditions,mesh} = scene, plan = placed.sitePlan, graph = buildNavigation(placed),
       angle = district ? plan.angle : 0, c = Math.cos(angle), s = Math.sin(angle),
       point = ([x,y,z]) => district ? [plan.position[0]+c*x-s*z,y+plan.foundation,plan.position[1]+s*x+c*z] : [x,y,z],
       next = graph.edges[graph.entry]?.[0]?.path.at(-1),
       entry = graph.nodes[graph.entry]?.p ?? [placed.R+4,0.4,0], toward = next ?? [0,0,0],
       swing = desktopSwing(scene,graph,point,angle),
+      life = live ? desktopLife(scene,graph,point,authored) : null,
       {moving,finishes,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)), lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
     const move = Object.entries(moving).filter(([key])=>key.startsWith('Assembly_Module_Auto_Door/')).map(([key,nodes])=>{
@@ -223,7 +225,7 @@ async function bakeDesktopProject() {
       sunlight:conditions.light.direction, sunBearing:mesh.renderBearing ?? 0,
       winter:conditions.winter, day:conditions.date, time:conditions.clock,
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
-      move, moving, swing, finishes,
+      move, moving, swing, finishes, ...(life && {life}),
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36).map(light=>({
         position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),
         reach:light.reach, intensity:light.intensity

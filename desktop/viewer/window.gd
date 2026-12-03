@@ -12,6 +12,7 @@ signal lift_requested(stop: int)
 signal swing_requested
 signal daylight_changed(date: String, minutes: float)
 signal season_changed(season: String)
+signal life_changed(setting: String, enabled: bool)
 signal web_requested
 
 var status: Label
@@ -35,6 +36,8 @@ var date_field: LineEdit
 var time_slider: HSlider
 var time_label: Label
 var season_picker: OptionButton
+var life_box: VBoxContainer
+var life_options: Dictionary = {}
 var swing_button: Button
 var save_button: Button
 var capture_button: Button
@@ -178,6 +181,18 @@ func _ready() -> void:
 	season_picker.item_selected.connect(func(index): season_changed.emit("winter" if index == 1 else "summer"))
 	daylight_box.add_child(season_picker)
 	daylight_box.hide()
+	life_box = VBoxContainer.new()
+	action_column.add_child(life_box)
+	life_box.add_child(HSeparator.new())
+	life_box.add_child(label("Site life", 18, Color("#eff3df")))
+	for entry in [["motion","Animate rides and blimp"],["people","Show people and cyclists"],["wildlife","Show wildlife"]]:
+		var key: String = entry[0]
+		var option := CheckBox.new()
+		option.text = entry[1]
+		option.toggled.connect(func(enabled): life_changed.emit(key,enabled))
+		life_options[key] = option
+		life_box.add_child(option)
+	life_box.hide()
 	edit_box = VBoxContainer.new()
 	edit_box.add_theme_constant_override("separation", 8)
 	action_column.add_child(edit_box)
@@ -274,6 +289,8 @@ func set_status(message: String, working := false) -> void:
 	progress.visible = working
 	busy = working
 	season_picker.disabled = working
+	for option in life_options.values():
+		option.disabled = working
 
 func show_project(filename: String, info: Dictionary, authored: Dictionary) -> void:
 	project_name.text = filename.get_file().get_basename()
@@ -294,6 +311,10 @@ func show_project(filename: String, info: Dictionary, authored: Dictionary) -> v
 		initial_fields[key] = field_value(fields[key])
 	edit_box.show()
 	daylight_box.show()
+	life_box.show()
+	life_options.motion.set_pressed_no_signal(authored.site.get("motion",true))
+	life_options.people.set_pressed_no_signal(authored.state.get("showPeople",true))
+	life_options.wildlife.set_pressed_no_signal(authored.state.get("showAnimals",true))
 	set_daylight(str(authored.site.sunDate),float(authored.site.sunTime))
 	set_season(str(authored.site.season))
 	save_button.disabled = false

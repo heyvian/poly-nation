@@ -79,10 +79,10 @@ function siteBumperFleet(ride,time) {
   return state.boats;
 }
 
-function drawSiteBumpers(mesh, rides, time, moving, winter) {
+function drawSiteBumpers(mesh, rides, time, moving, winter, nativeMotion = false) {
   const timber = rgb('#bc9b70'), steel = rgb('#4d6d61'), rubber = rgb('#343a3a'),
     cream = rgb('#dfd3b3'), colors = ['#ce7457','#579996','#d7a444','#8f7ba6','#a4aa67'].map(rgb);
-  for (const ride of rides?.filter(Boolean) ?? []) {
+  for (const [rideIndex, ride] of (rides?.filter(Boolean) ?? []).entries()) {
     const { water, at, tangent, approach } = ride, atY = ([x,z],height) => [x,height,z];
     if (!moving) {
       const deck = approach.levels.at(-1)[1], station = at(0,ride.from+1.18);
@@ -98,6 +98,7 @@ function drawSiteBumpers(mesh, rides, time, moving, winter) {
     }
     mesh.mark('Site_Attraction_Bumper_Hovercraft','Inflatable skirts, single seats and guarded fans');
     for (const [i,boat] of siteBumperFleet(ride,time).entries()) {
+      markSiteMotionPart(mesh, 'Site_Attraction_Bumper_Hovercraft', `bumper-${rideIndex}-${i}`, nativeMotion);
       const current=[boat.x,boat.z], stationAxis=boat.angle, surface=water+(winter ? 0.105 : 0.04),
         foot=(u,v,h)=>atY(siteLine(current,stationAxis,v)(u),surface+h),
         ring=(length,beam,h)=>Array.from({length:12},(_,s)=>foot(length*Math.cos(s*TAU/12),beam*Math.sin(s*TAU/12),h)),

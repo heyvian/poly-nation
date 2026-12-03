@@ -560,6 +560,12 @@ function siteSwingBoatPose(ride, terrain, time) {
   return { middle, banks, axle, phase, pitch, arm, center, base, point, docked: phase < 5 || phase >= 29 };
 }
 
+// Boarding gates close before the boat leaves its landing on either renderer.
+function siteSwingBoatGate(time) {
+  const phase = mod(time,34);
+  return phase < 5 || phase >= 29 ? coasterEase(Math.min(Math.abs(phase-5),Math.abs(phase-29))/0.8) : 0;
+}
+
 function siteCoasterTrainPose(coaster, time) {
   const { track, sections, frames, cars } = coaster, count = track.length;
   coaster.trainTiming ??= siteCoasterTiming(track,sections);
@@ -588,7 +594,14 @@ function siteCoasterTrainPose(coaster, time) {
   return { car, docked: phase < dwell };
 }
 
-function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOBJ = null, winter = false) {
+// Native viewers bind separate rigid parts while the web still updates its contiguous moving buffer.
+function markSiteMotionPart(mesh, layer, id, nativeMotion) {
+  if (!nativeMotion) return;
+  mesh.mark(layer);
+  mesh.groups.at(-1).nativeMotion = id;
+}
+
+function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOBJ = null, winter = false, nativeMotion = false) {
   const steel = rgb('#54746a'), dark = rgb('#405b57'), wood = rgb('#b89a70'), concrete = rgb('#b9beb3'),
     accent = rgb('#b37661'), cream = rgb('#e2d8c4'), glass = rgb('#8aaeb0'), orange = rgb('#d2a267'),
     at3 = ([x, z], y) => [x, y, z],
@@ -631,6 +644,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       siteRideBox(mesh, p.at(0, p.bank - 3.2), siteTerrainHeight(terrain, ...bank), 2.2, 1.9, 2.2, p.normal, accent);
     } else {
       mesh.mark('Site_Attraction_River_Wheel_Rotor', 'Paddle wheel, clutch hub and level gondolas');
+      markSiteMotionPart(mesh, 'Site_Attraction_River_Wheel_Rotor', 'wheel', nativeMotion);
       if (wheelOBJ) {
         const c = Math.cos(angle), s = Math.sin(angle);
         for (const face of wheelOBJ.faces) mesh.tri(...face.map(i => {
@@ -648,6 +662,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         mesh.quad(at(r - 0.3, a, -1.6), at(r + 1.9, a + 0.015, -1.6), at(r + 1.9, a + 0.015, 1.6), at(r - 0.3, a, 1.6), orange);
       }
       for (let i = 0; i < spokes; i++) {
+        markSiteMotionPart(mesh, 'Site_Attraction_River_Wheel_Gondola', `wheel-cabin-${i}`, nativeMotion);
         const t = angle + TAU * i / spokes - Math.PI / 2, axle = rotor((r - 1.7) * Math.cos(t), (r - 1.7) * Math.sin(t)),
           [x, y, z] = axle, deck = Math.max(p.water + 0.022, y - 2.25), center = [x, z],
           body = i % 3 === 0 ? accent : i % 3 === 1 ? cream : orange;
@@ -675,10 +690,11 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       // Geometry stays constant during animation so the dynamic buffer can update in place.
       const deployed = !wheelOBJ && phase < 5, reach = deployed ? Math.min(0.94, phase * 2.75, (5 - phase) * 2.75) : 0;
       mesh.mark('Site_Attraction_River_Wheel_Boarding_Step', 'Retractable threshold synchronized to the stopped gondola');
+      markSiteMotionPart(mesh, 'Site_Attraction_River_Wheel_Boarding_Step', 'wheel-step', nativeMotion);
       siteRideBox(mesh, p.at(0, p.center - 2.29 + reach), p.water + 0.335, 1.02, 0.127, 0.78, p.normal, dark);
     }
   }
-  for (const coaster of (plans.coasters ?? [plans.coaster]).filter(Boolean)) {
+  for (const [rideIndex, coaster] of (plans.coasters ?? [plans.coaster]).filter(Boolean).entries()) {
     const { track, frames, sections, structure, approach, station, stationAngle, stationLength } = coaster,
       count = track.length, at = i => track[mod(i, count)],
       rail = rgb('#cd7058'), spine = rgb('#485a5b'), framePaint = rgb('#627c74'),
@@ -797,6 +813,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       const cars = coaster.cars, programmeColours = PROGRAMS.map(({ color }) => rgb(color)),
         leadPaint = rgb('#274f48'), carPaint = rgb('#416c60'), timber = rgb('#af8052'), badgePaint = rgb('#e9dcc3');
       for (let i = 0; i < cars; i++) {
+        markSiteMotionPart(mesh, 'Site_Attraction_Coaster_Cars', `coaster-${rideIndex}-${i}`, nativeMotion);
         const { p, ...frame } = train.car(i), car = (u,v,h) => project(p,frame,u,v,h),
           shell = i === 0 ? leadPaint : carPaint, inlay = programmeColours[i % programmeColours.length];
         if (previousHitch) tube(car(0.70,0,0.27), previousHitch, 0.105, spine);
@@ -838,9 +855,9 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       }
     }
   }
-  drawSiteBumpers(mesh, plans.bumpers, time, moving, winter);
-  for (const p of plans.swings ?? []) if (p) {
-    const { middle, banks, axle: y, phase, pitch, arm, center, base, point: boat, docked } = siteSwingBoatPose(p, terrain, time),
+  drawSiteBumpers(mesh, plans.bumpers, time, moving, winter, nativeMotion);
+  for (const [rideIndex, p] of (plans.swings ?? []).filter(Boolean).entries()) {
+    const { middle, banks, axle: y, pitch, arm, center, base, point: boat } = siteSwingBoatPose(p, terrain, time),
       pivot = side => at3(p.at(0, middle + side * 0.86), y), landing = p.landing;
     if (!moving) {
       // Keep the side frames on dry ground. The axle spans between them above the boat's sweep.
@@ -885,6 +902,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       siteRideBox(mesh, control, siteTerrainHeight(terrain,...control), 1.75, 2.25, 1.8, p.tangent, steel);
     } else {
       mesh.mark('Site_Attraction_Canal_Swing_Boat', 'Swing boat and pivot arms');
+      markSiteMotionPart(mesh, 'Site_Attraction_Canal_Swing_Boat', `boat-${rideIndex}`, nativeMotion);
       for (const side of [-1,1]) {
         siteRideBox(mesh,p.at(0,middle+side*0.86),y-0.25,0.38,0.50,0.52,p.tangent,dark);
         const joint = boat(0,side*0.92,arm*0.36);
@@ -897,12 +915,13 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         drawFixedRideMarker(mesh,boat(along,side*0.79,1.08),p.tangent,i,0.20);
       }
       // The dock stays outside the hull. Only the hinged threshold reaches across during boarding.
-      const gate = coasterEase(Math.min(Math.abs(phase-5), Math.abs(phase-29))/0.8);
-      const open = docked ? gate : 0, atGate = (u,v,h) => at3(p.at(u,middle+v),p.water+h);
+      const open = siteSwingBoatGate(time), atGate = (u,v,h) => at3(p.at(u,middle+v),p.water+h);
+      markSiteMotionPart(mesh,'Site_Attraction_Canal_Swing_Boarding',`boat-${rideIndex}-threshold`,nativeMotion);
       mesh.quad(atGate(-0.68,-1.36,0.66),atGate(0.68,-1.36,0.66),
         atGate(0.68,-1.36+0.30*open,0.96-0.18*open),atGate(-0.68,-1.36+0.30*open,0.96-0.18*open),wood);
       // The side gates swing back over the fixed dock as the threshold comes down.
       for (const side of [-1,1]) {
+        markSiteMotionPart(mesh,'Site_Attraction_Canal_Swing_Boarding',`boat-${rideIndex}-gate-${side}`,nativeMotion);
         const angle = open*Math.PI/2, atLeaf = (reach,h) =>
           atGate(side*(0.89-reach*Math.cos(angle)),-1.35-reach*Math.sin(angle),h);
         for (const h of [1.16,1.60]) member(atLeaf(0,h),atLeaf(0.87,h),0.056,dark);

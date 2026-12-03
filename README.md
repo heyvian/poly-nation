@@ -9,6 +9,8 @@ In the web app, open **Files & export → Download Windows Studio** for the late
 
 Poly Nation Studio opens the same saved project in a native Godot Forward+ workspace. Use Model or Plan to inspect the design and Explore to walk at eye height. The renderer shades each fitted material at its real scale, with separate looks for grass, paving, concrete, timber, metal, snow, ice and moving water. Warm cutoff lights illuminate the paths and landings after dark. Choose Ultra for indirect lighting, screen-space reflections and contact shadows on a dedicated GPU. Studio caches the solved scene locally and checks for newer Windows releases on launch. [Windows download](https://github.com/heyvian/poly-nation/tree/desktop-distribution) · [Desktop build and feature coverage](desktop/README.md)
 
+Use **Site life** in Studio 0.3.9 to control the moving rides and cargo blimp, people and cyclists, and wildlife. Studio loads the motion and visibility choices saved in the project.
+
 The optional Unreal launcher automates the first build on a Windows PC with Unreal Engine 5.6 installed. The Unreal edition is a preview awaiting a verified Windows package. [Unreal launcher and build details](desktop/unreal/README.md)
 
 ## Design workflow

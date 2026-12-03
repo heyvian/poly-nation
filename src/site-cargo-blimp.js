@@ -18,7 +18,7 @@ function siteCargoFlightPose({ center, radius: [rx, rz], cargoLevel }, time) {
     heading: Math.atan2(rz*c, -rx*s), cargo: cargoLevel + 0.85 * Math.sin(2*phase) };
 }
 
-function drawSiteCargoBlimp(mesh, flight, time) {
+function drawSiteCargoBlimp(mesh, flight, time, nativeMotion = false) {
   const { position, heading, cargo } = siteCargoFlightPose(flight, time), y = cargo + 22.8,
     teal = rgb('#427e78'), dark = rgb('#435b59'), warm = rgb('#d9af73'), glass = rgb('#84a4af'),
     at = (u, v, h) => { const [x,z] = siteLine(position, heading, v)(u); return [x, y + h, z]; },
@@ -44,10 +44,12 @@ function drawSiteCargoBlimp(mesh, flight, time) {
     }
     member([1,side*3.2,-7.25],[-2.8,side*7.2,-8.9],0.54,dark);
     box(-3,side*7.2,-9.55,1.65,1.28,4.2,teal);
+    markSiteMotionPart(mesh,'Site_Cargo_Blimp_Propeller',`blimp-propeller-${side}`,nativeMotion);
     for (let blade=0; blade<3; blade++) {
       const phi=blade*TAU/3+time*16, v=side*7.2, h=-8.92;
       member([-5.2,v,h],[-5.2,v+Math.cos(phi)*1.55,h+Math.sin(phi)*1.55],0.14,dark);
     }
+    if (nativeMotion) mesh.mark('Site_Cargo_Blimp_Fittings');
   }
   box(12,0,-10.45,3.5,2.27,7.4,teal);
   box(13.6,0,-9.62,3.58,0.8,4.5,glass);

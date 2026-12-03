@@ -24,7 +24,7 @@ cp "$template" "$stage/Poly Nation Studio.exe"
   GOOS=windows GOARCH=amd64 CGO_ENABLED=0 ${GO_BIN:-go} build -trimpath -ldflags='-s -w -H windowsgui' -o "$stage/poly-nation-baker.exe" .
 )
 cp -R "$app_root/index.html" "$app_root/src" "$app_root/assets" "$stage/generator/"
-cp "$app_root/desktop/baker/scene.js" "$stage/generator/desktop/baker/"
+cp "$app_root/desktop/baker/scene.js" "$app_root/desktop/baker/life.js" "$stage/generator/desktop/baker/"
 cp "$app_root/desktop/WINDOWS.txt" "$stage/README.txt"
 cp -R "$app_root/desktop/licenses" "$stage/"
 archive="$destination/Poly-Nation-Studio-Windows-x64.zip"

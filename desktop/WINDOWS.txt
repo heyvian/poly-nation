@@ -19,6 +19,10 @@ Set the date, scrub the live time slider, or choose Day or Night under
 Daylight and season. Summer and Winter use the actual seasonal model.
 The first change prepares the other season while your current view stays open.
 
+Open Site life in the left panel to animate the fitted rides and cargo blimp,
+show walkers and cyclists, or show wildlife. Studio uses the motion and
+visibility choices saved in your project. Use Save project as to keep changes.
+
 Choose Ultra on a dedicated graphics card to enable indirect lighting, contact
 shadows and reflections. Smooth reduces rendering cost. Save screenshot exports
 the viewport. Building edits are applied when you select Apply and rebuild. Save
@@ -33,6 +37,6 @@ and stages any newer package for the next launch. Project files stay wherever
 you saved them. This preview download has no Windows publisher certificate.
 
 This release focuses on the native studio and its Explore renderer. It can
-display saved site assets and authored module materials. The full drawing and
+display and animate fitted site assets and render authored module materials. The full drawing and
 pollination workspaces, detailed site editing, other ride boarding and walkthrough
 recording are available in the web app while the native equivalents develop.

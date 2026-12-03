@@ -91,10 +91,12 @@ func leave() -> void:
 	exiting = false
 	queued = false
 
-func advance(delta: float, feet: Vector3) -> void:
+func advance(delta: float, feet: Vector3, continuous := false) -> void:
 	landed = false
 	if data.is_empty():
 		return
+	if continuous:
+		active = true
 	if active:
 		clock = minf(clock+delta,float(data.duration))
 		if seat >= 0 and (clock >= float(data.duration) or exiting and docked()):

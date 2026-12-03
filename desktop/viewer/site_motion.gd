@@ -1,0 +1,118 @@
+extends RefCounted
+
+# The fitted meshes start in world coordinates. Apply the change from the bake
+# pose to each moving part, leaving supports, paving and retaining walls fixed.
+var clock := 0.0
+var parts: Dictionary = {}
+var tracks: Dictionary = {}
+var wheel: Dictionary = {}
+var gantry: Dictionary = {}
+
+static func point(p: Array) -> Vector3:
+	return Vector3(float(p[0]),float(p[1]),float(p[2]))
+
+static func pose(p: Array) -> Transform3D:
+	var x := Vector3(float(p[3]),float(p[4]),float(p[5])).normalized()
+	var up := Vector3(float(p[6]),float(p[7]),float(p[8]))
+	var z := x.cross(up).normalized()
+	return Transform3D(Basis(x,z.cross(x),z),point(p))
+
+func configure(data: Dictionary, bindings: Dictionary, meshes: Dictionary, keep_time: bool) -> void:
+	if not keep_time:
+		clock = 0.0
+	parts.clear()
+	tracks.clear()
+	wheel.clear()
+	gantry.clear()
+	for key in bindings:
+		if not key.begins_with("Desktop_Motion/"):
+			continue
+		var name: String = key.get_slice("/",1)
+		parts[name] = []
+		for id in bindings[key]:
+			if meshes.has(id):
+				parts[name].append(meshes[id])
+	for name in data:
+		if not parts.has(name):
+			continue
+		var clip: Dictionary = data[name]
+		match clip.type:
+			"wheel":
+				wheel = clip.duplicate()
+				wheel.pivot = point(clip.pivot)
+				wheel.tangent = point(clip.tangent).normalized()
+				wheel.depth = point(clip.depth)
+				wheel.axis = wheel.tangent.cross(Vector3.UP)
+			"orbit":
+				gantry = {"pivot": point(clip.pivot), "period": float(clip.period)}
+			"track":
+				var frames: Array[Transform3D] = []
+				for frame in clip.frames:
+					frames.append(pose(frame))
+				tracks[name] = {"frames": frames, "rest": frames[0].affine_inverse(),
+					"duration": float(clip.duration), "return_trip": clip.get("returnTrip",false)}
+	advance(0.0)
+
+func _set_part(name: String, transform: Transform3D) -> void:
+	for mesh in parts.get(name,[]):
+		mesh.transform = transform
+
+func _wheel_cabin(angle: float) -> Vector3:
+	var pivot: Vector3 = wheel.pivot
+	var radial: Vector3 = wheel.tangent * (float(wheel.radius)*cos(angle))
+	return pivot + radial + Vector3.UP*(maxf(float(wheel.water)+0.022,pivot.y+float(wheel.radius)*sin(angle)-2.25)-pivot.y)
+
+func _run_wheel() -> void:
+	var phase := fposmod(clock,31.0)
+	var spokes := int(wheel.spokes)
+	var t := clampf((phase-5.0)/26.0,0.0,1.0)
+	var eased := t*t*t*(10.0-15.0*t+6.0*t*t)
+	var angle := (floorf(clock/31.0)+eased)*TAU/spokes
+	var pivot: Vector3 = wheel.pivot
+	var spin := Basis(wheel.axis,angle)
+	_set_part("wheel",Transform3D(spin,pivot-spin*pivot))
+	for i in range(spokes):
+		var rest := TAU*i/spokes-PI/2.0
+		_set_part("wheel-cabin-%d" % i,Transform3D(Basis.IDENTITY,_wheel_cabin(rest+angle)-_wheel_cabin(rest)))
+	var reach := minf(0.94,minf(phase*2.75,(5.0-phase)*2.75)) if not wheel.custom and phase < 5.0 else 0.0
+	_set_part("wheel-step",Transform3D(Basis.IDENTITY,wheel.depth * reach))
+
+func _track_pose(track: Dictionary) -> Transform3D:
+	var duration: float = track.duration
+	var at := fposmod(clock,duration)
+	var turn := 0.0
+	if track.return_trip:
+		# Hovercraft return along the same open water, turning at either end of
+		# the recorded course so the fan never points against their travel.
+		var phase := fposmod(clock,2.0*duration+4.0)
+		if phase < duration:
+			at = phase
+		elif phase < duration+2.0:
+			at = duration
+			turn = PI*smoothstep(duration,duration+2.0,phase)
+		elif phase < 2.0*duration+2.0:
+			at = 2.0*duration+2.0-phase
+			turn = PI
+		else:
+			at = 0.0
+			turn = PI*(1.0+smoothstep(2.0*duration+2.0,2.0*duration+4.0,phase))
+	var frames: Array = track.frames
+	var sample := at/duration*(frames.size()-1)
+	var first := floori(sample)
+	var a: Transform3D = frames[first]
+	var b: Transform3D = frames[mini(first+1,frames.size()-1)]
+	var current := a.interpolate_with(b,sample-first)
+	if turn != 0.0:
+		current.basis = current.basis.rotated(Vector3.UP,turn)
+	return current * track.rest
+
+func advance(delta: float) -> void:
+	clock += delta
+	if not wheel.is_empty():
+		_run_wheel()
+	if not gantry.is_empty():
+		var pivot: Vector3 = gantry.pivot
+		var spin := Basis(Vector3.UP,-fposmod(clock,gantry.period)*TAU/float(gantry.period))
+		_set_part("gantry",Transform3D(spin,pivot-spin*pivot))
+	for name in tracks:
+		_set_part(name,_track_pose(tracks[name]))

@@ -50,20 +50,21 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) != 3 {
-		log.Fatal("usage: poly-nation-baker project.json scene-folder")
+	live := len(os.Args) == 4 && os.Args[3] == "--live"
+	if len(os.Args) != 3 && !live {
+		log.Fatal("usage: poly-nation-baker project.json scene-folder [--live]")
 	}
 	out := os.Args[2]
 	if err := os.MkdirAll(out, 0700); err != nil {
 		log.Fatal(err)
 	}
-	if err := bake(os.Args[1], out); err != nil {
+	if err := bake(os.Args[1], out, live); err != nil {
 		_ = os.WriteFile(filepath.Join(out, "error.txt"), []byte(err.Error()), 0600)
 		log.Fatal(err)
 	}
 }
 
-func bake(project, out string) error {
+func bake(project, out string, live bool) error {
 	project, err := filepath.Abs(project)
 	if err != nil {
 		return err
@@ -81,6 +82,9 @@ func bake(project, out string) error {
 		return fmt.Errorf("The project generator is missing from the application folder: %w", err)
 	}
 	index = bytes.Replace(index, []byte("<title>"), []byte("<script>window.polyNationSceneBake=true;</script><title>"), 1)
+	if live {
+		index = bytes.Replace(index, []byte("</body>"), []byte("<script>window.polyNationNativeLife=true;</script><script defer src=\"desktop/baker/life.js\"></script></body>"), 1)
+	}
 	index = bytes.Replace(index, []byte("</body>"), []byte("<script defer src=\"desktop/baker/scene.js\"></script></body>"), 1)
 	secret := make([]byte, 24)
 	if _, err := rand.Read(secret); err != nil {
@@ -108,7 +112,8 @@ func bake(project, out string) error {
 			w.Header().Set("Content-Security-Policy", "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'")
 			_, _ = w.Write(index)
 		default:
-			if strings.HasPrefix(r.URL.Path, "/src/") || strings.HasPrefix(r.URL.Path, "/assets/") || r.URL.Path == "/desktop/baker/scene.js" {
+			if strings.HasPrefix(r.URL.Path, "/src/") || strings.HasPrefix(r.URL.Path, "/assets/") ||
+				r.URL.Path == "/desktop/baker/scene.js" || (live && r.URL.Path == "/desktop/baker/life.js") {
 				files.ServeHTTP(w, r)
 			} else {
 				http.NotFound(w, r)

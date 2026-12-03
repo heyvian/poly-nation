@@ -4,6 +4,8 @@ const StudioWindow = preload("res://window.gd")
 const Finishes = preload("res://finishes.gd")
 const Daylight = preload("res://daylight.gd")
 const Swing = preload("res://tower_swing.gd")
+const SiteMotion = preload("res://site_motion.gd")
+const Population = preload("res://site_population.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const EYE = 1.64
@@ -37,6 +39,11 @@ var nearest: Dictionary = {}
 var trip: Dictionary = {}
 var move_doors: Array = []
 var swing := Swing.new()
+var site_motion := SiteMotion.new()
+var population := Population.new()
+var rides_running := true
+var show_people := true
+var show_wildlife := true
 var requested_season := ""
 var seasonal_scenes: Dictionary = {}
 var design_hash := ""
@@ -67,6 +74,7 @@ func _ready() -> void:
 	ui.swing_requested.connect(_swing_action)
 	ui.daylight_changed.connect(_daylight_changed)
 	ui.season_changed.connect(_season_changed)
+	ui.life_changed.connect(_life_changed)
 	ui.web_requested.connect(func(): OS.shell_open("https://heyvian.github.io/poly-nation/"))
 	frame_layer = ui.get_child(0)
 	get_window().min_size = Vector2i(670, 420)
@@ -303,7 +311,7 @@ func _open_project(path: String, draft := false) -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(cache)
 	DirAccess.remove_absolute(cache.path_join("error.txt"))
-	var process := OS.create_process(generator, PackedStringArray([path,cache]), false)
+	var process := OS.create_process(generator, PackedStringArray([path,cache,"--live"]), false)
 	if process < 0:
 		_fail("The local project generator could not start.")
 		return
@@ -345,6 +353,8 @@ func _verify_native_scene() -> void:
 		return
 	if not finishes.has_profiles():
 		_fail("The native finish profiles were not applied.")
+		return
+	if scene_meta.has("life") and not _verify_site_life():
 		return
 	var date := str(authored.site.sunDate)
 	var expected := vec(scene_meta.sunlight).rotated(Vector3.UP,float(scene_meta.get("sunBearing",0)))
@@ -450,6 +460,48 @@ func _verify_native_scene() -> void:
 		int(scene_meta.seed), int(scene_meta.floors), int(scene_meta.modules), baked_nodes.size(), access.size()])
 	get_tree().quit(0)
 
+func _verify_site_life() -> bool:
+	var initial: Dictionary = {}
+	var first := site_motion.clock
+	site_motion.clock = 0.0
+	site_motion.advance(0.0)
+	for name in scene_meta.life.tracks:
+		var nodes: Array = site_motion.parts.get(name,[])
+		if nodes.is_empty():
+			_fail("A moving site feature has no bound geometry: " + name)
+			return false
+		initial[name] = nodes[0].transform
+	var stationary := initial.duplicate()
+	for sample in [9.0,15.0,24.0,38.0]:
+		site_motion.clock = sample
+		site_motion.advance(0.0)
+		for name in stationary.keys():
+			var current: Transform3D = site_motion.parts[name][0].transform
+			if not current.is_equal_approx(initial[name]):
+				stationary.erase(name)
+	if not stationary.is_empty():
+		_fail("A bound site feature still has its starting pose: " + str(stationary.keys()))
+		return false
+	site_motion.clock = first
+	site_motion.advance(0.0)
+	if not population.actors.is_empty():
+		population.advance(0.1,focus,true,true)
+		var bodies: MultiMesh = population.batches.body
+		if bodies.visible_instance_count == 0:
+			_fail("The fitted site activity did not produce any visible figures.")
+			return false
+		var start := population._place(population.actors[0],0.0,focus).origin
+		population.advance(0.7,focus,true,true)
+		if start.is_equal_approx(population._place(population.actors[0],0.0,focus).origin):
+			_fail("Native figures did not progress along their routes.")
+			return false
+		population.advance(0.0,focus,false,false)
+		if bodies.visible_instance_count != 0:
+			_fail("The population visibility controls did not hide its geometry.")
+			return false
+	print("NATIVE_LIFE tracks=%d figures=%d" % [scene_meta.life.tracks.size(),population.actors.size()])
+	return true
+
 func _read_scene(path: String) -> Dictionary:
 	var info: Variant = JSON.parse_string(FileAccess.get_file_as_string(path.path_join("scene.json")))
 	var config: Variant = JSON.parse_string(FileAccess.get_file_as_string(path.path_join("project.json")))
@@ -519,6 +571,14 @@ func _install_scene(result: Dictionary) -> void:
 	move_doors.clear()
 	lift_heights.clear()
 	swing.configure(scene_meta.get("swing"),scene_meta.get("moving",{}),baked_nodes,keep_view)
+	rides_running = authored.site.get("motion",true)
+	show_people = authored.state.get("showPeople",true)
+	show_wildlife = authored.state.get("showAnimals",true)
+	if rides_running and not keep_view and not smoke and not swing.data.is_empty():
+		swing.clock = maxf(0.0,float(swing.data.boarding)-2.0)
+	var life: Dictionary = scene_meta.get("life",{})
+	site_motion.configure(life.get("tracks",{}),scene_meta.get("moving",{}),baked_nodes,keep_view)
+	population.configure(world,life.get("actors",[]),bool(scene_meta.winter),keep_view)
 	for door in scene_meta.get("move", []):
 		door["amount"] = 0.0
 		move_doors.append(door)
@@ -638,11 +698,33 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			_take_lift(ui.selected_lift())
 
+func _life_changed(setting: String, enabled: bool) -> void:
+	if authored.is_empty():
+		return
+	match setting:
+		"motion":
+			rides_running = enabled
+			authored.site.motion = enabled
+		"people":
+			show_people = enabled
+			authored.state.showPeople = enabled
+		"wildlife":
+			show_wildlife = enabled
+			authored.state.showAnimals = enabled
+
+func _process(delta: float) -> void:
+	if world == null:
+		return
+	if rides_running:
+		site_motion.advance(delta)
+	population.advance(delta,view.position,show_people,show_wildlife)
+
 func _physics_process(delta: float) -> void:
 	if world == null:
 		return
 	var on_swing := swing.seat >= 0
-	swing.advance(delta,walker.position)
+	if rides_running or on_swing or swing.queued or swing.active and smoke:
+		swing.advance(delta,walker.position,rides_running and not smoke)
 	if mode != "Explore":
 		_update_lights(focus)
 		return
