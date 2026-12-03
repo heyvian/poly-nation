@@ -9,6 +9,7 @@ const SITE_PILE_CAP_COVER = 0.33;
 const SITE_PILE_CAP_DEPTH = 0.48;
 const SITE_PILE_DISPLAY_LENGTH = 3.2;
 const SITE_CANAL_MINIMUM_CLEARANCE = 3.5;
+const SITE_RUNWAY_STUDY_SPAN = 42;
 
 function siteDiskPlanes([x, z], radius) {
   // Tangent half-planes enclose the full circular footprint.
@@ -337,6 +338,30 @@ function siteRunwaySupports(crane, position, angle, water, pitch, wing = null, c
     if (azimuth != null) poles.push(mod(azimuth, TAU));
   }
   poles.sort((a, b) => a - b);
+  if (crane.runway === 'elevated' && poles.length >= 2) {
+    const infill = [];
+    // A long gap between the regular supports can still have a small dry landing.
+    // Try it without putting either pier back in a canal, passage or occupied footprint.
+    function fitBetween(from, to) {
+      const length = (to - from) * tower;
+      if (length <= SITE_RUNWAY_STUDY_SPAN) return;
+      const steps = Math.ceil(length / 0.5), room = (length - 2 * 8) / 2,
+        middle = (from + to) / 2;
+      for (let i = 0; i <= steps; i++) {
+        const shift = (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.5;
+        if (Math.abs(shift) > room) break;
+        const angle = middle + shift / tower;
+        if (!clear(angle)) continue;
+        infill.push(mod(angle, TAU));
+        fitBetween(from, angle);
+        fitBetween(angle, to);
+        break;
+      }
+    }
+    for (const [i, from] of poles.entries()) fitBetween(from, poles[i + 1] ?? poles[0] + TAU);
+    poles.push(...infill);
+    poles.sort((a, b) => a - b);
+  }
   const probes = context ? Math.ceil(TAU * tower / 4) : 0;
   let contextTop = -Infinity;
   for (let i = 0; i < probes; i++) {
@@ -347,7 +372,8 @@ function siteRunwaySupports(crane, position, angle, water, pitch, wing = null, c
       const to = poles[i + 1] ?? poles[0] + TAU, length = (to - from) * tower;
       return length > TAU * tower / count * 1.25 ? [{ from, to, length, depth: clamp(length / 15, 1.35, 3.15) }] : [];
     });
-  return { radii, poles, spans, contextTop, unresolved: poles.length < 3 || spans.some(({ length }) => length > 42) };
+  const longSpans = spans.filter(({ length }) => length > SITE_RUNWAY_STUDY_SPAN);
+  return { radii, poles, spans, longSpans, contextTop, unresolved: poles.length < 3 || longSpans.length > 0 };
 }
 
 function siteLobbyPathTie(route, network, terrain, water, context) {
@@ -1215,7 +1241,7 @@ function siteFoundationAxo(model, plan, surface, canalDepth, registration, attra
   return { mesh, reach };
 }
 
-function siteStructuralCut(plan, dockStructure) {
+function siteStructuralCut(plan, dockStructure, overCanal = false) {
   const { grid, crane, floor, foundation, roofLevel } = plan,
     ranked = grid.axes.filter(({ active }) => active.inner && active.outer).map((axis) => {
       const bearings = plan.columns.filter((column) => column.axis === axis),
@@ -1224,8 +1250,8 @@ function siteStructuralCut(plan, dockStructure) {
           Boolean(crane?.supports.includes(axis.angle)),
         floors = plan.dockFloors.get(axis.j) ?? [],
         dockFloor = floors.includes(1) ? 1 : floors[0];
-      return { axis, bearings, wet, bent, dockFloor, rank: wet * 4 + Number(!bent) * 2 + Number(dockFloor === undefined) };
-    }).sort((a, b) => a.rank - b.rank)[0];
+      return { axis, bearings, wet, bent, dockFloor, rank: (overCanal ? -wet : wet) * 4 + Number(!bent) * 2 + Number(dockFloor === undefined) };
+    }).filter(({ wet }) => !overCanal || wet).sort((a, b) => a.rank - b.rank)[0];
   if (!ranked) return null;
   const { axis, bearings, wet, bent, dockFloor } = ranked, angle = axis.angle + plan.angle,
     roof = foundation + (bent ? crane.roofRail : roofLevel), top = roof + 0.55,
@@ -1243,7 +1269,7 @@ function siteStructuralCut(plan, dockStructure) {
         ['Inner and perimeter stacks share', 'a single dock-divider axis.'])],
       ['Dock reactions', ...dockPaths[dockStructure]],
       ['Lateral load path', 'Radial beams tie the ring girders.', 'Slab diaphragms carry sideways', 'forces to the paired lift cores.'],
-      [wet ? 'Canal transfer' : 'Foundation', ...(wet ? ['Interrupted stacks bear on steel', 'crossheads and dry-bank girders.'] :
+      [wet ? 'Canal transfer' : 'Foundation', ...(wet ? ['Canal-side stacks seat on steel', 'crossheads at the crossing deck.', 'Transfer girders reach dry-bank piles.'] :
         ['Aligned bases bear on grade beams', 'or individual caps over study piles.'])]
     ];
   if (bent && crane.runway === 'cantilever') notes[0].push('The inner rail picks up uplift.');
@@ -1271,8 +1297,9 @@ function siteStructuralCut(plan, dockStructure) {
       arrows.push([[dockTip, Math.max(deck - 0.32, tipGrade + 0.65)], [dockTip, tipGrade - 0.24], 'gravity']);
     } else arrows.push([[dockMiddle - 0.5, deck - 0.48], [grid.outer + 0.55, deck - 0.48], 'lateral']);
   }
-  return { kind: 'structural-axis', title: 'Structural load path · Dock, runway and core',
-    note: `Section on dock-divider axis ${axis.j + 1}. Arrows show the direction of load transfer.`,
+  return { kind: overCanal ? 'structural-transfer' : 'structural-axis',
+    title: overCanal ? 'Structural load path · Canal-side column transfers' : 'Structural load path · Dock, runway and core',
+    note: `${overCanal ? 'A–A · ' : ''}Section on dock-divider axis ${axis.j + 1}. Arrows show the direction of load transfer.`,
     at: siteLine(plan.position, angle), angle, from, to, crown: top, belowGrade: SITE_PILE_DISPLAY_LENGTH + 2.3, notes, arrows };
 }
 
@@ -1324,6 +1351,8 @@ function siteSectionCuts(plan, dockStructure = 'side-truss') {
   }
   const structural = siteStructuralCut(plan, dockStructure);
   if (structural) cuts.push(structural);
+  const canalStructure = siteStructuralCut(plan, dockStructure, true);
+  if (canalStructure && canalStructure.angle !== structural?.angle) cuts.push(canalStructure);
   const bearing = plan.columns.find(({ wet, side, station }) => !wet && side === 'outer' &&
     plan.perimeter.runs.some(({ from, to }) => station >= from + 0.3 && station <= to - 0.3));
   if (bearing) {

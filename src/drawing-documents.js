@@ -787,8 +787,109 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
   return svg;
 }
 
-// Pair the schematic load path with a plan of the live support grid and local transfers.
+// Locate the actual bearing centres, girders and section cut on the placed site.
+function structuralFoundationFigure(model, cut = null) {
+  const { sitePlan: plan } = model, svg = studySVG(780, 420, 'Foundation and transfer plan'),
+    [cx, cz] = plan.position, runway = plan.runway ?? plan.moat?.runway,
+    reach = Math.max(model.R + MODULE.depth + 8, ...(runway?.radii ?? []).map(radius => radius + 7),
+      ...plan.transfers.flatMap(({ row, from, to }) => [row.at(from), row.at(to)].map(([x,z]) =>
+        Math.max(Math.abs(x-cx),Math.abs(z-cz)) + 7))),
+    scale = 183 / reach,
+    project = ([x,z]) => [220 - (x - cx) * scale, 207 - (z - cz) * scale],
+    map = studyMark(svg, 'svg', { x: 0, y: 0, width: 440, height: 420, 'data-foundation-plan': '' }),
+    pts = (points) => points.map(point => project(point).map(value => value.toFixed(2)).join(',')).join(' '),
+    ink = '#23403b', land = '#526d5d', transfer = '#275d74', runwayInk = '#887256', attention = '#a4543f',
+    line = (points, stroke, width, extra = {}) => studyMark(map, 'polyline',
+      { points: pts(points), fill: 'none', stroke, 'stroke-width': width, ...extra }),
+    arc = (at, from, to) => {
+      const steps = Math.max(4, Math.ceil((to - from) / Math.PI * 60));
+      return Array.from({ length: steps + 1 }, (_, i) => at(from + (to - from) * i / steps));
+    },
+    ring = (radius) => (angle) => siteLine(plan.position, angle)(radius),
+    label = (x, y, copy, extra = {}) => studyMark(svg, 'text',
+      { x, y, fill: ink, 'font-size': 15, ...extra }, copy),
+    dot = (point, color, solid, attrs = {}) => {
+      const [x, y] = project(point);
+      return studyMark(map, 'rect', { x: x - 2.5, y: y - 2.5, width: 5, height: 5, rx: 0.6,
+        fill: solid ? color : '#fff', stroke: color, 'stroke-width': 1.2, ...attrs });
+    };
+  studyMark(map, 'rect', { x: 0, y: 0, width: 440, height: 420, fill: '#f4f5ef' });
+  for (const surface of [plan.surface?.existing, plan.surface?.proposed, plan.moat?.triangles]) {
+    const d = (surface ?? []).filter(triangle => {
+      const x = triangle.map(point => point[0]), z = triangle.map(point => point[1]);
+      return Math.min(...x) < cx + reach * 1.22 && Math.max(...x) > cx - reach * 1.22 &&
+        Math.min(...z) < cz + reach * 1.18 && Math.max(...z) > cz - reach * 1.18;
+    }).map(triangle => 'M' + project(triangle[0]).join(',') + triangle.slice(1)
+      .map(point => 'L' + project(point).join(',')).join('') + 'Z').join('');
+    if (d) studyMark(map, 'path', { d, fill: '#c5dde2' });
+  }
+  line(arc(ring(model.R), 0, TAU), '#98a69b', 1.1, { 'stroke-dasharray': '4 4' });
+  for (const { at, runs } of plan.foundationRings)
+    for (const { from, to } of runs) {
+      const pieces = Math.ceil(to - from);
+      line(Array.from({ length: pieces + 1 }, (_, i) => at(from + (to - from) * i / pieces)), land, 1.9);
+    }
+  for (const { row, from, to } of plan.transfers) {
+    line([row.at(from), row.at(to)], transfer, 2.1, { 'data-canal-transfer': '' });
+    for (const station of [from, to]) dot(row.at(station), transfer, true);
+  }
+  for (const column of [...plan.columns, ...plan.lateralBays.flatMap(bay => bay.ends)]) {
+    if (column.transfer) line([column.at, column.transfer.at], transfer, 1.6);
+    dot(column.at, column.transfer ? transfer : column.wet ? attention : land, !column.wet,
+      { 'data-bearing': column.key });
+  }
+  if (plan.mastRadius) {
+    const [x, y] = project(plan.position);
+    studyMark(map, 'circle', { cx: x, cy: y, r: Math.max(4, (plan.mastRadius + 1.25) * scale),
+      stroke: plan.mastCrossing ? transfer : land, fill: 'none', 'stroke-width': 1.6 });
+  }
+  if (runway) {
+    for (const radius of runway.radii) {
+      line(arc(ring(radius), 0, TAU), runwayInk, 1.05);
+      for (const { from, to } of runway.longSpans)
+        line(arc(ring(radius), from, to), attention, 2, { 'data-runway-span-review': '' });
+      for (const angle of runway.poles) dot(ring(radius)(angle), runwayInk, true);
+    }
+  }
+  if (cut) {
+    const from = cut.at(Math.max(cut.from, -reach)), to = cut.at(Math.min(cut.to, reach));
+    line([from, to], ink, 1.2, { 'stroke-dasharray': '7 4', 'data-structural-section-line': '' });
+    for (const point of [from, to]) {
+      const [x,y] = project(point);
+      studyMark(map, 'text', { x, y: y - 6, 'text-anchor': 'middle', 'font-size': 12, fill: ink }, 'A');
+    }
+  }
+  label(462, 34, 'Fitted foundation and transfer plan', { 'font-weight': 700, 'font-size': 16 });
+  const legend = [
+    [land, 'Direct bearings and piled grade beams'],
+    [transfer, 'Crossheads and dry-bank transfer girders'],
+    ...(plan.mastRadius ? [[plan.mastCrossing ? transfer : land, plan.mastCrossing ? 'Mast transfer grillage' : 'Independent mast cap']] : []),
+    ...(runway ? [[runwayInk, 'Outboard runway and pier pairs']] : []),
+    ...(runway?.longSpans.length ? [[attention, 'Runway spans that need a separate study']] : [])
+  ];
+  legend.forEach(([color, copy], i) => {
+    const y = 77 + i * 28;
+    studyMark(svg, 'line', { x1: 462, x2: 478, y1: y - 4, y2: y - 4, stroke: color, 'stroke-width': 2.5 });
+    label(487, y, copy, { 'font-size': 13 });
+  });
+  if (cut) label(462, 249, 'A–A  Radial column section');
+  if (runway?.longSpans.length) {
+    const lengths = runway.longSpans.map(({ length }) => length.toFixed(1) + ' m');
+    label(462, 282, lengths.join('  ·  '));
+    label(462, 304, `Above the ${SITE_RUNWAY_STUDY_SPAN} m fit limit used in this study.`, { 'font-size': 13 });
+  }
+  // North is +z in registered district coordinates.
+  studyMark(svg, 'path', { d: 'M414 53V25m-4 6 4-6 4 6', fill: 'none', stroke: ink });
+  label(414, 20, 'N', { 'font-size': 12, 'text-anchor': 'middle' });
+  studyMark(svg, 'line', { x1: 26, x2: 26 + 20 * scale, y1: 399, y2: 399, stroke: ink, 'stroke-width': 2 });
+  label(26, 391, '20 m', { 'font-size': 11 });
+  return svg;
+}
+
+// Pair the typical gravity diagram with the support grid or the registered foundation plan.
 function structuralStudyFigure(model, layers, section) {
+  if (!section && model.sitePlan) return structuralFoundationFigure(model,
+    siteStructuralCut(model.sitePlan, layers.dockStructure, true) ?? siteStructuralCut(model.sitePlan, layers.dockStructure));
   const svg = studySVG(
     780,
     420,
@@ -1129,7 +1230,8 @@ function drawingSetPages(name, model, assignments) {
     section.append(structuralStudyFigure(model, layers, true), dockNote);
     const page = add(
       'Structure · Support grid and spans',
-      'The active support grid and its local openings. Straight radial beams connect the two primary rings.'
+      model.sitePlan ? 'Pier pairs and canal transfers are located from the fitted site geometry.' :
+        'The active support grid and its local openings. Straight radial beams connect the two primary rings.'
     );
     page.append(structuralStudyFigure(model, layers, false));
     const note = document.createElement('p');

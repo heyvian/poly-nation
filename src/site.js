@@ -835,7 +835,11 @@ const siteWorkspace = (() => {
           contextNote = contextDocks ? ` ${contextDocks} dock positions are unavailable at mapped paths, bridges or buildings.` +
             (insertionDocks ? ` ${insertionDocks} of those installations have a blocked slide-in and withdrawal path.` : '') : '',
           moat = supports.moat?.connected ? ' The moat shares the district water level.' : '',
-          runway = (supports.runway ?? supports.moat?.runway)?.unresolved ? ' Long runway crossings need a separate span study.' : '',
+          runwayPlan = supports.runway ?? supports.moat?.runway,
+          runway = runwayPlan?.longSpans.length ?
+            ' Runway spans of ' + runwayPlan.longSpans.map(({ length }) => length.toFixed(1) + ' m').join(' and ') +
+              ` exceed the ${SITE_RUNWAY_STUDY_SPAN} m limit used to lay out the supports in this study.` :
+            runwayPlan?.unresolved ? ' The runway supports or clearance need a separate study.' : '',
           freight = supports.moduleBerth ? ' A canal transfer float fits below the gantry.' : '',
           boarding = supports.gantryBoarding ? ' The gantry ride boards from a public ground approach.' : '',
           realm = (supports.publicZones?.length ? ` ${supports.publicZones.length} dry outdoor spaces connect to public paths.` : '') +

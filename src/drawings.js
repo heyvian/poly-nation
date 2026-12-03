@@ -1303,7 +1303,7 @@ const openDrawingWorkspace = (() => {
     // A shared camera and station datum align the building, terrain profile and water on each sheet.
     const sections = cuts.map((cut, index) => {
       const { title, note, at, angle, from, to, kind } = cut, [cx, cz] = plan.position,
-        loadPath = kind === 'structural-axis', mast = kind === 'mast-foundation',
+        loadPath = kind === 'structural-axis' || kind === 'structural-transfer', mast = kind === 'mast-foundation',
         marine = kind === 'boat-garage' || kind === 'boat-hall-cross',
         detail = ['canal-detail', 'canal-lookout', 'canal-lookout-open-air', 'canal-envelope', 'piled-detail', 'approach', 'boat-garage', 'boat-hall-cross', 'boat-core-joint', 'lower-programme'].includes(kind) || mast,
         district = kind === 'district',
@@ -1477,6 +1477,23 @@ const openDrawingWorkspace = (() => {
 
       return siteDrawingPreview(svg, title, index);
     });
+    const foundationTitle = 'Foundation and transfer plan',
+      foundationSheet = studySVG(w, h, foundationTitle),
+      foundationCut = cuts.find(cut => cut.kind === 'structural-transfer') ?? cuts.find(cut => cut.kind === 'structural-axis'),
+      figure = structuralFoundationFigure({ ...sourceModel, sitePlan: plan }, foundationCut);
+    foundationSheet.classList.add('drawing-sheet');
+    foundationSheet.setAttribute('width', paper.width + 'in');
+    foundationSheet.setAttribute('height', paper.height + 'in');
+    foundationSheet.setAttribute('font-family', 'system-ui, sans-serif');
+    foundationSheet.dataset.siteSection = 'foundation-plan';
+    studyMark(foundationSheet, 'rect', { width: w, height: h, fill: '#fff' });
+    studyMark(foundationSheet, 'text', { x: margin, y: 78, fill: ink, 'font-size': 32, 'font-weight': 680 }, foundationTitle);
+    studyMark(foundationSheet, 'text', { x: margin, y: 108, fill: ink, 'font-size': 15 },
+      'Parcel 4 · Fitted bearing centres, canal transfers and outboard runway supports');
+    for (const [key,value] of Object.entries({ x: margin, y: 133, width: w - 2 * margin, height: h - 185 }))
+      figure.setAttribute(key, value);
+    foundationSheet.append(figure);
+    sections.push(siteDrawingPreview(foundationSheet, foundationTitle, sections.length));
     sections.push(renderSiteSubgradePlan(siteWorkspace.subgradeStudy(sourceModel), sections.length));
     if (plan.rinseWells) sections.push(renderSiteSubgradePlan(siteWorkspace.subgradeStudy(sourceModel,'rinse'),sections.length));
     sections.push(renderSiteFoundationAxo(study, contextGeometry, scales, pale, sections.length));

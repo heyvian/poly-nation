@@ -252,7 +252,7 @@ function drawCraneInfrastructure(mesh, model, crane, paint, roofVisible, cutY = 
       for (const side of ['inner', 'outer']) {
         if (!axis[side]) continue;
         const radius = side === 'inner' ? roofInner : roofOuter;
-        const bottom = axis.lintel?.[side]?.top ?? (model.siteTransferredColumns?.has(`${axis.j}/${side}`) ? buildStorey(model, 1).underside : 0),
+        const bottom = axis.lintel?.[side]?.top ?? coreSupportSeat(model, model.siteTransferredColumns?.has(`${axis.j}/${side}`)),
           top = Math.min(model.roofPlan.y, cutY);
         if (top > bottom) block(radius, 0, bottom, 0.54, top - bottom, 0.54, paint);
       }
@@ -336,7 +336,7 @@ function drawCantileverAnchorage(mesh, model, crane, paint, cutY, showCore) {
     const { angle } = axis;
     const { block, member } = craneFrame(mesh, angle);
     const bottom = side => axis.lintel?.[side]?.top ??
-      (model.siteTransferredColumns?.has(`${axis.j}/${side}`) ? buildStorey(model, 1).underside : 0),
+      coreSupportSeat(model, model.siteTransferredColumns?.has(`${axis.j}/${side}`)),
       inner = bottom('inner'), outer = bottom('outer');
     if (axis.outer && top > outer) block(roofOuter, 0, outer, 0.83, top - outer, 0.83, paint, true);
     if (axis.inner && top > inner) {

@@ -454,7 +454,7 @@ function siteAssemblyMesh(
     if (group.cyclePart) mesh.groups.at(-1).cyclePart = group.cyclePart;
     // Keep the raised building parts that are drawn to bridge the opening while subtracting the canal below them.
     const protectElevatedParts = (supportPlan?.groundCanalBridge && group.layer === 'Infinite_Rinse_Atrium_Crossing' ||
-      /^(Crane_|Dock(?:ing)?_|Modules?_|Assembly_(?:Open_|Module_|Dock_)|Site_Canal_Lookout_|Atrium_Canal_)/.test(group.layer)) &&
+      /^(Crane_|Dock(?:ing)?_|Modules?_|Assembly_(?:Open_|Module_|Dock_|Columns_|Lift_Core_|Lobby_Transfer_Lintels)|Site_Canal_Lookout_|Atrium_Canal_)/.test(group.layer)) &&
       group.layer !== 'Assembly_Dock_Stack_Supports',
       cut = !protectElevatedParts && (atriumOpening ?? dryGeometry),
       cutHeight = atriumOpening ? supportPlan.atriumSoffit - foundation - 1e-7 : openingTop,

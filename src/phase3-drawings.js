@@ -664,16 +664,28 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
         moduleInteriors: false, slide: false, roofRetail: false };
       const frameMesh = buildAssemblyMesh(design, frameLayers, 0, preview);
       const structure = drawingGeometry(site.plan ? siteWorkspace.composeDesign(frameMesh, model, { includeTerrain: false }) : frameMesh, design,
-        { include: ({ layer }) => /^(Assembly_|Crane_|Swing_(Tower|Crown|Boarding)|Site_Foundation_)/.test(layer) });
+        { include: ({ layer }) => /^(Assembly_|Crane_|Swing_(Tower|Crown|Boarding)|Site_(?:Foundation_|Transfer_Girders|Core_Transfer_Crossheads|Mast_))/.test(layer) });
       const page = phase3Sheet('3A2', 'Structure · Gravity paths and support grid',
-        'The axonometric shows the frame. The section traces gravity loads and the plan locates the radial supports.');
+        'The axonometric shows the frame. The section and plan locate the bearings and transfers.');
       project('3A2', 'Structural axonometric', '', { az: axo, el: 0.55, color: true, page,
         rect: { x: 43, y: 104, width: 690, height: 692 } }, structure);
-      phase3Inset(page, structuralStudyFigure(design, frameLayers, true), { x: 743, y: 137, width: 401, height: 258 });
-      phase3Inset(page, structuralStudyFigure(design, frameLayers, false), { x: 743, y: 416, width: 401, height: 258 });
-      phase3Lines(page, 750, 700, ['Vertical loads run from floor and dock beams to the ring frame and foundations.',
-        'Lobby transfers carry the roof runway across the entrances.',
-        'Load paths are schematic and depend on the selected support system.'], 9, 17);
+      const plan = design.sitePlan, cut = plan && (siteStructuralCut(plan, frameLayers.dockStructure, true) ??
+        siteStructuralCut(plan, frameLayers.dockStructure)), sectionRect = { x: 743, y: 137, width: 401, height: 258 };
+      if (cut) {
+        const a = cut.angle - plan.angle, along = [Math.cos(a), 0, Math.sin(a)], normal = [-along[2], 0, along[0]],
+          focus = [cut.from,cut.to].flatMap(station => [plan.floor - plan.foundation - 10, cut.crown - plan.foundation]
+            .map(height => [along[0]*station,height,along[2]*station]));
+        phase3Text(page, 750, 129, 'A–A  Fitted radial column section', 11, { 'font-weight': 700 });
+        project('3A2', 'Fitted radial column section', '', { az: a + Math.PI / 2, color: true, page, rect: sectionRect, focus,
+          planes: [{ normal, offset: 0 }, { normal, offset: -3.8, flip: true },
+            { normal: along, offset: cut.from, flip: true }, { normal: along, offset: cut.to }]
+        }, structure);
+      } else phase3Inset(page, structuralStudyFigure(design, frameLayers, true), sectionRect);
+      phase3Inset(page, plan ? structuralFoundationFigure(design, cut) : structuralStudyFigure(design, frameLayers, false),
+        { x: 743, y: 416, width: 401, height: 258 });
+      phase3Lines(page, 750, 700, ['Ring beams carry the floor and dock reactions into the column stacks.',
+        plan ? 'Canal transfers carry the interrupted stacks to the dry-bank piles.' : 'Lobby transfers carry the roof runway across the entrances.',
+        'The load paths and supports are shown schematically.'], 9, 17);
       return page;
     },
     () => phase3Axonometric('3A3', 'Circulation · Exploded axonometric',

@@ -63,7 +63,7 @@ function drawCoreLobbyTransfers(mesh, model, grid, cut, color, showJambs = false
     for (const edge of [from, to]) {
       const axis = grid.axes.find(({ angle }) => angDist(angle, edge) < 1e-6);
       if (!axis) continue;
-      const base = model.siteTransferredColumns?.has(`${axis.j}/${side}`) ? buildStorey(model, 1).underside : 0,
+      const base = coreSupportSeat(model, model.siteTransferredColumns?.has(`${axis.j}/${side}`)),
         head = Math.min(bottom + 0.12, cut);
       if (head > base) {
         const [x, , z] = coreSupportPoint(grid, axis, side, 0), size = coreColumnSize(grid, model.crane, axis, side);
@@ -79,6 +79,11 @@ function dockSupportAxis(grid, slot, side) {
 
 function coreSupportPoint(grid, axis, side, y) {
   return [grid[side] * Math.cos(axis.angle), y, grid[side] * Math.sin(axis.angle)];
+}
+
+function coreSupportSeat(model, transferred) {
+  const plan = model.sitePlan;
+  return transferred && plan ? plan.crossingSoffit - plan.foundation : 0;
 }
 
 function coreColumnSize(grid, crane, axis, side) {
@@ -1004,25 +1009,29 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       mark('Assembly_Columns_' + (f + 1));
       for (const axis of grid.axes) for (const side of ['inner', 'outer']) {
         const lintel = axis.lintel[side];
-        if ((!axis.active[side] && !lintel) || !f && model.siteTransferredColumns?.has(`${axis.j}/${side}`)) continue;
-        const bottom = Math.max(f ? y : 0, lintel?.top ?? 0), size = coreColumnSize(grid, model.crane, axis, side);
-        if (soffit > bottom) at(grid[side], axis.angle, bottom, size, soffit - bottom, size, coreFrame);
+        if (!axis.active[side] && !lintel) continue;
+        const seat = coreSupportSeat(model, model.siteTransferredColumns?.has(`${axis.j}/${side}`)),
+          bottom = Math.max(f ? y : 0, seat, lintel?.top ?? 0), size = coreColumnSize(grid, model.crane, axis, side);
+        if (soffit - bottom > 1e-6) at(grid[side], axis.angle, bottom, size, soffit - bottom, size, coreFrame);
       }
       // Reserve the rear line of each lift for the lateral system and keep its public approach open.
-      const lateralBays = coreLateralBays(model, f).filter(({ key }) => f || !model.siteTransferredLifts?.has(key)),
-        bottom = f ? y : 0;
+      const lateralBays = coreLateralBays(model, f).map((bay) => ({ ...bay,
+        bottom: Math.max(f ? y : 0, coreSupportSeat(model, model.siteTransferredLifts?.has(bay.key)))
+      })).filter(({ bottom }) => soffit - bottom > 1e-6);
       if (coreSystem.frame === 'brace') {
         mark(`Assembly_Lift_Core_Posts_L${f + 1}`);
-        for (const { radius, start, end } of lateralBays)
+        for (const { radius, start, end, bottom } of lateralBays)
           for (const angle of [start, end]) at(radius, angle, bottom, 0.25, soffit - bottom, 0.24, coreFrame);
         mark(`Assembly_Lift_Core_Bracing_L${f + 1}`);
-        for (const { radius, start, end } of lateralBays) {
+        for (const { radius, start, end, bottom } of lateralBays) {
           const width = column * 0.41;
-          member(ringPoint(radius, start, base + width / 2), ringPoint(radius, end, soffit - width / 2), width, coreFrame);
+          if (soffit - Math.max(base, bottom) > width)
+            member(ringPoint(radius, start, Math.max(base, bottom) + width / 2),
+              ringPoint(radius, end, soffit - width / 2), width, coreFrame);
         }
       } else {
         mark(`Assembly_Lift_Core_Shear_Walls_L${f + 1}`, 'Paired lateral cores behind the lift openings');
-        for (const { radius, start, end } of lateralBays)
+        for (const { radius, start, end, bottom } of lateralBays)
           sector(radius - 0.13, radius + 0.13, start, end, bottom, soffit - bottom, coreFrame);
       }
     }

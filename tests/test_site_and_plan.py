@@ -120,7 +120,10 @@ with serve_lab(root) as url, sync_playwright() as p:
         paths = siteDistrictVectors(fit, WEST_VILLAGE_CIRCULATION),
         bridges = (proposed) => siteDistrictBridgeCandidates(paths, flat,
           westVillageWaterFromPlan(flat, fit, proposed), [], null).bridges;
-      return bridges(false).length === 2 && bridges(true).length === 38;
+      // The Parcel 4 freight detour added a short span at the branch canal.
+      const proposed = bridges(true);
+      return bridges(false).length === 2 && proposed.length === 39 &&
+        proposed.filter(bridge => bridge.id.startsWith('route-074-')).length === 3;
     }''')
     assert page.evaluate('''() => {
       // Seasonal paving keeps its grain and joint positions in model units.

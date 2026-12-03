@@ -1,5 +1,11 @@
 # Changelog
 
+## Coordinated foundation and transfer drawings and Windows Studio 0.3.19
+
+- Seat the first storey of the canal-side columns and lift-core frames on the fitted transfer deck. The frame uses the correct bearing height for both level and raised canal crossings.
+- Find an additional dry pier pair in the longest outboard runway opening on the default project. Mark the remaining spans beyond the study's 42 m support-layout limit in the foundation plan.
+- Add a fitted foundation and transfer plan and a section through the canal-side column seats. Carry the same fitted geometry into the Phase 3 structural sheet and Studio.
+
 ## Cable-stayed dock details and Windows Studio 0.3.18
 
 - Model the same-storey stays as round steel cables with pinned fork sockets and upper tensioners. Use outboard seats at the dock tips to clear the side rails.
