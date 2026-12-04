@@ -1,5 +1,10 @@
 # Changelog
 
+## Gantry exchange clearance and Windows Studio 0.3.28
+
+- Use four outboard vertical hoist lines and retractable chassis pins. A telescoping underfloor guide moves the cassette between the dock and the open lift zone. Keep the two dry staging cribs and select a new seeded order among the fitted docks each round.
+- Check transfer heights and freight paths against the runway, dock stack and mapped site obstacles. Keep the cassette and hoist aligned through the gantry’s angular wrap in the browser and Studio.
+
 ## Coaster track sketches and Windows Studio 0.3.27
 
 - Fit closed tracks from hand-drawn centre lines, preserving planned crossovers and checking their vertical separation, boarding and supports.

@@ -670,7 +670,11 @@ func _verify_gantry_exchange() -> bool:
 	var original := "Crane_Cycle_Module_%s_0" % int(first.bay)
 	var replacement := "Crane_Cycle_Module_%s_1" % int(first.bay)
 	var gate := "Crane_Cycle_Gate_%s" % int(first.bay)
-	for part in [original,replacement,gate,"barge","trolley","spreader","cable0"]:
+	var parts := [original,replacement,gate,"barge","trolley","spreader","cable0"]
+	var fitted: bool = exchange.data.has("rig")
+	if fitted:
+		parts.append_array(["bridge","bridgeHead","shoe0","pin0"])
+	for part in parts:
 		if site_motion.parts.get(part,[]).is_empty():
 			_fail("Missing gantry geometry for " + part)
 			return false
@@ -680,9 +684,16 @@ func _verify_gantry_exchange() -> bool:
 		_fail("The original cassette did not start in its dock.")
 		return false
 	var installed := false
+	var transfer_clear := not fitted
 	for frame in exchange.data.phases:
 		if int(frame.bay) != int(first.bay) or frame.unload or frame.boarding:
 			continue
+		if fitted and original in frame.changed and not original in frame.arc and float(frame.to.bridge[5]) > 5:
+			exchange.clock = (float(frame.start)+float(frame.end))*0.5
+			site_motion.advance(0.0)
+			var guide: Transform3D = site_motion.transform_for("bridge")
+			var pin: Transform3D = site_motion.transform_for("pin0")
+			transfer_clear = guide.basis.determinant() > 5.0 and is_equal_approx(pin.basis.determinant(),0.06)
 		exchange.clock = float(frame.end)-0.001
 		site_motion.advance(0.0)
 		if site_motion.transform_for(replacement).is_equal_approx(Transform3D.IDENTITY) and 			not site_motion.transform_for(original).is_equal_approx(Transform3D.IDENTITY):
@@ -692,6 +703,9 @@ func _verify_gantry_exchange() -> bool:
 	site_motion.advance(0.0)
 	if not installed:
 		_fail("The gantry did not install the replacement cassette.")
+		return false
+	if not transfer_clear:
+		_fail("The loaded cassette did not roll with guides extended and chassis pins retracted.")
 		return false
 	print("NATIVE_GANTRY automatic module exchange verified")
 	return true

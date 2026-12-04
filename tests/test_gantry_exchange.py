@@ -38,9 +38,36 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         'The realigned main crossing did not clear the gantry ring');
       check(!obstacles(shaft,plan.moduleBerth.deck,plan.foundation+m.crane.head,false),
         'An overhead obstruction returned to the barge pickup');
+      check(exchange.candidates.length >= 3,'The published layout gives too little choice of docks');
+      const size = exchange.candidates.length, visits = cycle.phases.filter(p=>p.unload).map(p=>p.bay),
+        orders = Array.from({length:4},(_,i)=>visits.slice(i*size,(i+1)*size));
+      check(orders.every(order=>new Set(order).size===size) && new Set(orders.map(JSON.stringify)).size>1 &&
+        visits.every((id,i)=>id!==visits[(i+1)%visits.length]),'Dock order never reshuffled or repeated the same module');
       for (const [index,phase] of cycle.phases.entries()) {
         const f = craneCycleFrame(cycle,phase.start), mid = craneCycleFrame(cycle,(phase.start+phase.end)/2);
         check(Object.values(mid.poses).every(p=>p.every(Number.isFinite)),'Non-finite part pose');
+        const roll = phase.action.startsWith('Roll ');
+        if (roll || phase.attached) for (const fraction of [0,0.125,0.25,0.5,0.75,0.875]) {
+          const { poses } = craneCycleFrame(cycle,phase.start+(phase.end-phase.start)*fraction),
+            cargo = poses[phase.cargo], { hook, bridge, spreader } = poses, { rig } = cycle;
+          if (roll) {
+            check(hook[4]===0 && hook[1]-0.12>cargo[1]+MODULE.height+0.5,'A shoe or pin hung in the rolling lane');
+            check(Math.abs(Math.hypot(bridge[0],bridge[2])-bridge[5]-m.crane.dockTip-0.04)<1e-6 &&
+              Math.abs(bridge[1]+0.08-cargo[1]+MODULE_CASSETTE_DEPTH)<1e-6,'The guide rails missed the dock landing');
+          } else {
+            check(point(hook,[cargo[0],cargo[1]+rig.pinHeight,cargo[2]]) && angDist(hook[3],cargo[3])<1e-6,
+              'The loaded shoes slid or rotated through the cassette');
+            check(spreader[1]-0.07>cargo[1]+MODULE.height+0.4,'The overhead crosshead touched the load');
+          }
+          for (let i=0;i<4;i++) {
+            const cable = poses['cable'+i], shoe = poses['shoe'+i], pin = poses['pin'+i],
+              side = (cable[2]-hook[2])*Math.cos(hook[3])-(cable[0]-hook[0])*Math.sin(hook[3]);
+            check(Math.abs(side) > MODULE.width/2+0.5 && point(cable,[shoe[0],shoe[1]+rig.socketTop,shoe[2]]) &&
+              Math.abs(cable[1]+cable[4]-spreader[1]-rig.cableTop)<1e-6,'A vertical hoist line lost its clear lifting point');
+            check(Math.hypot(cable[0],cable[2])>m.crane.dockTip+0.32 && pin[6]===(roll?0.06:1),
+              'A hoist line reached the stack or its pin moved prematurely');
+          }
+        }
         if (!phase.travel) continue;
         const end = craneCycleFrame(cycle,phase.end-1e-5);
         check(Math.abs(end.poses.gantry[3]-f.poses.gantry[3]-TAU)<1e-5,'Ride lap was not a complete forward turn');
@@ -48,20 +75,22 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
           'Trolley left the radial rail on a circuit');
         check(index > 0 && cycle.phases[index-1].boarding,'Missing boarding stop');
       }
-      check(cycle.phases.filter(p=>p.travel).length===4*exchange.candidates.length,'Lap count');
-      check(cycle.phases.filter(p=>p.unload).length===2*exchange.candidates.length,'Unload count');
+      check(cycle.phases.filter(p=>p.travel).length===8*size,'Lap count');
+      check(visits.length===4*size,'Unload count');
+      const crib = ({a,r,base}) => craneCyclePose(a,r,base);
       const staged = at('Set the incoming module on the ground');
-      check(point(staged.poses[a],dock) && staged.poses[b][1]<2 && staged.locked===first.slot.i,
+      check(point(staged.poses[a],dock) && point(staged.poses[b],crib(first.pads[0])) && staged.locked===first.slot.i,
         'Incoming module did not reach its crib while the original stayed docked');
       const both = at('Set the outgoing module on the ground');
-      check(both.poses[a][1]<2 && !point(both.poses[a],both.poses[b]),'The modules share a staging crib');
+      check(point(both.poses[a],crib(first.pads[1])) && point(both.poses[b],crib(first.pads[0])) &&
+        !point(both.poses[a],both.poses[b]),'The modules share a staging crib');
       check(both.poses[gate][1] > -10,'Dock shutter is missing');
       const installed = at('Roll the incoming module into the vacated dock');
       check(point(installed.poses[b],dock) && point(installed.poses[a],both.poses[a]),'Wrong module installed');
       const returned = at('Set the outgoing module on the barge');
       check(point(returned.poses[b],dock) && point(returned.poses[a],
         [exchange.berth.localPoint[0],returned.poses[a][1],exchange.berth.localPoint[1]]),'Wrong module returned to barge');
-      const next = cycle.phases.filter(p=>p.unload)[exchange.candidates.length];
+      const next = cycle.phases.filter(p=>p.unload).slice(size).find(p=>p.bay===first.slot.i);
       check(point(craneCycleFrame(cycle,next.start).poses[b],dock),'Original dock role failed to alternate');
 
       const assignments = materialWorkspace.assignments(),
@@ -77,4 +106,4 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       check(!craneExchangePlan(m,'idle'),'The barge dispatched across winter ice');
       return exchange.candidates.length;
     }''')
-    print(f'All gantry rotations, shutters, cassette handoffs and winter fallback passed for {result} candidate bays.')
+    print(f'Gantry laps, shuffled selection, hoist clearance, guide alignment and cassette handoffs passed for {result} bays.')
