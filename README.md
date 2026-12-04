@@ -2,6 +2,6 @@
 
 Download the ZIP, extract all files into one folder, and run **Poly Nation Studio.exe**. Open or drop your project JSON into the window.
 
-[Download Studio 0.3.46 for Windows x64](https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/desktop-v0.3.46/Poly-Nation-Studio-Windows-x64.zip)
+[Download Studio 0.3.47 for Windows x64](https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/desktop-v0.3.47/Poly-Nation-Studio-Windows-x64.zip)
 
 [Release coverage and source](https://github.com/heyvian/poly-nation/blob/main/desktop/README.md)
