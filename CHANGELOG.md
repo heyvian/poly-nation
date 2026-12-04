@@ -4,6 +4,7 @@
 
 - Capture the first hyperlapse frame when recording starts. Hold the last available frame through a slow render so short clips save and retain the chosen playback speed.
 - Clear vertex attributes when closing a WebGL workspace so the sky draws correctly on reopening.
+- Apply Alberta’s year-round UTC−6 in both solvers from June 18, 2026. [Official Time Act](https://kings-printer.alberta.ca/Documents/Acts/O05p7.pdf)
 
 ## Geometry and project state review in Studio 0.3.40 and on the web
 
