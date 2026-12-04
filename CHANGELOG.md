@@ -5,6 +5,7 @@
 - Show low-poly Calgary context in Studio using public building outlines and roof heights. Omit buildings that touch the registered West Village study boundary.
 - Keep paper and orientation controls above the Drawings preview, with format choices across drawing and document modes. Fit module floor sheets to one paper size, grid, orientation and scale across the entire set.
 - Save and recall named drawing views with project JSON. Use concise SVG filenames and PDF print titles with the view, direction or floor, saved name and scale where applicable.
+- Centre building and site drawings on the mast. Printed floor plans use the mast centre when selected.
 
 ## Ride details, night photography and materials in Studio 0.3.37
 

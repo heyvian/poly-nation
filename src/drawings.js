@@ -54,8 +54,10 @@ const openDrawingWorkspace = (() => {
     moduleFloorGap = 12;
   const documentDefaultPaper = { programme:'tabloid', circulation:'letter', structure:'letter',
     cranes:'tabloid','site-sections':'tabloid','site-subgrade':'tabloid',phase3:'a0' };
-  const floorSetPlacement = () => settings.placement.planCenter
-    ? { ...settings.placement, ground:false } : centeredPlacement();
+  const floorSetPlacement = () => settings.placement.planCenter || settings.placement.mastCenter
+    ? { ...settings.placement, ground:false,
+        planCenter:settings.placement.mastCenter ? {x:0,y:0} : settings.placement.planCenter }
+    : centeredPlacement();
   const siteDrawingDocument = () => ['site-sections', 'site-subgrade'].includes(settings.document);
   footer.setAttribute('fill', '#243c30');
   footer.setAttribute('font-family', 'system-ui, sans-serif');
@@ -234,6 +236,7 @@ const openDrawingWorkspace = (() => {
           x: Number.isFinite(saved.placement?.x) ? saved.placement.x : 0,
           y: Number.isFinite(saved.placement?.y) ? saved.placement.y : 0,
           ground: saved.placement?.ground === true,
+          ...(saved.placement?.mastCenter === true && {mastCenter:true}),
           modelUnits: saved.placement?.modelUnits === true,
           ...(Number.isFinite(saved.placement?.planCenter?.x) && Number.isFinite(saved.placement?.planCenter?.y) &&
             {planCenter:{x:saved.placement.planCenter.x,y:saved.placement.planCenter.y}})
@@ -560,7 +563,9 @@ const openDrawingWorkspace = (() => {
       Boolean(settings.detail) || settings.view !== 'plan';
     sheet.classList.toggle('planset', allPlans());
     $('placeDrawingPlane').disabled = allPlans();
-    $('centerDrawing').disabled = Boolean(settings.detail) || allPlans();
+    $('centerDrawing').disabled = Boolean(settings.detail);
+    $('centerDrawing').title = settings.view === 'aligned' && selectedLobby(currentPlane())
+      ? 'Centre the shared lobby at the current scale' : 'Centre on the mast at the current scale';
     $('drawingCutFillField').hidden = Boolean(settings.detail);
     $('drawingCutFill').disabled = !currentPlane() && !allPlans();
     $('drawingCutFill').checked = settings.cutFill;
@@ -2264,6 +2269,7 @@ const openDrawingWorkspace = (() => {
       }
       const camera = settings.detail ? null : viewCamera();
       const optics = camera && sectionOptics(), lobby = camera && focusedLobbyPlan();
+      const clips = drawingClips(settings.planes);
       $('groundDrawing').disabled = !camera || Math.abs(Math.cos(camera.el)) <= 0.01;
       if (!allPlans()) floorTiles.replaceChildren();
       rendered = settings.detail
@@ -2273,11 +2279,11 @@ const openDrawingWorkspace = (() => {
           : renderDrawing(
               geometry,
               camera,
-              drawingClips(settings.planes),
+              clips,
               paper,
               settings.scale,
               settings.glazing,
-              settings.placement,
+              drawingPlacement(clips),
               settings.mode !== 'linework',
               settings.pens,
               { sectionLens: optics, focus: lobby ? lobbyPlanFrame(lobby, includeSite) : null,
@@ -2449,6 +2455,18 @@ const openDrawingWorkspace = (() => {
       flip: plane.flip,
       offset: planeHeight(plane)
     }));
+  }
+  function drawingPlacement(clips) {
+    if (!settings.placement.mastCenter) return settings.placement;
+    const height = sourceModel.feature.ride.height;
+    let low = 0, high = height;
+    for (const {normal,offset,flip} of clips) {
+      if (normal[1] !== 1) continue;
+      if (flip) low = Math.max(low,offset);
+      else high = Math.min(high,offset);
+    }
+    const y = low <= high ? (low+high)/2 : clamp(high,0,height);
+    return {...settings.placement, modelAnchor:[0,y,0]};
   }
   function stopPlacing() {
     placing = false;
@@ -2955,6 +2973,7 @@ const openDrawingWorkspace = (() => {
   };
   $('centerDrawing').onclick = () => {
     settings.placement = centeredPlacement();
+    if (settings.view !== 'aligned' || !selectedLobby(currentPlane())) settings.placement.mastCenter = true;
     queueDrawing();
   };
   $('groundDrawing').onclick = () => {

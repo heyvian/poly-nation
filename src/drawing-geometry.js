@@ -741,12 +741,22 @@ function renderDrawing(
         (fitBounds.right - fitBounds.left) / (width - margin * 2),
         (fitBounds.bottom - fitBounds.top) / drawingHeight
       ),
-    fittedDenominator = scales.find((value) => value >= required) ?? Math.ceil(required),
+    fittedDenominator = scales.find((value) => value >= required) ?? Math.ceil(required);
+  // Calibrate the lens at fit scale so a detail can stay anchored when the
+  // printed scale changes. Project the mast through that same lens.
+  const lensY = sectionLens?.eyeLevel == null ? midY : clamp(-sectionLens.eyeLevel,bounds.top,bounds.bottom),
+    focalDistance = sectionLens &&
+      (sectionLens.focalDistance ?? (sectionLens.millimetres*(width-margin*2)*fittedDenominator) /
+        (36*1000*pixelsPerMillimetre)),
     denominator = scaleChoice === 'auto' ? fittedDenominator : Number(scaleChoice),
     scale = (1000 * pixelsPerMillimetre) / denominator,
     offsetScale = placement.modelUnits ? scale : pixelsPerMillimetre,
     planCenter = camera.el === Math.PI/2 && placement.planCenter,
-    projectedCenter = planCenter ? projectToView([planCenter.x,0,planCenter.y]) : [midX,midY],
+    anchor = planCenter ? [planCenter.x,0,planCenter.y] : placement.modelAnchor,
+    anchorInView = anchor ? projectToView(anchor) : [midX,midY],
+    projectedCenter = placement.modelAnchor && sectionLens
+      ? sectionLensProjection(sectionLens.cutDepth,focalDistance,midX,lensY).project(anchorInView)
+      : anchorInView,
     originX = width / 2 - projectedCenter[0] * scale + placement.x * offsetScale,
     centeredY = margin + drawingHeight / 2 - projectedCenter[1] * scale,
     groundY = margin + drawingHeight - 5 * pixelsPerMillimetre,
@@ -758,17 +768,7 @@ function renderDrawing(
     paint = hybrid ? new ImageData(width, height) : null,
     sun = unit([-0.4, 1, 0.65]),
     cutLines = [];
-  // Calibrate the lens at fit scale. Changing the printed scale enlarges the same projected
-  // drawing, so a detail beyond the cut can stay anchored just like a detail on the cut.
-  const lensY =
-      sectionLens?.eyeLevel == null
-        ? midY
-        : clamp(-sectionLens.eyeLevel, bounds.top, bounds.bottom),
-    focalDistance =
-      sectionLens &&
-      (sectionLens.focalDistance ?? (sectionLens.millimetres * (width - margin * 2) * fittedDenominator) /
-        (36 * 1000 * pixelsPerMillimetre)),
-    optics =
+  const optics =
       sectionLens &&
       sectionLensProjection(
         sectionLens.cutDepth,
