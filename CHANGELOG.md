@@ -1,5 +1,9 @@
 # Changelog
 
+## Winter geometry cleanup in Studio 0.3.43 and on the web
+
+- Share the four corner posts between the walls of each winter patio shelter.
+
 ## Site geometry cleanup in Studio 0.3.42 and on the web
 
 - Draw the visible pavement aggregate once where paths, furniture pads and bridge approaches share the same surface.

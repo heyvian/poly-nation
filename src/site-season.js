@@ -517,8 +517,8 @@ function drawWinterPatioEnclosures(mesh, model, plan, options = { modules: true,
     for (const r of [start,end]) {
       for (const [a,b] of r===start ? [[-half,-0.56],[0.56,half]] : [[-half,half]]) {
         pane(at(r,a,floor+0.15),at(r,b,floor+0.15),at(r,b,eave),at(r,a,eave));
-        member(at(r,a,floor),at(r,a,eave));
-        member(at(r,b,floor),at(r,b,eave));
+        if (a > -half) member(at(r,a,floor),at(r,a,eave));
+        if (b < half) member(at(r,b,floor),at(r,b,eave));
       }
       member(at(r,-half,eave),at(r,half,eave));
     }
