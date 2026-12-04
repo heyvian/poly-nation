@@ -130,7 +130,7 @@ function desktopScene(mesh, center, finishResolver, live = false) {
       const keyFor = i => {
         const style = finishes[i/10] || (layer === 'Desktop_Swing_Chain' ? RENDER_SURFACE.steel : 0);
         const blend = kind === 'glass' && (circuit !== undefined || a[i+9] < 0.99);
-        const tile = city ? `city/${Math.floor(a[i]/480)}/${Math.floor(a[i+2]/480)}` :
+        const tile = city ? `city/${group.cityCell ?? Math.floor(a[i]/480) + '/' + Math.floor(a[i+2]/480)}` :
           layer === 'Desktop_Site_Light_Pools' ? layer : binding ? label : bounds(a[i],a[i+1],a[i+2]);
         const rideLens = kind === 'solid' && a[i+9] === RIDE_LENS,
           collides = physical && !rideLens && under(layer, kind, a, i);
@@ -142,7 +142,8 @@ function desktopScene(mesh, center, finishResolver, live = false) {
       for (let i = from; i+29 < end; i += 30) {
         if (!hasFace(a, i)) continue;
         const key = keyFor(i);
-        if (!bins.has(key)) bins.set(key, { key, name: label, occupied, cycleDoor, city, count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
+        if (!bins.has(key)) bins.set(key, { key, name: label, occupied, cycleDoor, city, cityRange: group.cityRange,
+          count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
         bins.get(key).count += 3;
       }
     }
@@ -180,7 +181,7 @@ function desktopScene(mesh, center, finishResolver, live = false) {
       bin.write += 28;
     }
   }
-  const moving = {}, finishes = {}, occupied = [], passengers = [], litNodes = {}, cityNodes = [];
+  const moving = {}, finishes = {}, occupied = [], passengers = [], litNodes = {}, cityNodes = [], cityRanges = {};
   for (const bin of bins.values()) {
     const [, profile, alpha, solid, binding, detailed, sheen, crossGrain,,,circuit] = bin.key.split('|'),
       material = profile + '/' + alpha;
@@ -205,13 +206,16 @@ function desktopScene(mesh, center, finishResolver, live = false) {
     if (bin.cycleDoor) (moving[bin.cycleDoor] ??= []).push(name);
     if (bin.occupied) occupied.push(name);
     if (bin.occupied === 'passenger') passengers.push(name);
-    if (bin.city) cityNodes.push(name);
+    if (bin.city) {
+      cityNodes.push(name);
+      cityRanges[name] = bin.cityRange;
+    }
     if (circuit !== '') (litNodes[circuit] ??= []).push(name);
   }
   doc.buffers[0].byteLength = size;
   const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
     chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
-  return { moving, finishes, occupied, passengers, litNodes, fixtureLights, cityNodes, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
+  return { moving, finishes, occupied, passengers, litNodes, fixtureLights, cityNodes, cityRanges, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
@@ -286,7 +290,7 @@ async function bakeDesktopProject() {
       life = live ? desktopLife(scene,graph,point,authored) : null,
       cityCount = live && district ? await desktopCalgaryContext(mesh,plan.terrain,siteWorkspace.registration,conditions.winter) : 0,
       exteriorLights = desktopLightFields(mesh,live),
-      {moving,finishes,occupied,passengers,litNodes,fixtureLights,cityNodes,geometry} =
+      {moving,finishes,occupied,passengers,litNodes,fixtureLights,cityNodes,cityRanges,geometry} =
         desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments),live),
       lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
@@ -320,7 +324,7 @@ async function bakeDesktopProject() {
       ...(live && mesh.atriumFins && { atriumFins: {
         mode:mesh.atriumFins.mode, chord:ATRIUM_FIN.chord, blades:mesh.atriumFins.blades
       } }),
-      ...(cityCount && {cityContext:{ count:cityCount,nodes:cityNodes }}),
+      ...(cityCount && {cityContext:{ count:cityCount,nodes:cityNodes,ranges:cityRanges }}),
       moduleLighting: { circuits:[...(mesh.moduleLights?.circuits.values() ?? [])], nodes:litNodes },
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36).map(light=>({
         position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),

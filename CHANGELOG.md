@@ -1,5 +1,10 @@
 # Changelog
 
+## Calgary context in Studio 0.3.47
+
+- Expand the surroundings using an October 2026 building-outline archive and reported or estimated roof heights. Add mapped neighboring blocks, downtown massing and an extended river and terrain backdrop.
+- Batch buildings in 320 m cells and limit their draw distance by height. Shorter buildings stop drawing sooner than the skyline.
+
 ## Clothing details in Studio 0.3.46
 
 - Vary the garments on each line and add visible shirt collars and pockets, trouser stitching and dress hems.

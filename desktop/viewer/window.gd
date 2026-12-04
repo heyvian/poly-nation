@@ -281,7 +281,7 @@ func _ready() -> void:
 	life_box.hide()
 	city_context = CheckBox.new()
 	city_context.text = "Show Calgary context"
-	city_context.tooltip_text = "Low-detail surroundings from City of Calgary 3D Buildings"
+	city_context.tooltip_text = "City of Calgary and OpenStreetMap outlines. Street blocks have a shorter draw distance than the skyline."
 	city_context.toggled.connect(func(enabled): city_context_changed.emit(enabled))
 	action_column.add_child(city_context)
 	city_context.hide()

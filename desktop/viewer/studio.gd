@@ -735,11 +735,16 @@ func _verify_city_context() -> bool:
 	var context: Dictionary = scene_meta.get("cityContext",{})
 	if context.is_empty():
 		return true
+	var ranges: Dictionary = context.get("ranges", {})
 	_show_city(false)
 	for id in context.nodes:
 		var mesh: MeshInstance3D = baked_nodes[id]
 		if mesh.visible or mesh.get_child_count() > 0:
 			_fail("Calgary context could not be hidden or added a collision body.")
+			return false
+		if ranges.has(id) and (mesh.visibility_range_end != float(ranges[id])
+			or mesh.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF):
+			_fail("Calgary context did not receive its distance limit and shadow settings.")
 			return false
 	_show_city(true)
 	if not baked_nodes[context.nodes[0]].visible or view.far <= 4000.0:
@@ -1107,12 +1112,18 @@ func _install_scene(result: Dictionary) -> void:
 	var prepared: bool = replacement.has_meta("studio_prepared")
 	var nodes := {}
 	var finish_data: Dictionary = result.metadata.get("finishes", {})
+	var city_ranges: Dictionary = result.metadata.get("cityContext",{}).get("ranges",{})
 	var meshes := replacement.find_children("*", "MeshInstance3D", true, false)
 	for i in range(meshes.size()):
 		var mesh: MeshInstance3D = meshes[i]
 		nodes[String(mesh.name)] = mesh
 		if prepared:
 			continue
+		if city_ranges.has(String(mesh.name)):
+			mesh.visibility_range_end = float(city_ranges[String(mesh.name)])
+			mesh.visibility_range_end_margin = 150.0
+			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		for surface in range(mesh.mesh.get_surface_count()):
 			var original: Material = mesh.mesh.surface_get_material(surface)
 			var detail: Array = finish_data.get(String(mesh.name), [])
@@ -1451,7 +1462,7 @@ func _show_city(enabled: bool) -> void:
 	var context: Array = scene_meta.get("cityContext",{}).get("nodes",[])
 	for id in context:
 		baked_nodes[id].visible = enabled
-	view.far = 5100.0 if enabled and not context.is_empty() else 2300.0
+	view.far = 6300.0 if enabled and not context.is_empty() else 2300.0
 	ui.show_city_context(not context.is_empty(),enabled)
 
 func _process(delta: float) -> void:

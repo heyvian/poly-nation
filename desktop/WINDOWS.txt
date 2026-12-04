@@ -41,7 +41,10 @@ module claddings, painted shells, concrete, paving, grass and snow. The existing
 hooded fixtures cast warm downlight toward their paths and platforms at night.
 Their light stays visible on those surfaces from the tower swing and drone.
 
-Show Calgary context adds low-detail massing beyond the West Village boundary.
+Show Calgary context adds mapped buildings beyond the West Village boundary.
+Street blocks have a shorter draw distance than the skyline. Map data © OpenStreetMap
+contributors under ODbL 1.0. Contains information licensed under the Open Government
+Licence – City of Calgary. Source credits are in generator/assets/site/calgary-massing.json.
 Contains information licensed under the Open Government Licence – City of
 Calgary. Source: https://data.calgary.ca/d/cchr-krqg
 

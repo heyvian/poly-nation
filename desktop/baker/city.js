@@ -1,9 +1,11 @@
 'use strict';
 
 const CALGARY_MASSING_LAYER = 'Desktop_Calgary_Context';
+const CALGARY_CITY_CELL = 320;
+const CALGARY_LAND_RANGE = 5900;
 
-// The full study limit is wider than Parcel 4. Test the whole outline, including
-// edges that could cross the registered boundary with every corner outside.
+// The registered study limit includes every design parcel. Keep all outside
+// massing out of that rectangle, including outlines with edges crossing it.
 function outsideWestVillage(outline, registration) {
   const [left, top, right, bottom] = WEST_VILLAGE_PLAN.limits,
     page = outline.map(point => westVillageToPage(point, registration));
@@ -11,43 +13,119 @@ function outsideWestVillage(outline, registration) {
     page.every(([,y]) => y < top) || page.every(([,y]) => y > bottom);
 }
 
-// Continue the bare terrain east to the downtown footprints. The first row
-// shares the saved DEM's edge, then surveyed building grades guide the coarse
-// grid. Reuse the grid's triangle interpolation to seat the distant buildings.
+function calgaryGroundAxis(half, count, min, max) {
+  const west = Math.max(0, Math.ceil((-half - min) / 110)),
+    east = Math.max(0, Math.ceil((max - half) / 110));
+  return [
+    ...Array.from({ length: west }, (_, i) => -half - 110 * (west - i)),
+    ...Array.from({ length: count }, (_, i) => -half + 2 * half * i / (count - 1)),
+    ...Array.from({ length: east }, (_, i) => half + 110 * (i + 1))
+  ];
+}
+
+function calgaryGridIndex(axis, coordinate) {
+  let low = 0, high = axis.length - 1;
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
+    if (axis[middle] <= coordinate) low = middle;
+    else high = middle;
+  }
+  return low;
+}
+
+// Blend coarse grades sampled from the building survey into the saved DEM
+// along all four edges. The original terrain sample positions stay on the seam.
 function desktopCalgaryGround(mesh, terrain, buildings, registration, winter) {
-  const half = terrain.size/2,
-    east = Math.min(-half,...buildings.flatMap(({ outline }) => outline.map(([x]) => x)))-120,
-    columns = Math.max(1,Math.ceil((-half-east)/150)), rows = terrain.count-1,
-    dx = (-half-east)/columns, dz = terrain.size/rows,
-    samples = buildings.filter(({ center }) => center[0] < -half+360),
-    north = row => half-row*dz, easting = column => -half-column*dx;
-  const grid = Array.from({length:columns+1},(_,column)=>Array.from({length:rows+1},(_,row)=>{
-    const x = easting(column), z = north(row), edge = siteTerrainHeight(terrain,-half,z);
-    if (!column || !samples.length) return [x,edge,z];
-    let weighted = 0, weight = 0;
-    for (const { center:[u,v], grade } of samples) {
-      const influence = 1/(Math.hypot(x-u,z-v)+60)**3;
-      weighted += (grade-terrain.datum)*influence;
-      weight += influence;
+  const half = terrain.size / 2, bounds = [-half, -half, half, half],
+    bays = new Map(), sampleSize = 120;
+  function surveyKey(x, z) {
+    return x + '/' + z;
+  }
+  for (const { outline, center:[x,z], grade } of buildings) {
+    for (const [u,v] of outline) {
+      bounds[0] = Math.min(bounds[0], u); bounds[2] = Math.max(bounds[2], u);
+      bounds[1] = Math.min(bounds[1], v); bounds[3] = Math.max(bounds[3], v);
     }
-    return [x,edge+(weighted/weight-edge)*clamp(column*dx/420,0,1),z];
-  }));
-  const paint = rgb(winter ? '#e5edef' : '#afbf9b');
-  mesh.mark(CALGARY_MASSING_LAYER,'Distant topographic ground');
-  for (let column=0; column<columns; column++) for (let row=0; row<rows; row++) {
-    const a=grid[column][row], b=grid[column+1][row], c=grid[column][row+1], d=grid[column+1][row+1];
-    if (!outsideWestVillage([a,b,d,c].map(([x,,z])=>[x,z]),registration)) continue;
+    if (!Number.isFinite(grade)) continue;
+    const key = surveyKey(Math.floor(x / sampleSize), Math.floor(z / sampleSize)),
+      cell = bays.get(key) ?? { x:0, z:0, grade:0, count:0 };
+    cell.x += x;
+    cell.z += z;
+    cell.grade += grade - terrain.datum;
+    cell.count++;
+    bays.set(key, cell);
+  }
+  const xs = calgaryGroundAxis(half, terrain.count, bounds[0] - 95, bounds[2] + 95),
+    zs = calgaryGroundAxis(half, terrain.count, bounds[1] - 95, bounds[3] + 95),
+    seam = (x,z) => siteTerrainHeight(terrain, clamp(x,-half,half), clamp(z,-half,half));
+  function fittedGrade(x, z) {
+    const edge = seam(x,z), beyond = Math.max(Math.abs(x), Math.abs(z)) - half;
+    if (beyond <= 0) return edge;
+    const u = Math.floor(x / sampleSize), v = Math.floor(z / sampleSize);
+    let weighted = 0, total = 0;
+    for (let a = u - 2; a <= u + 2; a++) for (let b = v - 2; b <= v + 2; b++) {
+      const cell = bays.get(surveyKey(a,b));
+      if (!cell) continue;
+      const distance = Math.hypot(x - cell.x / cell.count, z - cell.z / cell.count),
+        weight = 1 / (distance + 22) ** 3;
+      weighted += cell.grade * weight / cell.count;
+      total += weight;
+    }
+    return total ? edge + (weighted / total - edge) * clamp(beyond / 180,0,1) : edge;
+  }
+  const grid = xs.map(x => zs.map(z => [x,fittedGrade(x,z),z])), valid = new Set(),
+    outside = (a,d) => a[0] >= half || d[0] <= -half || a[2] >= half || d[2] <= -half,
+    paint = rgb(winter ? '#dce5e7' : '#aab68f');
+  mesh.mark(CALGARY_MASSING_LAYER,'Calgary terrain outside the study');
+  mesh.groups.at(-1).cityRange = CALGARY_LAND_RANGE;
+  for (let i=0; i<xs.length-1; i++) for (let j=0; j<zs.length-1; j++) {
+    const a=grid[i][j], b=grid[i+1][j], c=grid[i][j+1], d=grid[i+1][j+1];
+    if (!outside(a,d) || !outsideWestVillage([a,b,d,c].map(([x,,z])=>[x,z]),registration)) continue;
+    valid.add(i * zs.length + j);
     mesh.tri(a,c,b,paint);
     mesh.tri(d,b,c,paint);
   }
-  return (x,z) => {
-    if (x >= -half) return siteTerrainHeight(terrain,x,z);
-    const u=clamp((-half-x)/dx,0,columns), v=clamp((half-z)/dz,0,rows),
-      col=Math.min(columns-1,Math.floor(u)), row=Math.min(rows-1,Math.floor(v)),
-      s=u-col, t=v-row, a=grid[col][row][1], b=grid[col+1][row][1],
-      c=grid[col][row+1][1], d=grid[col+1][row+1][1];
+  function height(x,z) {
+    if (Math.abs(x)<=half && Math.abs(z)<=half) return siteTerrainHeight(terrain,x,z);
+    const i = calgaryGridIndex(xs,x), j = calgaryGridIndex(zs,z),
+      s = clamp((x-xs[i])/(xs[i+1]-xs[i]),0,1), t = clamp((z-zs[j])/(zs[j+1]-zs[j]),0,1),
+      a=grid[i][j][1], b=grid[i+1][j][1], c=grid[i][j+1][1], d=grid[i+1][j+1][1];
     return s+t <= 1 ? a+(b-a)*s+(c-a)*t : d+(c-d)*(1-s)+(b-d)*(1-t);
-  };
+  }
+  return { height, xs, zs, valid };
+}
+
+// Colour the continuation of the mapped river on the same triangles used for
+// the outer terrain so the shore doesn't float at a break in the grade.
+function drawCalgaryRiver(mesh, rivers, { height, xs, zs, valid }, winter) {
+  mesh.mark(CALGARY_MASSING_LAYER,'Calgary river beyond the study terrain');
+  mesh.groups.at(-1).cityRange = CALGARY_LAND_RANGE;
+  const paint = rgb(winter ? '#a9bec6' : '#729eae');
+  for (const outline of rivers) {
+    for (const triangle of extrudePolygon(outline,0,1)) {
+      if (triangle.some(point=>point[2]!==1)) continue;
+      const tx=triangle.map(p=>p[0]), tz=triangle.map(p=>p[1]),
+        a=calgaryGridIndex(xs,Math.min(...tx)), b=calgaryGridIndex(xs,Math.max(...tx)),
+        c=calgaryGridIndex(zs,Math.min(...tz)), d=calgaryGridIndex(zs,Math.max(...tz)),
+        face = triangle.map(([x,z])=>[x,0,z]);
+      for (let i=a; i<=b; i++) for (let j=c; j<=d; j++) {
+        if (!valid.has(i * zs.length + j)) continue;
+        const x=xs[i], z=zs[j], u=xs[i+1], v=zs[j+1],
+          polygon = trimDrawingFace(face, [
+            { x:-1,y:0,z:0,level:-x }, { x:1,y:0,z:0,level:u },
+            { x:0,y:0,z:-1,level:-z }, { x:0,y:0,z:1,level:v }
+          ]);
+        if (polygon.length<3) continue;
+        const p=1/(u-x), q=1/(v-z), cut=p*x+q*z+1;
+        for (const sign of [-1,1]) {
+          const patch = clipDrawingPolygon(polygon,{ x:p*sign,y:0,z:q*sign,level:cut*sign });
+          if (patch.length<3) continue;
+          const points = patch.map(([sx,,sz])=>[sx,height(sx,sz)+0.055,sz]);
+          for (let k=1; k<points.length-1; k++) mesh.tri(points[0],points[k+1],points[k],paint);
+        }
+      }
+    }
+  }
 }
 
 async function desktopCalgaryContext(mesh, terrain, registration, winter) {
@@ -59,37 +137,45 @@ async function desktopCalgaryContext(mesh, terrain, registration, winter) {
   } catch {
     return 0;
   }
-  const { project } = siteCoordinates(WEST_VILLAGE_PLAN.terrainCentre), half = terrain.size/2,
-    buildings = stock.buildings.flatMap(([height,grade,ring]) => {
-      const outline = ring.map(([lon,lat]) => project({ lat, lon }));
-      if (outline.some(([x,z]) => x > half || Math.abs(z) > half) || !outsideWestVillage(outline,registration)) return [];
-      const center = outline.reduce(([x,z],[u,v])=>[x+u/outline.length,z+v/outline.length],[0,0]);
-      return [{ height, grade, outline, center }];
-    });
+  if (stock.version !== 2) return 0;
+  const buildings = stock.buildings.flatMap(([height,grade,outline]) => {
+    if (!outsideWestVillage(outline,registration)) return [];
+    const center = outline.reduce(([x,z],[u,v])=>[x+u/outline.length,z+v/outline.length],[0,0]);
+    return [{ height, grade, outline, center }];
+  });
   if (!buildings.length) return 0;
-  const ground = buildings.some(({ center }) => center[0] < -half)
-    ? desktopCalgaryGround(mesh,terrain,buildings,registration,winter)
-    : (x,z) => siteTerrainHeight(terrain,x,z);
+  const terrainGrid = desktopCalgaryGround(mesh,terrain,buildings,registration,winter), ground = terrainGrid.height,
+    cells = new Map();
+  drawCalgaryRiver(mesh,stock.rivers,terrainGrid,winter);
+  for (const building of buildings) {
+    const [x,z] = building.center, range = building.height >= 44 ? 5700 : building.height >= 17 ? 4100 : 2450,
+      cell = `buildings/${Math.floor(x / CALGARY_CITY_CELL)}/${Math.floor(z / CALGARY_CITY_CELL)}/${range}`;
+    if (!cells.has(cell)) cells.set(cell,{ range, buildings:[] });
+    cells.get(cell).buildings.push(building);
+  }
   let count = 0;
-  mesh.mark(CALGARY_MASSING_LAYER,'Calgary building massing');
-  for (const {height, outline, center:[x,z]} of buildings) {
-    const grades = outline.map(point=>ground(...point)).sort((a,b)=>a-b),
-      base = grades[0]-0.45, roof = grades[Math.floor(grades.length/2)]+height;
-    let faces;
-    try {
-      faces = extrudePolygon(outline,base,roof);
-    } catch {
-      continue;
+  for (const [cell, batch] of cells) {
+    mesh.mark(CALGARY_MASSING_LAYER,'Calgary building massing');
+    Object.assign(mesh.groups.at(-1), { cityCell:cell, cityRange:batch.range });
+    for (const {height, outline, center:[x,z]} of batch.buildings) {
+      const grades = outline.map(point=>ground(...point)).sort((a,b)=>a-b),
+        base = grades[0]-0.45, roof = grades[Math.floor(grades.length/2)]+height;
+      let faces;
+      try {
+        faces = extrudePolygon(outline,base,roof);
+      } catch {
+        continue;
+      }
+      const palette = height > 24 ? [0.58,0.63,0.65] : [0.66,0.64,0.60],
+        shade = 0.95+0.07*Math.sin(x*0.17+z*0.11), color = palette.map(channel=>channel*shade),
+        roofColor = winter ? [0.76,0.80,0.82] : color.map(channel=>channel*0.86);
+      for (const face of faces) {
+        if (face.every(point=>point[2] === base)) continue;
+        const [a,b,c] = face.map(([u,v,y])=>[u,y,v]);
+        mesh.tri(a,c,b,face.every(point=>point[2] === roof) ? roofColor : color);
+      }
+      count++;
     }
-    const palette = height > 24 ? [0.58,0.63,0.65] : [0.66,0.65,0.61],
-      shade = 0.96+0.07*Math.sin(x*0.17+z*0.11), color = palette.map(channel=>channel*shade),
-      roofColor = winter ? [0.77,0.81,0.82] : color.map(channel=>channel*1.08);
-    for (const face of faces) {
-      if (face.every(point=>point[2] === base)) continue;
-      const [a,b,c] = face.map(([u,v,y])=>[u,y,v]);
-      mesh.tri(a,c,b,face.every(point=>point[2] === roof) ? roofColor : color);
-    }
-    count++;
   }
   return count;
 }
