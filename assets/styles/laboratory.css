@@ -704,7 +704,6 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 .drawing-plane-offset-tools button { padding: 3px 6px; font-size: 11px; white-space: nowrap; }
 .drawing-sheet.planset { cursor: default; }
 #floorPrintPages { display: none; }
-#documentPrintPages { display: none; }
 .drawing-stage[hidden] { display: none !important; }
 #drawingDocumentStage { overflow: auto; }
 .study-pages { display: grid; gap: 16px; }
@@ -729,23 +728,24 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 .study-page .study-legend .dot { margin-right: 4px; }
 .study-table { overflow-x: auto; }
 .study-table table { width: 100%; }
-.study-page .study-grid svg { height: min(22vh, 58mm); }
+.study-page .study-grid svg { height: 54mm; }
 .study-page .study-plan-pair svg { height: auto; max-height: none; }
-.study-programme-exploded svg { max-height: min(68vh, 200mm); }
-.study-page .study-programme-axos svg { height: min(28vh, 95mm); }
+.study-programme-exploded svg { max-height: 205mm; }
+.study-page .study-programme-axos svg { height: 95mm; }
+.study-sheet-measurement { position: fixed; left: -4200px; top: 0; visibility: hidden; }
+.study-sheet-measurement .study-page, .study-composed-sheet .study-page {
+ box-sizing: border-box;
+ border: 0;
+ padding: 10mm;
+ print-color-adjust: exact;
+}
+.study-sheet-measurement .study-page h3, .study-composed-sheet .study-page h3 { font-size: 22px; }
+#documentPages > .study-composed-sheet { display: block; width: 100%; height: auto; cursor: default; }
 @media print {
  body.drawings-open.printing-floor-set #drawingsPhase { display: none !important; }
  body.drawings-open.printing-floor-set #floorPrintPages { display: block; }
  #floorPrintPages > svg { display: block; break-after: page; }
  #floorPrintPages > svg:last-child { break-after: auto; }
- body.drawings-open.printing-document-set #drawingsPhase { display: none !important; }
- body.drawings-open.printing-document-set #documentPrintPages { display: block; }
- #documentPrintPages .study-page { print-color-adjust: exact; -webkit-print-color-adjust: exact; border: 0; padding: 10mm; break-after: page; }
- #documentPrintPages .study-page:last-child { break-after: auto; }
- #documentPrintPages .study-grid svg { height: 54mm; }
- #documentPrintPages .study-plan-pair svg { height: auto; }
- #documentPrintPages .study-programme-exploded svg { max-height: 205mm; }
- #documentPrintPages .study-programme-axos svg { height: 95mm; }
 }
 .drawing-compass button { min-height: 26px; padding: 2px 4px; font-size: 11px; }
 .drawing-compass button[aria-pressed=true] { background: #294e3e; border-color: #294e3e; color: white; }
@@ -856,7 +856,35 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   color: var(--ink);
   font: 600 13px system-ui, sans-serif;
  }
+ .drawing-page-setup { display: flex; align-items: end; flex-wrap: wrap; gap: 6px 12px; }
+ .drawing-page-setup select { min-width: 0; }
  .drawing-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+ .drawing-saved-views { position: relative; }
+ .drawing-saved-views summary {
+  display: flex;
+  align-items: center;
+  min-height: 33px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  cursor: pointer;
+ }
+ .drawing-saved-view-menu {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  width: 245px;
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  background: var(--paper);
+  border: 1px solid #bfcbbf;
+  border-radius: 6px;
+  box-shadow: 0 6px 20px #203b2d22;
+ }
+ .drawing-saved-view-menu input { min-width: 0; padding: 6px; font: inherit; }
+ .drawing-saved-view-menu .hint:empty { display: none; }
  .drawing-shortcuts button[aria-pressed="true"] {
   border-color: #9bb6a3;
   background: #ddeae0;
@@ -997,7 +1025,10 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  .drawing-library h2 { font-size: 18px; }
  .drawing-library label { flex: 1; min-width: 175px; }
  .drawing-library select { min-width: 0; }
+ .drawing-library .drawing-page-setup { flex-basis: 100%; }
+ .drawing-library .drawing-page-setup label { flex: 0 1 auto; min-width: 0; }
  .drawing-shortcuts { margin-left: 0; }
+ .drawing-saved-view-menu { right: auto; left: 0; }
  #drawingsPhase #drawingInspector { border-right: 0; border-bottom: 1px solid #cbd6cb; }
  .drawing-stage-header, .drawing-stage-footer { padding-inline: 12px; }
  #drawingsPhase .drawing-paper { min-height: clamp(220px, 43dvh, 360px); margin: 8px; }

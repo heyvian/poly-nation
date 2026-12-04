@@ -37,7 +37,7 @@ const SETTING_REQUIREMENTS = {
 };
 
 // Tabs, collapsed topology and the Site camera modes can be opened without editing the design.
-const SEARCH_REVEALABLE = '[role="tabpanel"], [data-drawing-document]:not(#drawingPlanCoordinates), [data-model-pens], #drawingPageSetup, #topologyControls, #sitePlanPanel, #sitePlanField, #sitePlanExtentField, #siteTerrainPanel';
+const SEARCH_REVEALABLE = '[role="tabpanel"], [data-drawing-document]:not(#drawingPlanCoordinates), [data-model-pens], #drawingScaleField, #topologyControls, #sitePlanPanel, #sitePlanField, #sitePlanExtentField, #siteTerrainPanel';
 
 function settingRequirement(control, root) {
   let required = null;

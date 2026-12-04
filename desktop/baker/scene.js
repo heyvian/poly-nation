@@ -110,7 +110,7 @@ function desktopScene(mesh, center, finishResolver) {
           group.cyclePart?.startsWith(GANTRY_CYCLE_MODULE) || group.cyclePart?.startsWith(GANTRY_CYCLE_GATE),
         occupied = /^(?:Site_Attraction|Site_Canal)_Passengers$/.test(layer) ? 'passenger' :
           layer === 'Site_Canal_Public_Travel' ? 'travel' : '';
-      const finishFor = finishResolver(layer,name);
+      const finishFor = finishResolver(layer,name), city = layer === 'Desktop_Calgary_Context';
       const circuit = group.pick?.moduleCircuit?.id, lens = localLayer === 'Module_Lighting_Lens';
       if (lens) {
         const position = [0,0,0];
@@ -121,7 +121,8 @@ function desktopScene(mesh, center, finishResolver) {
       const keyFor = i => {
         const style = finishes[i/10] || (layer === 'Desktop_Swing_Chain' ? RENDER_SURFACE.steel : 0);
         const blend = kind === 'glass' && (circuit !== undefined || a[i+9] < 0.99);
-        const tile = layer === 'Desktop_Site_Light_Pools' ? layer : binding ? label : bounds(a[i],a[i+1],a[i+2]);
+        const tile = city ? `city/${Math.floor(a[i]/480)}/${Math.floor(a[i+2]/480)}` :
+          layer === 'Desktop_Site_Light_Pools' ? layer : binding ? label : bounds(a[i],a[i+1],a[i+2]);
         const rideLens = kind === 'solid' && a[i+9] === RIDE_LENS,
           collides = physical && !rideLens && under(layer, kind, a, i);
         const finish = circuit === undefined ? finishFor(style,blend,rideLens,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0) :
@@ -131,7 +132,7 @@ function desktopScene(mesh, center, finishResolver) {
       sources.push({ a, kind, from, end, keyFor });
       for (let i = from; i+29 < end; i += 30) {
         const key = keyFor(i);
-        if (!bins.has(key)) bins.set(key, { key, name: label, occupied, cycleDoor, count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
+        if (!bins.has(key)) bins.set(key, { key, name: label, occupied, cycleDoor, city, count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
         bins.get(key).count += 3;
       }
     }
@@ -166,7 +167,7 @@ function desktopScene(mesh, center, finishResolver) {
       bin.write += 28;
     }
   }
-  const moving = {}, finishes = {}, occupied = [], passengers = [], litNodes = {};
+  const moving = {}, finishes = {}, occupied = [], passengers = [], litNodes = {}, cityNodes = [];
   for (const bin of bins.values()) {
     const [, profile, alpha, solid, binding, detailed, sheen, crossGrain,,,circuit] = bin.key.split('|'),
       material = profile + '/' + alpha;
@@ -191,12 +192,13 @@ function desktopScene(mesh, center, finishResolver) {
     if (bin.cycleDoor) (moving[bin.cycleDoor] ??= []).push(name);
     if (bin.occupied) occupied.push(name);
     if (bin.occupied === 'passenger') passengers.push(name);
+    if (bin.city) cityNodes.push(name);
     if (circuit !== '') (litNodes[circuit] ??= []).push(name);
   }
   doc.buffers[0].byteLength = size;
   const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
     chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
-  return { moving, finishes, occupied, passengers, litNodes, fixtureLights, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
+  return { moving, finishes, occupied, passengers, litNodes, fixtureLights, cityNodes, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
@@ -260,7 +262,8 @@ async function bakeDesktopProject() {
     if (!authored?.state || typeof authored.state !== 'object') throw new Error('Choose a Poly Nation project JSON file.');
     restoreProjectInputs(authored);
     const assignments = materialWorkspace.assignments(), live = window.polyNationNativeLife === true,
-      scene = buildRenderScene(model,assignments,{walkthrough:true,moduleInteriors:true,gpu:true,nativeLighting:true,nativeMotion:live}),
+      scene = buildRenderScene(model,assignments,{walkthrough:true,moduleInteriors:true,gpu:true,nativeLighting:true,
+        nativeMotion:live,extent:live ? 'district' : 'parcel'}),
       {placed,district,conditions,mesh} = scene, plan = placed.sitePlan, graph = buildNavigation(placed),
       angle = district ? plan.angle : 0, c = Math.cos(angle), s = Math.sin(angle),
       point = ([x,y,z]) => district ? [plan.position[0]+c*x-s*z,y+plan.foundation,plan.position[1]+s*x+c*z] : [x,y,z],
@@ -268,8 +271,9 @@ async function bakeDesktopProject() {
       entry = graph.nodes[graph.entry]?.p ?? [placed.R+4,0.4,0], toward = next ?? [0,0,0],
       swing = desktopSwing(scene,graph,point,angle),
       life = live ? desktopLife(scene,graph,point,authored) : null,
+      cityCount = live && district ? await desktopCalgaryContext(mesh,plan.terrain,siteWorkspace.registration,conditions.winter) : 0,
       exteriorLights = desktopLightFields(mesh,live),
-      {moving,finishes,occupied,passengers,litNodes,fixtureLights,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)),
+      {moving,finishes,occupied,passengers,litNodes,fixtureLights,cityNodes,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)),
       lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
     const lobbyFronts = lobbyEntranceFronts(placed),
@@ -299,6 +303,7 @@ async function bakeDesktopProject() {
       weather:exportSiteWeather(mesh),
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
       move, moving, swing, finishes, occupied, passengers, ...(life && {life}),
+      ...(cityCount && {cityContext:{ count:cityCount,nodes:cityNodes }}),
       moduleLighting: { circuits:[...(mesh.moduleLights?.circuits.values() ?? [])], nodes:litNodes },
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36).map(light=>({
         position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),

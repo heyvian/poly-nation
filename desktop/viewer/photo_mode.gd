@@ -181,6 +181,7 @@ func start() -> void:
 	_original_attributes = _camera.attributes
 	_original_fov = _camera.fov
 	_original_projection = _camera.projection
+	_focus.max_value = _camera.far
 	_pov = _camera.global_transform
 	active = true
 	_camera.projection = Camera3D.PROJECTION_PERSPECTIVE

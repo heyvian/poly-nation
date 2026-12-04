@@ -51,7 +51,7 @@ function phase3ScaleBar(page, denominator, metres, x = 38, y = 788) {
       fill: i % 2 ? '#fff' : PHASE3_INK, stroke: PHASE3_INK, 'stroke-width': 0.3 });
   phase3Text(page, x, y + 11, '0', 7);
   phase3Text(page, x + width, y + 11, metres + ' m', 7, { 'text-anchor': 'end' });
-  phase3Text(page, x, y - 4, '1:' + denominator + ' at A0 actual size', 8);
+  phase3Text(page, x, y - 4, '1:' + denominator + ' at A0 actual size', 8, { 'data-scale-ratio': denominator });
 }
 
 function phase3Inset(page, figure, { x, y, width, height } = PHASE3_FRAME) {

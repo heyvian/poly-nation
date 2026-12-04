@@ -64,6 +64,7 @@ var population := Population.new()
 var rides_running := true
 var show_people := true
 var show_wildlife := true
+var show_city_context := true
 var requested_season := ""
 var seasonal_scenes: Dictionary = {}
 var design_hash := ""
@@ -101,6 +102,7 @@ func _ready() -> void:
 	ui.season_changed.connect(_season_changed)
 	ui.weather_changed.connect(_weather_changed)
 	ui.life_changed.connect(_life_changed)
+	ui.city_context_changed.connect(_show_city)
 	ui.update_requested.connect(_update_action)
 	ui.web_requested.connect(func(): OS.shell_open("https://heyvian.github.io/poly-nation/"))
 	frame_layer = ui.get_child(0)
@@ -641,7 +643,8 @@ func _verify_native_scene() -> void:
 				_fail("Restoring the summer scene did not turn snowfall back into rain.")
 				return
 			_weather_changed(summer_weather)
-	if not _verify_explore_daylight() or not _verify_photo() or not _verify_module_lights() or not _verify_site_light_pools() or not _verify_weather():
+	if (not _verify_explore_daylight() or not _verify_photo() or not _verify_module_lights()
+		or not _verify_site_light_pools() or not _verify_weather() or not _verify_city_context()):
 		return
 	print("NATIVE_READY seed=%d floors=%d modules=%d meshes=%d lifts=%d" % [
 		int(scene_meta.seed), int(scene_meta.floors), int(scene_meta.modules), baked_nodes.size(), access.size()])
@@ -673,6 +676,23 @@ func _verify_site_light_pools() -> bool:
 		_fail("The distant site light pools did not follow the day and night cycle.")
 		return false
 	print("NATIVE_NIGHT_LIGHTS fitted receivers, daytime fade and local shadow budget verified")
+	return true
+
+func _verify_city_context() -> bool:
+	var context: Dictionary = scene_meta.get("cityContext",{})
+	if context.is_empty():
+		return true
+	_show_city(false)
+	for id in context.nodes:
+		var mesh: MeshInstance3D = baked_nodes[id]
+		if mesh.visible or mesh.get_child_count() > 0:
+			_fail("Calgary context could not be hidden or added a collision body.")
+			return false
+	_show_city(true)
+	if not baked_nodes[context.nodes[0]].visible or view.far <= 4000.0:
+		_fail("Calgary context did not restore as visible distant massing.")
+		return false
+	print("NATIVE_CALGARY_CONTEXT %d buildings in %d spatial batches" % [int(context.count),context.nodes.size()])
 	return true
 
 func _verify_weather() -> bool:
@@ -1079,6 +1099,7 @@ func _install_scene(result: Dictionary) -> void:
 		authored.site.weather = old_site.get("weather","clear")
 	weather.configure(scene_meta.get("weather",{}))
 	baked_nodes = nodes
+	_show_city(show_city_context)
 	for group in scene_meta.get("moving",{}).values():
 		for id in group:
 			if baked_nodes.has(id):
@@ -1302,7 +1323,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_MIDDLE:
 			dragged = event.pressed
 		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			radius = clampf(radius * (0.87 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.15),7.0,500.0)
+			var limit := 2100.0 if scene_meta.has("cityContext") else 500.0
+			radius = clampf(radius * (0.87 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.15),7.0,limit)
 			_orbit_view()
 	elif event is InputEventMouseMotion:
 		if mode == "Explore" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -1354,6 +1376,14 @@ func _show_seasonal_visitors() -> void:
 	for id in scene_meta.get("occupied",[]):
 		if baked_nodes.has(id):
 			baked_nodes[id].visible = show_people
+
+func _show_city(enabled: bool) -> void:
+	show_city_context = enabled
+	var context: Array = scene_meta.get("cityContext",{}).get("nodes",[])
+	for id in context:
+		baked_nodes[id].visible = enabled
+	view.far = 5100.0 if enabled and not context.is_empty() else 2300.0
+	ui.show_city_context(not context.is_empty(),enabled)
 
 func _process(delta: float) -> void:
 	if photo.review_image != null:

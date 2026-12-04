@@ -46,14 +46,14 @@ const openDrawingWorkspace = (() => {
       'northwest'
     ],
     viewNames = ['axo', 'plan', 'elevation', 'aligned'],
-    siteScales = [50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 5000];
+    siteScales = [50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 5000],
+    selectableScales = [...new Set([10,20,...DRAWING_SCALES,...siteScales])].sort((a,b)=>a-b);
   const centeredPlacement = () => ({ x: 0, y: 0, ground: false, modelUnits: true });
-  const moduleFloorPaper = { width:17,height:11 };
-  const moduleFloorWidth = moduleFloorPaper.width*DRAWING_PIXELS_PER_INCH,
-    moduleFloorHeight = moduleFloorPaper.height*DRAWING_PIXELS_PER_INCH,
-    moduleFloorMargin = Math.round(10*DRAWING_PIXELS_PER_INCH/25.4),
+  const moduleFloorMargin = Math.round(10*DRAWING_PIXELS_PER_INCH/25.4),
     moduleFloorTop = moduleFloorMargin+56,
     moduleFloorGap = 12;
+  const documentDefaultPaper = { programme:'tabloid', circulation:'letter', structure:'letter',
+    cranes:'tabloid','site-sections':'tabloid','site-subgrade':'tabloid',phase3:'a0' };
   const floorSetPlacement = () => settings.placement.planCenter
     ? { ...settings.placement, ground:false } : centeredPlacement();
   const siteDrawingDocument = () => ['site-sections', 'site-subgrade'].includes(settings.document);
@@ -73,7 +73,7 @@ const openDrawingWorkspace = (() => {
   drawingArea.append(content);
   sheet.append(clip, paperLayer, drawingArea, footer);
   document.head.append(pageStyle);
-  for (const scale of DRAWING_SCALES)
+  for (const scale of selectableScales)
     $('drawingScale').add(new Option(`1:${scale}`, String(scale)));
   for (const [key, [label, short, long]] of Object.entries(paperSizes))
     $('drawingPaper').add(new Option(`${label} · ${short} × ${long} ${key.startsWith('a') ? 'mm' : 'in'}`, key));
@@ -138,11 +138,15 @@ const openDrawingWorkspace = (() => {
     modulePlanLayout: 'single',
     modulePlanFloor: 0,
     modulePlanBay: null,
+    modulePlanScale: 'auto',
     glazing: false,
     selected: null,
     planes: [],
     paper: 'letter',
     orientation: 'landscape',
+    documentFormats: {},
+    savedViews: [],
+    savedViewName: '',
     scale: 'auto',
     mode: 'linework',
     weightScale: 100,
@@ -159,7 +163,7 @@ const openDrawingWorkspace = (() => {
     cranePages = [],
     phase3Pages = [],
     phase3Photos = {},
-    phase3Title = null,
+    printTitle = null,
     drawingRevision = 0,
     materialSignature = '',
     geometry = null,
@@ -208,11 +212,20 @@ const openDrawingWorkspace = (() => {
         modulePlanLayout: saved.modulePlanLayout === 'floor' ? 'floor' : 'single',
         modulePlanFloor: Number.isInteger(saved.modulePlanFloor) ? saved.modulePlanFloor : 0,
         modulePlanBay: Number.isInteger(saved.modulePlanBay) ? saved.modulePlanBay : null,
+        modulePlanScale: selectableScales.includes(Number(saved.modulePlanScale)) ? String(saved.modulePlanScale) : 'auto',
         azimuth:
           Number.isInteger(saved.azimuth) && compassPoints[saved.azimuth] ? saved.azimuth : 5,
         paper: Object.hasOwn(paperSizes, saved.paper) ? saved.paper : 'letter',
         orientation: saved.orientation === 'portrait' ? 'portrait' : 'landscape',
-        scale: DRAWING_SCALES.includes(Number(saved.scale)) ? saved.scale : 'auto',
+        documentFormats: Object.fromEntries(DRAWING_DOCUMENTS.flatMap(name => {
+          const format = saved.documentFormats?.[name];
+          return Object.hasOwn(paperSizes,format?.paper)
+            ? [[name,{paper:format.paper,orientation:format.orientation === 'portrait' ? 'portrait' : 'landscape'}]] : [];
+        })),
+        savedViews: Array.isArray(saved.savedViews) ? saved.savedViews.filter(view =>
+          typeof view?.name === 'string' && view.name.trim() && Array.isArray(view.view?.planes)) : [],
+        savedViewName: typeof saved.savedViewName === 'string' ? saved.savedViewName : '',
+        scale: selectableScales.includes(Number(saved.scale)) ? String(saved.scale) : 'auto',
         mode: ['linework', 'program', 'material', 'combined'].includes(saved.mode)
           ? saved.mode
           : 'linework',
@@ -247,20 +260,100 @@ const openDrawingWorkspace = (() => {
 
   const currentPlane = () => settings.planes.find((plane) => plane.id === settings.selected);
   const modelPenDrawing = () => ['', 'module-plans', 'lobbies'].includes(settings.document);
-  function paperDimensions() {
-    const [, short, long] = paperSizes[settings.paper],
-      units = settings.paper.startsWith('a') ? 25.4 : 1;
-    return settings.orientation === 'portrait'
+  function selectedFormat() {
+    const { document, paper, orientation, documentFormats, modulePlanLayout } = settings,
+      preset = document === 'module-plans' && modulePlanLayout === 'floor' ? 'tabloid' : documentDefaultPaper[document];
+    return documentFormats[document] ?? (preset ? {paper:preset,orientation:'landscape'} : {paper,orientation});
+  }
+  function paperDimensions({paper,orientation} = selectedFormat()) {
+    const [, short, long] = paperSizes[paper], units = paper.startsWith('a') ? 25.4 : 1;
+    return orientation === 'portrait'
       ? { width: short / units, height: long / units }
       : { width: long / units, height: short / units };
   }
-  const paperLabel = ({ width, height }) => `${width} × ${height} in`;
   const paperViewBox = ({ width, height }) => `0 0 ${width * DRAWING_PIXELS_PER_INCH} ${height * DRAWING_PIXELS_PER_INCH}`;
   const selectedPaperLabel = () => {
-    const [name, short, long] = paperSizes[settings.paper],
-      [width, height] = settings.orientation === 'portrait' ? [short, long] : [long, short];
-    return `${name} · ${width} × ${height} ${settings.paper.startsWith('a') ? 'mm' : 'in'}`;
+    const {paper,orientation} = selectedFormat(), [name, short, long] = paperSizes[paper],
+      [width, height] = orientation === 'portrait' ? [short, long] : [long, short];
+    return `${name} · ${width} × ${height} ${paper.startsWith('a') ? 'mm' : 'in'}`;
   };
+  function drawingFileName(parts, denominator, seed = state.seed) {
+    return ['poly-nation',seed,...parts,settings.savedViewName,denominator ? '1-'+String(denominator).replace('.','p') : '']
+      .filter(part=>part != null && part !== '').join('-').normalize('NFKD').replace(/\p{Mark}/gu,'').toLowerCase()
+      .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+  }
+  const fileCoordinate = value => (value < -0.005 ? 'm' : '')+Math.abs(value).toFixed(2).replace('.', 'p');
+  function sheetScale(sheets) {
+    const scales = new Set(sheets.flatMap(page=>[...page.querySelectorAll('[data-scale-ratio]')]
+      .map(label=>label.dataset.scaleRatio)));
+    return scales.size === 1 ? [...scales][0] : null;
+  }
+  function singleDrawingFileName() {
+    const lobby = focusedLobbyPlan(), plane = currentPlane(),
+      orientation = compassPoints[settings.azimuth], detail = CONNECTION_DETAIL_TITLES[settings.detail];
+    let parts;
+    if (detail) parts = ['detail',detail];
+    else if (settings.view === 'axo') parts = ['axo',orientation];
+    else if (settings.view === 'elevation') {
+      parts = ['elevation',compassPoints[Math.round(settings.elevation/45)%8],
+        settings.elevation%45 ? settings.elevation+'deg' : ''];
+    } else if (settings.view === 'aligned' && plane?.axis === 'vertical') {
+      const bearing = Math.round(mod(planeAngle(plane)+(plane.flip ? 180 : 0)-90,360))%360;
+      parts = [sectionOptics() ? 'section-perspective' : 'section',compassPoints[Math.round(bearing/45)%8],
+        bearing+'deg','offset-'+fileCoordinate(plane.offset)];
+    } else {
+      const point = rendered.planCenter ?? centreOfPlan(rendered);
+      parts = [lobby ? 'lobby-plan' : allPlans() ? 'floor-plans' : settings.view === 'aligned' ? 'plan-section' : 'plan'];
+      if (lobby) parts.push('level-'+(lobby.f+1),lobby.pair.map(program=>P[program].short).join('-'));
+      else if (plane?.axis === 'horizontal' && !allPlans())
+        parts.push(plane.floor == null ? 'cut-'+fileCoordinate(plane.offset) : 'level-'+(plane.floor+1));
+      if (settings.placement.planCenter && Number.isFinite(point.x) && Number.isFinite(point.y))
+        parts.push('x'+fileCoordinate(point.x),'y'+fileCoordinate(point.y));
+    }
+    if (siteTerrainVisible() && !detail && settings.siteExtent !== 'building')
+      parts.push(settings.siteExtent === 'parcel' ? 'parcel-4' : 'west-village');
+    if (settings.craneRunway !== 'design' && !detail) parts.push(settings.craneRunway);
+    return drawingFileName(parts,rendered.denominator);
+  }
+  // Preserve a composed study's layout on other stock. The scale bar shrinks
+  // with the artwork, and its numerical ratio follows the new print size.
+  function fitStudyPaper(svg, source, paper) {
+    if (Math.abs(source.width-paper.width) < 1e-6 && Math.abs(source.height-paper.height) < 1e-6) return svg;
+    const factor = Math.min(paper.width/source.width,paper.height/source.height),
+      [x,y,width,height] = svg.getAttribute('viewBox').split(/\s+/).map(Number),
+      w = width*paper.width/(source.width*factor), h = height*paper.height/(source.height*factor),
+      left = x+(width-w)/2, top = y+(height-h)/2;
+    svg.setAttribute('viewBox',`${left} ${top} ${w} ${h}`);
+    svg.setAttribute('width',paper.width+'in');
+    svg.setAttribute('height',paper.height+'in');
+    svg.prepend(svgElement('rect',{x:left,y:top,width:w,height:h,fill:'#fff'}));
+    for (const ratio of svg.querySelectorAll('[data-scale-ratio]')) {
+      const adjusted = Number((Number(ratio.dataset.scaleRatio)/factor).toFixed(1));
+      ratio.dataset.scaleRatio = adjusted;
+      ratio.textContent = `1:${adjusted}`;
+    }
+    return svg;
+  }
+
+  function schematicStudySheets(pages,paper) {
+    const source = settings.document === 'programme' ? PROGRAMME_DRAWING_PAPER : {width:11,height:8.5},
+      width = source.width*96, measurement = document.createElement('div');
+    measurement.className = 'study-sheet-measurement';
+    measurement.style.width = width+'px';
+    measurement.append(...pages);
+    document.body.append(measurement);
+    const sheets = pages.map(page => {
+      const height = Math.max(source.height*96,Math.ceil(page.getBoundingClientRect().height)+2),
+        svg = studySVG(width,height,page.querySelector('h3').textContent);
+      svg.setAttribute('width',source.width+'in');
+      svg.setAttribute('height',height/96+'in');
+      svg.classList.add('drawing-sheet','study-composed-sheet');
+      studyMark(svg,'foreignObject',{width,height}).append(page);
+      return fitStudyPaper(svg,{width:source.width,height:height/96},paper);
+    });
+    measurement.remove();
+    return sheets;
+  }
   function projectPenWidths(pens, denominator) {
     const widths = printedDrawingPenWidths(settings.pens, denominator).map(width => width * settings.weightScale / 100);
     if (pens === settings.pens) return widths;
@@ -303,6 +396,50 @@ const openDrawingWorkspace = (() => {
       // Export is independent of local storage.
     }
   }
+  function syncSavedViews(name = settings.savedViewName) {
+    const picker = $('drawingSavedView'), found = settings.savedViews.some(view=>view.name === name);
+    picker.replaceChildren(new Option('Choose a view',''),...settings.savedViews.map(view=>new Option(view.name,view.name)));
+    picker.value = found ? name : '';
+    $('loadDrawingView').disabled = $('removeDrawingView').disabled = !found;
+    $('drawingSavedViewName').value = found ? name : '';
+  }
+  $('drawingSavedView').onchange = event => syncSavedViews(event.target.value);
+  $('saveDrawingView').onsubmit = event => {
+    event.preventDefault();
+    const name = $('drawingSavedViewName').value.trim();
+    if (!name) return;
+    const {savedViews,savedViewName,pens,weightScale,...view} = settings,
+      saved = {name,view:structuredClone(view)}, existing = savedViews.findIndex(item=>item.name === name);
+    if (existing < 0) savedViews.push(saved);
+    else savedViews[existing] = saved;
+    settings.savedViewName = name;
+    saveDrawing();
+    syncSavedViews();
+    $('drawingSavedViewStatus').textContent = 'Saved '+name;
+  };
+  $('loadDrawingView').onclick = () => {
+    const name = $('drawingSavedView').value,
+      {savedViews,pens,weightScale} = settings, saved = savedViews.find(view=>view.name === name);
+    if (!saved) return;
+    readDrawingSettings({...structuredClone(saved.view),savedViews,savedViewName:name,pens,weightScale});
+    if (sourceModel) for (const plane of settings.planes) {
+      if (Number.isInteger(plane.floor)) plane.floor = clamp(plane.floor,0,sourceModel.layers.length-1);
+      plane.offset = clamp(plane.offset,...offsetLimits(plane));
+    }
+    stopPlacing();
+    syncSettings();
+    showInspectorTab(defaultInspectorTab());
+    $('drawingSavedViews').open = false;
+    queueDrawing();
+  };
+  $('removeDrawingView').onclick = () => {
+    const name = $('drawingSavedView').value;
+    settings.savedViews = settings.savedViews.filter(view=>view.name !== name);
+    if (settings.savedViewName === name) settings.savedViewName = '';
+    syncSavedViews();
+    saveDrawing();
+    $('drawingSavedViewStatus').textContent = 'Removed '+name;
+  };
   const lobbyKey = (hub) => [hub.f, hub.band, hub.start.toFixed(5), ...hub.pair].join('/');
   const selectedLobby = (plane) =>
     plane?.lobbyKey &&
@@ -946,14 +1083,14 @@ const openDrawingWorkspace = (() => {
     floor.value = String(selectedFloor);
     bay.value = String(selected.j);
     const { balconies } = moduleExteriorDetails(model,model.seed),
-      floorSet = floorSheet ? prepareModuleFloorSet(model,slots,balconies) : null,
-      plan = floorSet ? renderModuleFloorSheet(model,floorSet.layouts.get(selectedFloor),floorSet.denominator)
+      floorSet = floorSheet ? prepareModuleFloorSet(model,slots,balconies,paper) : null,
+      plan = floorSet ? renderModuleFloorSheet(model,floorSet,floorSet.floors.get(selectedFloor))
         : renderModulePlan(model,selected,paper,balconies),
-      { tile,vector,filename } = plan;
+      { tile,vector,filename,denominator } = plan;
     const page = document.createElement('figure');
     page.className = 'lobby-axo-page';
     page.append(tile);
-    return { preview:page,vector,filename,paper: floorSheet ? moduleFloorPaper : paper,floorSet };
+    return { preview:page,vector,filename,paper,floorSet,denominator };
   }
 
   function modulePlanGeometry(model,selected,balconies) {
@@ -973,20 +1110,21 @@ const openDrawingWorkspace = (() => {
     if (plan.balcony) drawModuleBalcony(mesh, model, selected, 0, null, false, plan);
     const camera = { az:angle+Math.PI/2,el:Math.PI/2 },
       title = firehall ? 'Marine firehall · Roof cassette' : `${studyFloorName(f,model)} · Bay ${selected.j+1} · ${moduleProgrammeName(selected)}`;
-    return { plan,foot,firehall,chassis:shell?.length ?? MODULE.depth,camera,title,
+    const anchor = [foot*Math.cos(angle),0,foot*Math.sin(angle)];
+    return { plan,foot,firehall,chassis:shell?.length ?? MODULE.depth,camera,title,anchor,
       geometry:drawingGeometry(mesh,model) };
   }
 
-  function renderModulePlanFrame(drawing,paper,denominator,region) {
+  function renderModulePlanFrame(drawing,paper,denominator,region,planCenter) {
     return renderDrawing(drawing.geometry,drawing.camera,[{ normal:[0,1,0],offset:modulePlanCutHeight() }],
-      paper,denominator,false,centeredPlacement(),settings.mode!=='linework',settings.pens,
+      paper,denominator,false,{ ...centeredPlacement(),planCenter },settings.mode!=='linework',settings.pens,
       { cutFill:settings.cutFill,scales:LOBBY_DRAWING_SCALES,region });
   }
 
   function renderModulePlan(model,selected,paper,balconies) {
     const drawing = modulePlanGeometry(model,selected,balconies),
       { plan,foot,firehall,chassis,title } = drawing, { angle,f } = selected,
-      frame = renderModulePlanFrame(drawing,paper,'auto'),
+      frame = renderModulePlanFrame(drawing,paper,settings.modulePlanScale),
       subtitle = `${plan.roomName} · Cut +${MODULE_PLAN_CUT_HEIGHT.toFixed(2)} m above finished floor`,
       tile = floorView(frame,title,0,0,true,{ mapBasis:null }),
       header = svgElement('text',{
@@ -1002,71 +1140,60 @@ const openDrawingWorkspace = (() => {
     tile.setAttribute('viewBox', paperViewBox(paper));
     tile.setAttribute('role', 'img');
     tile.setAttribute('aria-label', title + ' · ' + subtitle);
-    return { tile, vector:()=>vectorFloorPage(paper,frame,title+' · '+subtitle,tile),
-      filename:`poly-nation-${model.seed}-${firehall ? 'firehall-roof' : 'module-l'+(f+1)}-bay-${selected.j+1}-1-${frame.denominator}.svg` };
+    return { tile,denominator:frame.denominator,vector:()=>vectorFloorPage(paper,frame,title+' · '+subtitle,tile),
+      filename:()=>drawingFileName(['module-plan',firehall ? 'firehall-roof' : 'level-'+(f+1),
+        'bay-'+(selected.j+1)],frame.denominator,model.seed)+'.svg' };
   }
 
-  function prepareModuleFloorSet(model,slots,balconies) {
-    if (moduleFloorSet?.model === model && moduleFloorSet.materialSignature === materialSignature &&
-        moduleFloorSet.mode === settings.mode) return moduleFloorSet;
-    const floors = new Map();
-    for (const slot of slots) {
-      const floor = moduleSheetFloor(slot);
-      if (!floors.has(floor)) floors.set(floor,[]);
-      floors.get(floor).push(slot);
-    }
-    const layouts = new Map();
-    let denominator = 1;
-    for (const [floor,members] of floors) {
-      const layout = moduleFloorLayout(model,members,balconies);
-      layouts.set(floor,layout);
-      denominator = Math.max(denominator,layout.denominator);
-    }
-    return moduleFloorSet = { model,materialSignature,mode:settings.mode,layouts,denominator };
-  }
-
-  function moduleFloorLayout(model,slots,balconies) {
-    const availableWidth = moduleFloorWidth-2*moduleFloorMargin,
-      availableHeight = moduleFloorHeight-moduleFloorTop-moduleFloorMargin-28, gap = moduleFloorGap,
-      drawings = slots.map(slot=>modulePlanGeometry(model,slot,balconies));
-    let length = 0, breadth = 0;
-    // Measure each real shell and balcony in its local plan projection. Every bay keeps the same scale.
-    for (const drawing of drawings) {
-      const { geometry,camera } = drawing;
-      const { right,up } = orbitBasis(camera);
+  function prepareModuleFloorSet(model,slots,balconies,paper) {
+    let measured = moduleFloorSet?.measured;
+    if (!measured || measured.model !== model || measured.materialSignature !== materialSignature || measured.mode !== settings.mode) {
+      const floors = new Map();
       let left = Infinity, rightEdge = -Infinity, near = Infinity, far = -Infinity;
-      for (const point of geometry.points) {
-        const x = dot(point,right), y = dot(point,up);
-        left = Math.min(left,x);
-        rightEdge = Math.max(rightEdge,x);
-        near = Math.min(near,y);
-        far = Math.max(far,y);
+      for (const slot of slots) {
+        const floor = moduleSheetFloor(slot), drawing = modulePlanGeometry(model,slot,balconies),
+          { right,up } = orbitBasis(drawing.camera);
+        for (const point of drawing.geometry.points) {
+          const offset = sub(point,drawing.anchor), x = dot(offset,right), y = dot(offset,up);
+          left = Math.min(left,x);
+          rightEdge = Math.max(rightEdge,x);
+          near = Math.min(near,y);
+          far = Math.max(far,y);
+        }
+        if (!floors.has(floor)) floors.set(floor,[]);
+        floors.get(floor).push({slot,drawing});
       }
-      drawing.bounds = { left,near,far };
-      length = Math.max(length,rightEdge-left);
-      breadth = Math.max(breadth,far-near);
+      const capacity = Math.max(...[...floors.values()].map(floor=>floor.length));
+      measured = {model,materialSignature,mode:settings.mode,floors,capacity,
+        length:rightEdge-left,breadth:far-near,centre:[(left+rightEdge)/2,(near+far)/2]};
     }
+    const {floors,capacity,length,breadth,centre} = measured,
+      width = paper.width*DRAWING_PIXELS_PER_INCH, height = paper.height*DRAWING_PIXELS_PER_INCH,
+      availableWidth = width-2*moduleFloorMargin,
+      availableHeight = height-moduleFloorTop-moduleFloorMargin-28, gap = moduleFloorGap;
     let grid;
     for (const upright of [false,true]) {
       const [planWidth,planHeight] = upright ? [breadth,length] : [length,breadth];
-      for (let columns=1;columns<=Math.min(slots.length,Math.floor(availableWidth/160));columns++) {
-        const rows = Math.ceil(slots.length/columns), region = {
+      for (let columns=1;columns<=Math.min(capacity,Math.floor(availableWidth/54));columns++) {
+        const rows = Math.ceil(capacity/columns), region = {
           width:Math.floor((availableWidth-(columns-1)*gap)/columns),
           height:Math.floor((availableHeight-(rows-1)*gap)/rows)
         };
         const scale = Math.min((region.width-2*DRAWING_TILE_MARGIN-4)/planWidth,
           (region.height-DRAWING_TILE_RESERVED_HEIGHT-4)/planHeight);
-        if (!grid || scale>grid.scale) grid = { columns,region,scale,upright };
+        if (!grid || scale>grid.scale) grid = {columns,rows,region,scale,upright};
       }
     }
-    return { slots,drawings,grid,denominator:Math.ceil(1000*DRAWING_PIXELS_PER_INCH/(25.4*grid.scale)) };
+    const fit = Math.ceil(1000*DRAWING_PIXELS_PER_INCH/(25.4*grid.scale)),
+      denominator = settings.modulePlanScale === 'auto' ? fit : Math.max(fit,Number(settings.modulePlanScale));
+    return moduleFloorSet = {model,measured,floors,paper,width,height,centre,grid,fit,denominator};
   }
 
-  function renderModuleFloorSheet(model,{slots,drawings,grid},denominator) {
-    const { columns,region,upright } = grid,
-      paper = moduleFloorPaper, width = moduleFloorWidth, height = moduleFloorHeight,
+  function renderModuleFloorSheet(model,set,members) {
+    const { paper,width,height,grid,centre,denominator } = set,
+      { columns,rows,region,upright } = grid,
       margin = moduleFloorMargin, top = moduleFloorTop, gap = moduleFloorGap,
-      floor = moduleSheetFloor(slots[0]), title = `${moduleFloorName(floor,model)} · Module cut plans`,
+      floor = moduleSheetFloor(members[0].slot), title = `${moduleFloorName(floor,model)} · Module cut plans`,
       ink = sheetInk(settings.pens.paper),
       annotations = markSvgLayer(svgElement('g',{fill:ink,'font-family':'system-ui, sans-serif'}),'Title and scale');
     function printLabel(group,value,x,y,size,weight=400) {
@@ -1076,7 +1203,7 @@ const openDrawingWorkspace = (() => {
     }
     printLabel(annotations,'Poly Nation',margin,margin,13,650);
     printLabel(annotations,title,margin,margin+25,22,650);
-    printLabel(annotations,`${slots.length} ${slots.length===1 ? 'cassette' : 'cassettes'} · Cut +${MODULE_PLAN_CUT_HEIGHT.toFixed(2)} m above finished floor`,
+    printLabel(annotations,`${members.length} ${members.length===1 ? 'cassette' : 'cassettes'} · Cut +${MODULE_PLAN_CUT_HEIGHT.toFixed(2)} m above finished floor`,
       margin,margin+44,11);
     for (const y of [top-3,height-margin-16])
       annotations.append(svgElement('line',{ x1:margin,x2:width-margin,y1:y,y2:y,stroke:ink,'stroke-width':.55,opacity:.46 }));
@@ -1085,19 +1212,17 @@ const openDrawingWorkspace = (() => {
     drawScaleIndicator(scaleBar,denominator,width-margin,height-margin,ink,null);
     annotations.append(scaleBar);
 
-    const regions = drawings.map((drawing,i)=>{
-      const { left,near,far } = drawing.bounds;
-      const view = upright ? { ...drawing,camera:{ ...drawing.camera,az:drawing.camera.az+Math.PI/2 } } : drawing,
-        frame = renderModulePlanFrame(view,paper,denominator,region),
-        area = svgElement('g',{}), slot = slots[i],
-        column = i%columns, row = Math.floor(i/columns), remaining = Math.min(columns,slots.length-row*columns),
-        rowWidth = remaining*region.width+(remaining-1)*gap,
-        x = Math.round((width-rowWidth)/2)+column*(region.width+gap), y = top+row*(region.height+gap),
+    const regions = members.map(({slot,drawing},i)=>{
+      const { right,up } = orbitBasis(drawing.camera),
+        [cx,,cz] = drawing.anchor.map((coordinate,axis)=>coordinate+right[axis]*centre[0]+up[axis]*centre[1]),
+        view = upright ? { ...drawing,camera:{ ...drawing.camera,az:drawing.camera.az+Math.PI/2 } } : drawing,
+        frame = renderModulePlanFrame(view,paper,denominator,region,{x:cx,y:cz}),
+        area = svgElement('g',{}), column = i%columns, row = Math.floor(i/columns),
+        x = margin+column*(region.width+gap), y = top+row*(region.height+gap),
         label = svgElement('g',{fill:ink,'font-family':'system-ui, sans-serif','data-module-bay':slot.j+1});
       renderPens(area,frame,false);
       const heading = slot.pod ? slot.pod.programme : `Bay ${slot.j+1} · ${moduleProgrammeName(slot)}`,
-        labelX = Math.max(frame.margin,frame.originX+(upright ? -far : left)*frame.scale),
-        labelY = Math.min(region.height-18,frame.originY-(upright ? left : near)*frame.scale+16),
+        labelX = frame.margin, labelY = region.height-18,
         labelSize = value=>Math.min(12,(region.width-labelX-frame.margin)/(value.length*.57));
       printLabel(label,heading,labelX,labelY,labelSize(heading),650);
       if (!slot.pod)
@@ -1106,11 +1231,13 @@ const openDrawingWorkspace = (() => {
         crop:svgElement('rect',{x:frame.margin,y:frame.margin,width:region.width-2*frame.margin,height:frame.drawingHeight}) };
     });
     const tile = vectorPage(paper,{width,height,denominator},title,settings.pens.paper,annotations,regions);
+    tile.dataset.moduleGrid = `${columns} × ${rows}`;
+    tile.dataset.moduleOrientation = upright ? 'upright' : 'horizontal';
     tile.classList.add('drawing-sheet');
     tile.setAttribute('role','img');
     tile.setAttribute('aria-label',title);
-    return {tile,vector:()=>tile.cloneNode(true),
-      filename:`poly-nation-${model.seed}-${floor===-1 ? 'firehall-roof' : 'level-'+(floor+1)}-module-plans-1-${denominator}.svg` };
+    return {tile,denominator,vector:()=>tile.cloneNode(true),
+      filename:()=>drawingFileName(['module-plans',moduleFloorName(floor,model)],denominator,model.seed)+'.svg' };
   }
 
   function modulePlanAnnotations(frame,plan,foot,angle,chassis,firehall) {
@@ -1237,8 +1364,7 @@ const openDrawingWorkspace = (() => {
         }
         if (roomLabels.hasChildNodes()) area.append(roomLabels);
         tile.append(header);
-        const filename = () =>
-          `poly-nation-${state.seed}-lobby-${index + 1}-${view}-${caption.toLowerCase()}-1-${denominator}.svg`;
+        const filename = () => drawingFileName(['lobby-'+view,caption,'level-'+(hub.f+1),index+1],denominator)+'.svg';
         function vector() {
           return vectorFloorPage(paper, frame, title + ' · ' + label, tile);
         }
@@ -1266,14 +1392,14 @@ const openDrawingWorkspace = (() => {
   // Export the same section artwork used in the preview, including its current context opacity.
   function siteDrawingPreview(svg, title, index) {
     styleStudyVectors(svg);
+    fitStudyPaper(svg,SITE_SECTION_PAPER,paperDimensions());
     const preview = document.createElement('figure'), button = document.createElement('button'), vector = () => svg.cloneNode(true);
-    const name = { axo: 'foundation-axo', 'subgrade-plan': 'below-grade-plan' }[svg.dataset.siteSection] ?? 'section-' + (index + 1);
     preview.className = 'lobby-axo-page';
     button.type = 'button';
     button.textContent = 'Export SVG';
     button.setAttribute('aria-label', `Export ${title} as SVG`);
     button.onclick = () => downloadBlob(new XMLSerializer().serializeToString(vector()), 'image/svg+xml',
-      `poly-nation-${state.seed}-site-${name}.svg`);
+      drawingFileName(['site',title.split(' · ')[0],index+1],sheetScale([svg]))+'.svg');
     preview.append(button, svg);
     return { preview, vector };
   }
@@ -1791,7 +1917,7 @@ const openDrawingWorkspace = (() => {
   // Generate the runway and handling sheets in stages so the document can update between views.
   async function renderCraneDocument(revision) {
     const target = $('documentPages'), feedback = $('craneSetStatus'),
-      paper = CRANE_DRAWING_PAPER,
+      paper = CRANE_DRAWING_PAPER, outputPaper = paperDimensions(),
       width = paper.width * DRAWING_PIXELS_PER_INCH, height = paper.height * DRAWING_PIXELS_PER_INCH,
       margin = 48, ink = '#203a35', muted = '#4d655d', rule = '#a9b9b3',
       pens = drawingPens({
@@ -1826,8 +1952,8 @@ const openDrawingWorkspace = (() => {
       studyMark(svg, 'line', { x1: margin, x2: width - margin, y1: 125, y2: 125, stroke: rule });
       studyMark(svg, 'line', { x1: margin, x2: width - margin, y1: 901, y2: 901, stroke: rule });
       text(svg, margin, 929, `Design variation ${view.seed}  ·  ${sourceModel.layers.length} levels`, 14, { fill: muted });
-      text(svg, width - margin, 929, '11 × 17 in  /  Print at actual size', 14, { fill: muted, 'text-anchor': 'end' });
-      return { svg, number };
+      text(svg, width - margin, 929, 'Print at actual size', 14, { fill: muted, 'text-anchor': 'end' });
+      return { svg, number, title };
     }
     function tile(svg, geometry, camera, { title, note, x, y, w, h, planes = [], focus, compass = false, scales }) {
       const frame = renderDrawing(geometry, camera, planes, paper, 'auto', false, centeredPlacement(), false, pens,
@@ -1860,8 +1986,9 @@ const openDrawingWorkspace = (() => {
       text(svg, textX, py - 3, label, 13, { fill: colour, 'text-anchor': align, 'font-weight': 690 });
       text(svg, textX, py + 14, detail, 12, { fill: muted, 'text-anchor': align });
     }
-    function add({ svg, number }) {
+    function add({ svg, number, title }) {
       styleStudyVectors(svg);
+      fitStudyPaper(svg,paper,outputPaper);
       const preview = document.createElement('figure'), button = document.createElement('button'),
         vector = () => svg.cloneNode(true);
       preview.className = 'lobby-axo-page';
@@ -1869,7 +1996,7 @@ const openDrawingWorkspace = (() => {
       button.textContent = 'Export SVG';
       button.setAttribute('aria-label', `Export ${number} as SVG`);
       button.onclick = () => downloadBlob(new XMLSerializer().serializeToString(vector()), 'image/svg+xml',
-        `poly-nation-${view.seed}-${number.toLowerCase().replaceAll('–', '-')}.svg`);
+        drawingFileName([number,svg.dataset.craneView,title],sheetScale([svg]),view.seed)+'.svg');
       preview.append(button, svg);
       cranePages.push({ vector });
       target.append(preview);
@@ -2023,9 +2150,8 @@ const openDrawingWorkspace = (() => {
       if (!current()) return;
       phase3Pages = pages;
       pages.forEach(styleStudyVectors);
-      $('documentPages').replaceChildren(...pages);
+      showPhase3Paper();
       $('printDocument').disabled = $('phase3EvidenceFiles').disabled;
-      feedback.textContent = `${pages.length} sheets · A0 landscape`;
     } catch (error) {
       if (!current()) return;
       console.error('Phase 3 deliverables could not be prepared', error);
@@ -2033,6 +2159,12 @@ const openDrawingWorkspace = (() => {
     } finally {
       if (current()) generatePhase3Button.disabled = $('phase3EvidenceFiles').disabled;
     }
+  }
+
+  const phase3Output = paper => phase3Pages.map(page=>fitStudyPaper(page.cloneNode(true),PHASE3_PAPER,paper));
+  function showPhase3Paper() {
+    $('documentPages').replaceChildren(...phase3Output(paperDimensions()));
+    $('phase3DrawingStatus').textContent = `${phase3Pages.length} sheets · ${selectedPaperLabel()}`;
   }
 
   function render(revision) {
@@ -2055,20 +2187,24 @@ const openDrawingWorkspace = (() => {
         syncSiteSubgradeHeight(subgradeField, subgradeHeight, subgradeValue, subgrade, settings.subgradeOffset);
         sitePages = subgrade ? [renderSiteSubgradePlan(subgrade, 0, subgradeHeight.valueAsNumber)] :
           settings.document === 'site-sections' ? renderSiteSections() : [];
-        const pages = settings.document === 'lobbies'
+        let pages = settings.document === 'lobbies'
           ? lobbyPages.map(({ preview }) => preview)
           : settings.document === 'module-plans' ? (modulePage ? [modulePage.preview] : [])
             : siteDrawingDocument() ? sitePages.map(({ preview }) => preview)
               : drawingSetPages(settings.document, siteWorkspace.designModel(sourceModel), sourceAssignments);
-        if (!modelPenDrawing() && !siteDrawingDocument())
+        if (!modelPenDrawing() && !siteDrawingDocument()) {
           for (const page of pages) page.querySelectorAll('svg').forEach(styleStudyVectors);
+          pages = schematicStudySheets(pages,paper);
+        }
         $('printDocument').disabled = !pages.length;
         $('printModuleSet').disabled = !modulePage;
         moduleExport.disabled = !modulePage;
         if (modulePage) {
-          const scale = modulePage.floorSet ? ` · 1:${modulePage.floorSet.denominator} across floors` : '';
+          const set = modulePage.floorSet, scale = ` · 1:${modulePage.denominator}${set ? ' across floors' : ''}`;
           $('drawingDocumentMeta').textContent =
-            `${$('drawingModulePlanFloor').selectedOptions[0].text} · ${modulePage.floorSet ? paperLabel(modulePage.paper) : selectedPaperLabel()}${scale}`;
+            `${$('drawingModulePlanFloor').selectedOptions[0].text} · ${selectedPaperLabel()}${scale}`;
+          if (set && settings.modulePlanScale !== 'auto' && set.denominator !== Number(settings.modulePlanScale))
+            $('modulePrintStatus').textContent = `1:${settings.modulePlanScale} needs larger paper. The entire set fits at 1:${set.denominator}.`;
         }
         if (!pages.length) {
           const message = document.createElement('p');
@@ -2475,30 +2611,22 @@ const openDrawingWorkspace = (() => {
   }
   function syncInspector() {
     const documentMode = Boolean(settings.document),
-      moduleFloor = settings.document === 'module-plans' && settings.modulePlanLayout === 'floor',
-      flexiblePaper = !documentMode || settings.document === 'lobbies' ||
-        (settings.document === 'module-plans' && !moduleFloor),
-      format = ({
-        phase3: 'A0 · 1189 × 841 mm',
-        'site-sections': paperLabel(SITE_SECTION_PAPER),
-        'site-subgrade': paperLabel(SITE_SECTION_PAPER),
-        cranes: paperLabel(CRANE_DRAWING_PAPER),
-        programme: paperLabel(PROGRAMME_DRAWING_PAPER),
-        circulation: '11 × 8.5 in',
-        structure: '11 × 8.5 in'
-      })[settings.document] ?? (moduleFloor ? paperLabel(moduleFloorPaper) : selectedPaperLabel());
+      {paper,orientation} = selectedFormat();
     $('drawingViewTab').hidden = $('drawingCutsTab').hidden = documentMode;
     $('drawingDocumentTab').hidden = defaultInspectorTab().id !== 'drawingDocumentTab';
-    $('drawingPageSetup').hidden = !flexiblePaper;
-    $('drawingScaleField').hidden = $('drawingRenderingControls').hidden = documentMode;
+    $('drawingScaleField').hidden = documentMode && settings.document !== 'module-plans';
+    $('drawingRenderingControls').hidden = documentMode;
     if (documentMode) $('drawingPlanCoordinates').hidden = true;
-    $('drawingFixedPaper').hidden = flexiblePaper;
-    $('drawingFixedPaper').textContent = `This set uses a fixed landscape format of ${format}. Its page layout sets the drawing scales.`;
-    $('drawingDocumentMeta').textContent = documentMode ? format : '';
+    $('drawingPaper').value = paper;
+    $('drawingOrientation').value = orientation;
+    $('drawingScale').value = settings.document === 'module-plans' ? settings.modulePlanScale
+      : settings.detail ? '25' : settings.scale;
+    $('drawingDocumentMeta').textContent = documentMode ? selectedPaperLabel() : '';
     $('drawingDocumentStage').classList.toggle('drawing-single-document-page', settings.document === 'module-plans');
     if (inspectorTabs.querySelector('[aria-selected="true"]').hidden) showInspectorTab(defaultInspectorTab());
   }
   function syncSettings() {
+    syncSavedViews();
     if (!currentPlane()) settings.selected = settings.planes[0]?.id ?? null;
     const plane = currentPlane();
     if (!plane && settings.view === 'aligned') settings.view = 'axo';
@@ -2571,9 +2699,7 @@ const openDrawingWorkspace = (() => {
     syncCompass();
     $('drawingRendering').value = settings.mode;
     syncPenControls();
-    $('drawingPaper').value = settings.paper;
-    $('drawingOrientation').value = settings.orientation;
-    $('drawingScale').value = detail ? '25' : settings.scale;
+    $('drawingScale').disabled = detail && !documentMode;
     $('drawingGlazing').checked = settings.glazing;
     $('drawingPlaneFields').hidden = detail || !plane;
     $('drawingPlanes').replaceChildren(
@@ -2695,6 +2821,7 @@ const openDrawingWorkspace = (() => {
       geometry = rendered = null;
     }
     settings.document = documentName;
+    settings.savedViewName = '';
     stopPlacing();
     syncSettings();
     if ($('drawingStyleTab').getAttribute('aria-selected') !== 'true') showInspectorTab(defaultInspectorTab());
@@ -2705,7 +2832,7 @@ const openDrawingWorkspace = (() => {
   moduleExport.onclick = () => {
     if (modulePage) {
       const { vector, filename } = modulePage;
-      downloadBlob(new XMLSerializer().serializeToString(vector()), 'image/svg+xml', filename);
+      downloadBlob(new XMLSerializer().serializeToString(vector()), 'image/svg+xml', filename());
     }
   };
   $('drawingModulePlanLayout').onchange = event => {
@@ -2792,18 +2919,20 @@ const openDrawingWorkspace = (() => {
     settings.mode = event.target.value;
     queueDrawing();
   };
-  $('drawingPaper').onchange = (event) => {
-    settings.paper = event.target.value;
+  function changePaper(choice) {
+    if (settings.document) settings.documentFormats[settings.document] = {...selectedFormat(),...choice};
+    else Object.assign(settings,choice);
     syncInspector();
-    queueDrawing();
-  };
-  $('drawingOrientation').onchange = (event) => {
-    settings.orientation = event.target.value;
-    syncInspector();
-    queueDrawing();
-  };
+    if (settings.document === 'phase3') {
+      saveDrawing();
+      if (phase3Pages.length) showPhase3Paper();
+    } else queueDrawing();
+  }
+  $('drawingPaper').onchange = event => changePaper({paper:event.target.value});
+  $('drawingOrientation').onchange = event => changePaper({orientation:event.target.value});
   $('drawingScale').onchange = (event) => {
-    settings.scale = event.target.value;
+    if (settings.document === 'module-plans') settings.modulePlanScale = event.target.value;
+    else settings.scale = event.target.value;
     queueDrawing();
   };
   $('drawingGlazing').onchange = (event) => {
@@ -3235,26 +3364,18 @@ const openDrawingWorkspace = (() => {
   }
 
   // Inline SVG is printed at the same physical size as the downloaded sheets.
-  function prepareVectorPrint(sheets, { width, height }) {
+  function prepareVectorPrint(sheets, { width, height }, filename) {
     for (const [page, sheet] of sheets.entries()) namespaceDrawingIds(sheet, `print-${page + 1}-`);
     $('floorPrintPages').replaceChildren(...sheets);
     document.body.classList.add('printing-floor-set');
     pageStyle.textContent = `@page { size: ${width}in ${height}in; margin: 0; }`;
-  }
-
-  function prepareDocumentPrint(pages) {
-    const { width, height } = settings.document === 'programme' ? PROGRAMME_DRAWING_PAPER : { width: 11, height: 8.5 };
-    $('documentPrintPages').replaceChildren(
-      ...[...pages.children].map((page) => page.cloneNode(true))
-    );
-    document.body.classList.add('printing-document-set');
-    pageStyle.textContent = `@page { size: ${width}in ${height}in; margin: 0; }`;
+    printTitle ??= document.title;
+    document.title = filename ?? drawingFileName([settings.document],sheetScale(sheets));
   }
 
   function preparePhase3Print() {
-    prepareVectorPrint(phase3Pages.map(page => page.cloneNode(true)), PHASE3_PAPER);
-    phase3Title = document.title;
-    document.title = 'Poly Nation – ARCH 606 Phase 3 Deliverables';
+    const paper = paperDimensions();
+    prepareVectorPrint(phase3Output(paper),paper,drawingFileName(['phase-3-deliverables']));
   }
 
   function beginPrintPreparation(button, pendingLabel) {
@@ -3271,21 +3392,14 @@ const openDrawingWorkspace = (() => {
   }
 
   exportButton.onclick = () => {
-    const lobby = focusedLobbyPlan();
-    const view = settings.detail
-      ? 'detail-' + settings.detail
-      : lobby ? `lobby-plan-l${lobby.f + 1}`
-      : allPlans()
-        ? 'floor-plans'
-        : settings.view;
     downloadBlob(
       new XMLSerializer().serializeToString(vectorDrawingSheet()),
       'image/svg+xml',
-      `poly-nation-${state.seed}-${view}${settings.craneRunway === 'design' || settings.detail ? '' : '-' + settings.craneRunway}-${settings.paper}-1-${rendered.denominator}.svg`
+      singleDrawingFileName()+'.svg'
     );
   };
   printButton.onclick = () => {
-    prepareVectorPrint([vectorDrawingSheet()], paperDimensions());
+    prepareVectorPrint([vectorDrawingSheet()],paperDimensions(),singleDrawingFileName());
     window.print();
   };
   $('printDocument').onclick = async () => {
@@ -3299,13 +3413,13 @@ const openDrawingWorkspace = (() => {
     }
     if (settings.document === 'cranes') {
       if (!cranePages.length) return;
-      prepareVectorPrint(cranePages.map(({ vector }) => vector()), CRANE_DRAWING_PAPER);
+      prepareVectorPrint(cranePages.map(({ vector }) => vector()),paperDimensions());
       window.print();
       return;
     }
     if (siteDrawingDocument()) {
       if (!sitePages.length) return;
-      prepareVectorPrint(sitePages.map(({ vector }) => vector()), SITE_SECTION_PAPER);
+      prepareVectorPrint(sitePages.map(({ vector }) => vector()),paperDimensions());
       window.print();
       return;
     }
@@ -3336,18 +3450,18 @@ const openDrawingWorkspace = (() => {
     }
     if (settings.document === 'module-plans') {
       if (!modulePage) return;
-      prepareVectorPrint([modulePage.vector()],modulePage.paper);
+      prepareVectorPrint([modulePage.vector()],modulePage.paper,modulePage.filename().replace(/\.svg$/,''));
       window.print();
       return;
     }
-    prepareDocumentPrint(pages);
+    prepareVectorPrint([...pages.children].map(page=>page.cloneNode(true)),paperDimensions());
     window.print();
   };
   $('printModuleSet').onclick = async () => {
     if (!sourceModel || settings.document!=='module-plans' || !modulePage || printPreparation) return;
     const button = $('printModuleSet'), feedback = $('modulePrintStatus'), { paper,floorSet } = modulePage,
       model = floorSet?.model ?? siteWorkspace.designModel(sourceModel),
-      items = floorSet ? [...floorSet.layouts.values()] : modulePlanSlots(model),
+      items = floorSet ? [...floorSet.floors.values()] : modulePlanSlots(model),
       balconies = floorSet ? null : moduleExteriorDetails(model,model.seed).balconies,
       preparation = beginPrintPreparation(button,'Preparing module plans…');
     $('printDocument').disabled = true;
@@ -3357,10 +3471,10 @@ const openDrawingWorkspace = (() => {
         feedback.textContent = `${sheets.length} of ${items.length} module sheets prepared`;
         await new Promise(resolve=>setTimeout(resolve,0));
         if (panel.hidden || printPreparation!==preparation) return;
-        const page = floorSet ? renderModuleFloorSheet(model,item,floorSet.denominator) : renderModulePlan(model,item,paper,balconies);
+        const page = floorSet ? renderModuleFloorSheet(model,floorSet,item) : renderModulePlan(model,item,paper,balconies);
         sheets.push(page.vector());
       }
-      prepareVectorPrint(sheets,paper);
+      prepareVectorPrint(sheets,paper,drawingFileName([floorSet ? 'module-floor-set' : 'module-plan-set'],sheetScale(sheets)));
       feedback.textContent = `${sheets.length} module sheets ready`;
       window.print();
     } catch (error) {
@@ -3402,7 +3516,7 @@ const openDrawingWorkspace = (() => {
         );
         sheets.push(vectorFloorPage(paper, frame, 'Poly Nation · ' + label));
       }
-      prepareVectorPrint(sheets, paper);
+      prepareVectorPrint(sheets,paper,drawingFileName(['floor-plans'],sheetScale(sheets)));
       window.print();
     } catch (error) {
       console.error('Floor set failed', error);
@@ -3418,8 +3532,7 @@ const openDrawingWorkspace = (() => {
     const { classList } = document.body;
     if (
       panel.hidden ||
-      classList.contains('printing-floor-set') ||
-      classList.contains('printing-document-set')
+      classList.contains('printing-floor-set')
     )
       return;
     if (timer) {
@@ -3431,10 +3544,10 @@ const openDrawingWorkspace = (() => {
     }
     else if (settings.document === 'cranes') {
       if (cranePages.length && !$('printDocument').disabled)
-        prepareVectorPrint(cranePages.map(({ vector }) => vector()), CRANE_DRAWING_PAPER);
+        prepareVectorPrint(cranePages.map(({ vector }) => vector()),paperDimensions());
     }
     else if (siteDrawingDocument()) {
-      if (sitePages.length) prepareVectorPrint(sitePages.map(({ vector }) => vector()), SITE_SECTION_PAPER);
+      if (sitePages.length) prepareVectorPrint(sitePages.map(({ vector }) => vector()),paperDimensions());
     }
     else if (settings.document === 'lobbies' && lobbyPages.length)
       prepareVectorPrint(
@@ -3442,21 +3555,22 @@ const openDrawingWorkspace = (() => {
         paperDimensions()
       );
     else if (settings.document === 'module-plans') {
-      if (modulePage) prepareVectorPrint([modulePage.vector()],modulePage.paper);
+      if (modulePage) prepareVectorPrint([modulePage.vector()],modulePage.paper,modulePage.filename().replace(/\.svg$/,''));
     }
-    else if (settings.document) prepareDocumentPrint($('documentPages'));
-    else if (rendered?.populated) prepareVectorPrint([vectorDrawingSheet()], paperDimensions());
+    else if (settings.document) {
+      const pages = [...$('documentPages').querySelectorAll(':scope > svg')];
+      if (pages.length) prepareVectorPrint(pages.map(page=>page.cloneNode(true)),paperDimensions());
+    }
+    else if (rendered?.populated) prepareVectorPrint([vectorDrawingSheet()],paperDimensions(),singleDrawingFileName());
   });
   function clearPrintOutput() {
-    if (!document.body.matches('.printing-floor-set, .printing-document-set')) return;
+    if (!document.body.classList.contains('printing-floor-set')) return;
     pageStyle.textContent = '';
     document.body.classList.remove('printing-floor-set');
-    document.body.classList.remove('printing-document-set');
     $('floorPrintPages').replaceChildren();
-    $('documentPrintPages').replaceChildren();
-    if (phase3Title !== null) {
-      document.title = phase3Title;
-      phase3Title = null;
+    if (printTitle !== null) {
+      document.title = printTitle;
+      printTitle = null;
     }
   }
   window.addEventListener('afterprint', clearPrintOutput);
@@ -3516,7 +3630,7 @@ const openDrawingWorkspace = (() => {
     const documentGroup = control.closest('[data-drawing-document]');
     if (documentGroup) selectDocument(documentGroup.dataset.drawingDocument);
     else if (control.closest('[data-model-pens]') && !modelPenDrawing()) selectDocument('');
-    else if (control.closest('#drawingPageSetup[hidden]')) selectDocument('');
+    else if (control.closest('#drawingScaleField[hidden]')) selectDocument('');
     const target = control.closest('#drawingPlanCoordinates[hidden]') ? $('drawingView') : control,
       tabPanel = target.closest('[role="tabpanel"]');
     if (tabPanel) {

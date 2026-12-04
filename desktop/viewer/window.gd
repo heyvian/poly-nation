@@ -17,6 +17,7 @@ signal daylight_changed(date: String, minutes: float)
 signal season_changed(season: String)
 signal weather_changed(weather: String)
 signal life_changed(setting: String, enabled: bool)
+signal city_context_changed(enabled: bool)
 signal web_requested
 signal update_requested
 
@@ -52,6 +53,7 @@ var season_picker: OptionButton
 var weather_picker: OptionButton
 var life_box: VBoxContainer
 var life_options: Dictionary = {}
+var city_context: CheckBox
 var action_button: Button
 var save_button: Button
 var capture_button: Button
@@ -277,6 +279,12 @@ func _ready() -> void:
 		life_options[key] = option
 		life_box.add_child(option)
 	life_box.hide()
+	city_context = CheckBox.new()
+	city_context.text = "Show Calgary context"
+	city_context.tooltip_text = "Low-detail surroundings from City of Calgary 3D Buildings"
+	city_context.toggled.connect(func(enabled): city_context_changed.emit(enabled))
+	action_column.add_child(city_context)
+	city_context.hide()
 	edit_box = VBoxContainer.new()
 	edit_box.add_theme_constant_override("separation", 8)
 	action_column.add_child(edit_box)
@@ -388,6 +396,11 @@ func set_status(message: String, working := false) -> void:
 	photo_button.disabled = working or save_button.disabled
 	for option in life_options.values():
 		option.disabled = working
+	city_context.disabled = working
+
+func show_city_context(available: bool, enabled: bool) -> void:
+	city_context.visible = available
+	city_context.set_pressed_no_signal(enabled)
 
 func show_project(filename: String, info: Dictionary, authored: Dictionary) -> void:
 	project_name.text = filename.get_file().get_basename()

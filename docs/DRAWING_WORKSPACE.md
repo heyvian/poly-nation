@@ -5,9 +5,9 @@ The workflow starts by choosing a drawing or set, then adjusting what it shows, 
 | Application | Workflow pattern | Application to Poly Nation |
 | --- | --- | --- |
 | Photoshop | The canvas stays central. Panels provide persistent access to common functions, while options follow the active tool. [Adobe workspace guide](https://helpx.adobe.com/photoshop/using/workspace-basics.html) | The sheet stays visible as the View, Cuts, Sheet and Style tabs switch. Section lens controls appear for a compatible cut. |
-| Illustrator | Artboards have dimensions, artwork has appearance, and output can target a particular artboard. Graphic styles support consistency across artwork. [Adobe artboard guide](https://helpx.adobe.com/illustrator/using/artboards.html) | Sheet holds size, orientation, scale and coordinates. Style holds the common pen palette. SVG and PDF follow the same crop and scale as the preview. |
+| Illustrator | Artboards have dimensions, artwork has appearance, and output can target a particular artboard. Graphic styles support consistency across artwork. [Adobe artboard guide](https://helpx.adobe.com/illustrator/using/artboards.html) | Paper size, orientation and applicable scales stay visible above the preview. Sheet holds the plan coordinates. Style holds the common pen palette. |
 | Bluebeam Revu | The active PDF page is the anchor. Profiles organize tools, and document navigation and markup properties serve different jobs. Reusable tools support consistent project standards. [Bluebeam Revu support](https://support.bluebeam.com/revu/) | The drawing or set selector stays above the workspace. Local set controls live in Document, and Print or Export stays with the preview it acts on. |
-| Rhino | A layout defines the page. Detail viewports carry views and scales, and print widths remain physical at output. [McNeel Layout and Print guides](https://docs.mcneel.com/rhino/8/help/en-us/commands/layout.htm) · [Print](https://docs.mcneel.com/rhino/8/help/en-us/commands/print.htm) | View and Cuts govern model projection. Sheet governs the page and registration. The plan centre carries through the floor book at the selected scale. |
+| Rhino | A layout defines the page. Detail viewports carry views and scales, and print widths remain physical at output. [McNeel Layout and Print guides](https://docs.mcneel.com/rhino/8/help/en-us/commands/layout.htm) · [Print](https://docs.mcneel.com/rhino/8/help/en-us/commands/print.htm) | View and Cuts govern model projection. The plan centre carries through the floor book at the selected scale. Saved views recall the drawing setup and page format by name. |
 | Revit | A view has its own crop, detail and visibility properties. View templates share graphic conventions across views. Sheets assemble views into a deliverable. [Autodesk Revit help](https://help.autodesk.com/view/RVT/2026/ENU/?query=view%20templates) | The project shares line weights. Site sections keep their context strength and assigned line roles. Document presets compose the required figures and arrange them on their specified paper. |
 
 ## Settings and output
@@ -16,10 +16,12 @@ The workflow starts by choosing a drawing or set, then adjusting what it shows, 
 | --- | --- | --- |
 | Single drawing | Projection, model source, scope, planes, cut fills and connection presets | Letter, Legal, Tabloid, A0–A5. Portrait or landscape. Scale and plan centre when applicable. |
 | Shared lobbies | Included views, local direction, adjacent context and rendering | Same flexible formats. Each view fits its own sheet. |
-| Module cut plans | Individual cassette or all cassettes on a floor | Individual cassette sheets use the flexible formats. Combined floor sheets use 11 × 17 in landscape at a single scale across the complete set. |
-| Site sections and below grade | Projected context strength or horizontal cut height | 11 × 17 in landscape with fitted view scales. |
-| Programme, circulation, structure and crane | Layout and selected study options | Each set retains its authored paper and layout. |
-| Phase 3 | Evidence and manual packet generation | A0 landscape. |
+| Module cut plans | Individual cassette or all cassettes on a floor | Any format. Combined floors share one cassette orientation, grid and scale. Tabloid landscape is the starting format. |
+| Site sections and below grade | Projected context strength or horizontal cut height | Any format. Composed sections start at Tabloid landscape and scale to the selected paper. |
+| Programme, circulation, structure and crane | Layout and selected study options | Any format. The document fits its composed panels proportionally to the paper. |
+| Phase 3 | Evidence and manual packet generation | Any format. The packet uses its A0 composition and updates numerical scales when fitted to different paper. |
+
+Saved views include the projection, cuts, crop, paper and current document options. They travel with the project JSON and use the current project pen palette when recalled. SVG downloads and suggested PDF names include a short view description and the saved name when present.
 
 The project pen widths and overall multiplier are available in Style for every drawing type. Technical studies map their assigned line roles to the project’s printed widths while retaining their own ink colours. Schematic vector figures keep the proportions of their authored strokes and use the corresponding project weights as relative adjustments. Photographs and archived raster artwork keep their original appearance. Individual model drawings, lobby sheets and module plans also expose pen assignment and appearance controls.
 

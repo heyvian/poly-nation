@@ -1,5 +1,11 @@
 # Changelog
 
+## Calgary context and drawing formats in Studio 0.3.38 and on the web
+
+- Show low-poly Calgary context in Studio using public building outlines and roof heights. Omit buildings that touch the registered West Village study boundary.
+- Keep paper and orientation controls above the Drawings preview, with format choices across drawing and document modes. Fit module floor sheets to one paper size, grid, orientation and scale across the entire set.
+- Save and recall named drawing views with project JSON. Use concise SVG filenames and PDF print titles with the view, direction or floor, saved name and scale where applicable.
+
 ## Ride details, night photography and materials in Studio 0.3.37
 
 - Keep the warm footprints of shielded path, bridge, roof and ride-platform lights visible from the tower swings and drone camera. The footprints fade in at dusk while real spotlights serve the near view and keep their rendering budget.
