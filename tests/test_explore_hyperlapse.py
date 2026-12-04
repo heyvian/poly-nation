@@ -45,12 +45,28 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     expect(record).to_have_text('Record hyperlapse')
     record.evaluate('(button) => { button.click(); button.click(); }')
     expect(page.locator('#exploreRecordStatus')).to_have_text('Recording ready to save.')
-    started = record.evaluate('(button) => { button.click(); return performance.now(); }')
+    page.evaluate('''() => {
+      const startRecording = recordExploreHyperlapse;
+      recordExploreHyperlapse = (...args) => {
+        const capture = startRecording(...args);
+        return {
+          capture(now) {
+            window.firstFrame ??= now;
+            capture.capture(now);
+          },
+          stop() {
+            window.recordingEnd = performance.now();
+            capture.stop();
+          }
+        };
+      };
+    }''')
+    record.click()
     page.keyboard.down('KeyW')
     page.wait_for_timeout(2300)
     page.keyboard.up('KeyW')
-    stopped = record.evaluate('(button) => { button.click(); return performance.now(); }')
-    seconds = (stopped - started) / 1000
+    record.click()
+    seconds = page.evaluate('(window.recordingEnd - window.firstFrame) / 1000')
     expect(page.locator('#exploreRecordStatus')).to_have_text('Recording ready to save.')
     with page.expect_download() as download:
         page.locator('#exploreSave').click()
