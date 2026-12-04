@@ -1,5 +1,14 @@
 # Changelog
 
+## Ride details, night photography and materials in Studio 0.3.37
+
+- Keep the warm footprints of shielded path, bridge, roof and ride-platform lights visible from the tower swings and drone camera. The footprints fade in at dusk while real spotlights serve the near view and keep their rendering budget.
+- Keep Photo mode panning level with the established viewpoint. Review each photograph before saving a PNG and restore the last successful save folder across sessions.
+- Add exposures up to 30 seconds. Hold the camera steady while time runs, accumulate the moving scene in floating-point buffers and let the coaster's recessed carriage lights follow the train.
+- Move the Ferris wheel rims and spokes to either side of the cabin sweep. Add a pivot and hanger above each gondola, fit floors and benches inside the shell, and bridge the boarding gap with a retractable threshold.
+- Align the coaster's running and guide wheels with the rail profile and shape the lap restraints around the seats.
+- Blend offset texture samples on broad landscape and building surfaces to reduce obvious repeats while preserving directional materials.
+
 ## Banked tower swings and Studio 0.3.36
 
 - Reverse the tower swings and bank each paired seat with its suspension as speed changes. The passenger view follows the chair’s position, direction and bank.

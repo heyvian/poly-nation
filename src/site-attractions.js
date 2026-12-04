@@ -1,6 +1,9 @@
 'use strict';
 
 const SITE_WHEEL_RADIUS = 31;
+const STUDIO_WHEEL_CABIN_RADIUS = SITE_WHEEL_RADIUS - 2.24;
+const STUDIO_WHEEL_CABIN_DROP = 2.778;
+const STUDIO_WHEEL_LANDING = 3.42;
 const SITE_ATTRACTION_NAMES = { wheel: 'River wheel', coaster: 'Roller coaster', swing: 'Swing boat', dock: 'Boat dock',
   bumper: 'Bumper hovercraft dock', juniper: 'Juniper grove', plaza: 'Public plaza', freight: 'Module transfer berth' };
 
@@ -627,7 +630,8 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       mesh.mark('Site_Attraction_River_Wheel_Structure', 'Dry south-bank trussed cantilever and axle');
       for (let i = 0; i < 2; i++) {
         const side = i ? 1 : -1, a = footing(p.piers[i], 3.15), b = footing(p.piers[i + 2], 3.15),
-          end = rotor(0, 0, side * 1.85), shoulder = at3(p.at(side * 6.5, p.bank - 2), p.y + 1.45);
+          end = nativeMotion ? rotor(side*0.64,0,-3.32) : rotor(0,0,side*1.85),
+          shoulder = at3(p.at(side * 6.5, p.bank - 2), p.y + 1.45);
         member(a, shoulder, 0.82); member(b, shoulder, 0.65); member(shoulder, end, 0.81);
         for (const t of [0.26, 0.5, 0.74]) {
           const at = (u, q) => a.map((value, j) => value + (shoulder[j] - value) * u + (b[j] - value) * q * (1 - u));
@@ -636,8 +640,8 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         }
       }
       member(rotor(0, 0, -5), rotor(0, 0, 5), 1.35, dark);
-      if (nativeMotion) for (const side of [-1,1]) {
-        const bearing = rotor(0,-0.13,side*1.95);
+      if (nativeMotion) for (const depth of [-4.12,-3.32]) {
+        const bearing = rotor(0,-0.13,depth);
         siteRideBox(mesh,[bearing[0],bearing[2]],bearing[1]-0.74,1.38,1.52,1.62,p.normal,steel);
         for (const x of [-0.48,0.48]) for (const depth of [-0.41,0.41]) {
           const bolt = rotor(x,-0.72,side*1.95+depth);
@@ -648,13 +652,14 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       const bank = p.at(0, p.from - 3.2);
       drawSiteRideAccess(mesh, p.approach, wood, steel, winter);
       mesh.mark('Site_Attraction_River_Wheel_Boarding', 'Fixed side boarding landing outside the paddle sweep');
-      siteRideBox(mesh, p.at(0, p.center - 2.53), p.water + 0.25, 2.6, 0.22, 1.26, p.normal, wood);
+      const landing = nativeMotion ? STUDIO_WHEEL_LANDING : 2.53;
+      siteRideBox(mesh,p.at(0,p.center-landing),p.water+0.25,2.6,0.22,1.26,p.normal,wood);
       for (const side of [-1, 1]) {
-        const a = p.at(side * 1.21, p.center - 3.15), b = p.at(side * 1.21, p.center - 1.91);
+        const a = p.at(side*1.21,p.center-landing-0.62), b = p.at(side*1.21,p.center-landing+0.62);
         member(at3(a, p.water + 1.51), at3(b, p.water + 1.51), 0.071);
         member(at3(a, p.water + 0.46), at3(a, p.water + 1.51), 0.071);
         member(at3(b, p.water + 0.46), at3(b, p.water + 1.51), 0.071);
-        drawFixedRideMarker(mesh,at3(p.at(side*1.11,p.center-2.9),p.water+1.49),p.normal,side+1,0.21);
+        drawFixedRideMarker(mesh,at3(p.at(side*1.11,p.center-landing-0.37),p.water+1.49),p.normal,side+1,0.21);
       }
       if (winter) drawSiteWheelIceProtection(mesh, p, terrain);
       mesh.mark('Site_Attraction_River_Wheel_Control');
@@ -662,28 +667,48 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
     } else {
       mesh.mark('Site_Attraction_River_Wheel_Rotor', 'Paddle wheel, clutch hub and level gondolas');
       markSiteMotionPart(mesh, 'Site_Attraction_River_Wheel_Rotor', 'wheel', nativeMotion);
-      if (wheelOBJ) {
+      if (wheelOBJ && !nativeMotion) {
         const c = Math.cos(angle), s = Math.sin(angle);
         for (const face of wheelOBJ.faces) mesh.tri(...face.map(i => {
           const [x, y, z] = wheelOBJ.points[i];
           return rotor(x * c - y * s, x * s + y * c, z);
         }), steel);
       } else for (let i = 0; i < spokes; i++) {
-        const a = angle + TAU * i / spokes, b = a + TAU / spokes,
+        const a = angle+TAU*i/spokes-(nativeMotion ? Math.PI/2 : 0), b = a+TAU/spokes,
           at = (radius, t, depth) => rotor(radius * Math.cos(t), radius * Math.sin(t), depth);
         for (const side of [-1, 1]) {
-          member(at(r, a, side), at(r, b, side), 0.32);
-          member(rotor(0, 0, side), at(r, a, side), 0.23);
-          member(at(r * 0.57, a, side), at(r, b, side), 0.16);
+          const depth = nativeMotion ? side*2.15 : side;
+          member(at(r, a, depth), at(r, b, depth), 0.32);
+          member(rotor(0, 0, depth), at(r, a, depth), 0.23);
+          member(at(r * 0.57, a, depth), at(r, b, depth), 0.16);
+          if (nativeMotion) {
+            const pivot = at(STUDIO_WHEEL_CABIN_RADIUS,a,depth);
+            member(pivot,at(r,a,depth),0.27,dark);
+            member(pivot,at(r,b,depth),0.19);
+            siteRideBox(mesh,[pivot[0],pivot[2]],pivot[1]-0.25,0.44,0.50,0.52,p.tangent,dark);
+            // Split the decorative paddles to keep the central opening clear of the gondolas.
+            mesh.quad(at(r-0.27,a,side*1.72),at(r+1.55,a+0.016,side*1.72),
+              at(r+1.55,a+0.016,side*2.49),at(r-0.27,a,side*2.49),orange);
+          }
         }
-        mesh.quad(at(r - 0.3, a, -1.6), at(r + 1.9, a + 0.015, -1.6), at(r + 1.9, a + 0.015, 1.6), at(r - 0.3, a, 1.6), orange);
+        if (!nativeMotion)
+          mesh.quad(at(r - 0.3, a, -1.6), at(r + 1.9, a + 0.015, -1.6), at(r + 1.9, a + 0.015, 1.6), at(r - 0.3, a, 1.6), orange);
       }
       for (let i = 0; i < spokes; i++) {
         markSiteMotionPart(mesh, 'Site_Attraction_River_Wheel_Gondola', `wheel-cabin-${i}`, nativeMotion);
-        const t = angle + TAU * i / spokes - Math.PI / 2, axle = rotor((r - 1.7) * Math.cos(t), (r - 1.7) * Math.sin(t)),
-          [x, y, z] = axle, deck = Math.max(p.water + 0.022, y - 2.25), center = [x, z],
+        const t = angle + TAU * i / spokes - Math.PI / 2, radius = nativeMotion ? STUDIO_WHEEL_CABIN_RADIUS : r-1.7,
+          axle = rotor(radius*Math.cos(t),radius*Math.sin(t)), [x, y, z] = axle,
+          deck = Math.max(p.water+0.022,y-(nativeMotion ? STUDIO_WHEEL_CABIN_DROP : 2.25)), center = [x,z],
           body = i % 3 === 0 ? accent : i % 3 === 1 ? cream : orange;
-        member(axle, [x, deck + 2.59, z], 0.16, dark);
+        if (nativeMotion) {
+          const pin = side => rotor(radius*Math.cos(t),radius*Math.sin(t),side);
+          member(pin(-2.15),pin(2.15),0.18,dark);
+          for (const side of [-1,1]) {
+            const top = pin(side*0.27), roof = siteLine(center,p.normal)(side*0.42);
+            member(top,at3(roof,deck+2.57),0.13,steel);
+            siteRideBox(mesh,[top[0],top[2]],y-0.16,0.29,0.32,0.31,p.tangent,steel);
+          }
+        } else member(axle, [x, deck + 2.59, z], 0.16, dark);
         const portal = p.normal + Math.PI - Math.PI / 9;
         const point = (row, i) => {
           const t = portal + i * TAU / 9, [height, radius] = row;
@@ -700,8 +725,13 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
             mesh.line(corners[2], corners[3], steel);
           }
         }
-        siteRideBox(mesh, center, deck + 0.328, 1.7, 0.12, 1.95, p.tangent, wood);
         if (nativeMotion) {
+          // The floor follows the shell's section at the sill. Its two fans
+          // cap a shallow deck and give the bench frames a continuous bearing.
+          for (let j = 0; j < 9; j++) {
+            mesh.tri(at3(center,deck+0.448),point([0.448,1.080],j+1),point([0.448,1.080],j),wood);
+            mesh.tri(at3(center,deck+0.357),point([0.357,0.998],j),point([0.357,0.998],j+1),steel);
+          }
           // Thin steel glazing retainers and a sill stay clear of the seated sightline.
           for (let j = 0; j < 9; j++) {
             member(point(rings[2],j),point(rings[3],j),0.047,dark);
@@ -709,21 +739,29 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
             for (const height of [2,4]) member(point(rings[height],j),point(rings[height],j+1),0.057,steel);
           }
           for (const side of [-1,1]) {
-            const seat = siteLine(center,p.tangent,0)(side*0.75);
-            siteRideBox(mesh,seat,deck+0.47,1.12,0.29,0.38,p.tangent,dark);
-            siteRideBox(mesh,seat,deck+0.76,1.14,0.095,0.42,p.tangent,wood);
-            siteRideBox(mesh,siteLine(seat,p.tangent)(side*0.17),deck+0.84,1.11,0.46,0.065,p.tangent,wood);
+            const seat = siteLine(center,p.tangent)(side*0.62);
+            for (const across of [-0.38,0.38])
+              siteRideBox(mesh,siteLine(seat,p.tangent,across)(0),deck+0.446,0.075,0.30,0.31,p.tangent,dark);
+            siteRideBox(mesh,seat,deck+0.74,1.06,0.09,0.43,p.tangent,wood);
+            siteRideBox(mesh,siteLine(seat,p.tangent)(side*0.18),deck+0.81,1.03,0.46,0.055,p.tangent,wood);
           }
-        }
+          drawFixedRideMarker(mesh,at3(center,deck+2.57),p.tangent,i,0.44);
+        } else siteRideBox(mesh, center, deck + 0.328, 1.7, 0.12, 1.95, p.tangent, wood);
         // Spread a warm colour sequence through the eaves of the level cabins.
         for (const side of [-1,1])
           drawFixedRideMarker(mesh,[x+side*1.27*Math.cos(p.tangent),deck+2.13,z+side*1.27*Math.sin(p.tangent)],p.tangent,i,0.23);
       }
       // Geometry stays constant during animation so the dynamic buffer can update in place.
-      const deployed = !wheelOBJ && phase < 5, reach = deployed ? Math.min(0.94, phase * 2.75, (5 - phase) * 2.75) : 0;
       mesh.mark('Site_Attraction_River_Wheel_Boarding_Step', 'Retractable threshold synchronized to the stopped gondola');
       markSiteMotionPart(mesh, 'Site_Attraction_River_Wheel_Boarding_Step', 'wheel-step', nativeMotion);
-      siteRideBox(mesh, p.at(0, p.center - 2.29 + reach), p.water + 0.335, 1.02, 0.127, 0.78, p.normal, dark);
+      if (nativeMotion) {
+        siteRideBox(mesh,p.at(0,p.center-3.36),p.water+0.30,1.02,0.104,1.10,p.normal,dark);
+        markSiteMotionPart(mesh,'Site_Attraction_River_Wheel_Boarding_Step','wheel-step-tip',nativeMotion);
+        siteRideBox(mesh,p.at(0,p.center-3.34),p.water+0.404,0.94,0.058,0.98,p.normal,wood);
+      } else {
+        const reach = !wheelOBJ && phase < 5 ? Math.min(0.94,phase*2.75,(5-phase)*2.75) : 0;
+        siteRideBox(mesh,p.at(0,p.center-2.29+reach),p.water+0.335,1.02,0.127,0.78,p.normal,dark);
+      }
     }
   }
   for (const [rideIndex, coaster] of (plans.coasters ?? [plans.coaster]).filter(Boolean).entries()) {
@@ -817,8 +855,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         member(roof(-eave,side*1.19,2.66),roof(eave,side*1.19,2.66),0.083,framePaint);
       }
       member(roof(-eave,0,3.12),roof(eave,0,3.12),0.12,framePaint);
-      // Put the coaster's colour rhythm under the station canopy. The running
-      // rails and the inverted cars stay dark across the wider landscape.
+      // Put the coaster's colour rhythm under the station canopy.
       for (let i=0, lights=Math.max(3,Math.min(8,Math.round(length/2.7))); i<lights; i++) {
         const along = length*((i+0.5)/lights-0.5);
         member(roof(along,side*1.18,2.66),roof(along,side*0.82,2.66),0.04,framePaint);
@@ -871,21 +908,38 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
           cladding(0.82,1,shell);
           tube(car(-0.67,half*0.56,0.64),car(0.62,half*0.48,0.54),0.054,badgePaint);
           for (const axle of [-0.43,0.43]) {
-            tube(car(axle,half*0.47,0.13),car(axle,half*0.60,0.13),0.27,spine,true);
+            const runner = nativeMotion ? 0.256 : 0.13;
+            tube(car(axle,half*0.47,runner),car(axle,half*0.60,runner),0.27,spine,true);
             if (nativeMotion) {
               // Captured bogies put a guide roller beside each rail and a second wheel under it.
-              tube(car(axle,half*0.56,-0.17),car(axle,half*0.65,-0.17),0.137,dark,true);
-              tube(car(axle+0.08,half*0.68,-0.04),car(axle+0.08,half*0.68,0.06),0.115,spine,true);
-              tube(car(axle,half*0.65,-0.23),car(axle,half*0.65,0.14),0.052,bearingPaint,true);
-              tube(car(axle,half*0.58,0.13),car(axle,half*0.63,0.13),0.084,bearingPaint,true);
+              tube(car(axle,half*0.51,-0.19),car(axle,half*0.63,-0.19),0.137,dark,true);
+              tube(car(axle+0.08,half*0.724,-0.05),car(axle+0.08,half*0.724,0.05),0.115,spine,true);
+              tube(car(axle,half*0.68,-0.19),car(axle,half*0.68,runner),0.066,bearingPaint,true);
+              tube(car(axle,half*0.58,runner),car(axle,half*0.68,runner),0.084,bearingPaint,true);
+              tube(car(axle,half*0.61,-0.19),car(axle,half*0.68,-0.19),0.074,bearingPaint,true);
+              tube(car(axle,half*0.685,0.023),car(axle+0.08,half*0.724,0.059),0.058,bearingPaint,true);
             }
           }
           mesh.quad(car(-0.42,half*0.07,0.69),car(-0.42,half*0.43,0.69),
             car(-0.56,half*0.43,1.05),car(-0.56,half*0.07,1.05),dark);
-          tube(car(-0.29,half*0.08,0.72),car(-0.06,half*0.42,0.61),0.09,framePaint);
+          if (nativeMotion) {
+            const bar = (u,w,h) => car(u,half*w,h);
+            tube(bar(-0.33,0.45,0.64),bar(0.08,0.43,0.80),0.065,framePaint);
+            tube(bar(0.08,0.43,0.80),bar(0.18,0.20,0.81),0.065,framePaint);
+            tube(bar(0.18,0.20,0.81),bar(0.08,0.065,0.80),0.078,dark);
+            tube(bar(0.08,0.065,0.80),bar(-0.33,0.055,0.64),0.061,framePaint);
+          } else tube(car(-0.29,half*0.08,0.72),car(-0.06,half*0.42,0.61),0.09,framePaint);
         }
         mesh.quad(car(0.69,-0.48,0.17),car(0.69,0.48,0.17),car(0.61,0.48,0.53),car(0.61,-0.48,0.53),shell);
         mesh.quad(car(-0.69,-0.53,0.17),car(-0.69,0.53,0.17),car(-0.67,0.56,0.63),car(-0.67,-0.56,0.63),shell);
+        if (nativeMotion) for (const side of [-1,1]) {
+          // Small screened running lights in the side sill follow the train.
+          // Opaque bodywork above them keeps the brighter face below the window line.
+          const sill = (u,h,depth = 0) => car(u,side*(0.588-0.056*(u+0.45)+depth),h);
+          mesh.quad(sill(-0.45,0.38),sill(0.08,0.38),sill(0.08,0.455),sill(-0.45,0.455),
+            RIDE_LENS_PALETTE[i%4],mesh.solid,RIDE_LENS);
+          mesh.quad(sill(-0.48,0.455),sill(0.11,0.455),sill(0.11,0.47,0.035),sill(-0.48,0.47,0.035),shell);
+        }
         if (i === 0) {
           // A ring of programme colours echoes the core and the Poly Nation mark on the lead car.
           const badge = (angle,radius) => {

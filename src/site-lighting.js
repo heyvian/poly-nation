@@ -3,10 +3,10 @@
 const SITE_LAMP_FRAME = [0.23,0.29,0.27];
 const SITE_LAMP_AMBER = [1.22,0.86,0.51];
 
-// The beam is represented at its receiving surface. The edge fades to zero, and no glow is drawn in the air.
-function drawSiteLightPool(mesh, target, angle, surface, length, width, opacity, accepts = () => true) {
-  if (!accepts(target)) return;
-  const count = 14, amber = [1.18,0.83,0.50],
+// Fit both renderers' footprint to the same hardscape and keep it back from the water.
+function siteLightFootprint(target, angle, surface, length, width, accepts = () => true) {
+  if (!accepts(target)) return null;
+  const count = 14,
     point = ([a,b]) => [a,surface(a,b)+0.033,b], center = point(target),
     rings = Array.from({ length: count }, (_,i) => {
       const turn = i*TAU/count, a = Math.cos(turn)*length, b = Math.sin(turn)*width,
@@ -18,12 +18,23 @@ function drawSiteLightPool(mesh, target, angle, surface, length, width, opacity,
       const to = drawingMix(target,along,radial);
       return [point(drawingMix(target,to,0.48)),point(to)];
     });
+  return { center, rings };
+}
+
+// The beam is represented at its receiving surface. The edge fades to zero.
+function drawSiteLightFootprint(mesh, { center, rings }, opacity) {
+  const amber = [1.18,0.83,0.50], count = rings.length;
   for (const [i,[inner,outer]] of rings.entries()) {
     const [next,edge] = rings[(i+1)%count], glow = opacity*0.57;
     mesh.tri(center,next,inner,amber,mesh.glass,[opacity,glow,glow]);
     mesh.tri(inner,next,edge,amber,mesh.glass,[glow,glow,0]);
     mesh.tri(inner,edge,outer,amber,mesh.glass,[glow,0,0]);
   }
+}
+
+function drawSiteLightPool(mesh, target, angle, surface, length, width, opacity, accepts) {
+  const footprint = siteLightFootprint(target,angle,surface,length,width,accepts);
+  if (footprint) drawSiteLightFootprint(mesh,footprint,opacity);
 }
 
 // Full-cutoff caps recess the LED under four opaque sides. Poles and wall brackets aim into the walking zone.
@@ -59,9 +70,10 @@ function drawSiteCutoffLight(mesh, base, target, {
   if (mesh.nativeLights) {
     // The desktop renderer can throw a real shadowed beam from the fitted hood.
     // Keep its direction and throw tied to the dry deck or path selected above.
-    const level = Math.min(top-0.22,surface(...target));
+    const level = Math.min(top-0.22,surface(...target)),
+      footprint = pool ? siteLightFootprint(target,angle,surface,length,width,accepts) : null;
     mesh.nativeLights.push({ position:[hx,top-0.092,hz], target:[target[0],level,target[1]],
-      reach:Math.max(top-level,length*1.2)+0.9, intensity:opacity, outside:true });
+      reach:Math.max(top-level,length*1.2)+0.9, intensity:opacity, outside:true, footprint });
   } else if (pool) drawSiteLightPool(mesh,target,angle,surface,length,width,opacity,accepts);
 }
 

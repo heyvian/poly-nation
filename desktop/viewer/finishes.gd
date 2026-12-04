@@ -2,6 +2,7 @@ extends RefCounted
 
 const Surface = preload("res://surface.gdshader")
 const Glazing = preload("res://glazing.gdshader")
+const SiteLightPools = preload("res://site_light_pools.gdshader")
 const Maps = preload("res://finish-maps.png")
 
 # Use real scale and a different reflection response for each architectural finish.
@@ -39,13 +40,17 @@ const PROFILES := [
 	Vector4(5.8, 0.046, 0.11, 0),     # faster Bow River current
 	Vector4(1, 0, 0.38, 0),          # screened private module window
 	Vector4(1, 0, 0.57, 0),          # recessed module luminaire
+	Vector4.ZERO,                    # separate additive receiver for site light pools
+	Vector4(1, 0, 0.62, 0),          # recessed moving-carriage lens
 ]
 
 var _materials: Dictionary = {}
 var _lens: ShaderMaterial
 var _ride_lens: ShaderMaterial
+var _carriage_lens: ShaderMaterial
 var _lamp_output := 0.08
 var _ride_output := 0.0
+var site_light_pool: ShaderMaterial
 
 func has_profiles() -> bool:
 	return not _materials.is_empty()
@@ -56,7 +61,13 @@ func for_surface(original: Material, detail: Array) -> Material:
 	var tags := original.resource_name.split("_")
 	if tags.size() != 3 or tags[0] != "Family":
 		return original
-	var profile := clampi(int(detail[0]) if not detail.is_empty() else int(tags[1]), 0, PROFILES.size()-1)
+	var authored := int(detail[0]) if not detail.is_empty() else int(tags[1])
+	if authored == 32:
+		if site_light_pool == null:
+			site_light_pool = ShaderMaterial.new()
+			site_light_pool.shader = SiteLightPools
+		return site_light_pool
+	var profile := clampi(authored, 0, PROFILES.size()-1)
 	var sheen := float(detail[1]) if detail.size() > 1 else 0.0
 	var cross_grain := detail.size() > 2 and bool(detail[2])
 	var glass := tags[2] == "true"
@@ -84,6 +95,9 @@ func for_surface(original: Material, detail: Array) -> Material:
 		elif profile == 28:
 			_ride_lens = mat
 			_ride_lens.set_shader_parameter("lamp_output", _ride_output)
+		elif profile == 33:
+			_carriage_lens = mat
+			_carriage_lens.set_shader_parameter("lamp_output", _ride_output*3.0)
 		_materials[key] = mat
 	return _materials[key]
 
@@ -94,3 +108,7 @@ func daylight(twilight: float) -> void:
 		_lens.set_shader_parameter("lamp_output", _lamp_output)
 	if _ride_lens:
 		_ride_lens.set_shader_parameter("lamp_output", _ride_output)
+	if _carriage_lens:
+		_carriage_lens.set_shader_parameter("lamp_output", _ride_output*3.0)
+	if site_light_pool:
+		site_light_pool.set_shader_parameter("night_strength", smoothstep(0.06, 0.94, 1.0-twilight))

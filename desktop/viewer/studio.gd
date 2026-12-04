@@ -13,6 +13,7 @@ const ModuleLighting = preload("res://module_lighting.gd")
 const Weather = preload("res://weather.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
+const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const EYE = 1.64
 const WALK_SPEEDS := [1,2,3,5]
 
@@ -112,6 +113,7 @@ func _ready() -> void:
 	photo.build(ui,view)
 	photo.close_requested.connect(_toggle_photo)
 	photo.capture_requested.connect(_take_photo)
+	photo.save_requested.connect(_save_photo)
 	var args := OS.get_cmdline_user_args()
 	if args.size() >= 2 and args[0] == "--smoke":
 		smoke = true
@@ -216,7 +218,7 @@ func _camera_antialiasing() -> void:
 	get_viewport().use_taa = temporal
 	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if temporal else Viewport.MSAA_2X
 
-func _dialog(title: String, ending: String, select: Callable, saving := false) -> void:
+func _dialog(title: String, ending: String, select: Callable, saving := false, directory := "") -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var dialog := FileDialog.new()
 	dialog.title = title
@@ -225,6 +227,8 @@ func _dialog(title: String, ending: String, select: Callable, saving := false) -
 	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE if saving else FileDialog.FILE_MODE_OPEN_FILE
 	dialog.add_filter("*." + ending, ending.to_upper() + " files")
 	add_child(dialog)
+	if not directory.is_empty() and DirAccess.dir_exists_absolute(directory):
+		dialog.current_dir = directory
 	dialog.file_selected.connect(select)
 	dialog.visibility_changed.connect(func():
 		if not dialog.visible:
@@ -319,18 +323,41 @@ func _toggle_photo() -> void:
 	photo.start()
 
 func _take_photo() -> void:
-	if not photo.active or photo.capturing:
+	if not photo.active or photo.capturing or photo.review_image != null:
 		return
 	dragged = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var title := get_window().title
+	var duration := photo.exposure_duration()
+	if duration >= 1.0:
+		get_window().title = "Poly Nation Studio · Exposing for %.0f s" % duration
 	var image: Image = await photo.expose()
+	get_window().title = title
 	if image == null or image.is_empty():
 		photo._notice.text = "The camera could not capture a frame."
 		return
+	photo.show_review(image)
+
+func _save_photo() -> void:
+	var image := photo.review_image
+	if image == null:
+		return
+	var preferences := ConfigFile.new()
+	preferences.load(PHOTO_PREFERENCES)
+	var directory := str(preferences.get_value("save","directory",OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)))
+	if not DirAccess.dir_exists_absolute(directory):
+		directory = OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
 	_dialog("Save a Poly Nation photograph","png",func(path: String):
 		if not path.to_lower().ends_with(".png"):
 			path += ".png"
-		photo._notice.text = "Saved " + path.get_file() if image.save_png(path) == OK else "The photograph could not be saved.",true)
+		if image.save_png(path) != OK:
+			photo.review_status("The photograph could not be saved at that location.")
+			return
+		preferences.set_value("save","directory",path.get_base_dir())
+		var message := "Saved " + path.get_file()
+		if preferences.save(PHOTO_PREFERENCES) != OK:
+			message += ". The save folder preference could not be stored."
+		photo.review_status(message),true,directory)
 
 func _baker() -> String:
 	var override := OS.get_environment("POLY_NATION_BAKER")
@@ -614,11 +641,39 @@ func _verify_native_scene() -> void:
 				_fail("Restoring the summer scene did not turn snowfall back into rain.")
 				return
 			_weather_changed(summer_weather)
-	if not _verify_explore_daylight() or not _verify_photo() or not _verify_module_lights() or not _verify_weather():
+	if not _verify_explore_daylight() or not _verify_photo() or not _verify_module_lights() or not _verify_site_light_pools() or not _verify_weather():
 		return
 	print("NATIVE_READY seed=%d floors=%d modules=%d meshes=%d lifts=%d" % [
 		int(scene_meta.seed), int(scene_meta.floors), int(scene_meta.modules), baked_nodes.size(), access.size()])
 	get_tree().quit(0)
+
+func _verify_site_light_pools() -> bool:
+	var receivers: Array[MeshInstance3D] = []
+	for id in scene_meta.get("finishes",{}):
+		if int(scene_meta.finishes[id][0]) == 32:
+			receivers.append(baked_nodes[id])
+	# Older scene caches predate the fitted receiver geometry.
+	if receivers.is_empty():
+		return true
+	var pool := finishes.site_light_pool
+	for mesh in receivers:
+		if (pool == null or mesh.get_active_material(0) != pool
+			or mesh.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			or mesh.gi_mode != GeometryInstance3D.GI_MODE_DISABLED):
+			_fail("Distant site lighting was not limited to its fitted receiver geometry.")
+			return false
+	var date := str(authored.site.sunDate)
+	var minute := float(authored.site.sunTime)
+	_daylight_changed(date,720.0)
+	var daytime := float(pool.get_shader_parameter("night_strength"))
+	_daylight_changed(date,0.0)
+	var nighttime := float(pool.get_shader_parameter("night_strength"))
+	_daylight_changed(date,minute)
+	if daytime > 0.001 or nighttime < 0.95:
+		_fail("The distant site light pools did not follow the day and night cycle.")
+		return false
+	print("NATIVE_NIGHT_LIGHTS fitted receivers, daytime fade and local shadow budget verified")
+	return true
 
 func _verify_weather() -> bool:
 	if not scene_meta.has("weather"):
@@ -876,6 +931,15 @@ func _verify_photo() -> bool:
 	if not view.global_transform.is_equal_approx(ride_view):
 		_fail("Reset to POV did not restore the camera position and angle.")
 		return false
+	var banked := Transform3D(Basis.from_euler(Vector3(-0.62,0.35,0.28)),ride_view.origin)
+	photo.follow_pov(banked)
+	photo.look(Vector2(280,0))
+	var turned := view.global_basis.get_euler()
+	if not is_equal_approx(turned.x,-0.62) or not is_equal_approx(turned.z,0.28) or is_equal_approx(turned.y,0.35):
+		_fail("Panning the Photo camera changed the viewpoint's pitch or bank.")
+		return false
+	photo.follow_pov(ride_view)
+	photo.reset_pov()
 	photo.set_drone(true)
 	photo.look_from_drone(Vector2(32,-24))
 	for i in 20:
@@ -904,12 +968,23 @@ func _verify_photo() -> bool:
 	if water_seconds <= seconds or site_motion.clock <= time:
 		_fail("Play time did not resume scene motion.")
 		return false
+	var test_image := Image.create_empty(48,32,false,Image.FORMAT_RGBA8)
+	photo.show_review(test_image)
+	time = site_motion.clock
+	_process(0.25)
+	if photo.review_image != test_image or site_motion.clock != time or not photo._review.visible or photo._panel.visible:
+		_fail("Photo review did not display the capture and hold the scene.")
+		return false
+	photo.close_review()
+	if photo.review_image != null or not photo.playing or not photo._panel.visible:
+		_fail("Returning from the preview did not restore the photo controls and clock.")
+		return false
 	photo.adjust(1.0,Vector3(0,0,-1),false)
 	_toggle_photo()
 	if photo.active or not is_equal_approx(original,view.fov) or not view.global_transform.is_equal_approx(ride_view):
 		_fail("Exiting Photo mode did not restore the Explore camera.")
 		return false
-	print("NATIVE_PHOTO clocks, optics, close-range framing, POV reset and drone flight verified")
+	print("NATIVE_PHOTO clocks, optics, stable horizon, framing, drone flight and photo review verified")
 	return true
 
 func _verify_module_lights() -> bool:
@@ -971,6 +1046,9 @@ func _install_scene(result: Dictionary) -> void:
 			var material := finishes.for_surface(original, detail)
 			if material != original:
 				mesh.set_surface_override_material(surface,material)
+			if material != null and material == finishes.site_light_pool:
+				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		if String(mesh.name).begins_with("PN_Solid_"):
 			mesh.create_trimesh_collision()
 		if i % 35 == 34:
@@ -1172,6 +1250,11 @@ func _set_walking_pov(eye: Vector3, forward: Vector3, up := Vector3.UP) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if world == null or photo.capturing:
 		return
+	if photo.review_image != null:
+		if event.is_action_pressed("ui_cancel"):
+			photo.close_review()
+			get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("ui_cancel"):
 		if photo.picking_focus:
 			photo.set_focus_pick(false)
@@ -1273,6 +1356,8 @@ func _show_seasonal_visitors() -> void:
 			baked_nodes[id].visible = show_people
 
 func _process(delta: float) -> void:
+	if photo.review_image != null:
+		return
 	if photo.active and not photo.capturing:
 		var flight := Vector3.ZERO
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and get_window().has_focus():
@@ -1293,7 +1378,7 @@ func _process(delta: float) -> void:
 	population.advance(delta,view.position,show_people,show_wildlife)
 
 func _physics_process(delta: float) -> void:
-	if world == null:
+	if world == null or photo.review_image != null:
 		return
 	if photo.active and not photo.playing:
 		if mode == "Explore":

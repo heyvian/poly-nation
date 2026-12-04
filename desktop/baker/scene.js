@@ -3,7 +3,7 @@
 const DESKTOP_FINISH = {
   brushed:13, patina:14, weatheredWood:15, stucco:16, aggregate:17, textile:18, floor:19,
   soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27, rideLens:28, river:29,
-  privateWindow:30, moduleLens:31
+  privateWindow:30, moduleLens:31, siteLightPool:32, carriageLens:33
 };
 
 // Use the actually fitted finish of each cassette, including generated reuse
@@ -57,13 +57,15 @@ function desktopFinishResolver(placed, assignments) {
       /Floor|Public_Walking/.test(layer) && !/Canal|Site|Grass|Walkway/.test(layer) ? F.floor : null;
     const crossGrain = ['log-siding','larch-lap','vinyl'].includes(facade),
       lamp = /Render_Downlights|Lights|Lighting|Downlights|Heaters/.test(layer),
+      carriage = /^(Site_Attraction_Coaster_Cars|Site_Attraction_River_Wheel_Gondola)$/.test(layer),
       coreInterior = /^Assembly_Core_Interior_([^_]+)_/.exec(layer),
       coreProgram = coreInterior && PROGRAMS.find(program => program.id === coreInterior[1]),
       accent = coreProgram ? rgb(coreProgram.color) : cassette?.upholstery,
       knit = layer === 'Desktop_Swing_Companion' && name === 'left' ? SWING_KNIT_STRIPES.map(rgb) : [],
       room = /Assembly_(Core|Module)_Interior_/.test(layer) ? (accent ? [[accent,F.textile],...furniture] : furniture) : null;
     return (style, blended, rideLens, red, green, blue, gloss) => {
-      if (rideLens) return [F.rideLens,0,false];
+      if (layer === 'Desktop_Site_Light_Pools') return [F.siteLightPool,0,false];
+      if (rideLens) return [carriage ? F.carriageLens : F.rideLens,0,false];
       if (blended) return [glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];
       const modeled = knit.some(([r,g,b]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.035)
         ? F.textile : room?.find(([[r,g,b]]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.012)?.[1];
@@ -119,7 +121,7 @@ function desktopScene(mesh, center, finishResolver) {
       const keyFor = i => {
         const style = finishes[i/10] || (layer === 'Desktop_Swing_Chain' ? RENDER_SURFACE.steel : 0);
         const blend = kind === 'glass' && (circuit !== undefined || a[i+9] < 0.99);
-        const tile = binding ? label : bounds(a[i],a[i+1],a[i+2]);
+        const tile = layer === 'Desktop_Site_Light_Pools' ? layer : binding ? label : bounds(a[i],a[i+1],a[i+2]);
         const rideLens = kind === 'solid' && a[i+9] === RIDE_LENS,
           collides = physical && !rideLens && under(layer, kind, a, i);
         const finish = circuit === undefined ? finishFor(style,blend,rideLens,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0) :
@@ -198,6 +200,17 @@ function desktopScene(mesh, center, finishResolver) {
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
+function desktopLightFields(mesh, live) {
+  const lights = mesh.nativeLights ?? [];
+  if (live && lights.some(light => light.footprint)) {
+    // Batch the fitted receivers in one visual mesh, outside the budget for shadowed lights.
+    mesh.mark('Desktop_Site_Light_Pools', 'Warm light on paths and decks');
+    for (const { footprint, intensity } of lights)
+      if (footprint) drawSiteLightFootprint(mesh, footprint, intensity);
+  }
+  return lights.map(({ footprint, ...light }) => light);
+}
+
 // Ship the shared ride pose and suspension coordinates so the native viewers
 // animate the same crown, four chain attachments and side-by-side chairs.
 function desktopSwing(scene, graph, point, angle) {
@@ -255,6 +268,7 @@ async function bakeDesktopProject() {
       entry = graph.nodes[graph.entry]?.p ?? [placed.R+4,0.4,0], toward = next ?? [0,0,0],
       swing = desktopSwing(scene,graph,point,angle),
       life = live ? desktopLife(scene,graph,point,authored) : null,
+      exteriorLights = desktopLightFields(mesh,live),
       {moving,finishes,occupied,passengers,litNodes,fixtureLights,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)),
       lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
@@ -289,7 +303,7 @@ async function bakeDesktopProject() {
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36).map(light=>({
         position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),
         reach:light.reach, intensity:light.intensity
-      }))).concat(fixtureLights,mesh.nativeLights ?? [])
+      }))).concat(fixtureLights,exteriorLights)
     };
     const notes = await fetch(endpoint('__metadata'),{method:'POST',body:JSON.stringify(metadata)});
     if (!notes.ok) throw new Error('Could not write the native scene description.');

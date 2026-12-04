@@ -625,7 +625,7 @@ const siteWorkspace = (() => {
     const airship = siteCargoFlight(placed, plan, features, registration);
     mesh.siteCargoFlight = airship;
     const motion = { features, airship, terrain, canal:canal.routes, crane:placed.crane, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
-      time: 0, phase: staticScene || nativeMotion ? 0 : attractionTime, winter, customWheel: Boolean(wheelOBJ),
+      time: 0, phase: staticScene || nativeMotion ? 0 : attractionTime, winter,
       exchange: mesh.craneExchange };
     drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter, nativeMotion);
     drawSiteCargoBlimp(mesh, airship, motion.phase, nativeMotion);

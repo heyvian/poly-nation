@@ -190,12 +190,12 @@ function drawDistrictRidePassengers(mesh, motion, plan, limit, nativeMotion = fa
   if (wheel) {
     const { spokes, angle } = siteWheelPose(time);
     for (const i of [0,9]) {
-      const t = angle+TAU*i/spokes-Math.PI/2, r = SITE_WHEEL_RADIUS-1.7,
+      const t = angle+TAU*i/spokes-Math.PI/2, r = nativeMotion ? STUDIO_WHEEL_CABIN_RADIUS : SITE_WHEEL_RADIUS-1.7,
         [x,z] = wheel.at(r*Math.cos(t),wheel.center),
-        y = Math.max(wheel.water+0.022,wheel.y+r*Math.sin(t)-2.25),
+        y = Math.max(wheel.water+0.022,wheel.y+r*Math.sin(t)-(nativeMotion ? STUDIO_WHEEL_CABIN_DROP : 2.25)),
         frame = side => [(u,v,h)=> {
-          const yaw = wheel.tangent, along = u+side*0.42, across = v+0.13;
-          return [x+along*Math.cos(yaw)-across*Math.sin(yaw),y+0.72+h,z+along*Math.sin(yaw)+across*Math.cos(yaw)];
+          const yaw = wheel.tangent, along = nativeMotion ? side*(0.62-u) : u+side*0.42, across = v+0.13;
+          return [x+along*Math.cos(yaw)-across*Math.sin(yaw),y+(nativeMotion ? 0.83 : 0.72)+h,z+along*Math.sin(yaw)+across*Math.cos(yaw)];
         },i+side+1];
       seats('wheel-cabin-'+i,[-1,1].map(frame));
     }

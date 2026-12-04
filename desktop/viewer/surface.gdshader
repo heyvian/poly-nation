@@ -25,7 +25,7 @@ void fragment() {
 	vec3 tint = COLOR.rgb;
 	float roughness = finish.z;
 	float metallic = finish.w;
-	if (family == 28) {
+	if (family == 28 || family == 33) {
 		EMISSION = tint * lamp_output;
 		tint *= 0.26;
 	} else if (family == 26) {
@@ -37,22 +37,42 @@ void fragment() {
 		if (horizontal_grain) { uv = uv.yx; }
 		vec2 material_uv = (uv + vec2(0.31, 0.13)) / finish.x;
 		vec3 grain = texture(finish_maps, vec3(material_uv, family == 29 ? 8.0 : float(family))).rgb;
+		bool timber = family == 4 || family == 15 || family == 19;
+		bool coated = family == 5 || family == 24;
+		bool varied = timber || coated || family == 1 || family == 2 || family == 3 || family == 6 || family == 7 ||
+			family == 9 || family == 11 || family == 16 || family == 17 || family == 20;
+		if (varied) {
+			// Offset a second grain sample with a broad, incommensurate pattern.
+			// Reverse the timber sample end to end to keep its grain aligned.
+			vec2 control = material_uv * 0.13;
+			float blend = smoothstep(-0.38,0.38,sin(dot(control,vec2(1.27,0.63))) * sin(dot(control,vec2(-0.82,1.13))));
+			vec2 decorrelated = timber ? -material_uv : mat2(vec2(0.82,0.57),vec2(-0.57,0.82))*material_uv;
+			vec3 alternate = texture(finish_maps,vec3(decorrelated * 1.17 + vec2(0.37,0.69),float(family))).rgb;
+			grain = mix(grain,alternate,blend);
+		}
 		float highlight = grain.r - 0.5;
 		float height = grain.g;
+		if (coated) {
+			highlight *= 0.33;
+			height = mix(0.5,height,0.27);
+			grain.b = mix(0.5,grain.b,0.52);
+		}
 		float range = length(VERTEX);
 		float close = 1.0 - smoothstep(16.0, 110.0, range);
 		if (family == 1 || family == 9 || family == 20) {
 			// Broad growth variation stays visible from the roof; fine blades and gravel
 			// fade with pixel size on the ground. Hardscape has a quieter contrast.
 			vec2 terrain_uv = mat2(vec2(0.91, 0.41), vec2(-0.41, 0.91)) * surface_point.xz;
-			float patch = texture(finish_maps, vec3(terrain_uv / 29.0, 1.0)).r;
+			float growth = texture(finish_maps,vec3(terrain_uv/49.0,1.0)).r;
+			float drainage = texture(finish_maps,vec3(surface_point.zx/76.0+vec2(0.31,0.73),1.0)).r;
+			float patch = mix(growth,drainage,0.48);
 			float dry = smoothstep(0.43, 0.66, patch);
 			if (family == 1) {
 				tint *= mix(vec3(0.41, 0.62, 0.38), vec3(0.81, 0.84, 0.55), dry);
 			} else {
 				tint *= mix(vec3(0.89, 0.99, 0.89), vec3(1.19, 1.08, 0.83), dry);
 			}
-			highlight += (patch - 0.5) * 0.7;
+			highlight = highlight * (1.0-smoothstep(28.0,140.0,range)*0.78) + (patch-0.5)*0.62;
 		} else if (family == 8 || family == 29) {
 			// World X faces west and Z faces north. The texture moves southeast.
 			float speed = family == 29 ? 1.85 : 0.23;

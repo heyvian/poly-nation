@@ -2,24 +2,28 @@ extends CanvasLayer
 
 signal close_requested
 signal capture_requested
+signal save_requested
 
 const StackShader = preload("res://photo_stack.gdshader")
 const Glazing = preload("res://glazing.gdshader")
-const SHUTTERS := [0.001, 0.002, 0.004, 0.008, 0.0166667, 0.0333333, 0.0666667, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 15.0]
+const SiteLightPools = preload("res://site_light_pools.gdshader")
+const SHUTTERS := [0.001, 0.002, 0.004, 0.008, 0.0166667, 0.0333333, 0.0666667, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 15.0, 30.0]
 const LENSES := [14.0, 20.0, 24.0, 28.0, 35.0, 50.0, 70.0, 85.0, 105.0, 135.0, 200.0]
 const APERTURES := [1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11.0, 16.0, 22.0]
 const ISO := [50, 100, 200, 400, 800, 1600, 3200, 6400]
 const ND_STOPS := [0, 3, 6, 10]
 const ADJUSTMENT_RADIUS := 3.0
+const PITCH_LIMIT := 1.56
 
 var active := false
 var playing := false
 var capturing := false
 var drone := false
 var picking_focus := false
+var review_image: Image
 var _camera: Camera3D
 var _pov: Transform3D
-var _offset := Transform3D.IDENTITY
+var _offset := Vector3.ZERO
 var _look_offset := Vector2.ZERO
 var _flight_angles := Vector2.ZERO
 var _flight_velocity := Vector3.ZERO
@@ -39,11 +43,17 @@ var _play: Button
 var _drone_button: Button
 var _flight_help: Label
 var _notice: Label
+var _panel: PanelContainer
+var _review: PanelContainer
+var _preview: TextureRect
+var _review_status: Label
+var _review_save: Button
 
 func build(ui: Node, camera: Camera3D) -> void:
 	_camera = camera
 	layer = 4
 	var panel := PanelContainer.new()
+	_panel = panel
 	panel.theme = ui.make_theme()
 	panel.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	panel.offset_left = 16
@@ -70,7 +80,7 @@ func build(ui: Node, camera: Camera3D) -> void:
 	_lens = _choice(ui, rows, "Lens", LENSES.map(func(mm): return "%d mm" % int(mm)), 3)
 	_aperture = _choice(ui, rows, "Aperture", APERTURES.map(func(f): return "f/" + str(f)), 4)
 	_shutter = _choice(ui, rows, "Shutter", ["1/1000 s", "1/500 s", "1/250 s", "1/125 s", "1/60 s", "1/30 s",
-		"1/15 s", "1/8 s", "1/4 s", "1/2 s", "1 s", "2 s", "4 s", "8 s", "15 s"], 3)
+		"1/15 s", "1/8 s", "1/4 s", "1/2 s", "1 s", "2 s", "4 s", "8 s", "15 s", "30 s"], 3)
 	_iso = _choice(ui, rows, "ISO", ISO.map(func(n): return str(n)), 1)
 	_filter = _choice(ui, rows, "ND filter", ["Off","3 stops","6 stops","10 stops"], 0)
 	_depth = CheckButton.new()
@@ -96,9 +106,53 @@ func build(ui: Node, camera: Camera3D) -> void:
 	rows.add_child(actions)
 	_notice = ui.label("", 12)
 	rows.add_child(_notice)
+	_build_review(ui)
 	hide()
 	_resize(panel)
 	get_viewport().size_changed.connect(_resize.bind(panel))
+
+func _build_review(ui: Node) -> void:
+	_review = PanelContainer.new()
+	_review.theme = _panel.theme
+	_review.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_review.add_theme_stylebox_override("panel",ui.box_style("#192a23",18))
+	add_child(_review)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation",12)
+	_review.add_child(rows)
+	rows.add_child(ui.label("Photo preview",20,Color("#f2f4eb")))
+	_preview = TextureRect.new()
+	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rows.add_child(_preview)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation",8)
+	rows.add_child(actions)
+	_review_status = ui.label("",13,Color("#dce7dc"))
+	_review_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(_review_status)
+	actions.add_child(ui.button("Back to camera",close_review))
+	_review_save = ui.button("Save photo…",func(): save_requested.emit())
+	actions.add_child(_review_save)
+	_review.hide()
+
+func show_review(image: Image) -> void:
+	review_image = image
+	_preview.texture = ImageTexture.create_from_image(image)
+	_review_status.text = ""
+	_panel.hide()
+	_review.show()
+	_review_save.grab_focus()
+
+func close_review() -> void:
+	review_image = null
+	_preview.texture = null
+	_review.hide()
+	_panel.show()
+
+func review_status(message: String) -> void:
+	_review_status.text = message
 
 func _resize(panel: PanelContainer) -> void:
 	var height := get_viewport().get_visible_rect().size.y
@@ -137,6 +191,7 @@ func start() -> void:
 	show()
 
 func finish() -> void:
+	close_review()
 	set_focus_pick(false)
 	reset_pov()
 	_camera.attributes = _original_attributes
@@ -162,7 +217,7 @@ func reset_pov() -> void:
 	if capturing:
 		return
 	drone = false
-	_offset = Transform3D.IDENTITY
+	_offset = Vector3.ZERO
 	_look_offset = Vector2.ZERO
 	_flight_velocity = Vector3.ZERO
 	_camera.global_transform = _pov
@@ -173,25 +228,35 @@ func reset_pov() -> void:
 
 func follow_pov(pov: Transform3D) -> void:
 	_pov = pov
-	if not drone:
-		_camera.global_transform = _pov * _offset
+	if not drone and not capturing:
+		_place_adjusted_pov()
 
 func adjust(delta: float, controls: Vector3, fast: bool) -> void:
 	if drone:
 		fly(delta,controls,fast)
 		return
 	var step := controls.limit_length().rotated(Vector3.UP,_look_offset.x) * delta
-	_offset.origin = (_offset.origin + step*(1.6 if fast else 0.65)).limit_length(ADJUSTMENT_RADIUS)
-	_camera.global_transform = _pov * _offset
+	_offset = (_offset + step*(1.6 if fast else 0.65)).limit_length(ADJUSTMENT_RADIUS)
+	_place_adjusted_pov()
 
 func look(motion: Vector2) -> void:
 	if drone:
 		look_from_drone(motion)
 		return
-	_look_offset.x -= motion.x*0.0024
-	_look_offset.y = clampf(_look_offset.y-motion.y*0.0024,-1.45,1.45)
-	_offset.basis = Basis.from_euler(Vector3(_look_offset.y,_look_offset.x,0.0))
-	_camera.global_transform = _pov * _offset
+	var pitch := _pov.basis.get_euler().x
+	_look_offset.x = wrapf(_look_offset.x-motion.x*0.0024,-PI,PI)
+	if not is_zero_approx(motion.y):
+		_look_offset.y = clampf(pitch+_look_offset.y-motion.y*0.0024,-PITCH_LIMIT,PITCH_LIMIT)-pitch
+	_place_adjusted_pov()
+
+func _place_adjusted_pov() -> void:
+	if _look_offset == Vector2.ZERO and _offset == Vector3.ZERO:
+		_camera.global_transform = _pov
+		return
+	var angle := _pov.basis.get_euler()
+	var pitch := clampf(angle.x+_look_offset.y,-PITCH_LIMIT,PITCH_LIMIT) if _look_offset.y != 0.0 else angle.x
+	var basis := Basis.from_euler(Vector3(pitch,angle.y+_look_offset.x,angle.z))
+	_camera.global_transform = Transform3D(basis,_pov.origin+_offset.rotated(Vector3.UP,angle.y))
 
 func set_focus_pick(enabled: bool) -> void:
 	picking_focus = enabled
@@ -216,6 +281,8 @@ func pick_focus_point(pixel: Vector2) -> void:
 			continue
 		if instance.mesh.get_surface_count() == 1:
 			var material := instance.get_active_material(0) as ShaderMaterial
+			if material != null and material.shader == SiteLightPools:
+				continue
 			if material != null and material.shader == Glazing and float(material.get_shader_parameter("frosted")) < 0.5:
 				continue
 		var triangles := instance.mesh.generate_triangle_mesh()
@@ -250,7 +317,7 @@ func fly(delta: float, controls: Vector3, fast: bool) -> void:
 
 func look_from_drone(motion: Vector2) -> void:
 	_flight_angles.x -= motion.x*0.0024
-	_flight_angles.y = clampf(_flight_angles.y-motion.y*0.0024,-1.56,1.56)
+	_flight_angles.y = clampf(_flight_angles.y-motion.y*0.0024,-PITCH_LIMIT,PITCH_LIMIT)
 	_camera.global_rotation = Vector3(_flight_angles.y,_flight_angles.x,0.0)
 
 func set_playing(enabled: bool) -> void:
@@ -259,7 +326,7 @@ func set_playing(enabled: bool) -> void:
 	_note()
 
 func _note() -> void:
-	_notice.text = "Play time for motion trails. Take photo saves a clean PNG." if not playing else "Time is running. Long shutters record moving light and scenery."
+	_notice.text = "Play time to capture motion with a long shutter." if not playing else "Long shutters record moving light. The camera stays fixed during the exposure."
 
 func _apply() -> void:
 	if not active:
@@ -282,65 +349,89 @@ func _apply() -> void:
 	_exposure.dof_blur_far_transition = maxf(0.2,_exposure.dof_blur_far_distance-subject)
 	_exposure.dof_blur_amount = clampf(0.18 * 5.6/aperture * lens/50.0,0.025,0.42)
 
-# Average the exposure in linear light. Each pair of textures is reused so a
-# long shutter keeps only the current frame and the running exposure in memory.
+func exposure_duration() -> float:
+	return SHUTTERS[_shutter.selected] if playing else 0.0
+
+# Reuse two floating-point buffers so long exposures keep faint trails without
+# rounding the running exposure to 8-bit colour after every frame.
 func expose() -> Image:
 	set_focus_pick(false)
 	capturing = true
 	hide()
-	var source := get_viewport()
-	var duration: float = SHUTTERS[_shutter.selected] if playing else 0.0
-	var count := 1 if duration <= 1.0/30.0 else mini(32,ceili(duration*30.0)+1)
-	var started := Time.get_ticks_usec()
-	var target: SubViewport
-	var mixer: ShaderMaterial
-	var previous: ImageTexture
-	var current: ImageTexture
-	var result: Image
-	for sample in range(count):
-		if sample > 0:
-			var wait := duration*sample/(count-1) - (Time.get_ticks_usec()-started)/1000000.0
-			if wait > 0.0:
-				await get_tree().create_timer(wait).timeout
-		await RenderingServer.frame_post_draw
-		var frame := source.get_texture().get_image()
-		if frame == null or frame.is_empty():
-			break
-		frame.convert(Image.FORMAT_RGBA8)
-		if sample == 0:
-			result = frame
-			if count == 1:
-				break
-			previous = ImageTexture.create_from_image(frame)
-			target = SubViewport.new()
-			target.size = frame.get_size()
-			target.disable_3d = true
-			target.render_target_update_mode = SubViewport.UPDATE_DISABLED
-			add_child(target)
-			var rect := ColorRect.new()
-			rect.size = Vector2(target.size)
-			mixer = ShaderMaterial.new()
-			mixer.shader = StackShader
-			rect.material = mixer
-			target.add_child(rect)
-			continue
-		if frame.get_size() != target.size:
-			break
-		if current == null:
-			current = ImageTexture.create_from_image(frame)
-		else:
-			current.update(frame)
-		mixer.set_shader_parameter("previous_frame", previous)
-		mixer.set_shader_parameter("new_frame", current)
-		mixer.set_shader_parameter("weight", 1.0/(sample+1))
-		target.render_target_update_mode = SubViewport.UPDATE_ONCE
-		await RenderingServer.frame_post_draw
-		result = target.get_texture().get_image()
-		result.convert(Image.FORMAT_RGBA8)
-		previous.update(result)
-	if target != null:
-		target.queue_free()
+	await RenderingServer.frame_post_draw
+	var result := get_viewport().get_texture().get_image()
+	var duration := exposure_duration()
+	if result != null and not result.is_empty() and duration > 1.0/30.0:
+		result = await _stack_exposure(result,duration)
 	capturing = false
 	if active:
 		show()
+	return result
+
+func _stack_target(dimensions: Vector2i, hdr: bool) -> SubViewport:
+	var target := SubViewport.new()
+	target.size = dimensions
+	target.use_hdr_2d = hdr
+	target.disable_3d = true
+	target.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(target)
+	var rect := ColorRect.new()
+	rect.size = Vector2(dimensions)
+	var mixer := ShaderMaterial.new()
+	mixer.shader = StackShader
+	rect.material = mixer
+	target.add_child(rect)
+	return target
+
+func _stack_exposure(first_frame: Image, duration: float) -> Image:
+	var source := get_viewport()
+	var dimensions := first_frame.get_size()
+	var targets := [_stack_target(dimensions,true),_stack_target(dimensions,true)]
+	first_frame.convert(Image.FORMAT_RGBA8)
+	var current := ImageTexture.create_from_image(first_frame)
+	var started := Time.get_ticks_usec()
+	var sampled_at := 0.0
+	var sample := 0
+	var pending: ShaderMaterial
+	while sampled_at < duration:
+		await RenderingServer.frame_post_draw
+		if pending != null:
+			pending.set_shader_parameter("previous_frame",null)
+			pending = null
+		# One source frame per 1/30 s at most. A slower renderer still uses the
+		# chosen shutter duration and weights each sample by elapsed time.
+		var elapsed := minf(duration,(Time.get_ticks_usec()-started)*0.000001)
+		if elapsed-sampled_at < 1.0/30.0 and elapsed < duration:
+			continue
+		var frame := source.get_texture().get_image()
+		if frame == null or frame.is_empty() or frame.get_size() != dimensions:
+			break
+		frame.convert(Image.FORMAT_RGBA8)
+		current.update(frame)
+		var weight := elapsed-sampled_at
+		var target: SubViewport = targets[sample%2]
+		var mixer: ShaderMaterial = target.get_child(0).material
+		mixer.set_shader_parameter("previous_frame",targets[1-sample%2].get_texture() if sample > 0 else null)
+		mixer.set_shader_parameter("new_frame", current)
+		mixer.set_shader_parameter("include_previous",sample > 0)
+		mixer.set_shader_parameter("sample_fraction",weight/duration)
+		target.render_target_update_mode = SubViewport.UPDATE_ONCE
+		pending = mixer
+		sample += 1
+		sampled_at = elapsed
+	if pending != null:
+		await RenderingServer.frame_post_draw
+		pending.set_shader_parameter("previous_frame",null)
+	var result := first_frame
+	if sample > 0:
+		var output := _stack_target(dimensions,false)
+		var mixer: ShaderMaterial = output.get_child(0).material
+		mixer.set_shader_parameter("previous_frame",targets[(sample-1)%2].get_texture())
+		mixer.set_shader_parameter("exposure_fraction",sampled_at/duration)
+		output.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		result = output.get_texture().get_image()
+		output.queue_free()
+	for target in targets:
+		target.queue_free()
 	return result

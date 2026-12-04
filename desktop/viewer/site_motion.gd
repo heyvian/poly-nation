@@ -72,7 +72,8 @@ func _set_part(name: String, transform: Transform3D) -> void:
 func _wheel_cabin(angle: float) -> Vector3:
 	var pivot: Vector3 = wheel.pivot
 	var radial: Vector3 = wheel.tangent * (float(wheel.radius)*cos(angle))
-	return pivot + radial + Vector3.UP*(maxf(float(wheel.water)+0.022,pivot.y+float(wheel.radius)*sin(angle)-2.25)-pivot.y)
+	var height := pivot.y+float(wheel.radius)*sin(angle)-float(wheel.get("drop",2.25))
+	return pivot+radial+Vector3.UP*(maxf(float(wheel.water)+0.022,height)-pivot.y)
 
 func _run_wheel() -> void:
 	var phase := fposmod(clock,31.0)
@@ -86,8 +87,11 @@ func _run_wheel() -> void:
 	for i in range(spokes):
 		var rest := TAU*i/spokes-PI/2.0
 		_set_part("wheel-cabin-%d" % i,Transform3D(Basis.IDENTITY,_wheel_cabin(rest+angle)-_wheel_cabin(rest)))
-	var reach := minf(0.94,minf(phase*2.75,(5.0-phase)*2.75)) if not wheel.custom and phase < 5.0 else 0.0
-	_set_part("wheel-step",Transform3D(Basis.IDENTITY,wheel.depth * reach))
+	var travel: Array = wheel.get("stepTravel",[0.94])
+	var extension := clampf(minf(phase,5.0-phase)*2.93,0.0,1.0) if not wheel.custom else 0.0
+	_set_part("wheel-step",Transform3D(Basis.IDENTITY,wheel.depth*extension*float(travel[0])))
+	if travel.size() > 1:
+		_set_part("wheel-step-tip",Transform3D(Basis.IDENTITY,wheel.depth*extension*float(travel[1])))
 
 func transform_for(name: String) -> Transform3D:
 	return transforms.get(name,Transform3D.IDENTITY)

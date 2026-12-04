@@ -15,8 +15,9 @@ module doors, lift landings, boarding platforms and craft berths. Choose a floor
 from inside the lift. Fitted canal craft take a guided trip back to their berth.
 
 Use Photo or P to freeze a view. Choose a focal length, aperture, shutter, ISO,
-ND filter and optional depth of field. Play time resumes scene motion. Take
-photo saves a PNG, including motion trails from a long shutter with time playing.
+ND filter and optional depth of field. Take photo opens a preview with controls
+to save a PNG or return to the camera. Studio remembers the last save folder.
+For motion trails, choose Play time and set a shutter of up to 30 seconds.
 
 Set the date, scrub the live time slider, or choose Day or Night under
 Daylight and season. Summer and Winter use the actual seasonal model.
@@ -34,6 +35,7 @@ project as writes a Poly Nation JSON file you can also open in the web app.
 Surface detail follows the finishes from your project, including the different
 module claddings, painted shells, concrete, paving, grass and snow. The existing
 hooded fixtures cast warm downlight toward their paths and platforms at night.
+Their light stays visible on those surfaces from the tower swing and drone.
 
 Studio checks the official release channel. It verifies the published checksum
 and stages any newer package for the next launch. Project files stay wherever
