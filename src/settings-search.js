@@ -33,16 +33,11 @@ const SETTING_REQUIREMENTS = {
   slidePaintPalette: ['materialScope', 'Choose Water slide to see this setting.'],
   cranePaintPalette: ['materialScope', 'Choose Crane & swing steelwork to see this setting.'],
   atriumMaterialFields: ['materialScope', 'Choose Greenhouse atrium to see this setting.'],
-  phase3DrawingControls: ['drawingDocument', 'Choose All deliverables · Phase 3 to see this setting.'],
-  siteDrawingControls: ['drawingDocument', 'Choose West Village site sections to see this setting.'],
-  craneDrawingControls: ['drawingDocument', 'Choose Crane study drawings to see this setting.'],
-  lobbyDrawingControls: ['drawingDocument', 'Choose Shared lobby drawings to see this setting.'],
-  modulePlanDrawingControls: ['drawingDocument', 'Choose Module cut plans to see this setting.'],
-  singleDrawingControls: ['drawingDocument', 'Choose Single drawing to see this setting.']
+  drawingPlanCoordinates: ['drawingView', 'Choose a plan view to enter its sheet centre.']
 };
 
 // Tabs, collapsed topology and the Site camera modes can be opened without editing the design.
-const SEARCH_REVEALABLE = '[role="tabpanel"], #topologyControls, #sitePlanPanel, #sitePlanField, #sitePlanExtentField, #siteTerrainPanel';
+const SEARCH_REVEALABLE = '[role="tabpanel"], [data-drawing-document]:not(#drawingPlanCoordinates), [data-model-pens], #drawingPageSetup, #topologyControls, #sitePlanPanel, #sitePlanField, #sitePlanExtentField, #siteTerrainPanel';
 
 function settingRequirement(control, root) {
   let required = null;
@@ -71,7 +66,7 @@ function settingPath(control, title) {
       : control.closest('#siteTerrainPanel') ? $('siteTerrainMode') : null,
     group = siteMode ?? details?.querySelector(':scope > summary') ??
       control.closest('fieldset')?.querySelector(':scope > legend') ??
-      control.closest('.section, .site-control-group')?.querySelector(':scope > h2, :scope > h3');
+      control.closest('.section, .site-control-group, .drawing-control-group')?.querySelector(':scope > h2, :scope > h3');
   return [title, tabName, settingText(group)].filter(Boolean).join(' › ');
 }
 

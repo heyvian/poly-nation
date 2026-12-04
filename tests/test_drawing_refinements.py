@@ -94,10 +94,12 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         document.getElementById('openDrawings').click();
       }
     }''')
+    page.locator('#drawingSheetTab').click()
     expect(page.locator('#drawingPlanCoordinates')).to_be_visible()
     page.locator('#drawingPlanX').fill('12.34')
     page.locator('#drawingPlanY').fill('-6.78')
     page.locator('#applyDrawingPlanCentre').click()
+    page.locator('#drawingCutsTab').click()
     page.locator('#drawingFloor').select_option('')
     expect(page.locator('#drawingCutElevation')).to_contain_text('0.00 m from project datum')
     page.locator('#drawingPlaneOffset').fill('-1.4')
@@ -121,6 +123,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       };
       window.print = () => { window.floorPrintRequested = true; };
     }''')
+    page.locator('#drawingViewTab').click()
     page.locator('#drawingView').select_option('plan')
     page.locator('#drawingPlanSheet').select_option('floors')
     page.wait_for_function('floorCentres.tiles.length===model.layers.length',timeout=60_000)
@@ -163,7 +166,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       }
       throw Error('No full companion home with two bedrooms and paired wet rooms.');
     }''')
-    page.locator('#drawingDocument').select_option('module-plans')
+    page.locator('#openModuleCutPlans').click()
     page.locator('#drawingModulePlanFloor').select_option(companion[0])
     page.locator('#drawingModulePlanBay').select_option(companion[1])
     module_sheet = page.locator('#drawingDocumentStage svg[aria-label]')
@@ -220,4 +223,18 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         '(bars,scale)=>bars.every(bar=>bar.dataset.scaleRatio===scale)', common_scale)
     assert page.evaluate('''([count,scale])=>moduleTileFrames.slice(-count).every(
       frame=>frame.populated && !frame.cropped && frame.scale===scale)''', [sum(inventory.values()), int(common_scale)])
-    print("Verified industrial fittings and a common tabloid scale across preview, SVG and every floor of the printed set.")
+    page.evaluate('window.dispatchEvent(new Event("afterprint"))')
+    page.locator('#drawingStyleTab').click()
+    page.get_by_text('Pen assignment and appearance', exact=True).click()
+    page.locator('#drawingAdaptWeights').uncheck()
+    page.get_by_role('spinbutton', name='Pen 1 width in millimetres').fill('0.63')
+    page.get_by_role('spinbutton', name='Pen 1 width in millimetres').press('Tab')
+    expect(module_sheet.locator('[data-weight-mm="0.63"]').first).to_be_attached(timeout=60_000)
+    page.locator('#drawingDocument').select_option('site-sections')
+    expect(page.locator('#drawingStyleTab')).to_have_attribute('aria-selected','true')
+    expect(page.get_by_role('spinbutton', name='Pen 1 width in millimetres')).to_have_value('0.63')
+    site_section = page.locator('#documentPages svg[data-site-section="foundation"]')
+    expect(site_section.locator('[data-weight-mm="0.63"]').first).to_be_attached(timeout=90_000)
+    page.locator('#printDocument').click()
+    expect(page.locator('#floorPrintPages svg[data-site-section="foundation"] [data-weight-mm="0.63"]').first).to_be_attached()
+    print("Verified industrial fittings, registered module sheets and shared printed line weights across module and site drawings.")

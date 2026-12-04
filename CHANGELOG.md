@@ -1,5 +1,11 @@
 # Changelog
 
+## Drawing workspace and Studio 0.3.35
+
+- Make the sheet preview the focus of Drawings. Group single-view settings into View and Cuts, expose only each set’s options in Document, and keep the Sheet and Style tabs available across modes.
+- Share one pen palette across technical drawings and apply the same controls proportionally to authored vector diagrams. Add Letter, Legal, Tabloid and A0–A5 for drawings with flexible layouts.
+- Allow close-range framing in Studio Photo mode while the scene is frozen. Pick a focus point on the visible geometry. Reset to POV and exit restore the camera angle and player viewpoint. Drone flight remains available.
+
 ## Registered module floor sheets and process interiors in 0.3.34
 
 - Fit all tabloid module floor sheets at the same scale, based on the most constrained floor. Use that ratio in the preview, individual SVG and PDF exports, and the printed set.

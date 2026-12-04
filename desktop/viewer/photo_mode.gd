@@ -4,22 +4,28 @@ signal close_requested
 signal capture_requested
 
 const StackShader = preload("res://photo_stack.gdshader")
+const Glazing = preload("res://glazing.gdshader")
 const SHUTTERS := [0.001, 0.002, 0.004, 0.008, 0.0166667, 0.0333333, 0.0666667, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 15.0]
 const LENSES := [14.0, 20.0, 24.0, 28.0, 35.0, 50.0, 70.0, 85.0, 105.0, 135.0, 200.0]
 const APERTURES := [1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11.0, 16.0, 22.0]
 const ISO := [50, 100, 200, 400, 800, 1600, 3200, 6400]
 const ND_STOPS := [0, 3, 6, 10]
+const ADJUSTMENT_RADIUS := 3.0
 
 var active := false
 var playing := false
 var capturing := false
 var drone := false
+var picking_focus := false
 var _camera: Camera3D
-var _before_flight: Transform3D
+var _pov: Transform3D
+var _offset := Transform3D.IDENTITY
+var _look_offset := Vector2.ZERO
 var _flight_angles := Vector2.ZERO
 var _flight_velocity := Vector3.ZERO
 var _original_attributes: CameraAttributes
 var _original_fov: float
+var _original_projection: int
 var _exposure := CameraAttributesPractical.new()
 var _lens: OptionButton
 var _aperture: OptionButton
@@ -27,6 +33,7 @@ var _shutter: OptionButton
 var _iso: OptionButton
 var _filter: OptionButton
 var _focus: SpinBox
+var _pick_focus: Button
 var _depth: CheckButton
 var _play: Button
 var _drone_button: Button
@@ -57,8 +64,8 @@ func build(ui: Node, camera: Camera3D) -> void:
 	rows.add_child(_play)
 	_drone_button = ui.button("Drone camera", func(): set_drone(not drone))
 	rows.add_child(_drone_button)
-	_flight_help = ui.label("Click the view to fly. WASD moves, Q/E changes altitude, Shift flies faster and Esc releases the mouse.",12)
-	_flight_help.hide()
+	rows.add_child(ui.button("Reset to POV", reset_pov))
+	_flight_help = ui.label("",12)
 	rows.add_child(_flight_help)
 	_lens = _choice(ui, rows, "Lens", LENSES.map(func(mm): return "%d mm" % int(mm)), 3)
 	_aperture = _choice(ui, rows, "Aperture", APERTURES.map(func(f): return "f/" + str(f)), 4)
@@ -72,13 +79,15 @@ func build(ui: Node, camera: Camera3D) -> void:
 	rows.add_child(_depth)
 	_focus = SpinBox.new()
 	_focus.min_value = 0.5
-	_focus.max_value = 250.0
-	_focus.step = 0.5
+	_focus.max_value = _camera.far
+	_focus.step = 0.1
 	_focus.value = 6.0
 	_focus.suffix = "m"
 	_focus.editable = false
 	_focus.value_changed.connect(func(_value): _apply())
 	rows.add_child(_row(ui, "Focus distance", _focus))
+	_pick_focus = ui.button("Pick focus point", func(): set_focus_pick(not picking_focus))
+	rows.add_child(_pick_focus)
 	var actions := HBoxContainer.new()
 	var take: Button = ui.button("Take photo", func(): capture_requested.emit())
 	take.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -117,33 +126,122 @@ func _choice(ui: Node, rows: VBoxContainer, title: String, labels: Array, initia
 func start() -> void:
 	_original_attributes = _camera.attributes
 	_original_fov = _camera.fov
+	_original_projection = _camera.projection
+	_pov = _camera.global_transform
 	active = true
+	_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	_camera.attributes = _exposure
+	reset_pov()
 	set_playing(false)
 	_apply()
 	show()
 
 func finish() -> void:
-	set_drone(false)
+	set_focus_pick(false)
+	reset_pov()
 	_camera.attributes = _original_attributes
 	_camera.fov = _original_fov
+	_camera.projection = _original_projection
 	active = false
 	hide()
 
 func set_drone(enabled: bool) -> void:
 	if not active or drone == enabled or capturing:
 		return
-	drone = enabled
+	if not enabled:
+		reset_pov()
+		return
+	drone = true
 	_flight_velocity = Vector3.ZERO
+	var forward := -_camera.global_basis.z
+	_flight_angles = Vector2(atan2(-forward.x,-forward.z),asin(clampf(forward.y,-1.0,1.0)))
+	_drone_button.text = "Exit drone camera"
+	_flight_help.text = "Click the view to fly. WASD moves, Q/E changes altitude, Shift flies faster and Esc releases the mouse."
+
+func reset_pov() -> void:
+	if capturing:
+		return
+	drone = false
+	_offset = Transform3D.IDENTITY
+	_look_offset = Vector2.ZERO
+	_flight_velocity = Vector3.ZERO
+	_camera.global_transform = _pov
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	set_focus_pick(false)
+	_drone_button.text = "Drone camera"
+	_flight_help.text = "Click the view to adjust your shot. WASD moves, Q/E nudges the height and Esc releases the mouse."
+
+func follow_pov(pov: Transform3D) -> void:
+	_pov = pov
+	if not drone:
+		_camera.global_transform = _pov * _offset
+
+func adjust(delta: float, controls: Vector3, fast: bool) -> void:
 	if drone:
-		_before_flight = _camera.global_transform
-		var forward := -_camera.global_basis.z
-		_flight_angles = Vector2(atan2(-forward.x,-forward.z),asin(clampf(forward.y,-1.0,1.0)))
-	else:
-		_camera.global_transform = _before_flight
+		fly(delta,controls,fast)
+		return
+	var step := controls.limit_length().rotated(Vector3.UP,_look_offset.x) * delta
+	_offset.origin = (_offset.origin + step*(1.6 if fast else 0.65)).limit_length(ADJUSTMENT_RADIUS)
+	_camera.global_transform = _pov * _offset
+
+func look(motion: Vector2) -> void:
+	if drone:
+		look_from_drone(motion)
+		return
+	_look_offset.x -= motion.x*0.0024
+	_look_offset.y = clampf(_look_offset.y-motion.y*0.0024,-1.45,1.45)
+	_offset.basis = Basis.from_euler(Vector3(_look_offset.y,_look_offset.x,0.0))
+	_camera.global_transform = _pov * _offset
+
+func set_focus_pick(enabled: bool) -> void:
+	picking_focus = enabled
+	_pick_focus.text = "Cancel focus picker" if enabled else "Pick focus point"
+	Input.set_default_cursor_shape(Input.CURSOR_CROSS if enabled else Input.CURSOR_ARROW)
+	if enabled:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_drone_button.text = "Return to previous view" if drone else "Drone camera"
-	_flight_help.visible = drone
+		_notice.text = "Click a subject in the viewport to set the focus distance."
+	else:
+		_note()
+
+func pick_focus_point(pixel: Vector2) -> void:
+	var origin := _camera.project_ray_origin(pixel)
+	var direction := _camera.project_ray_normal(pixel)
+	var hit_point := Vector3.INF
+	var nearest := _camera.far + 0.001
+	# Cull with the renderer first so ride vehicles and furniture can be focused
+	# even where the walking geometry has no corresponding collision surface.
+	for id in RenderingServer.instances_cull_ray(origin,origin+direction*_camera.far,_camera.get_world_3d().scenario):
+		var instance := instance_from_id(id) as MeshInstance3D
+		if instance == null or instance.mesh == null or not instance.is_visible_in_tree():
+			continue
+		if instance.mesh.get_surface_count() == 1:
+			var material := instance.get_active_material(0) as ShaderMaterial
+			if material != null and material.shader == Glazing and float(material.get_shader_parameter("frosted")) < 0.5:
+				continue
+		var triangles := instance.mesh.generate_triangle_mesh()
+		if triangles == null:
+			continue
+		var local := instance.global_transform.affine_inverse()
+		var hit := triangles.intersect_ray(local*origin,(local.basis*direction).normalized())
+		if hit.is_empty():
+			continue
+		var point: Vector3 = instance.global_transform*hit.position
+		var distance := origin.distance_to(point)
+		if distance < nearest:
+			hit_point = point
+			nearest = distance
+	if not hit_point.is_finite():
+		_notice.text = "No surface at that point. Click a visible subject."
+		return
+	focus_on(hit_point)
+
+func focus_on(point: Vector3) -> void:
+	var depth := -_camera.to_local(point).z
+	_depth.set_pressed_no_signal(true)
+	_focus.value = depth
+	_apply()
+	set_focus_pick(false)
+	_notice.text = "Focused at %.1f m." % _focus.value
 
 func fly(delta: float, controls: Vector3, fast: bool) -> void:
 	var direction := controls.limit_length().rotated(Vector3.UP,_flight_angles.x)
@@ -187,6 +285,7 @@ func _apply() -> void:
 # Average the exposure in linear light. Each pair of textures is reused so a
 # long shutter keeps only the current frame and the running exposure in memory.
 func expose() -> Image:
+	set_focus_pick(false)
 	capturing = true
 	hide()
 	var source := get_viewport()

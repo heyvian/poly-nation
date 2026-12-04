@@ -312,13 +312,9 @@ func _toggle_photo() -> void:
 	if photo.active:
 		photo.finish()
 		frame_layer.show()
-		if mode != "Explore":
-			_orbit_view()
 		return
 	frame_layer.hide()
 	photo.start()
-	if mode != "Explore":
-		_orbit_view()
 
 func _take_photo() -> void:
 	if not photo.active or photo.capturing:
@@ -844,6 +840,17 @@ func _verify_photo() -> bool:
 	var original := view.fov
 	_toggle_photo()
 	var ride_view := view.global_transform
+	var player_position := walker.global_position
+	photo.look(Vector2(18,-12))
+	photo.adjust(1.0,Vector3(1,1,0),false)
+	_physics_process(0.25)
+	if view.global_position.distance_to(ride_view.origin) < 0.25 or not walker.global_position.is_equal_approx(player_position):
+		_fail("Close-range Photo adjustments did not preserve the player's position.")
+		return false
+	photo.reset_pov()
+	if not view.global_transform.is_equal_approx(ride_view):
+		_fail("Reset to POV did not restore the camera position and angle.")
+		return false
 	photo.set_drone(true)
 	photo.look_from_drone(Vector2(32,-24))
 	for i in 20:
@@ -872,11 +879,12 @@ func _verify_photo() -> bool:
 	if water_seconds <= seconds or site_motion.clock <= time:
 		_fail("Play time did not resume scene motion.")
 		return false
+	photo.adjust(1.0,Vector3(0,0,-1),false)
 	_toggle_photo()
-	if photo.active or not is_equal_approx(original,view.fov):
+	if photo.active or not is_equal_approx(original,view.fov) or not view.global_transform.is_equal_approx(ride_view):
 		_fail("Exiting Photo mode did not restore the Explore camera.")
 		return false
-	print("NATIVE_PHOTO clocks, optics and drone flight verified")
+	print("NATIVE_PHOTO clocks, optics, close-range framing, POV reset and drone flight verified")
 	return true
 
 func _verify_module_lights() -> bool:
@@ -1113,26 +1121,32 @@ func _orbit_view() -> void:
 		view.look_at(focus)
 
 func _walk_view() -> void:
-	if photo.drone:
-		return
 	if not ride_access.ride.is_empty():
 		var seat := ride_access.eye()
 		var along := seat[1].rotated(seat[2],-yaw)
 		var right := along.cross(seat[2]).normalized()
 		if right.length_squared() < 0.001:
 			right = Vector3.RIGHT
-		view.position = seat[0]
-		view.look_at(view.position+along.rotated(right,pitch),seat[2])
+		_set_walking_pov(seat[0],along.rotated(right,pitch),seat[2])
 		return
-	view.position = swing.eye() if swing.seat >= 0 else walker.position + Vector3(0,EYE,0)
+	var eye := swing.eye() if swing.seat >= 0 else walker.position + Vector3(0,EYE,0)
 	var heading := yaw+swing.view_heading() if swing.seat >= 0 else yaw
-	view.look_at(view.position + Vector3(cos(heading)*cos(pitch),sin(pitch),sin(heading)*cos(pitch)))
+	_set_walking_pov(eye,Vector3(cos(heading)*cos(pitch),sin(pitch),sin(heading)*cos(pitch)))
+
+func _set_walking_pov(eye: Vector3, forward: Vector3, up := Vector3.UP) -> void:
+	var pov := Transform3D(Basis.looking_at(forward,up),eye)
+	if photo.active:
+		photo.follow_pov(pov)
+	else:
+		view.global_transform = pov
 
 func _unhandled_input(event: InputEvent) -> void:
 	if world == null or photo.capturing:
 		return
 	if event.is_action_pressed("ui_cancel"):
-		if photo.active and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		if photo.picking_focus:
+			photo.set_focus_pick(false)
+		elif photo.active and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			_toggle_photo()
 		else:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1157,14 +1171,17 @@ func _unhandled_input(event: InputEvent) -> void:
 					sprint = (sprint+1)%WALK_SPEEDS.size()
 					ui.show_speed(WALK_SPEEDS[sprint])
 			KEY_E:
-				if not photo.drone:
+				if not photo.active:
 					_action()
 					return
-	if photo.drone:
+	if photo.active:
 		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			if photo.picking_focus:
+				photo.pick_focus_point(event.position)
+			else:
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			photo.look_from_drone(event.relative)
+			photo.look(event.relative)
 		return
 	if event is InputEventMouseButton:
 		if mode == "Explore":
@@ -1227,13 +1244,13 @@ func _show_seasonal_visitors() -> void:
 			baked_nodes[id].visible = show_people
 
 func _process(delta: float) -> void:
-	if photo.drone and not photo.capturing:
+	if photo.active and not photo.capturing:
 		var flight := Vector3.ZERO
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and get_window().has_focus():
 			flight = Vector3(int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),
 				int(Input.is_physical_key_pressed(KEY_E))-int(Input.is_physical_key_pressed(KEY_Q)),
 				int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W)))
-		photo.fly(delta,flight,Input.is_physical_key_pressed(KEY_SHIFT))
+		photo.adjust(delta,flight,Input.is_physical_key_pressed(KEY_SHIFT))
 		_update_lights(view.position)
 	weather.follow(view.position)
 	if world == null or photo.active and not photo.playing:
@@ -1257,7 +1274,7 @@ func _physics_process(delta: float) -> void:
 	if rides_running or photo.active or on_swing or swing.queued or swing.active and smoke:
 		swing.advance(delta,walker.position,(rides_running or photo.active) and not smoke)
 	if mode != "Explore":
-		_update_lights(view.position if photo.drone else focus)
+		_update_lights(view.position if photo.active else focus)
 		return
 	if swing.landed:
 		_leave_swing()
@@ -1276,7 +1293,7 @@ func _physics_process(delta: float) -> void:
 		_board_ride()
 	if not trip.is_empty():
 		_advance_trip(delta)
-	elif swing.seat < 0 and ride_access.ride.is_empty():
+	elif not photo.active and swing.seat < 0 and ride_access.ride.is_empty():
 		_walk(delta)
 		_find_landing()
 	_update_doors(delta)
@@ -1339,7 +1356,7 @@ func _leave_swing() -> void:
 
 func _walk(delta: float) -> void:
 	var motion := Vector2.ZERO
-	if not photo.drone and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		motion = Vector2(
 			int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),
 			int(Input.is_physical_key_pressed(KEY_W))-int(Input.is_physical_key_pressed(KEY_S))).normalized()

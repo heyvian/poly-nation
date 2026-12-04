@@ -9,6 +9,10 @@ const openDrawingWorkspace = (() => {
     exportButton = $('exportDrawing'),
     printButton = $('printDrawing'),
     generatePhase3Button = $('generatePhase3Packet'),
+    moduleExport = $('exportModuleDrawing'),
+    inspectorToggle = $('drawingInspectorToggle'),
+    inspectorTabs = $('drawingInspectorTabs'),
+    tabs = [...inspectorTabs.querySelectorAll('[role="tab"]')],
     subgradeField = $('drawingSubgradeField'), subgradeHeight = $('drawingSubgradeHeight'), subgradeValue = $('drawingSubgradeValue'),
     storageKey = 'poly-nation-drawings-v1',
     svgNS = 'http://www.w3.org/2000/svg',
@@ -25,7 +29,11 @@ const openDrawingWorkspace = (() => {
     footerTitle = document.createElementNS(svgNS, 'text'),
     footerScale = document.createElementNS(svgNS, 'g'),
     pageStyle = document.createElement('style'),
-    paperSizes = { letter: [8.5, 11], tabloid: [11, 17] },
+    paperSizes = {
+      letter: ['Letter', 8.5, 11], legal: ['Legal', 8.5, 14], tabloid: ['Tabloid', 11, 17],
+      a5: ['A5', 148, 210], a4: ['A4', 210, 297], a3: ['A3', 297, 420],
+      a2: ['A2', 420, 594], a1: ['A1', 594, 841], a0: ['A0', 841, 1189]
+    },
     compassPoints = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
     compassNames = [
       'north',
@@ -67,6 +75,39 @@ const openDrawingWorkspace = (() => {
   document.head.append(pageStyle);
   for (const scale of DRAWING_SCALES)
     $('drawingScale').add(new Option(`1:${scale}`, String(scale)));
+  for (const [key, [label, short, long]] of Object.entries(paperSizes))
+    $('drawingPaper').add(new Option(`${label} · ${short} × ${long} ${key.startsWith('a') ? 'mm' : 'in'}`, key));
+
+  function showInspectorTab(tab) {
+    if (tab.hidden) return;
+    if (tab.getAttribute('aria-selected') === 'true') return;
+    for (const button of tabs) {
+      const selected = button === tab;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      $(button.getAttribute('aria-controls')).hidden = !selected;
+    }
+    $('drawingInspector').querySelector('.drawing-inspector-scroll').scrollTop = 0;
+  }
+  for (const tab of tabs) tab.onclick = () => showInspectorTab(tab);
+  function toggleMobileInspector(open) {
+    panel.classList.toggle('drawing-inspector-open', open);
+    inspectorToggle.setAttribute('aria-expanded', String(open));
+  }
+  inspectorToggle.onclick = () => toggleMobileInspector(!panel.classList.contains('drawing-inspector-open'));
+  inspectorTabs.onkeydown = (event) => {
+    const visible = tabs.filter(tab => !tab.hidden), index = visible.indexOf(event.target);
+    if (index < 0) return;
+    const target = {
+      ArrowLeft: (index + visible.length - 1) % visible.length,
+      ArrowRight: (index + 1) % visible.length,
+      Home: 0, End: visible.length - 1
+    }[event.key];
+    if (!Number.isInteger(target)) return;
+    event.preventDefault();
+    showInspectorTab(visible[target]);
+    visible[target].focus();
+  };
 
   const defaultSettings = () => ({
     view: 'axo',
@@ -104,6 +145,7 @@ const openDrawingWorkspace = (() => {
     orientation: 'landscape',
     scale: 'auto',
     mode: 'linework',
+    weightScale: 100,
     pens: drawingPens(),
     placement: centeredPlacement()
   });
@@ -174,6 +216,7 @@ const openDrawingWorkspace = (() => {
         mode: ['linework', 'program', 'material', 'combined'].includes(saved.mode)
           ? saved.mode
           : 'linework',
+        weightScale: Number.isFinite(saved.weightScale) ? clamp(saved.weightScale, 25, 200) : 100,
         placement: {
           x: Number.isFinite(saved.placement?.x) ? saved.placement.x : 0,
           y: Number.isFinite(saved.placement?.y) ? saved.placement.y : 0,
@@ -203,11 +246,45 @@ const openDrawingWorkspace = (() => {
   }
 
   const currentPlane = () => settings.planes.find((plane) => plane.id === settings.selected);
+  const modelPenDrawing = () => ['', 'module-plans', 'lobbies'].includes(settings.document);
   function paperDimensions() {
-    const [short, long] = paperSizes[settings.paper];
+    const [, short, long] = paperSizes[settings.paper],
+      units = settings.paper.startsWith('a') ? 25.4 : 1;
     return settings.orientation === 'portrait'
-      ? { width: short, height: long }
-      : { width: long, height: short };
+      ? { width: short / units, height: long / units }
+      : { width: long / units, height: short / units };
+  }
+  const paperLabel = ({ width, height }) => `${width} × ${height} in`;
+  const paperViewBox = ({ width, height }) => `0 0 ${width * DRAWING_PIXELS_PER_INCH} ${height * DRAWING_PIXELS_PER_INCH}`;
+  const selectedPaperLabel = () => {
+    const [name, short, long] = paperSizes[settings.paper],
+      [width, height] = settings.orientation === 'portrait' ? [short, long] : [long, short];
+    return `${name} · ${width} × ${height} ${settings.paper.startsWith('a') ? 'mm' : 'in'}`;
+  };
+  function projectPenWidths(pens, denominator) {
+    const widths = printedDrawingPenWidths(settings.pens, denominator).map(width => width * settings.weightScale / 100);
+    if (pens === settings.pens) return widths;
+    // Technical sets retain their authored line assignments and colours. Match their
+    // heaviest and finest strokes to the corresponding ends of the project pen set.
+    widths.sort((a, b) => a - b);
+    const ranks = [...new Set(pens.widths)].sort((a, b) => a - b);
+    return pens.widths.map(width => widths[Math.round(ranks.indexOf(width) * (widths.length - 1) / Math.max(1, ranks.length - 1))]);
+  }
+  function styleStudyVectors(svg) {
+    // Authored diagrams use their own viewBoxes and scales. Vary their stroke classes
+    // proportionally, and leave type, embedded evidence and model pens alone.
+    const strokes = [...svg.querySelectorAll(':is(line, polyline, polygon, path, rect, circle, ellipse)[stroke]')]
+      .filter(node => node.getAttribute('stroke') !== 'none' && !node.closest('[data-printed-pens], foreignObject, defs'))
+      .map(node => ({ node, width: Number(node.getAttribute('stroke-width') ?? 1) }))
+      .filter(({ width }) => width > 0);
+    const ranks = [...new Set(strokes.map(({ width }) => width))].sort((a, b) => a - b),
+      widths = projectPenWidths(settings.pens, DRAWING_PEN_REFERENCE_SCALE).sort((a, b) => a - b),
+      reference = [...DRAWING_PEN_PRESETS[3]].reverse();
+    for (const { node, width } of strokes) {
+      const portion = ranks.length === 1 ? 0.5 : ranks.indexOf(width) / (ranks.length - 1),
+        factor = widths[Math.round(portion * (widths.length - 1))] / reference[Math.round(portion * 2)];
+      if (factor !== 1) node.setAttribute('stroke-width', Number((width * factor).toFixed(4)));
+    }
   }
   function resizePaperPreview() {
     const { width, height } = paperDimensions(),
@@ -321,8 +398,6 @@ const openDrawingWorkspace = (() => {
     $('drawingLobbyRender').value = settings.lobbyRender;
     $('drawingLobbyViews').value = settings.lobbyViews;
     $('drawingLobbyContext').checked = settings.lobbyContext;
-    $('drawingLobbyPaper').value = settings.paper;
-    $('drawingLobbyOrientation').value = settings.orientation;
     lobbyCompass.hidden = $('drawingLobbyCompassNote').hidden = !showCompass;
     for (const button of lobbyCompass.children)
       button.setAttribute(
@@ -455,7 +530,7 @@ const openDrawingWorkspace = (() => {
       layers = buildViewLayers(),
       structure = layers.dockStructure,
       detail = settings.detail,
-      penWidths = printedDrawingPenWidths(settings.pens, denominator),
+      penWidths = projectPenWidths(settings.pens, denominator),
       thin = Math.min(...penWidths) * millimetres,
       thick = Math.max(...penWidths) * millimetres;
     const cutMaterial = markSvgLayer(svgElement('g', {}), 'Cut materials'),
@@ -612,7 +687,7 @@ const openDrawingWorkspace = (() => {
 
   // Keep wash, textures, cut fills and pen weights editable as distinct SVG groups.
   let groundHatch = 0;
-  function renderPens(target, frame, identified = false, colourOnly = false) {
+  function renderPens(target, frame, identified = false, colourOnly = false, project = true) {
     const { pens, ink, perspective, construction, heaviest, denominator } = frame;
     const strokes = perspective
       ? [
@@ -620,8 +695,9 @@ const openDrawingWorkspace = (() => {
           [perspective, true]
         ]
       : [[frame, false]];
-    const widths = printedDrawingPenWidths(pens, denominator),
-      guideScale = drawingPenScale(pens, denominator);
+    const widths = project ? projectPenWidths(pens, denominator) : printedDrawingPenWidths(pens, denominator),
+      guideScale = drawingPenScale(pens, denominator) * (project ? settings.weightScale / 100 : 1);
+    target.dataset.printedPens = '';
     const colorLayer = markSvgLayer(svgElement('g', {}), 'Colour wash');
     if (frame.wash)
       colorLayer.append(
@@ -692,7 +768,7 @@ const openDrawingWorkspace = (() => {
       for (const [lines, recedes] of strokes)
         if (lines.texture[i]) textureLayer.append(path(lines.texture[i], width, stroke, recedes));
       const layer = markSvgLayer(
-        svgElement('g', { 'data-weight-mm': width }),
+        svgElement('g', { 'data-weight-mm': Number(width.toFixed(4)) }),
         `Pen ${i + 1} · ${width.toFixed(2)} mm`
       );
       // Pressure varies slightly within a pen layer. Standard linework and section cuts use
@@ -874,13 +950,10 @@ const openDrawingWorkspace = (() => {
       plan = floorSet ? renderModuleFloorSheet(model,floorSet.layouts.get(selectedFloor),floorSet.denominator)
         : renderModulePlan(model,selected,paper,balconies),
       { tile,vector,filename } = plan;
-    const page = document.createElement('figure'), button = document.createElement('button');
+    const page = document.createElement('figure');
     page.className = 'lobby-axo-page';
-    button.type = 'button';
-    button.textContent = 'Export SVG';
-    button.onclick = () => downloadBlob(new XMLSerializer().serializeToString(vector()),'image/svg+xml',filename);
-    page.append(button,tile);
-    return { preview:page,vector,paper: floorSheet ? moduleFloorPaper : paper,floorSet };
+    page.append(tile);
+    return { preview:page,vector,filename,paper: floorSheet ? moduleFloorPaper : paper,floorSet };
   }
 
   function modulePlanGeometry(model,selected,balconies) {
@@ -926,6 +999,7 @@ const openDrawingWorkspace = (() => {
     tile.classList.add('drawing-sheet');
     tile.setAttribute('width', paper.width + 'in');
     tile.setAttribute('height', paper.height + 'in');
+    tile.setAttribute('viewBox', paperViewBox(paper));
     tile.setAttribute('role', 'img');
     tile.setAttribute('aria-label', title + ' · ' + subtitle);
     return { tile, vector:()=>vectorFloorPage(paper,frame,title+' · '+subtitle,tile),
@@ -1119,6 +1193,7 @@ const openDrawingWorkspace = (() => {
         tile.classList.add('drawing-sheet');
         tile.setAttribute('width', paper.width + 'in');
         tile.setAttribute('height', paper.height + 'in');
+        tile.setAttribute('viewBox', paperViewBox(paper));
         tile.setAttribute('role', 'img');
         tile.setAttribute('aria-label', `${title} · ${label}`);
         tile.dataset.lobbyView = view;
@@ -1190,6 +1265,7 @@ const openDrawingWorkspace = (() => {
 
   // Export the same section artwork used in the preview, including its current context opacity.
   function siteDrawingPreview(svg, title, index) {
+    styleStudyVectors(svg);
     const preview = document.createElement('figure'), button = document.createElement('button'), vector = () => svg.cloneNode(true);
     const name = { axo: 'foundation-axo', 'subgrade-plan': 'below-grade-plan' }[svg.dataset.siteSection] ?? 'section-' + (index + 1);
     preview.className = 'lobby-axo-page';
@@ -1785,6 +1861,7 @@ const openDrawingWorkspace = (() => {
       text(svg, textX, py + 14, detail, 12, { fill: muted, 'text-anchor': align });
     }
     function add({ svg, number }) {
+      styleStudyVectors(svg);
       const preview = document.createElement('figure'), button = document.createElement('button'),
         vector = () => svg.cloneNode(true);
       preview.className = 'lobby-axo-page';
@@ -1945,6 +2022,7 @@ const openDrawingWorkspace = (() => {
         (ready, total) => { feedback.textContent = `Preparing the Phase 3 packet · ${ready} of ${total} sheets`; });
       if (!current()) return;
       phase3Pages = pages;
+      pages.forEach(styleStudyVectors);
       $('documentPages').replaceChildren(...pages);
       $('printDocument').disabled = $('phase3EvidenceFiles').disabled;
       feedback.textContent = `${pages.length} sheets · A0 landscape`;
@@ -1982,8 +2060,16 @@ const openDrawingWorkspace = (() => {
           : settings.document === 'module-plans' ? (modulePage ? [modulePage.preview] : [])
             : siteDrawingDocument() ? sitePages.map(({ preview }) => preview)
               : drawingSetPages(settings.document, siteWorkspace.designModel(sourceModel), sourceAssignments);
+        if (!modelPenDrawing() && !siteDrawingDocument())
+          for (const page of pages) page.querySelectorAll('svg').forEach(styleStudyVectors);
         $('printDocument').disabled = !pages.length;
         $('printModuleSet').disabled = !modulePage;
+        moduleExport.disabled = !modulePage;
+        if (modulePage) {
+          const scale = modulePage.floorSet ? ` · 1:${modulePage.floorSet.denominator} across floors` : '';
+          $('drawingDocumentMeta').textContent =
+            `${$('drawingModulePlanFloor').selectedOptions[0].text} · ${modulePage.floorSet ? paperLabel(modulePage.paper) : selectedPaperLabel()}${scale}`;
+        }
         if (!pages.length) {
           const message = document.createElement('p');
           message.className = 'hint';
@@ -2083,7 +2169,7 @@ const openDrawingWorkspace = (() => {
                 ? 'Section'
                 : 'Plan section'
               : $('drawingView').selectedOptions[0].text;
-      sheet.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      sheet.setAttribute('viewBox', paperViewBox(paper));
       if (optics) sheet.dataset.sectionLens = optics.millimetres;
       else delete sheet.dataset.sectionLens;
       clipRect.setAttribute('x', margin);
@@ -2091,7 +2177,7 @@ const openDrawingWorkspace = (() => {
       clipRect.setAttribute('width', width - margin * 2);
       clipRect.setAttribute('height', rendered.drawingHeight);
       content.removeAttribute('transform');
-      paperLayer.replaceChildren(svgElement('rect', { width, height, fill: settings.pens.paper }));
+      paperLayer.replaceChildren(svgElement('rect', { width: '100%', height: '100%', fill: settings.pens.paper }));
       if (allPlans()) sheetArtwork.replaceChildren();
       else if (!settings.detail) renderPens(sheetArtwork, rendered, true);
       syncPlanCoordinates(camera);
@@ -2108,6 +2194,8 @@ const openDrawingWorkspace = (() => {
       const siteLabel = includeTerrain && !settings.detail && settings.siteExtent !== 'building'
         ? settings.siteExtent === 'district' ? ' · West Village' : ' · Parcel 4' : '';
       footerTitle.textContent = 'Poly Nation · ' + viewLabel + siteLabel + runwayLabel;
+      $('drawingPreviewTitle').textContent = viewLabel + siteLabel + runwayLabel;
+      $('drawingPreviewMeta').textContent = `${selectedPaperLabel()} · 1:${denominator}`;
       // Elevations and upright sections have an edge-on plan. Their footer only needs the scale.
       const mapBasis = camera && Math.abs(camera.el) > 0.01 ? orbitBasis(camera) : null;
       drawScaleIndicator(footerScale, denominator, width - margin, textY, sheetText, mapBasis);
@@ -2151,6 +2239,7 @@ const openDrawingWorkspace = (() => {
     exportButton.disabled = printButton.disabled = true;
     $('printDocument').disabled = true;
     $('printModuleSet').disabled = true;
+    moduleExport.disabled = true;
     $('modulePrintStatus').textContent = '';
     $('printFloorSet').disabled = true;
     clearTimeout(timer);
@@ -2232,7 +2321,7 @@ const openDrawingWorkspace = (() => {
   }
   function syncPenScaleNote(denominator) {
     const pens = settings.pens;
-    const widths = printedDrawingPenWidths(pens, denominator).map((width) => width.toFixed(2));
+    const widths = projectPenWidths(pens, denominator).map((width) => width.toFixed(2));
     $('drawingPenScaleNote').textContent = pens.adaptToScale
       ? `Your settings apply at 1:${DRAWING_PEN_REFERENCE_SCALE}. At 1:${denominator} the pens print at ${widths.join(' / ')} mm.`
       : 'Widths stay fixed on paper at every scale.';
@@ -2240,7 +2329,13 @@ const openDrawingWorkspace = (() => {
 
   // Rebuild the paired controls only when the pen set or assignment scheme changes.
   function syncPenControls() {
-    const pens = settings.pens;
+    const pens = settings.pens, modelPens = modelPenDrawing();
+    for (const group of $('drawingStylePanel').querySelectorAll('[data-model-pens]')) group.hidden = !modelPens;
+    $('drawingPenScopeNote').textContent = modelPens
+      ? 'Pen widths are shared across the project. Section cuts use the heaviest pen.'
+      : 'These pens set technical line widths. Schematic diagrams keep their graphic hierarchy, and attached images keep their original appearance.';
+    $('drawingWeightScale').value = settings.weightScale;
+    $('drawingWeightScaleValue').value = settings.weightScale + '%';
     $('drawingPenMode').value = pens.mode;
     $('drawingPenStyle').value = pens.style;
     $('drawingPaperColor').value = pens.paper;
@@ -2250,7 +2345,7 @@ const openDrawingWorkspace = (() => {
     $('drawingSilhouette').checked = pens.silhouette;
     $('drawingComponentOutlines').checked = pens.componentOutlines;
     const components = $('drawingPenComponents');
-    components.hidden = pens.mode !== 'component';
+    components.hidden = !modelPens || pens.mode !== 'component';
     components.replaceChildren(
       ...Object.entries(DRAWING_COMPONENTS).map(([key, [name]]) => {
         const label = document.createElement('label'),
@@ -2280,6 +2375,7 @@ const openDrawingWorkspace = (() => {
         slider.type = 'range';
         number.type = 'number';
         color.type = 'color';
+        color.hidden = !modelPens;
         color.value = pens.colors[i];
         color.setAttribute('aria-label', `Pen ${i + 1} colour`);
         color.onchange = () => {
@@ -2314,6 +2410,13 @@ const openDrawingWorkspace = (() => {
       })
     );
   }
+  $('drawingWeightScale').oninput = event => {
+    $('drawingWeightScaleValue').value = event.target.value + '%';
+  };
+  $('drawingWeightScale').onchange = event => {
+    settings.weightScale = event.target.valueAsNumber;
+    queueDrawing();
+  };
   $('drawingPenMode').onchange = (event) => {
     settings.pens.mode = event.target.value;
     syncPenControls();
@@ -2364,6 +2467,37 @@ const openDrawingWorkspace = (() => {
     $('drawingSiteNote').hidden = detail || loaded;
   }
 
+  function defaultInspectorTab() {
+    if (!settings.document) return $('drawingViewTab');
+    const documentControls = [...$('drawingDocumentControls').querySelectorAll('[data-drawing-document]')];
+    return documentControls.some(group => group.dataset.drawingDocument === settings.document)
+      ? $('drawingDocumentTab') : $('drawingSheetTab');
+  }
+  function syncInspector() {
+    const documentMode = Boolean(settings.document),
+      moduleFloor = settings.document === 'module-plans' && settings.modulePlanLayout === 'floor',
+      flexiblePaper = !documentMode || settings.document === 'lobbies' ||
+        (settings.document === 'module-plans' && !moduleFloor),
+      format = ({
+        phase3: 'A0 · 1189 × 841 mm',
+        'site-sections': paperLabel(SITE_SECTION_PAPER),
+        'site-subgrade': paperLabel(SITE_SECTION_PAPER),
+        cranes: paperLabel(CRANE_DRAWING_PAPER),
+        programme: paperLabel(PROGRAMME_DRAWING_PAPER),
+        circulation: '11 × 8.5 in',
+        structure: '11 × 8.5 in'
+      })[settings.document] ?? (moduleFloor ? paperLabel(moduleFloorPaper) : selectedPaperLabel());
+    $('drawingViewTab').hidden = $('drawingCutsTab').hidden = documentMode;
+    $('drawingDocumentTab').hidden = defaultInspectorTab().id !== 'drawingDocumentTab';
+    $('drawingPageSetup').hidden = !flexiblePaper;
+    $('drawingScaleField').hidden = $('drawingRenderingControls').hidden = documentMode;
+    if (documentMode) $('drawingPlanCoordinates').hidden = true;
+    $('drawingFixedPaper').hidden = flexiblePaper;
+    $('drawingFixedPaper').textContent = `This set uses a fixed landscape format of ${format}. Its page layout sets the drawing scales.`;
+    $('drawingDocumentMeta').textContent = documentMode ? format : '';
+    $('drawingDocumentStage').classList.toggle('drawing-single-document-page', settings.document === 'module-plans');
+    if (inspectorTabs.querySelector('[aria-selected="true"]').hidden) showInspectorTab(defaultInspectorTab());
+  }
   function syncSettings() {
     if (!currentPlane()) settings.selected = settings.planes[0]?.id ?? null;
     const plane = currentPlane();
@@ -2372,6 +2506,8 @@ const openDrawingWorkspace = (() => {
     const documentMode = Boolean(settings.document);
     $('drawingDocument').value = settings.document;
     const phase3 = settings.document === 'phase3';
+    const modulePlans = settings.document === 'module-plans';
+    $('openModuleCutPlans').setAttribute('aria-pressed', String(modulePlans));
     $('openPhase3Deliverables').setAttribute('aria-pressed', String(phase3));
     $('phase3DrawingControls').hidden = $('phase3DrawingStatus').hidden = generatePhase3Button.hidden = !phase3;
     $('printDocument').textContent = phase3 ? 'Print / save Phase 3 PDF' : 'Print / save PDF';
@@ -2380,14 +2516,19 @@ const openDrawingWorkspace = (() => {
     $('drawingSiteContext').value = settings.siteContextStrength;
     $('drawingSiteContextValue').value = settings.siteContextStrength + '%';
     syncLobbyControls();
-    $('modulePlanDrawingControls').hidden = settings.document !== 'module-plans';
+    $('modulePlanDrawingControls').hidden = !modulePlans;
     $('drawingModulePlanLayout').value = settings.modulePlanLayout;
-    $('printModuleSet').hidden = $('modulePrintStatus').hidden = settings.document !== 'module-plans';
+    $('printModuleSet').hidden = $('modulePrintStatus').hidden = moduleExport.hidden = !modulePlans;
     $('printModuleSet').textContent = settings.modulePlanLayout==='floor' ? 'Print all module floor sheets' : 'Print all module plans';
     $('craneDrawingControls').hidden = settings.document !== 'cranes';
     $('drawingCraneSetSupport').value = settings.craneSetSupport;
-    $('singleDrawingControls').hidden = $('drawingMainStage').hidden = documentMode;
+    $('drawingMainStage').hidden = documentMode;
     $('drawingDocumentStage').hidden = !documentMode;
+    if (documentMode) {
+      const documentTitle = $('drawingDocument').selectedOptions[0].text;
+      $('drawingDocumentTitle').textContent = phase3 ? 'Phase 3 deliverables' : documentTitle.split(' · ')[0];
+    }
+    syncInspector();
     const detail = Boolean(settings.detail);
     $('drawingDetail').value = settings.detail;
     $('drawingDetailNote').hidden = !detail;
@@ -2407,6 +2548,7 @@ const openDrawingWorkspace = (() => {
     ])
       $(id).disabled = detail;
     $('drawingPlanes').hidden = detail;
+    $('drawingNoPlanes').hidden = detail || settings.planes.length > 0;
     const availableLobbies = sourceModel?.circulation.hubs.filter((hub) => hub.layout) ?? [];
     for (const id of ['drawingLobbyCut', 'drawingLobbyPlan']) {
       $(id + 'Field').hidden = detail;
@@ -2555,9 +2697,17 @@ const openDrawingWorkspace = (() => {
     settings.document = documentName;
     stopPlacing();
     syncSettings();
+    if ($('drawingStyleTab').getAttribute('aria-selected') !== 'true') showInspectorTab(defaultInspectorTab());
     queueDrawing();
   }
   $('drawingDocument').onchange = (event) => selectDocument(event.target.value);
+  $('openModuleCutPlans').onclick = () => selectDocument('module-plans');
+  moduleExport.onclick = () => {
+    if (modulePage) {
+      const { vector, filename } = modulePage;
+      downloadBlob(new XMLSerializer().serializeToString(vector()), 'image/svg+xml', filename);
+    }
+  };
   $('drawingModulePlanLayout').onchange = event => {
     settings.modulePlanLayout = event.target.value;
     queueDrawing();
@@ -2620,9 +2770,7 @@ const openDrawingWorkspace = (() => {
   for (const [id, key] of [
     ['drawingLobbyDirection', 'lobbyDirection'],
     ['drawingLobbyViews', 'lobbyViews'],
-    ['drawingLobbyRender', 'lobbyRender'],
-    ['drawingLobbyPaper', 'paper'],
-    ['drawingLobbyOrientation', 'orientation']
+    ['drawingLobbyRender', 'lobbyRender']
   ]) {
     $(id).onchange = (event) => {
       settings[key] = event.target.value;
@@ -2646,10 +2794,12 @@ const openDrawingWorkspace = (() => {
   };
   $('drawingPaper').onchange = (event) => {
     settings.paper = event.target.value;
+    syncInspector();
     queueDrawing();
   };
   $('drawingOrientation').onchange = (event) => {
     settings.orientation = event.target.value;
+    syncInspector();
     queueDrawing();
   };
   $('drawingScale').onchange = (event) => {
@@ -2979,7 +3129,7 @@ const openDrawingWorkspace = (() => {
     const root = svgElement('svg', {
       width: paper.width + 'in',
       height: paper.height + 'in',
-      viewBox: `0 0 ${frame.width} ${frame.height}`
+      viewBox: paperViewBox(paper)
     });
     if (sectionLens) root.dataset.sectionLens = sectionLens;
     const title = svgElement('title', {}),
@@ -2989,7 +3139,7 @@ const openDrawingWorkspace = (() => {
     title.textContent = `${caption} · 1:${frame.denominator}`;
     root.setAttributeNS('http://www.w3.org/2000/xmlns/', 'xmlns:inkscape', layerNS);
     background.append(
-      svgElement('rect', { width: frame.width, height: frame.height, fill: paperColour })
+      svgElement('rect', { width: '100%', height: '100%', fill: paperColour })
     );
     root.append(title, defs, background);
 
@@ -3362,7 +3512,19 @@ const openDrawingWorkspace = (() => {
     saveDrawing();
   };
   open.close = close;
+  open.revealSetting = (control) => {
+    const documentGroup = control.closest('[data-drawing-document]');
+    if (documentGroup) selectDocument(documentGroup.dataset.drawingDocument);
+    else if (control.closest('[data-model-pens]') && !modelPenDrawing()) selectDocument('');
+    else if (control.closest('#drawingPageSetup[hidden]')) selectDocument('');
+    const target = control.closest('#drawingPlanCoordinates[hidden]') ? $('drawingView') : control,
+      tabPanel = target.closest('[role="tabpanel"]');
+    if (tabPanel) {
+      toggleMobileInspector(true);
+      showInspectorTab($(tabPanel.getAttribute('aria-labelledby')));
+    }
+  };
   // Use the drawing workspace's graphic conventions on the same project sections in the presentation.
-  open.renderPens = renderPens;
+  open.renderPens = (target, frame) => renderPens(target, frame, false, false, false);
   return open;
 })();

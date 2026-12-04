@@ -704,8 +704,8 @@ function renderDrawing(
   { region, sectionLens, floorSet, focus, cutFill, groundFill = '', washLightness = 0.49, scales = DRAWING_SCALES,
     pixelsPerMillimetre = DRAWING_PIXELS_PER_INCH / 25.4 } = {}
 ) {
-  const width = region?.width ?? paper.width * DRAWING_PIXELS_PER_INCH,
-    height = region?.height ?? paper.height * DRAWING_PIXELS_PER_INCH,
+  const width = Math.floor(region?.width ?? paper.width * DRAWING_PIXELS_PER_INCH),
+    height = Math.floor(region?.height ?? paper.height * DRAWING_PIXELS_PER_INCH),
     margin = region ? DRAWING_TILE_MARGIN : 10 * pixelsPerMillimetre,
     drawingHeight = height - (region ? DRAWING_TILE_RESERVED_HEIGHT : margin * 3.2);
   // Use the same camera axes for the geometry, the cut planes and the paper frame.

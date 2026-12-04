@@ -77,8 +77,10 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     a.locator('#printScale').select_option('400')
     a.locator('#printDetail').select_option('assembly')
     tab(a,'Drawings')
+    a.locator('#drawingSheetTab').click()
     a.locator('#drawingPaper').select_option('tabloid')
     a.locator('#drawingOrientation').select_option('portrait')
+    a.locator('#drawingViewTab').click()
     a.locator('#drawingSource').select_option('build')
     a.evaluate("""() => {
       const d = openDrawingWorkspace.exportDesign().settings;

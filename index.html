@@ -814,277 +814,353 @@
 </section>
 <!-- Use controlled projections and sections to explain the building, district and individual joints. -->
 <section id="drawingsPhase" class="drawing-workspace" hidden aria-labelledby="drawingsTitle">
- <aside class="drawing-controls">
+ <div class="drawing-library">
   <h2 id="drawingsTitle" tabindex="-1">Drawings</h2>
-  <button type="button" id="openPhase3Deliverables" aria-controls="drawingDocumentStage" aria-pressed="false">Phase 3 deliverables</button>
-  <label class="drawing-view-field">Document sets
+  <label class="drawing-view-field">Drawing or document set
    <select id="drawingDocument">
     <option value="">Single drawing</option>
-    <option value="programme">Programme document · 11 × 17 in</option>
-    <option value="circulation">Circulation diagrams</option>
-    <option value="lobbies">Shared lobby drawings</option>
-    <option value="module-plans">Module cut plans</option>
-    <option value="structure">Structural load study</option>
-    <option value="cranes">Crane study drawings</option>
-    <option value="site-sections">West Village site sections</option>
-    <option value="site-subgrade">Below-grade site plan</option>
-    <option value="phase3">All deliverables · Phase 3</option>
+    <optgroup label="Plans and diagrams">
+     <option value="module-plans">Module cut plans</option>
+     <option value="programme">Programme document · 11 × 17 in</option>
+     <option value="circulation">Circulation diagrams</option>
+     <option value="lobbies">Shared lobby drawings</option>
+    </optgroup>
+    <optgroup label="Structure and site">
+     <option value="structure">Structural load study</option>
+     <option value="cranes">Crane study drawings</option>
+     <option value="site-sections">West Village site sections</option>
+     <option value="site-subgrade">Below-grade site plan</option>
+    </optgroup>
+    <optgroup label="Deliverables">
+     <option value="phase3">All deliverables · Phase 3</option>
+    </optgroup>
    </select>
   </label>
-  <label class="drawing-view-field" id="drawingSubgradeField" hidden>
-   <span class="render-light-label">Cut relative to ground floor <output id="drawingSubgradeValue" for="drawingSubgradeHeight"></output></span>
-   <input id="drawingSubgradeHeight" type="range" step="0.1">
-  </label>
-  <div id="phase3DrawingControls" hidden>
-   <p class="hint">Print the complete packet at actual size on A0 landscape. <a href="references/261113-ARCH-606-PHASE-3.pdf" target="_blank" rel="noopener">Phase 3 assignment</a></p>
-   <label class="drawing-view-field">Photo category
-    <select id="phase3EvidenceCategory">
-     <option value="artefact">1A2 · 3D study artefact</option>
-     <option value="massing">2C1 · Updated massing model</option>
-     <option value="materials">3A1 · Material study models</option>
-     <option value="building">3B1 · Building model</option>
-     <option value="process">3C · Progress and process</option>
-    </select>
-   </label>
-   <label class="drawing-view-field">Add photographs
-    <input id="phase3EvidenceFiles" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
-   </label>
-   <button id="phase3ClearEvidence" type="button" disabled>Clear photos in this category</button>
-   <p class="hint" id="phase3EvidenceStatus" role="status"></p>
-   <p class="hint">Save JSON to keep these photographs with the project.</p>
+  <div class="drawing-shortcuts" role="group" aria-label="Drawing shortcuts">
+   <button type="button" id="openModuleCutPlans" aria-controls="drawingDocumentStage" aria-pressed="false">Module cut plans</button>
+   <button type="button" id="openPhase3Deliverables" aria-controls="drawingDocumentStage" aria-pressed="false">Phase 3 deliverables</button>
   </div>
-  <div id="siteDrawingControls" hidden>
-   <label class="drawing-view-field">Site context line strength <output id="drawingSiteContextValue" for="drawingSiteContext">55%</output>
-    <input id="drawingSiteContext" type="range" min="0" max="100" step="1" value="55" aria-describedby="drawingSiteContextNote">
-   </label>
-   <p class="hint" id="drawingSiteContextNote">Adjust the projected buildings, planting and rides on the Parcel 4 section.</p>
+  <button type="button" id="drawingInspectorToggle" aria-controls="drawingInspector" aria-expanded="false">Drawing settings</button>
+ </div>
+ <aside id="drawingInspector" class="drawing-controls" aria-label="Drawing settings">
+  <div id="drawingInspectorTabs" class="drawing-inspector-tabs" role="tablist" aria-label="Drawing settings">
+   <button type="button" role="tab" id="drawingViewTab" aria-controls="drawingViewPanel" aria-selected="true">View</button>
+   <button type="button" role="tab" id="drawingCutsTab" aria-controls="drawingCutsPanel" aria-selected="false" tabindex="-1">Cuts</button>
+   <button type="button" role="tab" id="drawingDocumentTab" aria-controls="drawingDocumentControls" aria-selected="false" tabindex="-1" hidden>Document</button>
+   <button type="button" role="tab" id="drawingSheetTab" aria-controls="drawingSheetPanel" aria-selected="false" tabindex="-1">Sheet</button>
+   <button type="button" role="tab" id="drawingStyleTab" aria-controls="drawingStylePanel" aria-selected="false" tabindex="-1">Style</button>
   </div>
-  <div id="craneDrawingControls" hidden>
-   <label class="drawing-view-field">Crane options
-    <select id="drawingCraneSetSupport">
-     <option value="all">All three crane options</option>
-     <option value="elevated">Elevated outboard runway</option>
-     <option value="moat">Moat with drawbridges</option>
-     <option value="cantilever">Roof-only cantilever</option>
-    </select>
-   </label>
-   <p class="hint">11 × 17 in landscape. Uses the Massing installation level and looks for a clear approach below an occupied module.</p>
-   <p class="hint" id="craneSetStatus" role="status"></p>
-  </div>
-  <div id="modulePlanDrawingControls" hidden>
-   <label class="drawing-view-field">Sheet layout
-    <select id="drawingModulePlanLayout">
-     <option value="single">Individual module</option>
-     <option value="floor">All modules on one floor · 11 × 17</option>
-    </select>
-   </label>
-   <label class="drawing-view-field">Floor <select id="drawingModulePlanFloor"></select></label>
-   <label class="drawing-view-field">Module <select id="drawingModulePlanBay"></select></label>
-  </div>
-  <div id="lobbyDrawingControls" hidden>
-   <label class="drawing-view-field">Views to include
-    <select id="drawingLobbyViews">
-     <option value="both">Axonometric and plan</option>
-     <option value="axo">Axonometric</option>
-     <option value="plan">Plan</option>
-    </select>
-   </label>
-   <label class="drawing-view-field">View direction
-    <select id="drawingLobbyDirection">
-     <option value="centre">From the building centre</option>
-     <option value="compass">Lobby-relative compass</option>
-    </select>
-   </label>
-   <div id="drawingLobbyCompass" class="drawing-compass" role="group" aria-label="Lobby view compass" hidden></div>
-   <p class="hint" id="drawingLobbyCompassNote" hidden>South faces the lobby from the building centre.</p>
-   <label class="check"><input type="checkbox" id="drawingLobbyContext" checked> Show adjoining rooms and corridors</label>
-   <label class="drawing-view-field">Rendering
-    <select id="drawingLobbyRender">
-     <option value="colour">Material colour</option>
-     <option value="hybrid">Colour and linework</option>
-     <option value="linework">Linework</option>
-    </select>
-   </label>
-   <label class="drawing-view-field">Paper size
-    <select id="drawingLobbyPaper"><option value="letter">Letter · 8.5 × 11 in</option><option value="tabloid">Tabloid · 11 × 17 in</option></select>
-   </label>
-   <label class="drawing-view-field">Page orientation
-    <select id="drawingLobbyOrientation"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select>
-   </label>
-  </div>
-  <div id="singleDrawingControls">
-  <label class="drawing-view-field">Connection preset
-   <select id="drawingDetail">
-    <option value="">General drawing</option>
-    <option value="support">1:25 · Dock support</option>
-    <option value="root">1:25 · Dock to core</option>
-    <option value="services">1:25 · Module seat and services</option>
-   </select>
-  </label>
-  <p class="hint" id="drawingDetailNote" hidden></p>
-  <label class="drawing-view-field">View
-   <select id="drawingView">
-    <option value="axo">Axonometric</option>
-    <option value="plan">Plan</option>
-    <option value="elevation">Elevation</option>
-    <option value="aligned" disabled>Aligned to clipping plane</option>
-   </select>
-  </label>
-  <div id="drawingCompass" class="drawing-compass" role="group" aria-label="View compass"></div>
-  <label id="drawingOrbitField" class="drawing-orbit" hidden>Horizontal orbit <output id="drawingOrbitAngle"></output>
-   <input id="drawingOrbit" type="range" min="0" max="359" step="1">
-  </label>
-  <label class="drawing-view-field">Source
-   <select id="drawingSource"><option value="massing">Massing with materials</option><option value="build">Build with materials</option></select>
-  </label>
-  <label class="check"><input id="drawingModulePlans" type="checkbox"> Furnished module plans</label>
-  <label class="drawing-view-field">Crane support study
-   <select id="drawingCraneRunway"><option value="design">Current design</option><option value="elevated">Elevated runway</option><option value="moat">Moat with drawbridges</option><option value="cantilever">Roof-only cantilever</option></select>
-  </label>
-  <label class="drawing-view-field">Gantry position (°)
-   <input id="drawingCraneBearing" type="number" min="0" max="359" step="1" placeholder="Current design">
-  </label>
-  <label class="check" id="drawingSiteField"><input id="drawingSite" type="checkbox" aria-describedby="drawingSiteNote"> Show West Village terrain</label>
-  <label class="drawing-view-field" id="drawingSiteExtentField" hidden>Site extent
-   <select id="drawingSiteExtent"><option value="building">Around building</option><option value="parcel">Parcel 4 and rides</option><option value="district">Whole West Village</option></select>
-  </label>
-  <p class="hint" id="drawingSiteNote">Load terrain in Site to show the placement in drawings.</p>
-  <label id="drawingPlanSheetField" class="drawing-view-field" hidden>Plans on sheet
-   <select id="drawingPlanSheet"><option value="single">Current plan</option><option value="floors">All floor plans</option></select>
-  </label>
-  <label class="drawing-view-field">Rendering
-   <select id="drawingRendering">
-    <option value="linework">Linework</option>
-    <option value="program">Hybrid · program color</option>
-    <option value="material">Hybrid · material texture</option>
-    <option value="combined">Hybrid · color and texture</option>
-   </select>
-  </label>
-  <details class="calc-details drawing-pen-settings">
-   <summary>Line weights</summary>
-   <label class="drawing-view-field">Drawing style
-    <select id="drawingPenStyle"><option value="standard">Standard line drawing</option><option value="sketch">Pen over pencil</option></select>
-   </label>
-   <div class="drawing-colours">
-    <label class="drawing-view-field">Paper colour <input id="drawingPaperColor" type="color"></label>
-    <label class="drawing-view-field">Set all pen colours <input id="drawingInkColor" type="color"></label>
-   </div>
-   <label class="drawing-view-field">Weight assignment
-    <select id="drawingPenMode">
-     <option value="distance">Camera distance</option>
-     <option value="component">Building components</option>
-     <option value="profile">Outlines and detail</option>
-    </select>
-   </label>
-   <label class="check"><input id="drawingSilhouette" type="checkbox" aria-describedby="drawingOutlineNote"> Overall silhouette</label>
-   <label class="check"><input id="drawingComponentOutlines" type="checkbox" aria-describedby="drawingOutlineNote"> Key component outlines</label>
-   <p class="hint" id="drawingOutlineNote">Use the heaviest pen on the project perimeter or on visible edges of the core, modules and rides.</p>
-   <label class="drawing-view-field">Number of weights
-    <select id="drawingPenCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
-   </label>
-   <label class="check"><input id="drawingAdaptWeights" type="checkbox" aria-describedby="drawingPenScaleNote"> Adapt weights to scale</label>
-   <p class="hint" id="drawingPenScaleNote">Widths stay fixed on paper at every scale.</p>
-   <div id="drawingPenWidths"></div>
-   <div id="drawingPenComponents" hidden></div>
-   <p class="hint">Weights are in printed millimetres. Section cuts use the heaviest weight.</p>
-  </details>
-  <label class="check"><input type="checkbox" id="drawingGlazing"> See through glazing</label>
-  <h3>Clipping planes</h3>
-  <label class="drawing-view-field" id="drawingLobbyCutField">Shared lobby section
-   <select id="drawingLobbyCut"><option value="">Choose a shared lobby</option></select>
-  </label>
-  <label class="drawing-view-field" id="drawingLobbyPlanField">Shared lobby plan
-   <select id="drawingLobbyPlan"><option value="">Choose a shared lobby</option></select>
-  </label>
-  <button type="button" id="addDrawingPlane">Add plane</button>
-  <label class="check" id="drawingCutFillField"><input id="drawingCutFill" type="checkbox" checked> Solid black cut fill</label>
-  <label class="drawing-view-field">Ground cut fill
-   <select id="drawingGroundFill"><option value="">None</option><option value="earth">Earth tone</option><option value="hatch">Hatched soil</option></select>
-  </label>
-  <div id="drawingPlanes" class="drawing-plane-list"></div>
-  <div id="drawingPlaneFields" class="drawing-plane-fields" hidden>
-   <label class="drawing-view-field">Orientation
-    <select id="drawingPlaneAxis"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select>
-   </label>
-   <label id="drawingAngleField" class="drawing-offset" hidden>Angle (°)
-    <input type="number" id="drawingPlaneAngle" min="0" max="360" step="1">
-   </label>
-   <label class="drawing-view-field" id="drawingFloorField" hidden>Horizontal datum
-    <select id="drawingFloor"><option value="">Project datum</option></select>
-   </label>
-   <label class="drawing-offset">Offset (m)
-    <input type="number" id="drawingPlaneOffset" step="0.1">
-   </label>
-   <output id="drawingCutElevation" for="drawingFloor drawingPlaneOffset drawingPlaneMove" class="hint" hidden></output>
-   <div class="drawing-plane-offset-tools">
-    <input type="range" id="drawingPlaneMove" step="0.1" aria-label="Move clipping plane">
-    <datalist id="drawingCenterTick"><option value="0" label="Center"></option></datalist>
-    <button type="button" id="centerDrawingPlane" hidden>Center</button>
-   </div>
-   <label class="check"><input type="checkbox" id="flipDrawingPlane"> Flip kept side</label>
-   <div class="drawing-plane-actions">
-    <button type="button" id="placeDrawingPlane" aria-pressed="false">Place on drawing</button>
-    <button type="button" id="alignDrawingPlane">Align view</button>
-   </div>
-  </div>
-  <div id="drawingSectionView" class="drawing-plane-fields" hidden>
-   <label class="drawing-view-field"><span id="drawingProjectionTitle">Section projection</span>
-    <select id="drawingSectionProjection"><option value="orthographic">Orthographic</option><option value="perspective">Section perspective</option></select>
-   </label>
-   <div id="drawingSectionLensField" class="drawing-view-field" hidden>
-    <label class="drawing-offset" for="drawingSectionLensNumber">Lens (mm)
-     <input id="drawingSectionLensNumber" type="number" min="8" max="200" step="1" value="35">
+  <div class="drawing-inspector-scroll">
+   <section id="drawingViewPanel" role="tabpanel" data-drawing-document="" aria-labelledby="drawingViewTab" tabindex="0">
+    <div class="drawing-control-group">
+     <h3>Projection</h3>
+     <label class="drawing-view-field">View
+      <select id="drawingView">
+       <option value="axo">Axonometric</option>
+       <option value="plan">Plan</option>
+       <option value="elevation">Elevation</option>
+       <option value="aligned" disabled>Aligned to clipping plane</option>
+      </select>
+     </label>
+     <div id="drawingCompass" class="drawing-compass" role="group" aria-label="View compass"></div>
+     <label id="drawingOrbitField" class="drawing-orbit" hidden>Horizontal orbit <output id="drawingOrbitAngle"></output>
+      <input id="drawingOrbit" type="range" min="0" max="359" step="1">
+     </label>
+     <label class="drawing-view-field">Source
+      <select id="drawingSource"><option value="massing">Massing with materials</option><option value="build">Build with materials</option></select>
+     </label>
+     <label class="check"><input id="drawingModulePlans" type="checkbox"> Furnished module plans</label>
+     <label id="drawingPlanSheetField" class="drawing-view-field" hidden>Plans on sheet
+      <select id="drawingPlanSheet"><option value="single">Current plan</option><option value="floors">All floor plans</option></select>
+     </label>
+    </div>
+    <div class="drawing-control-group">
+     <h3>Site context</h3>
+     <label class="check" id="drawingSiteField"><input id="drawingSite" type="checkbox" aria-describedby="drawingSiteNote"> Show West Village terrain</label>
+     <label class="drawing-view-field" id="drawingSiteExtentField" hidden>Site extent
+      <select id="drawingSiteExtent"><option value="building">Around building</option><option value="parcel">Parcel 4 and rides</option><option value="district">Whole West Village</option></select>
+     </label>
+     <p class="hint" id="drawingSiteNote">Load terrain in Site to show the placement in drawings.</p>
+    </div>
+    <details class="calc-details">
+     <summary>Connection and gantry studies</summary>
+     <div class="drawing-control-group">
+      <label class="drawing-view-field">Connection preset
+       <select id="drawingDetail">
+        <option value="">General drawing</option>
+        <option value="support">1:25 · Dock support</option>
+        <option value="root">1:25 · Dock to core</option>
+        <option value="services">1:25 · Module seat and services</option>
+       </select>
+      </label>
+      <p class="hint" id="drawingDetailNote" hidden></p>
+      <label class="drawing-view-field">Crane support study
+       <select id="drawingCraneRunway"><option value="design">Current design</option><option value="elevated">Elevated runway</option><option value="moat">Moat with drawbridges</option><option value="cantilever">Roof-only cantilever</option></select>
+      </label>
+      <label class="drawing-view-field">Gantry position (°)
+       <input id="drawingCraneBearing" type="number" min="0" max="359" step="1" placeholder="Current design">
+      </label>
+     </div>
+    </details>
+   </section>
+   <section id="drawingCutsPanel" role="tabpanel" data-drawing-document="" aria-labelledby="drawingCutsTab" tabindex="0" hidden>
+    <div class="drawing-control-group">
+     <div class="drawing-group-heading"><h3>Clipping planes</h3><button type="button" id="addDrawingPlane">Add plane</button></div>
+     <p class="hint" id="drawingNoPlanes">Add a horizontal plane for a cut plan or a vertical plane for a section.</p>
+     <div id="drawingPlanes" class="drawing-plane-list"></div>
+     <div id="drawingPlaneFields" class="drawing-plane-fields" hidden>
+      <label class="drawing-view-field">Orientation
+       <select id="drawingPlaneAxis"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select>
+      </label>
+      <label id="drawingAngleField" class="drawing-offset" hidden>Angle (°)
+       <input type="number" id="drawingPlaneAngle" min="0" max="360" step="1">
+      </label>
+      <label class="drawing-view-field" id="drawingFloorField" hidden>Horizontal datum
+       <select id="drawingFloor"><option value="">Project datum</option></select>
+      </label>
+      <label class="drawing-offset">Offset (m)
+       <input type="number" id="drawingPlaneOffset" step="0.1">
+      </label>
+      <output id="drawingCutElevation" for="drawingFloor drawingPlaneOffset drawingPlaneMove" class="hint" hidden></output>
+      <div class="drawing-plane-offset-tools">
+       <input type="range" id="drawingPlaneMove" step="0.1" aria-label="Move clipping plane">
+       <datalist id="drawingCenterTick"><option value="0" label="Center"></option></datalist>
+       <button type="button" id="centerDrawingPlane" hidden>Center</button>
+      </div>
+      <label class="check"><input type="checkbox" id="flipDrawingPlane"> Flip kept side</label>
+      <div class="drawing-plane-actions">
+       <button type="button" id="placeDrawingPlane" aria-pressed="false">Place on drawing</button>
+       <button type="button" id="alignDrawingPlane">Align view</button>
+      </div>
+     </div>
+     <div id="drawingSectionView" class="drawing-plane-fields" hidden>
+      <label class="drawing-view-field"><span id="drawingProjectionTitle">Section projection</span>
+       <select id="drawingSectionProjection"><option value="orthographic">Orthographic</option><option value="perspective">Section perspective</option></select>
+      </label>
+      <div id="drawingSectionLensField" class="drawing-view-field" hidden>
+       <label class="drawing-offset" for="drawingSectionLensNumber">Lens (mm)
+        <input id="drawingSectionLensNumber" type="number" min="8" max="200" step="1" value="35">
+       </label>
+       <input id="drawingSectionLens" type="range" min="0" max="1000" aria-label="Section lens focal length" list="drawingLensTicks">
+       <datalist id="drawingLensTicks"></datalist>
+       <p class="hint">8 mm ultra-wide to 200 mm telephoto. The cut keeps the sheet scale.</p>
+       <label class="drawing-offset" for="drawingPerspectiveFade">Lighten beyond cut <output id="drawingPerspectiveFadeValue" for="drawingPerspectiveFade">55%</output></label>
+       <input id="drawingPerspectiveFade" type="range" min="0" max="100" value="55">
+      </div>
+     </div>
+    </div>
+    <div class="drawing-control-group">
+     <h3>Shared lobby presets</h3>
+     <label class="drawing-view-field" id="drawingLobbyCutField">Shared lobby section
+      <select id="drawingLobbyCut"><option value="">Choose a shared lobby</option></select>
+     </label>
+     <label class="drawing-view-field" id="drawingLobbyPlanField">Shared lobby plan
+      <select id="drawingLobbyPlan"><option value="">Choose a shared lobby</option></select>
+     </label>
+    </div>
+    <div class="drawing-control-group">
+     <h3>Cut fills</h3>
+     <label class="check" id="drawingCutFillField"><input id="drawingCutFill" type="checkbox" checked> Solid black cut fill</label>
+     <label class="drawing-view-field">Ground cut fill
+      <select id="drawingGroundFill"><option value="">None</option><option value="earth">Earth tone</option><option value="hatch">Hatched soil</option></select>
+     </label>
+    </div>
+   </section>
+   <section id="drawingDocumentControls" role="tabpanel" aria-labelledby="drawingDocumentTab" tabindex="0" hidden>
+    <h3>Document settings</h3>
+    <label class="drawing-view-field" id="drawingSubgradeField" data-drawing-document="site-subgrade" hidden>
+     <span class="render-light-label">Cut relative to ground floor <output id="drawingSubgradeValue" for="drawingSubgradeHeight"></output></span>
+     <input id="drawingSubgradeHeight" type="range" step="0.1">
     </label>
-    <input id="drawingSectionLens" type="range" min="0" max="1000" aria-label="Section lens focal length" list="drawingLensTicks">
-    <datalist id="drawingLensTicks"></datalist>
-    <p class="hint">8 mm ultra-wide to 200 mm telephoto. The cut keeps the sheet scale.</p>
-    <label class="drawing-offset" for="drawingPerspectiveFade">Lighten beyond cut <output id="drawingPerspectiveFadeValue" for="drawingPerspectiveFade">55%</output></label>
-    <input id="drawingPerspectiveFade" type="range" min="0" max="100" value="55">
-   </div>
-  </div>
-  <details class="drawing-export-help">
-   <summary>Illustrator layers</summary>
-   <p class="hint">For native layers, run the script in Illustrator using File → Scripts → Other Script, then select your exported SVG.</p>
-   <a href="tools/Poly-Nation-SVG-to-Layers.jsx?v=2" download>Download Illustrator layer script</a>
-  </details>
+    <div id="phase3DrawingControls" data-drawing-document="phase3" hidden>
+     <p class="hint"><a href="references/261113-ARCH-606-PHASE-3.pdf" target="_blank" rel="noopener">Phase 3 assignment</a></p>
+     <label class="drawing-view-field">Photo category
+      <select id="phase3EvidenceCategory">
+       <option value="artefact">1A2 · 3D study artefact</option>
+       <option value="massing">2C1 · Updated massing model</option>
+       <option value="materials">3A1 · Material study models</option>
+       <option value="building">3B1 · Building model</option>
+       <option value="process">3C · Progress and process</option>
+      </select>
+     </label>
+     <label class="drawing-view-field">Add photographs
+      <input id="phase3EvidenceFiles" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
+     </label>
+     <button id="phase3ClearEvidence" type="button" disabled>Clear photos in this category</button>
+     <p class="hint" id="phase3EvidenceStatus" role="status"></p>
+     <p class="hint">Save JSON to keep these photographs with the project.</p>
+    </div>
+    <div id="siteDrawingControls" data-drawing-document="site-sections" hidden>
+     <label class="drawing-view-field">Site context line strength <output id="drawingSiteContextValue" for="drawingSiteContext">55%</output>
+      <input id="drawingSiteContext" type="range" min="0" max="100" step="1" value="55" aria-describedby="drawingSiteContextNote">
+     </label>
+     <p class="hint" id="drawingSiteContextNote">Adjust the projected buildings, planting and rides on the Parcel 4 section.</p>
+    </div>
+    <div id="craneDrawingControls" data-drawing-document="cranes" hidden>
+     <label class="drawing-view-field">Crane options
+      <select id="drawingCraneSetSupport">
+       <option value="all">All three crane options</option>
+       <option value="elevated">Elevated outboard runway</option>
+       <option value="moat">Moat with drawbridges</option>
+       <option value="cantilever">Roof-only cantilever</option>
+      </select>
+     </label>
+     <p class="hint">Uses the Massing installation level and looks for a clear approach below an occupied module.</p>
+     <p class="hint" id="craneSetStatus" role="status"></p>
+    </div>
+    <div id="modulePlanDrawingControls" data-drawing-document="module-plans" hidden>
+     <label class="drawing-view-field">Sheet layout
+      <select id="drawingModulePlanLayout">
+       <option value="single">Individual module</option>
+       <option value="floor">All modules on one floor · 11 × 17</option>
+      </select>
+     </label>
+     <label class="drawing-view-field">Floor <select id="drawingModulePlanFloor"></select></label>
+     <label class="drawing-view-field">Module <select id="drawingModulePlanBay"></select></label>
+    </div>
+    <div id="lobbyDrawingControls" data-drawing-document="lobbies" hidden>
+     <label class="drawing-view-field">Views to include
+      <select id="drawingLobbyViews">
+       <option value="both">Axonometric and plan</option>
+       <option value="axo">Axonometric</option>
+       <option value="plan">Plan</option>
+      </select>
+     </label>
+     <label class="drawing-view-field">View direction
+      <select id="drawingLobbyDirection">
+       <option value="centre">From the building centre</option>
+       <option value="compass">Lobby-relative compass</option>
+      </select>
+     </label>
+     <div id="drawingLobbyCompass" class="drawing-compass" role="group" aria-label="Lobby view compass" hidden></div>
+     <p class="hint" id="drawingLobbyCompassNote" hidden>South faces the lobby from the building centre.</p>
+     <label class="check"><input type="checkbox" id="drawingLobbyContext" checked> Show adjoining rooms and corridors</label>
+     <label class="drawing-view-field">Rendering
+      <select id="drawingLobbyRender">
+       <option value="colour">Material colour</option>
+       <option value="hybrid">Colour and linework</option>
+       <option value="linework">Linework</option>
+      </select>
+     </label>
+    </div>
+   </section>
+   <section id="drawingSheetPanel" role="tabpanel" aria-labelledby="drawingSheetTab" tabindex="0" hidden>
+    <div class="drawing-control-group" id="drawingPageSetup">
+     <h3>Paper and scale</h3>
+     <label class="drawing-view-field">Paper size
+      <select id="drawingPaper"></select>
+     </label>
+     <label class="drawing-view-field">Page orientation
+      <select id="drawingOrientation"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select>
+     </label>
+     <label class="drawing-view-field" id="drawingScaleField" data-drawing-document="">Scale
+      <select id="drawingScale"><option value="auto">Auto fit</option></select>
+     </label>
+    </div>
+    <p class="hint" id="drawingFixedPaper" hidden></p>
+    <div id="drawingPlanCoordinates" data-drawing-document="" class="drawing-control-group" role="group" hidden aria-labelledby="drawingPlanCentreTitle">
+     <h3 id="drawingPlanCentreTitle">Plan centre</h3>
+     <label class="drawing-view-field">Plan centre X (m)<input id="drawingPlanX" type="number" step="0.01"></label>
+     <label class="drawing-view-field">Plan centre Y (m)<input id="drawingPlanY" type="number" step="0.01"></label>
+     <button id="applyDrawingPlanCentre" type="button">Set centre</button>
+     <span class="hint">Coordinates are relative to the project origin.</span>
+    </div>
+    <details class="drawing-export-help">
+     <summary>Illustrator layers</summary>
+     <p class="hint">For native layers, run the script in Illustrator using File → Scripts → Other Script, then select your exported SVG.</p>
+     <a href="tools/Poly-Nation-SVG-to-Layers.jsx?v=2" download>Download Illustrator layer script</a>
+    </details>
+   </section>
+   <section id="drawingStylePanel" role="tabpanel" aria-labelledby="drawingStyleTab" tabindex="0" hidden>
+    <div class="drawing-control-group">
+     <h3>Project line weights</h3>
+     <p class="hint" id="drawingPenScopeNote">These pens are shared across drawings and document sets.</p>
+     <label class="drawing-view-field">
+      <span class="render-light-label">Scale all line weights <output id="drawingWeightScaleValue" for="drawingWeightScale"></output></span>
+      <input type="range" id="drawingWeightScale" min="25" max="200" step="5">
+     </label>
+     <label class="drawing-view-field">Number of weights
+      <select id="drawingPenCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+     </label>
+     <div id="drawingPenWidths"></div>
+    </div>
+    <details class="calc-details" data-model-pens>
+     <summary>Pen assignment and appearance</summary>
+     <div class="drawing-control-group">
+      <label class="drawing-view-field" data-model-pens>Drawing style
+       <select id="drawingPenStyle"><option value="standard">Standard line drawing</option><option value="sketch">Pen over pencil</option></select>
+      </label>
+      <div class="drawing-colours" data-model-pens>
+       <label class="drawing-view-field">Paper colour <input id="drawingPaperColor" type="color"></label>
+       <label class="drawing-view-field">Set all pen colours <input id="drawingInkColor" type="color"></label>
+      </div>
+      <label class="drawing-view-field" data-model-pens>Weight assignment
+       <select id="drawingPenMode">
+        <option value="distance">Camera distance</option>
+        <option value="component">Building components</option>
+        <option value="profile">Outlines and detail</option>
+       </select>
+      </label>
+      <label class="check" data-model-pens><input id="drawingSilhouette" type="checkbox" aria-describedby="drawingOutlineNote"> Overall silhouette</label>
+      <label class="check" data-model-pens><input id="drawingComponentOutlines" type="checkbox" aria-describedby="drawingOutlineNote"> Key component outlines</label>
+      <p class="hint" id="drawingOutlineNote" data-model-pens>Use the heaviest pen on the project perimeter or on visible edges of the core, modules and rides.</p>
+      <label class="check" data-model-pens><input id="drawingAdaptWeights" type="checkbox" aria-describedby="drawingPenScaleNote"> Adapt weights to scale</label>
+      <p class="hint" id="drawingPenScaleNote" data-model-pens>Widths stay fixed on paper at every scale.</p>
+      <div id="drawingPenComponents" data-model-pens hidden></div>
+     </div>
+    </details>
+    <div class="drawing-control-group" id="drawingRenderingControls" data-drawing-document="">
+     <label class="drawing-view-field">Rendering
+      <select id="drawingRendering">
+       <option value="linework">Linework</option>
+       <option value="program">Hybrid · program color</option>
+       <option value="material">Hybrid · material texture</option>
+       <option value="combined">Hybrid · color and texture</option>
+      </select>
+     </label>
+     <label class="check"><input type="checkbox" id="drawingGlazing"> See through glazing</label>
+    </div>
+   </section>
   </div>
  </aside>
  <div id="drawingMainStage" class="drawing-stage">
-  <div class="drawing-toolbar">
-   <label>Paper size
-    <select id="drawingPaper"><option value="letter">Letter · 8.5 × 11 in</option><option value="tabloid">Tabloid · 11 × 17 in</option></select>
-   </label>
-   <label>Page orientation
-    <select id="drawingOrientation"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select>
-   </label>
-   <label>Scale
-    <select id="drawingScale"><option value="auto">Auto fit</option></select>
-   </label>
+  <div class="drawing-stage-header">
+   <div>
+    <h3 id="drawingPreviewTitle">Single drawing</h3>
+    <p class="hint" id="drawingPreviewMeta"></p>
+   </div>
+   <div class="drawing-toolbar">
+    <button type="button" id="exportDrawing" disabled>Export SVG</button>
+    <button type="button" class="primary" id="printDrawing" disabled>Print / PDF</button>
+    <button type="button" id="printFloorSet" hidden>Print floor set</button>
+   </div>
+  </div>
+  <div id="drawingPaperFrame" class="drawing-paper">
+   <svg id="drawingSheet" class="drawing-sheet" role="img" tabindex="0" aria-describedby="drawingStatus" aria-label="Orthographic line drawing of the current massing" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div class="drawing-stage-footer">
+   <p class="hint" id="drawingStatus" role="status">Drag the drawing or use the arrow keys to reposition it.</p>
    <div class="drawing-placement-actions" role="group" aria-label="Drawing placement">
     <button type="button" id="fitDrawing" title="Fit the visible geometry to the sheet">Fit</button>
     <button type="button" id="centerDrawing" title="Centre the visible geometry at the current scale">Centre</button>
     <button type="button" id="groundDrawing" title="Align ground 5 mm above the bottom drawing margin">Ground</button>
    </div>
-   <button type="button" class="primary" id="exportDrawing" disabled>Export SVG</button>
-   <button type="button" id="printDrawing" disabled>Print / PDF</button>
-   <button type="button" id="printFloorSet" hidden>Print floor set</button>
-  </div>
-  <div id="drawingPlanCoordinates" class="drawing-toolbar" hidden aria-label="Plan sheet centre">
-   <label>Plan centre X (m)<input id="drawingPlanX" type="number" step="0.01"></label>
-   <label>Plan centre Y (m)<input id="drawingPlanY" type="number" step="0.01"></label>
-   <button id="applyDrawingPlanCentre" type="button">Set centre</button>
-   <span class="hint">Coordinates are relative to the project origin.</span>
-  </div>
-  <p class="hint" id="drawingStatus" role="status">Drag the drawing or use the arrow keys to reposition it.</p>
-  <div id="drawingPaperFrame" class="drawing-paper">
-   <svg id="drawingSheet" class="drawing-sheet" role="img" tabindex="0" aria-describedby="drawingStatus" aria-label="Orthographic line drawing of the current massing" xmlns="http://www.w3.org/2000/svg"></svg>
   </div>
  </div>
- <div id="drawingDocumentStage" class="drawing-stage" hidden>
-  <div class="drawing-toolbar">
-   <button type="button" class="primary" id="generatePhase3Packet" aria-controls="documentPages" hidden>Generate Phase 3 packet</button>
-   <button type="button" class="primary" id="printDocument">Print / save PDF</button>
-   <button type="button" id="printModuleSet" hidden disabled>Print all module plans</button>
+  <div id="drawingDocumentStage" class="drawing-stage" hidden>
+  <div class="drawing-stage-header">
+   <div>
+    <h3 id="drawingDocumentTitle"></h3>
+    <p class="hint" id="drawingDocumentMeta"></p>
+   </div>
+   <div class="drawing-toolbar">
+    <button type="button" class="primary" id="generatePhase3Packet" aria-controls="documentPages" hidden>Generate Phase 3 packet</button>
+    <button type="button" id="exportModuleDrawing" hidden disabled>Export SVG</button>
+    <button type="button" class="primary" id="printDocument">Print / save PDF</button>
+    <button type="button" id="printModuleSet" hidden disabled>Print all module plans</button>
+   </div>
+  </div>
+  <div class="drawing-document-feedback">
    <span id="modulePrintStatus" class="hint" role="status" hidden></span>
    <span id="phase3DrawingStatus" role="status" hidden></span>
   </div>

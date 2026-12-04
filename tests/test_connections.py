@@ -121,7 +121,12 @@ with serve_lab(root) as url, sync_playwright() as p:
             }''')
             assert all(reactions.values()), reactions
         page.locator('#openDrawings').click()
+        page.locator('#drawingViewTab').click()
+        studies = page.get_by_text('Connection and gantry studies', exact=True)
+        if studies.locator('..').get_attribute('open') is None:
+            studies.click()
         page.locator('#drawingDetail').select_option('support')
+        page.locator('#drawingSheetTab').click()
         page.locator('#drawingOrientation').select_option('portrait')
         sheet = page.locator('#drawingSheet')
         views = sheet.locator('[data-layer="Fitting elevations"] [data-fitting]')
@@ -150,6 +155,7 @@ with serve_lab(root) as url, sync_playwright() as p:
             svg_layers = {node.get('data-layer') for node in svg}
             assert {'Connection linework', 'Fitting elevations', 'Dimensions and notes'} <= svg_layers
             assert not [node for node in svg.iter() if node.get('stroke-dasharray')]
+            page.locator('#drawingViewTab').click()
             page.locator('#drawingDetail').select_option('root')
             expect(sheet.get_by_text('compression into core', exact=False)).to_be_visible()
             page.locator('#drawingDetail').select_option('services')

@@ -242,6 +242,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     page.locator('#openBuild').click()
     expect(page.locator('#buildCraneEstimate')).to_contain_text('raised rail beams and piers in the moat')
     page.locator('#openDrawings').click()
+    page.get_by_text('Connection and gantry studies', exact=True).click()
     page.locator('#drawingCraneRunway').select_option('cantilever')
     page.locator('#drawingCraneBearing').fill('231')
     page.locator('#drawingCraneBearing').press('Tab')

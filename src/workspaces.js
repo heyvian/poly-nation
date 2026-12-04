@@ -48,6 +48,7 @@ initCraneControls();
   $('design-panel-1').prepend($('uniqueModules').closest('fieldset'));
   for (const [name, { panel }] of Object.entries(workspaces)) if (name !== 'rationale') views.append(panel);
   let settingsVisible = true;
+  let drawingProjectSettingsVisible = false;
   let activeWorkspace, lastStudyWorkspace = 'massing';
 
   function syncSharedModuleSettings() {
@@ -55,15 +56,17 @@ initCraneControls();
       materialWorkspace.settings();
   }
   function syncSettings() {
-    settings.hidden = !settingsVisible;
-    project.classList.toggle('settings-collapsed', !settingsVisible);
-    toggle.setAttribute('aria-expanded', String(settingsVisible));
+    const visible = activeWorkspace === 'drawings' ? drawingProjectSettingsVisible : settingsVisible;
+    settings.hidden = !visible;
+    project.classList.toggle('settings-collapsed', !visible);
+    toggle.setAttribute('aria-expanded', String(visible));
   }
   toggle.onclick = () => {
-    settingsVisible = !settingsVisible;
+    if (activeWorkspace === 'drawings') drawingProjectSettingsVisible = !drawingProjectSettingsVisible;
+    else settingsVisible = !settingsVisible;
     syncSettings();
     syncSharedModuleSettings();
-    if (settingsVisible && window.matchMedia('(max-width: 899px)').matches)
+    if (!settings.hidden && window.matchMedia('(max-width: 899px)').matches)
       settings.scrollIntoView({ block: 'start' });
   };
   syncSettings();
@@ -91,6 +94,7 @@ initCraneControls();
     document.body.classList.toggle('climate-open', workspace === 'climate');
     document.body.classList.toggle('print-open', workspace === 'print');
     activeWorkspace = workspace;
+    syncSettings();
     // Commit the shared design before drawing the selected study once with its latest inputs.
     const needsUpdate = !model || pending;
     if (needsUpdate) update({ notifyViews: false });
@@ -126,12 +130,14 @@ initCraneControls();
           $('sitePlaceMode').click();
         else if (control.closest('#siteTerrainPanel[hidden]')) $('siteTerrainMode').click();
       }
+      if (workspace === 'drawings') openDrawingWorkspace.revealSetting(control);
       return;
     }
     if (activeWorkspace === 'explore') showWorkspace('massing', false);
     else if (project.hidden) showWorkspace(lastStudyWorkspace, false);
     if (settings.hidden) {
-      settingsVisible = true;
+      if (activeWorkspace === 'drawings') drawingProjectSettingsVisible = true;
+      else settingsVisible = true;
       syncSettings();
     }
     const tab = control.closest('[role="tabpanel"][hidden]');

@@ -289,6 +289,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     }''')
 
     page.locator('#openDrawings').click()
+    page.locator('#drawingCutsTab').click()
     lobby = page.locator('#drawingLobbyCut')
     expect(lobby).to_be_enabled()
     lobby.select_option(index=1)
@@ -334,6 +335,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     assert sheet.locator('#drawingLinework').get_attribute('d') != wide
     assert sheet.locator('[data-scale-ratio]').text_content() == scale
 
+    page.locator('#drawingSheetTab').click()
     drawing_scale = page.locator('#drawingScale')
     drawing_scale.select_option('500')
     expect(page.locator('#exportDrawing')).to_be_enabled()
@@ -368,6 +370,7 @@ with serve_lab(root) as url, sync_playwright() as p:
       return $('drawingSectionLensNumber').value === '24';
     }''')
     expect(sheet).to_have_attribute('data-section-lens', '24')
+    page.locator('#drawingStyleTab').click()
     page.locator('#drawingRendering').select_option('program')
     expect(page.locator('#exportDrawing')).to_be_enabled()
     with page.expect_download() as result:
@@ -383,6 +386,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     expect(fade).to_have_value('70')
     expect(sheet).to_have_attribute('data-section-lens', '24')
 
+    page.locator('#drawingCutsTab').click()
     lobby_plan = page.locator('#drawingLobbyPlan')
     lobby_plan.select_option(index=1)
     expect(page.locator('#drawingPlaneAxis')).to_have_value('horizontal')
@@ -402,6 +406,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     lens.press('Tab')
     expect(sheet).to_have_attribute('data-section-lens', '8')
     assert cap.inner_html() == caps_at_cut
+    page.locator('#drawingSheetTab').click()
     drawing_scale.select_option('100')
     sheet.press('Shift+ArrowRight')
     expect(page.locator('#exportDrawing')).to_be_enabled()
@@ -415,6 +420,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.locator('#centerDrawing').click()
     expect(page.locator('#exportDrawing')).to_be_enabled()
     assert cap.inner_html() == caps_at_cut
+    page.locator('#drawingCutsTab').click()
     page.locator('#drawingCutFill').uncheck()
     expect(cap).to_have_count(0)
     page.locator('#drawingCutFill').check()
@@ -445,6 +451,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.reload()
     expect(lobby_plan).not_to_have_value('')
     expect(page.locator('#drawingPlaneOffset')).to_have_value('1.9')
+    page.locator('#drawingCutsTab').click()
     lobby.select_option(index=1)
     expect(page.locator('#drawingPlaneAxis')).to_have_value('vertical')
     expect(page.locator('#drawingPlanes .drawing-plane-row')).to_have_count(1)
@@ -491,7 +498,8 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.locator('#drawingLobbyContext').uncheck()
     expect(plan.locator('[data-layer="Programme labels"]')).to_have_count(0)
     page.locator('#drawingLobbyContext').check()
-    page.locator('#drawingLobbyPaper').select_option('tabloid')
+    page.locator('#drawingSheetTab').click()
+    page.locator('#drawingPaper').select_option('tabloid')
     expect(plan).to_have_attribute('width', '17in')
     ratio = plan.locator('[data-scale-ratio]')
     denominator = int(ratio.get_attribute('data-scale-ratio'))

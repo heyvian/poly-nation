@@ -90,6 +90,34 @@ with serve_lab(root) as url, sync_playwright() as playwright:
     desktop.keyboard.press('Escape')
     expect(dialog).to_be_hidden()
     expect(desktop.locator('#openSettingsSearch')).to_be_focused()
+
+    dialog = search(desktop, 'ground cut fill')
+    result(dialog, 'Ground cut fill').click()
+    expect(desktop.locator('#drawingCutsTab')).to_have_attribute('aria-selected', 'true')
+    expect(desktop.locator('#drawingGroundFill')).to_be_focused()
+    expect(desktop.locator('#design-panel')).to_be_hidden()
+    cuts = desktop.locator('#drawingCutsTab')
+    cuts.focus()
+    cuts.press('ArrowRight')
+    expect(desktop.locator('#drawingSheetTab')).to_be_focused()
+    expect(desktop.locator('#drawingSheetTab')).to_have_attribute('aria-selected', 'true')
+    paper = desktop.locator('#drawingPaper')
+    assert {'a0','a1','a2','a3','a4','a5','letter','legal','tabloid'} <= set(paper.locator('option').evaluate_all(
+        '(options) => options.map(option => option.value)'))
+    paper.select_option('a3')
+    desktop.locator('#drawingOrientation').select_option('portrait')
+    expect(desktop.locator('#drawingPreviewMeta')).to_contain_text('A3 · 297 × 420 mm')
+    desktop.evaluate('window.print = () => {}')
+    desktop.locator('#printDrawing').click()
+    pdf = desktop.pdf(prefer_css_page_size=True, print_background=True)
+    width, height = map(float, re.search(rb'/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]', pdf).groups())
+    assert abs(width * 25.4 / 72 - 297) < 0.35 and abs(height * 25.4 / 72 - 420) < 0.35
+    desktop.evaluate('window.dispatchEvent(new Event("afterprint"))')
+    dialog = search(desktop, 'module sheet layout')
+    result(dialog, 'Sheet layout').click()
+    expect(desktop.locator('#drawingDocument')).to_have_value('module-plans')
+    expect(desktop.locator('#drawingDocumentTab')).to_have_attribute('aria-selected', 'true')
+    expect(desktop.locator('#drawingModulePlanLayout')).to_be_focused()
     assert not errors, errors
 
     phone = browser.new_page(viewport={'width': 320, 'height': 740}, is_mobile=True, has_touch=True)
@@ -106,4 +134,9 @@ with serve_lab(root) as url, sync_playwright() as playwright:
       const box = element.getBoundingClientRect();
       return box.top >= 0 && box.bottom <= innerHeight;
     }""")
+    phone.locator('#openDrawings').tap()
+    phone.locator('#drawingInspectorToggle').tap()
+    phone.locator('#drawingStyleTab').tap()
+    expect(phone.locator('#drawingPenCount')).to_be_visible()
+    assert phone.evaluate('document.documentElement.scrollWidth === innerWidth')
     print('Settings search opens the correct controls on desktop and mobile.', flush=True)
