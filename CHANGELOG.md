@@ -1,5 +1,9 @@
 # Changelog
 
+## Module cut plans by floor
+
+- Fit all furnished cassettes on the selected floor to one 11 × 17 landscape sheet at a shared scale. Export a layered SVG or print one sheet per occupied floor, including the Firehall roof.
+
 ## Site weather and Studio 0.3.33
 
 - Share bright blue sky, partially overcast, overcast, windy and precipitation presets across Site, Render, Explore and Studio. Save the selection with the project.

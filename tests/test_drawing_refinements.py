@@ -149,4 +149,44 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         page.locator('#drawingDocumentStage').get_by_role('button', name='Export SVG').click()
     svg = Path(exported.value.path()).read_text()
     assert 'Module dimensions and room key' in svg and 'Briefing room' in svg and 'Marine firehall' in svg
-    print("Verified plan cut controls, whole-site coverage, and furnished residential and firehall sheets.")
+    inventory = page.evaluate('''() => {
+      const design=siteWorkspace.designModel(model), counts={};
+      for(const s of design.slots) {
+        if (!s.blocked && !s.siteCanalLookout && (s.p!==EMPTY || s.use==='retail'))
+          counts[s.f]=(counts[s.f]??0)+1;
+      }
+      counts[-1]=design.marineHall.roofModules.length;
+      const draw=renderDrawing;
+      window.moduleTileFrames=[];
+      renderDrawing=(...args)=>{
+        const frame=draw(...args);
+        if (args[9]?.region && args[3].width===17 && args[2][0]?.offset===modulePlanCutHeight())
+          moduleTileFrames.push({scale:frame.denominator,cropped:frame.cropped,populated:frame.populated});
+        return frame;
+      };
+      window.print=()=>{ window.modulePrintReady=true; };
+      return counts;
+    }''')
+    page.locator('#drawingModulePlanLayout').select_option('floor')
+    expect(module_sheet).to_have_attribute('width', '17in')
+    expect(module_sheet).to_have_attribute('height', '11in')
+    expect(module_sheet.locator('[data-module-bay]')).to_have_count(inventory['-1'])
+    expect(module_sheet.locator('[data-layer="Title and scale"]')).to_contain_text('Firehall roof · Module cut plans')
+    expect(page.locator('#drawingModulePlanBay')).to_be_hidden()
+    busiest = max((level for level in inventory if level!='-1'),key=inventory.get)
+    page.evaluate('moduleTileFrames.length=0')
+    page.locator('#drawingModulePlanFloor').select_option(busiest)
+    expect(module_sheet.locator('[data-module-bay]')).to_have_count(inventory[busiest])
+    assert page.evaluate('''count => moduleTileFrames.length===count &&
+      moduleTileFrames.every(frame=>frame.populated && !frame.cropped && frame.scale===moduleTileFrames[0].scale)''', inventory[busiest])
+    with page.expect_download() as exported:
+        page.locator('#drawingDocumentStage').get_by_role('button', name='Export SVG').click()
+    svg = Path(exported.value.path()).read_text()
+    assert svg.count('data-module-bay')==inventory[busiest] and 'width="17in" height="11in"' in svg
+    page.locator('#printDocument').click()
+    expect(page.locator('#floorPrintPages > svg')).to_have_count(1)
+    page.evaluate('window.dispatchEvent(new Event("afterprint"))')
+    page.locator('#printModuleSet').click()
+    expect(page.locator('#floorPrintPages > svg')).to_have_count(len(inventory), timeout=90_000)
+    assert page.locator('#floorPrintPages [data-module-bay]').count()==sum(inventory.values())
+    print("Verified furnished module sheets, including a shared tabloid scale and batch printing by floor.")

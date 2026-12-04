@@ -15,6 +15,7 @@ const SETTING_KEYWORDS = {
   siteSubgradeMode: 'firehall fireboat rescue slips below ground subgrade basement cutaway',
   drawingSiteContext: 'site context lines opacity light darker',
   drawingSiteExtent: 'whole site all district west village parcel rides drawing coverage',
+  drawingModulePlanLayout: 'module cut plans cassette floor sheets tabloid 11x17',
   renderInterior: 'lighting brightness night',
   materialScope: 'assign materials finishes cladding'
 };
