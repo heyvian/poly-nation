@@ -398,6 +398,7 @@ const exploreWorkspace = (() => {
       present();
       if (speed > 1) {
         recording = recordExploreHyperlapse(canvas,speed,finished);
+        recording.capture(performance.now());
       } else {
         stream = canvas.captureStream(30);
         const mimeType = ['video/webm;codecs=vp9','video/webm;codecs=vp8','video/mp4']

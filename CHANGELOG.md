@@ -1,5 +1,10 @@
 # Changelog
 
+## Web recording and workspace switching in Studio 0.3.41 and on the web
+
+- Capture the first hyperlapse frame when recording starts. Hold the last available frame through a slow render so short clips save and retain the chosen playback speed.
+- Clear vertex attributes when closing a WebGL workspace so the sky draws correctly on reopening.
+
 ## Geometry and project state review in Studio 0.3.40 and on the web
 
 - Fit the Studio river-wheel bolts to their bearing housings. Reject non-finite positions or normals in the native export and omit triangles that collapse after conversion to GLB precision.

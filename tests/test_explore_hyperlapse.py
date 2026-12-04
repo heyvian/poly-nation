@@ -43,6 +43,8 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     speed.select_option('8')
     record = page.locator('#exploreRecord')
     expect(record).to_have_text('Record hyperlapse')
+    record.evaluate('(button) => { button.click(); button.click(); }')
+    expect(page.locator('#exploreRecordStatus')).to_have_text('Recording ready to save.')
     started = record.evaluate('(button) => { button.click(); return performance.now(); }')
     page.keyboard.down('KeyW')
     page.wait_for_timeout(2300)

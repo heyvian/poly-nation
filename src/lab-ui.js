@@ -134,6 +134,9 @@ function createSoftwareRenderer(target) {
 function releaseModelRenderer(canvas, gl, renderer, software) {
   if (renderer && !gl.isContextLost()) {
     gl.useProgram(null);
+    // The canvas keeps its context when reopened. Clear its vertex bindings
+    // before the next sky pass draws with just a position buffer.
+    for (const index of Object.values(renderer.at)) if (index >= 0) gl.disableVertexAttribArray(index);
     for (const buffer of [...Object.values(renderer.buffers), ...Object.values(renderer.surfaceBuffers)]) {
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, 0, gl.STATIC_DRAW);
@@ -145,6 +148,7 @@ function releaseModelRenderer(canvas, gl, renderer, software) {
     }
     gl.activeTexture(gl.TEXTURE0);
     for (const pass of [renderer.weatherSky,renderer.weatherDrops]) if (pass) {
+      if (pass.position >= 0) gl.disableVertexAttribArray(pass.position);
       gl.deleteBuffer(pass.buffer);
       gl.deleteProgram(pass.program);
     }

@@ -60,8 +60,15 @@ function recordExploreHyperlapse(canvas, speed, finish) {
   sample.width = Math.max(2,Math.round(canvas.width*scale/2)*2);
   sample.height = Math.max(2,Math.round(canvas.height*scale/2)*2);
   const image = sample.getContext('2d',{alpha:false});
-  let first, previous, busy = false, closed = false, bytes = 0, notice = '';
+  let first, end, previous, busy = false, closed = false, bytes = 0, notice = '';
+  function holdFrame(count) {
+    while (previous && frames.length < count && bytes + previous.size + 24 < EXPLORE_VIDEO_LIMIT) {
+      frames.push(previous);
+      bytes += previous.size+24;
+    }
+  }
   function done() {
+    if (first !== undefined) holdFrame(Math.ceil((end-first)/interval));
     const blob = frames.length ? exploreAvi(sample.width,sample.height,frames) : null;
     sample.width = sample.height = 0;
     finish(blob,notice);
@@ -69,6 +76,7 @@ function recordExploreHyperlapse(canvas, speed, finish) {
   function stop(message = '') {
     if (closed) return;
     closed = true;
+    end = performance.now();
     notice = message;
     if (!busy) done();
   }
@@ -83,10 +91,7 @@ function recordExploreHyperlapse(canvas, speed, finish) {
       busy = false;
       if (blob?.type === 'image/jpeg') {
         // Duplicate the preceding frame during a slow render to hold the chosen playback rate.
-        while (previous && frames.length < slot && bytes < EXPLORE_VIDEO_LIMIT) {
-          frames.push(previous);
-          bytes += previous.size+24;
-        }
+        holdFrame(slot);
         if (bytes+blob.size+24 < EXPLORE_VIDEO_LIMIT) {
           frames.push(blob);
           previous = blob;

@@ -64,7 +64,7 @@ with serve_lab(root) as url, sync_playwright() as p:
  page.get_by_role('link', name='Atrium and roofline').click()
  decisions = page.locator('#drAtrium')
  assert decisions.get_by_role('heading', name='Opposing lobby atriums').is_visible()
- assert decisions.get_by_role('heading', name='Radial and vertically aligned bridges').is_visible()
+ assert decisions.get_by_role('heading', name='Timber walks over planted filters').is_visible()
  assert decisions.get_by_role('heading', name='Pitched glass roof and two-storey pavilions').is_visible()
  assert '40 km/h' not in page.locator('#dr06').inner_text()
  page.screenshot(path=str(out/'rationale-preview.png'))
