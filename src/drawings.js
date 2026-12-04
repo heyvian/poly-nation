@@ -81,6 +81,7 @@ const openDrawingWorkspace = (() => {
     craneBearing: null,
     craneSetSupport: 'all',
     siteTerrain: null,
+    siteExtent: 'building',
     siteContextStrength: 55,
     subgradeOffset: null,
     planSheet: 'single',
@@ -147,6 +148,7 @@ const openDrawingWorkspace = (() => {
         cutFill: saved.cutFill !== false,
         groundFill: ['earth','hatch'].includes(saved.groundFill) ? saved.groundFill : '',
         siteTerrain: typeof saved.siteTerrain === 'boolean' ? saved.siteTerrain : saved.showSite === true ? true : null,
+        siteExtent: ['parcel','district'].includes(saved.siteExtent) ? saved.siteExtent : 'building',
         siteContextStrength: Number.isFinite(saved.siteContextStrength) ? clamp(saved.siteContextStrength, 0, 100) : 55,
         subgradeOffset: Number.isFinite(saved.subgradeOffset) ? saved.subgradeOffset : null,
         planSheet: saved.planSheet === 'floors' ? 'floors' : 'single',
@@ -1807,7 +1809,7 @@ const openDrawingWorkspace = (() => {
         runway = settings.craneRunway === 'design' ? sourceModel.crane?.runway : settings.craneRunway,
         caterpillar = runway === 'elevated' && craneRideStage(state.craneStage),
         craneBearing = settings.craneBearing ?? (caterpillar ? craneTravelPreview().craneBearing : state.craneBearing),
-        mode = `${settings.source}/${settings.mode}/${settings.modulePlans}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}`;
+        mode = `${settings.source}/${settings.mode}/${settings.modulePlans}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}/${settings.siteExtent}`;
       if (!settings.detail && (!geometry || renderedGeometryMode !== mode)) {
         const view = {
           ...state,
@@ -1844,7 +1846,7 @@ const openDrawingWorkspace = (() => {
           mesh = settings.source === 'build'
           ? buildAssemblyMesh(placed, settings.modulePlans ? { ...buildLayers, modules: true } : buildLayers, 0, preview)
           : buildMesh(placed, false, view, preview);
-        geometry = drawingGeometry(includeSite ? siteWorkspace.composeDrawing(mesh, model, includeTerrain) : mesh, sourceModel);
+        geometry = drawingGeometry(includeSite ? siteWorkspace.composeDrawing(mesh,model,includeTerrain,settings.siteExtent) : mesh,sourceModel);
         renderedGeometryMode = mode;
       }
       const camera = settings.detail ? null : viewCamera();
@@ -1912,7 +1914,9 @@ const openDrawingWorkspace = (() => {
       footerTitle.setAttribute('y', textY);
       const runwayLabel = !settings.detail && settings.craneRunway !== 'design'
         ? ` · ${CRANE_RUNWAYS[settings.craneRunway]}` : '';
-      footerTitle.textContent = 'Poly Nation · ' + viewLabel + runwayLabel;
+      const siteLabel = includeTerrain && !settings.detail && settings.siteExtent !== 'building'
+        ? settings.siteExtent === 'district' ? ' · West Village' : ' · Parcel 4' : '';
+      footerTitle.textContent = 'Poly Nation · ' + viewLabel + siteLabel + runwayLabel;
       // Elevations and upright sections have an edge-on plan. Their footer only needs the scale.
       const mapBasis = camera && Math.abs(camera.el) > 0.01 ? orbitBasis(camera) : null;
       drawScaleIndicator(footerScale, denominator, width - margin, textY, sheetText, mapBasis);
@@ -2162,6 +2166,8 @@ const openDrawingWorkspace = (() => {
     $('drawingSiteField').hidden = detail;
     $('drawingSite').disabled = detail || !loaded;
     $('drawingSite').checked = siteTerrainVisible();
+    $('drawingSiteExtentField').hidden = detail || !siteTerrainVisible();
+    $('drawingSiteExtent').value = settings.siteExtent;
     $('drawingSiteNote').hidden = detail || loaded;
   }
 
@@ -2319,6 +2325,13 @@ const openDrawingWorkspace = (() => {
   };
   $('drawingSite').onchange = (event) => {
     settings.siteTerrain = event.target.checked;
+    syncSettings();
+    queueDrawing();
+  };
+  $('drawingSiteExtent').onchange = (event) => {
+    settings.siteExtent = event.target.value;
+    settings.scale = 'auto';
+    settings.placement = centeredPlacement();
     syncSettings();
     queueDrawing();
   };

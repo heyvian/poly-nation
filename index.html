@@ -939,6 +939,9 @@
    <input id="drawingCraneBearing" type="number" min="0" max="359" step="1" placeholder="Current design">
   </label>
   <label class="check" id="drawingSiteField"><input id="drawingSite" type="checkbox" aria-describedby="drawingSiteNote"> Show West Village terrain</label>
+  <label class="drawing-view-field" id="drawingSiteExtentField" hidden>Site extent
+   <select id="drawingSiteExtent"><option value="building">Around building</option><option value="parcel">Parcel 4 and rides</option><option value="district">Whole West Village</option></select>
+  </label>
   <p class="hint" id="drawingSiteNote">Load terrain in Site to show the placement in drawings.</p>
   <label id="drawingPlanSheetField" class="drawing-view-field" hidden>Plans on sheet
    <select id="drawingPlanSheet"><option value="single">Current plan</option><option value="floors">All floor plans</option></select>

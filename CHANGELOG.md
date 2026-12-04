@@ -1,5 +1,9 @@
 # Changelog
 
+## Whole-site drawing extent
+
+- Choose a close building context, Parcel 4 with the fitted rides, or the whole mapped West Village site in Drawings. Changing the extent fits the new view to the sheet.
+
 ## Reassembled marine firehall and drawing controls in 0.3.31
 
 - Rebuild the firehall shell from framed cladding sections. Fit shortened workshop roof cassettes for watch and crew space, connect their roof deck by a stair, and include the added rooms in permanent programme area and drawings.

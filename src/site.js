@@ -2037,14 +2037,49 @@ const siteWorkspace = (() => {
         canalWallDetail, canalGraffiti, contextRadius,
         attractionCuts: features ? siteBankAccessCuts(features) : [] });
     },
-    composeDrawing(mesh, model, includeTerrain = true) {
+    composeDrawing(mesh, model, includeTerrain = true, extent = 'building') {
       if (!terrain) return mesh;
       const support = supportPlan(model), features = includeTerrain ? fittedSiteAttractions(support) : null,
-        pathRooms = features ? districtWalkingStudy(placedModel(model),features)?.pathRooms ?? [] : [];
-      return siteAssemblyMesh(mesh, terrain, { ...sceneOptions(features), relativeToBuilding: true, includeTerrain,
-        model, supportPlan: support, contextRadius: Math.max(support.gradeReach, support.contextReach) + 25,
-        pathRooms,
+        pathRooms = features ? districtWalkingStudy(placedModel(model),features)?.pathRooms ?? [] : [],
+        closeRadius = Math.max(support.gradeReach,support.contextReach)+25;
+      const wider = features && extent !== 'building', context = wider ? meshBuilder() : null;
+      let contextBounds = null;
+      if (context) {
+        const {winter} = renderConditions(), placed = placedModel(model), [a,b,c,d] = limits,
+          limitsOnPage = extent === 'district' ? [[a,b],[c,b],[c,d],[a,d]] : parcel,
+          landscape = siteLandscapeFit(placed,support,features,registration);
+        drawSiteAttractions(context,features,support.terrain,0,false,null,winter);
+        drawSiteAttractions(context,features,support.terrain,0,true,wheelOBJ,winter);
+        drawSitePublicRealm(context,support,winter,features.plazas.filter(Boolean));
+        drawSiteGroves(context,support,registration,attractions.forests,landscape,winter);
+        const points = limitsOnPage.map(p=>westVillageToGround(p,registration));
+        let minX = Math.min(...points.map(p=>p[0])), maxX = Math.max(...points.map(p=>p[0])),
+          minZ = Math.min(...points.map(p=>p[1])), maxZ = Math.max(...points.map(p=>p[1]));
+        for (const kind of ['solid','glass','lines']) for (let i=0;i<context[kind].length;i+=10) {
+          const x = context[kind][i], z = context[kind][i+2];
+          minX = Math.min(minX,x); maxX = Math.max(maxX,x);
+          minZ = Math.min(minZ,z); maxZ = Math.max(maxZ,z);
+        }
+        const padding = 15, [x,z] = support.position;
+        minX = Math.min(minX-padding,x-closeRadius); maxX = Math.max(maxX+padding,x+closeRadius);
+        minZ = Math.min(minZ-padding,z-closeRadius); maxZ = Math.max(maxZ+padding,z+closeRadius);
+        contextBounds = siteDistrictRegion([[minX,minZ],[maxX,minZ],[maxX,maxZ],[minX,maxZ]]);
+      }
+      const drawing = siteAssemblyMesh(mesh, terrain, { ...sceneOptions(features), relativeToBuilding: true, includeTerrain,
+        model, supportPlan: support, contextBounds,
+        contextRadius: wider ? null : closeRadius, pathRooms,
         attractionCuts: features ? siteBankAccessCuts(features) : [] });
+      if (context) {
+        const kinds = ['solid','glass','lines'];
+        for (const group of context.groups) drawing.groups.push({ ...group,
+          ...Object.fromEntries(kinds.map(kind=>[kind,group[kind]+drawing[kind].length])) });
+        const placement = { ...support, angle:0 };
+        for (const kind of kinds) {
+          placeMotionVertices(context[kind],0,context[kind].length,placement,true);
+          for (const value of context[kind]) drawing[kind].push(value);
+        }
+      }
+      return drawing;
     },
     composeExport(mesh, model, assignments) {
       return composeSeasonalScene(mesh, model, assignments, { forRender: true, staticScene: true }).mesh;

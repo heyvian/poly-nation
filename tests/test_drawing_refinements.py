@@ -80,4 +80,28 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     expect(page.locator('#drawingCutElevation')).to_contain_text('-1.40 m')
     expect(page.locator('#drawingPlanX')).to_have_value('12.34')
     expect(page.locator('#drawingPlanY')).to_have_value('-6.78')
-    print("Verified sheet coordinates, project datum, joined paths, ground fill, firehall roof rooms and unclipped boats.")
+    page.evaluate('''() => {
+      const fit = extent => {
+        const assembly = {...meshBuilder(),H:10,extent:10};
+        const site = siteWorkspace.composeDrawing(assembly,model,true,extent);
+        let min = Infinity, max = -Infinity;
+        for (let i=0;i<site.solid.length;i+=10) {
+          min = Math.min(min,site.solid[i]);
+          max = Math.max(max,site.solid[i]);
+        }
+        return { span:max-min, rides:site.groups.some(({layer})=>layer.startsWith('Site_Attraction_')) };
+      };
+      const close = fit('building'), parcel = fit('parcel'), district = fit('district');
+      if (!(parcel.span>=close.span-.01 && district.span>2*parcel.span && parcel.rides && district.rides))
+        throw Error('Site extents failed to include the mapped district and rides: '+JSON.stringify({close,parcel,district}));
+      const saved = openDrawingWorkspace.exportDesign();
+      openDrawingWorkspace.restoreDesign({...saved,settings:{...saved.settings,siteTerrain:true,siteExtent:'parcel',
+        view:'plan',selected:null,planes:[]}});
+      openDrawingWorkspace(model,materialWorkspace.assignments());
+      $('drawingSiteExtent').value = 'district';
+      $('drawingSiteExtent').dispatchEvent(new Event('change'));
+    }''')
+    expect(page.locator('#drawingSiteExtent')).to_have_value('district')
+    expect(page.locator('#drawingScale')).to_have_value('auto')
+    expect(page.locator('#exportDrawing')).to_be_enabled(timeout=45_000)
+    print("Verified the joined paths, plan cut controls, firehall roofs and whole-site coverage with rides.")

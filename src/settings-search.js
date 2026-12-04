@@ -13,6 +13,7 @@ const SETTING_KEYWORDS = {
   siteAttractionTool: 'rides attractions ocean motion rollercoaster ferris wheel coaster track loop corkscrew inversion overpass crossover',
   siteSubgradeMode: 'firehall fireboat rescue slips below ground subgrade basement cutaway',
   drawingSiteContext: 'site context lines opacity light darker',
+  drawingSiteExtent: 'whole site all district west village parcel rides drawing coverage',
   renderInterior: 'lighting brightness night',
   materialScope: 'assign materials finishes cladding'
 };

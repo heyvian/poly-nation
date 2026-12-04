@@ -254,6 +254,7 @@ function siteAssemblyMesh(
     relativeToBuilding = false,
     buildingCoordinates = false,
     contextRadius = null,
+    contextBounds = null,
     supportPlan = null,
     model = null,
     includeTerrain = true,
@@ -276,7 +277,7 @@ function siteAssemblyMesh(
 ) {
   // Use the finished grade for the site mesh while keeping the assembly and water on their placement datum.
   const mesh = meshBuilder(), siteMoat = supportPlan?.moat, finishedTerrain = supportPlan?.terrain ?? terrain,
-    bounds = contextRadius ? siteDiskPlanes(position, contextRadius) : null,
+    bounds = contextBounds?.planes ?? (contextRadius ? siteDiskPlanes(position, contextRadius) : null),
     bankCutsFor = siteDistrictIndex(attractionCuts),
     cleanBanks = supportPlan?.boatBay ? siteFirehallFootprints(supportPlan.boatBay).map(points=>siteDistrictRegion(points).planes) : [],
     graffitiSite = canalWallDetail && canalGraffiti && registration
@@ -358,13 +359,17 @@ function siteAssemblyMesh(
       for (let col = 0; col < count - 1; col++) {
         const i = row * count + col;
         const [x, , z] = points[i];
-        if (bounds && Math.hypot(x - step / 2 - position[0], z - step / 2 - position[1]) >
+        if (contextBounds && (x < contextBounds.minX || x-step > contextBounds.maxX ||
+            z < contextBounds.minZ || z-step > contextBounds.maxZ)) continue;
+        if (contextRadius && Math.hypot(x - step / 2 - position[0], z - step / 2 - position[1]) >
           contextRadius * 1.01 + step * Math.SQRT1_2) continue;
         const water = waterPlanes(row * (count - 1) + col),
           cuts = bankCutsFor({ minX: x-step, maxX: x, minZ: z-step, maxZ: z }).map(area => area.planes),
           candidates = cuts.length ? [...(water ?? []), ...cuts] : water;
         const emit = (triangle) => {
-          const local = bounds && triangle.some(([x, , z]) => Math.hypot(x - position[0], z - position[1]) > contextRadius)
+          const local = bounds && triangle.some(p=>contextBounds
+            ? p[0] < contextBounds.minX || p[0] > contextBounds.maxX || p[2] < contextBounds.minZ || p[2] > contextBounds.maxZ
+            : Math.hypot(p[0]-position[0],p[2]-position[1])>contextRadius)
             ? trimDrawingFace(triangle, bounds) : triangle;
           if (local.length < 3) return;
           const pieces = candidates?.length ? terrainOutsideSiteWater(local, candidates) : [local];
