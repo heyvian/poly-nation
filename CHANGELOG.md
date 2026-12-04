@@ -1,5 +1,10 @@
 # Changelog
 
+## Cassette clotheslines in Studio 0.3.45
+
+- Fit sagging lines between more neighboring cassettes. Hang draped shirts, trousers, dresses, socks, towels, quilts and sheets with clothespins.
+- Add daycare birthday banners, party pennants and children's artwork on the facing walls or terrace posts. Reserve the cassettes served by the gantry exchange.
+
 ## Structural sections in Studio 0.3.44 and on the web
 
 - Generate the load arrows when a site section passes directly through an outboard runway pier.

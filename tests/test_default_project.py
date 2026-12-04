@@ -46,6 +46,23 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       return end > start && mesh.solid.slice(start, end).every(Number.isFinite);
     }'''), 'Studio axle housings and bolts must have finite geometry'
     assert page.evaluate('''() => {
+      const placed = siteWorkspace.designModel(model), seed = placed.seed, meshes = meshBuilder(),
+        assignments = materialWorkspace.assignments(), old = moduleExteriorDetails(placed, seed),
+        cassettes = new Map(placed.slots.filter(slot => !slot.blocked && !slot.siteCanalLookout &&
+          (slot.p !== EMPTY || slot.use === 'retail')).map(slot => [slot.i, { slot, storey: buildStorey(placed, slot.f),
+            plan: furnishedModulePlan(placed, slot, assignments, seed, old.balconies.has(slot.i)) }])),
+        structure = buildViewLayers().dockStructure,
+        spans = studioCassetteHangingSpans(placed, cassettes, structure, seed),
+        exchange = new Set((placed.sitePlan.craneExchange?.candidates ?? []).map(({ slot }) => slot.i));
+      drawStudioCassetteHangings(meshes, placed, cassettes, structure, seed);
+      return spans.length > old.laundry.length * 2 && spans.some(span => span.kind === 'birthday' && span.postHeight) &&
+        spans.some(span => span.kind === 'artwork') && spans.every(({ slot, neighbor }) =>
+          slot.f === neighbor.f && mod(slot.j + 1, placed.slotN) === neighbor.j &&
+          !exchange.has(slot.i) && !exchange.has(neighbor.i)) &&
+        meshes.solid.length > 0 && meshes.solid.every(Number.isFinite) &&
+        meshes.groups.some(group => group.name.startsWith('Party bunting'));
+    }'''), 'Studio fits extra laundry and daycare decorations clear of the exchange cassettes'
+    assert page.evaluate('''() => {
       const mesh = meshBuilder(), positions = new Set(), tint = rgb('#b6b8ac'),
         patch = [[0, 0, 0], [0, 0, 6], [6, 0, 0]], raised = patch.map(([x, , z]) => [x, 1, z]);
       drawSitePavingGrain(mesh, patch, tint, positions);

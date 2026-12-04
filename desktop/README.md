@@ -20,6 +20,7 @@ The directions below cover the current Godot download. The source for the Unreal
 - **Show Calgary context** displays low-detail city massing around a placed West Village project. The full registered study boundary excludes city massing, including footprints that cross its edge. Turn the context off for a site-only view.
 - The left panel opens **Project settings**, the bundled editor with the full set of web authoring controls. **Apply and rebuild** fits the edited project in the native viewer. Model and Plan retain their framing around the building on rebuild. Explore starts again at the entry to use the new geometry. **Save project as** writes the edited project JSON for Studio and the web app.
 - Tracking atrium fins follow Calgary daylight when scrubbing the clock or running Explore’s daylight cycle. Choose whether they admit or block direct light under **Solar fins under glazing** in the editor.
+- Neighboring homes share fitted clotheslines with draped garments and bedding. Daycare lines also carry children's artwork, pennants and birthday banners. Some lines span neighboring terraces on deck-edge posts, leaving the gantry exchange bays clear.
 - **Ultra** adds indirect lighting and screen-space reflections to the dynamic shadows, lighting and physically based surface finishes. **Smooth** uses a lower internal resolution. Use **Save screenshot** to capture the 3D viewport.
 
 ## Realistic surfaces and site lighting

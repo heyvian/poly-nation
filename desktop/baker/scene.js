@@ -39,7 +39,7 @@ function desktopFinishResolver(placed, assignments) {
       facade = shell ? cassette?.facade : layer.startsWith('Assembly_Exterior_Walls') ? core :
         layer.startsWith('Slide_') && !/Support|Frame|Bracket|Platform|Guard/i.test(layer) ? slide : null,
       profile = facade ? finish(facade) : null;
-    const fabric = /Awnings?|Fabric|Curtains?|Umbrellas?|_(?:Rugs?|Yarn|Fibre)$/.test(layer),
+    const fabric = /Awnings?|Fabric|Curtains?|Umbrellas?|^Studio_Cassette_(?:Cloth|Banner)$|_(?:Rugs?|Yarn|Fibre)$/.test(layer),
       pools = /Grass|Water|Graffiti|Snow|Ice|Plaza/.test(layer),
       glass = !fabric && !pools && /Glaz|Glass|Guard|Windows?|Skylight|Gondola|Caterpillar_Cars|Moored_Boats|Canal_Public_Travel|Assembly_Module_(?:Skin|Entry|Auto_Door|Roof)|Lobby_(?:Auto_)?Door|Patio_Enclosure|Lift_Cab/i.test(layer);
     const layerProfile = /Graffiti/.test(layer) ? 0 : /(?:^|[^a-z])ice(?:$|[^a-z])|frozen/i.test(layer) && !/Deflector/.test(layer) ? F.ice :

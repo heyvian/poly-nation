@@ -1196,7 +1196,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   if (full && layers.slabs && preview.assignments.moduleDesign?.enabled)
     drawVariedRoofGardens(mesh, model.roofPlan, preview.view.seed);
 
-  const exterior = layers.modules ? moduleExteriorDetails(model, preview.view.seed) : null;
+  const exterior = layers.modules ? moduleExteriorDetails(model, preview.view.seed) : null,
+    hungCassettes = preview.nativeMotion && layers.modules && layers.facade ? new Map() : null;
 
   // Dock plates, paired cantilevers and their tie-back show the relationship to the ring.
   for (const slot of dockSlots) {
@@ -1249,6 +1250,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     }
     const plan = furnishedModulePlan(model, slot, preview.assignments, preview.view.seed,
       exterior.balconies.has(slot.i));
+    if (hungCassettes && !cutPlan) hungCassettes.set(slot.i, { slot, plan, storey });
     const [x, , z] = location(foot, 0, base);
     const furnished = cutPlan || preview.furnishedModules;
     const moduleStart = mesh.groups.length;
@@ -1268,7 +1270,9 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     if (plan.balcony) drawModuleBalcony(mesh, model, slot, base, null, false, plan);
     if (exchange?.candidates.some(candidate => candidate.slot.i === slot.i)) tagCraneCycleModules(mesh, moduleStart, slot);
   }
-  if (layers.modules && layers.facade && preview.assignments.moduleDesign?.enabled) {
+  if (hungCassettes) {
+    drawStudioCassetteHangings(mesh, model, hungCassettes, dockStructure, preview.view.seed);
+  } else if (layers.modules && layers.facade && preview.assignments.moduleDesign?.enabled) {
     for (const span of exterior.laundry)
       if (span.slot.f < floors && ![span.slot.i, span.neighbor.i].includes(cranePose?.slot?.i)) drawModuleLaundry(mesh, model, span,
         buildStorey(model, span.slot.f, slabThickness).base, preview);
