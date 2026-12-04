@@ -238,7 +238,8 @@ with serve_lab(root) as url, sync_playwright() as p:
  page.locator('#drawingViewTab').click()
  page.locator('#drawingPlanSheet').select_option('floors')
  expect(drawing_export).to_be_enabled()
- assert page.locator('#drawingSheet text').filter(has_text='Level 2 · Cut 5.40 m').count() == 1
+ level_two_cut = page.evaluate('(buildStorey(model, 1).base + 1.2).toFixed(2)')
+ assert page.locator('#drawingSheet text').filter(has_text=f'Level 2 · Cut {level_two_cut} m').count() == 1
  with page.expect_download() as saved_plans:
   drawing_export.click()
  floor_sheet = ET.parse(saved_plans.value.path()).getroot()

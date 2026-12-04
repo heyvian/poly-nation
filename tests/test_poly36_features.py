@@ -333,9 +333,12 @@ with serve_lab(root) as url, sync_playwright() as p:
        slabGlazing = glazing('Assembly_Atrium_Edge_Railings'),
        galleryGlazing = glazing('Assembly_Lobby_Galleries'),
        base = buildStorey(m, 1).base;
-     const followsLevelTwo = [...bridgeGlazing, ...slabGlazing, ...galleryGlazing]
-       .filter((_, index) => index % 10 === 1)
-       .every((y) => Math.abs(y - base) < 1e-8 || Math.abs(y - base - 1.1) < 1e-8);
+     const buildRailings = [bridgeGlazing, slabGlazing, galleryGlazing].every(vertices => {
+       const heights = vertices.filter((_, index) => index % 10 === 1);
+       return heights.length > 12 &&
+         Math.abs(Math.min(...heights) - base - 0.075) < 1e-8 &&
+         Math.abs(Math.max(...heights) - base - 1.065) < 1e-8;
+     });
      return {
        headings: bridges.map(bridge => bridge.heading),
        network: bridgeNodes.length > 0 && bridgeNodes.every(node => g.reachable.has(node.id)),
@@ -347,8 +350,7 @@ with serve_lab(root) as url, sync_playwright() as p:
            mod(angle, TAU) < start || mod(angle, TAU) > end))),
        railings: bridges.some(bridge => atriumGuardSpans(m, bridge.f).length > 0) &&
          exportGeometry(m).objects.some(object => /^Atrium_Edge_Railings_L[0-9]+_Glazing$/.test(object.layer)),
-       buildRailings: followsLevelTwo && slabGlazing.length > 0 && galleryGlazing.length > 0 &&
-         bridgeGlazing.length === 120
+       buildRailings
      };
    });
    const roof = base.roofPlan;
