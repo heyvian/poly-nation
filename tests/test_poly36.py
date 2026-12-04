@@ -78,7 +78,7 @@ with serve_lab(root) as url, sync_playwright() as p:
  assert page.get_by_role('link', name='12 Record').get_attribute('href') == '#dr12'
  page.get_by_role('link', name='06 Play').click()
  assert page.locator('#dr06').get_by_role('heading', name='Ride the infrastructure').is_visible()
- page.wait_for_function("document.querySelector('#dr06 img[data-project-image="boarding"]').naturalWidth > 0")
+ page.wait_for_function("document.querySelector('#dr06 img[data-project-image=boarding]').naturalWidth > 0")
  page.get_by_role('link', name='Detailed decisions').click()
  decisions_record = page.locator('#drEvolution .dr-decision-entry')
  entry_count = decisions_record.count()
