@@ -66,7 +66,7 @@ function coasterStackedRoutes(outline, safe) {
 
 // Assign a high and a low pass before solving the vertical ramps. Only the upper
 // run gains extra height, leaving the low leg and the station close to grade.
-function coasterStackedProfile(base, station, targets, limits, kinds, profile) {
+function coasterStackedProfile(base, station, targets, limits, kinds, profile, flip = false) {
   const crossings = coasterPlanCrossings(base), count = base.length;
   if (!crossings.length) return null;
   const height = index => {
@@ -77,7 +77,7 @@ function coasterStackedProfile(base, station, targets, limits, kinds, profile) {
   const required = [...limits];
   let raised = false;
   for (const { first, second } of crossings) {
-    const upper = height(first) >= height(second) ? first : second, lower = upper === first ? second : first,
+    const upper = (height(first) >= height(second)) !== flip ? first : second, lower = upper === first ? second : first,
       reserve = height(lower) + COASTER_CROSSING_CLEARANCE + 0.9;
     if (height(upper) >= reserve) continue;
     raised = true;

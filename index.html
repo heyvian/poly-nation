@@ -1371,6 +1371,7 @@
        <optgroup label="Manage">
         <option value="select">Select placed objects</option>
         <option value="building">Move building</option>
+        <option value="coaster-elements" hidden>Edit track elements</option>
        </optgroup>
        <optgroup label="Place on the map">
         <option value="plaza">Add plaza or court</option>
@@ -1383,6 +1384,7 @@
        <optgroup label="Draw on the map">
         <option value="coaster">Draw coaster area</option>
         <option value="coaster-line">Draw coaster line</option>
+        <option value="coaster-track">Draw coaster track</option>
         <option value="juniper">Draw juniper grove</option>
        </optgroup>
       </select>
@@ -1396,6 +1398,24 @@
       <button id="siteRemoveAttraction" type="button" disabled>Delete</button>
       <button id="siteUndoAttraction" type="button" hidden>Undo</button>
      </div>
+    </div>
+    <div class="site-attraction-actions" role="group" aria-label="Coaster track options">
+     <button id="siteEditCoaster" type="button" hidden>Track elements</button>
+     <button id="siteRedrawTrack" type="button" hidden>Redraw track</button>
+     <label class="drawing-view-field" id="siteCoasterInversionsField" hidden><span id="siteCoasterInversionsLabel">Inversions</span>
+      <select id="siteCoasterInversions">
+       <option value="auto">Automatic</option>
+       <option value="none">None</option>
+       <option value="loop">Loops only</option>
+       <option value="corkscrew">Corkscrews only</option>
+      </select>
+     </label>
+     <label class="drawing-view-field" id="siteCoasterPinField" hidden>Pin type
+      <select id="siteCoasterPinKind">
+       <option value="loop">Loop</option>
+       <option value="corkscrew">Corkscrew</option>
+      </select>
+     </label>
     </div>
     <div class="site-attraction-actions" role="group" aria-label="Current placement">
      <label class="drawing-view-field" id="sitePlazaTypeField" hidden>Plaza type
@@ -1665,6 +1685,7 @@
 <script defer src="src/site-coaster-supports.js"></script>
 <script defer src="src/site-coaster.js"></script>
 <script defer src="src/site-coaster-compact.js"></script>
+<script defer src="src/site-coaster-design.js"></script>
 <script defer src="src/site-bumper.js"></script>
 <script defer src="src/site-dock-fleet.js"></script>
 <script defer src="src/site-attractions.js"></script>

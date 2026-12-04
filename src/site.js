@@ -64,7 +64,7 @@ const siteWorkspace = (() => {
   let focusBuilding = false, terrainNeedsFit = true, importedCamera = false, freightPin = null, districtWalk = null;
   let cutStudy = null, subgradeOffset = null;
   const initialAttractions = () => ({ wheel:[350,321],coasters:[],swings:[],docks:[],bumpers:[],forests:[],plazas:[] });
-  let attractions = initialAttractions(), placementDraft = [], attractionNotice = '',
+  let attractions = initialAttractions(), placementDraft = [], coasterPins = [], attractionNotice = '',
     selectedObject = '', movingObject = null, attractionCache = null,
     wheelOBJ = null, wheelDrag = null, planPointer = null, suppressAttractionClick = false, attractionMotion = null, attractionTime = 0,
     editorBusy = false, editorRevision = 0, undoObjectEdit = null;
@@ -91,7 +91,8 @@ const siteWorkspace = (() => {
   sourcePicker.value = 'combined';
   plazaType.replaceChildren(...Object.entries(SITE_PLAZA_TYPES).map(([value, title]) => new Option(title, value)));
   const fields = { swing: 'swings', dock: 'docks', bumper: 'bumpers', coaster: 'coasters', juniper: 'forests', plaza: 'plazas' };
-  const drawingTools = new Set(['coaster','coaster-line','juniper']),
+  const coasterInversions = $('siteCoasterInversions'), pinKind = $('siteCoasterPinKind'),
+    drawingTools = new Set(['coaster','coaster-line','coaster-track','juniper']),
     placementLimits = { wheel:1,freight:1,coaster:5,plaza:18,swing:8,dock:12,bumper:5,juniper:12 };
   const validSitePoint = (point) => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite) &&
     point[0] >= frame[0] && point[0] <= frame[0] + frame[2] && point[1] >= frame[1] && point[1] <= frame[1] + frame[3];
@@ -107,6 +108,9 @@ const siteWorkspace = (() => {
   }
   function validDraft(tool, line) {
     const contains = drawingBoundary(tool);
+    if (tool === 'coaster-track') return placementDraft.length >= 3 &&
+      placementDraft.every(contains) && placementDraft.reduce((length,point,i) =>
+        length+Math.hypot(...sub(point,placementDraft[(i+1)%placementDraft.length])),0)*westVillageScale(registration) >= 45;
     return line ? placementDraft.length >= 2 &&
       placementDraft.slice(1).every((point,i) => sitePlacementSegmentInside(placementDraft[i],point,contains)) :
       siteValidPlacementOutline(placementDraft, contains);
@@ -141,10 +145,14 @@ const siteWorkspace = (() => {
     if (placed) {
       const points = (items, count) => Array.isArray(items) ? items.filter(validSitePoint).slice(0, count) : [],
         outlines = (items, count) => Array.isArray(items) ? items.filter(Array.isArray)
-          .map(outline => points(outline, 50)).filter(outline => outline.length >= 3).slice(0, count) : [];
+          .map(outline => points(outline, 50)).filter(outline => outline.length >= 3).slice(0, count) : [],
+        coasterEntries = (Array.isArray(placed.coasters) ? placed.coasters : [placed.coaster])
+          .map((outline,i)=>({ outline:points(outline,COASTER_SKETCH_LIMIT), design:readCoasterDesign(placed.coasterDesigns?.[i],validSitePoint) }))
+          .filter(({outline})=>outline.length >= 3).slice(0,5);
       attractions = {
         wheel: validSitePoint(placed.wheel) ? placed.wheel : null,
-        coasters: outlines(placed.coasters ?? [placed.coaster], 5),
+        coasters: coasterEntries.map(({outline})=>outline),
+        ...(coasterEntries.some(({design})=>design) && { coasterDesigns:coasterEntries.map(({design})=>design) }),
         plazas: Array.isArray(placed.plazas) ? placed.plazas.filter(item => validSitePoint(item?.point))
           .map(({ point, type }) => ({ point, type: Object.hasOwn(SITE_PLAZA_TYPES, type) ? type : 'auto' })).slice(0, 18) : [],
         swings: points(placed.swings, 8),
@@ -1011,9 +1019,12 @@ const siteWorkspace = (() => {
       objects = siteObjects(), selected = objects.find(object => object.key === selectedObject),
       support = terrain ? supportPlan(building) : null,
       fit = cachedAttractionFit(support), adding = !['select','building'].includes(tool),
-      drawing = drawingTools.has(tool), line = isCoasterLine(tool), draftReady = drawing && validDraft(tool,line),
+      drawing = drawingTools.has(tool), line = isCoasterLine(tool), track = tool === 'coaster-track',
+      editing = tool === 'coaster-elements', draftReady = drawing && validDraft(tool,line),
+      selectedCoaster = selected?.kind === 'coaster',
       inks = { wheel:'#9f6149', swing:'#4e6477', dock:'#356e66', plaza:'#856133',
-        juniper:'#396b43', bumper:'#99614b', coaster:'#704981', 'coaster-line':'#704981', freight:'#895f25' },
+        juniper:'#396b43', bumper:'#99614b', coaster:'#704981', 'coaster-line':'#704981',
+        'coaster-track':'#704981', freight:'#895f25' },
       statusFor = object => object.kind === 'juniper' ? 'Outline saved' : !terrain ? 'Terrain needed' :
         object.kind !== 'freight' && !fit ? 'Fit pending' : placedFit(object,fit,support) ? 'Fitted' : 'Needs a new location',
       markerUnits = 1 / (plan.getScreenCTM()?.a || 1);
@@ -1062,8 +1073,11 @@ const siteWorkspace = (() => {
       const { outline:points, index, key, kind } = object, color = inks[kind];
       label(object.label,outline(points,color,kind === 'coaster' ? '#875d922b' : '#4e7b543b',key));
       const ride = kind === 'coaster' && fit?.coasters[index];
+      const sketch = kind === 'coaster' && object === selected && !adding && attractions.coasterDesigns?.[index]?.sketch;
+      if (sketch) outline(sketch,'#a380a7',null,null);
       if (ride) element('polyline',{ points:[...ride.track,ride.track[0]].map(([x,,z])=>westVillageToPage([x,z],registration).join(',')).join(' '),
-        fill:'none',stroke:color,'stroke-width':1.35,'vector-effect':'non-scaling-stroke','pointer-events':'none' });
+        fill:'none',stroke:color,'stroke-width':editing && object === selected ? 2.5 : 1.35,
+        'vector-effect':'non-scaling-stroke','pointer-events':'none' });
     }
     const berth = support?.moduleBerth;
     if (berth && !freightPin) {
@@ -1076,13 +1090,25 @@ const siteWorkspace = (() => {
         (object.kind === 'wheel' && wheelDrag) || fittedMapPoint(object,fit,support);
       if (point) marker(point,object,object === selected,statusFor(object) === 'Needs a new location');
     }
+    if (selectedCoaster && (editing || !adding)) {
+      const pins = editing ? coasterPins : attractions.coasterDesigns?.[selected.index]?.pins ?? [];
+      for (const [index,{kind,point:[x,y]}] of pins.entries()) {
+        const group = element('g',{ transform:`translate(${x} ${y})`,
+          ...(editing ? {'data-site-coaster-pin':index} : {'pointer-events':'none'}) });
+        label(kind === 'loop' ? 'Loop pin' : 'Corkscrew pin',group);
+        element('circle',{ r:8*markerUnits,fill:'#fff8e9',stroke:inks.coaster,'stroke-width':1.4,
+          'vector-effect':'non-scaling-stroke' },group);
+        element('text',{ y:3*markerUnits,fill:inks.coaster,'font-size':9*markerUnits,'text-anchor':'middle',
+          'font-weight':750,'pointer-events':'none' },group).textContent = kind === 'loop' ? 'L' : 'C';
+      }
+    }
     if (placementDraft.length) {
-      outline(placementDraft,inks[tool],!line && draftReady ? '#7b68912b' : null,null,false);
+      outline(placementDraft,inks[tool],!line && !track && draftReady ? '#7b68912b' : null,null,false);
       if (!line && placementDraft.length > 2)
         outline([placementDraft.at(-1),placementDraft[0]],inks[tool],null,null,false);
       for (const [i,[x,y]] of placementDraft.entries()) element('circle',{cx:x,cy:y,r:(i ? 3.5 : 5)*markerUnits,
         fill:i ? inks[tool] : '#fffaf0',stroke:inks[tool],'stroke-width':1.5,
-        'vector-effect':'non-scaling-stroke', ...(i === 0 && !line ? {'data-site-close-outline':''} : {'pointer-events':'none'}) });
+        'vector-effect':'non-scaling-stroke', ...(i === 0 && !line && !track ? {'data-site-close-outline':''} : {'pointer-events':'none'}) });
     }
     const options = objects.map(object=>[object.kind,object.key,`${object.badge} · ${object.label}${statusFor(object) === 'Needs a new location' ? ' · Needs refit' : ''}`]),
       stamp = JSON.stringify(options);
@@ -1116,10 +1142,18 @@ const siteWorkspace = (() => {
     $('siteAddAnother').disabled = editorBusy || attractions[fields[selected?.kind]]?.length >= placementLimits[selected?.kind];
     $('siteCancelPlacement').hidden = !adding;
     $('siteCancelPlacement').disabled = editorBusy;
-    $('siteUndoPoint').hidden = $('siteCloseCoaster').hidden = !drawing;
-    $('siteUndoPoint').disabled = editorBusy || !placementDraft.length;
-    $('siteCloseCoaster').textContent = tool === 'juniper' ? 'Plant grove' : 'Generate coaster';
-    $('siteCloseCoaster').disabled = editorBusy || !draftReady || (tool !== 'juniper' && !terrain);
+    $('siteEditCoaster').hidden = $('siteRedrawTrack').hidden = !selectedCoaster || adding;
+    $('siteEditCoaster').disabled = editorBusy || !terrain;
+    $('siteRedrawTrack').disabled = editorBusy;
+    $('siteCoasterInversionsField').hidden = !editing && !(drawing && tool.startsWith('coaster'));
+    $('siteCoasterInversionsLabel').textContent = editing ? 'Other inversions' : 'Inversions';
+    $('siteCoasterPinField').hidden = !editing;
+    coasterInversions.disabled = pinKind.disabled = editorBusy;
+    $('siteUndoPoint').hidden = $('siteCloseCoaster').hidden = !drawing && !editing;
+    $('siteUndoPoint').textContent = editing ? 'Undo pin' : 'Undo point';
+    $('siteUndoPoint').disabled = editorBusy || !(editing ? coasterPins.length : placementDraft.length);
+    $('siteCloseCoaster').textContent = editing ? 'Apply track elements' : tool === 'juniper' ? 'Plant grove' : 'Generate coaster';
+    $('siteCloseCoaster').disabled = editorBusy || !(editing ? movingObject : draftReady) || (tool !== 'juniper' && !terrain);
     $('siteReviewFits').hidden = !terrain || Boolean(fit) || adding || !objects.some(object=>!['freight','juniper'].includes(object.kind));
     $('siteReviewFits').disabled = editorBusy;
     const prompts = {
@@ -1129,6 +1163,8 @@ const siteWorkspace = (() => {
       coaster:line ? 'Choose Generate coaster to use the line. Keep clicking to outline an area.' :
         'Click around an area or draw a line, then choose Generate coaster.',
       'coaster-line':'Drag a line or click points along it, then choose Generate coaster. Shift-drag pans the map.',
+      'coaster-track':'Trace one full circuit and cross earlier runs for overpasses. Leave a long straight for boarding. Generate coaster closes the circuit.',
+      'coaster-elements':'Click a run to pin the selected element. Click a pin to remove it, then apply your changes.',
       swing:'Click near a canal to fit the swing boat and its shore access.',
       bumper:'Click near a canal bank to fit the hovercraft launch dock.',
       dock:'Click near a canal to fit a dock and shore access.',
@@ -1138,7 +1174,8 @@ const siteWorkspace = (() => {
     };
     const requiresTerrain = adding && !terrain && tool !== 'juniper',
       action = movingObject ? `${movingObject.outline ? 'Redraw' : 'Move'} ${movingObject.label}. ` : '',
-      points = drawing ? ` ${placementDraft.length} ${placementDraft.length === 1 ? 'point' : 'points'}.` : '',
+      points = drawing ? ` ${placementDraft.length} ${placementDraft.length === 1 ? 'point' : 'points'}.` :
+        editing ? ` ${coasterPins.length} of ${COASTER_PIN_LIMIT} pins.` : '',
       invalid = drawing && placementDraft.length >= (line ? 2 : 3) && !draftReady,
       invalidHint = line ? 'Keep the line on the mapped site.' : tool === 'juniper' ?
         'Keep the whole outline inside Parcel 4 with no crossed edges. Undo a point to fix it.' :
@@ -1170,6 +1207,7 @@ const siteWorkspace = (() => {
     selectedObject = key;
     movingObject = null;
     placementDraft = [];
+    coasterPins = [];
     attractionNotice = notice;
     attractionTool.value = 'select';
     updateAttractionPlan();
@@ -1179,6 +1217,9 @@ const siteWorkspace = (() => {
     movingObject = selected;
     selectedObject = selected?.key ?? '';
     placementDraft = [];
+    const saved = selected?.kind === 'coaster' ? attractions.coasterDesigns?.[selected.index] : null;
+    coasterPins = kind === 'coaster-elements' ? (saved?.pins ?? []).slice() : [];
+    coasterInversions.value = saved?.other ?? (kind === 'coaster-track' ? 'none' : 'auto');
     attractionNotice = '';
     attractionTool.value = kind;
     if (kind === 'plaza' && selected) plazaType.value = selected.type;
@@ -1190,7 +1231,7 @@ const siteWorkspace = (() => {
     undoObjectEdit = { attractions,freightPin,selection:selectedObject,plan,fit:cachedAttractionFit(plan) };
   }
 
-  function fitAttractionPlacement(kind, point, guideAreas = null) {
+  function fitAttractionPlacement(kind, point, { areas = null, design = null } = {}) {
     if (!terrain || !building) {
       attractionNotice = 'Load terrain to fit this object.';
       return updateAttractionPlan();
@@ -1217,12 +1258,17 @@ const siteWorkspace = (() => {
         return;
       }
       if (field) next[field][index] = kind === 'plaza' ? {point,type:plazaType.value} : point;
+      if (kind === 'coaster' && (design || next.coasterDesigns)) {
+        next.coasterDesigns = next.coasters.map((_,i)=>i === index ? design : attractions.coasterDesigns?.[i] ?? null);
+      }
       const fit = planSiteAttractions(next, terrain, trialPlan.surface, registration, trialPlan,
-          guideAreas && { index, areas: guideAreas }),
+          areas && { index, areas }),
         placed = placedFit({kind,index},fit,trialPlan);
       if (!placed) {
         attractionNotice = {
-          coaster:guideAreas ? 'No supported circuit fits along this line. Try a longer line with more room beside it for turns and dry foundations.' :
+          coaster:design?.pins.length ? 'The pinned elements could not fit together near those runs. Try a straighter section away from the station, lift or crossover.' :
+            design?.sketch ? 'The sketched track could not fit. Leave a longer dry boarding straight, round the tight corners or give the crossing ramps more room.' :
+            areas ? 'No supported circuit fits along this line. Try a longer line with room beside it for the return track and supports.' :
             'No circuit passed the fit checks. Try widening a tight part of the outline or leaving a longer dry edge for the station and supports.',
           bumper:'This reach needs a usable bank landing and room to launch the fleet.',
           plaza:'This location needs a dry, level pocket near a path.'
@@ -1237,7 +1283,7 @@ const siteWorkspace = (() => {
         return;
       }
       rememberObjectEdit();
-      if (guideAreas) next[field][index] = placed.pageOutline;
+      if (areas) next[field][index] = placed.pageOutline;
       attractions = next;
       if (kind === 'freight') freightPin = point;
       const notice = kind === 'coaster' ? [
@@ -1436,13 +1482,34 @@ const siteWorkspace = (() => {
     const key = event.target.closest('[data-site-object]')?.dataset.siteObject;
     if (tool === 'select') return selectObject(key ?? '');
     if (tool === 'building') return key ? selectObject(key) : place(point);
+    if (tool === 'coaster-elements') {
+      const pin = event.target.closest('[data-site-coaster-pin]');
+      if (pin) {
+        coasterPins.splice(Number(pin.dataset.siteCoasterPin),1);
+        attractionNotice = '';
+        return updateAttractionPlan();
+      }
+      if (coasterPins.length >= COASTER_PIN_LIMIT)
+        attractionNotice = 'Remove a pin before adding another.';
+      else {
+        const ride = fittedSiteAttractions(supportPlan(building))?.coasters[movingObject?.index];
+        const snapped = ride && coasterPinOnTrack(ride.track.map(([x,,z])=>westVillageToPage([x,z],registration)),
+          point,14/(plan.getScreenCTM()?.a || 1));
+        if (snapped) {
+          coasterPins.push({ kind:pinKind.value,...snapped });
+          attractionNotice = '';
+        } else attractionNotice = 'Click close to the selected coaster rail. At a crossing, click a little along the run you want.';
+      }
+      return updateAttractionPlan();
+    }
     if (drawingTools.has(tool)) {
       attractionNotice = '';
       if (event.target.closest('[data-site-close-outline]') && placementDraft.length > 2)
         return finishPlacementDrawing();
       if (!drawingBoundary(tool)(point)) attractionNotice = tool === 'juniper' ? 'Keep the drawing inside Parcel 4.' :
         'Keep the drawing on the mapped site.';
-      else if (placementDraft.length >= 50) attractionNotice = 'The drawing has 50 points. Undo a point or finish it.';
+      else if (placementDraft.length >= (tool === 'coaster-track' ? COASTER_SKETCH_LIMIT : 50))
+        attractionNotice = 'The drawing reached its point limit. Undo a point or finish the circuit.';
       else if (!placementDraft.length || Math.hypot(...sub(point,placementDraft.at(-1))) > 0.9) placementDraft.push(point);
       return updateAttractionPlan();
     }
@@ -1453,16 +1520,28 @@ const siteWorkspace = (() => {
   plan.onpointerdown = event => {
     if (editorBusy || event.button !== 0 || planPointer) return;
     suppressAttractionClick = false;
-    const tool = attractionTool.value, trace = tool === 'coaster-line' || (tool === 'coaster' && !placementDraft.length);
+    const tool = attractionTool.value, trace = tool === 'coaster-line' || (['coaster','coaster-track'].includes(tool) && !placementDraft.length);
     planPointer = { id:event.pointerId, x:event.clientX, y:event.clientY, box:[...planBox], tool,
       guideStart: trace && !event.shiftKey ? eventOnPlan(event) : null,
       scale:plan.getScreenCTM()?.a || 1, wheel:attractionTool.value === 'wheel' && event.target.closest('[data-site-wheel]') };
   };
   function sampleCoasterGuide(event) {
     const point = eventOnPlan(event);
-    if (!point || Math.hypot(...sub(point, placementDraft.at(-1))) < 0.9) return;
-    if (placementDraft.length < 50) placementDraft.push(point);
-    else placementDraft[49] = point;
+    if (!validSitePoint(point) || Math.hypot(...sub(point,placementDraft.at(-1))) < 0.9) return;
+    const limit = attractionTool.value === 'coaster-track' ? COASTER_SKETCH_LIMIT : 50;
+    if (placementDraft.length < limit) placementDraft.push(point);
+    else if (attractionTool.value === 'coaster-track') {
+      // Keep tracing after the draft cap by reclaiming the sample on the straightest part.
+      let redundant = 1, error = Infinity;
+      for (let i=1;i<placementDraft.length-1;i++) {
+        const { distance } = canalWalkDistance(placementDraft[i],[placementDraft[i-1],placementDraft[i+1]]);
+        if (distance >= error) continue;
+        error = distance;
+        redundant = i;
+      }
+      placementDraft.splice(redundant,1);
+      placementDraft.push(point);
+    } else placementDraft[limit-1] = point;
   }
   plan.onpointermove = event => {
     const start = planPointer;
@@ -1476,7 +1555,7 @@ const siteWorkspace = (() => {
         start.previousDraft = placementDraft;
         placementDraft = [start.guideStart];
         attractionNotice = '';
-        attractionTool.value = 'coaster-line';
+        attractionTool.value = start.tool === 'coaster-track' ? start.tool : 'coaster-line';
       } else if (!start.wheel) plan.dataset.panning = '';
     }
     if (start.guideStart) {
@@ -1522,6 +1601,21 @@ const siteWorkspace = (() => {
     const selected = siteObjects().find(object=>object.key===selectedObject);
     if (selected) beginPlacement(selected.kind,selected);
   };
+  $('siteRedrawTrack').onclick = () => {
+    const selected = siteObjects().find(object=>object.key===selectedObject && object.kind === 'coaster');
+    if (selected) beginPlacement('coaster-track',selected);
+  };
+  $('siteEditCoaster').onclick = () => {
+    const selected = siteObjects().find(object=>object.key===selectedObject && object.kind === 'coaster');
+    if (!selected || editorBusy) return;
+    const support = supportPlan(building);
+    if (cachedAttractionFit(support)?.coasters[selected.index]) return beginPlacement('coaster-elements',selected);
+    return editPending('Checking the selected track…',() => {
+      if (fittedSiteAttractions(support)?.coasters[selected.index]) beginPlacement('coaster-elements',selected);
+      else attractionNotice = 'Fit the selected coaster before placing elements.';
+    });
+  };
+  coasterInversions.onchange = () => { attractionNotice = ''; updateAttractionPlan(); };
   $('siteAddAnother').onclick = () => {
     const selected = siteObjects().find(object=>object.key===selectedObject);
     if (!selected) return;
@@ -1542,20 +1636,38 @@ const siteWorkspace = (() => {
 
   function finishPlacementDrawing() {
     const kind = attractionTool.value;
-    if (editorBusy || !drawingTools.has(kind)) return;
+    if (editorBusy) return;
+    const other = coasterInversions.value;
+    if (kind === 'coaster-elements') {
+      const index = movingObject?.index, ride = fittedSiteAttractions(supportPlan(building))?.coasters[index];
+      if (!ride) return;
+      const design = { ...attractions.coasterDesigns?.[index], other, pins:coasterPins.slice(),
+        alignment:ride.alignment.map(([x,,z])=>westVillageToPage([x,z],registration)),
+        area:ride.area, station:ride.stationIndex, compact:ride.compact };
+      return fitAttractionPlacement('coaster',movingObject.outline,{ design });
+    }
+    if (!drawingTools.has(kind)) return;
     const line = isCoasterLine(kind);
     if (!validDraft(kind,line)) {
-      attractionNotice = line ? 'Draw a line with at least two points on the mapped site.' :
+      attractionNotice = kind === 'coaster-track' ? 'Draw one complete circuit with at least three points and room for a boarding straight.' :
+        line ? 'Draw a line with at least two points on the mapped site.' :
         'Draw a complete area with no crossing edges.';
+      return updateAttractionPlan();
+    }
+    const design = other === 'auto' ? null : { other, pins:[] };
+    if (kind === 'coaster-track') {
+      const areas = siteCoasterSketchAreas(placementDraft,registration,frame);
+      if (areas.length) return fitAttractionPlacement('coaster',areas[0],{ areas, design:{ other, pins:[], sketch:placementDraft.slice() } });
+      attractionNotice = 'Give the circuit enough width for its turns and supports.';
       return updateAttractionPlan();
     }
     if (line) {
       const areas = siteCoasterGuideAreas(placementDraft, registration, drawingBoundary(kind));
-      if (areas.length) return fitAttractionPlacement('coaster', areas[0], areas);
+      if (areas.length) return fitAttractionPlacement('coaster',areas[0],{ areas,design });
       attractionNotice = 'Give the line more room for the return track and turns.';
       return updateAttractionPlan();
     }
-    if (kind === 'coaster') return fitAttractionPlacement(kind,placementDraft);
+    if (kind === 'coaster') return fitAttractionPlacement(kind,placementDraft,{ design });
     const index = movingObject?.index ?? attractions.forests.length;
     if (index >= placementLimits.juniper) {
       attractionNotice = 'Remove an existing grove before adding another.';
@@ -1589,7 +1701,7 @@ const siteWorkspace = (() => {
   }
 
   function undoDraftPoint() {
-    placementDraft.pop();
+    (attractionTool.value === 'coaster-elements' ? coasterPins : placementDraft).pop();
     attractionNotice = '';
     updateAttractionPlan();
   }
@@ -1615,6 +1727,10 @@ const siteWorkspace = (() => {
     }
     const next = field ? { ...attractions,[field]:attractions[field].filter((_,i)=>i!==index) } : { ...attractions,wheel:null },
       plan = supportPlan(building), fit = cachedAttractionFit(plan);
+    if (kind === 'coaster' && next.coasterDesigns) {
+      next.coasterDesigns = next.coasterDesigns.filter((_,i)=>i!==index);
+      if (!next.coasterDesigns.some(Boolean)) delete next.coasterDesigns;
+    }
     const commit = (updated) => {
       rememberObjectEdit();
       attractions = next;
@@ -1655,7 +1771,7 @@ const siteWorkspace = (() => {
       event.preventDefault();
       return cancelPlacement();
     }
-    if (drawingTools.has(tool) && ['Backspace','Enter'].includes(event.key)) {
+    if ((drawingTools.has(tool) || tool === 'coaster-elements') && ['Backspace','Enter'].includes(event.key)) {
       event.preventDefault();
       return event.key === 'Enter' ? finishPlacementDrawing() : undoDraftPoint();
     }
@@ -1841,7 +1957,8 @@ const siteWorkspace = (() => {
         view: {
           camera: { ...view }, focusBuilding, extent: extentControl.value, planBox: planBox ?? basePlanBox(),
           tool: attractionTool.value, plazaType: plazaType.value, selection: selectedObject,
-          moving: movingObject?.key ?? null, draft: placementDraft
+          moving: movingObject?.key ?? null, draft: placementDraft, coasterPins,
+          coasterInversions:coasterInversions.value, coasterPinKind:pinKind.value
         }
       };
     },
@@ -1862,7 +1979,9 @@ const siteWorkspace = (() => {
         wheel.faces.every(f => Array.isArray(f) && f.length === 3 && f.every(i => Number.isInteger(i) && wheel.points[i])) ? wheel : null;
       releaseTerrainPreview();
       const pose = saved.view;
-      placementDraft = Array.isArray(pose?.draft) ? pose.draft.filter(validSitePoint).slice(0, 50) : [];
+      placementDraft = Array.isArray(pose?.draft) ?
+        pose.draft.filter(validSitePoint).slice(0,pose.tool === 'coaster-track' ? COASTER_SKETCH_LIMIT : 50) : [];
+      coasterPins = readCoasterPins(pose?.coasterPins,validSitePoint);
       const objects = siteObjects(), selection = objects.find(object => object.key === pose?.selection);
       selectedObject = selection?.key ?? '';
       movingObject = objects.find(object => object.key === pose?.moving) ?? null;
@@ -1874,6 +1993,11 @@ const siteWorkspace = (() => {
       attractionTime = 0;
       attractionTool.value = 'select';
       restoreProjectSelect(attractionTool, pose?.tool);
+      if (attractionTool.value === 'coaster-elements' && movingObject?.kind !== 'coaster') attractionTool.value = 'select';
+      coasterInversions.value = attractionTool.value === 'coaster-track' ? 'none' : 'auto';
+      restoreProjectSelect(coasterInversions,pose?.coasterInversions);
+      pinKind.value = 'loop';
+      restoreProjectSelect(pinKind,pose?.coasterPinKind);
       if (pose) {
         extentControl.value = 'parcel';
         restoreProjectSelect(extentControl, pose.extent);

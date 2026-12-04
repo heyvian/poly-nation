@@ -294,8 +294,14 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
     coasters = outlines.map((outline, index) => {
       levels.clear();
       const candidates = coasterDraft?.index === index ? coasterDraft.areas : [outline];
+      const source = options.coasterDesigns?.[index],
+        design = source && { ...source, sketch:source.sketch?.map(convert), alignment:source.alignment?.map(convert),
+          pins:source.pins.map(({kind,point,heading}) => {
+            const ground = convert(point), forward = convert(point.map((value,i)=>value+heading[i]));
+            return { kind, point:ground, heading:unit(sub(forward,ground)) };
+          }) };
       for (const candidate of candidates) {
-        const fit = siteCoasterFit(candidate.map(convert), fitTerrain, stationClear, clearance, supportClear, memberClear);
+        const fit = siteCoasterFit(candidate.map(convert), fitTerrain, stationClear, clearance, supportClear, memberClear, design);
         if (!fit) continue;
         coasterObstacles.push(siteCoasterOccupied(fit));
         return { ...fit, pageOutline: candidate };

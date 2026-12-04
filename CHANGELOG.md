@@ -1,5 +1,10 @@
 # Changelog
 
+## Coaster track sketches and Windows Studio 0.3.27
+
+- Fit closed tracks from hand-drawn centre lines, preserving planned crossovers and checking their vertical separation, boarding and supports.
+- Add inversion preferences and snap loop and corkscrew pins to a fitted track. Keep the previous ride when the requested layout fails. Save sketches and pins in project JSON for the shared model and Studio.
+
 ## People, wildlife and Windows Studio 0.3.26
 
 - Shape the web figures with distinct hair, faces, fitted clothing and jointed limbs. Drive the walking pose from distance, with planted feet and opposite arm swing. Add species-specific faces, paws, wings and tails to the wildlife.

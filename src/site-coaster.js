@@ -270,12 +270,15 @@ function coasterInfieldRoutes(outline, safe) {
   return options;
 }
 
-function coasterStations(track, area, terrain, safe, clear, clearance, compact = false, minimum = 0) {
+function coasterStations(track, area, terrain, safe, clear, clearance, compact = false, minimum = 0, preferred = null) {
   const stationLength = Math.max(minimum, compact ? clamp(Math.sqrt(area)*0.15,8.6,13.8)
     : clamp(Math.sqrt(area)*(area<1800 ? 0.15 : 0.18),8.7,22.0)), half = stationLength / 2,
     candidates = [], count = track.length,
     actualStep = track.reduce((sum, p, i) => sum + coasterDistance(p, track[(i + 1) % count]), 0) / count;
-  for (let i = 0; i < count; i += count > 145 ? 3 : 2) {
+  const step = count > 145 ? 3 : 2,
+    indices = Array.from({length:Math.ceil(count/step)},(_,i)=>i*step);
+  if (preferred != null && !indices.includes(preferred)) indices.push(preferred);
+  for (const i of indices) {
     const [x,,z] = track[i], steps = Math.ceil((half + 1.75) / actualStep),
       a = track[mod(i - steps, count)], b = track[mod(i + steps, count)],
       [dx,dz] = [b[0]-a[0],b[2]-a[2]], axis = Math.atan2(dz,dx),
@@ -292,7 +295,8 @@ function coasterStations(track, area, terrain, safe, clear, clearance, compact =
     candidates.push({ i, axis, x, z, stationLength, level, drift, half });
   }
   const places = [];
-  for (const candidate of candidates.sort((a,b)=>a.drift-b.drift || a.level-b.level).slice(0, 34)) {
+  for (const candidate of candidates.sort((a,b)=>
+    Number(b.i===preferred)-Number(a.i===preferred) || a.drift-b.drift || a.level-b.level).slice(0,34)) {
     const { i, axis, x, z, half } = candidate;
     if (places.some(previous => Math.min(mod(i-previous.i,count),mod(previous.i-i,count)) * actualStep < 12)) continue;
     for (const side of [-1,1]) {
@@ -421,7 +425,7 @@ function coasterProfile(route, station, terrain, clearance) {
 }
 
 // A constrained canal reach can supply the vertical rhythm. Keep the stations fixed and broad ramps over obstacles.
-function coasterTerrainProfile(route, station, terrain, clearance, stackedArea = null) {
+function coasterTerrainProfile(route, station, terrain, clearance, stackedArea = null, flipCrossing = false) {
   const count = route.length, base = Array.from({ length: count }, (_,i) => route[(i+station.i)%count]),
     distances = base.map((p,i) => coasterDistance(p,base[mod(i-1,count)])),
     run = distances.reduce((sum,n)=>sum+n,0), step = run/count, freeRun = run - 2*station.half - 2,
@@ -441,7 +445,7 @@ function coasterTerrainProfile(route, station, terrain, clearance, stackedArea =
     targets.push(y);
   }
   let profile = coasterRailProfile(base,station,targets,limits,kinds,0.79);
-  if (stackedArea && profile) profile = coasterStackedProfile(base,station,targets,limits,kinds,profile);
+  if (stackedArea && profile) profile = coasterStackedProfile(base,station,targets,limits,kinds,profile,flipCrossing);
   return profile && { ...profile, peak };
 }
 
@@ -598,9 +602,9 @@ function siteCoasterCarCount(stationLength) {
 }
 
 function siteCoasterFit(outline, terrain, clear, clearance = point => siteTerrainHeight(terrain,...point) + 1.1,
-  supportClear = clear, supportMemberClear) {
+  supportClear = clear, supportMemberClear, design = null) {
   if (outline.length < 3) return null;
-  const safe = coasterOutlineCheck(outline), infields = coasterInfieldRoutes(outline,safe).slice(0,3);
+  const safe = coasterOutlineCheck(outline), pins = design?.pins ?? [], other = design?.other ?? 'auto';
   function contourRoutes(tight = false) {
     const edges = new Map();
     for (const route of coasterInsetRoutes(outline,safe,tight)) {
@@ -611,32 +615,47 @@ function siteCoasterFit(outline, terrain, clear, clearance = point => siteTerrai
     const candidates = [...edges.values()];
     return [...candidates.map(q=>q[0]),...candidates.map(q=>q[1]).filter(Boolean)];
   }
-  const routes = [...infields,...contourRoutes()];
   let best = null;
-  function tryRoute({ track: route, area, infield = false, stacked = false, pieces }, compact = false) {
-    const regular = coasterStations(route,area,terrain,safe,clear,clearance,compact),
-      longer = compact && route.length >= 185 ? coasterStations(route,area,terrain,safe,clear,clearance,true,14) : [];
+  function tryRoute({ track: route, area, infield = false, stacked = false, pieces, crossings: sketchedCrossings }, compact = false,
+    preferred = null, flip = false) {
+    const regular = coasterStations(route,area,terrain,safe,clear,clearance,compact,0,preferred),
+      longer = compact && route.length >= 185 ? coasterStations(route,area,terrain,safe,clear,clearance,true,14,preferred) : [];
     for (const station of [...longer, ...regular]) {
-      const profile = compact ? coasterTerrainProfile(route,station,terrain,clearance,stacked ? area : null) :
+      const profile = compact ? coasterTerrainProfile(route,station,terrain,clearance,stacked ? area : null,flip) :
         coasterProfile(route,station,terrain,clearance);
       if (!profile) continue;
       const {track:base, sections} = sampleCoasterPath(profile.track,compact ? 1.65 : 1.60,null,profile.sections);
       if (!coasterTrackClears(base,safe,clearance,compact ? 1.06 : 1.32)) continue;
-      const loops = coasterLoopCandidates(base,profile.peak,safe,clearance,station.stationLength,sections),
-        screws = coasterCorkscrewCandidates(base,profile.peak,safe,clearance,station.stationLength,sections),
-        elements = compact ? [...screws,...loops] : [...loops,...screws],
-        combinations = [], maxLoops = Math.min(3,Math.max(1,Math.floor(base.length/78)));
-      for (const primary of [...elements.slice(0,3), ...(compact ? loops : screws).slice(0,2)]) {
-        const selected = [primary];
+      const allowed = kind => other === 'auto' || other === kind,
+        wants = kind => allowed(kind) || pins.some(pin=>pin.kind === kind),
+        loops = wants('loop') ? coasterLoopCandidates(base,profile.peak,safe,clearance,station.stationLength,sections) : [],
+        screws = wants('corkscrew') ? coasterCorkscrewCandidates(base,profile.peak,safe,clearance,station.stationLength,sections) : [],
+        candidates = compact ? [...screws,...loops] : [...loops,...screws],
+        elements = candidates.filter(element=>allowed(element.kind)),
+        combinations = [], maxLoops = Math.max(pins.length,Math.min(3,Math.max(1,Math.floor(base.length/78))));
+      function extend(selected) {
+        selected = selected.slice();
         for (const loop of elements) {
           if (selected.length >= maxLoops) break;
-          if (selected.every(other=>loop.start>other.end+9 || loop.end<other.start-9)) selected.push(loop);
+          if (selected.every(other=>coasterElementsApart(loop,other))) selected.push(loop);
         }
-        combinations.push(selected);
-        if (selected.length>1) combinations.push([primary]);
+        return selected;
       }
-      combinations.push([]);
-      for (const layout of combinations) {
+      if (pins.length) {
+        for (const {assigned,error} of coasterPinnedLayouts(pins,candidates,base)) {
+          const extra = extend(assigned);
+          if (extra.length > assigned.length) combinations.push({ layout:extra,error });
+          combinations.push({ layout:assigned,error });
+        }
+      } else {
+        for (const primary of [...elements.slice(0,3), ...(compact ? loops : screws).filter(element=>allowed(element.kind)).slice(0,2)]) {
+          const layout = extend([primary]);
+          combinations.push({ layout,error:0 });
+          if (layout.length>1) combinations.push({ layout:[primary],error:0 });
+        }
+        combinations.push({ layout:[],error:0 });
+      }
+      for (const {layout,error} of combinations) {
         const path = [...base], kinds = [...sections], hints = Array(path.length).fill(null);
         for (const loop of [...layout].sort((a,b)=>b.start-a.start)) {
           path.splice(loop.start+1,loop.end-loop.start-1,...loop.data);
@@ -646,16 +665,18 @@ function siteCoasterFit(outline, terrain, clear, clearance = point => siteTerrai
         const sampled = sampleCoasterPath(path,1.04,hints,kinds), { track, length } = sampled;
         if (!coasterTrackClears(track,safe,clearance,compact ? 1.06 : 1.32)) continue;
         const crossings = coasterPlanCrossings(track);
-        if (crossings.some(({ separation }) => separation < COASTER_CROSSING_CLEARANCE) || stacked && !crossings.length) continue;
+        if (crossings.some(({ separation }) => separation < COASTER_CROSSING_CLEARANCE) || stacked && !crossings.length ||
+            sketchedCrossings?.length && !coasterCrossingsMatch(sketchedCrossings,track,crossings)) continue;
         const frames = coasterFrameField(track,sampled.hints,sampled.sections,station.stationLength),
           structure = siteCoasterSupports(track,outline,terrain,supportClear,supportMemberClear,frames);
         if (!structure) continue;
         const high = Math.max(...track.map(p=>p[1])), low = Math.min(...track.map(p=>p[1])),
           height = Math.max(...track.map(([x,y,z])=>y-siteTerrainHeight(terrain,x,z))),
-          score = area*.014 + length + layout.length*26 + (high-low)*1.75 + (infield ? 26 : 0) + (stacked ? 72 : 0),
+          score = area*.014 + length + layout.length*26 + (high-low)*1.75 + (infield ? 26 : 0) + (stacked ? 72 : 0) - error*8,
           corkscrews = layout.filter(({ kind }) => kind === 'corkscrew').length;
         if (!best || score>best.score) {
           best = { track, frames, sections:sampled.sections, structure, outline, infield, pieces,
+            alignment:route, compact, stationIndex:station.i,
             cars:siteCoasterCarCount(station.stationLength), inversions:layout.length, corkscrews, crossings, stacked,
             approach:station.approach, station:station.station, stationAngle:station.axis, stationLength:station.stationLength, score, area,
             metrics:{ length,height,drop:high-low,inversions:layout.length } };
@@ -666,6 +687,28 @@ function siteCoasterFit(outline, terrain, clear, clearance = point => siteTerrai
       if (best?.area === area && !elements.length) return;
     }
   }
+  if (design?.alignment) {
+    const track = design.alignment.map(([x,z])=>[x,0,z]), overlaps = coasterPlanCrossings(track),
+      route = { track, area:design.area ?? Math.max(coasterPlanArea(track),track.length*7),
+        stacked:overlaps.length > 0, crossings:overlaps.map(crossing=>coasterCrossingPoint(track,crossing)) };
+    if (!track.every(([x,,z])=>safe([x,z],1.06))) return null;
+    tryRoute(route,route.stacked || design.compact,design.station);
+    if (!best) tryRoute(route,true,design.station,route.stacked);
+    return best;
+  }
+  if (design?.sketch) {
+    const sketches = coasterSketchedRoutes(design.sketch,safe);
+    for (const route of sketches) {
+      for (const track of [route.track,route.track.slice().reverse()]) {
+        const directed = { ...route,track };
+        tryRoute(directed,route.stacked);
+        if (!best) tryRoute(directed,true,null,route.stacked);
+        if (best) return best;
+      }
+    }
+    return null;
+  }
+  const routes = [...coasterInfieldRoutes(outline,safe).slice(0,3),...contourRoutes()];
   for (const route of coasterStackedRoutes(outline,safe)) {
     tryRoute(route,true);
     if (best?.stacked && best.inversions) return best;

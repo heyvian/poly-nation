@@ -10,7 +10,7 @@ const SETTING_KEYWORDS = {
   siteSeason: 'winter summer snow ice weather',
   siteSunTime: 'time of day nighttime night daylight sunset sunrise',
   siteVisitors: 'people walkers occupancy population crowd',
-  siteAttractionTool: 'rides attractions ocean motion rollercoaster ferris wheel',
+  siteAttractionTool: 'rides attractions ocean motion rollercoaster ferris wheel coaster track loop corkscrew inversion overpass crossover',
   siteSubgradeMode: 'firehall fireboat rescue slips below ground subgrade basement cutaway',
   drawingSiteContext: 'site context lines opacity light darker',
   renderInterior: 'lighting brightness night',
