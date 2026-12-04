@@ -1525,7 +1525,7 @@ const openBuildWorkspace = (() => {
     }
     const next = JSON.stringify([materialAssignments, siteWorkspace.revision, state.craneStage,
       state.craneBearing, state.craneFloor, state.moduleCutPlans,
-      climateFinStamp(model)]);
+      atriumFinClock(model)]);
     if (source === model) {
       if (assembly && signature === next) present();
       else {

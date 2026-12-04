@@ -3,11 +3,42 @@ package main
 import (
 	"errors"
 	"os"
+	"strconv"
 	"unsafe"
 
+	webview "github.com/jchv/go-webview2"
 	"github.com/jchv/go-webview2/pkg/edge"
 	"golang.org/x/sys/windows"
 )
+
+func runProjectEditor(url, profile, owner string, finished <-chan struct{}) error {
+	view := webview.NewWithOptions(webview.WebViewOptions{
+		DataPath: profile, AutoFocus: true,
+		WindowOptions: webview.WindowOptions{
+			Title: "Poly Nation Studio · Project settings", Width: 1360, Height: 900, Center: true,
+		},
+	})
+	if view == nil {
+		return errors.New("Project settings need the Microsoft Edge WebView2 Runtime.")
+	}
+	if parent, err := strconv.ParseUint(owner, 10, 64); err == nil && parent != 0 {
+		user32 := windows.NewLazySystemDLL("user32.dll")
+		const windowParent = ^uintptr(7) // GWLP_HWNDPARENT (-8)
+		user32.NewProc("SetWindowLongPtrW").Call(uintptr(view.Window()), windowParent, uintptr(parent))
+	}
+	closed := make(chan struct{})
+	defer close(closed)
+	go func() {
+		select {
+		case <-finished:
+			view.Destroy()
+		case <-closed:
+		}
+	}()
+	view.Navigate(url)
+	view.Run()
+	return nil
+}
 
 // Generate the project in the Windows WebView2 Runtime with an invisible host
 // window. A separate process keeps COM and the renderer out of Studio itself.

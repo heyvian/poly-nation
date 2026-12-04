@@ -25,8 +25,13 @@ const maxProject = 384 << 20
 const maxScene = 800 << 20
 
 func main() {
-	if len(os.Args) == 3 && os.Args[1] == "--studio-host" {
-		if err := hostStudio(os.Args[2]); err != nil {
+	if (len(os.Args) == 3 && os.Args[1] == "--studio-host") ||
+		(len(os.Args) == 4 && os.Args[1] == "--edit-project") {
+		owner := ""
+		if os.Args[1] == "--edit-project" {
+			owner = os.Args[3]
+		}
+		if err := hostStudio(os.Args[2], owner); err != nil {
 			_ = os.WriteFile(filepath.Join(os.Args[2], "host-error.txt"), []byte(err.Error()), 0600)
 			log.Fatal(err)
 		}

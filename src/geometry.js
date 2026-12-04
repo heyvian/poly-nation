@@ -4645,6 +4645,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
     lines,
     glass,
     groups,
+    atriumFins: b.atriumFins,
     textureStrokes: b.textureStrokes,
     H: cut ? view.inspect * floorH : ride.height,
     extent,

@@ -616,6 +616,7 @@ function closeMassingWorkspace() {
 
 function uploadWebGLMesh(gl, renderer, mesh) {
   renderer.mesh = mesh;
+  renderer.atriumFinRevision = mesh.atriumFinRevision;
   const light = mesh.renderLighting;
   if (light && renderer.lightSource !== light) {
     renderer.lightSource = light;
@@ -1213,6 +1214,16 @@ function paintWebGL(
   dpr = Math.min(2, window.devicePixelRatio || 1)
 ) {
   if (!gl || !gpu?.mesh) return;
+  const { atriumFins, atriumFinRevision } = gpu.mesh;
+  if (atriumFins && gpu.atriumFinRevision !== atriumFinRevision) {
+    for (const [kind, stride] of [['solid', 120], ['lines', 20]]) {
+      const at = atriumFins[kind];
+      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffers[kind]);
+      gl.bufferSubData(gl.ARRAY_BUFFER, at * 4,
+        new Float32Array(gpu.mesh[kind].slice(at, at + atriumFins.blades.length * stride)));
+    }
+    gpu.atriumFinRevision = atriumFinRevision;
+  }
   const w = Math.max(1, Math.round(viewport.clientWidth * dpr)),
     h = Math.max(1, Math.round(viewport.clientHeight * dpr));
   if (canvas.width !== w || canvas.height !== h) {

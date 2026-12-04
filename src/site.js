@@ -490,11 +490,15 @@ const siteWorkspace = (() => {
       $('siteWinterStatus').hidden = season.value !== 'winter';
       if (scene && mode !== 'subgrade') {
         scene.siteLighting = light;
+        poseAtriumFins(scene, light.direction);
         updateModuleLights(scene,minutes,openRenderWorkspace.exportDesign().interior/100);
       }
       present();
     }
-    if (publish) document.dispatchEvent(new Event('west-village-light'));
+    if (publish) {
+      if (['shade', 'tracking'].includes(state.atriumFinMode)) massingMeshDirty = true;
+      document.dispatchEvent(new Event('west-village-light'));
+    }
   }
 
   function rebuild(fit = false) {
@@ -2166,7 +2170,7 @@ const siteWorkspace = (() => {
           moduleInteriors: false
         },
         craneSettings = { craneStage: state.craneStage, craneBearing: state.craneBearing, craneFloor: state.craneFloor },
-        next = JSON.stringify([assignments, layers, craneSettings, climateFinStamp(model)]);
+        next = JSON.stringify([assignments, layers, craneSettings, atriumFinClock(model)]);
       if (modelChanged || signature !== next) {
         signature = next;
         assemblyOptions = { assignments, layers, craneSettings };

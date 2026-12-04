@@ -1,5 +1,10 @@
 # Changelog
 
+## Project editing and solar fins in Studio 0.3.39 and on the web
+
+- Open the full local authoring workspace from **Project settings** in Studio. Edit the building, materials, site and other project settings, then apply and rebuild the native scene. Cancel closes the editor without changing the loaded project.
+- Follow the Calgary sun using the selected project date and local time. The atrium fins can track to admit or block direct light, stay fixed open, or be removed. Scrub the clock or run Explore’s daylight cycle to see the blades move in both apps.
+
 ## Calgary context and drawing formats in Studio 0.3.38 and on the web
 
 - Show low-poly Calgary context in Studio using public building outlines and roof heights. Omit buildings that touch the registered West Village study boundary.

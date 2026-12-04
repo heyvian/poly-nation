@@ -3596,7 +3596,7 @@ const openDrawingWorkspace = (() => {
   function open(model, assignments) {
     if (panel.hidden) return;
     paperObserver.observe(paperFrame);
-    const signature = JSON.stringify([assignments, buildViewLayers(), climateFinStamp(model)]);
+    const signature = JSON.stringify([assignments, buildViewLayers(), atriumFinClock(model)]);
     if (sourceModel !== model || materialSignature !== signature) {
       sourceModel = model;
       sourceAssignments = assignments;

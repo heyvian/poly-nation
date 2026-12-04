@@ -29,8 +29,12 @@ visibility choices saved in your project. Use Save project as to keep changes.
 
 Choose Ultra on a dedicated graphics card to enable indirect lighting, contact
 shadows and reflections. Smooth reduces rendering cost. Save screenshot exports
-the viewport. Building edits are applied when you select Apply and rebuild. Save
-project as writes a Poly Nation JSON file you can also open in the web app.
+the viewport. Project settings opens the bundled editor for building, materials,
+site and other project controls. Apply and rebuild tests the changes in Studio.
+Save project as writes a JSON file you can also open in the web app.
+
+Set the atrium fins to follow the sun to admit or block direct light. They move
+with the Calgary date and time, including through Explore's daylight cycle.
 
 Surface detail follows the finishes from your project, including the different
 module claddings, painted shells, concrete, paving, grass and snow. The existing

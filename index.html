@@ -151,9 +151,9 @@
   <label for="atriumFinMode">Solar fins under glazing</label>
   <select id="atriumFinMode">
    <option value="none">No fins</option>
-   <option value="open">Open for daylight</option>
-   <option value="shade">Shade direct sun</option>
-   <option value="tracking">Align with the sun</option>
+   <option value="open">Fixed open</option>
+   <option value="shade">Follow sun · Block direct light</option>
+   <option value="tracking">Follow sun · Admit direct light</option>
   </select>
   <label for="canalAtriumSeal">Atrium at the canal</label>
   <select id="canalAtriumSeal" aria-describedby="canalAtriumInfo">
@@ -584,7 +584,7 @@
 <p>Solar collection on the modules, mast and gantry adds an energy question to the winter use of the atrium. The designer proposed studying whether photovoltaics and other sources can contribute to tempering the space. Panel faces need sun and clearance from moving equipment. The designer identified a conflict between photovoltaic panels and the moving ride collar. Panels should attach along the fixed mast edges, with the moving ring clearing the installation. Generation estimates and simultaneous heat demands describe different quantities and inform a comparison of the options.</p>
 <p>The designer asked for heat and daylight results to be visible in plan, section and axonometric views. A number should be located in the building, tied to a floor, hour and weather condition, and related to a feature someone can see. The designer asked what “atrium edge operative” means. The study should say that the value estimates how warm or cold someone would feel on the circulation route beside the atrium, taking account of air temperature and the warmth of nearby surfaces. It is a modeled condition for that location and time.</p>
 <p>The design question is what someone could do under those conditions. A setting might be tolerable for walking through and too cold for a longer stay. Lower floors may be more exposed when the canal is open. An enclosed room with a suitable envelope and appropriate equipment can remain more comfortable than the open route outside it. A hot day can also increase cooling demand. The designer wants to compare enclosure options through a plain-language account of occupation, heating and cooling together with the visual diagrams and numerical results.</p>
-<p>The roof study varies the insulated panel coverage and movable fins to compare daylight, summer heat gain and winter loss. The warmest occupied rooms can use independently designed envelopes and systems. The atrium remains a sheltered semi-outdoor public interior, with optional low background heat. The separate core comfort band and 8 °C winter tempering aim describe the model scenarios. The designer also wanted shared solar rails on the gantry and along the mast edges, compatible module roof arrays and a moving swing collar sized to clear the panels. The comparison uses the same time and weather for electrical generation and heat demand and leaves heating equipment and storage sizing open. <a href="CHANGELOG.md">Atrium envelope and energy study</a> · <a href="src/climate.js">Temperature interpretation</a></p>
+<p>The roof study varies the insulated panel coverage and movable fins to compare daylight, summer heat gain and winter loss. The warmest occupied rooms can use independently designed envelopes and systems. The atrium remains a sheltered semi-outdoor public interior, with optional low background heat. The separate core comfort band and 8 °C winter tempering aim describe the model scenarios. The designer also wanted shared solar rails on the gantry and along the mast edges, compatible module roof arrays and a moving swing collar sized to clear the panels. The comparison uses the same time and weather for electrical generation and heat demand and leaves heating equipment and storage sizing open. <a href="CHANGELOG.md">Atrium envelope and energy study</a> · <a href="src/climate.js?v=20261204-solar-fins">Temperature interpretation</a></p>
 </details>
 <details class="dr-decision-entry" id="drDecision-28"><summary>28. Build for winter use and a restrained evening presence</summary>
 <p>The designer wants Parcel 4 to be legible at different Calgary dates and times, including sunrise, daylight, sunset and night. The whole site remains animated where the season allows it. During summer the river and canals should read as connected water. In winter they should read as part of a connected frozen landscape. The small operating pocket at the Ferris wheel is a deliberate exception. The designer assumes the rides still operate in winter and can continue drawing people into the district.</p>
@@ -1622,9 +1622,9 @@
    <label for="climateFins">Roof fins</label>
    <select id="climateFins">
     <option value="none">None</option>
-    <option value="open">Open</option>
-    <option value="shade">Shade</option>
-    <option value="tracking">Track the sun to admit light</option>
+    <option value="open">Fixed open</option>
+    <option value="shade">Follow sun · Block direct light</option>
+    <option value="tracking">Follow sun · Admit direct light</option>
    </select>
    <label for="climateDocks">Dock doors</label>
    <select id="climateDocks">
@@ -1750,7 +1750,7 @@
 <!-- Ordered, deferred scripts keep the shared model available without a build step. -->
 <script defer src="src/app-working.js"></script>
 <script defer src="src/model.js"></script>
-<script defer src="src/geometry.js?v=20261204-swings"></script>
+<script defer src="src/geometry.js?v=20261204-solar-fins"></script>
 <script defer src="src/population-geometry.js?v=20261204-swings"></script>
 <script defer src="src/atrium-heat.js"></script>
 <script defer src="src/atrium-landscape.js"></script>
@@ -1771,7 +1771,7 @@
 <script defer src="src/render-surfaces.js"></script>
 <script defer src="src/render-shadows.js"></script>
 <script defer src="src/site-weather.js"></script>
-<script defer src="src/lab-ui.js?v=20261204-swings"></script>
+<script defer src="src/lab-ui.js?v=20261204-solar-fins"></script>
 <script defer src="src/materials-catalog.js"></script>
 <script defer src="src/drawing-geometry.js?v=20261204-mast-centre"></script>
 <script defer src="src/connection-details.js"></script>
@@ -1779,18 +1779,18 @@
 <script defer src="src/phase3-drawings.js?v=20261204-sheet-formats"></script>
 <script defer src="src/project-images.js"></script>
 <script defer src="src/rationale.js"></script>
-<script defer src="src/drawings.js?v=20261204-mast-centre"></script>
-<script defer src="src/build.js"></script>
+<script defer src="src/drawings.js?v=20261204-solar-fins"></script>
+<script defer src="src/build.js?v=20261204-solar-fins"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/data/west-village-circulation.js"></script>
 <script defer src="src/site-plan.js"></script>
-<script defer src="src/render.js"></script>
+<script defer src="src/render.js?v=20261204-solar-fins"></script>
 <script defer src="src/site-canal-graffiti.js"></script>
 <script defer src="src/site-canal-murals.js"></script>
 <script defer src="src/site-canal-street-art.js"></script>
 <script defer src="src/site-water.js"></script>
 <script defer src="src/site-circulation.js"></script>
-<script defer src="src/site-terrain.js"></script>
+<script defer src="src/site-terrain.js?v=20261204-solar-fins"></script>
 <script defer src="src/site-boat-hall.js"></script>
 <script defer src="src/site-module-berth.js"></script>
 <script defer src="src/site-gantry-boarding.js"></script>
@@ -1811,10 +1811,10 @@
 <script defer src="src/site-placed-plazas.js"></script>
 <script defer src="src/site-foundation.js"></script>
 <script defer src="src/site-subgrade.js"></script>
-<script defer src="src/atrium-envelope.js"></script>
-<script defer src="src/site.js"></script>
+<script defer src="src/atrium-envelope.js?v=20261204-solar-fins"></script>
+<script defer src="src/site.js?v=20261204-solar-fins"></script>
 <script defer src="src/materials.js"></script>
-<script defer src="src/climate.js"></script>
+<script defer src="src/climate.js?v=20261204-solar-fins"></script>
 <script defer src="src/print-geometry.js"></script>
 <script defer src="src/print-building.js"></script>
 <script defer src="src/print-atrium.js"></script>
@@ -1826,7 +1826,7 @@
 <script defer src="src/explore-access.js"></script>
 <script defer src="src/explore-rides.js?v=20261204-swings"></script>
 <script defer src="src/explore-video.js"></script>
-<script defer src="src/explore.js?v=20261204-swings"></script>
+<script defer src="src/explore.js?v=20261204-solar-fins"></script>
 <script defer src="assets/data/default-project.js"></script>
-<script defer src="src/workspaces.js?v=20261204-drawings"></script>
+<script defer src="src/workspaces.js?v=20261204-studio-editor"></script>
 </body></html>

@@ -1,40 +1,66 @@
 'use strict';
 
-// This bridge adds one command to the established project tools. The exported
-// document remains the source of truth for both geometry and architectural settings.
+// Keep desktop edits in the same portable project format as web edits.
 (async () => {
-  const params = new URLSearchParams(location.search), key = params.get('key');
+  const params = new URLSearchParams(location.search), key = params.get('key'),
+    studio = params.get('engine') === 'studio';
   const endpoint = name => './' + name + '?key=' + encodeURIComponent(key);
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'primary';
-  button.textContent = 'View in Unreal';
-  document.querySelector('.workspace-nav').append(button);
-  button.onclick = async () => {
-    const design = exportProjectData();
-    if (!design) return;
+  button.textContent = studio ? 'Apply and rebuild' : 'View in Unreal';
+  const cancel = document.createElement('button'), status = document.createElement('span');
+  cancel.type = 'button';
+  cancel.textContent = 'Cancel';
+  status.setAttribute('role', 'status');
+  if (studio) {
+    document.title = 'Poly Nation Studio · Project settings';
+    document.querySelector('.app-brand-name').textContent = 'Poly Nation Studio';
+    $('windowsStudioDownload').hidden = true;
+    $('openRationale').hidden = true;
+    document.querySelector('.header-actions').append(status, cancel, button);
+  } else {
+    document.querySelector('.workspace-nav').append(button);
+  }
+  async function send(action, design) {
     button.disabled = true;
+    cancel.disabled = true;
+    status.textContent = '';
     try {
-      const result = await fetch(endpoint('__view_in_unreal'), {
-        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(design)
+      const result = await fetch(endpoint(action), {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:design && JSON.stringify(design)
       });
       if (!result.ok) throw new Error();
+      if (studio) return;
     } catch {
-      button.textContent = 'Could not open Unreal view';
-    } finally {
-      button.disabled = false;
+      if (studio) status.textContent = 'Studio could not accept the request. Try again.';
+      else button.textContent = 'Could not open Unreal view';
     }
+    button.disabled = false;
+    cancel.disabled = false;
+  }
+  button.onclick = () => {
+    const design = exportProjectData();
+    if (design) send(studio ? '__apply_project' : '__view_in_unreal', design);
   };
+  cancel.onclick = () => send('__cancel_project');
   if (!params.has('load')) return;
+  button.disabled = true;
   try {
     const result = await fetch(endpoint('__incoming_project'));
-    if (!result.ok) return;
+    if (!result.ok) throw new Error('The project snapshot is unavailable.');
     const project = await result.json();
+    if (!project?.state) throw new Error('The project snapshot has no design settings.');
     await appWork.run('Opening the selected project…', () => {
       restoreProjectInputs(project);
-      projectNavigation.restoreDesign(project.workspaces?.navigation);
+      projectNavigation.restoreDesign(studio
+        ? { ...project.workspaces?.navigation, workspace:'massing', settingsVisible:true }
+        : project.workspaces?.navigation);
     });
+    button.disabled = false;
   } catch (error) {
+    status.textContent = 'Could not open this project for editing.';
+    if (!studio) button.disabled = false;
     console.error('Could not transfer the selected project to the authoring workspace', error);
   }
 })();

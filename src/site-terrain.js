@@ -457,9 +457,21 @@ function siteAssemblyMesh(
     if (extendRunway && group.layer === 'Crane_Elevated_Runway_Columns') continue;
     if (siteMoat && /^(Crane_Moat|Crane_Moat_Water|Crane_Moat_Runway_Piers|Crane_Moat_Guards)$/.test(group.layer)) continue;
     mesh.mark(group.layer, group.name, group.pick);
+    if (group.layer === 'Atrium_Solar_Fins' && assembly.atriumFins) {
+      const fins = assembly.atriumFins;
+      mesh.atriumFins = { ...fins, solid: mesh.solid.length, lines: mesh.lines.length };
+      if (!buildingCoordinates) {
+        mesh.atriumFins.bearing -= angle;
+        mesh.atriumFins.blades = fins.blades.map(({ pivot: [x, y, z], angle: hinge, length }) => ({
+          pivot: [cos * x - sin * z + keepX, y + keepY, sin * x + cos * z + keepZ],
+          angle: hinge + angle, length
+        }));
+      }
+    }
     if (group.cyclePart) mesh.groups.at(-1).cyclePart = group.cyclePart;
     // Keep the raised building parts that are drawn to bridge the opening while subtracting the canal below them.
-    const protectElevatedParts = (supportPlan?.groundCanalBridge && group.layer === 'Infinite_Rinse_Atrium_Crossing' ||
+    const protectElevatedParts = (group.layer.startsWith('Atrium_Solar_Fin') ||
+      supportPlan?.groundCanalBridge && group.layer === 'Infinite_Rinse_Atrium_Crossing' ||
       /^(Crane_|Dock(?:ing)?_|Modules?_|Assembly_(?:Open_|Module_|Dock_|Columns_|Lift_Core_|Lobby_Transfer_Lintels)|Site_Canal_Lookout_|Atrium_Canal_)/.test(group.layer)) &&
       group.layer !== 'Assembly_Dock_Stack_Supports',
       cut = !protectElevatedParts && (atriumOpening ?? dryGeometry),

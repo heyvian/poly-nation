@@ -501,7 +501,7 @@ const exploreWorkspace = (() => {
   function open(model, materials) {
     if (panel.hidden) return;
     const next = JSON.stringify([materials,buildViewLayers(),siteWorkspace.revision,siteWorkspace.renderRevision,
-      state.craneStage,state.craneBearing,state.craneFloor,climateFinStamp(model)]);
+      state.craneStage,state.craneBearing,state.craneFloor]);
     if (scene && source === model && signature === next && !requestedView) {
       scene.conditions = siteWorkspace.renderConditions();
       present();

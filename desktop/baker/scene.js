@@ -77,7 +77,7 @@ function desktopFinishResolver(placed, assignments) {
 
 // Package the solved architectural mesh as GLB. Vertex colors are retained as
 // the basis of the native renderer's physical materials.
-function desktopScene(mesh, center, finishResolver) {
+function desktopScene(mesh, center, finishResolver, live = false) {
   const bins = new Map(), bounds = (x,y,z) => {
     const u = x-center[0], v = z-center[2], distance = Math.max(Math.abs(u),Math.abs(v)),
       size = distance < 140 ? 30 : distance < 400 ? 105 : 230;
@@ -100,6 +100,7 @@ function desktopScene(mesh, center, finishResolver) {
       const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length,
         localLayer = layer.replace(/^Site_Firehall_Roof_Module_/,'');
       if (end <= from || layer === 'Swing_Crown_and_Seats' || localLayer === 'Module_Lighting_Pool' ||
+          (live && layer === 'Atrium_Solar_Fins') ||
           (layer === 'Reference' && kind !== 'solid')) continue;
       const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Module_Private_Door|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat|Companion|Hair))$/.exec(layer),
         part = group.cyclePart ?? group.nativeMotion,
@@ -273,7 +274,8 @@ async function bakeDesktopProject() {
       life = live ? desktopLife(scene,graph,point,authored) : null,
       cityCount = live && district ? await desktopCalgaryContext(mesh,plan.terrain,siteWorkspace.registration,conditions.winter) : 0,
       exteriorLights = desktopLightFields(mesh,live),
-      {moving,finishes,occupied,passengers,litNodes,fixtureLights,cityNodes,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)),
+      {moving,finishes,occupied,passengers,litNodes,fixtureLights,cityNodes,geometry} =
+        desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments),live),
       lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
     const lobbyFronts = lobbyEntranceFronts(placed),
@@ -303,6 +305,9 @@ async function bakeDesktopProject() {
       weather:exportSiteWeather(mesh),
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
       move, moving, swing, finishes, occupied, passengers, ...(life && {life}),
+      ...(live && mesh.atriumFins && { atriumFins: {
+        mode:mesh.atriumFins.mode, chord:ATRIUM_FIN.chord, blades:mesh.atriumFins.blades
+      } }),
       ...(cityCount && {cityContext:{ count:cityCount,nodes:cityNodes }}),
       moduleLighting: { circuits:[...(mesh.moduleLights?.circuits.values() ?? [])], nodes:litNodes },
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36).map(light=>({

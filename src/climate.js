@@ -319,10 +319,6 @@ function climateStudySun() {
   return climateSun(day.dayOfYear, climateSelection.hour + 0.5);
 }
 
-function climateFinStamp(model) {
-  return ['shade', 'tracking'].includes(model.atriumEnvelope?.finMode) ? climateSelection.day + ':' + climateSelection.hour : null;
-}
-
 const climateTemp = value => value.toFixed(1).replace('-', '−') + ' °C';
 const climateQuantity = value => Math.round(value).toLocaleString('en-CA');
 const climateClock = hour => String(hour).padStart(2, '0') + ':30';
@@ -654,7 +650,6 @@ const climateWorkspace = (() => {
   dayControl.addEventListener('change', () => {
     climateSelection.day = dayControl.value;
     saveSelection();
-    if (climateFinStamp(model)) massingMeshDirty = true;
     refreshStudy();
   });
   glassControl.addEventListener('change', () => {
@@ -669,7 +664,6 @@ const climateWorkspace = (() => {
   });
   hourControl.addEventListener('input', () => {
     climateSelection.hour = Number(hourControl.value);
-    if (climateFinStamp(model)) massingMeshDirty = true;
     showHour();
   });
   hourControl.addEventListener('change', saveSelection);

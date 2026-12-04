@@ -4,6 +4,7 @@ const ATRIUM_FIN_MODES = ['none', 'open', 'shade', 'tracking'];
 const CANAL_ATRIUM_MODES = ['open', 'floor-glass', 'seasonal'];
 const ATRIUM_FIN = { chord: 0.72, spacing: 0.76 };
 const ATRIUM_ROOF_BANDS = [0, 0.33, 0.66, 1];
+const ATRIUM_FIN_VERTICES = [0, 1, 2, 0, 2, 3, 3, 2, 1, 3, 1, 0];
 
 function atriumEnvelopeOptions(model = null) {
   if (model?.atriumEnvelope) return model.atriumEnvelope;
@@ -16,13 +17,61 @@ function atriumEnvelopeOptions(model = null) {
 
 // The blade axis is tangential. Track the sun projected onto the radial section.
 function atriumFinTilt(mode, altitude, radialSun = 1) {
-  const limit = 82 * Math.PI / 180;
+  const open = 82 * Math.PI / 180;
   if (mode === 'none') return null;
-  if (mode === 'open' || (mode === 'tracking' && altitude <= 0)) return limit;
-  if (altitude <= 0) return 0;
-  const section = Math.atan2(Math.sin(altitude), Math.cos(altitude) * Math.abs(radialSun)),
-    direction = radialSun < 0 ? -1 : 1;
-  return direction * (mode === 'shade' ? clamp(section - Math.PI / 2, -limit, 0) : Math.min(section, limit));
+  if (mode === 'open') return open;
+  const parked = mode === 'shade' ? 0 : open;
+  if (altitude <= 0) return parked;
+  const up = Math.sin(altitude), section = Math.atan2(up, Math.cos(altitude) * radialSun),
+    target = mode === 'shade' ? section - Math.PI / 2 : section,
+    twilight = clamp(up / 0.045, 0, 1);
+  // Move into the solar position as the sun rises. Keep the signed radial
+  // projection so a blade can pass through vertical without flipping.
+  return parked + (target - parked) * twilight * twilight * (3 - 2 * twilight);
+}
+
+function atriumFinClock(model) {
+  if (!['shade', 'tracking'].includes(model.atriumEnvelope?.finMode)) return null;
+  const { date, clock } = siteWorkspace.renderConditions();
+  return date + '/' + clock;
+}
+
+function atriumFinCorners({ pivot, angle, length }, tilt) {
+  const [x, y, z] = pivot, c = Math.cos(angle), s = Math.sin(angle),
+    span = length / 2, run = ATRIUM_FIN.chord / 2 * Math.cos(tilt), rise = ATRIUM_FIN.chord / 2 * Math.sin(tilt);
+  const end = (tangent, radial) => [x - tangent * span * s + radial * run * c,
+    y + radial * rise, z + tangent * span * c + radial * run * s];
+  return [end(1, -1), end(1, 1), end(-1, 1), end(-1, -1)];
+}
+
+function atriumFinSolarAngles([x, y, z], bearing) {
+  return { altitude: Math.atan2(y, Math.hypot(x, z)), heading: Math.atan2(z, x) - bearing };
+}
+
+// The topology, color and finish buffers stay put. Move only the blade faces and edges.
+function poseAtriumFins(mesh, direction) {
+  if (!mesh.atriumFins) return;
+  const { mode, bearing, blades, solid, lines } = mesh.atriumFins;
+  if (mode === 'open') return;
+  const { altitude, heading } = atriumFinSolarAngles(direction, bearing),
+    stamp = Math.round(altitude * 900) + '/' + Math.round(heading * 900);
+  if (mesh.atriumFinRevision === stamp) return;
+  mesh.atriumFinRevision = stamp;
+  for (const [i, blade] of blades.entries()) {
+    const tilt = atriumFinTilt(mode, altitude, Math.cos(blade.angle - heading)),
+      corners = atriumFinCorners(blade, tilt), ix = Math.cos(blade.angle), iz = Math.sin(blade.angle),
+      nx = -ix * Math.sin(tilt), ny = Math.cos(tilt), nz = -iz * Math.sin(tilt);
+    for (const [j, corner] of ATRIUM_FIN_VERTICES.entries()) {
+      const at = solid + (i * 12 + j) * 10, sign = j < 6 ? 1 : -1;
+      [mesh.solid[at], mesh.solid[at + 1], mesh.solid[at + 2]] = corners[corner];
+      mesh.solid[at + 3] = sign * nx;
+      mesh.solid[at + 4] = sign * ny;
+      mesh.solid[at + 5] = sign * nz;
+    }
+    const at = lines + i * 20;
+    [mesh.lines[at], mesh.lines[at + 1], mesh.lines[at + 2]] = corners[1];
+    [mesh.lines[at + 10], mesh.lines[at + 11], mesh.lines[at + 12]] = corners[2];
+  }
 }
 
 // Distribute insulated cassettes across the canopy, with movable fins below glazed bays.
@@ -67,28 +116,32 @@ function drawAtriumRoofPanels(mesh, model, { inner, outer, point, glazeLayer, al
     }
   }
   if (finMode === 'none') return;
-  const sun = typeof climateStudySun === 'function' ? climateStudySun() : { altitude: 0.27, azimuth: Math.PI },
-    heading = Math.PI / 2 + sun.azimuth - (model.sitePlan?.angle ?? model.siteGeometry?.angle ?? 0);
+  const bearing = model.sitePlan?.angle ?? model.siteGeometry?.angle ?? siteWorkspace.drawingBearing * Math.PI / 180,
+    { altitude, heading } = atriumFinSolarAngles(siteWorkspace.renderConditions().light.direction, bearing),
+    blades = [], hangers = [];
+  mesh.atriumFins = { mode: finMode, bearing, blades, solid: mesh.solid.length, lines: mesh.lines.length };
   mesh.mark('Atrium_Solar_Fins', 'Adjustable fins below the glazed roof bays');
   for (const { u, v, a, b } of translucent) {
-    const tilt = atriumFinTilt(finMode, sun.altitude, Math.cos((a + b) / 2 - heading)),
-      bladeHalf = ATRIUM_FIN.chord / 2 * Math.cos(tilt), rise = ATRIUM_FIN.chord / 2 * Math.sin(tilt),
+    const angle = (a + b) / 2, tilt = atriumFinTilt(finMode, altitude, Math.cos(angle - heading)),
       count = Math.max(1, Math.round((v - u) / ATRIUM_FIN.spacing));
     for (let i = 0; i < count; i++) {
-      const radius = u + (v - u) * (i + 0.5) / count, inset = 0.055 / radius,
-        pivot = point(radius, a)[1] - 0.52,
-        blade = (angle, side, thickness = 0) => [(radius + side * bladeHalf) * Math.cos(angle),
-          pivot + side * rise + thickness, (radius + side * bladeHalf) * Math.sin(angle)],
-        corners = [blade(b - inset, -1), blade(b - inset, 1), blade(a + inset, 1), blade(a + inset, -1)];
+      const radius = u + (v - u) * (i + 0.5) / count, half = Math.max(0.004, (b - a) / 2 - 0.055 / radius),
+        pivot = point(radius * Math.cos(half), angle);
+      pivot[1] = point(radius, angle)[1] - 0.52;
+      const blade = { pivot, angle, length: 2 * radius * Math.sin(half) }, corners = atriumFinCorners(blade, tilt);
+      blades.push(blade);
       mesh.quad(...corners, shade);
       mesh.quad(...corners.slice().reverse(), shade);
       mesh.line(corners[1], corners[2], trim);
       if (i % 3 === 0) {
-        const [x, , z] = point(radius, a + inset);
-        mesh.line([x, pivot, z], [x, point(radius, a)[1], z], trim);
+        const [x, y, z] = point(radius, angle - half);
+        hangers.push([[x, pivot[1], z], [x, y, z]]);
       }
     }
   }
+  mesh.mark('Atrium_Solar_Fin_Hangers');
+  for (const [[x, bottom, z], [, top]] of hangers)
+    mesh.box(x, bottom, z, 0.028, top - bottom, 0.028, 0, trim);
 }
 
 function canalAtriumDescription(canal) {

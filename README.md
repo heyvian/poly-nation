@@ -9,6 +9,10 @@ In the web app, open **Files & export → Download Windows Studio** for the late
 
 Poly Nation Studio opens the same saved project in a native Godot Forward+ workspace. Use Model or Plan to inspect the design and Explore to walk at eye height. The renderer shades each fitted material at its real scale, with separate looks for grass, paving, concrete, timber, metal, snow, ice and moving water. Warm cutoff lights illuminate the paths and landings after dark. Choose Ultra for indirect lighting, screen-space reflections and contact shadows on a dedicated GPU. Studio caches the solved scene locally and checks for newer Windows releases on launch. [Windows download](https://github.com/heyvian/poly-nation/tree/desktop-distribution) · [Desktop build and feature coverage](desktop/README.md)
 
+Open **Project settings** in Studio to edit the loaded project in the bundled authoring workspace, including atrium bridges, solar fins, circulation, materials, site placement and rides. Choose **Apply and rebuild** to test the changes in the native viewer. **Save project as** writes the edited design to a portable JSON file.
+
+Under **Project settings → Building → Solar fins under glazing**, choose **Follow sun · Admit direct light** or **Follow sun · Block direct light**. The fins rotate on their tangential axes according to the Calgary sun at the project’s selected local date and time. On the web use the Site clock. In Studio use **Weather, daylight and season**. In both apps you can run a daylight cycle in Explore. **Fixed open** holds the fins at their 82° limit.
+
 Use **Site life** in Studio 0.3.9 to control the moving rides and cargo blimp, people and cyclists, and wildlife. Studio loads the motion and visibility choices saved in the project.
 
 Choose **Weather** in **Site**, **Render** or **Explore**, or use the weather selector next to the season in Studio. The presets change sky and lighting at the current project time. **Precipitation** gives summer scenes rain and winter scenes snow. The setting follows the project JSON. Studio freezes moving clouds and precipitation when Photo mode pauses time.

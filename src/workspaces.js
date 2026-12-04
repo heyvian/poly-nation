@@ -234,8 +234,8 @@ initCraneControls();
     if (!rationale.hidden) window.print();
   });
   const startupWorkspace = Object.hasOwn(workspaces, initialWorkspace) ? initialWorkspace : 'massing';
-  if (window.polyNationSceneBake) {
-    // The native viewer only needs the solver and geometry. Leave the browser workspaces closed.
+  if (window.polyNationSceneBake || window.polyNationProjectEditor) {
+    // Desktop supplies its project after loading these scripts.
     project.hidden = true;
     for (const { panel } of Object.values(workspaces)) panel.hidden = true;
   } else if (restoreSaved()) {

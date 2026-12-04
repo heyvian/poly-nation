@@ -26,8 +26,8 @@ ${GODOT_BIN:-godot} --headless --path "$stage/viewer" --export-release "Windows 
   cd "$app_root/desktop/baker"
   GOOS=windows GOARCH=amd64 CGO_ENABLED=0 ${GO_BIN:-go} build -trimpath -ldflags='-s -w -H windowsgui' -o "$stage/poly-nation-baker.exe" .
 )
-cp -R "$app_root/index.html" "$app_root/src" "$app_root/assets" "$stage/generator/"
-cp "$app_root/desktop/baker/scene.js" "$app_root/desktop/baker/life.js" "$app_root/desktop/baker/city.js" "$stage/generator/desktop/baker/"
+cp -R "$app_root/index.html" "$app_root/favicon.png" "$app_root/src" "$app_root/assets" "$stage/generator/"
+cp "$app_root/desktop/baker/"{scene,life,city,studio_host}.js "$stage/generator/desktop/baker/"
 cp "$app_root/desktop/WINDOWS.txt" "$stage/README.txt"
 cp -R "$app_root/desktop/licenses" "$stage/"
 archive="$destination/Poly-Nation-Studio-Windows-x64.zip"

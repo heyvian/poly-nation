@@ -144,6 +144,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
 
 function lightRenderScene(mesh, conditions, exposure, interior, cycling = false) {
   const { light, date, clock } = conditions, [x, y, z] = light.direction, angle = mesh.renderBearing;
+  poseAtriumFins(mesh, light.direction);
   mesh.renderLighting.daylight = exposure * light.direct / 0.43;
   mesh.renderLighting.interior = interior;
   updateModuleLights(mesh,conditions.minutes,interior);
@@ -314,7 +315,7 @@ const openRenderWorkspace = (() => {
       if (!renderer) fallback = createSoftwareRenderer(canvas);
     }
     const next = JSON.stringify([materials, siteWorkspace.revision, buildViewLayers().dockStructure,
-      state.craneStage, state.craneBearing, state.craneFloor, state.moduleCutPlans, climateFinStamp(model), siteWorkspace.renderRevision]);
+      state.craneStage, state.craneBearing, state.craneFloor, state.moduleCutPlans, siteWorkspace.renderRevision]);
     if (assembly && model === source && next === signature) { syncConditions(); return present(); }
     const changed = source !== model;
     source = model;

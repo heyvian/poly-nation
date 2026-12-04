@@ -10,7 +10,7 @@ signal capture_requested
 signal video_requested(speed: int)
 signal daylight_cycle_changed(duration: int)
 signal photo_requested
-signal regenerate(values: Dictionary)
+signal edit_requested
 signal lift_requested(stop: int)
 signal action_requested
 signal daylight_changed(date: String, minutes: float)
@@ -18,7 +18,6 @@ signal season_changed(season: String)
 signal weather_changed(weather: String)
 signal life_changed(setting: String, enabled: bool)
 signal city_context_changed(enabled: bool)
-signal web_requested
 signal update_requested
 
 const PAPER := "#fcfcf9"
@@ -34,9 +33,7 @@ var hint: Label
 var floor_select: OptionButton
 var lift_button: Button
 var lift_box: HBoxContainer
-var edit_box: VBoxContainer
-var fields: Dictionary = {}
-var initial_fields: Dictionary = {}
+var project_settings: Button
 var view_buttons: Dictionary = {}
 var fade: ColorRect
 var progress: ProgressBar
@@ -62,7 +59,6 @@ var update_box: VBoxContainer
 var update_button: Button
 var update_status: Label
 var mode: String = "Model"
-var busy := false
 
 func button(text: String, action: Callable) -> Button:
 	var item := Button.new()
@@ -189,6 +185,10 @@ func _ready() -> void:
 	details = label("Choose a Poly Nation project JSON or drop it into this window.")
 	action_column.add_child(details)
 	action_column.add_child(button("Open project…", func(): open_requested.emit()))
+	project_settings = button("Project settings…", func(): edit_requested.emit())
+	project_settings.tooltip_text = "Edit the building, materials and site in the full project editor"
+	project_settings.hide()
+	action_column.add_child(project_settings)
 	save_button = button("Save project as…", func(): save_requested.emit())
 	save_button.disabled = true
 	action_column.add_child(save_button)
@@ -285,56 +285,6 @@ func _ready() -> void:
 	city_context.toggled.connect(func(enabled): city_context_changed.emit(enabled))
 	action_column.add_child(city_context)
 	city_context.hide()
-	edit_box = VBoxContainer.new()
-	edit_box.add_theme_constant_override("separation", 8)
-	action_column.add_child(edit_box)
-	edit_box.add_child(HSeparator.new())
-	edit_box.add_child(label("Building", 19, GREEN))
-	for entry in [
-		["floors","Storeys",1,16], ["modules","Modules requested",0,200], ["seed","Variation",0,100000],
-		["areaCap","Area cap (m²)",500,100000], ["ringWidth","Ring width (m)",5,23], ["lobby","Lobby area (m²)",45,1000],
-		["section","Programme in core (%)"], ["split0","Infinite Rinse",0,100], ["split1","Love hotel",0,100],
-		["split2","Marine firehall",0,100], ["split3","Daycare",0,100], ["split4","Senior care",0,100],
-		["section","Site placement"], ["bearing","Bearing from north",0,359],
-	]:
-		if entry[0] == "section":
-			edit_box.add_child(HSeparator.new())
-			edit_box.add_child(label(entry[1],17,GREEN))
-			continue
-		var row := HBoxContainer.new()
-		var wording := label(entry[1])
-		wording.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		wording.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		wording.autowrap_mode = TextServer.AUTOWRAP_WORD
-		row.add_child(wording)
-		var number := SpinBox.new()
-		number.min_value = entry[2]
-		number.max_value = entry[3]
-		if entry[0] == "ringWidth":
-			number.step = 0.1
-		number.update_on_text_changed = true
-		number.custom_minimum_size.x = 87
-		row.add_child(number)
-		fields[entry[0]] = number
-		edit_box.add_child(row)
-	for definition in [["dockSeal",["summer","winter","secured"]],
-		["atriumBridges",["off","radial","aligned"]]]:
-		var row := HBoxContainer.new()
-		var wording := label({"dockSeal":"Dock setting","atriumBridges":"Atrium bridges"}[definition[0]])
-		wording.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		wording.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		wording.autowrap_mode = TextServer.AUTOWRAP_WORD
-		row.add_child(wording)
-		var picker := OptionButton.new()
-		for choice in definition[1]:
-			picker.add_item(choice.capitalize())
-		picker.set_meta("values",definition[1])
-		row.add_child(picker)
-		fields[definition[0]] = picker
-		edit_box.add_child(row)
-	edit_box.add_child(button("Apply and rebuild", _rebuild))
-	edit_box.add_child(button("Open full authoring tools", func(): web_requested.emit()))
-	edit_box.hide()
 	var foot := PanelContainer.new()
 	foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	foot.offset_top = -43
@@ -390,9 +340,11 @@ func set_status(message: String, working := false) -> void:
 	status.text = message
 	status.tooltip_text = message
 	progress.visible = working
-	busy = working
+	project_settings.disabled = working
 	season_picker.disabled = working
 	weather_picker.disabled = working
+	date_field.editable = not working
+	time_slider.editable = not working
 	photo_button.disabled = working or save_button.disabled
 	for option in life_options.values():
 		option.disabled = working
@@ -407,19 +359,7 @@ func show_project(filename: String, info: Dictionary, authored: Dictionary) -> v
 	details.text = "%d storeys  ·  %d installed modules\n%s" % [
 		int(info.get("floors", 0)),int(info.get("modules", 0)),
 		"Parcel 4" if info.get("district") else "Standalone building"]
-	for key in fields:
-		var value: Variant = authored.get("state", {}).get(key)
-		if key.begins_with("split"):
-			var shares: Array = authored.get("state", {}).get("split",[])
-			value = shares[int(key.substr(5))] if shares.size() == 5 else 0
-		elif key == "bearing":
-			value = authored.get("site",{}).get(key)
-		if value != null and fields[key] is OptionButton:
-			fields[key].select(maxi(0,fields[key].get_meta("values").find(value)))
-		elif value != null:
-			fields[key].set_value_no_signal(float(value))
-		initial_fields[key] = field_value(fields[key])
-	edit_box.show()
+	project_settings.show()
 	daylight_box.show()
 	life_box.show()
 	life_options.motion.set_pressed_no_signal(authored.site.get("motion",true))
@@ -494,21 +434,3 @@ func show_action(text: String) -> void:
 func _set_view_buttons(enabled: bool) -> void:
 	for item in view_buttons.values():
 		item.disabled = not enabled
-
-func _rebuild() -> void:
-	if busy:
-		return
-	var values := pending_changes()
-	if not values.is_empty():
-		regenerate.emit(values)
-
-func pending_changes() -> Dictionary:
-	var values := {}
-	for key in initial_fields:
-		var value: Variant = field_value(fields[key])
-		if value != initial_fields[key]:
-			values[key] = value
-	return values
-
-func field_value(field: Control) -> Variant:
-	return field.get_meta("values")[field.selected] if field is OptionButton else field.value

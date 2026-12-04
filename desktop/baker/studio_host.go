@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,9 +24,9 @@ func generatorRoot() (exe, root string, err error) {
 	return
 }
 
-// Unreal embeds the complete authoring workspace. Only the authenticated loopback
-// page can send a project to the renderer or receive a user-selected local file.
-func hostStudio(session string) error {
+// Both desktop views use the same bundled workspace. Only the authenticated
+// loopback page can read the current project or apply changes to it.
+func hostStudio(session, owner string) error {
 	_, root, err := generatorRoot()
 	if err != nil {
 		return err
@@ -35,6 +36,10 @@ func hostStudio(session string) error {
 		return err
 	}
 	index = bytes.Replace(index, []byte("</body>"), []byte("<script defer src=\"desktop/baker/studio_host.js\"></script></body>"), 1)
+	editing := owner != ""
+	if editing {
+		index = bytes.Replace(index, []byte("<title>"), []byte("<script>window.polyNationProjectEditor=true;</script><title>"), 1)
+	}
 	id := make([]byte, 24)
 	if _, err := rand.Read(id); err != nil {
 		return err
@@ -46,6 +51,8 @@ func hostStudio(session string) error {
 	}
 	defer listener.Close()
 	mux := http.NewServeMux()
+	finished := make(chan struct{})
+	var finish sync.Once
 	files := http.FileServer(http.Dir(root))
 	valid := func(req *http.Request, method string) bool {
 		return req.Method == method && subtle.ConstantTimeCompare([]byte(req.URL.Query().Get("key")), []byte(token)) == 1
@@ -80,7 +87,11 @@ func hostStudio(session string) error {
 		out.Header().Set("Content-Type", "application/json")
 		http.ServeFile(out, req, filepath.Join(session, "incoming.json"))
 	})
-	mux.HandleFunc("/__view_in_unreal", func(out http.ResponseWriter, req *http.Request) {
+	apply := "/__view_in_unreal"
+	if editing {
+		apply = "/__apply_project"
+	}
+	mux.HandleFunc(apply, func(out http.ResponseWriter, req *http.Request) {
 		if !valid(req, "POST") {
 			http.NotFound(out, req)
 			return
@@ -90,11 +101,32 @@ func hostStudio(session string) error {
 			return
 		}
 		out.WriteHeader(http.StatusNoContent)
+		if editing {
+			finish.Do(func() { close(finished) })
+		}
 	})
+	if editing {
+		mux.HandleFunc("/__cancel_project", func(out http.ResponseWriter, req *http.Request) {
+			if !valid(req, "POST") {
+				http.NotFound(out, req)
+				return
+			}
+			out.WriteHeader(http.StatusNoContent)
+			finish.Do(func() { close(finished) })
+		})
+	}
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	url := fmt.Sprintf("http://%s/?key=%s", listener.Addr(), token)
+	if editing {
+		url += "&load=1&engine=studio"
+	}
 	if err := os.WriteFile(filepath.Join(session, "workspace-url.txt"), []byte(url), 0600); err != nil {
 		return err
 	}
-	return server.Serve(listener)
+	if !editing {
+		return server.Serve(listener)
+	}
+	go server.Serve(listener)
+	defer server.Close()
+	return runProjectEditor(url, filepath.Join(filepath.Dir(session), "project-editor-runtime"), owner, finished)
 }

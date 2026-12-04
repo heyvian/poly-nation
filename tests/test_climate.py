@@ -80,6 +80,35 @@ with serve_lab(root) as url, sync_playwright() as p:
     }''')
     assert all(panels), panels
 
+    fins = page.evaluate('''() => {
+      const date = '2026-07-21', times = [540, 780, 1020], bearing = 104 * Math.PI / 180;
+      return ['tracking', 'shade', 'open'].map(mode => {
+        const envelope = { atriumEnvelope: { finMode: mode, opaqueFraction: 0.25 }, sitePlan: { angle: bearing } },
+          mesh = meshBuilder();
+        drawAtriumRoofPanels(mesh, envelope, { inner: 4, outer: 8, glazeLayer: 'Glass', alpha: 0.4,
+          point: (r, angle) => [r * Math.cos(angle), 10, r * Math.sin(angle)] });
+        const { solid, blades } = mesh.atriumFins, first = mesh.solid.slice(solid, solid + 120);
+        return times.every(minute => {
+          const direction = siteDaylight(date, minute).direction,
+            { altitude, heading } = atriumFinSolarAngles(direction, bearing),
+            c = Math.cos(altitude);
+          poseAtriumFins(mesh, direction);
+          if (mode === 'open') return first.every((value, i) => mesh.solid[solid + i] === value);
+          return blades.every(({ pivot, angle }, i) => {
+            const offset = solid + i * 120, normal = mesh.solid.slice(offset + 3, offset + 6),
+              radial = c * Math.cos(heading - angle), up = Math.sin(altitude),
+              light = [c * Math.cos(heading), up, c * Math.sin(heading)],
+              incidence = normal.reduce((sum, value, axis) => sum + value * light[axis], 0);
+            return pivot.every((value, axis) => Math.abs((mesh.solid[offset + axis] +
+              mesh.solid[offset + 20 + axis]) / 2 - value) < 1e-8) &&
+              (mode === 'tracking' ? Math.abs(incidence) < 0.14 :
+                incidence > 0.98 * Math.hypot(radial, up));
+          });
+        });
+      });
+    }''')
+    assert all(fins), fins
+
     page.locator('#climateDay').select_option('hot')
     expect(page.locator('#climateWeather')).to_contain_text('15.8 °C to 36.5 °C')
     page.locator('#climateFins').select_option('tracking')

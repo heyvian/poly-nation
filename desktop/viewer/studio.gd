@@ -10,6 +10,7 @@ const Photos = preload("res://photo_mode.gd")
 const ExploreVideo = preload("res://explore_video.gd")
 const RideAccess = preload("res://ride_access.gd")
 const ModuleLighting = preload("res://module_lighting.gd")
+const AtriumFins = preload("res://atrium_fins.gd")
 const Weather = preload("res://weather.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
@@ -32,6 +33,9 @@ var yaw := 0.0
 var pitch := 0.0
 var dragged := false
 var working := false
+var editor_process := -1
+var editor_session := ""
+var editor_rebuild := false
 var source_file := ""
 var cache := ""
 var scene_meta: Dictionary = {}
@@ -42,6 +46,7 @@ var finishes := Finishes.new()
 var lamps: Array[SpotLight3D] = []
 var lamp_locations: Array = []
 var module_lighting := ModuleLighting.new()
+var atrium_fins := AtriumFins.new()
 var light_exchange_phase := -1.0
 var last_light_center := Vector3.INF
 var darkness := 0.0
@@ -95,7 +100,7 @@ func _ready() -> void:
 	ui.photo_requested.connect(_toggle_photo)
 	ui.video_requested.connect(_video_dialog)
 	ui.daylight_cycle_changed.connect(_set_daylight_duration)
-	ui.regenerate.connect(_regenerate)
+	ui.edit_requested.connect(_edit_project)
 	ui.lift_requested.connect(_take_lift)
 	ui.action_requested.connect(_action)
 	ui.daylight_changed.connect(_daylight_changed)
@@ -104,7 +109,6 @@ func _ready() -> void:
 	ui.life_changed.connect(_life_changed)
 	ui.city_context_changed.connect(_show_city)
 	ui.update_requested.connect(_update_action)
-	ui.web_requested.connect(func(): OS.shell_open("https://heyvian.github.io/poly-nation/"))
 	frame_layer = ui.get_child(0)
 	get_window().min_size = Vector2i(670, 420)
 	get_window().files_dropped.connect(func(files):
@@ -144,6 +148,9 @@ func _ready() -> void:
 			break
 
 func _exit_tree() -> void:
+	if editor_process >= 0:
+		OS.kill(editor_process)
+	_clear_editor_files()
 	if video.active():
 		video.finish()
 	# Cached seasonal scenes are detached from the tree, so normal scene teardown
@@ -367,28 +374,57 @@ func _baker() -> String:
 		return override
 	return OS.get_executable_path().get_base_dir().path_join(BAKER_WINDOWS)
 
-func _regenerate(values: Dictionary) -> void:
-	if authored.is_empty() or working:
+func _edit_project() -> void:
+	if authored.is_empty() or working or photo.active:
 		return
-	var draft := authored.duplicate(true)
-	var reset_allocation := false
-	for key in values:
-		if key.begins_with("split"):
-			draft.state.split[int(key.substr(5))] = values[key]
-			reset_allocation = true
-		elif key == "bearing":
-			draft.site[key] = values[key]
-		else:
-			draft.state[key] = values[key]
-			reset_allocation = reset_allocation or key in ["seed","floors","modules","areaCap","ringWidth"]
-	if reset_allocation:
-		draft.state.allocationMoves = []
-	_open_draft(draft)
+	_finish_video()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	editor_session = ProjectSettings.globalize_path("user://project-editor/%d-%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	DirAccess.make_dir_recursive_absolute(editor_session)
+	var file := FileAccess.open(editor_session.path_join("incoming.json"), FileAccess.WRITE)
+	if file == null:
+		_clear_editor_files()
+		ui.set_status("The project editor could not write a local draft.")
+		return
+	file.store_string(JSON.stringify(authored))
+	file.close()
+	var parent := str(DisplayServer.window_get_native_handle(DisplayServer.WINDOW_HANDLE))
+	editor_process = OS.create_process(_baker(), PackedStringArray(["--edit-project", editor_session, parent]), false)
+	if editor_process < 0:
+		_clear_editor_files()
+		ui.set_status("The local project editor could not start.")
+		return
+	working = true
+	ui.set_status("Project settings open. Apply and rebuild to test your changes.", true)
+	while OS.is_process_running(editor_process):
+		await get_tree().create_timer(0.22).timeout
+	editor_process = -1
+	var request := editor_session.path_join("scene-request.json")
+	var message := FileAccess.get_file_as_string(editor_session.path_join("host-error.txt")).strip_edges()
+	var draft: Variant = JSON.parse_string(FileAccess.get_file_as_string(request)) if FileAccess.file_exists(request) else null
+	_clear_editor_files()
+	working = false
+	if draft is Dictionary and draft.get("state") is Dictionary:
+		editor_rebuild = true
+		_open_draft(draft)
+	elif not message.is_empty():
+		ui.set_status(message)
+	else:
+		ui.set_status("Project ready")
+
+func _clear_editor_files() -> void:
+	if editor_session.is_empty():
+		return
+	for name in DirAccess.get_files_at(editor_session):
+		DirAccess.remove_absolute(editor_session.path_join(name))
+	DirAccess.remove_absolute(editor_session)
+	editor_session = ""
 
 func _open_draft(draft: Dictionary) -> void:
 	var path := "user://design-draft.json"
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
+		editor_rebuild = false
 		ui.set_status("The local project draft could not be written.")
 		return
 	file.store_string(JSON.stringify(draft))
@@ -396,7 +432,7 @@ func _open_draft(draft: Dictionary) -> void:
 	_open_project(ProjectSettings.globalize_path(path), true)
 
 func _daylight_changed(date: String, minutes: float) -> void:
-	if authored.is_empty():
+	if authored.is_empty() or editor_process >= 0:
 		return
 	if not Daylight.valid_date(date):
 		ui.set_daylight(str(authored.site.sunDate),float(authored.site.sunTime))
@@ -511,6 +547,8 @@ func _verify_native_scene() -> void:
 		_fail("Native daylight differs from the project time and location.")
 		return
 	_daylight_changed(date,1410)
+	var fins := atrium_fins.instances
+	var night_blade := fins.get_instance_transform(0) if fins != null else Transform3D.IDENTITY
 	if sun.light_energy > 0.01:
 		_fail("The night control did not lower the sun.")
 		return
@@ -518,6 +556,12 @@ func _verify_native_scene() -> void:
 	if sun.light_energy < 0.2:
 		_fail("The day control did not restore sunlight.")
 		return
+	if fins != null and DisplayServer.get_name() != "headless":
+		var day_blade := fins.get_instance_transform(0)
+		var moved := not night_blade.basis.is_equal_approx(day_blade.basis)
+		if moved != (atrium_fins.mode != "open") or not day_blade.origin.is_equal_approx(night_blade.origin):
+			_fail("The daylight control did not pose the atrium fins at their fixed hinges.")
+			return
 	var module_doors := move_doors.filter(func(door): return not door.get("lobby",false))
 	if not module_doors.is_empty():
 		var door: Dictionary = module_doors[0]
@@ -1075,6 +1119,9 @@ func _install_scene(result: Dictionary) -> void:
 			await get_tree().process_frame
 	replacement.set_meta("studio_prepared",true)
 	var keep_view := not requested_season.is_empty()
+	var edited := editor_rebuild
+	var previous_focus := vec(scene_meta.focus) if edited else Vector3.ZERO
+	editor_rebuild = false
 	var old_site: Dictionary = authored.get("site",{})
 	if world != null:
 		remove_child(world)
@@ -1129,6 +1176,7 @@ func _install_scene(result: Dictionary) -> void:
 		lift_heights[int(stop.bank)] = float(stop.base)
 	lamp_locations = scene_meta.get("fields", [])
 	module_lighting.configure(scene_meta.get("moduleLighting",{}),baked_nodes)
+	atrium_fins.configure(world, scene_meta.get("atriumFins", {}))
 	light_exchange_phase = -1.0
 	last_light_center = Vector3.INF
 	add_child(world)
@@ -1136,8 +1184,11 @@ func _install_scene(result: Dictionary) -> void:
 	spawn_yaw = atan2(float(scene_meta.forward[2]) - entry.z, float(scene_meta.forward[0]) - entry.x)
 	if not keep_view:
 		daylight_preview = -1.0
-		focus = vec(scene_meta.focus)
-		radius = maxf(46.0, float(scene_meta.extent)*1.55)
+		if edited:
+			focus += vec(scene_meta.focus) - previous_focus
+		else:
+			focus = vec(scene_meta.focus)
+			radius = maxf(46.0, float(scene_meta.extent)*1.55)
 	walking_saved = keep_view and (mode == "Explore" or walking_saved)
 	_apply_sun()
 	working = false
@@ -1171,6 +1222,7 @@ func _apply_sun() -> void:
 	var date := str(authored.site.sunDate)
 	var minute := daylight_preview if mode == "Explore" and daylight_preview >= 0.0 else float(authored.site.sunTime)
 	var direction := Daylight.direction(date,minute,float(scene_meta.get("sunBearing",0)))
+	atrium_fins.follow(direction)
 	var twilight := clampf((direction.y+0.13)/0.37,0,1)
 	var warm := clampf(1.0-absf(direction.y-0.095)*6.5,0,1)
 	darkness = 1.0 - smoothstep(-0.14,0.10,direction.y)
@@ -1191,6 +1243,7 @@ func _apply_sun() -> void:
 
 func _fail(message: String) -> void:
 	working = false
+	editor_rebuild = false
 	requested_season = ""
 	if not authored.is_empty():
 		ui.set_season(str(authored.site.season))
@@ -1269,7 +1322,7 @@ func _set_walking_pov(eye: Vector3, forward: Vector3, up := Vector3.UP) -> void:
 		view.global_transform = pov
 
 func _unhandled_input(event: InputEvent) -> void:
-	if world == null or photo.capturing:
+	if world == null or photo.capturing or editor_process >= 0:
 		return
 	if photo.review_image != null:
 		if event.is_action_pressed("ui_cancel"):
