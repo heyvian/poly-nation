@@ -79,7 +79,7 @@ const exploreWorkspace = (() => {
 
   function updateAction() {
     const ride = rides.find(ride => around(feet,ride.anchor,ride.range)), closest = !passenger && !liftTrip && closestLift();
-    nearby = passenger || liftTrip ? null : (closest?.atDoor ? closest.stop : ride ?? null);
+    nearby = passenger || liftTrip ? null : (closest?.atDoor ? closest.stop : access.nearestRoomDoor(feet) ?? ride ?? null);
     const hint = closest && !closest.atDoor && closest.distance < 70
       ? 'Nearest lift · ' + Math.max(1,Math.round(closest.distance)) + ' m ' + closest.direction : '';
     if (liftHint.textContent !== hint) liftHint.textContent = hint;
@@ -91,6 +91,7 @@ const exploreWorkspace = (() => {
           passenger.exiting ? 'Cancel exit request' : 'Exit at the next stop')
       : queued ? 'Cancel boarding request' :
         nearby?.kind === 'lift' ? 'Enter lift' :
+        nearby?.kind === 'roomDoor' ? (nearby.open ? 'Close door' : 'Open door') + (nearby.label ? ' · '+nearby.label : '') :
         nearby ? (nearby.docked() ? 'Board ' : 'Queue for ') + nearby.name : 'No action nearby';
     const hideLift = !chooseFloor;
     if (liftField.hidden !== hideLift) liftField.hidden = hideLift;
@@ -224,6 +225,7 @@ const exploreWorkspace = (() => {
       queued = null;
       status.textContent = 'Boarding request cancelled.';
     } else if (nearby?.kind === 'lift') useLift();
+    else if (nearby?.kind === 'roomDoor') nearby.open = !nearby.open;
     else if (nearby?.docked()) board(nearby);
     else if (nearby) {
       queued = nearby;

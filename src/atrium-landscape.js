@@ -316,7 +316,7 @@ function drawAtriumBridgeTimber(mesh, radius, bridge, top, palette) {
 
 // The low ceramic band keeps its own joints at the workshop edge. Earth or
 // lime plaster sits above it between the actual room doors and stairs.
-function drawAtriumRoomFinish(mesh,model,floor,storey,palette,massingRooms=false) {
+function drawAtriumRoomFinish(mesh,model,floor,storey,palette,massingRooms=false,windows=new Map()) {
   if (!palette || palette.walls==='concrete') return;
   const r=model.r,bottom=storey.base+.022,top=storey.soffit-.026,
     walls=atriumHeatClearArcs(model,floor), wainscot=Math.min(top-.1,bottom+1.08);
@@ -327,21 +327,40 @@ function drawAtriumRoomFinish(mesh,model,floor,storey,palette,massingRooms=false
       spans=room.facadeFacing ? [[room.start+gap,k-door],[k+door,room.end-gap]] :
         [[room.start+gap,room.end-gap]];
     const surface=massingRooms && model.bandN===2 && !room.facadeFacing ? r+.13 : r;
-    for(const [a,b] of spans) for(const [lo,hi] of walls) for(const delta of [-TAU,0,TAU]) {
-      const u=Math.max(a+delta,lo),v=Math.min(b+delta,hi);
-      if((v-u)*r<.21) continue;
-      mesh.mark('Atrium_Earth_Plaster','Mineral plaster on the atrium room wall');
-      mesh.sector(surface-.019,surface+.007,u,v,wainscot,top-wainscot,palette.earth);
+    const window=windows.get(room), outline=massingRooms ? null : coreOutline(model);
+    function finish(u,v,low,high) {
+      if(v-u<1e-7 || high-low<1e-7) return;
+      if(high>wainscot) {
+        const y=Math.max(low,wainscot);
+        mesh.mark('Atrium_Earth_Plaster','Mineral plaster on the atrium room wall');
+        mesh.sector(surface-.019,surface+.007,u,v,y,high-y,palette.earth,null,false,null,outline);
+      }
+      const end=Math.min(high,wainscot);
+      if(end<=low) return;
       mesh.mark('Atrium_Wainscot_Mortar','Continuous backing at the ceramic joints');
-      mesh.sector(surface-.021,surface+.004,u,v,bottom,wainscot-bottom,rgb('#8c8271'));
+      mesh.sector(surface-.021,surface+.004,u,v,low,end-low,rgb('#8c8271'),null,false,null,outline);
       mesh.mark('Atrium_Ceramic_Wainscot','Glazed clay around the atrium');
       const n=Math.ceil((v-u)*r/.36), count=4, h=(wainscot-bottom)/count;
       for(let i=0;i<n;i++) for(let j=0;j<count;j++) {
         const s=u+(v-u)*i/n+.001/r,t=u+(v-u)*(i+1)/n-.001/r;
-        const y=bottom+j*h+.005,z=y+h-.010,face=surface-.037;
-        mesh.quad(mesh.ringPoint(face,s,y),mesh.ringPoint(face,t,y),mesh.ringPoint(face,t,z),mesh.ringPoint(face,s,z),
+        const y=Math.max(low,bottom+j*h)+.005,z=Math.min(end,bottom+(j+1)*h)-.005,face=surface-.037,
+          point=outline?.point ?? mesh.ringPoint;
+        if(t>s && z>y) mesh.quad(point(face,s,y),point(face,t,y),point(face,t,z),point(face,s,z),
           palette.tiles[(i*3+j*7+floor)%palette.tiles.length]);
       }
+    }
+    for(const [a,b] of spans) for(const [lo,hi] of walls) for(const delta of [-TAU,0,TAU]) {
+      const u=Math.max(a+delta,lo),v=Math.min(b+delta,hi);
+      if((v-u)*r<.21) continue;
+      const first=window && Math.max(u,window.start+delta), last=window && Math.min(v,window.end+delta);
+      if(!window || last<=first) {
+        finish(u,v,bottom,top);
+        continue;
+      }
+      finish(u,first,bottom,top);
+      finish(last,v,bottom,top);
+      finish(first,last,bottom,Math.min(top,window.bottom));
+      finish(first,last,Math.max(bottom,window.top),top);
     }
   }
 }

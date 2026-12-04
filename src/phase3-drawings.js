@@ -505,7 +505,7 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
   const bearing = site.bearing * Math.PI / 180,
     view = { ...state, floors: design.layers.length, inspect: 0, grid: false, xray: false, showRooms: true,
       programEditing: false, supports: true, showFacade: true, showModules: true, showRoofDeck: true, roof: true, craneStage: 'parked' },
-    preview = { assignments, view, craneSettings: view, programColors: false, finishJoints: false },
+    preview = { assignments, view, craneSettings: view, programColors: false, finishJoints: false, planSymbols: true },
     layers = { ...Object.fromEntries(Object.keys(BUILD_LAYERS).map(key => [key, true])),
       dockStructure: buildViewLayers().dockStructure, slabThickness: design.slabThickness },
     massing = buildMesh(design, false, view, preview),

@@ -48,6 +48,7 @@ var lamps: Array[SpotLight3D] = []
 var lamp_locations: Array = []
 var module_lighting := ModuleLighting.new()
 var atrium_fins := AtriumFins.new()
+var atrium_bounce: Array[OmniLight3D] = []
 var light_exchange_phase := -1.0
 var last_light_center := Vector3.INF
 var darkness := 0.0
@@ -549,12 +550,15 @@ func _verify_native_scene() -> void:
 	_daylight_changed(date,1410)
 	var fins := atrium_fins.instances
 	var night_blade := fins.get_instance_transform(0) if fins != null else Transform3D.IDENTITY
-	if sun.light_energy > 0.01:
+	if sun.light_energy > 0.01 or atrium_bounce.any(func(light): return light.visible):
 		_fail("The night control did not lower the sun.")
 		return
 	_daylight_changed(date,720)
 	if sun.light_energy < 0.2:
 		_fail("The day control did not restore sunlight.")
+		return
+	if scene_meta.has("atriumDaylight") and (atrium_bounce.size() != 9 or atrium_bounce.any(func(light): return not light.visible)):
+		_fail("The atrium did not receive its daytime diffuse fill.")
 		return
 	if fins != null and DisplayServer.get_name() != "headless":
 		var day_blade := fins.get_instance_transform(0)
@@ -562,7 +566,7 @@ func _verify_native_scene() -> void:
 		if moved != (atrium_fins.mode != "open") or not day_blade.origin.is_equal_approx(night_blade.origin):
 			_fail("The daylight control did not pose the atrium fins at their fixed hinges.")
 			return
-	var module_doors := move_doors.filter(func(door): return not door.get("lobby",false))
+	var module_doors := move_doors.filter(func(door): return not door.get("lobby",false) and not door.has("room"))
 	if not module_doors.is_empty():
 		var door: Dictionary = module_doors[0]
 		var along := Vector3(cos(door.yaw),0,sin(door.yaw))
@@ -588,6 +592,27 @@ func _verify_native_scene() -> void:
 		if float(door.amount) < 0.99 or baked_nodes[door.nodes[0]].position.length() < float(door.travel)-0.05 or walker.test_move(walker.transform,-along*1.13):
 			_fail("The glazed lobby doorway did not open across the public approach.")
 			return
+	var checked_rooms := 0
+	set_physics_process(false)
+	for door in move_doors.filter(func(leaf): return leaf.has("room")):
+		var along := Vector3(cos(door.yaw),0,sin(door.yaw))
+		walker.position = vec(door.sill) - along * 0.60 + Vector3.UP * 0.04
+		_update_doors(0.0)
+		if door_target != door or not walker.test_move(walker.transform, along*1.32):
+			_fail("A core programme door did not start closed and collidable: " + str(door.room))
+			return
+		_action()
+		_update_doors(1.0)
+		await get_tree().physics_frame
+		if not door.open or walker.test_move(walker.transform,along*1.32):
+			_fail("An open core programme door blocked its threshold: " + str(door.room))
+			return
+		door.open = false
+		_update_doors(1.0)
+		checked_rooms += 1
+	set_physics_process(true)
+	if checked_rooms > 0:
+		print("NATIVE_CORE_ROOMS %d closable door thresholds verified" % checked_rooms)
 	var access: Array = scene_meta.lift
 	if access.size() > 1:
 		var from: Dictionary = access[0]
@@ -1203,6 +1228,7 @@ func _install_scene(result: Dictionary) -> void:
 	lamp_locations = scene_meta.get("fields", [])
 	module_lighting.configure(scene_meta.get("moduleLighting",{}),baked_nodes)
 	atrium_fins.configure(world, scene_meta.get("atriumFins", {}))
+	_fit_atrium_bounce(scene_meta.get("atriumDaylight", {}))
 	light_exchange_phase = -1.0
 	last_light_center = Vector3.INF
 	add_child(world)
@@ -1244,6 +1270,45 @@ func _advance_daylight(delta: float) -> void:
 		ui.display_clock(daylight_preview)
 		_apply_sun()
 
+func _fit_atrium_bounce(atrium: Dictionary) -> void:
+	for light in atrium_bounce:
+		light.queue_free()
+	atrium_bounce.clear()
+	if atrium.is_empty():
+		return
+	var base := vec(atrium.center)
+	var r := float(atrium.radius)
+	var height := float(atrium.height)
+	# Approximate diffuse return from the lit floor and upper walls in the
+	# shaded atrium. The actual sun and SDFGI still supply the directional light.
+	for tier in 3:
+		for i in 3:
+			var angle := TAU*(float(i)/3.0+float(tier)/6.0)
+			var light := OmniLight3D.new()
+			light.position = base + Vector3(cos(angle)*r*.44,height*(.14+float(tier)*.28),sin(angle)*r*.44)
+			light.omni_range = r*.90
+			light.omni_attenuation = .78
+			light.light_color = Color("#eee4d3")
+			light.light_specular = 0.0
+			light.light_indirect_energy = 0.0
+			light.light_energy = 0.0
+			add_child(light)
+			atrium_bounce.append(light)
+
+func _light_atrium_bounce(direction: Vector3, cloud: float) -> void:
+	if atrium_bounce.is_empty():
+		return
+	var aperture: Dictionary = scene_meta.atriumDaylight
+	var glass := 1.0-float(aperture.get("opaqueFraction",0.0))
+	var fins := str(aperture.get("finMode","none"))
+	var transmission := 1.0 if fins == "none" else (0.55 if fins == "shade" or fins == "tracking" else 0.75)
+	var day := smoothstep(-.065,.43,direction.y)
+	var sky_light := day*glass*transmission*lerpf(1.0,.72,cloud)
+	for i in atrium_bounce.size():
+		var light := atrium_bounce[i]
+		light.light_energy = sky_light*(1.48+floorf(float(i)/3.0)*.22)
+		light.visible = light.light_energy > .002
+
 func _apply_sun() -> void:
 	var date := str(authored.site.sunDate)
 	var minute := daylight_preview if mode == "Explore" and daylight_preview >= 0.0 else float(authored.site.sunTime)
@@ -1259,6 +1324,7 @@ func _apply_sun() -> void:
 	sun.light_energy = 1.74*pow(maxf(direction.y,0),0.47)*float(weather.preset.get("sun",1.0))
 	sun.light_angular_distance = lerpf(.70,3.60,cloud)
 	sky.ambient_light_energy = lerpf(0.16,0.72,twilight)*float(weather.preset.get("diffuse",1.0))
+	_light_atrium_bounce(direction,cloud)
 	sky.fog_enabled = current_quality>0 or haze>.20
 	sky.fog_density = .00068+haze*.0044
 	sky.fog_light_color = weather.sky_material.get_shader_parameter("horizon")
@@ -1423,6 +1489,8 @@ func _action() -> void:
 		return
 	if not trip.is_empty():
 		_take_lift(ui.selected_lift())
+	elif not door_target.is_empty() and ride_access.ride.is_empty() and swing.seat < 0:
+		door_target.open = not door_target.open
 	elif not ride_access.ride.is_empty() or not ride_access.label().is_empty():
 		var on_ride := not ride_access.ride.is_empty()
 		var message := ride_access.interact()
@@ -1432,8 +1500,6 @@ func _action() -> void:
 			_board_ride()
 	elif not swing.label(walker.position).is_empty():
 		_swing_action()
-	elif not door_target.is_empty():
-		door_target.open = not door_target.open
 	else:
 		_take_lift(ui.selected_lift())
 
@@ -1523,11 +1589,13 @@ func _physics_process(delta: float) -> void:
 	_update_doors(delta)
 	var action := ""
 	if trip.is_empty() and not working:
-		action = ride_access.label()
-		if action.is_empty():
-			action = swing.label(walker.position)
-		if action.is_empty() and ride_access.ride.is_empty() and not door_target.is_empty():
-			action = "Close module door" if door_target.open else "Open module door"
+		if not door_target.is_empty() and ride_access.ride.is_empty() and swing.seat < 0:
+			var label := "door · " + str(door_target.room) if door_target.has("room") else "module door"
+			action = ("Close " if door_target.open else "Open ") + label
+		else:
+			action = ride_access.label()
+			if action.is_empty():
+				action = swing.label(walker.position)
 	ui.show_action(action)
 	if not action.is_empty() or not ride_access.ride.is_empty():
 		ui.show_lift([], -1)

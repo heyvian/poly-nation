@@ -2248,6 +2248,7 @@ const openDrawingWorkspace = (() => {
           assignments: sourceAssignments,
           view,
           structureView: false,
+          planSymbols: true,
           furnishedModules: settings.modulePlans,
           craneSettings: view,
           programColors: settings.mode === 'combined' || settings.mode === 'program',

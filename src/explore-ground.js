@@ -3,6 +3,7 @@
 // Index the rendered surfaces so a visitor can move freely through fitted routes, off the
 // district paths on dry ground, and across stairs and bridges at their actual elevations.
 function exploreGround(mesh) {
+  const ground = { surface, step, roomDoors:[] };
   const size = 4, cells = new Map(), key = (x, z) => Math.floor(x / size) * 65536 + Math.floor(z / size),
     walkable = [
       /^(Reference|Site terrain|.*(?:Promenade|_Plaza|Walkable|_Bridge_Deck|_Deck_Surface))/i,
@@ -31,7 +32,7 @@ function exploreGround(mesh) {
     if (group.cyclePart && !group.cyclePart.startsWith(GANTRY_CYCLE_MODULE)) continue;
     if (decoration.test(layer) && !/^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/.test(layer)) continue;
     // The lift trip keeps the visitor inside its car. Winter module doors open on approach.
-    if (/^Assembly_(?:Core_Lift_Cab(?:_Door)?|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
+    if (layer === CORE_ROOM_DOOR || /^Assembly_(?:Core_Lift_Cab(?:_Door)?|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
     const walks = walkable.some(pattern => pattern.test(layer)), blocks = obstacles.some(pattern => pattern.test(layer));
     if (!walks && !blocks) continue;
     for (const kind of ['solid', 'glass']) {
@@ -77,6 +78,13 @@ function exploreGround(mesh) {
   function blocked(x, z, y) {
     const cycle = mesh.craneExchange, dock = cycle?.docks.get(cycle.frame?.locked);
     if (dock && craneCycleWithinDock(dock, craneCycleLocalFeet(mesh,[x,y,z]), true)) return true;
+    for (const door of ground.roomDoors) {
+      const [hx,hy,hz] = door.hinge, px = x-hx, pz = z-hz;
+      if (Math.abs(y-hy)>.45 || Math.abs(px)>door.width+.26 || Math.abs(pz)>door.width+.26) continue;
+      const bearing = door.yaw+Math.PI/2-door.amount*1.56,
+        dx = Math.cos(bearing), dz = Math.sin(bearing), t = clamp(px*dx+pz*dz,0,door.width);
+      if ((px-t*dx)**2+(pz-t*dz)**2<.243**2) return true;
+    }
     for (const offset of cells.get(key(x,z))?.obstacles ?? []) {
       const a = offset < 0 ? mesh.glass : mesh.solid, i = offset < 0 ? -offset - 1 : offset;
       // Step over the vertical faces of treads while keeping the shoulders out of walls and guards.
@@ -106,7 +114,7 @@ function exploreGround(mesh) {
     }
     return at;
   }
-  return { surface, step };
+  return ground;
 }
 
 // Frustum-test static batches before submitting them to the GPU. Walking near a wall
@@ -115,7 +123,7 @@ function exploreDrawRanges(mesh, motion) {
   const ranges = {};
   for (const kind of ['solid', 'glass', 'lines']) {
     const a = mesh[kind], batch = [], count = kind === 'lines' ? 960 : 1440,
-      animated = mesh.groups.flatMap((group,i) => group.cyclePart || /^Crane_(Traveling|Caterpillar|Moat_Barrier|Drawbridge)|^Swing_Crown|^Assembly_(Core_Lift_(Cab|Cab_Door|Leaf)|(?:Module|Lobby)_Auto_Door)$/.test(group.layer)
+      animated = mesh.groups.flatMap((group,i) => group.cyclePart || group.layer === CORE_ROOM_DOOR || /^Crane_(Traveling|Caterpillar|Moat_Barrier|Drawbridge)|^Swing_Crown|^Assembly_(Core_Lift_(Cab|Cab_Door|Leaf)|(?:Module|Lobby)_Auto_Door)$/.test(group.layer)
         ? [[group[kind],mesh.groups[i+1]?.[kind] ?? a.length]] : []),
       movingAt = motion?.starts[kind] ?? a.length;
     // Bounds reference the scene's buffers. Animated ranges stay visible regardless of their initial pose.

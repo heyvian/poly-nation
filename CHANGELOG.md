@@ -1,5 +1,11 @@
 # Changelog
 
+## Core room doors and atrium daylight in Studio 0.3.48 and on the web
+
+- Fit hinged core room doors to corridor and shared-lobby openings. Use **E** to open or close a room door in Explore. Show the leaf and its swing in detailed cut plans.
+- Add tall and sill-height atrium windows to selected rooms. Fit the wall finish around the openings and draw glazing with lighter cut linework than the wall.
+- Give the Studio atrium a diffuse daylight fill that varies with the sun, clouds, glazing coverage and fins. The fill fades after sunset.
+
 ## Calgary context in Studio 0.3.47
 
 - Expand the surroundings using an October 2026 building-outline archive and reported or estimated roof heights. Add mapped neighboring blocks, downtown massing and an extended river and terrain backdrop.

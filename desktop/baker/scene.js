@@ -45,7 +45,7 @@ function desktopFinishResolver(placed, assignments) {
     const layerProfile = /Graffiti/.test(layer) ? 0 : /(?:^|[^a-z])ice(?:$|[^a-z])|frozen/i.test(layer) && !/Deflector/.test(layer) ? F.ice :
       /^Site Bow River (?:water|wheel opening)$/i.test(layer) ? F.river :
       /^Assembly_Dock_Stay_Fittings_L/.test(layer) ? F.brushed :
-      /^Assembly_Module_Private_Door$/.test(layer) ? S.timber :
+      /^(Assembly_Module_Private_Door|Assembly_Core_Room_Door)$/.test(layer) ? S.timber :
       /^Atrium_(?:Ceramic_Wainscot|Bathing_Pool_Ceramic|Filter_Bed_Ceramic)$/.test(layer) ? F.ceramic :
       /^Atrium_Earth_Plaster$/.test(layer) ? F.stucco :
       /^Atrium_Filter_Bed_(?:Media|Gravel)$/.test(layer) ? F.soil :
@@ -110,12 +110,12 @@ function desktopScene(mesh, center, finishResolver, live = false) {
       if (end <= from || layer === 'Swing_Crown_and_Seats' || localLayer === 'Module_Lighting_Pool' ||
           (live && layer === 'Atrium_Solar_Fins') ||
           (layer === 'Reference' && kind !== 'solid')) continue;
-      const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Module_Private_Door|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat|Companion|Hair))$/.exec(layer),
+      const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Core_Room_Door|Module_Private_Door|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat|Companion|Hair))$/.exec(layer),
         part = group.cyclePart ?? group.nativeMotion,
         binding = part ? 'Desktop_Motion' : movement?.[1] ?? '',
         label = part ?? name, cycleDoor = group.cyclePart && layer === 'Assembly_Module_Private_Door'
           ? `${layer}/${name}/${part}` : '',
-        physical = !binding || binding === 'Assembly_Module_Private_Door' ||
+        physical = !binding || binding === 'Assembly_Module_Private_Door' || binding === CORE_ROOM_DOOR ||
           group.cyclePart?.startsWith(GANTRY_CYCLE_MODULE) || group.cyclePart?.startsWith(GANTRY_CYCLE_GATE),
         occupied = /^(?:Site_Attraction|Site_Canal)_Passengers$/.test(layer) ? 'passenger' :
           layer === 'Site_Canal_Public_Travel' ? 'travel' : '';
@@ -295,6 +295,11 @@ async function bakeDesktopProject() {
       lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
     const lobbyFronts = lobbyEntranceFronts(placed),
+      roomDoors = mesh.groups.flatMap(group => {
+        const door = group.pick?.roomDoor, nodes = moving[CORE_ROOM_DOOR+'/'+group.name];
+        return door && nodes ? [{ nodes, sill:point(door.sill), hinge:point(door.hinge), yaw:door.yaw+angle,
+          reach:door.width/2+.48, private:true, room:door.label || 'Programme room' }] : [];
+      }),
       move = Object.entries(moving).filter(([key])=>/^Assembly_(?:(?:Module|Lobby)_Auto_Door|Module_Private_Door)\//.test(key)).map(([key,nodes])=>{
       const [layer,id,side] = key.split('/');
       if (layer === 'Assembly_Lobby_Auto_Door') {
@@ -320,7 +325,11 @@ async function bakeDesktopProject() {
       winter:conditions.winter, day:conditions.date, time:conditions.clock,
       weather:exportSiteWeather(mesh),
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
-      move, moving, swing, finishes, occupied, passengers, ...(life && {life}),
+      move:move.concat(roomDoors), moving, swing, finishes, occupied, passengers, ...(life && {life}),
+      ...(placed.greenhouse && placed.feature.ride?.roofPitch && { atriumDaylight: {
+        center:point([0,buildStorey(placed,0).base,0]), radius:placed.r, height:placed.feature.ride.roofPitch.eaveY-buildStorey(placed,0).base,
+        ...atriumEnvelopeOptions(placed)
+      } }),
       ...(live && mesh.atriumFins && { atriumFins: {
         mode:mesh.atriumFins.mode, chord:ATRIUM_FIN.chord, blades:mesh.atriumFins.blades
       } }),

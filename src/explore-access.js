@@ -98,7 +98,7 @@ function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
   const { mesh, placed } = scene, parts = new Map();
   for (const [i, group] of mesh.groups.entries()) {
     const { layer, name } = group;
-    if (!/^Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
+    if (layer !== CORE_ROOM_DOOR && !/^Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
     const buffers = ['solid','glass'].flatMap(kind => {
       const start = group[kind], end = mesh.groups[i + 1]?.[kind] ?? mesh[kind].length;
       if (start === end) return [];
@@ -155,6 +155,42 @@ function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
   for (const { id, centre, yaw, opening, slide } of lobbyEntranceFronts(placed))
     if (parts.has('Assembly_Lobby_Auto_Door/' + id + '/1'))
       doors.push({ id, door: toWorld(centre), yaw: yaw + angle, open: 0, layer: 'Lobby_Auto_Door', slide, reach: opening / 2 + 0.28 });
+  const roomDoors = mesh.groups.flatMap(group => {
+    const door = group.pick?.roomDoor;
+    return group.layer === CORE_ROOM_DOOR && door ? [{ ...door, kind:'roomDoor',
+      hinge:toWorld(door.hinge), sill:toWorld(door.sill), yaw:door.yaw+angle, amount:0, open:false,
+      part:parts.get(CORE_ROOM_DOOR+'/'+group.name) }] : [];
+  });
+  ground.roomDoors = roomDoors;
+  function rotateRoomDoor(door, amount) {
+    const [x,,z] = door.hinge, c = Math.cos(amount*1.56), s = Math.sin(amount*1.56);
+    for (const { kind, start, original, moved } of door.part.buffers) {
+      for (let i=0; i<original.length; i+=10) {
+        const dx = original[i]-x, dz = original[i+2]-z;
+        moved[i] = x+dx*c+dz*s;
+        moved[i+2] = z-dx*s+dz*c;
+        moved[i+3] = original[i+3]*c+original[i+5]*s;
+        moved[i+5] = original[i+5]*c-original[i+3]*s;
+        for (const offset of [0,2,3,5]) mesh[kind][start+i+offset] = moved[i+offset];
+      }
+      if (renderer) {
+        gl.bindBuffer(gl.ARRAY_BUFFER,renderer.buffers[kind]);
+        gl.bufferSubData(gl.ARRAY_BUFFER,start*4,moved);
+      }
+    }
+  }
+  function nearestRoomDoor(feet) {
+    let nearest = null, closest = 1.75;
+    for (const door of roomDoors) {
+      const [x,y,z] = sub(feet,door.sill), range = Math.hypot(x,z),
+        across = -x*Math.sin(door.yaw)+z*Math.cos(door.yaw);
+      if (range<closest && Math.abs(y)<.62 && Math.abs(across)<door.width/2+.48) {
+        nearest = door;
+        closest = range;
+      }
+    }
+    return nearest;
+  }
   function moveDoor(stop, open) {
     const angle = stop.yaw - Math.PI / 2;
     for (const side of [-1,1]) {
@@ -183,7 +219,15 @@ function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
         shift(door.layer, door.id + '/' + side, -s * slide, 0, c * slide);
       }
     }
+    for (const door of roomDoors) {
+      if (Math.hypot(...sub(feet,door.sill))>2.50) door.open = false;
+      const amount = clamp(door.amount+(door.open ? 1 : -1)*seconds*1.65,0,1);
+      if (amount === door.amount) continue;
+      door.amount = amount;
+      changed = true;
+      rotateRoomDoor(door,amount);
+    }
     return changed;
   }
-  return { stops, moveDoor, moveCab, updateEntryDoors };
+  return { stops, moveDoor, moveCab, updateEntryDoors, nearestRoomDoor };
 }

@@ -61,7 +61,13 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
     faces = [],
     edges = new Map(),
     lines = [],
-    indices = new Map(), entourage = new Map();
+    indices = new Map(), entourage = new Map(), planDoors = new Map();
+  for (const [i,group] of groups.entries()) {
+    if (parts[i] && group.layer === CORE_ROOM_DOOR_SYMBOL) {
+      const symbolY = mesh.lines[group.lines+1];
+      planDoors.set(group.name,{ low:symbolY-.035,high:symbolY-.035+group.pick.doorHeight });
+    }
+  }
   const loose = groups.map(({layer,pick}) => pick?.entourage || /^(?:Site_Firehall_(?:Rescue_Boat|Winter_Boat_Storage)|Crane_Cycle_Transfer_Barge|Site_(?:Canal_Public_Travel|Canal_Moored_Boats)|People|Visitors)(?:_|$)/.test(layer));
   function rememberGroup(group, vertices) {
     if (!loose[group]) return;
@@ -118,6 +124,8 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
         rememberGroup(group,face.vertices);
       }
       if (groups[group].layer === 'Site terrain') face.ground = true;
+      if (groups[group].layer === CORE_ROOM_DOOR) face.planDoor = planDoors.get(groups[group].name);
+      if (groups[group].layer === 'Assembly_Core_Atrium_Window_Glazing') face.interiorWindow = true;
       if (surfaceFinish[group]) face.surfaceFinish = true;
       faces.push(face);
       // DEM triangles occlude geometry and carry color. Their contours and shoreline
@@ -143,7 +151,8 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
       b = vertex(mesh.lines, i + 10);
     if (a !== b) {
       rememberGroup(group,[a,b]);
-      lines.push({ a, b, component, texture: mesh.textureStrokes?.has(i), entourage:loose[group] ? group : undefined });
+      const planDoor = groups[group].layer === CORE_ROOM_DOOR_SYMBOL ? planDoors.get(groups[group].name) : undefined;
+      lines.push({ a, b, component, texture: mesh.textureStrokes?.has(i), entourage:loose[group] ? group : undefined, planDoor });
     }
   }
   return { points, faces, edges: [...edges.values()], lines, model, entourage };
@@ -798,6 +807,10 @@ function renderDrawing(
   }
   const groundCut = groundFill && camera.el === Math.PI/2 && Math.min(...planes.filter(({normal,flip})=>
     !flip && normal[1]>.99999).map(({offset})=>offset));
+  const planCut = camera.el === Math.PI/2 ? Math.min(...planes.filter(({normal,flip}) =>
+    !flip && normal[1]>.99999).map(({offset}) => offset)) : Infinity,
+    drawDoorSymbol = door => door && planCut > door.low+.035 && planCut < door.high,
+    windowCuts = [];
   const groundMask = groundFill && Number.isFinite(groundCut) ? new Uint8ClampedArray(width*height*4) : null;
   if (groundMask) for (const face of geometry.faces) {
     if (!face.ground) continue;
@@ -808,7 +821,7 @@ function renderDrawing(
     rasterDrawingPolygon(depth,width,height,trimDrawingFace(cover,clips),groundMask,[190,168,138]);
   }
   for (const face of geometry.faces) {
-    if (hiddenEntourage.has(face.entourage)) continue;
+    if (hiddenEntourage.has(face.entourage) || drawDoorSymbol(face.planDoor)) continue;
     const triangle = face.vertices.map((index) => projected[index]);
     if (capSegments.length && face.cutGroup != null)
       for (const [i, groups] of capSegments.entries())
@@ -844,7 +857,7 @@ function renderDrawing(
           Math.abs(drawingDistance(a, plane)) < 1e-6 &&
           Math.abs(drawingDistance(b, plane)) < 1e-6
         )
-          cutLines.push([a, b]);
+          (face.interiorWindow ? windowCuts : cutLines).push([a,b]);
       }
     }
   }
@@ -955,8 +968,12 @@ function renderDrawing(
         });
       });
   }
+  for (const [a,b] of windowCuts) strokeVisible(a,b,(command,from,to) => marks.push({
+    command,from,to,depth:(from[2]+to[2])/2,component:'core',detail:1
+  }),Math.abs(a[2]-frontDepth)<1e-7 && Math.abs(b[2]-frontDepth)<1e-7);
   for (const edge of geometry.edges) {
-    const {start,end} = edge, faces = hiddenEntourage.size ? edge.faces.filter(face=>!hiddenEntourage.has(face.entourage)) : edge.faces;
+    const {start,end} = edge, faces = hiddenEntourage.size || Number.isFinite(planCut) ?
+      edge.faces.filter(face=>!hiddenEntourage.has(face.entourage) && !drawDoorSymbol(face.planDoor)) : edge.faces;
     if (!faces.length) continue;
     const first = faces[0];
     // Silhouette edges face the lens itself in a section perspective.
@@ -985,8 +1002,9 @@ function renderDrawing(
     if (silhouette || crease || joint)
       strokeModelEdge(start, end, first.component, silhouette ? 0 : 0.52, false, bodies);
   }
-  for (const { a, b, component, texture, entourage } of geometry.lines)
-    if (!hiddenEntourage.has(entourage)) strokeModelEdge(a, b, component, 1, texture);
+  for (const { a, b, component, texture, entourage, planDoor } of geometry.lines)
+    if (!hiddenEntourage.has(entourage) && (!planDoor || drawDoorSymbol(planDoor)))
+      strokeModelEdge(a, b, component, 1, texture);
   const ranked = pens.widths
       .map((width, index) => ({ width, index }))
       .sort((a, b) => b.width - a.width),

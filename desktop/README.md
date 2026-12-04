@@ -22,10 +22,13 @@ The directions below cover the current Godot download. The source for the Unreal
 - Tracking atrium fins follow Calgary daylight when scrubbing the clock or running Explore’s daylight cycle. Choose whether they admit or block direct light under **Solar fins under glazing** in the editor.
 - Neighboring homes share fitted clotheslines with draped garments and bedding. Daycare lines also carry children's artwork, pennants and birthday banners. Some lines span neighboring terraces on deck-edge posts, leaving the gantry exchange bays clear.
 - **Ultra** adds indirect lighting and screen-space reflections to the dynamic shadows, lighting and physically based surface finishes. **Smooth** uses a lower internal resolution. Use **Save screenshot** to capture the 3D viewport.
+- Press **E** at a core room door in Explore. Selected common and work rooms have tall or sill-height windows to the atrium.
 
 ## Realistic surfaces and site lighting
 
 Studio assigns physical surface profiles from the fitted project, including the unique cassette finishes, individual material overrides, painted vehicle shells and roof materials. Wood, concrete, paving, metals, fabric, grass, and snow have their own scale, surface relief and reflection response. Ferris wheel glazing is clear face-on, with stronger reflections at grazing angles. The cabin framework, wheel bearings and coaster bogies have their own modeled hardware. Open water travels from northwest to southeast, with a faster surface pattern on the Bow River than in the canals. Winter ice stays still.
+
+A local diffuse fill represents skylight scattered by the greenhouse surfaces. It changes with sun height, weather, roof glazing coverage and fin mode, and fades at night. This is a rendering approximation for the glazed interior.
 
 After dark, warm light falls from the existing hooded fixtures onto paths, balconies, bridges and ride platforms. Studio prioritizes shadowed lights near the current view. Soft warm pools stay visible on the paths and decks when you look down from the tower swings or fly the Photo Mode drone. They fade in at dusk and follow the same fitted footprint as the shielded fixtures. Use **Ultra** on a dedicated GPU to see the stronger indirect light and water reflections.
 
