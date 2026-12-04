@@ -38,14 +38,18 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) == 4 && os.Args[1] == "--update" {
-		if err := stageUpdate(os.Args[2], os.Args[3], godotRelease); err != nil {
+	if (len(os.Args) == 4 || len(os.Args) == 5) && os.Args[1] == "--update" {
+		var report func(string)
+		if len(os.Args) == 5 {
+			report = func(message string) { _ = os.WriteFile(os.Args[4], []byte(message), 0600) }
+		}
+		if err := stageUpdate(os.Args[2], os.Args[3], godotRelease, report); err != nil {
 			log.Fatal(err)
 		}
 		return
 	}
 	if len(os.Args) == 4 && os.Args[1] == "--update-unreal" {
-		if err := stageUpdate(os.Args[2], os.Args[3], unrealRelease); err != nil {
+		if err := stageUpdate(os.Args[2], os.Args[3], unrealRelease, nil); err != nil {
 			log.Fatal(err)
 		}
 		return

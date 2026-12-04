@@ -17,6 +17,12 @@ signal daylight_changed(date: String, minutes: float)
 signal season_changed(season: String)
 signal life_changed(setting: String, enabled: bool)
 signal web_requested
+signal update_requested
+
+const PAPER := "#fcfcf9"
+const LINE := "#d9ddd6"
+const INK := Color("#26322f")
+const GREEN := Color("#294e3e")
 
 var status: Label
 var project_name: Label
@@ -47,6 +53,9 @@ var action_button: Button
 var save_button: Button
 var capture_button: Button
 var photo_button: Button
+var update_box: VBoxContainer
+var update_button: Button
+var update_status: Label
 var mode: String = "Model"
 var busy := false
 
@@ -57,7 +66,7 @@ func button(text: String, action: Callable) -> Button:
 	item.pressed.connect(action)
 	return item
 
-func label(text: String, font: int = 14, color: Color = Color("#b8c8c3")) -> Label:
+func label(text: String, font: int = 14, color: Color = Color("#596a61")) -> Label:
 	var item := Label.new()
 	item.text = text
 	item.add_theme_font_size_override("font_size", font)
@@ -73,17 +82,31 @@ func box_style(color: String, margin: float) -> StyleBoxFlat:
 
 func make_theme() -> Theme:
 	var skin := Theme.new()
-	skin.default_font_size = 15
+	skin.default_font_size = 14
 	for type in ["Button", "OptionButton", "LineEdit"]:
 		for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-			var colors := {"normal":"#253833","hover":"#35534a","pressed":"#426e5f","disabled":"#293431","focus":"#507969"}
-			var style := box_style(colors[state], 9)
+			var colors := {"normal":PAPER,"hover":"#e7ebe4","pressed":"#294e3e","disabled":"#f2f3ef","focus":"#00000000"}
+			var style := box_style(colors[state], 8)
 			style.set_corner_radius_all(5)
+			style.set_border_width_all(2 if state == "focus" else 1)
+			style.border_color = Color("#447763" if state == "focus" else LINE)
 			skin.set_stylebox(state, type, style)
-		skin.set_color("font_color", type, Color("#e5ede7"))
-		skin.set_color("font_disabled_color", type, Color("#82918b"))
-	skin.set_color("font_color", "Label", Color("#dce7e1"))
+		skin.set_color("font_color", type, INK)
+		skin.set_color("font_disabled_color", type, Color("#77847d"))
+		skin.set_color("font_pressed_color", type, Color(PAPER))
+	skin.set_color("font_color", "Label", INK)
+	skin.set_color("font_color", "CheckBox", INK)
+	skin.set_color("font_hover_color", "CheckBox", GREEN)
+	var separator := box_style(LINE, 0)
+	separator.content_margin_top = 1
+	skin.set_stylebox("separator","HSeparator",separator)
 	return skin
+
+func panel_style(edge: Side) -> StyleBoxFlat:
+	var panel := box_style(PAPER,15)
+	panel.set_border_width(edge,1)
+	panel.border_color = Color(LINE)
+	return panel
 
 func _ready() -> void:
 	var screen := CanvasLayer.new()
@@ -102,13 +125,20 @@ func _ready() -> void:
 	toolbar = PanelContainer.new()
 	toolbar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	toolbar.offset_bottom = 69
-	toolbar.add_theme_stylebox_override("panel", box_style("#17251f", 15))
+	toolbar.add_theme_stylebox_override("panel", panel_style(SIDE_BOTTOM))
 	base.add_child(toolbar)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 13)
 	toolbar.add_child(top)
 	# The wordmark sets its full minimum width before the spacer takes the remaining room.
-	wordmark = label("Poly Nation Studio", 23, Color("#eff3df"))
+	var mark := TextureRect.new()
+	mark.texture = preload("res://studio-icon.png")
+	mark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	mark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	mark.custom_minimum_size = Vector2(37,37)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(mark)
+	wordmark = label("Poly Nation Studio", 23, GREEN)
 	wordmark.autowrap_mode = TextServer.AUTOWRAP_OFF
 	wordmark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(wordmark)
@@ -139,7 +169,7 @@ func _ready() -> void:
 	side.offset_top = 69
 	side.offset_right = 286
 	side.offset_bottom = -44
-	side.add_theme_stylebox_override("panel", box_style("#192720f5", 15))
+	side.add_theme_stylebox_override("panel", panel_style(SIDE_RIGHT))
 	base.add_child(side)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -149,7 +179,7 @@ func _ready() -> void:
 	action_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	action_column.add_theme_constant_override("separation", 10)
 	scroll.add_child(action_column)
-	project_name = label("Open a project", 20, Color("#eff3df"))
+	project_name = label("Open a project", 20, GREEN)
 	action_column.add_child(project_name)
 	details = label("Choose a Poly Nation project JSON or drop it into this window.")
 	action_column.add_child(details)
@@ -160,11 +190,19 @@ func _ready() -> void:
 	capture_button = button("Save screenshot…", func(): capture_requested.emit())
 	capture_button.disabled = true
 	action_column.add_child(capture_button)
+	update_box = VBoxContainer.new()
+	update_box.visible = OS.get_name() == "Windows"
+	action_column.add_child(update_box)
+	update_box.add_child(HSeparator.new())
+	update_status = label("", 12)
+	update_box.add_child(update_status)
+	update_button = button("Check for updates",func(): update_requested.emit())
+	update_box.add_child(update_button)
 	daylight_box = VBoxContainer.new()
 	daylight_box.add_theme_constant_override("separation", 7)
 	action_column.add_child(daylight_box)
 	daylight_box.add_child(HSeparator.new())
-	daylight_box.add_child(label("Daylight and season", 18, Color("#eff3df")))
+	daylight_box.add_child(label("Daylight and season", 18, GREEN))
 	var date_row := HBoxContainer.new()
 	date_row.add_theme_constant_override("separation", 10)
 	# The compact sidebar uses wrapping for paragraphs, while inline field labels
@@ -204,7 +242,7 @@ func _ready() -> void:
 	action_column.add_child(explore_box)
 	action_column.move_child(explore_box,daylight_box.get_index())
 	explore_box.add_child(HSeparator.new())
-	explore_box.add_child(label("Explore camera",18,Color("#eff3df")))
+	explore_box.add_child(label("Explore camera",18,GREEN))
 	explore_box.add_child(label("Daylight cycle"))
 	var cycle := OptionButton.new()
 	for choice in [["Paused",0],["24 hours in 5 min",300],["24 hours in 2 min",120],["24 hours in 1 min",60],["24 hours in 30 sec",30]]:
@@ -223,7 +261,7 @@ func _ready() -> void:
 	life_box = VBoxContainer.new()
 	action_column.add_child(life_box)
 	life_box.add_child(HSeparator.new())
-	life_box.add_child(label("Site life", 18, Color("#eff3df")))
+	life_box.add_child(label("Site life", 18, GREEN))
 	for entry in [["motion","Animate rides and blimp"],["people","Show people and cyclists"],["wildlife","Show wildlife"]]:
 		var key: String = entry[0]
 		var option := CheckBox.new()
@@ -236,7 +274,7 @@ func _ready() -> void:
 	edit_box.add_theme_constant_override("separation", 8)
 	action_column.add_child(edit_box)
 	edit_box.add_child(HSeparator.new())
-	edit_box.add_child(label("Building", 19, Color("#eff3df")))
+	edit_box.add_child(label("Building", 19, GREEN))
 	for entry in [
 		["floors","Storeys",1,16], ["modules","Modules requested",0,200], ["seed","Variation",0,100000],
 		["areaCap","Area cap (m²)",500,100000], ["ringWidth","Ring width (m)",5,23], ["lobby","Lobby area (m²)",45,1000],
@@ -246,7 +284,7 @@ func _ready() -> void:
 	]:
 		if entry[0] == "section":
 			edit_box.add_child(HSeparator.new())
-			edit_box.add_child(label(entry[1],17,Color("#eff3df")))
+			edit_box.add_child(label(entry[1],17,GREEN))
 			continue
 		var row := HBoxContainer.new()
 		var wording := label(entry[1])
@@ -285,7 +323,7 @@ func _ready() -> void:
 	var foot := PanelContainer.new()
 	foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	foot.offset_top = -43
-	foot.add_theme_stylebox_override("panel", box_style("#17251f", 10))
+	foot.add_theme_stylebox_override("panel", panel_style(SIDE_TOP))
 	base.add_child(foot)
 	var foot_row := HBoxContainer.new()
 	foot.add_child(foot_row)
@@ -325,6 +363,13 @@ func _ready() -> void:
 	base.add_child(action_button)
 	action_button.hide()
 	_set_view_buttons(false)
+
+func show_update(version: String, message: String, waiting: bool = false, ready: bool = false) -> void:
+	update_status.text = "Studio " + version
+	if not message.is_empty():
+		update_status.text += "\n" + message
+	update_button.disabled = waiting
+	update_button.text = "Restart to update" if ready else "Check for updates"
 
 func set_status(message: String, working := false) -> void:
 	status.text = message
@@ -425,13 +470,17 @@ func _set_view_buttons(enabled: bool) -> void:
 func _rebuild() -> void:
 	if busy:
 		return
-	var values := {}
-	for key in fields:
-		var value: Variant = field_value(fields[key])
-		if value != initial_fields.get(key):
-			values[key] = value
+	var values := pending_changes()
 	if not values.is_empty():
 		regenerate.emit(values)
+
+func pending_changes() -> Dictionary:
+	var values := {}
+	for key in initial_fields:
+		var value: Variant = field_value(fields[key])
+		if value != initial_fields[key]:
+			values[key] = value
+	return values
 
 func field_value(field: Control) -> Variant:
 	return field.get_meta("values")[field.selected] if field is OptionButton else field.value

@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio updates, branding and drone camera in 0.3.29
+
+- Check for Windows updates at launch and hourly in the background. Show download and restart status in Studio, verify the release archive, and reopen the current project when restarting from the app.
+- Use the Poly Nation ring mark in the Windows executable and Studio toolbar. Carry the web app’s cream surfaces and green controls into the desktop workspace.
+- Add a free-flying drone camera to Photo mode. It works while time is paused and uses the same lens, exposure and PNG capture controls as the main camera.
+
 ## Gantry exchange clearance and Windows Studio 0.3.28
 
 - Use four outboard vertical hoist lines and retractable chassis pins. A telescoping underfloor guide moves the cassette between the dock and the open lift zone. Keep the two dry staging cribs and select a new seeded order among the fitted docks each round.

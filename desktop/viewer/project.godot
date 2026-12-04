@@ -2,6 +2,7 @@ config_version=5
 
 [application]
 config/name="Poly Nation Studio"
+config/icon="res://studio-icon.png"
 run/main_scene="res://studio.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 

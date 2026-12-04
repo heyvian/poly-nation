@@ -64,6 +64,8 @@ var design_hash := ""
 var pending_design_hash := ""
 var lift_heights: Dictionary = {}
 var desktop_version := ""
+var checking_updates := false
+var resume_snapshot := ""
 var smoke := false
 var smoke_winter := ""
 var entry := Vector3.ZERO
@@ -92,6 +94,7 @@ func _ready() -> void:
 	ui.daylight_changed.connect(_daylight_changed)
 	ui.season_changed.connect(_season_changed)
 	ui.life_changed.connect(_life_changed)
+	ui.update_requested.connect(_update_action)
 	ui.web_requested.connect(func(): OS.shell_open("https://heyvian.github.io/poly-nation/"))
 	frame_layer = ui.get_child(0)
 	get_window().min_size = Vector2i(670, 420)
@@ -111,9 +114,20 @@ func _ready() -> void:
 		working = true
 		_start_loading(args[1])
 		return
-	if _use_staged_update():
+	if _launch_update(_staged_update(),args):
 		return
-	_check_updates()
+	if OS.get_name() == "Windows":
+		var schedule := Timer.new()
+		schedule.wait_time = 3600
+		add_child(schedule)
+		schedule.timeout.connect(_check_updates)
+		schedule.start()
+		_check_updates()
+	if args.size() == 3 and args[0] == "--resume-update" and args[1].get_base_dir() == OS.get_user_data_dir():
+		resume_snapshot = args[1]
+		source_file = args[2]
+		_open_project(resume_snapshot,true)
+		return
 	for arg in args:
 		if arg.to_lower().ends_with(".json"):
 			_open_project(arg)
@@ -790,6 +804,18 @@ func _verify_explore_daylight() -> bool:
 func _verify_photo() -> bool:
 	var original := view.fov
 	_toggle_photo()
+	var ride_view := view.global_transform
+	photo.set_drone(true)
+	photo.look_from_drone(Vector2(32,-24))
+	for i in 20:
+		photo.fly(0.05,Vector3(0,1,-1),false)
+	if view.global_position.y < ride_view.origin.y + 3.0 or view.global_transform.basis.is_equal_approx(ride_view.basis):
+		_fail("The Photo mode drone could not fly and turn while time was paused.")
+		return false
+	photo.set_drone(false)
+	if not view.global_transform.is_equal_approx(ride_view):
+		_fail("Returning from the drone camera did not restore the previous view.")
+		return false
 	var seconds := water_seconds
 	var time := site_motion.clock
 	_process(0.25)
@@ -811,7 +837,7 @@ func _verify_photo() -> bool:
 	if photo.active or not is_equal_approx(original,view.fov):
 		_fail("Exiting Photo mode did not restore the Explore camera.")
 		return false
-	print("NATIVE_PHOTO clocks and optics verified")
+	print("NATIVE_PHOTO clocks, optics and drone flight verified")
 	return true
 
 func _read_scene(path: String) -> Dictionary:
@@ -915,6 +941,9 @@ func _install_scene(result: Dictionary) -> void:
 	_apply_sun()
 	working = false
 	ui.show_project(source_file if not source_file.is_empty() else "Poly Nation",scene_meta,authored)
+	if not resume_snapshot.is_empty():
+		DirAccess.remove_absolute(resume_snapshot)
+		resume_snapshot = ""
 	_change_mode(mode)
 	ui.set_status("Project ready")
 
@@ -1011,6 +1040,8 @@ func _orbit_view() -> void:
 		view.look_at(focus)
 
 func _walk_view() -> void:
+	if photo.drone:
+		return
 	if not ride_access.ride.is_empty():
 		var seat := ride_access.eye()
 		var along := seat[1].rotated(seat[2],-yaw)
@@ -1053,8 +1084,15 @@ func _unhandled_input(event: InputEvent) -> void:
 					sprint = (sprint+1)%WALK_SPEEDS.size()
 					ui.show_speed(WALK_SPEEDS[sprint])
 			KEY_E:
-				_action()
-				return
+				if not photo.drone:
+					_action()
+					return
+	if photo.drone:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			photo.look_from_drone(event.relative)
+		return
 	if event is InputEventMouseButton:
 		if mode == "Explore":
 			if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -1116,6 +1154,14 @@ func _show_seasonal_visitors() -> void:
 			baked_nodes[id].visible = show_people
 
 func _process(delta: float) -> void:
+	if photo.drone and not photo.capturing:
+		var flight := Vector3.ZERO
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and get_window().has_focus():
+			flight = Vector3(int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),
+				int(Input.is_physical_key_pressed(KEY_E))-int(Input.is_physical_key_pressed(KEY_Q)),
+				int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W)))
+		photo.fly(delta,flight,Input.is_physical_key_pressed(KEY_SHIFT))
+		_update_lights(view.position)
 	if world == null or photo.active and not photo.playing:
 		return
 	_advance_daylight(delta)
@@ -1137,7 +1183,7 @@ func _physics_process(delta: float) -> void:
 	if rides_running or photo.active or on_swing or swing.queued or swing.active and smoke:
 		swing.advance(delta,walker.position,(rides_running or photo.active) and not smoke)
 	if mode != "Explore":
-		_update_lights(focus)
+		_update_lights(view.position if photo.drone else focus)
 		return
 	if swing.landed:
 		_leave_swing()
@@ -1219,7 +1265,7 @@ func _leave_swing() -> void:
 
 func _walk(delta: float) -> void:
 	var motion := Vector2.ZERO
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if not photo.drone and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		motion = Vector2(
 			int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),
 			int(Input.is_physical_key_pressed(KEY_W))-int(Input.is_physical_key_pressed(KEY_S))).normalized()
@@ -1443,28 +1489,92 @@ func _update_lights(at: Vector3) -> void:
 			light.spot_attenuation = 1.15 if outside else 0.87
 			light.shadow_enabled = i < (6 if high else 3) and current_quality > 0
 
-func _use_staged_update() -> bool:
+func _staged_update() -> String:
 	if OS.get_name() != "Windows":
-		return false
+		return ""
 	var next := FileAccess.get_file_as_string("user://next-version.txt").strip_edges()
 	var expression := RegEx.create_from_string("^desktop-v[0-9]+\\.[0-9]+\\.[0-9]+$")
 	if expression.search(next) == null:
-		return false
+		return ""
 	var candidate := next.trim_prefix("desktop-v").split(".")
 	var installed := desktop_version.split(".")
-	var upgrade := false
 	for i in range(3):
-		if int(candidate[i]) != int(installed[i]):
-			upgrade = int(candidate[i]) > int(installed[i])
-			break
-	if not upgrade:
+		if int(candidate[i]) == int(installed[i]):
+			continue
+		if int(candidate[i]) > int(installed[i]):
+			var folder := ProjectSettings.globalize_path("user://versions/"+next)
+			for file in [STUDIO_EXE,"Poly Nation Studio.pck",BAKER_WINDOWS,"generator/index.html"]:
+				if not FileAccess.file_exists(folder.path_join(file)):
+					return ""
+			return folder.path_join(STUDIO_EXE)
+		break
+	return ""
+
+func _launch_update(path: String, args: PackedStringArray) -> bool:
+	if path.is_empty():
 		return false
-	var path := ProjectSettings.globalize_path("user://versions/"+next+"/"+STUDIO_EXE)
-	if FileAccess.file_exists(path) and OS.create_process(path,OS.get_cmdline_user_args(),false) >= 0:
-		get_tree().quit()
-		return true
-	return false
+	var launch_args := PackedStringArray(["--"])
+	launch_args.append_array(args)
+	if OS.create_process(path,launch_args,false) < 0:
+		return false
+	get_tree().quit()
+	return true
+
+func _update_action() -> void:
+	var next := _staged_update()
+	if next.is_empty():
+		_check_updates()
+		return
+	if working or photo.capturing or video.active():
+		ui.set_status("Finish the current build or capture before restarting.")
+		return
+	if not ui.pending_values().is_empty():
+		ui.set_status("Apply and rebuild your pending edits before restarting.")
+		return
+	var args := PackedStringArray()
+	var snapshot := ""
+	if not authored.is_empty():
+		snapshot = OS.get_user_data_dir().path_join("update-project-%d.json" % OS.get_process_id())
+		var file := FileAccess.open(snapshot,FileAccess.WRITE)
+		if file == null:
+			ui.set_status("Studio could not save a temporary copy of the open project.")
+			return
+		file.store_string(JSON.stringify(authored))
+		file.flush()
+		if file.get_error() != OK:
+			ui.set_status("Studio could not save a temporary copy of the open project.")
+			return
+		file.close()
+		args = PackedStringArray(["--resume-update",snapshot,source_file])
+	if not _launch_update(next,args):
+		if not snapshot.is_empty():
+			DirAccess.remove_absolute(snapshot)
+		ui.show_update(desktop_version,"The update could not start. Try again.",false,true)
 
 func _check_updates() -> void:
-	if OS.get_name() == "Windows" and FileAccess.file_exists(_baker()):
-		OS.create_process(_baker(),PackedStringArray(["--update",desktop_version,OS.get_user_data_dir()]),false)
+	if checking_updates or OS.get_name() != "Windows":
+		return
+	if not _staged_update().is_empty():
+		ui.show_update(desktop_version,"Update ready.",false,true)
+		return
+	if not FileAccess.file_exists(_baker()):
+		ui.show_update(desktop_version,"Extract the full Studio package to check for updates.")
+		return
+	checking_updates = true
+	var progress := OS.get_user_data_dir().path_join("update-status-%d.txt" % OS.get_process_id())
+	DirAccess.remove_absolute(progress)
+	ui.show_update(desktop_version,"Checking for updates…",true)
+	var job := OS.create_process(_baker(),PackedStringArray(["--update",desktop_version,OS.get_user_data_dir(),progress]),false)
+	while job >= 0 and OS.is_process_running(job):
+		var message := FileAccess.get_file_as_string(progress).strip_edges() if FileAccess.file_exists(progress) else ""
+		if not message.is_empty():
+			ui.show_update(desktop_version,message,true)
+		await get_tree().create_timer(0.6).timeout
+	DirAccess.remove_absolute(progress)
+	checking_updates = false
+	if not _staged_update().is_empty():
+		ui.show_update(desktop_version,"Update ready.",false,true)
+	elif job < 0 or OS.get_process_exit_code(job) != 0:
+		ui.show_update(desktop_version,"Could not check for updates. Try again.")
+	else:
+		ui.show_update(desktop_version,"You’re up to date.")

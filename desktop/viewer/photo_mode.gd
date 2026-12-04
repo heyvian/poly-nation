@@ -13,7 +13,11 @@ const ND_STOPS := [0, 3, 6, 10]
 var active := false
 var playing := false
 var capturing := false
+var drone := false
 var _camera: Camera3D
+var _before_flight: Transform3D
+var _flight_angles := Vector2.ZERO
+var _flight_velocity := Vector3.ZERO
 var _original_attributes: CameraAttributes
 var _original_fov: float
 var _exposure := CameraAttributesPractical.new()
@@ -25,6 +29,8 @@ var _filter: OptionButton
 var _focus: SpinBox
 var _depth: CheckButton
 var _play: Button
+var _drone_button: Button
+var _flight_help: Label
 var _notice: Label
 
 func build(ui: Node, camera: Camera3D) -> void:
@@ -36,7 +42,7 @@ func build(ui: Node, camera: Camera3D) -> void:
 	panel.offset_left = 16
 	panel.offset_right = 295
 	panel.offset_top = 16
-	panel.add_theme_stylebox_override("panel", ui.box_style("#182621ee", 14))
+	panel.add_theme_stylebox_override("panel", ui.panel_style(SIDE_LEFT))
 	add_child(panel)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -46,9 +52,14 @@ func build(ui: Node, camera: Camera3D) -> void:
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rows.add_theme_constant_override("separation", 7)
 	scroll.add_child(rows)
-	rows.add_child(ui.label("Photo mode", 23, Color("#eff3df")))
+	rows.add_child(ui.label("Photo mode", 23, Color("#294e3e")))
 	_play = ui.button("Play time", func(): set_playing(not playing))
 	rows.add_child(_play)
+	_drone_button = ui.button("Drone camera", func(): set_drone(not drone))
+	rows.add_child(_drone_button)
+	_flight_help = ui.label("Click the view to fly. WASD moves, Q/E changes altitude, Shift flies faster and Esc releases the mouse.",12)
+	_flight_help.hide()
+	rows.add_child(_flight_help)
 	_lens = _choice(ui, rows, "Lens", LENSES.map(func(mm): return "%d mm" % int(mm)), 3)
 	_aperture = _choice(ui, rows, "Aperture", APERTURES.map(func(f): return "f/" + str(f)), 4)
 	_shutter = _choice(ui, rows, "Shutter", ["1/1000 s", "1/500 s", "1/250 s", "1/125 s", "1/60 s", "1/30 s",
@@ -82,7 +93,7 @@ func build(ui: Node, camera: Camera3D) -> void:
 
 func _resize(panel: PanelContainer) -> void:
 	var height := get_viewport().get_visible_rect().size.y
-	panel.offset_bottom = minf(542.0,height-16.0)-height
+	panel.offset_bottom = minf(614.0,height-16.0)-height
 
 func _row(ui: Node, title: String, control: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()
@@ -113,10 +124,36 @@ func start() -> void:
 	show()
 
 func finish() -> void:
+	set_drone(false)
 	_camera.attributes = _original_attributes
 	_camera.fov = _original_fov
 	active = false
 	hide()
+
+func set_drone(enabled: bool) -> void:
+	if not active or drone == enabled or capturing:
+		return
+	drone = enabled
+	_flight_velocity = Vector3.ZERO
+	if drone:
+		_before_flight = _camera.global_transform
+		var forward := -_camera.global_basis.z
+		_flight_angles = Vector2(atan2(-forward.x,-forward.z),asin(clampf(forward.y,-1.0,1.0)))
+	else:
+		_camera.global_transform = _before_flight
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_drone_button.text = "Return to previous view" if drone else "Drone camera"
+	_flight_help.visible = drone
+
+func fly(delta: float, controls: Vector3, fast: bool) -> void:
+	var direction := controls.limit_length().rotated(Vector3.UP,_flight_angles.x)
+	_flight_velocity = _flight_velocity.lerp(direction*(28.0 if fast else 8.0),1.0-exp(-8.0*delta))
+	_camera.global_position += _flight_velocity*delta
+
+func look_from_drone(motion: Vector2) -> void:
+	_flight_angles.x -= motion.x*0.0024
+	_flight_angles.y = clampf(_flight_angles.y-motion.y*0.0024,-1.56,1.56)
+	_camera.global_rotation = Vector3(_flight_angles.y,_flight_angles.x,0.0)
 
 func set_playing(enabled: bool) -> void:
 	playing = enabled

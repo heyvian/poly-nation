@@ -13,12 +13,15 @@ destination=$(realpath -m "$2")
 mkdir -p "$destination"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/generator/desktop/baker"
+mkdir -p "$stage/generator/desktop/baker" "$stage/viewer"
 version=$(tr -d '\r\n' < "$app_root/desktop/viewer/version.txt")
 printf 'Exporting Poly Nation Studio %s\n' "$version"
-${GODOT_BIN:-godot} --headless --path "$app_root/desktop/viewer" --editor --import
-${GODOT_BIN:-godot} --headless --path "$app_root/desktop/viewer" --export-pack "Windows Desktop" "$stage/Poly Nation Studio.pck"
-cp "$template" "$stage/Poly Nation Studio.exe"
+tar -C "$app_root/desktop/viewer" --exclude='./.godot' --exclude='./dist' -cf - . | tar -C "$stage/viewer" -xf -
+cp "$template" "$stage/windows-template.exe"
+printf '\ncustom_template/release="%s"\napplication/file_version="%s.0"\napplication/product_version="%s.0"\n' \
+  "$stage/windows-template.exe" "$version" "$version" >> "$stage/viewer/export_presets.cfg"
+${GODOT_BIN:-godot} --headless --path "$stage/viewer" --editor --import
+${GODOT_BIN:-godot} --headless --path "$stage/viewer" --export-release "Windows Desktop" "$stage/Poly Nation Studio.exe"
 (
   cd "$app_root/desktop/baker"
   GOOS=windows GOARCH=amd64 CGO_ENABLED=0 ${GO_BIN:-go} build -trimpath -ldflags='-s -w -H windowsgui' -o "$stage/poly-nation-baker.exe" .

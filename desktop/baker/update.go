@@ -35,6 +35,7 @@ var unrealRelease = releaseChannel{
 }
 
 var releaseVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+var releaseDigest = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 
 type releaseInfo struct {
 	Tag    string `json:"tag"`
@@ -68,16 +69,21 @@ func newer(next, installed string) bool {
 
 // Stage a complete version in user storage. A running Windows executable can
 // stay where it is, and the previous version remains available for recovery.
-func stageUpdate(installed, storage string, channel releaseChannel) error {
+func stageUpdate(installed, storage string, channel releaseChannel, report func(string)) error {
 	if runtime.GOOS != "windows" {
 		return nil
 	}
-	client := &http.Client{Timeout: 15 * time.Second}
-	req, err := http.NewRequest("GET", studioChannel+channel.manifest+"?t="+strconv.FormatInt(time.Now().Unix(), 10), nil)
+	return fetchUpdate(installed, storage, channel, &http.Client{Timeout: 15 * time.Second},
+		&http.Client{Timeout: 20 * time.Minute}, report)
+}
+
+func fetchUpdate(installed, storage string, channel releaseChannel, manifestClient, archiveClient *http.Client, report func(string)) error {
+	req, err := http.NewRequest("GET", studioChannel+channel.manifest, nil)
 	if err != nil {
 		return err
 	}
-	response, err := client.Do(req)
+	req.Header.Set("Cache-Control", "no-cache")
+	response, err := manifestClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -93,16 +99,21 @@ func stageUpdate(installed, storage string, channel releaseChannel) error {
 		return err
 	}
 	releaseNumber := strings.TrimPrefix(release.Tag, channel.prefix)
-	if releaseNumber == release.Tag || !releaseVersion.MatchString(releaseNumber) || !newer(releaseNumber, installed) {
+	if releaseNumber == release.Tag || !releaseVersion.MatchString(releaseNumber) {
+		return fmt.Errorf("the release feed did not contain a valid version")
+	}
+	if !newer(releaseNumber, installed) {
 		return nil
 	}
-	if !strings.HasPrefix(release.Digest, "sha256:") || len(release.Digest) != 71 {
+	if !releaseDigest.MatchString(release.Digest) {
 		return fmt.Errorf("the release feed did not contain a SHA-256 digest")
 	}
 	target := filepath.Join(storage, "versions", release.Tag)
-	entry := filepath.Join(target, channel.executable)
-	if _, err := os.Stat(entry); err == nil {
-		return os.WriteFile(filepath.Join(storage, "next-version.txt"), []byte(release.Tag), 0600)
+	activate := func() error {
+		return receive(filepath.Join(storage, "next-version.txt"), strings.NewReader(release.Tag))
+	}
+	if readyRelease(target, channel) {
+		return activate()
 	}
 	if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 		return err
@@ -112,7 +123,10 @@ func stageUpdate(installed, storage string, channel releaseChannel) error {
 		return err
 	}
 	defer os.RemoveAll(draft)
-	download, err := (&http.Client{Timeout: 20 * time.Minute}).Get(channel.archiveBase + release.Tag + "/" + channel.archive)
+	if report != nil {
+		report("Downloading Studio " + releaseNumber + "…")
+	}
+	download, err := archiveClient.Get(channel.archiveBase + release.Tag + "/" + channel.archive)
 	if err != nil {
 		return err
 	}
@@ -129,17 +143,34 @@ func stageUpdate(installed, storage string, channel releaseChannel) error {
 	if digest, err := sha256File(archive); err != nil || digest != release.Digest {
 		return fmt.Errorf("the release archive did not match its published SHA-256 digest")
 	}
+	if report != nil {
+		report("Preparing Studio " + releaseNumber + "…")
+	}
 	unpacked := filepath.Join(draft, "app")
 	if err := unpackRelease(archive, unpacked, channel.installedLimit); err != nil {
 		return err
 	}
-	if _, err := os.Stat(filepath.Join(unpacked, channel.executable)); err != nil {
-		return fmt.Errorf("the release archive is missing the Studio executable")
+	if !readyRelease(unpacked, channel) {
+		return fmt.Errorf("the release archive is missing Studio application files")
 	}
-	if err := os.Rename(unpacked, target); err != nil {
+	if err := os.Rename(unpacked, target); err != nil && !readyRelease(target, channel) {
 		return err
 	}
-	return os.WriteFile(filepath.Join(storage, "next-version.txt"), []byte(release.Tag), 0600)
+	return activate()
+}
+
+func readyRelease(root string, channel releaseChannel) bool {
+	files := []string{channel.executable}
+	if channel.prefix == godotRelease.prefix {
+		files = append(files, "Poly Nation Studio.pck", "poly-nation-baker.exe", "generator/index.html")
+	}
+	for _, name := range files {
+		info, err := os.Stat(filepath.Join(root, filepath.FromSlash(name)))
+		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func unpackRelease(archive, destination string, limit uint64) error {
