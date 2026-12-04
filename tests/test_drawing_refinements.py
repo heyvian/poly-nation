@@ -62,6 +62,12 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       check(plan.runway.poles.some(a=>Math.cos(a-cut.angle)>.9 &&
         Math.sin(cut.angle-a)*m.crane.tower>=-.27 && Math.sin(cut.angle-a)*m.crane.tower<cut.recede),
         'The structural section crop did not reach a runway pier');
+      const alignedRunway = { ...plan.runway, poles: [cut.angle] },
+        aligned = siteStructuralCut({ ...plan, runway: alignedRunway,
+          moat: plan.moat && { ...plan.moat, runway: alignedRunway } }, 'cable-stayed');
+      check(aligned.angle === cut.angle && alignedRunway.radii.every(radius => aligned.arrows.some(([head, foot, kind]) =>
+        kind === 'gravity' && head[0] === radius + 0.52 && head[0] === foot[0] && head[1] > foot[1])),
+        'A section through an outboard pier lost its gravity arrows');
       let area=0, perimeter=0;
       const patch = (a,b,c,d)=>[[a,0,b],[c,0,b],[c,0,d],[a,0,d]];
       siteJoinedPaving([patch(-2,-1,2,1),patch(-1,-2,1,2)], face=>{

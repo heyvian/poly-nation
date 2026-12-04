@@ -1,5 +1,9 @@
 # Changelog
 
+## Structural sections in Studio 0.3.44 and on the web
+
+- Generate the load arrows when a site section passes directly through an outboard runway pier.
+
 ## Winter geometry cleanup in Studio 0.3.43 and on the web
 
 - Share the four corner posts between the walls of each winter patio shelter.

@@ -1281,12 +1281,6 @@ function siteStructuralCut(plan, dockStructure, overCanal = false) {
     ];
   if (bent && crane.runway === 'cantilever') notes[0].push('The inner rail picks up uplift.');
   else if (pole) notes[0].push(pole.depth <= 0.27 ? 'The cut crosses the outboard piers.' : 'Outboard piers are behind the cut.');
-  if (pole && Math.abs(pole.depth) <= 0.27) {
-    for (const r of runway.radii) {
-      const foot = siteTerrainHeight(plan.terrain,...siteLine(plan.position,pole.angle)(r));
-      arrows.push([[r + 0.52,foot + 2.6],[r + 0.52,foot - 0.20],'gravity']);
-    }
-  }
   const from = -Math.max(5, plan.mastRadius + 2.2), to = crane?.groundRail != null
     ? crane.tower + 5 : grid.outer + BUILD_SECTION.dockGap + MODULE.depth + 5;
   const arrows = bearings.flatMap(({ side, wet }) => {
@@ -1295,6 +1289,12 @@ function siteStructuralCut(plan, dockStructure, overCanal = false) {
     const arrow = (a, b) => uplift ? [b, a, 'lateral'] : [a, b, 'gravity'];
     return [arrow([x, roof - 0.24], [x, roof - 3.3]), arrow([x, foot + 2.5], [x, foot - 0.14])];
   });
+  if (pole && Math.abs(pole.depth) <= 0.27) {
+    for (const r of runway.radii) {
+      const foot = siteTerrainHeight(plan.terrain,...siteLine(plan.position,pole.angle)(r));
+      arrows.push([[r + 0.52,foot + 2.6],[r + 0.52,foot - 0.20],'gravity']);
+    }
+  }
   const dockTip = grid.outer + BUILD_SECTION.dockGap + MODULE.depth - 0.5, dockMiddle = (dockTip + grid.outer) / 2;
   arrows.push([[grid.outer - 0.8, deck - 0.55], [grid.inner + 0.6, deck - 0.55], 'lateral']);
   if (dockFloor !== undefined) {
