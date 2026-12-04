@@ -81,6 +81,30 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     expect(page.locator('#drawingPlanX')).to_have_value('12.34')
     expect(page.locator('#drawingPlanY')).to_have_value('-6.78')
     page.evaluate('''() => {
+      const draw = renderDrawing;
+      window.floorCentres = {tiles:[],print:[]};
+      renderDrawing = (...args) => {
+        const frame = draw(...args), opts = args[9];
+        if (opts?.floorSet) {
+          const {basis,scale,originX,originY,width,margin,drawingHeight} = frame,
+            x = (width/2-originX)/scale, y = (originY-margin-drawingHeight/2)/scale;
+          floorCentres[opts.region?'tiles':'print'].push([
+            basis.right[0]*x+basis.up[0]*y,basis.right[2]*x+basis.up[2]*y
+          ]);
+        }
+        return frame;
+      };
+      window.print = () => { window.floorPrintRequested = true; };
+    }''')
+    page.locator('#drawingView').select_option('plan')
+    page.locator('#drawingPlanSheet').select_option('floors')
+    page.wait_for_function('floorCentres.tiles.length===model.layers.length',timeout=60_000)
+    page.locator('#printFloorSet').click()
+    page.wait_for_function('window.floorPrintRequested===true',timeout=75_000)
+    assert page.evaluate('''() => Object.values(floorCentres).every(samples=>samples.length>=model.layers.length &&
+      samples.every(([x,y])=>Math.abs(x-12.34)<1e-6 && Math.abs(y+6.78)<1e-6))''')
+    page.evaluate('window.dispatchEvent(new Event("afterprint"))')
+    page.evaluate('''() => {
       const fit = extent => {
         const assembly = {...meshBuilder(),H:10,extent:10};
         const site = siteWorkspace.composeDrawing(assembly,model,true,extent);
@@ -96,7 +120,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         throw Error('Site extents failed to include the mapped district and rides: '+JSON.stringify({close,parcel,district}));
       const saved = openDrawingWorkspace.exportDesign();
       openDrawingWorkspace.restoreDesign({...saved,settings:{...saved.settings,siteTerrain:true,siteExtent:'parcel',
-        view:'plan',selected:null,planes:[]}});
+        view:'plan',planSheet:'single',selected:null,planes:[]}});
       openDrawingWorkspace(model,materialWorkspace.assignments());
       $('drawingSiteExtent').value = 'district';
       $('drawingSiteExtent').dispatchEvent(new Event('change'));

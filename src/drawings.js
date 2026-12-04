@@ -40,6 +40,8 @@ const openDrawingWorkspace = (() => {
     viewNames = ['axo', 'plan', 'elevation', 'aligned'],
     siteScales = [50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 5000];
   const centeredPlacement = () => ({ x: 0, y: 0, ground: false, modelUnits: true });
+  const floorSetPlacement = () => settings.placement.planCenter
+    ? { ...settings.placement, ground:false } : centeredPlacement();
   const siteDrawingDocument = () => ['site-sections', 'site-subgrade'].includes(settings.document);
   footer.setAttribute('fill', '#243c30');
   footer.setAttribute('font-family', 'system-ui, sans-serif');
@@ -789,8 +791,9 @@ const openDrawingWorkspace = (() => {
       };
     let denominator = settings.scale;
     let cropped = false,
-      populated = false;
+      populated = false, planCenter;
     const regionFills = [];
+    const placement = floorSetPlacement();
     const tiles = plans.map(({ planes, label }, i) => {
       const frame = renderDrawing(
         geometry,
@@ -799,12 +802,13 @@ const openDrawingWorkspace = (() => {
         paper,
         denominator,
         settings.glazing,
-        { x: 0, y: 0, ground: false },
+        placement,
         settings.mode !== 'linework',
         settings.pens,
         { region, floorSet: true, cutFill: settings.cutFill, groundFill:settings.groundFill }
       );
       denominator = String(frame.denominator);
+      planCenter ??= centreOfPlan(frame);
       cropped ||= frame.cropped;
       populated ||= frame.populated;
       regionFills.push(frame.exportFills);
@@ -824,7 +828,8 @@ const openDrawingWorkspace = (() => {
       denominator,
       cropped,
       populated,
-      regionFills
+      regionFills,
+      planCenter
     };
   }
 
@@ -2674,14 +2679,18 @@ const openDrawingWorkspace = (() => {
     placement.y += y * metresPerMillimetre;
     queueDrawing();
   }
+  function centreOfPlan(frame) {
+    const {basis,scale,originX,originY,width,margin,drawingHeight} = frame,
+      across = (width/2-originX)/scale, up = (originY-margin-drawingHeight/2)/scale;
+    return {x:basis.right[0]*across+basis.up[0]*up,y:basis.right[2]*across+basis.up[2]*up};
+  }
   function syncPlanCoordinates(camera) {
-    const field = $('drawingPlanCoordinates'), plan = camera?.el === Math.PI/2 && !allPlans();
+    const field = $('drawingPlanCoordinates'), plan = camera?.el === Math.PI/2;
     field.hidden = !plan;
     if (!plan) return;
-    const {basis,scale,originX,originY,width,margin,drawingHeight} = rendered,
-      across = (width/2-originX)/scale, up = (originY-margin-drawingHeight/2)/scale;
-    $('drawingPlanX').value = (basis.right[0]*across+basis.up[0]*up).toFixed(2);
-    $('drawingPlanY').value = (basis.right[2]*across+basis.up[2]*up).toFixed(2);
+    const {x,y} = rendered.planCenter ?? centreOfPlan(rendered);
+    $('drawingPlanX').value = x.toFixed(2);
+    $('drawingPlanY').value = y.toFixed(2);
   }
   $('applyDrawingPlanCentre').onclick = () => {
     const x = $('drawingPlanX').valueAsNumber, y = $('drawingPlanY').valueAsNumber;
@@ -2995,6 +3004,7 @@ const openDrawingWorkspace = (() => {
       plans = floorPlans(),
       model = geometry,
       camera = viewCamera(),
+      placement = floorSetPlacement(),
       { scale, glazing, mode, pens, cutFill, groundFill } = settings,
       preparation = beginPrintPreparation(button, 'Preparing floor set…');
     try {
@@ -3009,7 +3019,7 @@ const openDrawingWorkspace = (() => {
           paper,
           scale,
           glazing,
-          { x: 0, y: 0, ground: false },
+          placement,
           mode !== 'linework',
           pens,
           { floorSet: true, cutFill, groundFill }

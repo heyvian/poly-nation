@@ -3,6 +3,7 @@
 ## Whole-site drawing extent
 
 - Choose a close building context, Parcel 4 with the fitted rides, or the whole mapped West Village site in Drawings. Changing the extent fits the new view to the sheet.
+- Use the entered plan centre in the tiled floor preview and on every printed floor sheet.
 
 ## Reassembled marine firehall and drawing controls in 0.3.31
 
