@@ -406,7 +406,7 @@ function studyFloorName(floor, model) {
 const PROGRAMME_CUT_HEIGHT = 1.5;
 const PROGRAMME_OPEN_DECK = 0.17;
 
-function studyFloor(model, floor, kind, assignments) {
+function studyFloor(model, floor, kind, assignments = materialWorkspace.assignments()) {
   const shapes = [],
     rooms = model.rooms.filter((room) => room.f === floor),
     outline = coreOutline(model),

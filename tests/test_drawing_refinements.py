@@ -29,7 +29,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         'Fireboat or workshop-stair geometry is missing');
       check(new Set(firehall.groups.filter(group=>group.layer.endsWith('_Assembly_Module_Interior_crew')).map(g=>g.name)).size===2,
         'The firehall roof modules were not furnished');
-      const programme = studyFloor(m,1,'program',materialWorkspace.assignments());
+      const programme = studyFloor(m,1,'program');
       check(programme.filter(shape=>shape.role==='firehall-roof-module' && Math.abs(shape.height-1.5)<1e-8).length===2 &&
         programme.filter(shape=>shape.role==='module').every(shape=>shape.height===1.5 || shape.height===PROGRAMME_OPEN_DECK),
         'The site annex and modules did not use a 1.5 m programme cut');
