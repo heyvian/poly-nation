@@ -1260,6 +1260,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       autoEntry: preview.walkthrough && dockSealMode(model) === 'winter',
       craneLifting: Boolean(model.crane),
       interiors: furnished || (layers.moduleInteriors ?? layers.walls),
+      lighting: preview.moduleLighting,
       cover: layers.moduleRoofs ?? true
     });
     if (plan.balcony) drawModuleBalcony(mesh, model, slot, base, null, false, plan);

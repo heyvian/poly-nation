@@ -2,7 +2,8 @@
 
 const DESKTOP_FINISH = {
   brushed:13, patina:14, weatheredWood:15, stucco:16, aggregate:17, textile:18, floor:19,
-  soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27, rideLens:28, river:29
+  soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27, rideLens:28, river:29,
+  privateWindow:30, moduleLens:31
 };
 
 // Use the actually fitted finish of each cassette, including generated reuse
@@ -79,16 +80,17 @@ function desktopScene(mesh, center, finishResolver) {
   const under = (layer, kind, vertices, i) => {
     if (/^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/.test(layer)) return vertices[i+4] > 0.55;
     if (ornament.test(layer)) return false;
-    if (kind === 'glass') return /Guard|Glazing|Module_Skin|Patio_Enclosure/.test(layer) && Math.abs(vertices[i+4]) < 0.8;
+    if (kind === 'glass') return /Guard|Glazing|Module_(?:Skin|Windows)|Patio_Enclosure/.test(layer) && Math.abs(vertices[i+4]) < 0.8;
     return solidBlock.test(layer) || /^Atrium_(?:Filter_Bed_Media|Bathing_Pool_Ceramic|Mast_Timber)/.test(layer) ||
       walk.test(layer) && vertices[i+4] > 0.55;
   };
-  const sources = [];
+  const sources = [], fixtureLights = [];
   for (const kind of ['solid','glass']) {
     const a = mesh[kind], finishes = mesh.renderSurfaces[kind];
     for (const [index, group] of mesh.groups.entries()) {
       const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length;
-      if (end <= from || layer === 'Swing_Crown_and_Seats' || (layer === 'Reference' && kind !== 'solid')) continue;
+      if (end <= from || layer === 'Swing_Crown_and_Seats' || layer === 'Module_Lighting_Pool' ||
+          (layer === 'Reference' && kind !== 'solid')) continue;
       const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Module_Private_Door|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer),
         part = group.cyclePart ?? group.nativeMotion,
         binding = part ? 'Desktop_Motion' : movement?.[1] ?? '',
@@ -99,14 +101,22 @@ function desktopScene(mesh, center, finishResolver) {
         occupied = /^(?:Site_Attraction|Site_Canal)_Passengers$/.test(layer) ? 'passenger' :
           layer === 'Site_Canal_Public_Travel' ? 'travel' : '';
       const finishFor = finishResolver(layer,name);
+      const circuit = group.pick?.moduleCircuit?.id, lens = layer === 'Module_Lighting_Lens';
+      if (lens) {
+        const position = [0,0,0];
+        for (let i=from;i<end;i+=10) for (let j=0;j<3;j++) position[j]+=a[i+j]/((end-from)/10);
+        position[1]-=.035;
+        fixtureLights.push({position,circuit,part,reach:4,intensity:.61});
+      }
       const keyFor = i => {
         const style = finishes[i/10] || (layer === 'Desktop_Swing_Chain' ? RENDER_SURFACE.steel : 0);
-        const blend = kind === 'glass' && a[i+9] < 0.99;
+        const blend = kind === 'glass' && (circuit !== undefined || a[i+9] < 0.99);
         const tile = binding ? label : bounds(a[i],a[i+1],a[i+2]);
         const rideLens = kind === 'solid' && a[i+9] === RIDE_LENS,
           collides = physical && !rideLens && under(layer, kind, a, i);
-        const finish = finishFor(style,blend,rideLens,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0);
-        return [tile, style, blend, collides, binding, ...finish, occupied, cycleDoor].join('|');
+        const finish = circuit === undefined ? finishFor(style,blend,rideLens,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0) :
+          [lens ? DESKTOP_FINISH.moduleLens : moduleLightOpacity(a[i+9]) >= .99 ? DESKTOP_FINISH.privateWindow : RENDER_SURFACE.glass,0,false];
+        return [tile, style, blend, collides, binding, ...finish, occupied, cycleDoor, circuit].join('|');
       };
       sources.push({ a, kind, from, end, keyFor });
       for (let i = from; i+29 < end; i += 30) {
@@ -142,13 +152,13 @@ function desktopScene(mesh, center, finishResolver) {
         payload.setFloat32(pos+12+axis*4,a[j+3+axis],true);
       }
       for (let c=0; c<3; c++) payload.setUint8(pos+24+c,colorEncoder(a[j+6+c]));
-      payload.setUint8(pos+27,kind === 'glass' ? byte(a[j+9]) : 255);
+      payload.setUint8(pos+27,kind === 'glass' ? byte(moduleLightOpacity(a[j+9])) : 255);
       bin.write += 28;
     }
   }
-  const moving = {}, finishes = {}, occupied = [], passengers = [];
+  const moving = {}, finishes = {}, occupied = [], passengers = [], litNodes = {};
   for (const bin of bins.values()) {
-    const [, profile, alpha, solid, binding, detailed, sheen, crossGrain] = bin.key.split('|'),
+    const [, profile, alpha, solid, binding, detailed, sheen, crossGrain,,,circuit] = bin.key.split('|'),
       material = profile + '/' + alpha;
     if (!materialIds.has(material)) {
       materialIds.set(material,doc.materials.length);
@@ -171,11 +181,12 @@ function desktopScene(mesh, center, finishResolver) {
     if (bin.cycleDoor) (moving[bin.cycleDoor] ??= []).push(name);
     if (bin.occupied) occupied.push(name);
     if (bin.occupied === 'passenger') passengers.push(name);
+    if (circuit !== '') (litNodes[circuit] ??= []).push(name);
   }
   doc.buffers[0].byteLength = size;
   const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
     chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
-  return { moving, finishes, occupied, passengers, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
+  return { moving, finishes, occupied, passengers, litNodes, fixtureLights, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
@@ -221,7 +232,8 @@ async function bakeDesktopProject() {
       entry = graph.nodes[graph.entry]?.p ?? [placed.R+4,0.4,0], toward = next ?? [0,0,0],
       swing = desktopSwing(scene,graph,point,angle),
       life = live ? desktopLife(scene,graph,point,authored) : null,
-      {moving,finishes,occupied,passengers,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)), lights = mesh.renderLighting;
+      {moving,finishes,occupied,passengers,litNodes,fixtureLights,geometry} = desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments)),
+      lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
     const lobbyFronts = lobbyEntranceFronts(placed),
       move = Object.entries(moving).filter(([key])=>/^Assembly_(?:(?:Module|Lobby)_Auto_Door|Module_Private_Door)\//.test(key)).map(([key,nodes])=>{
@@ -242,9 +254,6 @@ async function bakeDesktopProject() {
       }
       return {nodes,sill:point(transform.point(foot,0,floor)), yaw, side:Number(side)};
     });
-    const roomLights = placed.slots.filter(slot => !slot.blocked && (slot.p !== EMPTY || slot.use === 'retail'))
-      .map(slot => ({ position:point(craneFrame(null,slot.angle).point(dockFootRadius(placed)+4,0,
-        buildStorey(placed,slot.f).base+2.39)), reach:5.0, intensity:0.50 }));
     const metadata = {
       version:1, seed:placed.seed, floors:placed.layers.length, district, modules:placed.count,
       start:point(entry), forward:point(toward), focus:point([0,placed.roofPlan.y*0.48,0]), extent:placed.R+24,
@@ -252,10 +261,11 @@ async function bakeDesktopProject() {
       winter:conditions.winter, day:conditions.date, time:conditions.clock,
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
       move, moving, swing, finishes, occupied, passengers, ...(life && {life}),
+      moduleLighting: { circuits:[...(mesh.moduleLights?.circuits.values() ?? [])], nodes:litNodes },
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36).map(light=>({
         position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),
         reach:light.reach, intensity:light.intensity
-      }))).concat(roomLights,mesh.nativeLights ?? [])
+      }))).concat(fixtureLights,mesh.nativeLights ?? [])
     };
     const notes = await fetch(endpoint('__metadata'),{method:'POST',body:JSON.stringify(metadata)});
     if (!notes.ok) throw new Error('Could not write the native scene description.');

@@ -37,6 +37,8 @@ const PROFILES := [
 	Vector4(1.56, 0.001, 0.49, 0),   # multiwall polycarbonate skin
 	Vector4(1, 0, 0.68, 0),          # dim carnival marker under an opaque hood
 	Vector4(5.8, 0.046, 0.11, 0),     # faster Bow River current
+	Vector4(1, 0, 0.38, 0),          # screened private module window
+	Vector4(1, 0, 0.57, 0),          # recessed module luminaire
 ]
 
 var _materials: Dictionary = {}
@@ -59,14 +61,16 @@ func for_surface(original: Material, detail: Array) -> Material:
 	var cross_grain := detail.size() > 2 and bool(detail[2])
 	var glass := tags[2] == "true"
 	# Translucent artwork, canopy fabrics, and water-edge decals keep their authored alpha.
-	if glass and profile != 10 and profile != 27:
+	if glass and profile not in [10,27,30,31]:
 		return original
 	var key := "%d/%s/%.2f/%s" % [profile, glass, sheen, cross_grain]
 	if not _materials.has(key):
 		var mat := ShaderMaterial.new()
 		if glass:
 			mat.shader = Glazing
-			mat.set_shader_parameter("frosted", 1.0 if profile == 27 else 0.0)
+			mat.set_shader_parameter("frosted", 1.0 if profile in [27,30] else 0.0)
+			mat.set_shader_parameter("private_window", profile == 30)
+			mat.set_shader_parameter("luminaire", profile == 31)
 		else:
 			mat.shader = Surface
 			mat.set_shader_parameter("finish_maps", Maps)

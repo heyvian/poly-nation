@@ -78,6 +78,11 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
   const locate = (along, normal, up) => side
     ? point(sign * (moduleHalfAt(form, along) + normal), along, up)
     : point(along, edge + sign * normal, up);
+  const glaze = (corners,color,opacity,aperture) => {
+    if (options.glazing) options.glazing(corners,color,opacity,aperture);
+    else if (corners.length === 3) mesh.tri(...corners,color,mesh.glass,opacity);
+    else mesh.quad(...corners,color,mesh.glass,opacity);
+  };
   function part(center, normal, up, width, depth, height, color, sheen = 0) {
     height = Math.min(height, cutAt - up);
     if (width <= 0.002 || height <= 0.002) return;
@@ -182,19 +187,19 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
     skinPart(a, b, top, ceiling);
     if (dock) continue;
     if (aperture.shape === 'round' || aperture.shape === 'rounded') {
-      drawShapedModuleWindow(mesh, locate, aperture, side ? sign < 0 : sign > 0, wall, skin, trim, glass, gloss);
+      drawShapedModuleWindow(mesh, locate, aperture, side ? sign < 0 : sign > 0, wall, skin, trim, glass, gloss, glaze);
     } else {
       for (const jamb of [a + 0.024, b - 0.024]) part(jamb, -0.035, bottom, 0.048, 0.105, top - bottom, trim);
       part(center, -0.035, top - 0.042, width, 0.105, 0.042, trim);
       if (door) {
-        drawModulePatioDoor(mesh, locate, part, aperture, wall, skin, trim, glass);
+        drawModulePatioDoor(mesh, locate, part, aperture, wall, skin, trim, glass, glaze);
         continue;
       }
       part(center, -0.035, bottom, width, 0.105, 0.046, trim);
       const pane = -wall * (detail === 'frames' ? 0.74 : 0.46),
         corners = [locate(a + 0.05, pane, bottom + 0.047), locate(a + 0.05, pane, top - 0.042),
           locate(b - 0.05, pane, top - 0.042), locate(b - 0.05, pane, bottom + 0.047)];
-      mesh.quad(...corners, glass, mesh.glass, aperture.private ? 1 : 0.77);
+      glaze(corners,glass,aperture.private ? 1 : 0.77,aperture);
       if (mullion) part(center, -0.03, bottom, 0.045, 0.10, top - bottom, trim);
     }
     if (!side || !plan.unique) continue;
@@ -245,7 +250,7 @@ function drawModuleWindowShade(mesh, at, part, style, a, b, top, backY, projecti
 }
 
 // Door type changes the visible threshold between the enclosed room and its outdoor deck.
-function drawModulePatioDoor(mesh, at, part, aperture, wall, skin, trim, glass) {
+function drawModulePatioDoor(mesh, at, part, aperture, wall, skin, trim, glass, glaze) {
   const { center, width, top, doorStyle } = aperture, left = center - width / 2 + 0.051,
     right = center + width / 2 - 0.051, span = right - left,
     double = doorStyle === 'french' || doorStyle === 'sliding', split = doorStyle === 'half-glazed' ? 1.03 : doorStyle === 'french' ? 0.31 : 0.11,
@@ -258,8 +263,8 @@ function drawModulePatioDoor(mesh, at, part, aperture, wall, skin, trim, glass) 
   } else {
     if (split > 0.15) part(center, -0.054, sill, span, 0.059, split - sill, wood);
     part(center, -0.048, split - 0.019, span, 0.085, 0.055, trim);
-    mesh.quad(at(left, pane, split + 0.036), at(left, pane, top - 0.044), at(right, pane, top - 0.044),
-      at(right, pane, split + 0.036), glass, mesh.glass, aperture.private ? 1 : 0.76);
+    glaze([at(left, pane, split + 0.036),at(left, pane, top - 0.044),at(right, pane, top - 0.044),
+      at(right, pane, split + 0.036)],glass,aperture.private ? 1 : 0.76,aperture);
     if (double) part(center, -0.035, sill, 0.051, 0.10, top - sill - 0.035, trim);
     if (doorStyle === 'french') {
       for (const u of [left + span * 0.25, right - span * 0.25])
@@ -272,7 +277,7 @@ function drawModulePatioDoor(mesh, at, part, aperture, wall, skin, trim, glass) 
   for (const u of handles) part(u, -0.025, 0.94, 0.043, 0.047, 0.13, rgb('#a6a59a'));
 }
 
-function drawShapedModuleWindow(mesh, point, opening, reverse, wall, skin, trim, glass, gloss) {
+function drawShapedModuleWindow(mesh, point, opening, reverse, wall, skin, trim, glass, gloss, glaze) {
   const { center, width, bottom, top, shape } = opening,
     middle = (bottom + top) / 2, rise = (top - bottom) / 2, half = width / 2, steps = 16,
     profile = (a, inset, outer = false) => {
@@ -292,7 +297,7 @@ function drawShapedModuleWindow(mesh, point, opening, reverse, wall, skin, trim,
     quad([at(u, 0), at(v, 0), at(v, -wall), at(u, -wall)], trim);
     quad([at(u, 0.009), at(v, 0.009), at(next, pane), at(inner, pane)], trim);
     const triangle = [point(center, pane, middle), at(inner, pane), at(next, pane)];
-    mesh.tri(...(reverse ? triangle.reverse() : triangle), glass, mesh.glass, opening.private ? 1 : 0.81);
+    glaze(reverse ? triangle.reverse() : triangle,glass,opening.private ? 1 : 0.81,opening);
     mesh.line(at(u, 0.011), at(v, 0.011), trim);
   }
 }

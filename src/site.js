@@ -460,13 +460,16 @@ const siteWorkspace = (() => {
 
   function applyDaylight() {
     if (!panel.hidden) {
-      const { light, clock } = renderConditions(),
+      const { light, clock, minutes } = renderConditions(),
         degrees = radians => Math.round(radians * 180 / Math.PI);
       $('siteSunClock').textContent = clock;
       sunTime.setAttribute('aria-valuetext', clock);
       $('siteSunStatus').textContent = `Sun ${degrees(light.altitude)}° altitude · ${degrees(light.azimuth)}° azimuth from north.`;
       $('siteWinterStatus').hidden = season.value !== 'winter';
-      if (scene && mode !== 'subgrade') scene.siteLighting = light;
+      if (scene && mode !== 'subgrade') {
+        scene.siteLighting = light;
+        updateModuleLights(scene,minutes,openRenderWorkspace.exportDesign().interior/100);
+      }
       present();
     }
     document.dispatchEvent(new Event('west-village-light'));
@@ -501,7 +504,8 @@ const siteWorkspace = (() => {
     if (!assembly || assembly.sitePlan !== plan) {
       const { assignments, layers, craneSettings } = assemblyOptions;
       assembly = buildAssemblyMesh(placed, layers, 0, {
-        assignments, view: { seed: state.seed }, craneSettings, liveMotion: true, programColors: false, structureView: false, finishJoints: false
+        assignments, view: { seed: state.seed }, craneSettings, liveMotion: true, programColors: false, structureView: false, finishJoints: false,
+        moduleLighting:true
       });
       assembly.sitePlan = plan;
     }
@@ -576,6 +580,7 @@ const siteWorkspace = (() => {
         iceOpening: winter ? siteIceOpening(features.wheel) : null
       });
     if (assembly.nativeLights) mesh.nativeLights = assembly.nativeLights;
+    prepareModuleLights(mesh);
     const { pathRooms = [], landscape: original = siteLandscapeFit(placed, plan, features, registration) } = study ?? {},
       landscape = { ...original, clear: (p,r) => original.clear(p,r) && !pathRooms.some(room=>
         [room.bounds,room.link.outline].some(outline=>siteInsideOutline(p,outline) ||

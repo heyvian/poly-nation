@@ -24,6 +24,8 @@ Studio assigns physical surface profiles from the fitted project, including the 
 
 After dark, warm light falls from the existing hooded fixtures onto paths, balconies, bridges and ride platforms. Studio prioritizes lights near the current view to limit rendering cost. Use **Ultra** on a dedicated GPU to see the stronger indirect light and water reflections.
 
+Cassette windows and ceiling lights follow the local project clock and the fitted room use. Daycare dimming follows closing time, hotel rooms become more active toward evening, and watch and pump rooms keep some overnight lighting. Studio and the web app use the same seeded room schedules, including while running an Explore daylight cycle.
+
 Small ride lenses add steady amber, peach and rose details below eaves, railings and the coaster station canopy. They brighten automatically at dusk, with the colour confined to the hooded openings.
 
 Building visitors and district users keep their saved counts. Walkers and wheelchair users use fitted circulation, and cyclists use the shared paths and bridges. Hares and squirrels use dry outdoor pockets. Magpies and Canada geese fly beyond the occupied ring, and dogs use public routes. Studio uses lightweight native figures and separate route animation for these scenes.

@@ -9,6 +9,7 @@ const Population = preload("res://site_population.gd")
 const Photos = preload("res://photo_mode.gd")
 const ExploreVideo = preload("res://explore_video.gd")
 const RideAccess = preload("res://ride_access.gd")
+const ModuleLighting = preload("res://module_lighting.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const EYE = 1.64
@@ -37,6 +38,8 @@ var baked_nodes: Dictionary = {}
 var finishes := Finishes.new()
 var lamps: Array[SpotLight3D] = []
 var lamp_locations: Array = []
+var module_lighting := ModuleLighting.new()
+var light_exchange_phase := -1.0
 var last_light_center := Vector3.INF
 var darkness := 0.0
 var nearest: Dictionary = {}
@@ -590,7 +593,7 @@ func _verify_native_scene() -> void:
 		if world != summer_world or scene_meta.winter:
 			_fail("The cached summer scene did not restore.")
 			return
-	if not _verify_explore_daylight() or not _verify_photo():
+	if not _verify_explore_daylight() or not _verify_photo() or not _verify_module_lights():
 		return
 	print("NATIVE_READY seed=%d floors=%d modules=%d meshes=%d lifts=%d" % [
 		int(scene_meta.seed), int(scene_meta.floors), int(scene_meta.modules), baked_nodes.size(), access.size()])
@@ -840,6 +843,32 @@ func _verify_photo() -> bool:
 	print("NATIVE_PHOTO clocks, optics and drone flight verified")
 	return true
 
+func _verify_module_lights() -> bool:
+	var study: Dictionary = scene_meta.get("moduleLighting",{})
+	if study.get("circuits",[]).is_empty():
+		return true
+	for circuit in study.circuits:
+		var ids: Array = study.nodes.get(str(int(circuit.id)),[])
+		if ids.is_empty():
+			continue
+		var node: MeshInstance3D = baked_nodes[ids[0]]
+		var samples: Array = circuit.samples
+		var peak_index := samples.find(samples.max())
+		if float(samples[peak_index]) < 26.0:
+			continue
+		module_lighting.set_clock(peak_index*15.0,1.0)
+		var glow: Color = node.get_instance_shader_parameter("room_light")
+		module_lighting.set_clock(peak_index*15.0,1.0,0.0)
+		var dimmed: Color = node.get_instance_shader_parameter("room_light")
+		_apply_sun()
+		if glow.a <= 0.08 or dimmed.a > 0.001:
+			_fail("A fitted module lost its scheduled window or fixture output.")
+			return false
+		print("NATIVE_MODULE_LIGHTS %d scheduled room circuits verified" % study.circuits.size())
+		return true
+	_fail("The fitted module lights did not attach to the baked meshes.")
+	return false
+
 func _read_scene(path: String) -> Dictionary:
 	var info: Variant = JSON.parse_string(FileAccess.get_file_as_string(path.path_join("scene.json")))
 	var config: Variant = JSON.parse_string(FileAccess.get_file_as_string(path.path_join("project.json")))
@@ -929,6 +958,8 @@ func _install_scene(result: Dictionary) -> void:
 	for stop in scene_meta.get("lift",[]):
 		lift_heights[int(stop.bank)] = float(stop.base)
 	lamp_locations = scene_meta.get("fields", [])
+	module_lighting.configure(scene_meta.get("moduleLighting",{}),baked_nodes)
+	light_exchange_phase = -1.0
 	last_light_center = Vector3.INF
 	add_child(world)
 	entry = vec(scene_meta.start)
@@ -981,6 +1012,7 @@ func _apply_sun() -> void:
 	atmosphere.sky_horizon_color = Color("#233748").lerp(Color("#d1dedd").lerp(Color("#f2c39d"),warm*0.68),twilight)
 	sky.fog_light_color = atmosphere.sky_horizon_color
 	finishes.daylight(1.0-darkness)
+	module_lighting.set_clock(minute,darkness,float(authored.get("workspaces",{}).get("render",{}).get("interior",65))/100.0)
 	sun.look_at(-direction if absf(direction.y) < 0.999 else -direction + Vector3(0.001,0,0))
 	last_light_center = Vector3.INF
 
@@ -1442,13 +1474,20 @@ func _update_doors(delta: float) -> void:
 					baked_nodes[id].position = across * float(door.get("travel",0.744)) * float(door.side) * amount
 
 func _update_lights(at: Vector3) -> void:
-	if last_light_center.is_finite() and last_light_center.distance_squared_to(at) < 9.0:
+	var phase := float(site_motion.exchange.phase.get("start",-1.0))
+	if phase == light_exchange_phase and last_light_center.is_finite() and last_light_center.distance_squared_to(at) < 9.0:
 		return
+	light_exchange_phase = phase
 	last_light_center = at
 	var near_inside := []
 	var near_outside := []
 	for point in lamp_locations:
 		var position := vec(point.position)
+		if point.has("circuit"):
+			if float(module_lighting.levels.get(int(point.circuit),0.0)) < .025:
+				continue
+			if point.has("part") and position.distance_squared_to(site_motion.transform_for(point.part)*position) > .0025:
+				continue
 		var delta := position - at
 		var outside := bool(point.get("outside",false))
 		var just_walk := mode == "Explore"
@@ -1488,6 +1527,12 @@ func _update_lights(at: Vector3) -> void:
 			light.spot_angle = 32.0 if outside else 51.0
 			light.spot_attenuation = 1.15 if outside else 0.87
 			light.shadow_enabled = i < (6 if high else 3) and current_quality > 0
+			if fixture.has("circuit"):
+				var circuit := int(fixture.circuit)
+				light.light_color = module_lighting.colors[circuit]
+				light.light_energy = float(module_lighting.levels[circuit])*float(fixture.intensity)*2.2
+				light.spot_range = float(fixture.reach)
+				light.spot_angle = 34.0
 
 func _staged_update() -> String:
 	if OS.get_name() != "Windows":

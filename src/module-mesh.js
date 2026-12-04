@@ -127,14 +127,33 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
     drawFittedModuleTerrace(mesh, slot, x, y, z, plan);
   }
   if (assembly) mesh.mark(enclosure ? 'Assembly_Module_Skin' : 'Assembly_Module_Frame', reference);
-  const elevation = (side, sign, apertures) => drawModuleElevation(mesh, plan, point, box, slot.angle, appearance, {
-    side, sign, apertures, enclosure, finishJoints: preview.finishJoints, framing, post, baySpacing, system,
-    cutAt: options.cutPlan ? modulePlanCutHeight() : Infinity
-  });
+  const circuits = options.lighting && enclosure ? plan.zones.map((zone,i)=>moduleLightCircuit(slot,plan,zone,i,preview.view.seed)) : null,
+    windows = circuits?.map(()=>[]),
+    elevation = (side, sign, apertures) => drawModuleElevation(mesh, plan, point, box, slot.angle, appearance, {
+      side, sign, apertures, enclosure, finishJoints: preview.finishJoints, framing, post, baySpacing, system,
+      cutAt: options.cutPlan ? modulePlanCutHeight() : Infinity,
+      glazing: windows && ((corners,color,opacity,aperture)=>{
+        const index = side ? plan.zones.findIndex(zone=>aperture.center <= zone.end) : plan.zones.length-1;
+        windows[index < 0 ? plan.zones.length-1 : index].push({corners,color,opacity});
+      })
+    });
   elevation(true, -1, plan.sideWindows[0]);
   elevation(true, 1, plan.sideWindows[1]);
   elevation(false, -1, [{ center: 0, width: plan.doorWidth, bottom: 0, top: plan.doorHeight, door: true, dock: true }]);
   elevation(false, 1, [plan.endOpening]);
+  if (circuits) {
+    for (const [i,panes] of windows.entries()) {
+      if (!panes.length) continue;
+      const moduleCircuit = circuits[i];
+      mesh.mark('Assembly_Module_Windows',reference,{moduleCircuit});
+      for (const {corners,color,opacity} of panes) {
+        const alpha = moduleLightAlpha(moduleCircuit.id,MODULE_LIGHT_KIND.window,opacity);
+        if (corners.length===3) mesh.tri(...corners,color,mesh.glass,alpha);
+        else mesh.quad(...corners,color,mesh.glass,alpha);
+      }
+    }
+    drawModuleLightFittings(mesh,local,plan,circuits,reference,options.cutPlan);
+  }
   if (enclosure) {
     if (assembly) mesh.mark('Assembly_Module_Entry', reference);
     if (options.privateEntry) drawPrivateModuleDoor(mesh, local, slot, wall);

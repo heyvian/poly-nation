@@ -139,7 +139,7 @@ function releaseModelRenderer(canvas, gl, renderer, software) {
       gl.deleteBuffer(buffer);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
-    for (const texture of [renderer.lightField, renderer.finishAtlas, renderer.sunDepth]) {
+    for (const texture of [renderer.lightField, renderer.finishAtlas, renderer.sunDepth, renderer.moduleLightField]) {
       if (texture) gl.deleteTexture(texture);
     }
     gl.activeTexture(gl.TEXTURE0);
@@ -281,13 +281,23 @@ function paintSoftware(
           light = renderSurfaceLight(m.renderLighting, ...center);
         fill = fill.map((channel, index) => Math.round(clamp(channel * light[index], 0, 255)));
       }
-      const opacity = emissive && a[i+9] < 1 && (a[i+9] !== a[i+19] || a[i+9] !== a[i+29])
+      const moduleCode = a[i+9] < 0 ? moduleLightCode(a[i+9]) : -1,
+        lamps = m.moduleLights?.output, at = (moduleCode >> 2)*4,
+        strength = moduleCode >= 0 && lamps ? lamps[at+3]/255 : 0,
+        lampKind = moduleCode & 3,
+        bloom = strength*(lampKind === MODULE_LIGHT_KIND.lens ? .92 : .34+.56*(district?.darkness ?? 0));
+      if (moduleCode >= 0 && lamps && strength > 0)
+        fill = fill.map((channel,j)=>Math.round(channel+(lamps[at+j]-channel)*bloom));
+      const opacity = moduleCode >= 0 && lampKind === MODULE_LIGHT_KIND.pool
+        ? [9,19,29].map(offset=>moduleLightOpacity(a[i+offset])*strength*(.30+.70*(district?.darkness ?? 0))) :
+        emissive && a[i+9] < 1 && (a[i+9] !== a[i+19] || a[i+9] !== a[i+29])
         ? [a[i+9]*district.darkness,a[i+19]*district.darkness,a[i+29]*district.darkness] : null;
       const triangle = {
         z: (p[2] + q[2] + r[2]) / 3,
         pts: [p, q, r],
         fill,
-        alpha: opacity ? Math.max(...opacity) : emissive && a[i + 9] < 1 ? a[i + 9] * district.darkness : Math.min(1, a[i + 9])
+        alpha: opacity ? Math.max(...opacity) : moduleCode >= 0 ? moduleLightOpacity(a[i+9]) :
+          emissive && a[i + 9] < 1 ? a[i + 9] * district.darkness : Math.min(1, a[i + 9])
       };
       if (opacity) triangle.opacity = opacity;
       if (!rideLens && finish && Math.abs((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])) > 4)
@@ -367,8 +377,10 @@ function createWebGLRenderer(gl) {
     uniform float uDepth;
     uniform vec3 uLens,uCrowdPivot;
     uniform vec4 uTint,uSiteSun,uCrowd;
-    uniform vec4 uSiteLight;
+    uniform mediump vec4 uSiteLight;
     uniform vec3 uSiteColor;
+    uniform vec2 uModuleGrid;
+    varying ${coordinatePrecision} vec3 vModuleLight;
     varying vec4 vColor;
     varying ${coordinatePrecision} vec3 vWorld;
     varying mediump vec3 vNormal;
@@ -411,6 +423,12 @@ function createWebGLRenderer(gl) {
       float highlight = rideLens ? 0. : (gloss + sheen*uSiteLight.y) * pow(max(0.,
         dot(n, normalize(sun + (uLens.x > .5 ? normalize(-p) : uBack)))), vFinish == 8. ? 5. : 14.);
       float opacity = (uSiteSun.w > 0. && aColor.r > 1.1 && aColor.a < 1.) ? aColor.a * uSiteLight.z : min(aColor.a, 1.);
+      vModuleLight = vec3(-1.);
+      if (aColor.a < 0.) {
+        float code = floor(-1.-aColor.a), id = floor(code/4.);
+        vModuleLight = vec3((vec2(mod(id,uModuleGrid.x),floor(id/uModuleGrid.x))+.5)/uModuleGrid,mod(code,4.));
+        opacity = 2.*fract(-1.-aColor.a);
+      }
       float fade = 1.-.83*smoothstep(.30,1.,backEdge)*smoothstep(.025,.20,trailLength);
       vColor = vec4(mix(mix(base, vec3(1.), highlight), uTint.rgb, uTint.a), opacity*uCrowd.w*fade);
     }`;
@@ -420,8 +438,10 @@ function createWebGLRenderer(gl) {
     varying ${coordinatePrecision} vec3 vWorld;
     varying mediump vec3 vNormal;
     varying mediump float vFinish, vDirect, vDistance;
+    varying ${coordinatePrecision} vec3 vModuleLight;
     uniform sampler2D uLightField;
-    uniform sampler2D uFinishAtlas,uSunDepth;
+    uniform sampler2D uFinishAtlas,uSunDepth,uModuleLightField;
+    uniform mediump vec4 uSiteLight;
     uniform float uSurfaceScale;
     uniform vec4 uLightGeometry, uLightData, uLightControls;
     uniform vec3 uLightOrigin, uLightFrame;
@@ -488,7 +508,20 @@ function createWebGLRenderer(gl) {
           : .14 + daylight * (.11 + (.89 + .19 * depth) * sky);
         ink *= vec3(natural) + vec3(.86, .58, .32) * pool * uLightControls.z;
       }
-      gl_FragColor = vec4(ink, vColor.a);
+      float opacity = vColor.a;
+      if (vModuleLight.z >= 0.) {
+        vec4 lamp = texture2D(uModuleLightField,vModuleLight.xy);
+        float dusk = uSiteLight.z;
+        if (vModuleLight.z < .5) {
+          ink = mix(ink,lamp.rgb,lamp.a*(.34+.56*dusk));
+        } else if (vModuleLight.z < 1.5) {
+          ink = mix(ink,lamp.rgb,lamp.a*.92);
+        } else {
+          ink = lamp.rgb;
+          opacity *= lamp.a*(.30+.70*dusk);
+        }
+      }
+      gl_FragColor = vec4(ink, opacity);
     }`;
   const shaders = [];
   let p;
@@ -512,7 +545,8 @@ function createWebGLRenderer(gl) {
     const u = {};
     for (const name of ['uTarget', 'uRight', 'uUp', 'uBack', 'uScale', 'uDepth', 'uLens', 'uTint', 'uCrowd', 'uCrowdPivot',
       'uLightField', 'uLightGeometry', 'uLightData', 'uLightControls', 'uLightOrigin', 'uLightFrame', 'uSiteSun', 'uSiteLight', 'uSiteColor',
-      'uFinishAtlas', 'uSurfaceScale', 'uSunDepth', 'uShadowOrigin', 'uShadowRight', 'uShadowUp', 'uShadowSun', 'uShadowData'])
+      'uFinishAtlas', 'uSurfaceScale', 'uSunDepth', 'uShadowOrigin', 'uShadowRight', 'uShadowUp', 'uShadowSun', 'uShadowData',
+      'uModuleGrid','uModuleLightField'])
       u[name] = gl.getUniformLocation(p, name);
     const renderer = {
       p,
@@ -1172,6 +1206,25 @@ function paintWebGL(
       ? { ...(camera.basis ?? orbitBasis(camera)), target: camera.eye, half: Math.tan((camera.fov ?? 60) * Math.PI / 360) }
       : modelProjection(gpu.mesh, camera, aspect);
   const u = gpu.u;
+  const moduleLight = gpu.mesh.moduleLights;
+  gl.activeTexture(gl.TEXTURE3);
+  gl.uniform1i(u.uModuleLightField,3);
+  gl.uniform2f(u.uModuleGrid,moduleLight?.width ?? 1,moduleLight?.rows ?? 1);
+  if (!gpu.moduleLightField) {
+    gpu.moduleLightField = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,gpu.moduleLightField);
+    for (const name of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,name,gl.NEAREST);
+    for (const name of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,name,gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+  }
+  gl.bindTexture(gl.TEXTURE_2D,gpu.moduleLightField);
+  if (moduleLight && (gpu.moduleLightSource !== moduleLight || gpu.moduleLightRevision !== moduleLight.revision)) {
+    if (gpu.moduleLightSource !== moduleLight)
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,moduleLight.width,moduleLight.rows,0,gl.RGBA,gl.UNSIGNED_BYTE,moduleLight.output);
+    else gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,moduleLight.width,moduleLight.rows,gl.RGBA,gl.UNSIGNED_BYTE,moduleLight.output);
+    gpu.moduleLightSource = moduleLight;
+    gpu.moduleLightRevision = moduleLight.revision;
+  }
   gl.uniform1f(u.uSurfaceScale,gpu.mesh.renderSurfaces ? h/(2*half) : 0);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D,gpu.finishAtlas ?? null);

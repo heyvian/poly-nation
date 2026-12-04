@@ -116,7 +116,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
   const mesh = buildAssemblyMesh(placed, layers, visible, {
     assignments, view: { seed: state.seed }, craneSettings: state, liveMotion: true, walkthrough, renderDetail: true,
     finishJoints: gpu && (moduleInteriors || !district || visible > 0), moduleCutPlans, nativeMotion,
-    craneCycle: !nativeLighting || nativeMotion
+    craneCycle: !nativeLighting || nativeMotion, moduleLighting:true
   });
   if (nativeLighting) mesh.nativeLights = [];
   drawRenderFixtures(mesh, placed, lighting, visible);
@@ -136,6 +136,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
   result.mesh.renderBearing = district ? undefined : angle;
   result.mesh.renderLighting = lighting;
   result.mesh.renderShadowRadius = Math.max(district ? 168 : 55, placed.R + MODULE.depth + (district ? 114 : 13));
+  if (!result.mesh.moduleLights) prepareModuleLights(result.mesh);
   prepareRenderSurfaces(result.mesh, placed, assignments, conditions.winter);
   const cut = visible ? (plan?.foundation ?? 0) + buildStorey(placed, visible - 1, layers.slabThickness).soffit : Infinity;
   return { ...result, placed, conditions, cut, district };
@@ -145,6 +146,7 @@ function lightRenderScene(mesh, conditions, exposure, interior, cycling = false)
   const { light, date, clock } = conditions, [x, y, z] = light.direction, angle = mesh.renderBearing;
   mesh.renderLighting.daylight = exposure * light.direct / 0.43;
   mesh.renderLighting.interior = interior;
+  updateModuleLights(mesh,conditions.minutes,interior);
   // Warm fixtures mark occupied routes within the darker seasonal landscape.
   mesh.siteLighting = { ...light, ambient: light.ambient * (1 - light.darkness * 0.34),
     direction: angle === undefined ? light.direction :

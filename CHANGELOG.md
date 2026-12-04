@@ -1,5 +1,9 @@
 # Changelog
 
+## Scheduled module lighting and Windows Studio 0.3.30
+
+- Fit ceiling lights to the individual rooms in each cassette. Use the project clock and seeded programme schedules to light windows and floors in Site, Render and Explore, and the same room circuits for Studio’s interior spotlights.
+
 ## Studio updates, branding and drone camera in 0.3.29
 
 - Check for Windows updates at launch and hourly in the background. Show download and restart status in Studio, verify the release archive, and reopen the current project when restarting from the app.
