@@ -75,6 +75,7 @@ const openDrawingWorkspace = (() => {
     sectionLens: 35,
     perspectiveFade: 55,
     cutFill: true,
+    groundFill: '',
     source: 'massing',
     craneRunway: 'design',
     craneBearing: null,
@@ -144,6 +145,7 @@ const openDrawingWorkspace = (() => {
         sectionLens: clamp(Number(saved.sectionLens) || 35, 8, 200),
         perspectiveFade: Number.isFinite(saved.perspectiveFade) ? clamp(saved.perspectiveFade, 0, 100) : 55,
         cutFill: saved.cutFill !== false,
+        groundFill: ['earth','hatch'].includes(saved.groundFill) ? saved.groundFill : '',
         siteTerrain: typeof saved.siteTerrain === 'boolean' ? saved.siteTerrain : saved.showSite === true ? true : null,
         siteContextStrength: Number.isFinite(saved.siteContextStrength) ? clamp(saved.siteContextStrength, 0, 100) : 55,
         subgradeOffset: Number.isFinite(saved.subgradeOffset) ? saved.subgradeOffset : null,
@@ -163,7 +165,9 @@ const openDrawingWorkspace = (() => {
           x: Number.isFinite(saved.placement?.x) ? saved.placement.x : 0,
           y: Number.isFinite(saved.placement?.y) ? saved.placement.y : 0,
           ground: saved.placement?.ground === true,
-          modelUnits: saved.placement?.modelUnits === true
+          modelUnits: saved.placement?.modelUnits === true,
+          ...(Number.isFinite(saved.placement?.planCenter?.x) && Number.isFinite(saved.placement?.planCenter?.y) &&
+            {planCenter:{x:saved.placement.planCenter.x,y:saved.placement.planCenter.y}})
         },
         glazing: saved.glazing === true,
         pens: drawingPens(saved.pens),
@@ -245,7 +249,7 @@ const openDrawingWorkspace = (() => {
 
   const floorDatum = (plane) =>
     plane.axis === 'horizontal' && plane.floor != null
-      ? plane.floor * modelFloorPitch(sourceModel)
+      ? plane.floor === sourceModel.layers.length ? sourceModel.roofPlan.y : buildStorey(sourceModel,plane.floor).base
       : 0;
   const planeHeight = (plane) => floorDatum(plane) + plane.offset;
   const allPlans = () =>
@@ -254,7 +258,7 @@ const openDrawingWorkspace = (() => {
     const reach = Math.ceil(sourceModel.plaza.outer + 2);
     return plane.axis === 'horizontal'
       ? [
-          Math.min(0, -floorDatum(plane)),
+          -(sitePlacementVisible() ? Math.max(12,SITE_PILE_DISPLAY_LENGTH+4) : 3) - floorDatum(plane),
           Math.ceil(sourceModel.feature.ride.height) - floorDatum(plane)
         ]
       : [-reach, reach];
@@ -401,7 +405,7 @@ const openDrawingWorkspace = (() => {
       label:
         (floor === 0 ? 'Ground floor' : 'Level ' + (floor + 1)) +
         ' · Cut ' +
-        (floor * pitch + cut).toFixed(2) +
+        planeHeight({axis:'horizontal',floor,offset:cut}).toFixed(2) +
         ' m',
       planes: drawingClips([...otherPlanes, { axis: 'horizontal', offset: cut, floor }])
     }));
@@ -594,6 +598,7 @@ const openDrawingWorkspace = (() => {
   }
 
   // Keep wash, textures, cut fills and pen weights editable as distinct SVG groups.
+  let groundHatch = 0;
   function renderPens(target, frame, identified = false, colourOnly = false) {
     const { pens, ink, perspective, construction, heaviest, denominator } = frame;
     const strokes = perspective
@@ -649,7 +654,21 @@ const openDrawingWorkspace = (() => {
         guide.append(stroke);
       }
     }
-    const layers = [colorLayer, layout, guide, textureLayer];
+    const ground = markSvgLayer(svgElement('g', {}), 'Cut ground');
+    if (frame.groundFills?.length) {
+      let fill = '#e6d8bf';
+      if (frame.groundFill === 'hatch') {
+        const id = `drawing-soil-hatch-${++groundHatch}`, defs = svgElement('defs', {}),
+          pattern = svgElement('pattern',{id,width:7,height:7,patternUnits:'userSpaceOnUse',patternTransform:'rotate(35)'});
+        pattern.append(svgElement('rect',{width:7,height:7,fill:'#f4ebdc'}),
+          svgElement('path',{d:'M0 0V7',stroke:'#a99273','stroke-width':.72}));
+        defs.append(pattern);
+        ground.append(defs);
+        fill = `url(#${id})`;
+      }
+      for (const d of frame.groundFills) ground.append(svgElement('path',{d,fill,'fill-rule':'nonzero'}));
+    }
+    const layers = [colorLayer, ...(ground.hasChildNodes() ? [ground] : []), layout, guide, textureLayer];
     const firstInk = ink.findIndex(
       (pen, i) => pen.some(Boolean) || perspective?.ink[i].some(Boolean)
     );
@@ -781,7 +800,7 @@ const openDrawingWorkspace = (() => {
         { x: 0, y: 0, ground: false },
         settings.mode !== 'linework',
         settings.pens,
-        { region, floorSet: true, cutFill: settings.cutFill }
+        { region, floorSet: true, cutFill: settings.cutFill, groundFill:settings.groundFill }
       );
       denominator = String(frame.denominator);
       cropped ||= frame.cropped;
@@ -1268,7 +1287,7 @@ const openDrawingWorkspace = (() => {
   function renderSiteSections() {
     const study = siteWorkspace.sectionStudy(sourceModel, sourceAssignments);
     if (!study) return [];
-    const contextLayers = /^(Core_L\d+_Slab|Facade_|Modules_L|Module_Balconies|Roof_(Public_Deck|Lift_|Commercial_Retail)|Atrium_(Glass|Roof_Ridge)|Swing_(Tower|Crown|Boarding)|Crane_(Traveling_Gantry|Roof_|Elevated_Runway|Moat_Runway)|Infinite_Rinse_Water_Slide|Site_District_Pumphouse_Theatre|Site_Firehall_Boat_(?:Garage|Structure|Core_Joint|Floor_Plate))/,
+    const contextLayers = /^(Core_L\d+_Slab|Facade_|Modules_L|Module_Balconies|Roof_(Public_Deck|Lift_|Commercial_Retail)|Atrium_(Glass|Roof_Ridge)|Swing_(Tower|Crown|Boarding)|Crane_(Traveling_Gantry|Roof_|Elevated_Runway|Moat_Runway)|Infinite_Rinse_Water_Slide|Site_District_Pumphouse_Theatre|Site_Firehall_(?:Roof_(?:Deck|Module_Assembly_Module_Skin|Module_Assembly_Module_Roof)|Boat_(?:Garage|Structure|Core_Joint|Floor_Plate)))/,
       { plan, mesh, structure, context, district, districtContext, canalDepth, dockStructure } = study, paper = SITE_SECTION_PAPER,
       geometry = drawingGeometry(mesh, sourceModel),
       marineGeometry = plan.boatBay && drawingGeometry(mesh, sourceModel, {
@@ -1847,7 +1866,7 @@ const openDrawingWorkspace = (() => {
               settings.mode !== 'linework',
               settings.pens,
               { sectionLens: optics, focus: lobby ? lobbyPlanFrame(lobby, includeSite) : null,
-                cutFill: settings.cutFill }
+                cutFill: settings.cutFill, groundFill:settings.groundFill }
             );
       // Older sheets store their pan in paper millimetres. Convert at the saved scale so
       // subsequent scale changes preserve the current crop.
@@ -1882,6 +1901,7 @@ const openDrawingWorkspace = (() => {
       paperLayer.replaceChildren(svgElement('rect', { width, height, fill: settings.pens.paper }));
       if (allPlans()) sheetArtwork.replaceChildren();
       else if (!settings.detail) renderPens(sheetArtwork, rendered, true);
+      syncPlanCoordinates(camera);
       footerRule.setAttribute('x1', margin);
       const sheetText = sheetInk(settings.pens.paper);
       footer.setAttribute('fill', sheetText);
@@ -1996,7 +2016,10 @@ const openDrawingWorkspace = (() => {
     }
     const elevation = $('drawingCutElevation');
     elevation.hidden = plane.axis !== 'horizontal';
-    elevation.value = `Cut elevation ${planeHeight(plane).toFixed(2)} m`;
+    const height = planeHeight(plane), site = plane.axis === 'horizontal' && sitePlacementVisible() &&
+      siteWorkspace.designModel(sourceModel).sitePlan;
+    elevation.value = `${height.toFixed(2)} m from project datum` +
+      (site ? ` · ${(site.terrain.datum+site.foundation+height).toFixed(2)} m elevation` : '');
   }
   function drawingClips(planes) {
     return planes.map((plane) => ({
@@ -2200,6 +2223,7 @@ const openDrawingWorkspace = (() => {
     $('drawingCraneBearing').disabled = detail;
     syncSiteControl();
     $('drawingPlanSheet').value = settings.planSheet;
+    $('drawingGroundFill').value = settings.groundFill;
     syncCompass();
     $('drawingRendering').value = settings.mode;
     syncPenControls();
@@ -2426,6 +2450,10 @@ const openDrawingWorkspace = (() => {
     settings.cutFill = event.target.checked;
     queueDrawing();
   };
+  $('drawingGroundFill').onchange = (event) => {
+    settings.groundFill = event.target.value;
+    queueDrawing();
+  };
   $('fitDrawing').onclick = () => {
     settings.scale = 'auto';
     $('drawingScale').value = settings.scale;
@@ -2544,11 +2572,9 @@ const openDrawingWorkspace = (() => {
   };
   $('drawingFloor').onchange = (event) => {
     const plane = currentPlane(),
-      selected = event.target.value,
-      pitch = modelFloorPitch(sourceModel);
-    if (selected === '') plane.offset = planeHeight(plane);
-    else if (plane.floor == null && Math.abs(plane.offset) > pitch)
-      plane.offset = Math.round(mod(plane.offset, pitch) * 10) / 10;
+      selected = event.target.value;
+    if (selected === '') plane.offset = 0;
+    else if (plane.floor == null) plane.offset = settings.modulePlans ? MODULE_PLAN_CUT_HEIGHT : 1.5;
     const floor = selected === '' ? null : Number(selected);
     if (plane.floor !== floor && plane.lobbyKey) {
       delete plane.lobbyKey;
@@ -2635,6 +2661,24 @@ const openDrawingWorkspace = (() => {
     placement.y += y * metresPerMillimetre;
     queueDrawing();
   }
+  function syncPlanCoordinates(camera) {
+    const field = $('drawingPlanCoordinates'), plan = camera?.el === Math.PI/2 && !allPlans();
+    field.hidden = !plan;
+    if (!plan) return;
+    const {basis,scale,originX,originY,width,margin,drawingHeight} = rendered,
+      across = (width/2-originX)/scale, up = (originY-margin-drawingHeight/2)/scale;
+    $('drawingPlanX').value = (basis.right[0]*across+basis.up[0]*up).toFixed(2);
+    $('drawingPlanY').value = (basis.right[2]*across+basis.up[2]*up).toFixed(2);
+  }
+  $('applyDrawingPlanCentre').onclick = () => {
+    const x = $('drawingPlanX').valueAsNumber, y = $('drawingPlanY').valueAsNumber;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    settings.placement = {...centeredPlacement(),planCenter:{x,y}};
+    queueDrawing();
+  };
+  for (const id of ['drawingPlanX','drawingPlanY']) $(id).onkeydown = event=>{
+    if (event.key==='Enter') $('applyDrawingPlanCentre').click();
+  };
   function sheetPoint(event) {
     return new DOMPoint(event.clientX, event.clientY).matrixTransform(
       sheet.getScreenCTM().inverse()
@@ -2938,7 +2982,7 @@ const openDrawingWorkspace = (() => {
       plans = floorPlans(),
       model = geometry,
       camera = viewCamera(),
-      { scale, glazing, mode, pens, cutFill } = settings,
+      { scale, glazing, mode, pens, cutFill, groundFill } = settings,
       preparation = beginPrintPreparation(button, 'Preparing floor set…');
     try {
       const sheets = [];
@@ -2955,7 +2999,7 @@ const openDrawingWorkspace = (() => {
           { x: 0, y: 0, ground: false },
           mode !== 'linework',
           pens,
-          { floorSet: true, cutFill }
+          { floorSet: true, cutFill, groundFill }
         );
         sheets.push(vectorFloorPage(paper, frame, 'Poly Nation · ' + label));
       }

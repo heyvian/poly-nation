@@ -49,6 +49,7 @@ function desktopFinishResolver(placed, assignments) {
       /^Atrium_Filter_Bed_(?:Media|Gravel)$/.test(layer) ? F.soil :
       /Solar_Panel/.test(layer) ? F.solar : fabric ? F.textile : /Gravel|Soil|Mulch/.test(layer) ? F.soil :
       layer === 'Site_Verge_Grass' ? S.foliage :
+      /^Site_Firehall_Roof_Module_Assembly_Module_Skin$/.test(layer) ? (name === 'Crew ready room' ? S.timber : S.sheet) :
       /Lobby.*Furniture|Module.*Terrace|Boat.*Deck/.test(layer) ? S.timber :
       /Floor|Public_Walking/.test(layer) && !/Canal|Site|Grass|Walkway/.test(layer) ? F.floor : null;
     const crossGrain = ['log-siding','larch-lap','vinyl'].includes(facade),
@@ -74,7 +75,7 @@ function desktopScene(mesh, center, finishResolver) {
       size = distance < 140 ? 30 : distance < 400 ? 105 : 230;
     return [size,Math.floor(u/size),Math.floor(y/35),Math.floor(v/size)].join('_');
   };
-  const solidBlock = /^(Assembly_|Crane_Cycle_Dock_Shutter|Crane_Cycle_Ground_Cribs|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|Canal_Concrete|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_.*(?:Dock|Stair)|Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure|Quay_Stair)))/;
+  const solidBlock = /^(Assembly_|Crane_Cycle_Dock_Shutter|Crane_Cycle_Ground_Cribs|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|Canal_Concrete|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_.*(?:Dock|Stair)|Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure|Quay_Stair|Roof_)))/;
   const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
   const under = (layer, kind, vertices, i) => {
@@ -88,8 +89,9 @@ function desktopScene(mesh, center, finishResolver) {
   for (const kind of ['solid','glass']) {
     const a = mesh[kind], finishes = mesh.renderSurfaces[kind];
     for (const [index, group] of mesh.groups.entries()) {
-      const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length;
-      if (end <= from || layer === 'Swing_Crown_and_Seats' || layer === 'Module_Lighting_Pool' ||
+      const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length,
+        localLayer = layer.replace(/^Site_Firehall_Roof_Module_/,'');
+      if (end <= from || layer === 'Swing_Crown_and_Seats' || localLayer === 'Module_Lighting_Pool' ||
           (layer === 'Reference' && kind !== 'solid')) continue;
       const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Module_Private_Door|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer),
         part = group.cyclePart ?? group.nativeMotion,
@@ -101,7 +103,7 @@ function desktopScene(mesh, center, finishResolver) {
         occupied = /^(?:Site_Attraction|Site_Canal)_Passengers$/.test(layer) ? 'passenger' :
           layer === 'Site_Canal_Public_Travel' ? 'travel' : '';
       const finishFor = finishResolver(layer,name);
-      const circuit = group.pick?.moduleCircuit?.id, lens = layer === 'Module_Lighting_Lens';
+      const circuit = group.pick?.moduleCircuit?.id, lens = localLayer === 'Module_Lighting_Lens';
       if (lens) {
         const position = [0,0,0];
         for (let i=from;i<end;i+=10) for (let j=0;j<3;j++) position[j]+=a[i+j]/((end-from)/10);

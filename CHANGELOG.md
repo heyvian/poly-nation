@@ -1,5 +1,11 @@
 # Changelog
 
+## Reassembled marine firehall and drawing controls in 0.3.31
+
+- Rebuild the firehall shell from framed cladding sections. Fit shortened workshop roof cassettes for watch and crew space, connect their roof deck by a stair, and include the added rooms in permanent programme area and drawings.
+- Find a dock-divider cut through the runway piers where available. Show the nearest support behind the cut when no pier shares a suitable axis. Keep whole boats and figures behind plan cuts and join district path surfaces at intersections.
+- Give occupied programme volumes a 1.5 m cut, with shallow park, terrace and balcony decks. Use the detailed visitor geometry in the shared lobby views. Add independent ground cut fill and numeric project-relative plan centres.
+
 ## Scheduled module lighting and Windows Studio 0.3.30
 
 - Fit ceiling lights to the individual rooms in each cassette. Use the project clock and seeded programme schedules to light windows and floors in Site, Render and Explore, and the same room circuits for Studio’s interior spotlights.

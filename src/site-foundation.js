@@ -1243,17 +1243,24 @@ function siteFoundationAxo(model, plan, surface, canalDepth, registration, attra
 
 function siteStructuralCut(plan, dockStructure, overCanal = false) {
   const { grid, crane, floor, foundation, roofLevel } = plan,
+    runway = plan.moat?.runway ?? plan.runway,
     ranked = grid.axes.filter(({ active }) => active.inner && active.outer).map((axis) => {
       const bearings = plan.columns.filter((column) => column.axis === axis),
         wet = bearings.filter(({ wet }) => wet).length,
         bent = crane?.roofBents ? crane.roofBents.some(value => value.j === axis.j && value.inner && value.outer) :
           Boolean(crane?.supports.includes(axis.angle)),
         floors = plan.dockFloors.get(axis.j) ?? [],
-        dockFloor = floors.includes(1) ? 1 : floors[0];
-      return { axis, bearings, wet, bent, dockFloor, rank: (overCanal ? -wet : wet) * 4 + Number(!bent) * 2 + Number(dockFloor === undefined) };
+        dockFloor = floors.includes(1) ? 1 : floors[0],
+        bearing = axis.angle + plan.angle,
+        pole = runway?.poles.map(angle=>({ angle, depth:crane.tower*Math.sin(bearing-angle) }))
+          .filter(({angle,depth})=>angDist(bearing,angle)<Math.PI/4 && depth>=-0.27)
+          .sort((a,b)=>Math.abs(a.depth)-Math.abs(b.depth))[0],
+        pierCost = !runway ? 0 : pole ? (Math.abs(pole.depth)<=0.27 ? 0 : 5+pole.depth*.35) : 24;
+      return { axis, bearings, wet, bent, dockFloor, pole,
+        rank: (overCanal ? -wet : wet) * (overCanal ? 8 : 4) + Number(!bent) * 2 + Number(dockFloor === undefined) + pierCost };
     }).filter(({ wet }) => !overCanal || wet).sort((a, b) => a.rank - b.rank)[0];
   if (!ranked) return null;
-  const { axis, bearings, wet, bent, dockFloor } = ranked, angle = axis.angle + plan.angle,
+  const { axis, bearings, wet, bent, dockFloor, pole } = ranked, angle = axis.angle + plan.angle,
     roof = foundation + (bent ? crane.roofRail : roofLevel), top = roof + 0.55,
     deck = floor + (dockFloor ?? 0) * plan.pitch,
     dockPaths = {
@@ -1273,7 +1280,13 @@ function siteStructuralCut(plan, dockStructure, overCanal = false) {
         ['Aligned bases bear on grade beams', 'or individual caps over study piles.'])]
     ];
   if (bent && crane.runway === 'cantilever') notes[0].push('The inner rail picks up uplift.');
-  else if (bent) notes[0].push('The outboard rail has its own piers.');
+  else if (pole) notes[0].push(pole.depth <= 0.27 ? 'The cut crosses the outboard piers.' : 'Outboard piers are behind the cut.');
+  if (pole && Math.abs(pole.depth) <= 0.27) {
+    for (const r of runway.radii) {
+      const foot = siteTerrainHeight(plan.terrain,...siteLine(plan.position,pole.angle)(r));
+      arrows.push([[r + 0.52,foot + 2.6],[r + 0.52,foot - 0.20],'gravity']);
+    }
+  }
   const from = -Math.max(5, plan.mastRadius + 2.2), to = crane?.groundRail != null
     ? crane.tower + 5 : grid.outer + BUILD_SECTION.dockGap + MODULE.depth + 5;
   const arrows = bearings.flatMap(({ side, wet }) => {
@@ -1300,7 +1313,8 @@ function siteStructuralCut(plan, dockStructure, overCanal = false) {
   return { kind: overCanal ? 'structural-transfer' : 'structural-axis',
     title: overCanal ? 'Structural load path · Canal-side column transfers' : 'Structural load path · Dock, runway and core',
     note: `${overCanal ? 'A–A · ' : ''}Section on dock-divider axis ${axis.j + 1}. Arrows show the direction of load transfer.`,
-    at: siteLine(plan.position, angle), angle, from, to, crown: top, belowGrade: SITE_PILE_DISPLAY_LENGTH + 2.3, notes, arrows };
+    at: siteLine(plan.position, angle), angle, from, to, crown: top, belowGrade: SITE_PILE_DISPLAY_LENGTH + 2.3,
+    recede: Math.max(3.8,(pole?.depth ?? 0) + 0.85), notes, arrows };
 }
 
 function siteSectionCuts(plan, dockStructure = 'side-truss') {

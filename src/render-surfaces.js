@@ -125,6 +125,7 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     if (/Bridge_Deck|Deck_Chair|Canal_Dock|Gantry_Ride_Boarding|Module_Terrace|_Open_|_Gazebo/.test(layer)) return F.timber;
     if (layer.startsWith('Assembly_Exterior_Walls')) return renderFacadeSurface(core.facade);
     if (layer === 'Assembly_Module_Skin') return moduleFinish.get(name) ?? F.sheet;
+    if (/^Site_Firehall_Roof_Module_Assembly_Module_Skin$/.test(layer)) return name === 'Crew ready room' ? F.timber : F.sheet;
     if (/Module_Roof|Solar_Panel/.test(layer)) return F.roof;
     if (/^Assembly_(Ring_Beams|Columns|Roof_Framing)/.test(layer)) return coreFrame;
     if (/^Assembly_Dock_Stay(?:s|_(?:Anchors|Fittings|Collectors))_L/.test(layer)) return F.steel;

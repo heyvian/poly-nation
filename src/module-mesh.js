@@ -112,9 +112,9 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
     baySpacing = system.frame === 'stud' ? 0.66 : system.frame === 'post' ? 2.40 : 1.65,
     paint = enclosure && !preview.programColors && slot.p !== EMPTY ? modulePaint(preview.assignments, slot.p) : null,
     appearance = moduleFacadeAppearance(plan, paint, byProgram),
-    reference = `${slot.f + 1}/Slot_${slot.j}`;
+    reference = options.reference ?? `${slot.f + 1}/Slot_${slot.j}`, chassis = options.chassisDepth ?? MODULE.depth;
   if (assembly) mesh.mark('Assembly_Module_Chassis', reference);
-  box(0, MODULE.depth / 2, -MODULE_CASSETTE_DEPTH, MODULE.width, MODULE.depth, MODULE_CASSETTE_DEPTH, framing, true);
+  box(0, chassis / 2, -MODULE_CASSETTE_DEPTH, MODULE.width, chassis, MODULE_CASSETTE_DEPTH, framing, true);
   if (options.craneLifting) drawCraneLiftSockets(mesh, slot.angle, point(0, MODULE.depth / 2, 0));
   const deck = enclosure || interiors ? rgb('#c5b59c') : framing;
   for (let i = 1; i < form.stations.length; i++) {

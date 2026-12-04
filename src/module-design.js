@@ -174,8 +174,11 @@ function moduleSkylight(form, sample) {
 
 // A common threshold and side aisle organize very different interiors. Place
 // compact services near the ring and give the remaining span to the main use.
-function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false) {
-  const design = moduleMaterialSelection(model, slot, assignments, seed),
+function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false, fixedShell = null) {
+  const inherited = moduleMaterialSelection(model, slot, assignments, seed),
+    design = fixedShell ? { ...inherited, ...fixedShell, values:{...inherited.values,...fixedShell.values},
+      retrofit:null,skylight:null,solar:[],shade:null,windowStyle:'paired',detail:'frames',
+      form:moduleEnvelope(fixedShell.roof,fixedShell.length,random(dockDesignSeed(seed,slot)),true,1) } : inherited,
     { program, length, form, unique, broad, windowStyle, retrofit } = design,
     doorWidth = DOCK_ENTRY.width + 2 * DOCK_ENTRY.jamb,
     doorHeight = DOCK_ENTRY.finish + DOCK_ENTRY.height + DOCK_ENTRY.header,
@@ -185,7 +188,7 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false)
     inside = moduleHalfAt(form, endOfRooms) - wall,
     aisleEdge = -inside + (retrofit ? 0.86 : 1.18),
     entry = Math.max(DOCK_ENTRY.landing, retrofit ? length - retrofit.shell + 0.48 : 0),
-    interior = cassetteProgramme(model, slot, program, seed, length,
+    interior = fixedShell?.interior ?? cassetteProgramme(model, slot, program, seed, length,
       inside - aisleEdge - 0.18, endOfRooms - entry, retrofit);
   let start = entry;
   const zones = interior.zones.map(([use, size]) => {
@@ -200,7 +203,7 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false)
     zone.closeStart = zone.partition && !zones[i - 1]?.partition;
     zone.closeEnd = zone.partition && i < zones.length - 1;
   }
-  const patio = length < MODULE.depth;
+  const patio = !fixedShell && length < MODULE.depth;
   const sideWindows = (side) => {
     if (design.retrofit) {
       const { id, pitch, glass, shell } = design.retrofit, start = length - shell + 0.68,
@@ -242,7 +245,7 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false)
       }));
     });
   };
-  const balcony = !patio && (tipBalcony || unique && ['day', 'love', 'senior'].includes(program) && broad < 0.27);
+  const balcony = !fixedShell && !patio && (tipBalcony || unique && ['day', 'love', 'senior'].includes(program) && broad < 0.27);
   const endHalf = moduleHalfAt(form, length),
     door = Math.min(doorHeight, form.eave - 0.07),
     patioWidth = design.patioDoor === 'sliding' && unique ? 1.65 : design.patioDoor === 'french' ? 1.40 : 1.15,

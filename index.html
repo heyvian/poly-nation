@@ -989,6 +989,9 @@
   </label>
   <button type="button" id="addDrawingPlane">Add plane</button>
   <label class="check" id="drawingCutFillField"><input id="drawingCutFill" type="checkbox" checked> Solid black cut fill</label>
+  <label class="drawing-view-field">Ground cut fill
+   <select id="drawingGroundFill"><option value="">None</option><option value="earth">Earth tone</option><option value="hatch">Hatched soil</option></select>
+  </label>
   <div id="drawingPlanes" class="drawing-plane-list"></div>
   <div id="drawingPlaneFields" class="drawing-plane-fields" hidden>
    <label class="drawing-view-field">Orientation
@@ -1056,6 +1059,12 @@
    <button type="button" class="primary" id="exportDrawing" disabled>Export SVG</button>
    <button type="button" id="printDrawing" disabled>Print / PDF</button>
    <button type="button" id="printFloorSet" hidden>Print floor set</button>
+  </div>
+  <div id="drawingPlanCoordinates" class="drawing-toolbar" hidden aria-label="Plan sheet centre">
+   <label>Plan centre X (m)<input id="drawingPlanX" type="number" step="0.01"></label>
+   <label>Plan centre Y (m)<input id="drawingPlanY" type="number" step="0.01"></label>
+   <button id="applyDrawingPlanCentre" type="button">Set centre</button>
+   <span class="hint">Coordinates are relative to the project origin.</span>
   </div>
   <p class="hint" id="drawingStatus" role="status">Drag the drawing or use the arrow keys to reposition it.</p>
   <div id="drawingPaperFrame" class="drawing-paper">

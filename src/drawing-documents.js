@@ -50,7 +50,8 @@ function firehallScheduleNote(model) {
   const drop = hall.serviceFloor - hall.deck,
     location = hall.southBank ? 'south bank of the primary canal' : hall.primaryCanal ? 'primary canal' : 'fitted canal branch';
   return `Marine firehall · ${fmt(hall.area)} m² included in permanent programme · ${hall.capacity} rescue-boat berths · ${location}. ` +
-    `The crew hallway leads from the ground-floor ring to the marine workshop${drop > 1.5 ? `, with a stair and service lift to the quay ${drop.toFixed(1)} m below` : ' and the service quay'}.`;
+    `The crew hallway leads from the ground-floor ring to the marine workshop${drop > 1.5 ? `, with a stair and service lift to the quay ${drop.toFixed(1)} m below` : ' and the service quay'}.` +
+    (hall.roofModules?.length ? ` The workshop stair reaches ${hall.roofModules.map(pod=>pod.programme.toLowerCase()).join(' and ')} on the roof, adding ${fmt(hall.roofModuleArea)} m².` : '');
 }
 
 // Compare the studio brief with the occupied floor area without counting the same module twice.
@@ -244,7 +245,7 @@ const LOBBY_FIGURE_POSES = {
   }
 };
 
-function drawLobbyDrawingFigure(mesh, origin, facing, pose, colours) {
+function drawLobbyDrawingFigure(mesh, origin, facing, pose, colours, index) {
   const { hip, shoulder, head, knees, feet, elbows, hands } = LOBBY_FIGURE_POSES[pose],
     [coat, skin, hair] = colours.map(rgb), trousers = rgb('#46545e'), shoes = rgb('#37403e'),
     angle = Math.atan2(facing[2], facing[0]), side = [-facing[2], 0, facing[0]],
@@ -252,17 +253,27 @@ function drawLobbyDrawingFigure(mesh, origin, facing, pose, colours) {
       origin[0] + across * side[0] + forward * facing[0], origin[1] + y,
       origin[2] + across * side[2] + forward * facing[2]
     ],
-    limb = (a, b, width, colour, depth = width) => drawAssemblyMember(mesh, a, b, width, colour, depth, angle);
-  limb(at(0, hip), at(0, shoulder), 0.33, coat, 0.21);
-  mesh.box(...at(0, head), 0.18, 0.20, 0.18, angle, skin);
-  mesh.box(...at(0, [head[0] + 0.16, head[1] - 0.01]), 0.19, 0.06, 0.19, angle, hair);
+    appearance = {...visitorAppearance(index,{},pose!=='walk'),cloth:colours[0],skin:colours[1],hair:colours[2]},
+    frame = (u,y,v)=>at(v,[y,u]),
+    joint = (v,[y,u])=>[u,y,v],
+    limb = (a,b,top,tip,color)=>figureLimb(mesh,frame,a,b,top,tip,color);
+  if (pose==='walk') {
+    lowPolyPerson(mesh,...origin,angle,{...appearance,h:Math.max(1.6,appearance.h),travel:0.19});
+    return at;
+  }
+  if (pose==='recline') limb(joint(0,hip),joint(0,shoulder),.31,.35,coat);
+  else figureShell(mesh,frame,[[hip[1],hip[0],0,.22,.29],[(hip[1]+shoulder[1])/2,(hip[0]+shoulder[0])/2,0,.23,.34],
+    [shoulder[1],shoulder[0],0,.18,.31]],coat);
+  figureHead(mesh,frame,[head[1],head[0]+.105,0],.215,appearance);
   for (const [i, sign] of [-1, 1].entries()) {
-    const knee = at(sign * 0.10, knees[i]), foot = at(sign * 0.10, feet[i]), elbow = at(sign * 0.21, elbows[i]);
-    limb(at(sign * 0.10, hip), knee, 0.12, trousers);
-    limb(knee, [foot[0], foot[1] + 0.06, foot[2]], 0.098, trousers);
-    mesh.box(...foot, 0.10, 0.069, 0.20, angle, shoes);
-    limb(at(sign * 0.16, shoulder), elbow, 0.095, coat);
-    limb(elbow, at(sign * 0.16, hands[i]), 0.072, skin);
+    const knee = joint(sign*.10,knees[i]), ankle = joint(sign*.10,[feet[i][0]+.06,feet[i][1]]),
+      elbow = joint(sign*.21,elbows[i]), hand=joint(sign*.16,hands[i]);
+    limb(joint(sign*.10,hip),knee,.128,.106,trousers);
+    limb(knee,ankle,.104,.076,trousers);
+    figureVolume(mesh,frame,[ankle[0]+.045,ankle[1]-.019,ankle[2]],[.21,.075,.094],shoes);
+    limb(joint(sign*.16,shoulder),elbow,.105,.085,coat);
+    limb(elbow,hand,.085,.059,coat);
+    figureVolume(mesh,frame,[hand[0]+.038,hand[1],hand[2]],[.10,.065,.059],skin);
   }
   return at;
 }
@@ -274,12 +285,12 @@ function drawLobbyDrawingActivity(mesh, hub, seed, { shelves, seatTop, canopy })
     onArc = (sign, radius, angle, y) => point(radius * Math.cos(angle), sign * (edge + radius * Math.sin(angle)), y),
     heading = unit(sub(point(1, 0, 0), point(0, 0, 0))),
     facingIn = (sign, angle) => unit(sub(onArc(sign, 0, angle, 0), onArc(sign, 1, angle, 0))),
-    mark = (name) => mesh.mark(`Circulation_L${hub.f + 1}_Shared_Lobby_Activity`, name),
+    mark = (name, entourage = true) => mesh.mark(`Circulation_L${hub.f + 1}_Shared_Lobby_Activity`,name,{entourage}),
     gameSide = canopy ? -canopy.sign : 1,
     direction = sharedLobbySeed(hub, seed) & 1 ? 1 : -1;
   mark('Walking through the lobby');
   drawLobbyDrawingFigure(mesh, point(direction * arch * 0.31, 0, 0.031),
-    heading.map((part) => part * direction), 'walk', ['#b76a48', '#a46747', '#46342c']);
+    heading.map((part) => part * direction), 'walk', ['#b76a48', '#a46747', '#46342c'],19);
 
   // The lounge pose uses a continuous sofa and a low cabinet bay, with room behind the head.
   const seats = shelves.flatMap((bays, side) => bays.map((bay, index) => {
@@ -293,7 +304,7 @@ function drawLobbyDrawingActivity(mesh, hub, seed, { shelves, seatTop, canopy })
     const { sign, angle } = reader, facing = facingIn(sign, angle);
     mark('Reclining with a book in the reading nook');
     const at = drawLobbyDrawingFigure(mesh, onArc(sign, couchInner + 0.49, angle, seatTop), facing,
-      'recline', ['#9c6879', '#b87f5f', '#574038']);
+      'recline', ['#9c6879', '#b87f5f', '#574038'],42);
     mesh.quad(at(-0.15, [0.44, -0.16]), at(0, [0.40, -0.20]), at(0, [0.38, -0.01]),
       at(-0.15, [0.42, 0.04]), rgb('#e6ce9f'));
     mesh.quad(at(0, [0.40, -0.20]), at(0.15, [0.44, -0.16]), at(0.15, [0.42, 0.04]),
@@ -302,11 +313,13 @@ function drawLobbyDrawingActivity(mesh, hub, seed, { shelves, seatTop, canopy })
   function sitter(sign, preferredBay, colours) {
     const index = reader?.sign === sign && reader.index === preferredBay ? preferredBay + 1 : preferredBay,
       angle = (index + 0.5) * Math.PI / 8;
-    return drawLobbyDrawingFigure(mesh, onArc(sign, couchInner + 0.35, angle, seatTop), facingIn(sign, angle), 'sit', colours);
+    return drawLobbyDrawingFigure(mesh, onArc(sign, couchInner + 0.35, angle, seatTop), facingIn(sign, angle), 'sit', colours,index+56);
   }
   mark('Playing a board game');
   sitter(gameSide, 2, ['#6c82a2', '#d3a276', '#755545']);
+  mark('Playing opposite');
   sitter(gameSide, 5, ['#c09552', '#714e3c', '#42352f']);
+  mark('Board and pieces',false);
   const table = 0.766, board = (along, inset, y) => point(along, gameSide * (edge + inset), y),
     boardCentre = tableRadius * 0.65, yaw = Math.atan2(heading[2], heading[0]);
   mesh.box(...board(0, boardCentre, table), 0.42, 0.026, 0.42, yaw, rgb('#69493b'));
@@ -390,7 +403,10 @@ function studyFloorName(floor, model) {
 }
 
 // Build both programme and circulation diagrams from the same floor, rooms and module positions.
-function studyFloor(model, floor, kind) {
+const PROGRAMME_CUT_HEIGHT = 1.5;
+const PROGRAMME_OPEN_DECK = 0.17;
+
+function studyFloor(model, floor, kind, assignments) {
   const shapes = [],
     rooms = model.rooms.filter((room) => room.f === floor),
     outline = coreOutline(model),
@@ -409,7 +425,7 @@ function studyFloor(model, floor, kind) {
       put(
         coreArc(q.r, q.R, q.start, q.end),
         programme ? '#ad91c7' : '#d7ddd4',
-        q.upper ? 3.2 : 1.55,
+        programme ? PROGRAMME_CUT_HEIGHT : q.upper ? 3.2 : 1.55,
         programme ? 'RT' : ''
       );
     return shapes;
@@ -460,7 +476,7 @@ function studyFloor(model, floor, kind) {
     put(
       coreArc(room.r, room.R, room.start, room.end),
       programme ? program.color : '#e1e5dc',
-      programme ? 0.85 : 0,
+      programme ? PROGRAMME_CUT_HEIGHT : 0,
       programme ? program.short : ''
     );
   }
@@ -497,6 +513,25 @@ function studyFloor(model, floor, kind) {
       retail = slot.use === 'retail',
       color = primary?.color ?? (retail ? '#ad91c7' : '#dce7d8'),
       code = primary?.short ?? (retail ? 'RT' : '');
+    if (programme && (primary || retail) && !slot.siteCanalLookout) {
+      const plan = furnishedModulePlan(model,slot,assignments,model.seed), foot = dockFootRadius(model),
+        c = Math.cos(slot.angle), s = Math.sin(slot.angle),
+        at = (along,across)=>[(foot+along)*c-across*s,(foot+along)*s+across*c],
+        starboard = plan.form.stations.map(along=>at(along,moduleHalfAt(plan.form,along))),
+        port = plan.form.stations.map(along=>at(along,-moduleHalfAt(plan.form,along)));
+      put([...port,...starboard.reverse()],color,PROGRAMME_CUT_HEIGHT,code,false,'module');
+      if (plan.patio) put(studyRectangle(slot.angle,foot+(plan.length+MODULE.depth)/2,MODULE.width,MODULE.depth-plan.length),
+        '#dce7d8',PROGRAMME_OPEN_DECK,'',false,'terrace');
+      if (plan.balcony) {
+        const radius = plan.unique ? 1.53+plan.broad*.43 : 1.65, exponent = plan.unique && plan.broad>.53 ? .73 : 1,
+          arc = Array.from({length:17},(_,i)=>{
+            const a = Math.PI*(.5-i/16);
+            return at(MODULE.depth+radius*Math.cos(a)**exponent,radius*Math.sin(a));
+          });
+        put(arc,'#dce7d8',PROGRAMME_OPEN_DECK,'',false,'balcony');
+      }
+      continue;
+    }
     put(
       studyRectangle(
         slot.angle,
@@ -505,22 +540,33 @@ function studyFloor(model, floor, kind) {
         MODULE.depth
       ),
       programme ? color : CIRCULATION_COLOURS.module,
-      programme ? (primary || retail ? MODULE.height : 0.18) : 0,
+      programme ? PROGRAMME_OPEN_DECK : 0,
       programme ? code : '', false, 'module'
     );
   }
   const site = model.sitePlan, bay = site?.boatBay;
-  if (floor === 0 && bay?.connection) {
+  if ((floor === 0 || floor === 1 && bay?.roofModules?.length) && bay?.connection) {
     const [sx, sz] = site.position, c = Math.cos(site.angle), s = Math.sin(site.angle),
       local = ([x, z]) => [(x - sx) * c + (z - sz) * s, (z - sz) * c - (x - sx) * s],
       out = (points, color, low, high, role, code = '') => shapes.push({ points: points.map(local), color,
-        height: high - low, baseY: low - site.floor, code, base: false, siteAnnex: true, role }),
+        height: high - low, baseY: low - site.floor - floor*modelFloorPitch(model), code, base: false, siteAnnex: true, role }),
       color = programme ? PROGRAMS[FIREHALL].color : '#e9d8d0', crew = programme ? color : CIRCULATION_COLOURS.firehall,
       quad = (from, to, left, right) => [bay.point(from,left), bay.point(to,left), bay.point(to,right), bay.point(from,right)];
-    out(bay.outline, color, bay.deck, programme ? bay.roofLevel : bay.deck + 0.10, 'firehall', 'Firehall');
+    if (floor === 1) {
+      const stair = bay.roofStair, roof = bay.roofLevel;
+      for (const pod of bay.roofModules) out(pod.outline,color,roof+.31,
+        roof+.31+(programme ? PROGRAMME_CUT_HEIGHT : .08),'firehall-roof-module',programme ? 'FH' : '');
+      if (!programme) {
+        out(quad(stair.station-.8,stair.station+1.1,-bay.halfWidth+.65,bay.halfWidth-.65),crew,roof,roof+.10,'firehall-roof-deck');
+        out(quad(stair.station-.8,stair.station+.8,stair.end-2,stair.end),CIRCULATION_COLOURS.stair,
+          roof-.22,roof+.11,'firehall-stair');
+      }
+      return shapes;
+    }
+    out(bay.outline, color, bay.deck, bay.deck + (programme ? PROGRAMME_CUT_HEIGHT : 0.10), 'firehall', 'Firehall');
     if (bay.workshop) out(bay.workshop.outline, color, bay.serviceFloor,
-      programme ? bay.roofLevel - 0.45 : bay.serviceFloor + 0.10, 'firehall-workshop');
-    out(bay.connection.outline, crew, bay.serviceFloor, programme ? bay.roofLevel : bay.serviceFloor + 0.11, 'firehall-connection');
+      bay.serviceFloor + (programme ? PROGRAMME_CUT_HEIGHT : 0.10), 'firehall-workshop');
+    out(bay.connection.outline, crew, bay.serviceFloor, bay.serviceFloor + (programme ? PROGRAMME_CUT_HEIGHT : 0.11), 'firehall-connection');
     if (!programme) {
       out(quad(bay.quayBack, bay.back, -bay.halfWidth, bay.halfWidth), crew, bay.deck, bay.deck + 0.14, 'firehall-quay');
       out(quad(bay.serviceBack, bay.quayBack, -bay.halfWidth, bay.halfWidth), '#deb6a8',
@@ -613,7 +659,8 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
     stack = exploded ? Math.max(15, model.R * (kind === 'circulation' ? 0.82 : 0.9)) : modelFloorPitch(model),
     [low, high, capacity] = range ?? [0, top, top],
     floors = plan ? [floor] : Array.from({ length: high - low + 1 }, (_, i) => low + i),
-    plates = floors.map((level) => ({ level, shapes: studyFloor(model, level, kind) }));
+    assignments = kind==='program' ? materialWorkspace.assignments() : null,
+    plates = floors.map((level) => ({ level, shapes: studyFloor(model, level, kind, assignments) }));
   const raw = ([x, z], y) =>
     plan ? [-x * cos + z * sin, -x * sin - z * cos] : [dot([x, y, z], basis.right), -dot([x, y, z], basis.up)];
   let minX = planRadius ? -planRadius : Infinity,
@@ -682,13 +729,16 @@ function studyModelFigure(model, kind, { floor, azimuth = -Math.PI / 4, exploded
     for (const shape of order) {
       const lower = y + (shape.baseY ?? 0), roofHeight = lower + shape.height;
       if (!plan && shape.height > 0.1) {
-        const shade = rgb(shape.color).map((channel) => Math.round(channel * 210));
+        const winding = Math.sign(shape.points.reduce((area,[x,z],i)=>{
+          const [u,v]=shape.points[(i+1)%shape.points.length];
+          return area+x*v-z*u;
+        },0)), shade = rgb(shape.color).map((channel) => Math.round(channel * 210));
         for (let i = 0; i < shape.points.length; i++) {
           const a = shape.points[i],
             b = shape.points[(i + 1) % shape.points.length],
             side = [project(a, lower), project(b, lower), project(b, roofHeight), project(a, roofHeight)];
-          const [p, q, r] = side;
-          if ((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]) < 0)
+          const facing = winding*((b[1]-a[1])*basis.back[0]-(b[0]-a[0])*basis.back[2]);
+          if (facing > 1e-7)
             polygon(side, `rgb(${shade.join(',')})`, shape.siteAnnex ? svg : building, shape.role);
         }
       }

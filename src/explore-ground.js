@@ -7,7 +7,7 @@ function exploreGround(mesh) {
     walkable = [
       /^(Reference|Site terrain|.*(?:Promenade|_Plaza|Walkable|_Bridge_Deck|_Deck_Surface))/i,
       /^Site_(?:District_Paths|District_Pedestrian_Bridge_(?:Decks|Approaches)|Foundation_Platform|Canal_Lookout_Deck)/,
-      /^Site_(?:Access_(?:Lobby_Walks|Stairs|Ramps|Moat_Approaches)|Gantry_Ride_Boarding|Firehall_Quay_Stair|Canal_Atrium_Water_Stair)/,
+      /^Site_(?:Access_(?:Lobby_Walks|Stairs|Ramps|Moat_Approaches)|Gantry_Ride_Boarding|Firehall_(?:Quay_Stair|Roof_Stair|Roof_Module_Assembly_Module_Chassis)|Canal_Atrium_Water_Stair)/,
       /^Site_Firehall_Boat_Core_Joint$/,
       /^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/,
       /^Site_Attraction_.*(?:Stairs|Gangway|Bank_Path|Boarding|Station|Dock)/,
@@ -20,6 +20,7 @@ function exploreGround(mesh) {
       /^Atrium_(?:Filter_Bed_Media|Bathing_Pool_Ceramic|Mast_Timber)/,
       /^Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))/,
       /^Site_Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure)/,
+      /^Site_Firehall_Roof_(?:Guard|Module_Assembly_Module_(?:Skin|Windows|Interior_Partitions)|Stair)/,
       /^(?:Assembly_|Infinite_Rinse_|Swing_(?:Tower|Boarding)|Roof_(?:Railings|Lift_Service)|Crane_.*(?:Columns|Piers|Barrier))/,
       /^Site_(?:District_Pumphouse|District_Path_Furniture|District_Pedestrian_Bridge_Rails|Canal_Concrete_Walls|Canal_Lookout_Guards)/,
       /^Site_(?:Foundation_Stem_Walls|Gantry_Ride_Lift|Moat_Guards|Access_Handrails|.*(?:Boarding|Retaining_Walls|Stairs|Dock|Parklet|Plaza|Patio_Enclosure))/

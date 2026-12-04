@@ -231,7 +231,8 @@ function siteFirehallBoatBay(model, position, surface, terrain, accessAngle, boa
             contextReach: Math.max(radialExtent, ...clearance.map(radial)) + 8 };
         }
     }
-    if (best) return siteFirehallWorkshop(best, model, position, bearing, terrain, district, context);
+    if (best) return siteFirehallRoofModules(siteFirehallWorkshop(best,model,position,bearing,terrain,district,context),
+      model,position,bearing,context);
   }
   return null;
 }
@@ -256,6 +257,36 @@ function siteFirehallWorkshop(bay, model, position, bearing, terrain, water, con
       contextReach: Math.max(bay.contextReach,...outline.map(p=>Math.hypot(...sub(p,position))+8)) };
   }
   return bay;
+}
+
+// Two shortened cassettes land across the original service strip, clear of
+// the lanterns and the crane. Their stair opens into the dry workshop below.
+function siteFirehallRoofModules(bay, model, position, bearing, context) {
+  const { halfWidth, serviceBack, roofLevel, point, angle, connection } = bay,
+    { R, crane } = model, c = Math.cos(angle), s = Math.sin(angle),
+    [dx,dz] = sub(position,bay.origin), projectU = dx*c+dz*s, projectV = dz*c-dx*s,
+    stair = { station:serviceBack+1.45, width:1.55, start:-3.7, end:3.7 },
+    top = roofLevel+MODULE.height+.21;
+  if (halfWidth<7.3 || roofLevel-bay.serviceFloor < 2.7) return bay;
+  const boxes = [];
+  for (const side of [-1,1]) for (const length of [13.5,9,6.75,5.8]) {
+    const v1 = side*(halfWidth-.68), v0 = v1-side*length,
+      lo = Math.min(v0,v1), hi = Math.max(v0,v1);
+    if (Math.abs(v0)<4.95 || bay.area+MODULE.width*(length+boxes.reduce((sum,p)=>sum+p.length,0)) > siteFirehallReserve(bay.capacity)) continue;
+    const station = serviceBack+2.54, a = station-MODULE.width/2, b = station+MODULE.width/2,
+      outline = [point(a,lo),point(b,lo),point(b,hi),point(a,hi)],
+      near = Math.hypot(...sub(point(clamp(projectU,a,b),clamp(projectV,lo,hi)),position)),
+      far = Math.max(...outline.map(p=>Math.hypot(...sub(p,position))));
+    if (near < R+BUILD_SECTION.dockGap+MODULE.depth+.18 ||
+        crane && far > crane.tower-crane.groundGauge/2-1.23 ||
+        context?.(outline,roofLevel,top) || !siteFirehallClearsFeatures(model,position,bearing,outline,connection,bay.serviceFloor,top)) continue;
+    boxes.push({ side, station, door:v0, end:v1, length, outline,
+      programme:side<0 ? 'Watch office' : 'Crew ready room' });
+    break;
+  }
+  if (!boxes.length) return bay;
+  const area = boxes.reduce((sum,p)=>sum+p.length*MODULE.width,0);
+  return { ...bay, roofModules: boxes, roofStair:stair, roofModuleArea:area, area:bay.area+area };
 }
 
 function siteFirehallFootprints(bay) {
@@ -420,6 +451,7 @@ function drawFittedFirehall(mesh, model, plan, { winter = false, local = false }
     starts = local ? Object.fromEntries(kinds.map(kind => [kind, target[kind].length])) : null;
   drawSiteFirehallBoatHall(target, bay, plan.terrain, concrete, steel, paving, winter);
   drawSiteFirehallJoint(target, bay, model, plan, concrete, steel, paving);
+  drawFirehallUpperRooms(target,bay,model,steel,paving);
   if (starts) for (const kind of kinds)
     placeMotionVertices(target[kind], starts[kind], target[kind].length - starts[kind], plan, true);
   // A Massing mesh already closed its builder. Preserve its group offsets when appending the annex.
@@ -543,18 +575,24 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
       mouth = connected ? [joint.station - joint.openingWidth / 2, joint.station + joint.openingWidth / 2] : null,
       runs = mouth ? [[serviceBack, mouth[0]], [mouth[1], rim]] : [[serviceBack, rim]],
       low = level - 0.27;
+    const shell = [rgb('#b3b9ac'),rgb('#c6b496'),rgb('#a3afac'),rgb('#ad7462'),rgb('#bcb8a9')];
     for (const [from, to] of runs) {
-      longitudinal(from, to, cross, low, wallThickness, ceiling - low, walls);
+      const stations = [from,...frames.filter(s=>s>from+.10 && s<to-.10),to];
+      for (let i=1;i<stations.length;i++) {
+        const a = stations[i-1], b = stations[i], finish = shell[(i+Number(side>0))%shell.length],
+          outside = side*(halfWidth+.034), band = serviceFloor+.11;
+        longitudinal(a,b,cross,low,wallThickness,ceiling-low,walls);
+        longitudinal(a+.045,b-.045,outside,band,.076,ceiling-band-.10,finish);
+        for (const y of [band+.18,band+.96,ceiling-.28])
+          longitudinal(a+.045,b-.045,outside+side*.038,y,.027,.045,materialTint(finish,.72));
+        box(a+.055,outside,band,.10,ceiling-band,.11,steel);
+        box(b-.055,outside,band,.10,ceiling-band,.11,steel);
+      }
     }
     if (mouth) {
       longitudinal(...mouth, cross, ceiling - 0.38, 0.36, 0.38, steel);
       longitudinal(...mouth, cross, low, wallThickness, serviceFloor - low - 0.03, walls);
       for (const jamb of mouth) box(jamb, cross, serviceFloor, 0.21, ceiling - serviceFloor, 0.23, steel);
-    }
-    for (let along = serviceBack + 0.55; along < rim - 0.8; along += 0.56) {
-      if (mouth && along > mouth[0]-0.2 && along < mouth[1]+0.2) continue;
-      box(along, side*(halfWidth+0.012), serviceFloor+0.10, 0.055,
-        ceiling-serviceFloor-0.38, 0.056, siding);
     }
   }
   for (const station of frames) {
@@ -595,6 +633,8 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
       transverse(rim + 0.045,(a+b)/2-.38,(a+b)/2+.38,textY,0.10,0.28,siding);
       for (let j=0;j<=i;j++) box(rim+0.105,(a+b)/2+(j-i/2)*0.115,textY+.049,0.041,0.175,0.018,trim);
     }
+    for (const side of [a-.16,b+.16]) if (!portal || side < portal[0]-.12 || side > portal[1]+.12)
+      box(roofFace+.235,side,doorHead+.10,.17,Math.max(.10,ceiling-doorHead-.10),.19,steel);
   }
   // The service basin stays wet under the doors. Tracks and raised panels leave the boat openings unobstructed.
   const sill = level - 0.062, doorHeight = doorHead - sill, rows = Math.ceil(doorHeight / 0.48),
@@ -627,20 +667,20 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
   drawSiteFirehallRoof(mesh, bay, vertex, longitudinal, transverse, roof, siding);
 
   // The same slips show boats afloat in summer and on cradles in winter.
-  mesh.mark(winter ? 'Site_Firehall_Winter_Boat_Storage' : 'Site_Firehall_Rescue_Boat',
-    winter ? 'Fireboats stored on hoist cradles above canal ice' : 'Compact fire response vessels at the interior berths');
   const lead = rim - boat.length / 2 - 1.2, hull = [[-0.5, -0.48], [-0.5, 0.48], [0.22, 0.5], [0.41, 0.31], [0.5, 0], [0.41, -0.31], [0.22, -0.5]];
   const stowed = winter ? Math.max(0, Math.min(boat.draft + 0.06, ceiling - level - 2.91)) : 0,
     hullLevel = level + stowed;
   const vessels = slipCenters.flatMap((offset,i) => i < bay.tandem ?
     [[offset,lead],[offset,lead-boat.length-0.75]] : [[offset,lead]]);
-  for (const [offset,center] of vessels) {
+  for (const [index,[offset,center]] of vessels.entries()) {
     const hullPoint = ([u, v], y, scale = 1) => vertex(center + u * boat.length * scale, offset + v * boat.beam * scale, y);
+    if (winter) mesh.mark('Site_Firehall_Boat_Storage_Hoist',`Hoist ${index + 1}`);
     if (winter) for (const station of [center - 2.7, center + 2.7]) {
       transverse(station, offset - boat.beam / 2, offset + boat.beam / 2, hullLevel - boat.draft - 0.08, 0.32, 0.16, steel);
       for (const side of [-1, 1]) longitudinal(station - 0.08, station + 0.08, offset + side * (boat.beam / 2 + 0.09),
         hullLevel - boat.draft, 0.07, ceiling - 0.14 - hullLevel + boat.draft, steel);
     }
+    mesh.mark(winter ? 'Site_Firehall_Winter_Boat_Storage' : 'Site_Firehall_Rescue_Boat',`Fireboat ${index + 1}`);
     for (let i = 0; i < hull.length; i++) {
       const a = hull[i], b = hull[(i + 1) % hull.length];
       mesh.quad(hullPoint(a, hullLevel - boat.draft + 0.1, 0.74), hullPoint(b, hullLevel - boat.draft + 0.1, 0.74),
@@ -665,19 +705,29 @@ function drawSiteFirehallRoof(mesh, bay, at, longitudinal, transverse, enamel, t
   const { quayBack, serviceBack, rim, halfWidth, roofLevel: high, ceiling: low, plateDepth } = bay,
     from = quayBack+1.35, to = rim-4.8, nightGlass = rgb('#98b5b5'), roof = rgb('#a2ada4'),
     monitors = bay.slipCenters.filter((v,i) => i%2===0).map(mid => [mid-1.04,mid+1.04]),
-    stations = [serviceBack-0.055, from, to, rim+0.40],
-    sides = [-halfWidth-0.055, ...monitors.flat(), halfWidth+0.055],
+    stair = bay.roofStair, headroom = stair ? stair.start+(stair.end-stair.start)*.36 : 0,
+    stations = [serviceBack-.055, from, to, rim+.40,...(stair ? [stair.station-stair.width/2,stair.station+stair.width/2] : [])].sort((a,b)=>a-b),
+    sides = [-halfWidth-.055,...monitors.flat(),halfWidth+.055,...(stair ? [headroom,stair.end] : [])].sort((a,b)=>a-b),
     flat = (a,b,c,d,y) => [at(a,c,y),at(a,d,y),at(b,d,y),at(b,c,y)];
-  mesh.mark('Site_Firehall_Boat_Floor_Plate', 'Continuous roof plate around the marine daylight lanterns');
+  const panels = [];
   for (let i=1;i<stations.length;i++) for (let j=1;j<sides.length;j++) {
     const a=stations[i-1], b=stations[i], c=sides[j-1], d=sides[j];
-    if (i===2 && j%2===0) continue;
-    mesh.quad(...flat(a,b,c,d,high),roof);
-    mesh.quad(...flat(a,b,c,d,low).reverse(),roof);
+    if (a>=from && b<=to && monitors.some(([l,r])=>c>=l && d<=r)) continue;
+    if (stair && a>=stair.station-stair.width/2 && b<=stair.station+stair.width/2 && c>=headroom && d<=stair.end) continue;
+    panels.push([a,b,c,d]);
   }
+  mesh.mark('Site_Firehall_Roof_Deck_Surface', 'Continuous roof deck around the lanterns and workshop stair');
+  for (const panel of panels) mesh.quad(...flat(...panel,high),roof);
+  mesh.mark('Site_Firehall_Boat_Floor_Plate', 'Sealed soffit and cassette bearings');
+  for (const panel of panels) mesh.quad(...flat(...panel,low).reverse(),roof);
   const rear=stations[0], front=stations.at(-1);
   for (const edge of [sides[0],sides.at(-1)]) longitudinal(rear,front,edge,low,0.14,plateDepth,enamel);
   for (const end of [rear,front]) transverse(end,sides[0],sides.at(-1),low,0.16,plateDepth,enamel);
+  if (stair) {
+    const [a,b] = [stair.station-stair.width/2,stair.station+stair.width/2];
+    for (const u of [a,b]) transverse(u,headroom,stair.end,low,.095,plateDepth,enamel);
+    for (const v of [headroom,stair.end]) longitudinal(a,b,v,low,.095,plateDepth,enamel);
+  }
   // The roof opening is sealed to its curb on all four sides.
   for (const [c,d] of monitors) {
     const mid=c+0.77*(d-c), peak=bay.roofTop, curb=high+0.15;
@@ -700,6 +750,62 @@ function drawSiteFirehallRoof(mesh, bay, at, longitudinal, transverse, enamel, t
     const pane=[at(from,mid,peak),at(from,d,curb),at(to,d,curb),at(to,mid,peak)];
     mesh.quad(...pane,nightGlass,mesh.glass,0.58);
     mesh.quad(...pane.slice().reverse(),nightGlass,mesh.glass,0.58);
+  }
+}
+
+function drawFirehallUpperRooms(mesh,bay,model,steel,paving) {
+  if (!bay.roofModules?.length) return;
+  const { angle, halfWidth, point, roofLevel, serviceFloor, roofStair:stair } = bay, assignments = materialWorkspace.assignments(),
+    at = (u,v,y)=>{ const [x,z]=point(u,v); return [x,y,z]; },
+    box = (u,v,y,w,h,d,color)=>mesh.box(...at(u,v,y),w,h,d,angle,color,true),
+    rail = (u,v,s,t,y)=>drawGuardPanel(mesh,at(u,v,y),at(s,t,y),steel),
+    steps = Math.ceil((roofLevel-serviceFloor)/.172),
+    step = (stair.end-stair.start)/steps, rise = (roofLevel-serviceFloor)/steps,
+    headroom = stair.start+(stair.end-stair.start)*.36;
+  mesh.mark('Site_Firehall_Roof_Stair','Workshop stair to the two roof cassettes');
+  for (let i=0;i<steps;i++) {
+    const y=serviceFloor+(i+1)*rise, v=stair.start+(i+.5)*step;
+    box(stair.station,v,y-rise,step+.008,rise,stair.width,paving);
+  }
+  for (const side of [-1,1]) {
+    const u=stair.station+side*(stair.width/2-.04),
+      a=at(u,stair.start,serviceFloor), b=at(u,stair.end,roofLevel);
+    drawAssemblyMember(mesh,a,b,.16,steel);
+    drawAssemblyMember(mesh,at(u,stair.start,serviceFloor+1.03),at(u,stair.end,roofLevel+1.03),.06,steel);
+    for (let i=0;i<=steps;i+=4) {
+      const v=stair.start+i*step, y=serviceFloor+i*rise;
+      drawAssemblyMember(mesh,at(u,v,y),at(u,v,y+1.03),.043,steel);
+    }
+  }
+  mesh.mark('Site_Firehall_Roof_Guard','Guarded upper deck and module landings');
+  for (const side of [-1,1]) {
+    const u=stair.station+side*stair.width/2;
+    rail(u,headroom,u,stair.end,roofLevel);
+    rail(bay.serviceBack+.04,side*(halfWidth-.05),bay.rim+.32,side*(halfWidth-.05),roofLevel);
+  }
+  rail(stair.station-stair.width/2,headroom,stair.station+stair.width/2,headroom,roofLevel);
+  for (const u of [bay.serviceBack+.04,bay.rim+.32]) rail(u,-halfWidth+.05,u,halfWidth-.05,roofLevel);
+  for (const [i,pod] of bay.roofModules.entries()) {
+    const heading = angle+pod.side*Math.PI/2, [x,z] = point(pod.station,pod.door),
+      slot = {f:1,j:i,i:model.slotN*(model.layers.length+1)+i,p:FIREHALL,angle:heading},
+      fixedShell = { length:pod.length, roof:i ? 'shed' : 'bevel',
+        values:{structure:'steel-frame',facade:i ? 'reclaimed-boards' : 'corrugated'},
+        interior:{ id:i ? 'roof-ready' : 'roof-watch',name:pod.programme,zones:i ? [['crew',0]] : [['office',2.46],['crew',0]] } },
+      plan = furnishedModulePlan(model,slot,assignments,model.seed,false,fixedShell),
+      start = mesh.groups.length;
+    mesh.mark('Site_Firehall_Roof_Module_Bearings',pod.programme);
+    for (const u of [pod.station-1.74,pod.station+1.74])
+      box(u,(pod.door+pod.end)/2,roofLevel,.25,.13,pod.length,steel);
+    drawFittedModule(mesh,slot,x,roofLevel+.31,z,{assignments,view:{seed:model.seed},finishJoints:true},plan,
+      {assembly:true,enclosure:true,interiors:true,chassisDepth:pod.length,lighting:mesh.moduleLightingEnabled});
+    for (const group of mesh.groups.slice(start+1)) {
+      group.layer = 'Site_Firehall_Roof_Module_'+group.layer;
+      group.name = pod.programme;
+    }
+    const y=roofLevel+.31+DOCK_ENTRY.finish, width=DOCK_ENTRY.width+1.25;
+    mesh.mark('Site_Firehall_Roof_Module_Deck_Surface',pod.programme);
+    box(pod.station,pod.door-pod.side*.52,roofLevel,1.05,y-roofLevel,width,paving);
+    box(pod.station,pod.door-pod.side*1.17,roofLevel,.30,(y-roofLevel)*.50,width,paving);
   }
 }
 

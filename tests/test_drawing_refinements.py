@@ -1,0 +1,83 @@
+"""Test the project-aligned sheet tools and the fitted firehall in the published project."""
+import os
+import shutil
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+from browser_fixture import serve_lab
+
+
+with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as url, sync_playwright() as playwright:
+    browser = playwright.chromium.launch(
+        executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'),
+        args=['--disable-webgl'],
+    )
+    page = browser.new_page(viewport={'width':1440,'height':960})
+    page.add_init_script('window.polyNationSceneBake = true')
+    page.goto(url)
+    page.evaluate('restoreProjectInputs(structuredClone(POLY_NATION_DEFAULT_PROJECT))')
+    page.evaluate('''() => {
+      const check = (condition,message) => { if (!condition) throw Error(message); };
+      const m = siteWorkspace.designModel(model), plan = m.sitePlan, bay = plan.boatBay;
+      check(bay.southBank && bay.capacity===6 && bay.roofModules.length===2,'The south-bank hall lost a berth or roof module');
+      check(bay.roofModuleArea===bay.roofModules.reduce((area,module)=>area+module.length*MODULE.width,0),
+        'Roof modules were not measured as firehall space');
+      const firehall = drawFittedFirehall(meshBuilder(),m,plan,{local:true}),
+        boats = firehall.groups.filter(group=>group.layer==='Site_Firehall_Rescue_Boat');
+      check(boats.length===6 && firehall.groups.some(group=>group.layer==='Site_Firehall_Roof_Stair'),
+        'Fireboat or workshop-stair geometry is missing');
+      check(new Set(firehall.groups.filter(group=>group.layer.endsWith('_Assembly_Module_Interior_crew')).map(g=>g.name)).size===2,
+        'The firehall roof modules were not furnished');
+      const programme = studyFloor(m,1,'program',materialWorkspace.assignments());
+      check(programme.filter(shape=>shape.role==='firehall-roof-module' && Math.abs(shape.height-1.5)<1e-8).length===2 &&
+        programme.filter(shape=>shape.role==='module').every(shape=>shape.height===1.5 || shape.height===PROGRAMME_OPEN_DECK),
+        'The site annex and modules did not use a 1.5 m programme cut');
+      const cut = siteStructuralCut(plan,'cable-stayed');
+      check(plan.runway.poles.some(a=>Math.cos(a-cut.angle)>.9 &&
+        Math.sin(cut.angle-a)*m.crane.tower>=-.27 && Math.sin(cut.angle-a)*m.crane.tower<cut.recede),
+        'The structural section crop did not reach a runway pier');
+      let area=0, perimeter=0;
+      const patch = (a,b,c,d)=>[[a,0,b],[c,0,b],[c,0,d],[a,0,d]];
+      siteJoinedPaving([patch(-2,-1,2,1),patch(-1,-2,1,2)], face=>{
+        area+=Math.abs(face.reduce((sum,[x,,z],i)=>{
+          const [u,,v]=face[(i+1)%face.length];
+          return sum+x*v-z*u;
+        },0))/2;
+      },(a,b)=>perimeter+=Math.hypot(...sub(a,b)));
+      check(Math.abs(area-12)<.02 && Math.abs(perimeter-16)<.03,'The path intersection kept overlap or internal edges');
+      const sample = meshBuilder();
+      sample.mark('Site terrain');
+      sample.quad([5,3,-1],[5,3,1],[7,3,1],[7,3,-1],rgb('#aec7a7'));
+      sample.mark('Site_Firehall_Rescue_Boat','Fully below');
+      sample.box(-3,-2,0,1,1,1,0,rgb('#b44d41'),true);
+      sample.mark('Site_Firehall_Rescue_Boat','In the cut');
+      sample.box(0,-1,0,1,3,1,0,rgb('#b44d41'),true);
+      sample.mark('Site_Attraction_Coaster_Rail','Ride in the cut');
+      sample.box(3,-1,0,1,3,1,0,rgb('#b44d41'),true);
+      const geometry = drawingGeometry(sample),
+        sheet = renderDrawing(geometry,{az:Math.PI/2,el:Math.PI/2},[{normal:[0,1,0],offset:1.5}],
+          {width:8.5,height:11},50,false,{x:0,y:0,ground:false},false,drawingPens(),{groundFill:'hatch',cutFill:true});
+      const depth = x => sheet.depth[Math.floor(sheet.originY)*sheet.width+Math.floor(sheet.originX+x*sheet.scale)];
+      check(Number.isFinite(depth(-3)) && depth(0)===-Infinity && Number.isFinite(depth(3)) && sheet.groundFills.length>0,
+        'The plan cut did not keep only the boats below it, or lost the ride or soil fill');
+      pageAppOpening();
+      function pageAppOpening() {
+        openDrawingWorkspace.restoreDesign({settings:{...openDrawingWorkspace.exportDesign().settings,
+          document:'',mode:'linework',view:'aligned',scale:500,siteTerrain:false,selected:1,
+          planes:[{id:1,axis:'horizontal',angle:0,floor:3,offset:1.5,flip:false}]}});
+        document.getElementById('openDrawings').click();
+      }
+    }''')
+    expect(page.locator('#drawingPlanCoordinates')).to_be_visible()
+    page.locator('#drawingPlanX').fill('12.34')
+    page.locator('#drawingPlanY').fill('-6.78')
+    page.locator('#applyDrawingPlanCentre').click()
+    page.locator('#drawingFloor').select_option('')
+    expect(page.locator('#drawingCutElevation')).to_contain_text('0.00 m from project datum')
+    page.locator('#drawingPlaneOffset').fill('-1.4')
+    page.locator('#drawingPlaneOffset').press('Tab')
+    expect(page.locator('#drawingCutElevation')).to_contain_text('-1.40 m')
+    expect(page.locator('#drawingPlanX')).to_have_value('12.34')
+    expect(page.locator('#drawingPlanY')).to_have_value('-6.78')
+    print("Verified sheet coordinates, project datum, joined paths, ground fill, firehall roof rooms and unclipped boats.")

@@ -178,6 +178,8 @@ The flat faces of the modules can meet flat collars on the round ring or a conti
 
 The designer drew a compact Firehall on the south bank of the widest canal and checked the turning space outside the doors. Its wet lanes run directly out to that water. The hall narrows where the strip of land is tight, with tandem berths available in the six-boat study. Workshop, washdown and gear repair sit on the dry side. A wider workroom fits where the bank deepens. Glazed roof lanterns bring light onto the boats and dry quay.
 
+The designer sketched the firehall as a permanent assembly of reclaimed modules, with separate cassettes placed above it. Salvaged wall frames and cladding run between the slip portals and around the workshop. The raised deck holds shortened cassettes for the watch office and crew ready room where there is clearance from the core docks, the canopy and the gantry. The upper rooms enter from a shared landing over the dry workshop and count toward the permanent Marine Firehall programme.
+
 An enclosed hallway reaches a nearby usable ground-floor dock bay and opens to the ring corridor. The saved project reaches the hall from the south-facing ground-floor bays. Where the hallway passes over the launch it joins a crew gallery above the slip doors. Solid jambs and wall panels join each door to the weather envelope, and tracks and beams stay above the water route. A few sectional doors are shown raised. The enclosed walls have clean service finishes. At the saved placement, the workshop sits about 5.4 m above the quay, which crew can reach by the internal stair and service lift. Crew quarters and social spaces remain in the Firehall cassettes.
 
 ### A public roof

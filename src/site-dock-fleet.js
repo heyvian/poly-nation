@@ -75,7 +75,7 @@ function siteDockFloatFit(dock, clear, terrain, variation) {
 function drawSiteDockFleet(mesh, fleet, winter, deck, layer, wood, steel, nativeDock = null) {
   for (const item of fleet?.[winter ? 'winter' : 'summer'] ?? []) {
     const { kind, label, point: [x, z], y, angle, length, color, tie } = item;
-    mesh.mark(layer + (winter ? '_Winter_Equipment' : '_Moored_Boats'), label);
+    mesh.mark(layer + (winter ? '_Winter_Equipment' : '_Moored_Boats'),label,{entourage:true});
     if (nativeDock !== null) mesh.groups.at(-1).nativeMotion = `dock-${nativeDock}-${kind}`;
     if (winter) {
       drawSiteIceEquipment(mesh, item, wood, steel);

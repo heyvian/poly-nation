@@ -61,7 +61,13 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
     faces = [],
     edges = new Map(),
     lines = [],
-    indices = new Map();
+    indices = new Map(), entourage = new Map();
+  const loose = groups.map(({layer,pick}) => pick?.entourage || /^(?:Site_Firehall_(?:Rescue_Boat|Winter_Boat_Storage)|Crane_Cycle_Transfer_Barge|Site_(?:Canal_Public_Travel|Canal_Moored_Boats)|People|Visitors)(?:_|$)/.test(layer));
+  function rememberGroup(group, vertices) {
+    if (!loose[group]) return;
+    if (!entourage.has(group)) entourage.set(group,new Set());
+    for (const vertex of vertices) entourage.get(group).add(vertex);
+  }
   const bodies = new Map();
   const bodyIds = groups.map((group) => {
     const body = drawingOutlineBody(group);
@@ -104,14 +110,19 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
         component: parts[group],
         body: bodyIds[group],
         glazing: kind === 'glass',
-        cutGroup: kind === 'solid' && !surfaceFinish[group] && !groups[group].layer.startsWith('Site ') ? group : null
+        cutGroup: kind === 'solid' && !surfaceFinish[group] && !loose[group] && !groups[group].layer.startsWith('Site ') ? group : null
       };
+      if (loose[group]) {
+        face.entourage = group;
+        rememberGroup(group,face.vertices);
+      }
+      if (groups[group].layer === 'Site terrain') face.ground = true;
       if (surfaceFinish[group]) face.surfaceFinish = true;
       faces.push(face);
       // DEM triangles occlude geometry and carry color. Their contours and shoreline
       // strokes are supplied by Site, so the triangulation never becomes drawing ink.
       // Painted and cast surface details contribute to the wash without outlining every fleck.
-      if (surfaceFinish[group] || groups[group].layer.startsWith('Site ')) continue;
+      if (surfaceFinish[group] || groups[group].layer.startsWith('Site ') || groups[group].layer === 'Site_District_Paths') continue;
       for (const [start, end] of [
         [a, b],
         [b, c],
@@ -125,14 +136,16 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
   }
   const groupAtLine = groupAt('lines');
   for (let i = groups[first].lines; i < mesh.lines.length; i += 20) {
-    const component = parts[groupAtLine(i)];
+    const group = groupAtLine(i), component = parts[group];
     if (!component) continue;
     const a = vertex(mesh.lines, i),
       b = vertex(mesh.lines, i + 10);
-    if (a !== b)
-      lines.push({ a, b, component, texture: mesh.textureStrokes?.has(i) });
+    if (a !== b) {
+      rememberGroup(group,[a,b]);
+      lines.push({ a, b, component, texture: mesh.textureStrokes?.has(i), entourage:loose[group] ? group : undefined });
+    }
   }
-  return { points, faces, edges: [...edges.values()], lines, model };
+  return { points, faces, edges: [...edges.values()], lines, model, entourage };
 }
 
 // A plane keeps coordinates with a signed distance of zero or less.
@@ -687,7 +700,7 @@ function renderDrawing(
   placement,
   hybrid,
   pens,
-  { region, sectionLens, floorSet, focus, cutFill, washLightness = 0.49, scales = DRAWING_SCALES,
+  { region, sectionLens, floorSet, focus, cutFill, groundFill = '', washLightness = 0.49, scales = DRAWING_SCALES,
     pixelsPerMillimetre = DRAWING_PIXELS_PER_INCH / 25.4 } = {}
 ) {
   const width = region?.width ?? paper.width * DRAWING_PIXELS_PER_INCH,
@@ -731,8 +744,10 @@ function renderDrawing(
     denominator = scaleChoice === 'auto' ? fittedDenominator : Number(scaleChoice),
     scale = (1000 * pixelsPerMillimetre) / denominator,
     offsetScale = placement.modelUnits ? scale : pixelsPerMillimetre,
-    originX = width / 2 - midX * scale + placement.x * offsetScale,
-    centeredY = margin + drawingHeight / 2 - midY * scale,
+    planCenter = camera.el === Math.PI/2 && placement.planCenter,
+    projectedCenter = planCenter ? projectToView([planCenter.x,0,planCenter.y]) : [midX,midY],
+    originX = width / 2 - projectedCenter[0] * scale + placement.x * offsetScale,
+    centeredY = margin + drawingHeight / 2 - projectedCenter[1] * scale,
     groundY = margin + drawingHeight - 5 * pixelsPerMillimetre,
     grounded = placement.ground && Math.abs(Math.cos(camera.el)) > 0.01,
     originY = (grounded ? groundY - ground * scale : centeredY) + placement.y * offsetScale,
@@ -776,7 +791,23 @@ function renderDrawing(
     level: level + (x * originX + y * originY) / scale
   }));
   const capSegments = cutFill ? clips.map(() => new Map()) : [];
+  const hiddenEntourage = new Set();
+  if (modelClips.length) for (const [group,points] of geometry.entourage ?? []) {
+    if ([...points].some(i=>modelClips.some(plane=>drawingDistance(raw[i],plane)>1e-6))) hiddenEntourage.add(group);
+  }
+  const groundCut = groundFill && camera.el === Math.PI/2 && Math.min(...planes.filter(({normal,flip})=>
+    !flip && normal[1]>.99999).map(({offset})=>offset));
+  const groundMask = groundFill && Number.isFinite(groundCut) ? new Uint8ClampedArray(width*height*4) : null;
+  if (groundMask) for (const face of geometry.faces) {
+    if (!face.ground) continue;
+    const triangle = face.vertices.map(i=>projected[i]);
+    if (triangle.every(p=>p[2]<=groundCut+1e-7)) continue;
+    const cover = clipDrawingPolygon(triangle,{x:0,y:0,z:-1,level:-groundCut})
+      .map(([x,y])=>[x,y,groundCut-0.00001]);
+    rasterDrawingPolygon(depth,width,height,trimDrawingFace(cover,clips),groundMask,[190,168,138]);
+  }
   for (const face of geometry.faces) {
+    if (hiddenEntourage.has(face.entourage)) continue;
     const triangle = face.vertices.map((index) => projected[index]);
     if (capSegments.length && face.cutGroup != null)
       for (const [i, groups] of capSegments.entries())
@@ -923,7 +954,9 @@ function renderDrawing(
         });
       });
   }
-  for (const { start, end, faces } of geometry.edges) {
+  for (const edge of geometry.edges) {
+    const {start,end} = edge, faces = hiddenEntourage.size ? edge.faces.filter(face=>!hiddenEntourage.has(face.entourage)) : edge.faces;
+    if (!faces.length) continue;
     const first = faces[0];
     // Silhouette edges face the lens itself in a section perspective.
     let towardLens = back;
@@ -951,8 +984,8 @@ function renderDrawing(
     if (silhouette || crease || joint)
       strokeModelEdge(start, end, first.component, silhouette ? 0 : 0.52, false, bodies);
   }
-  for (const { a, b, component, texture } of geometry.lines)
-    strokeModelEdge(a, b, component, 1, texture);
+  for (const { a, b, component, texture, entourage } of geometry.lines)
+    if (!hiddenEntourage.has(entourage)) strokeModelEdge(a, b, component, 1, texture);
   const ranked = pens.widths
       .map((width, index) => ({ width, index }))
       .sort((a, b) => b.width - a.width),
@@ -1056,15 +1089,18 @@ function renderDrawing(
       texture: texture.map((commands) => commands.join(''))
     };
   }
+  const groundFills = groundMask ? traceDrawingFills(groundMask,width,height,1).map(({d})=>d) : [];
   return {
     ...joinPaths(front),
     perspective: behind && joinPaths(behind),
     construction,
     cutFills,
+    groundFills,
+    groundFill,
     pens,
     heaviest: ranked[0].index,
     populated:
-      marks.length > 0 || section.length > 0 || recedingSection.length > 0 || cutFills.length > 0,
+      marks.length > 0 || section.length > 0 || recedingSection.length > 0 || cutFills.length > 0 || groundFills.length > 0,
     basis,
     scale,
     originX,
@@ -1077,7 +1113,7 @@ function renderDrawing(
     exportFills: hybrid
       ? () =>
           drawingExportFills(
-            geometry,
+            hiddenEntourage.size ? {...geometry,faces:geometry.faces.filter(face=>!hiddenEntourage.has(face.entourage))} : geometry,
             projected,
             seeThrough,
             clips,

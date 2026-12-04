@@ -4480,6 +4480,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
       };
     }
     function putPerson(x, y, z, a, wheel = false) {
+      mark('Placeholders_People',`Figure ${personIndex + 1}`,{entourage:true});
       wheel
         ? lowPolyWheelchair(b, x, y, z, a, visitorAppearance(personIndex++, {
             h: 1.35 + rng() * 0.28,
@@ -4490,7 +4491,6 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
         : lowPolyPerson(b, x, y, z, a, visitorAppearance(personIndex++, personStyle()));
     }
     if (view.showPeople) {
-      mark('Placeholders_People');
       if (m.plaza) {
         const p = m.plaza;
         for (let i = 0; i < 12; i++) {

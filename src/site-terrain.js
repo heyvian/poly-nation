@@ -281,6 +281,7 @@ function siteAssemblyMesh(
     cleanBanks = supportPlan?.boatBay ? siteFirehallFootprints(supportPlan.boatBay).map(points=>siteDistrictRegion(points).planes) : [],
     graffitiSite = canalWallDetail && canalGraffiti && registration
       ? { registration, position, radius: model?.R ?? 35, coaster: muralCoaster, swing: muralSwing } : null;
+  mesh.moduleLightingEnabled = assembly.moduleLightingEnabled;
   let districtPaths = null;
   // Clip water to the view extent and leave openings in the bank where recessed access cuts meet it.
   function clipWater(study) {
