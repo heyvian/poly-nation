@@ -108,6 +108,8 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
   function material(layer, name) {
     if (layer === 'Reference' || /Graffiti|Lights|Lighting|Joints|Cracks|Ripples|Visitors|Downlights|Foundation_Grid/i.test(layer)) return 0;
     if (layer === 'Site terrain') return winter ? F.snow : F.grass;
+    if (/^Assembly_(?:Core|Module)_Interior_Process_/.test(layer))
+      return layer.endsWith('_Floor') ? F.concrete : F.steel;
     if (/Snow|\bice\b|Broken_Ice/i.test(layer)) return F.snow;
     if (/^Atrium_(?:Filter|Bathing)_Water$/.test(layer)) return F.water;
     if (/^(Atrium_Mast_Timber|Assembly_Atrium_Timber_Soffit|Assembly_.*Interior_(?:rinse_)?sauna)/.test(layer)) return F.timber;

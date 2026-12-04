@@ -10,7 +10,7 @@ const MODULE_ROOM_LABELS = {
   play:'Playroom', movement:'Movement room', art:'Art studio', family:'Family room',
   rinse:'Wash-up', lab:'Sampling laboratory', classroom:'Field classroom', grow:'Propagation',
   sauna:'Sauna', steam:'Steam room', 'water-play':'Water play', filters:'Filter workshop',
-  pumps:'Heat recovery plant', exhibit:'Interpretation', repair:'Repair workshop',
+  pumps:'Heat recovery plant', 'pilot-plant':'Pilot treatment', exhibit:'Interpretation', repair:'Repair workshop',
   counter:'Service counter', shop:'Shop', flex:'Flexible room'
 };
 
@@ -20,10 +20,18 @@ const MODULE_FIXTURE_COLOURS = Object.fromEntries(Object.entries({
   linen:'#f3eadd', violet:'#796483', mat:'#d3c2ab', flame:'#9d6357'
 }).map(([key,colour])=>[key,rgb(colour)]));
 
-function furnishModuleZone(mesh, local, plan, zone, high, accent) {
+function furnishModuleZone(mesh, local, plan, zone, high, accent, reference) {
   const { use,start,end } = zone, floor = DOCK_ENTRY.finish, pad = 0.075,
-    left = plan.aisleEdge + pad, width = plan.inside-left-pad, depth = end-start-2*pad,
-    { box,point } = local, c = MODULE_FIXTURE_COLOURS;
+    left = plan.aisleEdge + pad;
+  furnishDetailedRoom(mesh,{
+    point:(u,v,y)=>local.point(left+u,start+pad+v,floor+y),
+    box:(u,v,y,...rest)=>local.box(left+u,start+pad+v,floor+y,...rest)
+  },{ use,width:plan.inside-left-pad,depth:end-start-2*pad,height:high-floor,
+    accent,reference,program:plan.program,location:'Module' });
+}
+
+function furnishDetailedRoom(mesh,{box,point,mirrored=false},{use,width,depth,height,accent,reference,program,location}) {
+  const c = MODULE_FIXTURE_COLOURS;
   if (width < 0.47 || depth < 0.43) return;
   const edge = w => width-w/2-0.035;
   function legibleSize(u,v,w,d) {
@@ -33,17 +41,17 @@ function furnishModuleZone(mesh, local, plan, zone, high, accent) {
   }
   function put(u,v,y,w,d,h,color) {
     [u,v,w,d] = legibleSize(u,v,w,d);
-    h = Math.min(h,high-floor-y);
-    if (h > 0.006 && w > 0.018 && d > 0.018) box(left+u,start+pad+v,floor+y,w,d,h,color);
+    h = Math.min(h,height-y);
+    if (h > 0.006 && w > 0.018 && d > 0.018) box(u,v,y,w,d,h,color);
   }
   function oval(u,v,y,w,d,h,color,segments=10) {
     [u,v,w,d] = legibleSize(u,v,w,d);
-    h = Math.min(h,high-floor-y);
+    h = Math.min(h,height-y);
     if (h <= 0.007) return;
-    const at = (a,k) => point(left+u+Math.cos(a)*w/2,start+pad+v+Math.sin(a)*d/2,floor+y+k),
-      center = point(left+u,start+pad+v,floor+y+h);
+    const at = (a,k) => point(u+Math.cos(a)*w/2,v+Math.sin(a)*d/2,y+k),
+      center = point(u,v,y+h), turn = mirrored ? -TAU : TAU;
     for (let i=0; i<segments; i++) {
-      const a = i*TAU/segments, b = (i+1)*TAU/segments;
+      const a = i*turn/segments, b = (i+1)*turn/segments;
       mesh.tri(center,at(a,h),at(b,h),color);
       mesh.quad(at(a,0),at(b,0),at(b,h),at(a,h),color);
     }
@@ -84,7 +92,7 @@ function furnishModuleZone(mesh, local, plan, zone, high, accent) {
       put(u,v,.015,.80,.82,.065,c.ceramic);
       put(u,v,.081,.714,.744,.016,c.enamel);
       oval(u,v,.098,.092,.092,.009,c.basin,8);
-      put(u,v-.405,.095,.80,.032,Math.min(1.76,high-floor-.1),c.steel);
+      put(u,v-.405,.095,.80,.032,Math.min(1.76,height-.1),c.steel);
       put(u+.32,v-.383,.14,.041,.042,1.65,c.steel);
     }
     const toiletU = tub || shower ? .32 : edge(.38);
@@ -208,12 +216,15 @@ function furnishModuleZone(mesh, local, plan, zone, high, accent) {
 
   switch (use) {
     case 'bath': case 'wc': bath(); return;
-    case 'bed': bed(depth/2,depth-.09,false,plan.program==='fire'); return;
+    case 'bed': bed(depth/2,depth-.09,false,program==='fire'); return;
     case 'bunk': bed(depth/2,depth-.09,true); return;
     case 'cubbies': case 'locker': case 'storage': case 'dressing': lockers(use==='cubbies'); return;
-    case 'kitchen': kitchen(depth/2,depth-.08); return;
-    case 'living': case 'lounge': case 'garden-living': case 'breakout':
+    case 'kitchen':
+      run(3.8,(at,span,i)=>kitchen(at,span-.08,location==='Module' || i%2===1));
+      return;
+    case 'living': case 'lounge': case 'garden-living': case 'breakout': case 'reception':
       lounge(depth/2,depth,true);
+      if (use==='reception' && depth>4.6) counter(depth*.13,Math.min(1.35,depth*.22),.57,1.04,c.wood);
       if (use==='garden-living' && depth>2.7) {
         oval(edge(.40),depth*.16,.017,.40,.39,.29,c.pot);
         oval(edge(.40),depth*.16,.29,.43,.43,.38,c.leaves,8);
@@ -227,8 +238,8 @@ function furnishModuleZone(mesh, local, plan, zone, high, accent) {
       if (depth>=4.5) { lounge(depth*.25,depth*.44,true); bed(depth*.765,depth*.43); }
       else { if (depth>2.85) kitchen(.62,1.14,false); bed(depth*.66,depth*.56); }
       return;
-    case 'office': case 'meeting': case 'classroom': {
-      const meeting = use !== 'office', clear = width>=1.65,
+    case 'office': case 'meeting': case 'classroom': case 'dispatch': case 'consult': {
+      const meeting = ['meeting','classroom'].includes(use), clear = width>=1.65,
         w = clear ? Math.min(width-.7,1.06) : .62, u = clear ? width*.55 : edge(w);
       if (meeting && depth>2.85) {
         const d = Math.min(depth-.94,4.25);
@@ -250,6 +261,48 @@ function furnishModuleZone(mesh, local, plan, zone, high, accent) {
       }
       return;
     }
+    case 'dining':
+      run(2.68,(at,span)=>{
+        const u = width*.53, w = Math.min(.95,width*.55), d = Math.min(1.28,span*.49);
+        table(u,at,w,d);
+        for (const side of [-1,1]) {
+          chair(u,at+side*(d/2+.32),.44,side);
+          if (width>=2.30) chair(u+side*(w/2+.30),at,.43,side);
+        }
+        for (const side of [-1,1]) oval(u,at+side*d*.28,.733,.19,.19,.025,c.ceramic,8);
+      });
+      return;
+    case 'laundry':
+      run(.83,(at,span,i)=>{
+        if (i%4===3) {
+          counter(at,span*.87,.62,.86);
+          for (let towel=0;towel<4;towel++)
+            put(edge(.47),at,.864+towel*.049,.34,.39,.043,towel%2 ? c.enamel : c.fabric);
+          return;
+        }
+        const w = .63, d = Math.min(.67,span*.86), u = edge(w), face = u-w/2-.019,
+          bore = Math.min(.406,d*.71);
+        put(u,at,.035,w,d,.84,i%2 ? c.ceramic : c.enamel);
+        for (const [x,r,colour] of [[face,.98,c.steel],[face-.014,.76,c.basin],[face-.024,.45,c.graphite]])
+          drawAtriumServiceTube(mesh,[point(x,at,.40),point(x-.016,at,.40)],r*bore,colour,12);
+        put(face,at-.051,.754,.022,d*.50,.047,c.graphite);
+        put(face,at+d*.29,.751,.03,.049,.048,c.steel);
+      });
+      return;
+    case 'library': case 'linen':
+      run(.96,(at,span,i)=>{
+        const u = edge(.39);
+        for (const end of [-1,1]) put(u,at+end*span*.40,.045,.38,.054,1.63,c.wood);
+        for (let shelf=0;shelf<4;shelf++) {
+          const level = .24+shelf*.443;
+          put(u,at,level,.393,span*.83,.041,c.wood);
+          for (let item=0;item<4;item++) {
+            const v = at+span*(item-1.5)*.15, h = .11+(item+i+shelf)%3*.073;
+            put(u-.03,v,level+.045,.26,span*.115,h,(item+i)%2 ? c.enamel : accent);
+          }
+        }
+      });
+      return;
     case 'nap':
       run(1.43,(at,span)=>bed(at,Math.min(1.20,span-.12),false,true));
       return;
@@ -283,23 +336,117 @@ function furnishModuleZone(mesh, local, plan, zone, high, accent) {
         }
       });
       return;
-    case 'filters': case 'pumps':
-      run(2.45,(at,span,i)=>{
-        const w = Math.min(.97,width-.14), d = Math.min(1.31,span*.74), u = edge(w),
-          tank = use === 'filters' || i%3===0, height = tank ? 1.08 : .48;
-        put(u,at,.04,w,d,.16,c.steel);
-        oval(u,at,.20,w*.79,d*.78,height,i%2 ? c.enamel : c.basin,12);
-        oval(u,at,height+.20,w*.68,d*.66,.089,c.steel,12);
-        for (const offset of [-.17,.17]) {
-          const service = offset < 0 ? c.flame : c.basin, v = at+d*offset;
-          oval(u,v,height+.28,.106,.106,.22,service,8);
-          put((u+edge(.11))/2,v,height+.40,edge(.11)-u+.09,.087,.087,service);
-          oval(edge(.11),v,height+.26,.10,.10,.23,service,8);
-        }
-        if (span>1.95) put(u,at+d*.60,.14,w*.68,.21,.43,c.graphite);
-      });
+    case 'filters': case 'pumps': case 'pilot-plant':
+      furnishRinseModulePlant(mesh,point,put,oval,use,width,depth,height,reference,location);
       return;
     default:
       furnishProgrammeStrip(put,use,width,depth,accent);
+  }
+}
+
+// Bolt the plant to the service side of the cassette. Supply and return share
+// the wall, with staggered branches to the skids and a separate wash-down drain.
+function furnishRinseModulePlant(mesh,point,box,oval,use,width,depth,height,reference,location) {
+  const c = MODULE_FIXTURE_COLOURS, group = 'Assembly_' + location + '_Interior_Process_';
+  if (width<.82 || depth<1.18) {
+    furnishProgrammeStrip(box,use==='pilot-plant' ? 'lab' : use,width,depth,c.basin);
+    return;
+  }
+  const teal = rgb('#278b94'), blue = rgb('#4666aa'), brass = rgb('#ad9469'), safety = rgb('#d69b4d'),
+    counts = Math.min(5,Math.max(1,Math.floor(depth/2.35))), span = depth/counts,
+    w = Math.min(1.12,width*.52), d = Math.min(1.43,span*.69),
+    u = width-w/2-Math.min(.40,width*.32), diameter = Math.min(.145,width*.12),
+    manifoldU = width-diameter*.74, returnU = manifoldU-diameter*1.25,
+    supplyY = Math.min(.97,height*.57), returnY = supplyY-.29,
+    first = .15, last = depth-.15, portU = u+w*.30;
+  const tube = (points,diameter,color,elbow=0,sides=10) => {
+    const world = points.map(p=>point(...p));
+    drawAtriumServiceTube(mesh,elbow ? atriumPipeElbows(world,elbow) : world,diameter,color,sides);
+  };
+  const tank = (station,index) => {
+    const length = Math.min(d,w*.92), vessel = Math.min(height-.33,index%2 ? 1.18 : 1.48);
+    for (const direction of [-1,1])
+      box(u+direction*w*.27,station,.14,.093,length*.72,.24,c.steel);
+    oval(u,station,.30,w*.84,length,vessel,index%2 ? c.basin : c.enamel,14);
+    oval(u,station,vessel+.29,w*.78,length*.90,.085,c.steel,14);
+    oval(u,station,.47,w*.86,length*1.015,.054,c.steel,14);
+    oval(u,station,.91,w*.86,length*1.015,.054,c.steel,14);
+    for (let bolt=0;bolt<8;bolt++) {
+      const angle = bolt*TAU/8;
+      oval(u+w*.29*Math.cos(angle),station+length*.33*Math.sin(angle),vessel+.38,.045,.045,.027,brass,6);
+    }
+    box(u-w*.435,station,.76,.042,length*.29,.18,c.graphite);
+    box(u-w*.464,station,.79,.014,length*.21,.09,c.fabric);
+  };
+  const exchanger = station => {
+    const plates = Math.min(10,Math.max(4,Math.floor(d/.11)));
+    for (let plate=0;plate<plates;plate++) {
+      const at = station+d*.80*((plate+.5)/plates-.5);
+      box(u,at,.26,w*.69,.054,.85,plate%2 ? c.steel : c.enamel);
+    }
+    for (const end of [-1,1]) {
+      const at = station+end*d*.44;
+      box(u,at,.20,w*.84,.08,1.01,teal);
+      box(u,at,.11,w*.91,.14,.16,c.steel);
+    }
+    for (const side of [-1,1]) for (const y of [.35,1.06])
+      tube([[u+side*w*.39,station-d*.46,y],[u+side*w*.39,station+d*.46,y]],.041,brass,0,8);
+  };
+  const pumps = station => {
+    const dist = Math.min(.33,d*.35);
+    for (const off of [-dist,dist]) {
+      const at = station+off, y = .37, motor = Math.min(w*.37,.32);
+      tube([[u-w*.32,at,y],[u+w*.12,at,y]],motor,c.basin);
+      tube([[u+w*.12,at,y],[u+w*.35,at,y]],motor*.88,c.steel);
+      for (let rib=0;rib<4;rib++) {
+        const f = u+w*(rib*.075-.25);
+        tube([[f-.012,at,y],[f+.012,at,y]],motor+.041,c.steel,0,8);
+      }
+      oval(u+w*.26,at,.35,motor*.83,motor*.80,.24,teal,10);
+      box(u-w*.14,at,.39,motor*.56,.115,.14,c.enamel);
+    }
+  };
+
+  mesh.mark(group+'Equipment',reference);
+  for (let index=0;index<counts;index++) {
+    const at = (index+.5)*span;
+    box(u,at,.035,w,d,.12,c.steel);
+    for (const side of [-1,1]) for (const end of [-1,1])
+      oval(u+side*w*.42,at+end*d*.41,.155,.061,.061,.022,brass,6);
+    if (use==='filters' && index%3!==2 || use==='pilot-plant' && index%2===0) tank(at,index);
+    else if (use==='pumps' && index%2===1) pumps(at);
+    else exchanger(at);
+  }
+  if (width>=1.65 && depth>=4.4) {
+    const cabinet = u-w/2-.25, at = span*.27;
+    box(cabinet,at,.09,.43,.53,1.36,c.graphite);
+    box(cabinet,at,.97,.42,.42,.39,c.enamel);
+    box(cabinet-.221,at-.065,1.16,.024,.16,.103,teal);
+    for (let i=0;i<3;i++)
+      box(cabinet-.222,at+.044+i*.057,1.119,.028,.026,.035,i===2 ? safety : brass);
+  }
+
+  mesh.mark(group+'Services',reference);
+  tube([[manifoldU,first,supplyY],[manifoldU,last,supplyY]],diameter,teal);
+  tube([[returnU,first,returnY],[returnU,last,returnY]],diameter*.62,blue);
+  for (let i=0;i<counts;i++) {
+    const at = (i+.5)*span, offset = Math.min(.24,d*.20);
+    tube([[manifoldU,at-offset,supplyY],[portU,at-offset,supplyY],[portU,at-offset,.50]],
+      diameter*.65,teal,.095,8);
+    tube([[returnU,at+offset,returnY],[portU,at+offset,returnY],[portU,at+offset,.41]],
+      diameter*.48,blue,.065,8);
+    for (const [x,y,r] of [[manifoldU,supplyY,diameter],[returnU,returnY,diameter*.62]]) {
+      tube([[x,at-.36,y],[x,at-.30,y]],r*1.36,c.steel,0,8);
+      box((x+width)/2,at-.33,y-.026,width-x+.005,.065,.051,c.steel);
+    }
+    oval(portU+.115,at-offset,supplyY,.081,.081,.13,brass,8);
+    oval(portU+.115,at-offset,supplyY+.13,.17,.17,.032,safety,10);
+  }
+  if (width>=1.42) {
+    mesh.mark(group+'Floor_Drain',reference);
+    const trench = u-w/2-.10, length = depth-.30;
+    box(trench,depth/2,.010,.108,length,.021,c.graphite);
+    for (let at=.22;at<depth-.15;at+=.15)
+      box(trench,at,.031,.092,.019,.010,c.steel);
   }
 }

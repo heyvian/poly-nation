@@ -361,20 +361,21 @@ function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference,cutPla
         for (const sign of [-1,1]) box(aisleEdge,door+sign*(doorWidth/2-.028),floor,.128,.061,head-floor,lining);
       }
     }
-    if (wet.includes(use)) {
-      mesh.mark('Assembly_Module_Interior_Finish',reference);
+    const plant = ['filters','pumps','pilot-plant'].includes(use);
+    if (plant || wet.includes(use)) {
+      mesh.mark(plant ? 'Assembly_Module_Interior_Process_Floor' : 'Assembly_Module_Interior_Finish',reference);
       const lower = aisleEdge+.055, upper = inside-.029, length = span-.105;
       if (upper>lower && length>.025) {
-        box((lower+upper)/2,(start+end)/2,floor+.002,upper-lower,length,.011,rgb('#aac1b8'));
+        box((lower+upper)/2,(start+end)/2,floor+.002,upper-lower,length,.011,rgb(plant ? '#9aa6a2' : '#aac1b8'));
         // Joint lines make the wet rooms read as finished rooms in plan and 3D.
-        for (let s=start+.27;s<end-.10;s+=.28)
+        for (let s=start+.27;s<end-.10;s+=plant ? 1.18 : .28)
           mesh.textureLine(point(lower,s,floor+.014),point(upper,s,floor+.014),rgb('#a2b2a8'));
-        for (let u=lower+.28;u<upper-.08;u+=.28)
+        for (let u=lower+.28;u<upper-.08;u+=plant ? 1.18 : .28)
           mesh.textureLine(point(u,start+.054,floor+.014),point(u,end-.054,floor+.014),rgb('#a2b2a8'));
       }
     }
     mesh.mark('Assembly_Module_Interior_' + use, reference, { programme: roomName });
-    furnishModuleZone(mesh,local,plan,zone,high,accent);
+    furnishModuleZone(mesh,local,plan,zone,high,accent,reference);
   }
 }
 

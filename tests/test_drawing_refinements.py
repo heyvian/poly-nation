@@ -29,6 +29,31 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         'Fireboat or workshop-stair geometry is missing');
       check(new Set(firehall.groups.filter(group=>/_Assembly_Module_Interior_(?:crew|meeting)$/.test(group.layer)).map(g=>g.name)).size===2,
         'The firehall roof modules were not furnished');
+      const assignments=materialWorkspace.assignments(), rinse=m.slots.filter(slot=>slot.p===0&&!slot.blocked&&!slot.siteCanalLookout),
+        plants = rinse.map(slot=>({slot,plan:furnishedModulePlan(m,slot,assignments,m.seed)}))
+          .filter(({plan})=>plan.zones.some(zone=>['pilot-plant','filters','pumps'].includes(zone.use)));
+      check(plants.length>=3,'The default project lost its pilot plant, filtration or heat-recovery modules');
+      for (const {slot,plan} of plants) {
+        const mesh=meshBuilder();
+        drawFurnishedModuleInterior(mesh,{...slot,angle:0},0,0,0,plan,'Industrial module');
+        const services=mesh.groups.findIndex(g=>g.layer==='Assembly_Module_Interior_Process_Services'),
+          start=mesh.groups[services]?.solid, end=mesh.groups[services+1]?.solid??mesh.solid.length;
+        check(mesh.groups.some(g=>g.layer==='Assembly_Module_Interior_Process_Equipment') && end-start>6000,
+          'Plant equipment or connected service pipes are missing');
+        for(let i=start;i<end;i+=10) check(
+          mesh.solid[i]>=plan.entry && mesh.solid[i]<=plan.length &&
+          mesh.solid[i+2]>=plan.aisleEdge && mesh.solid[i+2]<=plan.inside+.06 &&
+          mesh.solid[i+1]>=0 && mesh.solid[i+1]<=plan.ceiling,
+          'Process services obstruct the cassette aisle or leave the shell');
+      }
+      const coreDraws=meshBuilder();
+      for (const [room,detail] of coreProgrammePlans(m)) {
+        const {base,soffit}=buildStorey(m,room.f);
+        drawFurnishedCoreRoom(coreDraws,m,room,detail,base,soffit);
+      }
+      check(coreDraws.groups.some(g=>g.layer==='Assembly_Core_Interior_Process_Services') &&
+        coreDraws.groups.some(g=>g.name.includes('Communal kitchen and dining')) &&
+        coreDraws.solid.every(Number.isFinite),'Core room furnishings did not include the detailed plant and communal spaces');
       const programme = studyFloor(m,1,'program');
       check(programme.filter(shape=>shape.role==='firehall-roof-module' && Math.abs(shape.height-1.5)<1e-8).length===2 &&
         programme.filter(shape=>shape.role==='module').every(shape=>shape.height===1.5 || shape.height===PROGRAMME_OPEN_DECK),
@@ -172,21 +197,27 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     expect(module_sheet).to_have_attribute('height', '11in')
     expect(module_sheet.locator('[data-module-bay]')).to_have_count(inventory['-1'])
     expect(module_sheet.locator('[data-layer="Title and scale"]')).to_contain_text('Firehall roof · Module cut plans')
+    common_scale = module_sheet.locator('[data-scale-ratio]').get_attribute('data-scale-ratio')
     expect(page.locator('#drawingModulePlanBay')).to_be_hidden()
     busiest = max((level for level in inventory if level!='-1'),key=inventory.get)
     page.evaluate('moduleTileFrames.length=0')
     page.locator('#drawingModulePlanFloor').select_option(busiest)
     expect(module_sheet.locator('[data-module-bay]')).to_have_count(inventory[busiest])
-    assert page.evaluate('''count => moduleTileFrames.length===count &&
-      moduleTileFrames.every(frame=>frame.populated && !frame.cropped && frame.scale===moduleTileFrames[0].scale)''', inventory[busiest])
+    assert page.evaluate('''([count,scale]) => moduleTileFrames.length===count &&
+      moduleTileFrames.every(frame=>frame.populated && !frame.cropped && frame.scale===scale)''', [inventory[busiest], int(common_scale)])
     with page.expect_download() as exported:
         page.locator('#drawingDocumentStage').get_by_role('button', name='Export SVG').click()
     svg = Path(exported.value.path()).read_text()
     assert svg.count('data-module-bay')==inventory[busiest] and 'width="17in" height="11in"' in svg
+    assert f'data-scale-ratio="{common_scale}"' in svg
     page.locator('#printDocument').click()
     expect(page.locator('#floorPrintPages > svg')).to_have_count(1)
     page.evaluate('window.dispatchEvent(new Event("afterprint"))')
     page.locator('#printModuleSet').click()
     expect(page.locator('#floorPrintPages > svg')).to_have_count(len(inventory), timeout=90_000)
     assert page.locator('#floorPrintPages [data-module-bay]').count()==sum(inventory.values())
-    print("Verified furnished module sheets, including a shared tabloid scale and batch printing by floor.")
+    assert page.locator('#floorPrintPages [data-scale-ratio]').evaluate_all(
+        '(bars,scale)=>bars.every(bar=>bar.dataset.scaleRatio===scale)', common_scale)
+    assert page.evaluate('''([count,scale])=>moduleTileFrames.slice(-count).every(
+      frame=>frame.populated && !frame.cropped && frame.scale===scale)''', [sum(inventory.values()), int(common_scale)])
+    print("Verified industrial fittings and a common tabloid scale across preview, SVG and every floor of the printed set.")

@@ -41,6 +41,11 @@ const openDrawingWorkspace = (() => {
     siteScales = [50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 1250, 1500, 2000, 2500, 3000, 5000];
   const centeredPlacement = () => ({ x: 0, y: 0, ground: false, modelUnits: true });
   const moduleFloorPaper = { width:17,height:11 };
+  const moduleFloorWidth = moduleFloorPaper.width*DRAWING_PIXELS_PER_INCH,
+    moduleFloorHeight = moduleFloorPaper.height*DRAWING_PIXELS_PER_INCH,
+    moduleFloorMargin = Math.round(10*DRAWING_PIXELS_PER_INCH/25.4),
+    moduleFloorTop = moduleFloorMargin+56,
+    moduleFloorGap = 12;
   const floorSetPlacement = () => settings.placement.planCenter
     ? { ...settings.placement, ground:false } : centeredPlacement();
   const siteDrawingDocument = () => ['site-sections', 'site-subgrade'].includes(settings.document);
@@ -107,6 +112,7 @@ const openDrawingWorkspace = (() => {
     sourceAssignments = {},
     lobbyPages = [],
     modulePage = null,
+    moduleFloorSet = null,
     sitePages = [],
     cranePages = [],
     phase3Pages = [],
@@ -864,7 +870,9 @@ const openDrawingWorkspace = (() => {
     floor.value = String(selectedFloor);
     bay.value = String(selected.j);
     const { balconies } = moduleExteriorDetails(model,model.seed),
-      plan = floorSheet ? renderModuleFloorSheet(model,candidates,balconies) : renderModulePlan(model,selected,paper,balconies),
+      floorSet = floorSheet ? prepareModuleFloorSet(model,slots,balconies) : null,
+      plan = floorSet ? renderModuleFloorSheet(model,floorSet.layouts.get(selectedFloor),floorSet.denominator)
+        : renderModulePlan(model,selected,paper,balconies),
       { tile,vector,filename } = plan;
     const page = document.createElement('figure'), button = document.createElement('button');
     page.className = 'lobby-axo-page';
@@ -872,7 +880,7 @@ const openDrawingWorkspace = (() => {
     button.textContent = 'Export SVG';
     button.onclick = () => downloadBlob(new XMLSerializer().serializeToString(vector()),'image/svg+xml',filename);
     page.append(button,tile);
-    return { preview:page,vector,paper: floorSheet ? moduleFloorPaper : paper };
+    return { preview:page,vector,paper: floorSheet ? moduleFloorPaper : paper,floorSet };
   }
 
   function modulePlanGeometry(model,selected,balconies) {
@@ -924,10 +932,28 @@ const openDrawingWorkspace = (() => {
       filename:`poly-nation-${model.seed}-${firehall ? 'firehall-roof' : 'module-l'+(f+1)}-bay-${selected.j+1}-1-${frame.denominator}.svg` };
   }
 
-  function renderModuleFloorSheet(model,slots,balconies) {
-    const paper = moduleFloorPaper, width = paper.width*DRAWING_PIXELS_PER_INCH, height = paper.height*DRAWING_PIXELS_PER_INCH,
-      margin = Math.round(10*DRAWING_PIXELS_PER_INCH/25.4), top = margin+56,
-      availableWidth = width-2*margin, availableHeight = height-top-margin-28, gap = 12,
+  function prepareModuleFloorSet(model,slots,balconies) {
+    if (moduleFloorSet?.model === model && moduleFloorSet.materialSignature === materialSignature &&
+        moduleFloorSet.mode === settings.mode) return moduleFloorSet;
+    const floors = new Map();
+    for (const slot of slots) {
+      const floor = moduleSheetFloor(slot);
+      if (!floors.has(floor)) floors.set(floor,[]);
+      floors.get(floor).push(slot);
+    }
+    const layouts = new Map();
+    let denominator = 1;
+    for (const [floor,members] of floors) {
+      const layout = moduleFloorLayout(model,members,balconies);
+      layouts.set(floor,layout);
+      denominator = Math.max(denominator,layout.denominator);
+    }
+    return moduleFloorSet = { model,materialSignature,mode:settings.mode,layouts,denominator };
+  }
+
+  function moduleFloorLayout(model,slots,balconies) {
+    const availableWidth = moduleFloorWidth-2*moduleFloorMargin,
+      availableHeight = moduleFloorHeight-moduleFloorTop-moduleFloorMargin-28, gap = moduleFloorGap,
       drawings = slots.map(slot=>modulePlanGeometry(model,slot,balconies));
     let length = 0, breadth = 0;
     // Measure each real shell and balcony in its local plan projection. Every bay keeps the same scale.
@@ -959,8 +985,13 @@ const openDrawingWorkspace = (() => {
         if (!grid || scale>grid.scale) grid = { columns,region,scale,upright };
       }
     }
-    const { columns,region,scale,upright } = grid,
-      denominator = Math.ceil(1000*DRAWING_PIXELS_PER_INCH/(25.4*scale)),
+    return { slots,drawings,grid,denominator:Math.ceil(1000*DRAWING_PIXELS_PER_INCH/(25.4*grid.scale)) };
+  }
+
+  function renderModuleFloorSheet(model,{slots,drawings,grid},denominator) {
+    const { columns,region,upright } = grid,
+      paper = moduleFloorPaper, width = moduleFloorWidth, height = moduleFloorHeight,
+      margin = moduleFloorMargin, top = moduleFloorTop, gap = moduleFloorGap,
       floor = moduleSheetFloor(slots[0]), title = `${moduleFloorName(floor,model)} · Module cut plans`,
       ink = sheetInk(settings.pens.paper),
       annotations = markSvgLayer(svgElement('g',{fill:ink,'font-family':'system-ui, sans-serif'}),'Title and scale');
@@ -982,8 +1013,8 @@ const openDrawingWorkspace = (() => {
 
     const regions = drawings.map((drawing,i)=>{
       const { left,near,far } = drawing.bounds;
-      if (upright) drawing.camera.az += Math.PI/2;
-      const frame = renderModulePlanFrame(drawing,paper,denominator,region),
+      const view = upright ? { ...drawing,camera:{ ...drawing.camera,az:drawing.camera.az+Math.PI/2 } } : drawing,
+        frame = renderModulePlanFrame(view,paper,denominator,region),
         area = svgElement('g',{}), slot = slots[i],
         column = i%columns, row = Math.floor(i/columns), remaining = Math.min(columns,slots.length-row*columns),
         rowWidth = remaining*region.width+(remaining-1)*gap,
@@ -1931,6 +1962,7 @@ const openDrawingWorkspace = (() => {
     if (!sourceModel || panel.hidden) return;
     phase3Pages = [];
     modulePage = null;
+    if (settings.document !== 'module-plans' || settings.modulePlanLayout !== 'floor') moduleFloorSet = null;
     if (settings.document === 'cranes') {
       $('drawingDocumentStage').scrollTop = 0;
       return renderCraneDocument(revision);
@@ -2166,7 +2198,7 @@ const openDrawingWorkspace = (() => {
     stopPlacing();
     drag = null;
     sourceModel = geometry = rendered = null;
-    modulePage = null;
+    modulePage = moduleFloorSet = null;
     lobbyPages = sitePages = cranePages = phase3Pages = [];
     for (const output of [sheetArtwork, floorTiles, footerScale, $('documentPages')]) output.replaceChildren();
     clearProjectImages();
@@ -3163,11 +3195,10 @@ const openDrawingWorkspace = (() => {
   };
   $('printModuleSet').onclick = async () => {
     if (!sourceModel || settings.document!=='module-plans' || !modulePage || printPreparation) return;
-    const button = $('printModuleSet'), feedback = $('modulePrintStatus'), paper = modulePage.paper,
-      model = siteWorkspace.designModel(sourceModel), slots = modulePlanSlots(model),
-      floorSheet = settings.modulePlanLayout==='floor',
-      items = floorSheet ? [...new Set(slots.map(moduleSheetFloor))].map(floor=>slots.filter(slot=>moduleSheetFloor(slot)===floor)) : slots,
-      { balconies } = moduleExteriorDetails(model,model.seed),
+    const button = $('printModuleSet'), feedback = $('modulePrintStatus'), { paper,floorSet } = modulePage,
+      model = floorSet?.model ?? siteWorkspace.designModel(sourceModel),
+      items = floorSet ? [...floorSet.layouts.values()] : modulePlanSlots(model),
+      balconies = floorSet ? null : moduleExteriorDetails(model,model.seed).balconies,
       preparation = beginPrintPreparation(button,'Preparing module plans…');
     $('printDocument').disabled = true;
     try {
@@ -3176,7 +3207,7 @@ const openDrawingWorkspace = (() => {
         feedback.textContent = `${sheets.length} of ${items.length} module sheets prepared`;
         await new Promise(resolve=>setTimeout(resolve,0));
         if (panel.hidden || printPreparation!==preparation) return;
-        const page = floorSheet ? renderModuleFloorSheet(model,item,balconies) : renderModulePlan(model,item,paper,balconies);
+        const page = floorSet ? renderModuleFloorSheet(model,item,floorSet.denominator) : renderModulePlan(model,item,paper,balconies);
         sheets.push(page.vector());
       }
       prepareVectorPrint(sheets,paper);

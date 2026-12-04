@@ -53,11 +53,13 @@ function desktopFinishResolver(placed, assignments) {
       layer === 'Site_Verge_Grass' ? S.foliage :
       /^Site_Firehall_Roof_Module_Assembly_Module_Skin$/.test(layer) ? (name === 'Crew ready room' ? S.timber : S.sheet) :
       /Lobby.*Furniture|Module.*Terrace|Boat.*Deck/.test(layer) ? S.timber :
+      /^Assembly_(?:Core|Module)_Interior_Process_/.test(layer) ? (layer.endsWith('_Floor') ? S.concrete : F.brushed) :
       /Floor|Public_Walking/.test(layer) && !/Canal|Site|Grass|Walkway/.test(layer) ? F.floor : null;
     const crossGrain = ['log-siding','larch-lap','vinyl'].includes(facade),
       lamp = /Render_Downlights|Lights|Lighting|Downlights|Heaters/.test(layer),
       coreInterior = /^Assembly_Core_Interior_([^_]+)_/.exec(layer),
-      accent = coreInterior ? rgb(PROGRAMS.find(program => program.id === coreInterior[1]).color) : cassette?.upholstery,
+      coreProgram = coreInterior && PROGRAMS.find(program => program.id === coreInterior[1]),
+      accent = coreProgram ? rgb(coreProgram.color) : cassette?.upholstery,
       room = /Assembly_(Core|Module)_Interior_/.test(layer) ? (accent ? [[accent,F.textile],...furniture] : furniture) : null;
     return (style, blended, rideLens, red, green, blue, gloss) => {
       if (rideLens) return [F.rideLens,0,false];

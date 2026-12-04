@@ -1,5 +1,10 @@
 # Changelog
 
+## Registered module floor sheets and process interiors in 0.3.34
+
+- Fit all tabloid module floor sheets at the same scale, based on the most constrained floor. Use that ratio in the preview, individual SVG and PDF exports, and the printed set.
+- Fit industrial process skids, connected supply and return pipes, and floor drains in Infinite Rinse’s treatment and plant cassettes. Use the detailed furnishing library in fitted core rooms and plant spaces.
+
 ## Module cut plans by floor
 
 - Fit all furnished cassettes on the selected floor to one 11 × 17 landscape sheet at a shared scale. Export a layered SVG or print one sheet per occupied floor, including the Firehall roof.

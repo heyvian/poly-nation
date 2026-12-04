@@ -832,7 +832,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   const full = !levels,
     floors = levels || model.layers.length,
     roomUses = layers.walls ? coreProgrammePlans(model) : null,
-    showInteriors = roomUses && (!full || !preview.liveMotion || preview.walkthrough),
+    showInteriors = roomUses && (!full || !preview.liveMotion || preview.walkthrough || preview.renderDetail),
     cutY = full ? Infinity : buildStorey(model, floors - 1, slabThickness).soffit,
     ride = model.feature.ride,
     slide = layers.slide && model.feature.slide,
@@ -1095,7 +1095,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       for (const lift of lifts) drawCoreLiftLanding(mesh, lift, clearHeight - DOCK_ENTRY.finish, false);
     }
     if (showInteriors) for (const room of model.rooms)
-      if (room.f === f) drawFurnishedCoreRoom(mesh, model, room, roomUses.get(room), base);
+      if (room.f === f) drawFurnishedCoreRoom(mesh, model, room, roomUses.get(room), base, soffit);
     if (layers.slabs || layers.walls) for (const hub of model.circulation.hubs) {
       if (hub.f !== f || !hub.layout) continue;
       mark(`Circulation_L${f + 1}_Shared_Lobby`, `Lobby ${hub.start.toFixed(3)}`);

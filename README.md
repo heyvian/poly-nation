@@ -75,7 +75,7 @@ In **Massing**, **Build** or **Render**, select a floor cutaway and turn on **Mo
 
 Individual module sheets show the chassis dimensions, room labels and depths, swing and sliding door symbols, and fitted fixtures. In **Module cut plans**, choose **Print all module plans** to save every installed enclosed cassette, including the Firehall roof modules, in one PDF. The Phase 2 residential and firehall plans inform the layouts. Compact and reused shells get smaller arrangements that fit their available floor space. [Phase 2 plans, sheets 7 and 8](references/arch606-esterhuizen-vian-phase-2.pdf#page=7)
 
-Set **Sheet layout → All modules on one floor · 11 × 17** to fit the selected floor's cassettes on one tabloid landscape sheet. The plans share the largest scale that fits that sheet. Use **Export SVG** or **Print / save PDF** for the selected floor, or **Print all module floor sheets** for one page per floor with installed cassettes.
+Set **Sheet layout → All modules on one floor · 11 × 17** to fit the selected floor's cassettes on one tabloid landscape sheet. The app uses the largest scale that fits every floor in the set, including the Firehall roof. Use **Export SVG** or **Print / save PDF** for the selected floor, or **Print all module floor sheets** for one page per floor with installed cassettes.
 
 Use **Source** to draw the massing or the full Build assembly with the current material assignments. Elevation has compass presets and a continuous horizontal orbit. Set a horizontal plane to the project datum or a floor datum. Its offset follows that floor when you change levels. In Plan, **All floor plans** puts the cuts at a shared scale on one sheet. **Print floor set** lays them out one floor per page.
 

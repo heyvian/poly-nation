@@ -202,7 +202,7 @@ function furnishProgrammeStrip(box, use, width, depth, accent) {
 
 // Fit rectangular strips into an annular room, away from the central path
 // between its threshold and the back wall. Leave a shared-lobby side clear.
-function drawFurnishedCoreRoom(mesh, model, room, detail, base) {
+function drawFurnishedCoreRoom(mesh, model, room, detail, base, soffit) {
   if (!detail?.secondary) return;
   const angle = (room.start + room.end) / 2, half = (room.end - room.start) / 2,
     inner = room.r + 0.47, edge = Math.min(4.25, inner * Math.tan(Math.min(0.9, half) - 0.018)),
@@ -211,17 +211,23 @@ function drawFurnishedCoreRoom(mesh, model, room, detail, base) {
     across = edge - 0.97, sin = Math.sin(angle), cos = Math.cos(angle);
   if (across < 0.64 || depth < 1.1) return;
   const clearSide = room.sharedLobby && Math.abs(room.sharedLobby.angle - room.start) < 1e-6 ? -1 : 1,
-    accent = rgb(P[room.id].color), key = 'Assembly_Core_Interior_' + P[room.id].id + '_' + detail.use;
-  mesh.mark(key, 'L' + (room.f + 1) + ' · ' + detail.name);
+    program = P[room.id].id, accent = rgb(P[room.id].color), key = 'Assembly_Core_Interior_' + program + '_' + detail.use,
+    reference = 'L' + (room.f + 1) + ' · ' + detail.name;
   for (const side of room.sharedLobby ? [-clearSide] : [-1, 1]) {
-    const box = (w, d, y, width, length, height, color) => {
-      const x = side * (0.97 + w), z = inner + d;
-      mesh.box(z * cos - x * sin, base + y + 0.009, z * sin + x * cos, width, height, length, angle, color);
-    };
+    function furnish(use,start,span) {
+      const point = (w,d,y) => {
+        const x = side*(.97+w), z = inner+start+d;
+        return [z*cos-x*sin,base+y+.009,z*sin+x*cos];
+      };
+      const box = (w,d,y,width,length,height,color)=>mesh.box(...point(w,d,y),width,height,length,angle,color);
+      mesh.mark(key,reference);
+      furnishDetailedRoom(mesh,{point,box,mirrored:side<0},
+        { use,program,width:across,depth:span,height:soffit-base-.04,accent,reference,location:'Core' });
+    }
     if (room.sharedLobby && detail.use === 'commons' && depth >= 4) {
-      const split = depth * 0.49, dining = (w, d, ...rest) => box(w, d + split + 0.15, ...rest);
-      furnishProgrammeStrip(box, detail.use, across, split, accent);
-      furnishProgrammeStrip(dining, detail.secondary, across, depth - split - 0.15, accent);
-    } else furnishProgrammeStrip(box, room.sharedLobby || side === 1 ? detail.use : detail.secondary, across, depth, accent);
+      const split = depth*.49;
+      furnish(detail.use,0,split);
+      furnish(detail.secondary,split+.15,depth-split-.15);
+    } else furnish(room.sharedLobby || side===1 ? detail.use : detail.secondary,0,depth);
   }
 }

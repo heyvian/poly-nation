@@ -74,6 +74,8 @@ function cassetteProgramme(model, slot, program, seed, width, depth, retrofitted
   const recipes = MODULE_PROGRAMME[program], picked = cassetteProgrammes(model).get(slot.i),
     recipe = recipes.includes(picked) ? picked : recipes[dockDesignSeed(seed, slot) % recipes.length],
     [name, id, zones] = recipe;
+  if (id === 'sample-lab' && width >= 1.25 && depth >= 7.3)
+    return { name:'Water sampling and pilot treatment',id,zones:[['locker',1.55],['lab',3.25],['pilot-plant',0]] };
   if (program === 'senior' && (depth < 10 || retrofitted)) {
     const studio = id === 'studio-home' || depth < 5.4;
     return { name:studio ? 'Compact studio apartment' : 'Compact one-bedroom home',

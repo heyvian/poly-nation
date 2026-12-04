@@ -26,7 +26,7 @@ function moduleLightCircuit(slot, plan, zone, index, seed) {
   if (use === 'nap') hours = [[7,11,.55],[11,15,.18],[15,17.5,.53]];
   if (['bath','locker','storage','cubbies'].includes(use))
     hours = hours.map(([a,b,level])=>[a,b,level*(use === 'storage' ? .38 : .64)]);
-  if (use === 'pumps' || use === 'gear') hours = [[0,6,.44],[6,20,.75],[20,24,.54]];
+  if (['pumps','filters','pilot-plant','gear'].includes(use)) hours = [[0,6,.44],[6,20,.75],[20,24,.54]];
   if (use === 'sauna' || use === 'steam') hours = [[10,16,.49],[16,22.5,.86]];
   const offset = (rng()-.5)*(program === 'day' ? .45 : 1.65),
     preference = rng()*.47-.24, phase = rng()*TAU, strength = .77+.23*rng(),
