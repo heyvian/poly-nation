@@ -1,5 +1,10 @@
 # Changelog
 
+## Site geometry cleanup in Studio 0.3.42 and on the web
+
+- Draw the visible pavement aggregate once where paths, furniture pads and bridge approaches share the same surface.
+- Share posts at pedestrian bridge rail joints and canal lookout corners. Keep the continuous guard and transition to the deck.
+
 ## Web recording and workspace switching in Studio 0.3.41 and on the web
 
 - Capture the first hyperlapse frame when recording starts. Hold the last available frame through a slow render so short clips save and retain the chosen playback speed.

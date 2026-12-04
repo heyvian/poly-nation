@@ -16,7 +16,7 @@ function sitePavingTone(points, color) {
 }
 
 // Set small aggregate flecks on the draped surface. A world grid keeps the finish stable when a view clips the path.
-function drawSitePavingGrain(mesh, polygon, color) {
+function drawSitePavingGrain(mesh, polygon, color, placed = null) {
   const step = 0.76, [a] = polygon;
   for (let i = 1; i + 1 < polygon.length; i++) {
     const [b, c] = [polygon[i], polygon[i + 1]],
@@ -39,7 +39,14 @@ function drawSitePavingGrain(mesh, polygon, color) {
         if (s < 0 || t < 0 || s + t > 1) break;
         vertices.push([px, a[1] + s * (b[1] - a[1]) + t * (c[1] - a[1]) + 0.006, pz]);
       }
-      if (vertices.length === 3) mesh.tri(...vertices, color.map(channel => channel + shade));
+      if (vertices.length !== 3) continue;
+      if (placed) {
+        // A pad or bridge approach can share the same paving surface as a through route.
+        const key = [u, v, ...vertices.map(point => Math.round(point[1] * 1e5))].join('/');
+        if (placed.has(key)) continue;
+        placed.add(key);
+      }
+      mesh.tri(...vertices, color.map(channel => channel + shade));
     }
   }
 }
@@ -751,15 +758,15 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
         ([u, , v]) => y + ((u - x) * Math.cos(segment.angle) + (v - z) * Math.sin(segment.angle)) * deckSlope, deckJointColor);
     }
     mesh.mark('Site_District_Pedestrian_Bridge_Rails', id);
-    for (const part of route.segments) {
-      const from = Math.max(bridge.from, part.from), to = Math.min(bridge.to, part.to);
-      if (to - from < 0.02) continue;
-      const count = Math.max(1, Math.ceil((to - from) / 3.2));
-      for (const side of [-1, 1]) {
-        const edge = (station) => {
-          const [x, z] = route.at(station, side * (width / 2 - 0.12));
-          return [x, approachHeight([x, 0, z], station), z];
-        };
+    for (const side of [-1, 1]) {
+      const spans = [], edge = (station) => {
+        const [x, z] = route.at(station, side * (width / 2 - 0.12));
+        return [x, approachHeight([x, 0, z], station), z];
+      };
+      for (const part of route.segments) {
+        const from = Math.max(bridge.from, part.from), to = Math.min(bridge.to, part.to);
+        if (to - from < 0.02) continue;
+        const count = Math.max(1, Math.ceil((to - from) / 3.2));
         for (let i = 0; i < count; i++) {
           const a = from + (to - from) * i / count, b = from + (to - from) * (i + 1) / count,
             start = edge(a), end = edge(b), deck = (a + b) / 2 >= seatFrom && (a + b) / 2 <= seatTo,
@@ -768,9 +775,13 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
             railBase = clipDrawingLine(start, end, viewCuts),
             girder = clipDrawingLine(rise(start, -depth / 2), rise(end, -depth / 2), viewCuts);
           if (!deck && exposed < 0.55) continue;
-          if (railBase) drawGuardPanel(mesh,...railBase,rail,{endPost:i===count-1});
+          if (railBase) spans.push(railBase);
           if (girder) drawAssemblyMember(mesh, ...girder, 0.13, beam, depth);
         }
+      }
+      for (const [index, span] of spans.entries()) {
+        const next = spans[index + 1];
+        drawGuardPanel(mesh, ...span, rail, { endPost: !next || Math.hypot(...sub(span[1], next[0])) > 1e-6 });
       }
     }
     mesh.mark('Site_District_Pedestrian_Bridge_Abutments', id);
@@ -793,7 +804,8 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     }
   }
   mesh.mark('Site_District_Path_Grain', 'Exposed aggregate flecks in the concrete');
-  for (const { top, color } of grain) drawSitePavingGrain(mesh, top, color);
+  const placedGrain = new Set();
+  for (const { top, color } of grain) drawSitePavingGrain(mesh, top, color, placedGrain);
   if (showParcel) {
     mesh.mark('Site_District_Parcel_4_Outline', 'Parcel 4 project boundary');
     const parcel = westVillageParcel(registration), boundary = rgb('#5d795f');

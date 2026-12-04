@@ -2047,24 +2047,28 @@ function drawCanalLookouts(mesh, lookouts, top) {
         face(x, z, near, far, frame);
     }
     mark('Site_Canal_Lookout_Guards', 'Glass guards with a continuous handrail');
-    for (const a of [start, end]) {
+    if (mesh.guardDetail) {
+      glassGuard(at(start, 0), at(start, depth), false);
+      glassGuard(at(end, depth), at(end, 0));
+    } else {
       const panels = Math.ceil(depth / 1.45);
-      for (let i = 0; i < panels; i++) {
+      for (const a of [start, end]) for (let i = 0; i < panels; i++) {
         const from = depth * i / panels, to = depth * (i + 1) / panels;
         glassGuard(at(a, from), at(a, to));
         if (outdoor) {
           const [x, , z] = at(a, from);
           box(x, top, z, 0.054, 1.1, 0.054, q.angle, frame);
-          quad(at(a, from, top - 0.18), at(a, to, top - 0.18), at(a, to), at(a, from), steel);
         }
+      }
+      for (const a of [start, ...boundaries.slice(2, -2), end]) {
+        const [x, , z] = at(a, depth - 0.025);
+        box(x, top, z, 0.054, 1.1, 0.054, q.angle, frame);
       }
     }
     for (const [i, a] of boundaries.slice(0, -1).entries())
-      glassGuard(at(a, depth), at(boundaries[i + 1], depth));
-    for (const a of [start, ...boundaries.slice(2, -2), end]) {
-      const [x, , z] = at(a, depth - 0.025);
-      box(x, top, z, 0.054, 1.1, 0.054, q.angle, frame);
-    }
+      glassGuard(at(a, depth), at(boundaries[i + 1], depth), false);
+    if (outdoor) for (const a of [start, end])
+      quad(at(a, 0, top - 0.18), at(a, depth, top - 0.18), at(a, depth), at(a, 0), steel);
     line(at(start, 0.04, top + 0.004), at(start, depth - 0.02, top + 0.004), frame);
     line(at(end, 0.04, top + 0.004), at(end, depth - 0.02, top + 0.004), frame);
   }

@@ -46,6 +46,32 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       return end > start && mesh.solid.slice(start, end).every(Number.isFinite);
     }'''), 'Studio axle housings and bolts must have finite geometry'
     assert page.evaluate('''() => {
+      const mesh = meshBuilder(), positions = new Set(), tint = rgb('#b6b8ac'),
+        patch = [[0, 0, 0], [0, 0, 6], [6, 0, 0]], raised = patch.map(([x, , z]) => [x, 1, z]);
+      drawSitePavingGrain(mesh, patch, tint, positions);
+      const count = mesh.solid.length;
+      drawSitePavingGrain(mesh, patch, tint, positions);
+      if (!count || mesh.solid.length !== count) return false;
+      drawSitePavingGrain(mesh, raised, tint, positions);
+      return mesh.solid.length === 2 * count;
+    }'''), 'Coincident paving patches share their flecks while separate levels retain theirs'
+    assert page.evaluate('''() => {
+      const placed = siteWorkspace.designModel(model), mesh = meshBuilder();
+      mesh.guardDetail = true;
+      drawCanalLookouts(mesh, placed.siteCanalLookouts, buildStorey(placed, 1).base);
+      const guards = mesh.groups.flatMap(({ layer, solid }, i) => layer === 'Site_Canal_Lookout_Guards'
+        ? mesh.solid.slice(solid, mesh.groups[i+1]?.solid) : []), faces = new Set();
+      for (let i = 0; i < guards.length; i += 30) {
+        const vertices = [i, i + 10, i + 20].map(j => guards.slice(j, j + 3)
+          .map(value => Math.round(value * 1e6)).join('/'));
+        const first = vertices.indexOf([...vertices].sort()[0]),
+          face = [0, 1, 2].map(offset => vertices[(first + offset) % 3]).join('|');
+        if (faces.has(face)) return false;
+        faces.add(face);
+      }
+      return faces.size > 0;
+    }'''), 'Detailed canal lookout guards share posts at their panel and corner joints'
+    assert page.evaluate('''() => {
       const placed = siteWorkspace.designModel(model), palette = atriumMaterialSettings(materialWorkspace.assignments()),
         sample = (cut, style) => {
           const panels = [], backing = [];
