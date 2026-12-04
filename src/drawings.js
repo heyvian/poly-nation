@@ -838,20 +838,26 @@ const openDrawingWorkspace = (() => {
       !slot.blocked && !slot.siteCanalLookout && (slot.p !== EMPTY || slot.use === 'retail'));
     const floors = [...new Set(slots.map((slot) => slot.f))].sort((a, b) => a - b),
       floor = $('drawingModulePlanFloor'), bay = $('drawingModulePlanBay'),
-      programme = (slot) => P[slot.p]?.name ?? 'Commercial';
+      programme = (slot) => P[slot.p]?.name ?? 'Commercial',
+      roofModules = model.marineHall?.roofModules ?? [];
+    if (roofModules.length) floors.push(-1);
     const selectedFloor = floors.includes(settings.modulePlanFloor) ? settings.modulePlanFloor : floors[0],
-      candidates = slots.filter((slot) => slot.f === selectedFloor),
+      firehall = selectedFloor === -1,
+      candidates = firehall ? roofModules.map((pod,index)=>({
+        j:index, i:model.slotN*(model.layers.length+1)+index, f:1, p:FIREHALL, angle:0, pod
+      })) : slots.filter((slot) => slot.f === selectedFloor),
       selected = candidates.find((slot) => slot.j === settings.modulePlanBay) ?? candidates[0];
-    floor.replaceChildren(...floors.map((f) => new Option(studyFloorName(f, model), String(f))));
-    bay.replaceChildren(...candidates.map((slot) => new Option(`Bay ${slot.j + 1} · ${programme(slot)}`, String(slot.j))));
+    floor.replaceChildren(...floors.map((f) => new Option(f===-1 ? 'Firehall roof' : studyFloorName(f,model),String(f))));
+    bay.replaceChildren(...candidates.map((slot)=>new Option(slot.pod?.programme ?? `Bay ${slot.j+1} · ${programme(slot)}`,String(slot.j))));
     floor.disabled = bay.disabled = !selected;
     if (!selected) return null;
     floor.value = String(selectedFloor);
     bay.value = String(selected.j);
 
-    const mesh = meshBuilder(), foot = dockFootRadius(model), { angle } = selected,
+    const mesh = meshBuilder(), foot = firehall ? 0 : dockFootRadius(model), { angle } = selected,
+      shell = firehall ? firehallRoofModuleShell(selected.pod,selected.j) : null,
       plan = furnishedModulePlan(model, selected, sourceAssignments, model.seed,
-        moduleExteriorDetails(model, model.seed).balconies.has(selected.i)),
+        !firehall && moduleExteriorDetails(model, model.seed).balconies.has(selected.i),shell),
       materialColour = settings.mode === 'material' || settings.mode === 'combined',
       preview = {
         assignments: sourceAssignments,
@@ -859,7 +865,8 @@ const openDrawingWorkspace = (() => {
         finishJoints: materialColour
       };
     drawFittedModule(mesh, selected, foot * Math.cos(angle), 0, foot * Math.sin(angle), preview, plan,
-      { assembly: true, enclosure: true, interiors: true, entryClosed: dockSealMode(model) !== 'summer' });
+      { assembly:true, enclosure:true, interiors:true, planSymbols:true, chassisDepth:shell?.length,
+        entryClosed:dockSealMode(model)!=='summer' });
     if (plan.balcony) drawModuleBalcony(mesh, model, selected, 0, null, false, plan);
     const frame = renderDrawing(
       drawingGeometry(mesh, model),
@@ -868,14 +875,15 @@ const openDrawingWorkspace = (() => {
       paper, 'auto', false, centeredPlacement(), settings.mode !== 'linework', settings.pens,
       { cutFill: settings.cutFill, scales: LOBBY_DRAWING_SCALES }
     );
-    const title = `${studyFloorName(selectedFloor, model)} · Bay ${selected.j + 1} · ${programme(selected)}`,
-      subtitle = `${plan.roomName} · Cut +${MODULE_PLAN_CUT_HEIGHT.toFixed(2)} m above finished floor · Dock entry at left`,
+    const title = firehall ? 'Marine firehall · Roof cassette' : `${studyFloorName(selectedFloor,model)} · Bay ${selected.j+1} · ${programme(selected)}`,
+      subtitle = `${plan.roomName} · Cut +${MODULE_PLAN_CUT_HEIGHT.toFixed(2)} m above finished floor`,
       tile = floorView(frame, title, 0, 0, true, { mapBasis: null }),
       header = svgElement('text', {
         x: frame.margin, y: frame.margin - 9, fill: sheetInk(frame.pens.paper),
         'font-family': 'system-ui, sans-serif', 'font-size': 11
       });
     header.textContent = subtitle;
+    tile.children[1].append(modulePlanAnnotations(frame,plan,foot,angle,shell?.length ?? MODULE.depth,firehall));
     tile.append(header);
     tile.classList.add('drawing-sheet');
     tile.setAttribute('width', paper.width + 'in');
@@ -888,9 +896,47 @@ const openDrawingWorkspace = (() => {
     button.type = 'button';
     button.textContent = 'Export SVG';
     button.onclick = () => downloadBlob(new XMLSerializer().serializeToString(vector()), 'image/svg+xml',
-      `poly-nation-${model.seed}-module-l${selectedFloor + 1}-bay-${selected.j + 1}-1-${frame.denominator}.svg`);
+      `poly-nation-${model.seed}-${firehall ? 'firehall-roof' : 'module-l'+(selectedFloor+1)}-bay-${selected.j+1}-1-${frame.denominator}.svg`);
     page.append(button, tile);
     return { preview: page, vector };
+  }
+
+  function modulePlanAnnotations(frame,plan,foot,angle,chassis,firehall) {
+    const ink = sheetInk(frame.pens.paper),
+      layer = markSvgLayer(svgElement('g',{'font-family':'system-ui, sans-serif'}),'Module dimensions and room key'),
+      world = (across,along) => [(foot+along)*Math.cos(angle)-across*Math.sin(angle),0,
+        (foot+along)*Math.sin(angle)+across*Math.cos(angle)],
+      at = (across,along) => {
+        const p = world(across,along);
+        return [frame.originX+dot(p,frame.basis.right)*frame.scale,frame.originY-dot(p,frame.basis.up)*frame.scale];
+      },
+      [x0,y0] = at(-MODULE.width/2,0), [x1,y1] = at(MODULE.width/2,chassis);
+    const label = (x,y,value,size=10,align='middle') => {
+      const node = svgElement('text',{x,y,fill:ink,'font-size':size,'text-anchor':align});
+      node.textContent = value;
+      layer.append(node);
+    };
+    const line = (x,y,u,v) => layer.append(svgElement('line',{x1:x,y1:y,x2:u,y2:v,stroke:ink,'stroke-width':.65}));
+    const datum = y0-34;
+    line(x0,datum,x1,datum);
+    for (const x of [x0,x1]) { line(x,datum-3,x,datum+9); line(x-2,datum+2,x+2,datum-2); }
+    label((x0+x1)/2,datum-6,`${chassis.toFixed(2)} m chassis  ×  ${MODULE.width.toFixed(2)} m nominal width`);
+    if (plan.retrofit) label((x0+x1)/2,y0-17,`${(plan.form.half*2).toFixed(2)} m reused shell`,9);
+    if (plan.patio) label(at(0,plan.length+(chassis-plan.length)/2)[0],y0-17,'Outdoor terrace',9);
+
+    for (const [i,{start,end}] of plan.zones.entries()) {
+      const [x] = at(0,(start+end)/2), y = y1+16;
+      line(x,y1+2,x,y-6);
+      layer.append(svgElement('circle',{cx:x,cy:y,r:6.4,fill:frame.pens.paper,stroke:ink,'stroke-width':.65}));
+      label(x,y+3.1,String(i+1),8);
+    }
+    label(x0,y1+40,firehall ? 'From roof landing' : 'From core corridor',9,'start');
+    const left = Math.max(frame.margin+14,x0), roomWidth = frame.width-2*left,
+      columns = roomWidth>=520 ? 3 : 2;
+    for (const [i,zone] of plan.zones.entries())
+      label(left+i%columns*roomWidth/columns,y1+58+Math.floor(i/columns)*15,
+        `${i+1}   ${zone.label}   ·   ${(zone.end-zone.start).toFixed(2)} m`,9.5,'start');
+    return layer;
   }
 
   function renderLobbyPages(paper) {

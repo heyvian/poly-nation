@@ -19,7 +19,9 @@ function desktopFinishResolver(placed, assignments) {
     core = materialValues(assignments,'core').facade,
     slide = materialValues(assignments,'slide').facade,
     furniture = [['#bb9d76', S.timber],['#bca88a', S.timber],['#819a8b', F.textile],['#e8ded1', F.textile],
-      ['#d8c491', F.textile],['#657a79', S.steel],['#576e66', S.steel],['#e4eae5', F.ceramic],['#dedfd6', F.ceramic]]
+      ['#d8c491', F.textile],['#657a79', S.steel],['#576e66', S.steel],['#e4eae5', F.ceramic],['#dedfd6', F.ceramic],
+      ['#b99a72',S.timber],['#735b46',S.timber],['#ece1cf',F.textile],['#f3eadd',F.textile],
+      ['#f3f1e7',F.ceramic],['#c4d8d8',F.enamel],['#5a6c64',S.steel],['#aac1b8',F.ceramic],['#c6b9a2',F.floor]]
       .map(([color,material]) => [rgb(color),material]),
     finish = id => {
       if (['trailer-aluminum','aluminum','zinc','perforated-aluminum','slide-stainless'].includes(id)) return F.brushed;
@@ -56,7 +58,7 @@ function desktopFinishResolver(placed, assignments) {
       lamp = /Render_Downlights|Lights|Lighting|Downlights|Heaters/.test(layer),
       coreInterior = /^Assembly_Core_Interior_([^_]+)_/.exec(layer),
       accent = coreInterior ? rgb(PROGRAMS.find(program => program.id === coreInterior[1]).color) : cassette?.upholstery,
-      room = accent && /Assembly_(Core|Module)_Interior_/.test(layer) ? [[accent,F.textile],...furniture] : null;
+      room = /Assembly_(Core|Module)_Interior_/.test(layer) ? (accent ? [[accent,F.textile],...furniture] : furniture) : null;
     return (style, blended, rideLens, red, green, blue, gloss) => {
       if (rideLens) return [F.rideLens,0,false];
       if (blended) return [glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];

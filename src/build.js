@@ -1255,6 +1255,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     drawFittedModule(mesh, slot, x, base, z, preview, plan, {
       assembly: true,
       cutPlan,
+      planSymbols: preview.furnishedModules,
       enclosure: furnished || layers.facade,
       entryClosed: dockSealMode(model) !== 'summer',
       privateEntry: preview.nativeMotion,

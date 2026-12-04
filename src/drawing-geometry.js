@@ -110,7 +110,8 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
         component: parts[group],
         body: bodyIds[group],
         glazing: kind === 'glass',
-        cutGroup: kind === 'solid' && !surfaceFinish[group] && !loose[group] && !groups[group].layer.startsWith('Site ') ? group : null
+        cutGroup: kind === 'solid' && !surfaceFinish[group] && !loose[group] && !groups[group].layer.startsWith('Site ') &&
+          !/Assembly_Module_Interior_(?!Partitions|Door_Joinery)/.test(groups[group].layer) ? group : null
       };
       if (loose[group]) {
         face.entourage = group;

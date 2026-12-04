@@ -1,5 +1,10 @@
 # Changelog
 
+## Furnished module plans and Studio 0.3.32
+
+- Develop distinct plans and detailed fittings for the five programmes, using the original residential and firehall sheets as references. Fit scaled-down layouts in shorter and reused shells.
+- Add dimensioned module sheets with room keys and door symbols in the web app. Include Firehall roof cassettes and carry the fitted furniture into cutaways, Render, Explore and Studio.
+
 ## Whole-site drawing extent
 
 - Choose a close building context, Parcel 4 with the fitted rides, or the whole mapped West Village site in Drawings. Changing the extent fits the new view to the sheet.

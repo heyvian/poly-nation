@@ -27,7 +27,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         boats = firehall.groups.filter(group=>group.layer==='Site_Firehall_Rescue_Boat');
       check(boats.length===6 && firehall.groups.some(group=>group.layer==='Site_Firehall_Roof_Stair'),
         'Fireboat or workshop-stair geometry is missing');
-      check(new Set(firehall.groups.filter(group=>group.layer.endsWith('_Assembly_Module_Interior_crew')).map(g=>g.name)).size===2,
+      check(new Set(firehall.groups.filter(group=>/_Assembly_Module_Interior_(?:crew|meeting)$/.test(group.layer)).map(g=>g.name)).size===2,
         'The firehall roof modules were not furnished');
       const programme = studyFloor(m,1,'program');
       check(programme.filter(shape=>shape.role==='firehall-roof-module' && Math.abs(shape.height-1.5)<1e-8).length===2 &&
@@ -128,4 +128,25 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     expect(page.locator('#drawingSiteExtent')).to_have_value('district')
     expect(page.locator('#drawingScale')).to_have_value('auto')
     expect(page.locator('#exportDrawing')).to_be_enabled(timeout=45_000)
-    print("Verified the joined paths, plan cut controls, firehall roofs and whole-site coverage with rides.")
+    companion = page.evaluate('''() => {
+      const design=siteWorkspace.designModel(model), assignments=materialWorkspace.assignments(),
+        homes=design.slots.filter(s=>s.p===SENIOR_CARE && !s.blocked && !s.siteCanalLookout);
+      for (const s of homes) {
+        const plan=furnishedModulePlan(design,s,assignments,design.seed), uses=plan.zones.map(z=>z.use);
+        if (plan.use==='companion-home' && uses.includes('wc') && uses.filter(use=>use==='bed').length===2)
+          return [String(s.f),String(s.j)];
+      }
+      throw Error('No full companion home with two bedrooms and paired wet rooms.');
+    }''')
+    page.locator('#drawingDocument').select_option('module-plans')
+    page.locator('#drawingModulePlanFloor').select_option(companion[0])
+    page.locator('#drawingModulePlanBay').select_option(companion[1])
+    module_sheet = page.locator('#drawingDocumentStage svg[aria-label]')
+    expect(module_sheet.locator('[data-layer="Module dimensions and room key"]')).to_contain_text('Kitchen / dining')
+    page.locator('#drawingModulePlanFloor').select_option('-1')
+    expect(module_sheet.locator('[data-layer="Module dimensions and room key"]')).to_contain_text('Briefing room')
+    with page.expect_download() as exported:
+        page.locator('#drawingDocumentStage').get_by_role('button', name='Export SVG').click()
+    svg = Path(exported.value.path()).read_text()
+    assert 'Module dimensions and room key' in svg and 'Briefing room' in svg and 'Marine firehall' in svg
+    print("Verified plan cut controls, whole-site coverage, and furnished residential and firehall sheets.")

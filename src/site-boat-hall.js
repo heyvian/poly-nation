@@ -788,10 +788,7 @@ function drawFirehallUpperRooms(mesh,bay,model,steel,paving) {
   for (const [i,pod] of bay.roofModules.entries()) {
     const heading = angle+pod.side*Math.PI/2, [x,z] = point(pod.station,pod.door),
       slot = {f:1,j:i,i:model.slotN*(model.layers.length+1)+i,p:FIREHALL,angle:heading},
-      fixedShell = { length:pod.length, roof:i ? 'shed' : 'bevel',
-        values:{structure:'steel-frame',facade:i ? 'reclaimed-boards' : 'corrugated'},
-        interior:{ id:i ? 'roof-ready' : 'roof-watch',name:pod.programme,zones:i ? [['crew',0]] : [['office',2.46],['crew',0]] } },
-      plan = furnishedModulePlan(model,slot,assignments,model.seed,false,fixedShell),
+      plan = furnishedModulePlan(model,slot,assignments,model.seed,false,firehallRoofModuleShell(pod,i)),
       start = mesh.groups.length;
     mesh.mark('Site_Firehall_Roof_Module_Bearings',pod.programme);
     for (const u of [pod.station-1.74,pod.station+1.74])
@@ -807,6 +804,14 @@ function drawFirehallUpperRooms(mesh,bay,model,steel,paving) {
     box(pod.station,pod.door-pod.side*.52,roofLevel,1.05,y-roofLevel,width,paving);
     box(pod.station,pod.door-pod.side*1.17,roofLevel,.30,(y-roofLevel)*.50,width,paving);
   }
+}
+
+function firehallRoofModuleShell(pod,index) {
+  return { length:pod.length, roof:index ? 'shed' : 'bevel',
+    values:{structure:'steel-frame',facade:index ? 'reclaimed-boards' : 'corrugated'},
+    interior:{ id:index ? 'roof-ready' : 'roof-watch',name:pod.programme, zones:index
+      ? [['locker',1.25],['bath',1.75],['crew',0]]
+      : [['office',2.65],['meeting',3.65],['breakout',0]] } };
 }
 
 function drawSiteFirehallJoint(mesh, bay, model, plan, concrete, steel, paving) {

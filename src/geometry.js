@@ -4226,7 +4226,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
           const modulePreview = preview ?? { assignments: massingAssignments, programColors: true };
           const plan = furnishedModulePlan(m, s, modulePreview.assignments, view.seed, exterior.balconies.has(s.i));
           drawFittedModule(b, s, foot * Math.cos(a), y, foot * Math.sin(a), modulePreview, plan, {
-            craneLifting: Boolean(m.crane), entryClosed, cutPlan, interiors
+            craneLifting: Boolean(m.crane), entryClosed, cutPlan, interiors, planSymbols:preview?.furnishedModules
           });
           if (plan.balcony) drawModuleBalcony(b, m, s, y, null, false, plan);
           if (cycleModule) tagCraneCycleModules(b, moduleStart, s);

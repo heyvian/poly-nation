@@ -112,6 +112,8 @@ The designer added saunas and steam rooms as public uses for recovered process h
 
 The fitted partitions set the available space for furniture and equipment. Inside a cassette, a side aisle connects the dock threshold to the rooms and terrace. The core furniture sits beside the room approach and makes way for shared-lobby doors. The current programme schedule shows which uses fit the selected variation.
 
+The Phase 2 residential plan gives the larger senior homes a kitchen and dining table, a sectional and coffee table, enclosed bedrooms with sliding doors, and paired wet rooms in the longest companion layout. The Phase 3 redline groups kitchen and wet services toward the core connection. The firehall drawings guide the separate crew cabins and the pairing of a watch desk, briefing table and crew lounge. Smaller shells use compact one-bedroom and studio arrangements. The other programmes use the same drawing standard with fixtures suited to their activities. [Phase 2 firehall and residential plans](../references/arch606-esterhuizen-vian-phase-2.pdf#page=7) · [Phase 3 residential redline](../references/Poly_Nation_Phase3_Complete_Design_Package.pdf#page=15)
+
 ## Relationships are the design input.
 
 The Topology Designer lets the designer specify which programmes should draw together, keep apart or share the building without a preference.

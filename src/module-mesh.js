@@ -232,7 +232,11 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
       }
     }
   }
-  if (interiors) drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference);
+  if (interiors) {
+    const planSymbols = options.cutPlan || options.planSymbols;
+    drawFurnishedModuleInterior(mesh,slot,x,y,z,plan,reference,planSymbols);
+    if (planSymbols) drawModuleDoorSymbols(mesh,local,plan,reference);
+  }
 }
 
 // Retain vehicle cues at the outer end even where the ring connection is standardized.
@@ -316,35 +320,86 @@ function drawFittedModuleTerrace(mesh, slot, x, y, z, plan) {
   }
 }
 
-function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference) {
-  const { box } = moduleParts(mesh, slot, x, y, z),
+function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference,cutPlan = false) {
+  const local = moduleParts(mesh, slot, x, y, z), { box,point } = local,
     { inside, aisleEdge, ceiling, zones, roomName } = plan,
     partition = rgb('#e4dfd4'), accent = rgb(PROGRAMS[slot.p]?.color ?? '#819d97'),
-    aisleWall = 0.10, roomCenter = (inside + aisleEdge) / 2, floor = DOCK_ENTRY.finish;
+    aisleWall = 0.10, roomCenter = (inside + aisleEdge) / 2, floor = DOCK_ENTRY.finish,
+    trim = rgb('#806b58'), wet = ['bath','wc','rinse','steam','lab','water-play'];
+  const duration = zones.at(-1).end-plan.entry, aisleFinish = Math.min(.97,inside+aisleEdge-.06);
+  if (duration > 0.2 && aisleFinish>.2) {
+    mesh.mark('Assembly_Module_Interior_Finish',reference);
+    box(aisleEdge-.02-aisleFinish/2,plan.entry+duration/2,floor+.002,aisleFinish,duration,.010,rgb('#c6b9a2'));
+  }
   for (const zone of zones) {
     const { start, end, use } = zone, span = end - start,
       high = Math.min(ceiling, moduleRoofAt(plan.form, ceiling, start), moduleRoofAt(plan.form, ceiling, end)) - 0.025,
       heated = use==='sauna' || use==='steam', lining = heated ? rgb(use==='sauna' ? '#b18b64' : '#89a69b') : partition;
     if (zone.partition) {
       mesh.mark('Assembly_Module_Interior_Partitions', reference);
-      const door = start + Math.min(0.81, span / 2), doorWidth = Math.min(span - 0.18, 0.89),
-        head = Math.min(2.12, high - 0.1);
+      const { along:door,width:doorWidth,sliding } = zone.door,
+        head = Math.min(2.12, high - 0.1), half = doorWidth/2;
       for (const [a, b] of [[start, door - doorWidth / 2], [door + doorWidth / 2, end]])
-        box(aisleEdge, (a + b) / 2, floor, aisleWall, b - a, high - floor, lining);
+        if (b-a>.01) box(aisleEdge, (a + b) / 2, floor, aisleWall, b - a, high - floor, lining);
       box(aisleEdge, door, head, aisleWall, doorWidth, high - head, lining);
       if (zone.closeStart || heated) box(roomCenter, start, floor, inside - aisleEdge, aisleWall, high - floor, lining);
-      if (zone.closeEnd || heated && end < plan.length - .35) box(roomCenter, end, floor, inside - aisleEdge, aisleWall, high - floor, lining);
+      if (zone.closeEnd) box(roomCenter, end, floor, inside - aisleEdge, aisleWall, high - floor, lining);
+      mesh.mark('Assembly_Module_Interior_Door_Joinery',reference);
+      for (const sign of [-1,1]) box(aisleEdge,door+sign*(half+.014),floor,.133,.034,head-floor,trim);
+      box(aisleEdge,door,head-.014,.137,doorWidth+.06,.036,trim);
+      if (sliding) {
+        const run = Math.min(doorWidth-.04,end-door-half-.04);
+        if (run>.08) box(aisleEdge+.075,door+half+run/2,floor+.018,.043,run,head-floor-.04,lining);
+      } else if (!cutPlan && span>1.42) {
+        // Inward leaf rests against the entrance return, keeping the door opening clear.
+        box(aisleEdge+half,door-half+.016,floor+.017,doorWidth,.042,head-floor-.050,lining);
+        box(aisleEdge+doorWidth-.082,door-half+.050,floor+.98,.104,.069,.024,trim);
+      }
       if (heated) {
         box(inside-.045,(start+end)/2,floor,.06,span,high-floor,lining);
         box(roomCenter,(start+end)/2,high-.045,inside-aisleEdge,span,.048,lining);
         for (const sign of [-1,1]) box(aisleEdge,door+sign*(doorWidth/2-.028),floor,.128,.061,head-floor,lining);
       }
     }
+    if (wet.includes(use)) {
+      mesh.mark('Assembly_Module_Interior_Finish',reference);
+      const lower = aisleEdge+.055, upper = inside-.029, length = span-.105;
+      if (upper>lower && length>.025) {
+        box((lower+upper)/2,(start+end)/2,floor+.002,upper-lower,length,.011,rgb('#aac1b8'));
+        // Joint lines make the wet rooms read as finished rooms in plan and 3D.
+        for (let s=start+.27;s<end-.10;s+=.28)
+          mesh.textureLine(point(lower,s,floor+.014),point(upper,s,floor+.014),rgb('#a2b2a8'));
+        for (let u=lower+.28;u<upper-.08;u+=.28)
+          mesh.textureLine(point(u,start+.054,floor+.014),point(u,end-.054,floor+.014),rgb('#a2b2a8'));
+      }
+    }
     mesh.mark('Assembly_Module_Interior_' + use, reference, { programme: roomName });
-    const furniture = (across, along, up, w, d, h, color) =>
-      box(aisleEdge + 0.09 + across, start + 0.09 + along, floor + up, w, d,
-        Math.min(h, high - floor - up), color);
-    furnishProgrammeStrip(furniture, use, inside - aisleEdge - 0.18, span - 0.18, accent);
+    furnishModuleZone(mesh,local,plan,zone,high,accent);
+  }
+}
+
+function drawModuleDoorSymbols(mesh,{ point },plan,reference) {
+  const ink = rgb('#686057'), y = DOCK_ENTRY.finish+.023,
+    line = (a,b) => mesh.line(point(...a,y),point(...b,y),ink);
+  mesh.mark('Assembly_Module_Plan_Door_Symbols',reference);
+  for (const { door } of plan.zones) {
+    if (!door) continue;
+    const { along,width,sliding } = door, hinge = along-width/2, u = plan.aisleEdge;
+    if (sliding) {
+      line([u-.026,hinge+.07],[u-.026,along+width/2-.034]);
+      line([u-.026,along+.04],[u-.09,along+.11]);
+      line([u-.026,along+.04],[u+.044,along+.11]);
+    } else {
+      const at = a => [u+Math.sin(a)*width,hinge+Math.cos(a)*width];
+      for (let i=0;i<7;i++) line(at(i*Math.PI/14),at((i+1)*Math.PI/14));
+      line([u,hinge],[u+width,hinge]);
+    }
+  }
+  if (plan.endOpening.door && !['french','sliding'].includes(plan.endOpening.doorStyle)) {
+    const { center,width } = plan.endOpening, u = center-width/2, v = plan.length-plan.wall;
+    const at = a => [u+Math.cos(a)*width,v-Math.sin(a)*width];
+    for (let i=0;i<7;i++) line(at(i*Math.PI/14),at((i+1)*Math.PI/14));
+    line([u,v],[u,v-width]);
   }
 }
 

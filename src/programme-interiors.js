@@ -4,29 +4,29 @@
 // enclosure a job within that larger programme, with services near the dock.
 const MODULE_PROGRAMME = {
   love: [
-    ['Play suite', 'play-suite', [['bath', 1.78], ['bed', 2.50], ['play-bench', 0]]],
-    ['Sling suite', 'sling-suite', [['bath', 1.78], ['bed', 2.50], ['sling', 0]]],
-    ['Salon suite', 'salon-suite', [['bath', 1.78], ['bed', 2.50], ['play-salon', 0]]],
-    ['Hotel suite', 'hotel-suite', [['bath', 1.78], ['bed', 2.50], ['lounge', 0]]]
+    ['Play suite', 'play-suite', [['dressing', 1.50], ['bath', 2.10], ['bed', 2.85], ['play-bench', 0]]],
+    ['Sling suite', 'sling-suite', [['dressing', 1.50], ['bath', 2.10], ['bed', 2.70], ['sling', 0]]],
+    ['Salon suite', 'salon-suite', [['bath', 2.20], ['play-salon', 3.65], ['bed', 0]]],
+    ['Hotel suite', 'hotel-suite', [['dressing', 1.50], ['bath', 2.25], ['lounge', 3.40], ['bed', 0]]]
   ],
   senior: [
-    ['One-bedroom home', 'one-bedroom', [['bath', 2.04], ['bed', 2.52], ['living', 0]]],
-    ['Companion home', 'companion-home', [['bath', 2.04], ['bed', 2.52], ['living', 0]]],
-    ['Garden apartment', 'garden-home', [['bath', 2.04], ['bed', 2.52], ['garden-living', 0]]],
-    ['Studio apartment', 'studio-home', [['bath', 2.04], ['studio', 0]]]
+    ['One-bedroom home', 'one-bedroom', [['kitchen', 3.20], ['bath', 2.45], ['living', 3.15], ['bed', 0]]],
+    ['Companion home', 'companion-home', [['kitchen', 3.20], ['living', 3.50], ['bath', 2.55], ['bed', 2.95], ['wc', 1.20], ['bed', 0]]],
+    ['Garden apartment', 'garden-home', [['kitchen', 3.20], ['bath', 2.38], ['bed', 2.85], ['garden-living', 0]]],
+    ['Studio apartment', 'studio-home', [['kitchen', 2.48], ['bath', 2.28], ['studio', 0]]]
   ],
   day: [
-    ['Main playroom', 'playroom', [['cubbies', 1.50], ['bath', 1.64], ['play', 0]]],
-    ['Nap and sensory room', 'nap-room', [['cubbies', 1.50], ['nap', 0]]],
-    ['Art and messy play', 'art-room', [['bath', 1.64], ['art', 0]]],
+    ['Main playroom', 'playroom', [['cubbies', 1.68], ['bath', 1.85], ['play', 0]]],
+    ['Nap and sensory room', 'nap-room', [['cubbies', 1.58], ['quiet-nook', 2.35], ['nap', 0]]],
+    ['Art and messy play', 'art-room', [['cubbies', 1.64], ['rinse', 2.15], ['art', 0]]],
     ['Movement room', 'movement-room', [['storage', 1.40], ['movement', 0]]],
     ['Family and feeding room', 'family-room', [['bath', 1.64], ['family', 0]]]
   ],
   fire: [
-    ['Crew bunkhouse', 'bunkhouse', [['locker', 1.55], ['bath', 1.60], ['bunk', 0]]],
-    ['Watch office and crew kitchen', 'watch-house', [['office', 2.46], ['crew', 0]]],
+    ['Crew bunkhouse', 'bunkhouse', [['locker', 1.50], ['bath', 2.05], ['bunk', 0]]],
+    ['Watch office and crew kitchen', 'watch-house', [['office', 2.70], ['crew', 0]]],
     ['Response and kit preparation', 'response', [['locker', 1.55], ['gear', 0]]],
-    ['Training and briefing', 'briefing', [['storage', 1.45], ['meeting', 0]]],
+    ['Training and briefing', 'briefing', [['office', 2.45], ['meeting', 0]]],
     ['Crew recovery', 'recovery', [['bath', 1.75], ['crew', 0]]]
   ],
   rinse: [
@@ -70,19 +70,31 @@ function cassetteProgrammes(model) {
   return result;
 }
 
-function cassetteProgramme(model, slot, program, seed, length, width, depth, retrofitted) {
+function cassetteProgramme(model, slot, program, seed, width, depth, retrofitted) {
   const recipes = MODULE_PROGRAMME[program], picked = cassetteProgrammes(model).get(slot.i),
     recipe = recipes.includes(picked) ? picked : recipes[dockDesignSeed(seed, slot) % recipes.length],
     [name, id, zones] = recipe;
-  if (id === 'companion-home' && length >= 13.5 && !retrofitted)
-    return { name, id, zones: [...zones.slice(0, -1), ['bed', 2.52], zones.at(-1)] };
-  if (id === 'companion-home')
-    return { name: 'Compact apartment', id: 'compact-home', zones };
-  if (id === 'sling-suite' && (width < 1.35 || depth - 4.46 < 2.2))
+  if (program === 'senior' && (depth < 10 || retrofitted)) {
+    const studio = id === 'studio-home' || depth < 5.4;
+    return { name:studio ? 'Compact studio apartment' : 'Compact one-bedroom home',
+      id:studio ? 'compact-studio' : 'compact-home',
+      zones:studio ? [['bath',1.78],['studio',0]] : [['bath',1.78],['bed',2.40],['living',0]] };
+  }
+  if (id === 'companion-home' && depth < 14.9)
+    return { name, id, zones:depth < 12.6
+      ? [['kitchen',2.80],['bath',2.00],['bed',2.52],['bed',0]]
+      : [['kitchen',2.55],['bath',2.18],['bed',2.54],['living',2.45],['bed',0]] };
+  if (program === 'love' && depth < 8.8)
+    return { name:id === 'hotel-suite' ? 'Compact hotel suite' : 'Compact play suite',
+      id:id === 'hotel-suite' ? 'compact-hotel-suite' : 'compact-play-suite',
+      zones:[['bath',1.80],['bed',2.40],[id === 'hotel-suite' ? 'lounge' : 'play-bench',0]] };
+  if (id === 'sling-suite' && width < 1.65)
     return { name: 'Compact play suite', id: 'compact-play-suite',
       zones: [...zones.slice(0, -1), ['play-bench', 0]] };
-  if (id === 'bunkhouse' && length >= 13.5)
-    return { name, id, zones: [...zones.slice(0, -1), ['bunk', 2.52], zones.at(-1)] };
+  if (id === 'bunkhouse' && depth > 10.2) {
+    const cabins = depth > 13.6 ? 3 : 2;
+    return { name, id, zones:[...zones.slice(0,-1),...Array.from({length:cabins},()=>['bunk',2.30]),['breakout',0]] };
+  }
   if (id === 'rinse-sauna' || id === 'rinse-steam') {
     if (width < 1.2 || depth < 5.3) {
       const [name,id,zones] = MODULE_PROGRAMME.rinse[1];

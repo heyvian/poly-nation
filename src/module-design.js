@@ -188,20 +188,28 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false,
     inside = moduleHalfAt(form, endOfRooms) - wall,
     aisleEdge = -inside + (retrofit ? 0.86 : 1.18),
     entry = Math.max(DOCK_ENTRY.landing, retrofit ? length - retrofit.shell + 0.48 : 0),
-    interior = fixedShell?.interior ?? cassetteProgramme(model, slot, program, seed, length,
+    interior = fixedShell?.interior ?? cassetteProgramme(model, slot, program, seed,
       inside - aisleEdge - 0.18, endOfRooms - entry, retrofit);
   let start = entry;
-  const zones = interior.zones.map(([use, size]) => {
-    const end = size ? start + size : endOfRooms;
-    const zone = { use, start, end };
+  const fixedSpan = interior.zones.reduce((total,[,size]) => total+size,0),
+    scale = fixedSpan ? Math.min(1,Math.max(0.12,(endOfRooms-entry-1.64)/fixedSpan)) : 1,
+    zones = interior.zones.map(([use, size]) => {
+    const end = size ? start + size*scale : endOfRooms;
+    const zone = { use, start, end, label:MODULE_ROOM_LABELS[use] ?? use };
     start = end;
     return zone;
   });
-  const privateZones = ['bath', 'bed', 'bunk', 'office', 'meeting', 'quiet', 'nap', 'treatment', 'storage', 'sauna', 'steam'];
+  const privateZones = ['bath', 'wc', 'bed', 'bunk', 'office', 'meeting', 'quiet', 'quiet-nook', 'nap', 'treatment', 'storage', 'sauna', 'steam'];
   for (const [i, zone] of zones.entries()) {
     zone.partition = privateZones.includes(zone.use);
     zone.closeStart = zone.partition && !zones[i - 1]?.partition;
     zone.closeEnd = zone.partition && i < zones.length - 1;
+    if (zone.partition) {
+      const depth = zone.end-zone.start, width = Math.min(0.91,depth-0.16),
+        opening = Math.max(0, Math.min(0.67,depth*0.46));
+      zone.door = { along:zone.start+opening,width,
+        sliding:['bed','bunk','wc','nap','storage','quiet-nook'].includes(zone.use) || inside-aisleEdge < 1.65 };
+    }
   }
   const patio = !fixedShell && length < MODULE.depth;
   const sideWindows = (side) => {
@@ -211,7 +219,7 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false,
       return Array.from({ length: count }, (_, i) => {
         const center = start + (i + 0.5) * (end - start) / count,
           zone = zones.find(({ start, end }) => center >= start && center <= end),
-          privateRoom = program === 'love' || ['bath', 'locker', 'bed', 'nap', 'sauna', 'steam'].includes(zone?.use),
+          privateRoom = program === 'love' || ['bath', 'wc', 'locker', 'bed', 'nap', 'sauna', 'steam'].includes(zone?.use),
           top = Math.min(form.eave - 0.12, id === 'school-bus' ? 2.39 : 2.47);
         return { center, width: privateRoom ? glass * 0.52 : glass, top, private: privateRoom,
           bottom: top - (privateRoom ? 0.48 : id === 'school-bus' ? 0.74 : 1.13),
@@ -229,7 +237,7 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false,
       if (side < 0 && zone.partition && (i + Number(broad > 0.5)) % 2 === 0 && windowStyle !== 'portholes') return [];
       const end = Math.min(zone.end, length - Math.max(wall + 0.05, form.nose)), distance = end - zone.start;
       if (distance < 0.72) return [];
-      const privateRoom = program === 'love' || ['bath', 'locker', 'bed', 'nap', 'sauna', 'steam'].includes(zone.use),
+      const privateRoom = program === 'love' || ['bath', 'wc', 'locker', 'bed', 'nap', 'sauna', 'steam'].includes(zone.use),
         high = privateRoom || windowStyle === 'clerestory',
         publicRoom = !zone.partition,
         spacing = { ribbon: 3.65, punched: 2.35, portholes: 1.70, picture: 4.2, clerestory: 2.70, paired: 2.2 },
@@ -252,7 +260,7 @@ function furnishedModulePlan(model, slot, assignments, seed, tipBalcony = false,
     endWindow = { center: 0, width: Math.min(2.35, 1.44 * endHalf), bottom: 0.85,
       top: Math.min(form.eave - 0.135, 2.44), private: program === 'love', shape: form.kind === 'streamliner' ? 'rounded' : 'square' };
   return {
-    ...design, wall, inside, aisleEdge, patio, balcony, doorWidth, doorHeight, zones,
+    ...design, wall, inside, aisleEdge, patio, balcony, doorWidth, doorHeight, zones, entry,
     use: interior.id, roomName: interior.name,
     roof: form.kind, ceiling: form.eave,
     sideWindows: [-1, 1].map(sideWindows),
