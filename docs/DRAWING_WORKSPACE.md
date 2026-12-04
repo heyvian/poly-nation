@@ -25,4 +25,6 @@ Saved views include the projection, cuts, crop, paper and current document optio
 
 The project pen widths and overall multiplier are available in Style for every drawing type. Technical studies map their assigned line roles to the project’s printed widths while retaining their own ink colours. Schematic vector figures keep the proportions of their authored strokes and use the corresponding project weights as relative adjustments. Photographs and archived raster artwork keep their original appearance. Individual model drawings, lobby sheets and module plans also expose pen assignment and appearance controls.
 
+**Material and texture intensity** sets the opacity of model colour washes and the surface texture layer. These layers include finish joints, floor patterns and the fill on furniture. Preview, SVG and PDF use the same value. Saved views use the current project's intensity, which travels with the project JSON.
+
 The model still owns the current geometry. Drawing-mode changes update the selected sheet, and a Phase 3 packet regenerates when explicitly requested. Overall pen scale and the pen palette travel with the project JSON.

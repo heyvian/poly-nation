@@ -1084,6 +1084,12 @@
    </section>
    <section id="drawingStylePanel" role="tabpanel" aria-labelledby="drawingStyleTab" tabindex="0" hidden>
     <div class="drawing-control-group">
+     <label class="drawing-view-field">
+      <span class="render-light-label">Material and texture intensity <output id="drawingMaterialIntensityValue" for="drawingMaterialIntensity"></output></span>
+      <input type="range" id="drawingMaterialIntensity" min="0" max="100" step="1">
+     </label>
+    </div>
+    <div class="drawing-control-group">
      <h3>Project line weights</h3>
      <p class="hint" id="drawingPenScopeNote">These pens are shared across drawings and document sets.</p>
      <label class="drawing-view-field">
@@ -1750,7 +1756,7 @@
 <!-- Ordered, deferred scripts keep the shared model available without a build step. -->
 <script defer src="src/app-working.js"></script>
 <script defer src="src/model.js"></script>
-<script defer src="src/geometry.js?v=20261204-guard-joints"></script>
+<script defer src="src/geometry.js?v=20261204-material-intensity"></script>
 <script defer src="src/population-geometry.js?v=20261204-swings"></script>
 <script defer src="src/atrium-heat.js"></script>
 <script defer src="src/atrium-landscape.js?v=20261204-core-room-openings"></script>
@@ -1774,13 +1780,13 @@
 <script defer src="src/site-weather.js"></script>
 <script defer src="src/lab-ui.js?v=20261204-renderer-reopen"></script>
 <script defer src="src/materials-catalog.js"></script>
-<script defer src="src/drawing-geometry.js?v=20261204-core-room-openings"></script>
+<script defer src="src/drawing-geometry.js?v=20261204-material-intensity"></script>
 <script defer src="src/connection-details.js"></script>
 <script defer src="src/drawing-documents.js"></script>
 <script defer src="src/phase3-drawings.js?v=20261204-core-room-openings"></script>
 <script defer src="src/project-images.js"></script>
 <script defer src="src/rationale.js"></script>
-<script defer src="src/drawings.js?v=20261204-core-room-openings"></script>
+<script defer src="src/drawings.js?v=20261204-material-intensity"></script>
 <script defer src="src/build.js?v=20261204-core-room-openings"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/data/west-village-circulation.js"></script>
@@ -1791,7 +1797,7 @@
 <script defer src="src/site-canal-street-art.js"></script>
 <script defer src="src/site-water.js"></script>
 <script defer src="src/site-circulation.js?v=20261204-path-joints"></script>
-<script defer src="src/site-terrain.js?v=20261204-solar-fins"></script>
+<script defer src="src/site-terrain.js?v=20261204-material-intensity"></script>
 <script defer src="src/site-boat-hall.js"></script>
 <script defer src="src/site-module-berth.js"></script>
 <script defer src="src/site-gantry-boarding.js"></script>

@@ -497,6 +497,8 @@ function siteAssemblyMesh(
         }
         if (kind === 'lines' && assembly.textureStrokes?.has(i))
           for (let at = start; at < target.length; at += 20) mesh.textureStrokes.add(at);
+        if (kind === 'solid' && assembly.textureFaces?.has(i))
+          for (let at = start; at < target.length; at += 30) mesh.textureFaces.add(at);
       }
     }
   }

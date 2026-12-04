@@ -165,7 +165,8 @@ function meshBuilder() {
     lines = [],
     glass = [],
     groups = [],
-    textureStrokes = new Set();
+    textureStrokes = new Set(),
+    textureFaces = new Set();
   function mark(layer, name = layer, pick = null) {
     groups.push({
       layer,
@@ -199,6 +200,11 @@ function meshBuilder() {
   function textureLine(a, b, col) {
     textureStrokes.add(lines.length);
     line(a, b, col);
+  }
+  function textureQuad(a, b, c, d, col) {
+    textureFaces.add(solid.length);
+    textureFaces.add(solid.length + 30);
+    quad(a, b, c, d, col);
   }
   function ringPoint(r, a, y) {
     return [r * Math.cos(a), y, r * Math.sin(a)];
@@ -307,7 +313,9 @@ function meshBuilder() {
     tri,
     line,
     textureLine,
+    textureQuad,
     textureStrokes,
+    textureFaces,
     sector,
     box,
     ringPoint,
@@ -2785,7 +2793,7 @@ function drawInteriorFloorPattern(mesh, patch, y, color, circulation, region = p
       for (let j = 0; j < steps; j++) {
         const left = a + ((b - a) * j) / steps,
           right = a + ((b - a) * (j + 1)) / steps;
-        mesh.quad(
+        mesh.textureQuad(
           point(low, left, top),
           point(low, right, top),
           point(high, right, top),
@@ -2813,7 +2821,7 @@ function drawInteriorFloorPattern(mesh, patch, y, color, circulation, region = p
     if (radius - size < r || radius + size > R || angle - width < start || angle + width > end)
       continue;
     const at = (dr, da) => point(radius + size * dr, angle + width * da, top);
-    mesh.quad(
+    mesh.textureQuad(
       at(-0.58, -0.4),
       at(-0.22, 0.8),
       at(0.78, 0.28),
@@ -4660,6 +4668,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
     groups,
     atriumFins: b.atriumFins,
     textureStrokes: b.textureStrokes,
+    textureFaces: b.textureFaces,
     H: cut ? view.inspect * floorH : ride.height,
     extent,
     craneMoat,

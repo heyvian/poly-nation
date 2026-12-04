@@ -57,6 +57,7 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
     first = groups.findIndex((group) => group.layer !== 'Reference'),
     parts = groups.map((group) => include(group) ? component(group.layer) : null),
     surfaceFinish = groups.map(({ layer }) => /^Site_(?:Canal_Graffiti|District_Path_(?:Grain|Joints)|Public_Path_Grain|District_Pedestrian_Bridge_Deck_Joints)/.test(layer)),
+    textureLayers = groups.map(({ layer }) => /^(Atrium_Ceramic_Wainscot|Assembly_Module_Interior_(?:Finish|Process_Floor))$/.test(layer)),
     points = [],
     faces = [],
     edges = new Map(),
@@ -107,7 +108,8 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
       if (!parts[group]) continue;
       const a = vertex(data, i),
         b = vertex(data, i + 10),
-        c = vertex(data, i + 20);
+        c = vertex(data, i + 20),
+        texture = kind === 'solid' && (textureLayers[group] || mesh.textureFaces?.has(i));
       if (a === b || b === c || c === a) continue;
       const face = {
         vertices: [a, b, c],
@@ -116,7 +118,7 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
         component: parts[group],
         body: bodyIds[group],
         glazing: kind === 'glass',
-        cutGroup: kind === 'solid' && !surfaceFinish[group] && !loose[group] && !groups[group].layer.startsWith('Site ') &&
+        cutGroup: kind === 'solid' && !texture && !surfaceFinish[group] && !loose[group] && !groups[group].layer.startsWith('Site ') &&
           !/Assembly_Module_Interior_(?!Partitions|Door_Joinery)/.test(groups[group].layer) ? group : null
       };
       if (loose[group]) {
@@ -127,6 +129,7 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
       if (groups[group].layer === CORE_ROOM_DOOR) face.planDoor = planDoors.get(groups[group].name);
       if (groups[group].layer === 'Assembly_Core_Atrium_Window_Glazing') face.interiorWindow = true;
       if (surfaceFinish[group]) face.surfaceFinish = true;
+      if (texture) face.texture = true;
       faces.push(face);
       // DEM triangles occlude geometry and carry color. Their contours and shoreline
       // strokes are supplied by Site, so the triangulation never becomes drawing ink.
@@ -843,7 +846,7 @@ function renderDrawing(
       );
     }
     // The section cuts the wall or deck substrate beneath the finish.
-    if (face.surfaceFinish) continue;
+    if (face.surfaceFinish || face.texture) continue;
     for (const plane of clips) {
       if (
         !triangle.some((p) => drawingDistance(p, plane) > 1e-7) ||
@@ -1000,7 +1003,7 @@ function renderDrawing(
     const bodies = outline && faces.map((face) => face.body).filter(Boolean);
     const joint = pens.componentOutlines && bodies.some((body) => body !== bodies[0]);
     if (silhouette || crease || joint)
-      strokeModelEdge(start, end, first.component, silhouette ? 0 : 0.52, false, bodies);
+      strokeModelEdge(start, end, first.component, silhouette ? 0 : 0.52, faces.every(face => face.texture), bodies);
   }
   for (const { a, b, component, texture, entourage, planDoor } of geometry.lines)
     if (!hiddenEntourage.has(entourage) && (!planDoor || drawDoorSymbol(planDoor)))

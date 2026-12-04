@@ -63,6 +63,8 @@ In **Materials → Apply to → Greenhouse atrium**, choose the mast wrap, walkw
 
 Use **Drawing or document set** to choose a ready-made set. Its **Document** tab shows the settings specific to that set, such as the module floor or the site section's context strength. **Style** carries the same line weights between drawing types, including site sections. Set the pen widths in millimetres or scale all line weights as a percentage. Technical views use the printed weights. Schematic diagrams use them proportionally within their page layout.
 
+Use **Style → Material and texture intensity** to fade the colour wash, floor patterns and finish detail on model drawings. Set it near 20% for a light wash or at 0% for the pen work and cut fills. The setting is shared across drawings and follows the preview into SVG and PDF output.
+
 Choose Letter, Legal, Tabloid or A0 through A5 in either orientation for any drawing or document set. **Auto fit** picks a scale for single drawings and module plans. Site studies and Phase 3 fit their composed artwork to the selected paper and recalculate the numerical scale beside each scale bar. The Phase 3 packet defaults to A0 landscape. Export SVG or use **Print / PDF** at actual size. Filenames use the view, saved name and scale where applicable.
 
 Select **Project datum** to return a horizontal plane to level zero. Enter an offset above or below it, or pick a floor datum to measure the cut from that floor. **Plan centre X** and **Y** set the crop for single plans, the tiled floor set and each page of **Print floor set**. **Ground cut fill** gives exposed soil an earth tone or hatch while cut building elements use their separate fill control.

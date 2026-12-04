@@ -179,10 +179,35 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     expect(module_sheet.locator('[data-layer="Module dimensions and room key"]')).to_contain_text('Kitchen / dining')
     page.locator('#drawingModulePlanFloor').select_option('-1')
     expect(module_sheet.locator('[data-layer="Module dimensions and room key"]')).to_contain_text('Briefing room')
+    page.locator('#drawingStyleTab').click()
+    page.locator('#drawingRendering').select_option('combined')
+    wash = module_sheet.locator('[data-layer="Colour wash"]')
+    expect(wash.locator('image')).to_be_attached()
+    expect(page.locator('#drawingMaterialIntensity')).to_have_value('100')
+    page.evaluate('''() => {
+      const sheet = $('documentPages').querySelector('svg');
+      window.materialTestWash = sheet.querySelector('[data-layer="Colour wash"] image');
+      window.materialTestPens = [...sheet.querySelectorAll('[data-weight-mm], [data-layer="Cut fill"]')]
+        .map(node => node.outerHTML).join('');
+    }''')
+    page.locator('#drawingMaterialIntensity').fill('20')
+    expect(page.locator('#drawingMaterialIntensityValue')).to_have_text('20%')
+    expect(wash).to_have_attribute('opacity', '0.2')
+    expect(module_sheet.locator('[data-layer="Surface texture"]')).to_have_attribute('opacity', '0.2')
+    assert page.evaluate('''() => {
+      const sheet = $('documentPages').querySelector('svg');
+      return window.materialTestWash === sheet.querySelector('[data-layer="Colour wash"] image') &&
+        window.materialTestPens === [...sheet.querySelectorAll('[data-weight-mm], [data-layer="Cut fill"]')]
+          .map(node => node.outerHTML).join('') &&
+        openDrawingWorkspace.exportDesign().settings.materialIntensity === 20;
+    }''')
     with page.expect_download() as exported:
         page.locator('#drawingDocumentStage').get_by_role('button', name='Export SVG').click()
     svg = Path(exported.value.path()).read_text()
     assert 'Module dimensions and room key' in svg and 'Briefing room' in svg and 'Marine firehall' in svg
+    assert 'data-drawing-material="" opacity="0.2"' in svg and 'data-layer="Colour fills"' in svg
+    page.locator('#drawingRendering').select_option('linework')
+    page.locator('#drawingDocumentTab').click()
     inventory = page.evaluate('''() => {
       const design=siteWorkspace.designModel(model), counts={};
       for(const s of design.slots) {
@@ -241,6 +266,8 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     expect(page.get_by_role('spinbutton', name='Pen 1 width in millimetres')).to_have_value('0.63')
     site_section = page.locator('#documentPages svg[data-site-section="foundation"]')
     expect(site_section.locator('[data-weight-mm="0.63"]').first).to_be_attached(timeout=90_000)
+    expect(page.locator('#documentPages svg[data-site-section="axo"] [data-layer="Colour fills"]')).to_have_attribute('opacity', '0.2')
     page.locator('#printDocument').click()
     expect(page.locator('#floorPrintPages svg[data-site-section="foundation"] [data-weight-mm="0.63"]').first).to_be_attached()
-    print("Verified industrial fittings, registered module sheets and shared printed line weights across module and site drawings.")
+    expect(page.locator('#floorPrintPages svg[data-site-section="axo"] [data-layer="Colour fills"]')).to_have_attribute('opacity', '0.2')
+    print("Verified fitted interiors, registered module sheets, material intensity and printed line weights.")

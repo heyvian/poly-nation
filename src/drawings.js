@@ -151,6 +151,7 @@ const openDrawingWorkspace = (() => {
     savedViewName: '',
     scale: 'auto',
     mode: 'linework',
+    materialIntensity: 100,
     weightScale: 100,
     pens: drawingPens(),
     placement: centeredPlacement()
@@ -231,6 +232,7 @@ const openDrawingWorkspace = (() => {
         mode: ['linework', 'program', 'material', 'combined'].includes(saved.mode)
           ? saved.mode
           : 'linework',
+        materialIntensity: Number.isFinite(saved.materialIntensity) ? clamp(Math.round(saved.materialIntensity), 0, 100) : 100,
         weightScale: Number.isFinite(saved.weightScale) ? clamp(saved.weightScale, 25, 200) : 100,
         placement: {
           x: Number.isFinite(saved.placement?.x) ? saved.placement.x : 0,
@@ -411,7 +413,7 @@ const openDrawingWorkspace = (() => {
     event.preventDefault();
     const name = $('drawingSavedViewName').value.trim();
     if (!name) return;
-    const {savedViews,savedViewName,pens,weightScale,...view} = settings,
+    const {savedViews,savedViewName,pens,weightScale,materialIntensity,...view} = settings,
       saved = {name,view:structuredClone(view)}, existing = savedViews.findIndex(item=>item.name === name);
     if (existing < 0) savedViews.push(saved);
     else savedViews[existing] = saved;
@@ -422,9 +424,9 @@ const openDrawingWorkspace = (() => {
   };
   $('loadDrawingView').onclick = () => {
     const name = $('drawingSavedView').value,
-      {savedViews,pens,weightScale} = settings, saved = savedViews.find(view=>view.name === name);
+      {savedViews,pens,weightScale,materialIntensity} = settings, saved = savedViews.find(view=>view.name === name);
     if (!saved) return;
-    readDrawingSettings({...structuredClone(saved.view),savedViews,savedViewName:name,pens,weightScale});
+    readDrawingSettings({...structuredClone(saved.view),savedViews,savedViewName:name,pens,weightScale,materialIntensity});
     if (sourceModel) for (const plane of settings.planes) {
       if (Number.isInteger(plane.floor)) plane.floor = clamp(plane.floor,0,sourceModel.layers.length-1);
       plane.offset = clamp(plane.offset,...offsetLimits(plane));
@@ -829,6 +831,11 @@ const openDrawingWorkspace = (() => {
 
   // Keep wash, textures, cut fills and pen weights editable as distinct SVG groups.
   let groundHatch = 0;
+  function applyMaterialIntensity(root) {
+    const opacity = settings.materialIntensity / 100;
+    for (const layer of root.querySelectorAll('[data-drawing-material]')) layer.setAttribute('opacity', opacity);
+    return root;
+  }
   function renderPens(target, frame, identified = false, colourOnly = false, project = true) {
     const { pens, ink, perspective, construction, heaviest, denominator } = frame;
     const strokes = perspective
@@ -840,7 +847,8 @@ const openDrawingWorkspace = (() => {
     const widths = project ? projectPenWidths(pens, denominator) : printedDrawingPenWidths(pens, denominator),
       guideScale = drawingPenScale(pens, denominator) * (project ? settings.weightScale / 100 : 1);
     target.dataset.printedPens = '';
-    const colorLayer = markSvgLayer(svgElement('g', {}), 'Colour wash');
+    const material = project ? { 'data-drawing-material': '', opacity: settings.materialIntensity / 100 } : {};
+    const colorLayer = markSvgLayer(svgElement('g', material), 'Colour wash');
     if (frame.wash)
       colorLayer.append(
         svgElement('image', { width: frame.width, height: frame.height, href: frame.wash })
@@ -849,7 +857,7 @@ const openDrawingWorkspace = (() => {
       target.replaceChildren(colorLayer);
       return;
     }
-    const textureLayer = markSvgLayer(svgElement('g', {}), 'Surface texture');
+    const textureLayer = markSvgLayer(svgElement('g', material), 'Surface texture');
     const layout = markSvgLayer(svgElement('g', {}), 'Construction lines');
     const guide = markSvgLayer(svgElement('g', {}), 'Pencil marks');
     function path(d, width, stroke, recedes = false) {
@@ -2166,7 +2174,7 @@ const openDrawingWorkspace = (() => {
     }
   }
 
-  const phase3Output = paper => phase3Pages.map(page=>fitStudyPaper(page.cloneNode(true),PHASE3_PAPER,paper));
+  const phase3Output = paper => phase3Pages.map(page=>fitStudyPaper(applyMaterialIntensity(page.cloneNode(true)),PHASE3_PAPER,paper));
   function showPhase3Paper() {
     $('documentPages').replaceChildren(...phase3Output(paperDimensions()));
     $('phase3DrawingStatus').textContent = `${phase3Pages.length} sheets · ${selectedPaperLabel()}`;
@@ -2634,7 +2642,8 @@ const openDrawingWorkspace = (() => {
     $('drawingViewTab').hidden = $('drawingCutsTab').hidden = documentMode;
     $('drawingDocumentTab').hidden = defaultInspectorTab().id !== 'drawingDocumentTab';
     $('drawingScaleField').hidden = documentMode && settings.document !== 'module-plans';
-    $('drawingRenderingControls').hidden = documentMode;
+    $('drawingRenderingControls').hidden = documentMode && settings.document !== 'module-plans';
+    $('drawingGlazing').closest('label').hidden = documentMode;
     if (documentMode) $('drawingPlanCoordinates').hidden = true;
     $('drawingPaper').value = paper;
     $('drawingOrientation').value = orientation;
@@ -2717,6 +2726,8 @@ const openDrawingWorkspace = (() => {
     $('drawingGroundFill').value = settings.groundFill;
     syncCompass();
     $('drawingRendering').value = settings.mode;
+    $('drawingMaterialIntensity').value = settings.materialIntensity;
+    $('drawingMaterialIntensityValue').value = settings.materialIntensity + '%';
     syncPenControls();
     $('drawingScale').disabled = detail && !documentMode;
     $('drawingGlazing').checked = settings.glazing;
@@ -2937,6 +2948,12 @@ const openDrawingWorkspace = (() => {
   $('drawingRendering').onchange = (event) => {
     settings.mode = event.target.value;
     queueDrawing();
+  };
+  $('drawingMaterialIntensity').oninput = (event) => {
+    settings.materialIntensity = event.target.valueAsNumber;
+    $('drawingMaterialIntensityValue').value = settings.materialIntensity + '%';
+    applyMaterialIntensity(panel);
+    saveDrawing();
   };
   function changePaper(choice) {
     if (settings.document) settings.documentFormats[settings.document] = {...selectedFormat(),...choice};
@@ -3385,7 +3402,7 @@ const openDrawingWorkspace = (() => {
 
   // Inline SVG is printed at the same physical size as the downloaded sheets.
   function prepareVectorPrint(sheets, { width, height }, filename) {
-    for (const [page, sheet] of sheets.entries()) namespaceDrawingIds(sheet, `print-${page + 1}-`);
+    for (const [page, sheet] of sheets.entries()) namespaceDrawingIds(applyMaterialIntensity(sheet), `print-${page + 1}-`);
     $('floorPrintPages').replaceChildren(...sheets);
     document.body.classList.add('printing-floor-set');
     pageStyle.textContent = `@page { size: ${width}in ${height}in; margin: 0; }`;

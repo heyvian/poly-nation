@@ -1,5 +1,9 @@
 # Changelog
 
+## Material intensity in Drawings
+
+- Fade material fills and surface texture from the shared Style tab. Floor patterns and coloured furniture recede while the drawing keeps its pen weights and cut fills. The setting carries into SVG and PDF output.
+
 ## Photo Mode controls in Studio 0.3.49
 
 - Group lens, exposure and focus controls in a high-contrast camera panel. Keep **Take photo** in the bottom bar and add **F12** as a shortcut.
