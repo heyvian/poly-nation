@@ -313,6 +313,8 @@ func _toggle_photo() -> void:
 		photo.finish()
 		frame_layer.show()
 		return
+	if mode == "Explore":
+		_walk_view()
 	frame_layer.hide()
 	photo.start()
 
@@ -555,7 +557,11 @@ func _verify_native_scene() -> void:
 		walker.position = swing.anchor
 		var platform := PhysicsRayQueryParameters3D.create(swing.anchor+Vector3.UP*0.16,swing.anchor-Vector3.UP*0.42)
 		var chains_per_chair: int = swing.suspension.get("eyes",[[-0.22,0.0],[0.22,0.0]]).size()
-		if get_world_3d().direct_space_state.intersect_ray(platform).is_empty() or swing.pieces.size() != 1+swing.gondolas*(1+chains_per_chair):
+		var articulated := 0
+		for key: String in swing.pieces:
+			articulated += int(key.begins_with("Desktop_Swing_Crown/") or key.begins_with("Desktop_Swing_Seat/")
+				or key.begins_with("Desktop_Swing_Chain/"))
+		if get_world_3d().direct_space_state.intersect_ray(platform).is_empty() or articulated != 1+swing.gondolas*(1+chains_per_chair):
 			_fail("The tower swing is missing its platform or articulated seat assemblies.")
 			return
 		_swing_action()
@@ -572,6 +578,10 @@ func _verify_native_scene() -> void:
 		swing.advance(0.08,walker.position)
 		if (swing.eye()-from_seat).dot(Vector3(cos(heading),0,sin(heading))) <= 0.0:
 			_fail("The passenger camera faced against the swings' direction of travel.")
+			return
+		if swing.data.has("direction") and (swing.direction != -1 or swing.view_up().y >= 0.90
+			or not _verify_swing_companions()):
+			_fail("The reverse swing cycle did not bank the seats or place the two companions.")
 			return
 		_swing_action()
 		swing.advance(float(swing.data.duration)-swing.clock-0.2,walker.position)
@@ -835,6 +845,21 @@ func _verify_explore_daylight() -> bool:
 	_apply_sun()
 	print("NATIVE_EXPLORE_DAYLIGHT wrap and pause verified")
 	return true
+
+func _verify_swing_companions() -> bool:
+	var beside: Array = swing.pieces.get("Desktop_Swing_Companion/left",[])
+	var ahead: Array = swing.pieces.get("Desktop_Swing_Companion/ahead",[])
+	var hair: Array = swing.pieces.get("Desktop_Swing_Hair/0",[])
+	if beside.is_empty() or ahead.is_empty() or hair.is_empty():
+		return false
+	var companion: MeshInstance3D = ahead[0]
+	var lock: MeshInstance3D = hair[0]
+	if not beside[0].visible or not companion.visible or not lock.visible:
+		return false
+	var previous := companion.transform.affine_inverse()*lock.transform
+	swing.advance(0.06,walker.position)
+	var current := companion.transform.affine_inverse()*lock.transform
+	return not previous.basis.is_equal_approx(current.basis)
 
 func _verify_photo() -> bool:
 	var original := view.fov
@@ -1129,9 +1154,13 @@ func _walk_view() -> void:
 			right = Vector3.RIGHT
 		_set_walking_pov(seat[0],along.rotated(right,pitch),seat[2])
 		return
-	var eye := swing.eye() if swing.seat >= 0 else walker.position + Vector3(0,EYE,0)
-	var heading := yaw+swing.view_heading() if swing.seat >= 0 else yaw
-	_set_walking_pov(eye,Vector3(cos(heading)*cos(pitch),sin(pitch),sin(heading)*cos(pitch)))
+	if swing.seat >= 0:
+		var up := swing.view_up()
+		var heading := swing.view_heading()
+		var forward := Vector3(cos(heading),0,sin(heading)).rotated(up,-yaw)
+		_set_walking_pov(swing.eye(),forward.rotated(forward.cross(up).normalized(),pitch),up)
+		return
+	_set_walking_pov(walker.position + Vector3(0,EYE,0),Vector3(cos(yaw)*cos(pitch),sin(pitch),sin(yaw)*cos(pitch)))
 
 func _set_walking_pov(eye: Vector3, forward: Vector3, up := Vector3.UP) -> void:
 	var pov := Transform3D(Basis.looking_at(forward,up),eye)

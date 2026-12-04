@@ -271,7 +271,10 @@ with serve_lab(root) as url, sync_playwright() as p:
    buildSwing(parts, ride, cruise, true);
    const rider = swingRiderFrame(cruise,0), partner = swingRiderFrame(cruise,1),
      next = swingRiderFrame(swingPose(ride,0.01),0),
-     direction = unit(sub(next.point(0),rider.point(0)));
+     direction = unit(sub(next.point(0),rider.point(0))),
+     chair = swingGondolaFrame(cruise,0), section = SWING_SUSPENSION,
+     betweenAnchors = sub(chair.crown(0,0,-section.crownDrop),chair.seat(0,0,section.seatAnchor)),
+     [left,ahead] = swingCompanionSeats(cruise,0);
    return {
      radius: cruise.rad,
      tiltDegrees: cruise.tilt * 180 / Math.PI,
@@ -283,6 +286,10 @@ with serve_lab(root) as url, sync_playwright() as p:
      nextCruise: nextCruise.phase,
      nextRound: nextCruise.round - cruise.round,
      facesForward: dot(rider.forward,direction) > 0.999,
+     reversed: nextCruise.angle < cruise.angle && descent.angle < cruise.angle,
+     banked: dot(unit(betweenAnchors),chair.up) > 0.99999 && chair.up[1] < 0.8,
+     companions: left === 1 && ahead === 2*(cruise.gondolas-1) &&
+       dot(sub(rider.point(0),partner.point(0)),cross(rider.forward,rider.up)) > 0.55,
      paired: Math.abs(Math.hypot(...sub(rider.point(0),partner.point(0))) - SWING_RIDER_SPACING) < 1e-8,
      chains: parts.groups.filter(group=>group.layer==='Desktop_Swing_Chain').length === cruise.gondolas*4,
    };
@@ -293,7 +300,7 @@ with serve_lab(root) as url, sync_playwright() as p:
  assert pose['beforeDescent'] == 'At the top' and pose['descent'] == 'Descending', pose
  assert pose['unloading'] == 'Unloading' and abs(pose['unloadingHeight'] - 0.36) < 0.01, pose
  assert pose['nextCruise'] == 'At the top' and pose['nextRound'] == 1, pose
- assert pose['facesForward'] and pose['paired'] and pose['chains'], pose
+ assert pose['facesForward'] and pose['reversed'] and pose['banked'] and pose['companions'] and pose['paired'] and pose['chains'], pose
  print('swing pose and 136-second cycle', pose, flush=True)
  print('defaults',page.evaluate('''()=>({area:model.total,plaza:model.plaza.area,zones:model.plaza.zones.map(x=>x.kind),reachable:occupancy.graph.reachable.size,outdoor:occupancy.graph.outdoor.length,climb:occupancy.graph.nodes.filter(q=>q.kind==='climbBase').map(q=>occupancy.graph.reachable.has(q.id)),swing:occupancy.graph.nodes.filter(q=>q.kind==='swing').map(q=>occupancy.graph.reachable.has(q.id))})'''),flush=True)
  res=page.evaluate('''()=>{const sim=makeOccupancy(model);let maxQueue=0,maxRiders=0,topRiders=0,unloaded=0;for(let i=0;i<420;i++){advanceScored(sim,1);const q=sim.people.filter(a=>a.rideQueued).length,n=sim.people.filter(a=>a.rideSeat!=null).length;maxQueue=Math.max(maxQueue,q);maxRiders=Math.max(maxRiders,n);if(swingPose(model.feature.ride,sim.clock).phase==='At the top')topRiders=Math.max(topRiders,n);unloaded=sim.completedSwings||0;}return {maxQueue,maxRiders,topRiders,unloaded,climbs:sim.completedClimbs,rate:crossRate(sim),encounters:sim.score.encounters,plaza:sim.score.by.plaza.count,fun:sim.fun};}''')

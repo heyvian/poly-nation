@@ -60,11 +60,13 @@ function desktopFinishResolver(placed, assignments) {
       coreInterior = /^Assembly_Core_Interior_([^_]+)_/.exec(layer),
       coreProgram = coreInterior && PROGRAMS.find(program => program.id === coreInterior[1]),
       accent = coreProgram ? rgb(coreProgram.color) : cassette?.upholstery,
+      knit = layer === 'Desktop_Swing_Companion' && name === 'left' ? SWING_KNIT_STRIPES.map(rgb) : [],
       room = /Assembly_(Core|Module)_Interior_/.test(layer) ? (accent ? [[accent,F.textile],...furniture] : furniture) : null;
     return (style, blended, rideLens, red, green, blue, gloss) => {
       if (rideLens) return [F.rideLens,0,false];
       if (blended) return [glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];
-      const modeled = room?.find(([[r,g,b]]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.012)?.[1];
+      const modeled = knit.some(([r,g,b]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.035)
+        ? F.textile : room?.find(([[r,g,b]]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.012)?.[1];
       const surface = lamp && red > 0.80 ? F.light : modeled ?? layerProfile ?? profile ?? style;
       return [surface, surface === F.light ? 0 : Math.round(clamp(gloss,0,0.8)*8)/8,crossGrain];
     };
@@ -97,7 +99,7 @@ function desktopScene(mesh, center, finishResolver) {
         localLayer = layer.replace(/^Site_Firehall_Roof_Module_/,'');
       if (end <= from || layer === 'Swing_Crown_and_Seats' || localLayer === 'Module_Lighting_Pool' ||
           (layer === 'Reference' && kind !== 'solid')) continue;
-      const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Module_Private_Door|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer),
+      const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Module_Private_Door|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat|Companion|Hair))$/.exec(layer),
         part = group.cyclePart ?? group.nativeMotion,
         binding = part ? 'Desktop_Motion' : movement?.[1] ?? '',
         label = part ?? name, cycleDoor = group.cyclePart && layer === 'Assembly_Module_Private_Door'
@@ -204,6 +206,20 @@ function desktopSwing(scene, graph, point, angle) {
     clock = -SWING_CYCLE.boarding - SWING_CYCLE.ascent, rest = swingPose(ride, clock), parts = meshBuilder();
   if (!mesh.groups.some(group => group.layer === 'Swing_Crown_and_Seats')) return null;
   buildSwing(parts, ride, rest, true);
+  const hairRoots = [];
+  if (window.polyNationNativeLife) {
+    // Studio moves these neutral meshes from chair zero to the rider's group.
+    parts.mark('Desktop_Swing_Companion','left');
+    drawSwingCompanion(parts,swingRiderFrame(rest,1).at,false);
+    parts.mark('Desktop_Swing_Companion','ahead');
+    const blonde = swingRiderFrame(rest,0).at;
+    drawSwingCompanion(parts,blonde,true);
+    for (const [index,lock] of SWING_BLONDE_LOCKS.entries()) {
+      parts.mark('Desktop_Swing_Hair',String(index));
+      drawSwingHairLock(parts,blonde,lock);
+      hairRoots.push(point(blonde(...lock.slice(0,3))));
+    }
+  }
   if (scene.district) placeMotionVertices(parts.solid,0,parts.solid.length,placed.sitePlan);
   const start = mesh.solid.length;
   for (const item of parts.solid) mesh.solid.push(item);
@@ -212,11 +228,12 @@ function desktopSwing(scene, graph, point, angle) {
   const interval = 0.125, count = SWING_CYCLE_TOTAL / interval;
   return { anchor:landing ? point(landing.p) : null, pivot:point([0,0,0]), angle, interval, duration:SWING_CYCLE_TOTAL,
     boarding:SWING_CYCLE.boarding, unload:SWING_CYCLE.unload, attach:rest.attach,
-    gondolas:rest.gondolas, suspension:SWING_SUSPENSION,
-    rider:{ across:SWING_RIDER_SPACING/2, along:SWING_RIDER_ALONG, height:SWING_RIDER_EYE },
+    direction:rest.direction, gondolas:rest.gondolas, suspension:SWING_SUSPENSION,
+    rider:{ across:-rest.direction*SWING_RIDER_SPACING/2, along:SWING_RIDER_ALONG, height:SWING_RIDER_EYE },
+    hairRoots,
     frames:Array.from({length:count+1},(_,i)=>{
       const pose = swingPose(ride,clock+i*interval);
-      return [pose.crown,pose.rad,pose.seatY,pose.angle];
+      return [pose.crown,pose.rad,pose.seatY,pose.angle,pose.wind];
     }) };
 }
 

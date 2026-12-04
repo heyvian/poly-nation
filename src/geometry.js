@@ -341,6 +341,7 @@ function drawFixedRideMarker(mesh, [x,y,z], angle, index, size) {
 
 // A repeatable ride cycle, shared by animation and the deterministic visitor simulation.
 const SWING_CYCLE = { boarding: 18, ascent: 22, cruise: 60, descent: 26, unload: 10 };
+const SWING_DIRECTION = -1;
 const SWING_CYCLE_TOTAL = Object.values(SWING_CYCLE).reduce(
   (total, duration) => total + duration,
   0
@@ -396,9 +397,10 @@ function swingPose(ride, clock) {
   const crown = bottom + (Math.max(bottom, top) - bottom) * h,
     rad = attach + length * Math.sin(tilt),
     seatY = crown - length * Math.cos(tilt) - 0.35,
-    angle =
-      omega * (round * ((C.ascent * 0.76) / 2 + C.cruise + (C.descent * 0.76) / 2) + integral);
-  return { phase, round, t, crown, rad, attach, seatY, angle, speed: omega * v * rad * 3.6, tilt,
+    angle = SWING_DIRECTION * omega *
+      (round * ((C.ascent * 0.76) / 2 + C.cruise + (C.descent * 0.76) / 2) + integral);
+  return { phase, round, t, crown, rad, attach, seatY, angle, direction: SWING_DIRECTION,
+    speed: omega * v * rad * 3.6, wind: v, tilt,
     gondolas: ride.gondolas ?? SWING_GONDOLAS };
 }
 // Seat width is radial, and the open front points along the direction of travel.
@@ -410,23 +412,34 @@ const SWING_RIDER_ALONG = -0.08;
 const SWING_RIDER_EYE = 1.14;
 
 function swingGondolaFrame(pose, index) {
-  const a = pose.angle + index * TAU / pose.gondolas, c = Math.cos(a), s = Math.sin(a);
-  const at = (radius, y, across, along) =>
-    [(radius + across) * c - along * s, y, (radius + across) * s + along * c];
+  const a = pose.angle + index * TAU / pose.gondolas, c = Math.cos(a), s = Math.sin(a),
+    bank = Math.sin(pose.tilt), vertical = Math.cos(pose.tilt), lift = SWING_SUSPENSION.seatAnchor,
+    forward = [-s * pose.direction, 0, c * pose.direction],
+    up = [-c * bank, vertical, -s * bank];
+  const at = (radius, y, along) => [radius * c + along * forward[0], y, radius * s + along * forward[2]];
   return {
     azimuth: a,
-    heading: a + Math.PI / 2,
-    forward: [-s, 0, c],
-    seat: (across, along, up) => at(pose.rad, pose.seatY + up, across, along),
-    crown: (across, along, up) => at(pose.attach, pose.crown + up, across, along)
+    direction: pose.direction,
+    heading: a + pose.direction * Math.PI / 2,
+    forward, up,
+    // The middle of the four lower chain anchors is the pivot of the chair frame.
+    seat: (across, along, height) => at(pose.rad + across * vertical - (height - lift) * bank,
+      pose.seatY + lift + across * bank + (height - lift) * vertical, along),
+    crown: (across, along, height) => at(pose.attach + across, pose.crown + height, along)
   };
 }
 
 function swingRiderFrame(pose, seat) {
   const chair = swingGondolaFrame(pose, Math.floor(seat / 2)),
-    across = (seat % 2 ? -1 : 1) * SWING_RIDER_SPACING / 2;
-  return { heading: chair.heading, forward: chair.forward,
-    point: up => chair.seat(across, SWING_RIDER_ALONG, up) };
+    across = (seat % 2 ? 1 : -1) * pose.direction * SWING_RIDER_SPACING / 2;
+  return { heading: chair.heading, forward: chair.forward, up: chair.up,
+    at: (along, height, right) => chair.seat(across - right * pose.direction, SWING_RIDER_ALONG + along, height),
+    point: height => chair.seat(across, SWING_RIDER_ALONG, height) };
+}
+
+function swingCompanionSeats(pose, rightSeat) {
+  const gondola = Math.floor(rightSeat / 2);
+  return [2 * gondola + 1, 2 * mod(gondola + pose.direction, pose.gondolas)];
 }
 
 function drawSwingChain(mesh, eye, anchor, forward, steel) {
@@ -454,10 +467,11 @@ function drawSwingChain(mesh, eye, anchor, forward, steel) {
 function drawSwingGondola(mesh, chair, index, steel, brackets) {
   const shell = rgb(['#ad5f4d', '#4f7571', '#b38b49'][index % 3]),
     cushion = rgb(['#cc9278', '#8db7aa', '#d0aa65'][index % 3]),
-    trim = rgb('#e9ce9f'), rubber = rgb('#404b49'), { seat, heading } = chair,
+    trim = rgb('#e9ce9f'), rubber = rgb('#404b49'), { seat, heading, direction } = chair,
     width = SWING_SEAT_WIDTH, depth = SWING_SEAT_DEPTH;
-  const block = (across, along, up, w, d, h, color) =>
-    mesh.box(...seat(across, along, up), w, h, d, heading, color);
+  const block = (across, along, up, w, d, h, color) => figureShell(mesh,
+    (u, y, v) => seat(across - direction * v, along + u, up + y),
+    [[0, 0, 0, d, w], [0, h, 0, d, w]], color, FIGURE_SQUARE);
   const tube = (a,b,w,color) => drawAssemblyMember(mesh, seat(...a), seat(...b), w, color, w, heading);
   // The yoke is one piece. Two shaped shells, handholds and lap bars make the separate places readable.
   block(0, 0, 0.015, width, depth, 0.12, steel);
@@ -473,7 +487,7 @@ function drawSwingGondola(mesh, chair, index, steel, brackets) {
     // The back shell rakes away from travel and leaves the boarding side open.
     const back = [[-0.24, -0.267, 0.22], [0.24, -0.267, 0.22], [0.24, -0.323, 0.64],
       [0.18, -0.348, 0.76], [-0.18, -0.348, 0.76], [-0.24, -0.323, 0.64]],
-      skin = (along) => back.map(([a,b,h]) => seat(x+a,b+along,h));
+      skin = (along) => back.map(([a,b,h]) => seat(x-direction*a,b+along,h)).reverse();
     const front = skin(0.045), rear = skin(-0.018);
     for (let i = 1; i < front.length - 1; i++) {
       mesh.tri(front[0], front[i], front[i+1], cushion);

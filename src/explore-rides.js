@@ -19,7 +19,7 @@ function exploreRides(scene, graph, toWorld) {
       seat: () => {
         const pose = renderedSwingPose(ride);
         let nearest = Infinity, index = 0;
-        for (let i = 0; i < pose.gondolas * 2; i++) {
+        for (let i = 0; i < pose.gondolas * 2; i += 2) {
           const gap = distance(swing.p, swingRiderFrame(pose, i).point(0));
           if (gap < nearest) [nearest,index] = [gap,i];
         }
@@ -27,7 +27,19 @@ function exploreRides(scene, graph, toWorld) {
       },
       eye(index) {
         const rider = swingRiderFrame(renderedSwingPose(ride), index);
-        return { point: toWorld(rider.point(SWING_RIDER_EYE)), forward: worldDirection(rider.forward) };
+        return { point: toWorld(rider.point(SWING_RIDER_EYE)),
+          forward: worldDirection(rider.forward), up: worldDirection(rider.up) };
+      },
+      companionSeats(index) {
+        return swingCompanionSeats(renderedSwingPose(ride), index);
+      },
+      drawCompanions(mesh,index) {
+        const pose = renderedSwingPose(ride), [left,ahead] = swingCompanionSeats(pose,index),
+          blonde = swingRiderFrame(pose,ahead).at;
+        drawSwingCompanion(mesh,swingRiderFrame(pose,left).at,false);
+        drawSwingCompanion(mesh,blonde,true);
+        for (const [lock,shape] of SWING_BLONDE_LOCKS.entries())
+          drawSwingHairLock(mesh,blonde,shape,swingHairBend(lock,pose.wind,liveSwingClock));
       } });
   }
   const station = scene.district && placed.sitePlan.gantryBoarding, crane = placed.crane;

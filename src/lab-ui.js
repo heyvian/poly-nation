@@ -2,15 +2,16 @@
 
 // Render the current occupants as separate dynamic geometry so animation does not rebuild the architecture.
 // People, mobility aids, and animals make the building legible as shared habitat and public space.
-function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, expose = false) {
+function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, expose = false, reservedSwingSeats) {
   const b = meshBuilder();
   if (expose) b.exposure = exposurePeopleMesh();
   if (!occupancy) return b;
-  const g = occupancy.graph;
+  const g = occupancy.graph, swing = renderedSwingPose(occupancy.m.feature.ride);
   for (const a of [...occupancy.people, ...occupancy.animals]) {
     const [x, y, z] = a.p;
     const touring = a.districtTrip && districtExtent !== undefined && (!districtExtent || Math.hypot(x, z) < districtExtent);
     if ((!a.active && !touring) || (a.kind === 'human' ? !state.showPeople : !state.showAnimals)) continue;
+    if (reservedSwingSeats?.has(a.rideSeat)) continue;
     if (y >= cut || (!roofVisible && y >= g.roofLevel * g.floorHeight)) continue;
     const travelTarget = touring && !(a.districtTrip.dwell > 0)
       ? a.districtTrip.points[a.districtTrip.step] : a.wait <= 0 ? a.path?.[a.step]?.p : null,
@@ -23,8 +24,8 @@ function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, 
     if (a.kind === 'human') drawExposurePerson(b,'building-' + a.i,p,figure => {
       const style = a.appearance ??= visitorAppearance(a.i,a.style,a.wheelchair);
       if (a.rideSeat != null) {
-        const frame = figureFrame(...p,a.angle);
-        drawDistrictSeatedPerson(figure,(u,v,h)=>frame(u,h,v),a.i,1,style);
+        const { at } = swingRiderFrame(swing,a.rideSeat);
+        drawDistrictSeatedPerson(figure,(u,v,h)=>at(u,h+0.28,v),a.i,1,style);
       } else if (a.wheelchair) lowPolyWheelchair(figure,...p,a.angle,style);
       else lowPolyPerson(figure,...p,a.angle,{ ...style,travel });
     });
@@ -49,7 +50,7 @@ function refreshPopulation() {
 
 function updateScenePopulation(mesh, context, renderer, cut, roofVisible) {
   mesh.populationDirty = false;
-  const population = makePopulationMesh(cut, roofVisible, mesh.districtExtent, Boolean(mesh.explorePeople));
+  const population = makePopulationMesh(cut, roofVisible, mesh.districtExtent, Boolean(mesh.explorePeople), mesh.reservedSwingSeats);
   mesh.population = population;
   if (mesh.motionPlacement) for (const kind of ['solid', 'lines'])
     placeMotionVertices(population[kind], 0, population[kind].length, mesh.motionPlacement);
@@ -1355,6 +1356,7 @@ function paintWebGL(
     batch('solid', gl.TRIANGLES, end, gpu.lengths.solid - end);
   } else drawScene('solid', gl.TRIANGLES);
   batch('agent_solid', gl.TRIANGLES);
+  batch('swing_companions', gl.TRIANGLES);
   gl.disable(gl.POLYGON_OFFSET_FILL);
   drawScene('lines', gl.LINES);
   batch('agent_lines', gl.LINES);

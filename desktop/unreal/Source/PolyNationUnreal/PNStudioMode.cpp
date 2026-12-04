@@ -1003,6 +1003,8 @@ void APNStudioPawn::TickSwing(float Delta, bool bRefresh)
     const FVector Pivot = Point(*Ride,TEXT("pivot"));
     const double Turn = SwingTurn+Pose(3);
     const double Attach = Ride->GetNumberField(TEXT("attach"));
+    double Direction = 1;
+    Ride->TryGetNumberField(TEXT("direction"),Direction);
     const auto Suspension = Object(Ride,TEXT("suspension"));
     const auto Rider = Object(Ride,TEXT("rider"));
     int32 Gondolas = 18;
@@ -1014,24 +1016,30 @@ void APNStudioPawn::TickSwing(float Delta, bool bRefresh)
     const FVector SpinOffset = Pivot-Spin.RotateVector(Pivot);
     MoveBinding(TEXT("Desktop_Swing_Crown/crown"),FTransform(Spin,SpinOffset+FVector(0,0,(Pose(0)-Rest[0]->AsNumber())*100)));
 
-    // Use the fitted ride's original path for the steel crown, the articulated chains and the passenger view.
+    const double BankAngle = FMath::Atan2(Pose(1)-Attach,Pose(0)-Pose(2)-CrownDrop-SeatAnchor);
     for (int32 I = 0; I < Gondolas; ++I)
     {
         const double Azimuth = Ride->GetNumberField(TEXT("angle"))+I*2*PI/Gondolas;
         const double Heading = Azimuth+Turn;
         const FVector R = Radial(Heading);
-        const FVector Shift = R*((Pose(1)-Rest[1]->AsNumber())*100)+FVector(0,0,(Pose(2)-Rest[2]->AsNumber())*100);
-        MoveBinding(FString::Printf(TEXT("Desktop_Swing_Seat/%d"),I),FTransform(Spin,SpinOffset+Shift));
+        const FQuat Bank(Radial(Heading-PI/2),BankAngle);
+        const FVector OldSeat = Pivot+Radial(Azimuth)*(Rest[1]->AsNumber()*100)+
+            FVector::UpVector*((Rest[2]->AsNumber()+SeatAnchor)*100);
+        const FVector Seat = Pivot+R*(Pose(1)*100)+FVector::UpVector*((Pose(2)+SeatAnchor)*100);
+        const FQuat SeatRotation = Bank*Spin;
+        const FTransform SeatFrame(SeatRotation,Seat-SeatRotation.RotateVector(OldSeat));
+        MoveBinding(FString::Printf(TEXT("Desktop_Swing_Seat/%d"),I),SeatFrame);
         for (int32 LinkIndex = 0; LinkIndex < (Eyes ? Eyes->Num() : 2); ++LinkIndex)
         {
-            const double Side = Eyes ? (*Eyes)[LinkIndex]->AsArray()[0]->AsNumber() : (LinkIndex ? .22 : -.22);
+            const double Side = (Eyes ? (*Eyes)[LinkIndex]->AsArray()[0]->AsNumber() : (LinkIndex ? .22 : -.22))*100;
             const double Along = Eyes ? (*Eyes)[LinkIndex]->AsArray()[1]->AsNumber()*100 : 0;
-            const double Radius = (Attach+Side)*100;
-            const FVector Before = Pivot+Radial(Azimuth)*Radius+Radial(Azimuth+PI/2)*Along+
+            const FVector Offset = Radial(Azimuth+Direction*PI/2)*Along;
+            const FVector Before = Pivot+Radial(Azimuth)*(Attach*100+Side)+Offset+
                 FVector(0,0,(Rest[0]->AsNumber()-CrownDrop)*100);
-            const FVector Eye = Pivot+R*Radius+Radial(Heading+PI/2)*Along+FVector(0,0,(Pose(0)-CrownDrop)*100);
-            const FVector Chain = R*(Pose(1)-Attach)+FVector(0,0,Pose(2)+SeatAnchor+CrownDrop-Pose(0));
-            const double Length = FMath::Abs(Rest[2]->AsNumber()+SeatAnchor+CrownDrop-Rest[0]->AsNumber());
+            const FVector Eye = Spin.RotateVector(Before)+SpinOffset+FVector::UpVector*((Pose(0)-Rest[0]->AsNumber())*100);
+            const FVector Lower = OldSeat+Radial(Azimuth)*Side+Offset;
+            const FVector Chain = SeatFrame.TransformPosition(Lower)-Eye;
+            const double Length = FVector::Dist(Before,Lower);
             const FQuat Tilt = FQuat::FindBetweenNormals(-FVector::UpVector,Chain.GetSafeNormal());
             FTransform Link(Tilt*Spin,FVector::ZeroVector,FVector(1,1,Chain.Size()/FMath::Max(.01,Length)));
             Link.SetTranslation(Eye-Link.TransformPosition(Before));
@@ -1040,11 +1048,12 @@ void APNStudioPawn::TickSwing(float Delta, bool bRefresh)
         }
         if (I == SwingSeat)
         {
-            const double Across = Rider ? Rider->GetNumberField(TEXT("across")) : 0;
+            const double Across = Rider ? -Direction*FMath::Abs(Rider->GetNumberField(TEXT("across"))) : 0;
             const double Along = Rider ? Rider->GetNumberField(TEXT("along")) : 0;
             const double Height = Rider ? Rider->GetNumberField(TEXT("height")) : 1.18;
-            SwingEye = Pivot+R*((Pose(1)+Across)*100)+Radial(Heading+PI/2)*(Along*100)+FVector(0,0,(Pose(2)+Height)*100);
-            SwingYaw = Heading+PI/2;
+            SwingYaw = Heading+Direction*PI/2;
+            SwingEye = Seat+Bank.RotateVector(R*(Across*100)+FVector::UpVector*((Height-SeatAnchor)*100))+
+                Radial(SwingYaw)*(Along*100);
         }
     }
     if (SwingSeat >= 0 && (SwingTime >= Duration || bExitSwing && SwingTime >= Duration-Ride->GetNumberField(TEXT("unload"))))

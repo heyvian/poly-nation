@@ -1,5 +1,10 @@
 # Changelog
 
+## Banked tower swings and Studio 0.3.36
+
+- Reverse the tower swings and bank each paired seat with its suspension as speed changes. The passenger view follows the chair’s position, direction and bank.
+- Board the right seat in Explore. Place the tall, dark-haired rider in the mid-thigh striped knit dress to the left and the blonde rider in the right seat of the pair ahead. Animate the blonde hair with the ride’s speed.
+
 ## Drawings startup fix
 
 - Version the Drawings scripts and workspace stylesheet together so a cached script cannot attach handlers to the previous layout’s controls.

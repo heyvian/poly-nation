@@ -24,6 +24,16 @@ const exploreWorkspace = (() => {
     if (clock.textContent !== scene.conditions.clock) clock.textContent = scene.conditions.clock;
     scene.mesh.renderLighting.roofTransmission = renderRoofTransmission(roofEnvelope,scene.conditions.light);
     lightRenderScene(scene.mesh, scene.conditions, settings.daylight / 100, settings.interior / 100, cycling);
+    renderer.lengths.swing_companions = 0;
+    if (passenger?.ride.drawCompanions) {
+      const people = meshBuilder();
+      passenger.ride.drawCompanions(people,passenger.seat);
+      if (scene.mesh.motionPlacement) placeMotionVertices(people.solid,0,people.solid.length,scene.mesh.motionPlacement);
+      const buffer = renderer.buffers.swing_companions ??= context.createBuffer();
+      context.bindBuffer(context.ARRAY_BUFFER,buffer);
+      context.bufferData(context.ARRAY_BUFFER,new Float32Array(people.solid),context.DYNAMIC_DRAW);
+      renderer.lengths.swing_companions = people.solid.length / 10;
+    }
     paintWebGL(canvas, context, renderer, camera, canvas, Math.min(1.4, devicePixelRatio || 1));
     recording?.capture?.(performance.now());
   }
@@ -100,6 +110,10 @@ const exploreWorkspace = (() => {
 
   function board(ride) {
     passenger = { ride, seat: ride.seat(), landing: [...feet], elapsed: 0, exiting: false };
+    if (ride.companionSeats) {
+      scene.mesh.reservedSwingSeats = new Set([passenger.seat,...ride.companionSeats(passenger.seat)]);
+      scene.mesh.populationDirty = true;
+    }
     queued = null;
     yaw = pitch = 0;
     status.textContent = 'On ' + ride.name + '.';
@@ -112,7 +126,14 @@ const exploreWorkspace = (() => {
     yaw = azimuth(camera.basis?.back ? camera.basis.back.map(value => -value) : heading(yaw));
     pitch = 0;
     passenger = null;
+    clearSwingSeats();
+    viewDirty = true;
     status.textContent = 'Back on the walking route.';
+  }
+  function clearSwingSeats() {
+    if (!scene.mesh.reservedSwingSeats) return;
+    scene.mesh.reservedSwingSeats = null;
+    scene.mesh.populationDirty = true;
   }
 
   function useLift() {
@@ -221,6 +242,7 @@ const exploreWorkspace = (() => {
       liftTrip = null;
     }
     passenger = queued = null;
+    clearSwingSeats();
     feet = [...start.feet];
     yaw = start.yaw;
     pitch = 0;
