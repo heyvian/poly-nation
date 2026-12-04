@@ -15,8 +15,9 @@ module doors, lift landings, boarding platforms and craft berths. Choose a floor
 from inside the lift. Fitted canal craft take a guided trip back to their berth.
 
 Use Photo or P to freeze a view. Choose a focal length, aperture, shutter, ISO,
-ND filter and optional depth of field. Take photo opens a preview with controls
-to save a PNG or return to the camera. Studio remembers the last save folder.
+ND filter and optional depth of field. Select Take photo in the bottom bar or
+press F12 to preview the shot. Save photo writes a PNG. Studio remembers the
+last save folder.
 For motion trails, choose Play time and set a shutter of up to 30 seconds.
 
 Set the date, scrub the live time slider, or choose Day or Night under

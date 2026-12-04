@@ -1,5 +1,10 @@
 # Changelog
 
+## Photo Mode controls in Studio 0.3.49
+
+- Group lens, exposure and focus controls in a high-contrast camera panel. Keep **Take photo** in the bottom bar and add **F12** as a shortcut.
+- Keep **Save photo…** readable while focused in the full-image review. Make the photo controls easier to read in smaller windows.
+
 ## Core room doors and atrium daylight in Studio 0.3.48 and on the web
 
 - Fit hinged core room doors to corridor and shared-lobby openings. Use **E** to open or close a room door in Explore. Show the leaf and its swing in detailed cut plans.

@@ -1075,11 +1075,17 @@ func _verify_photo() -> bool:
 	photo.show_review(test_image)
 	time = site_motion.clock
 	_process(0.25)
-	if photo.review_image != test_image or site_motion.clock != time or not photo._review.visible or photo._panel.visible:
+	if photo.review_image != test_image or site_motion.clock != time or not photo._review.visible or photo._panel.visible or photo._bar.visible:
 		_fail("Photo review did not display the capture and hold the scene.")
 		return false
+	var save := photo._review_save
+	var fill := (save.get_theme_stylebox("normal") as StyleBoxFlat).bg_color.srgb_to_linear().get_luminance()
+	var ink := save.get_theme_color("font_focus_color").srgb_to_linear().get_luminance()
+	if (fill+0.05)/(ink+0.05) < 4.5:
+		_fail("The focused Save photo label has insufficient contrast.")
+		return false
 	photo.close_review()
-	if photo.review_image != null or not photo.playing or not photo._panel.visible:
+	if photo.review_image != null or not photo.playing or not photo._panel.visible or not photo._bar.visible or photo._lens.selected != 8:
 		_fail("Returning from the preview did not restore the photo controls and clock.")
 		return false
 	photo.adjust(1.0,Vector3(0,0,-1),false)

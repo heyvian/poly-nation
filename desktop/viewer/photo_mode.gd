@@ -14,6 +14,9 @@ const ISO := [50, 100, 200, 400, 800, 1600, 3200, 6400]
 const ND_STOPS := [0, 3, 6, 10]
 const ADJUSTMENT_RADIUS := 3.0
 const PITCH_LIMIT := 1.56
+const PAPER := Color("#edf3e9")
+const MUTED := Color("#becfc4")
+const ACCENT := Color("#e4edba")
 
 var active := false
 var playing := false
@@ -43,48 +46,59 @@ var _play: Button
 var _drone_button: Button
 var _flight_help: Label
 var _notice: Label
+var _layout: Control
 var _panel: PanelContainer
+var _bar: PanelContainer
+var _take: Button
 var _review: PanelContainer
 var _preview: TextureRect
+var _photo_size: Label
 var _review_status: Label
 var _review_save: Button
 
 func build(ui: Node, camera: Camera3D) -> void:
 	_camera = camera
 	layer = 4
-	var panel := PanelContainer.new()
-	_panel = panel
-	panel.theme = ui.make_theme()
-	panel.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	panel.offset_left = 16
-	panel.offset_right = 295
-	panel.offset_top = 16
-	panel.add_theme_stylebox_override("panel", ui.panel_style(SIDE_LEFT))
-	add_child(panel)
+	_layout = Control.new()
+	_layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_layout)
+	_panel = PanelContainer.new()
+	_panel.theme = _photo_theme(ui)
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	_panel.offset_left = 20
+	_panel.offset_right = 374
+	_panel.offset_top = 20
+	_panel.add_theme_stylebox_override("panel",_surface(ui,"#172a22f5","#456155",16))
+	_layout.add_child(_panel)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true
-	panel.add_child(scroll)
+	_panel.add_child(scroll)
 	var rows := VBoxContainer.new()
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rows.add_theme_constant_override("separation", 7)
+	rows.add_theme_constant_override("separation",8)
 	scroll.add_child(rows)
-	rows.add_child(ui.label("Photo mode", 23, Color("#294e3e")))
-	_play = ui.button("Play time", func(): set_playing(not playing))
-	rows.add_child(_play)
+	rows.add_child(ui.label("Photo mode",28,PAPER))
+	var camera_actions := HBoxContainer.new()
+	camera_actions.add_theme_constant_override("separation",8)
+	rows.add_child(camera_actions)
 	_drone_button = ui.button("Drone camera", func(): set_drone(not drone))
-	rows.add_child(_drone_button)
-	rows.add_child(ui.button("Reset to POV", reset_pov))
-	_flight_help = ui.label("",12)
-	rows.add_child(_flight_help)
+	_drone_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	camera_actions.add_child(_drone_button)
+	var reset: Button = ui.button("Reset to POV",reset_pov)
+	reset.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	camera_actions.add_child(reset)
+	rows.add_child(_section(ui,"Lens and exposure"))
 	_lens = _choice(ui, rows, "Lens", LENSES.map(func(mm): return "%d mm" % int(mm)), 3)
 	_aperture = _choice(ui, rows, "Aperture", APERTURES.map(func(f): return "f/" + str(f)), 4)
 	_shutter = _choice(ui, rows, "Shutter", ["1/1000 s", "1/500 s", "1/250 s", "1/125 s", "1/60 s", "1/30 s",
 		"1/15 s", "1/8 s", "1/4 s", "1/2 s", "1 s", "2 s", "4 s", "8 s", "15 s", "30 s"], 3)
 	_iso = _choice(ui, rows, "ISO", ISO.map(func(n): return str(n)), 1)
 	_filter = _choice(ui, rows, "ND filter", ["Off","3 stops","6 stops","10 stops"], 0)
+	rows.add_child(_section(ui,"Focus"))
 	_depth = CheckButton.new()
 	_depth.text = "Depth of field"
+	_depth.custom_minimum_size.y = 38
 	_depth.toggled.connect(func(_value): _apply())
 	rows.add_child(_depth)
 	_focus = SpinBox.new()
@@ -93,34 +107,114 @@ func build(ui: Node, camera: Camera3D) -> void:
 	_focus.step = 0.1
 	_focus.value = 6.0
 	_focus.suffix = "m"
+	_focus.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_focus.editable = false
 	_focus.value_changed.connect(func(_value): _apply())
 	rows.add_child(_row(ui, "Focus distance", _focus))
 	_pick_focus = ui.button("Pick focus point", func(): set_focus_pick(not picking_focus))
 	rows.add_child(_pick_focus)
-	var actions := HBoxContainer.new()
-	var take: Button = ui.button("Take photo", func(): capture_requested.emit())
-	take.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	actions.add_child(take)
-	actions.add_child(ui.button("Exit", func(): close_requested.emit()))
-	rows.add_child(actions)
-	_notice = ui.label("", 12)
-	rows.add_child(_notice)
+	_flight_help = ui.label("",14,MUTED)
+	rows.add_child(_flight_help)
+	_build_actions(ui)
 	_build_review(ui)
 	hide()
-	_resize(panel)
-	get_viewport().size_changed.connect(_resize.bind(panel))
+	_resize()
+	get_viewport().size_changed.connect(_resize)
+
+func _surface(ui: Node, fill: String, edge: String, padding: float) -> StyleBoxFlat:
+	var surface: StyleBoxFlat = ui.box_style(fill,padding)
+	surface.set_corner_radius_all(8)
+	surface.set_border_width_all(1)
+	surface.border_color = Color(edge)
+	return surface
+
+func _photo_theme(ui: Node) -> Theme:
+	var theme: Theme = ui.make_theme()
+	theme.default_font_size = 17
+	theme.set_type_variation("PhotoPrimary","Button")
+	var states := {"normal":"#293e34","hover":"#395446","pressed":"#456656","disabled":"#23342c"}
+	var primary := {"normal":"#e4edba","hover":"#f3f7dc","pressed":"#c9d89d","disabled":"#425647"}
+	var focus := _surface(ui,"#00000000","#e8c878",8)
+	focus.set_border_width_all(2)
+	for type in ["Button","OptionButton","CheckButton","LineEdit","PhotoPrimary"]:
+		var is_primary: bool = type == "PhotoPrimary"
+		var colors := primary if is_primary else states
+		for state in colors:
+			theme.set_stylebox(state,type,_surface(ui,colors[state],"#4b6457",8))
+		theme.set_stylebox("read_only",type,_surface(ui,"#23342c","#4b6457",8))
+		theme.set_stylebox("focus",type,focus)
+		for key in ["font_color","font_focus_color","font_hover_color","font_hover_pressed_color","font_pressed_color"]:
+			theme.set_color(key,type,Color("#1a2a20") if is_primary else PAPER)
+		theme.set_color("font_disabled_color",type,Color("#a6b8ac"))
+		theme.set_color("font_uneditable_color",type,Color("#a6b8ac"))
+	theme.set_color("caret_color","LineEdit",ACCENT)
+	theme.set_stylebox("panel","PopupMenu",_surface(ui,"#1a3026","#4b6457",5))
+	theme.set_stylebox("hover","PopupMenu",_surface(ui,"#365343","#4b6457",4))
+	theme.set_color("font_color","PopupMenu",PAPER)
+	theme.set_color("font_hover_color","PopupMenu",PAPER)
+	theme.set_color("font_disabled_color","PopupMenu",MUTED)
+	return theme
+
+func _section(ui: Node, title: String) -> Label:
+	var label: Label = ui.label(title,16,ACCENT)
+	label.custom_minimum_size.y = 26
+	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	return label
+
+func _primary(ui: Node, title: String, action: Callable) -> Button:
+	var button: Button = ui.button(title,action)
+	button.theme_type_variation = "PhotoPrimary"
+	button.custom_minimum_size = Vector2(176,50)
+	button.add_theme_font_size_override("font_size",19)
+	return button
+
+func _build_actions(ui: Node) -> void:
+	_bar = PanelContainer.new()
+	_bar.theme = _panel.theme
+	_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_bar.offset_left = 20
+	_bar.offset_right = -20
+	_bar.offset_top = -92
+	_bar.offset_bottom = -20
+	_bar.add_theme_stylebox_override("panel",_surface(ui,"#172a22f5","#456155",10))
+	_layout.add_child(_bar)
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation",12)
+	_bar.add_child(actions)
+	_play = ui.button("Play time",func(): set_playing(not playing))
+	_play.custom_minimum_size.x = 133
+	actions.add_child(_play)
+	_notice = ui.label("",15,MUTED)
+	_notice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_notice.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	actions.add_child(_notice)
+	actions.add_child(ui.button("Exit photo mode",func(): close_requested.emit()))
+	_take = _primary(ui,"Take photo  [F12]",func(): capture_requested.emit())
+	var key := InputEventKey.new()
+	key.keycode = KEY_F12
+	var shortcut := Shortcut.new()
+	shortcut.events = [key]
+	_take.shortcut = shortcut
+	actions.add_child(_take)
 
 func _build_review(ui: Node) -> void:
 	_review = PanelContainer.new()
 	_review.theme = _panel.theme
 	_review.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_review.add_theme_stylebox_override("panel",ui.box_style("#192a23",18))
-	add_child(_review)
+	_review.add_theme_stylebox_override("panel",ui.box_style("#14231c",20))
+	_layout.add_child(_review)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation",12)
 	_review.add_child(rows)
-	rows.add_child(ui.label("Photo preview",20,Color("#f2f4eb")))
+	var heading := HBoxContainer.new()
+	rows.add_child(heading)
+	var title: Label = ui.label("Photo preview",26,PAPER)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	heading.add_child(title)
+	_photo_size = ui.label("",16,MUTED)
+	_photo_size.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_photo_size.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	heading.add_child(_photo_size)
 	_preview = TextureRect.new()
 	_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -129,19 +223,22 @@ func _build_review(ui: Node) -> void:
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation",8)
 	rows.add_child(actions)
-	_review_status = ui.label("",13,Color("#dce7dc"))
+	_review_status = ui.label("",16,MUTED)
 	_review_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_review_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	actions.add_child(_review_status)
 	actions.add_child(ui.button("Back to camera",close_review))
-	_review_save = ui.button("Save photo…",func(): save_requested.emit())
+	_review_save = _primary(ui,"Save photo…",func(): save_requested.emit())
 	actions.add_child(_review_save)
 	_review.hide()
 
 func show_review(image: Image) -> void:
 	review_image = image
 	_preview.texture = ImageTexture.create_from_image(image)
+	_photo_size.text = "%d × %d · PNG" % [image.get_width(),image.get_height()]
 	_review_status.text = ""
 	_panel.hide()
+	_bar.hide()
 	_review.show()
 	_review_save.grab_focus()
 
@@ -150,21 +247,28 @@ func close_review() -> void:
 	_preview.texture = null
 	_review.hide()
 	_panel.show()
+	_bar.show()
 
 func review_status(message: String) -> void:
 	_review_status.text = message
 
-func _resize(panel: PanelContainer) -> void:
-	var height := get_viewport().get_visible_rect().size.y
-	panel.offset_bottom = minf(614.0,height-16.0)-height
+func _resize() -> void:
+	var viewport_size := get_viewport().get_visible_rect().size
+	var pixels := Vector2(get_window().size) / viewport_size
+	# Keep the text and the pinned actions usable when the game's canvas shrinks.
+	var zoom := clampf(.60/maxf(.1,minf(pixels.x,pixels.y)),1.0,1.5)
+	scale = Vector2.ONE * zoom
+	_layout.size = viewport_size / zoom
+	_panel.offset_bottom = minf(-106.0,668.0-_layout.size.y)
 
 func _row(ui: Node, title: String, control: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()
-	var name: Label = ui.label(title)
+	row.add_theme_constant_override("separation",10)
+	var name: Label = ui.label(title,17,PAPER)
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(name)
-	control.custom_minimum_size.x = 92
+	control.custom_minimum_size = Vector2(128,38)
 	row.add_child(control)
 	return row
 
@@ -212,7 +316,7 @@ func set_drone(enabled: bool) -> void:
 	var forward := -_camera.global_basis.z
 	_flight_angles = Vector2(atan2(-forward.x,-forward.z),asin(clampf(forward.y,-1.0,1.0)))
 	_drone_button.text = "Exit drone camera"
-	_flight_help.text = "Click the view to fly. WASD moves, Q/E changes altitude, Shift flies faster and Esc releases the mouse."
+	_flight_help.text = "Click the view to fly. WASD moves, Q/E changes height, Shift speeds up and Esc releases the mouse."
 
 func reset_pov() -> void:
 	if capturing:
@@ -225,7 +329,7 @@ func reset_pov() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	set_focus_pick(false)
 	_drone_button.text = "Drone camera"
-	_flight_help.text = "Click the view to adjust your shot. WASD moves, Q/E nudges the height and Esc releases the mouse."
+	_flight_help.text = "Click the view to reframe. WASD moves, Q/E changes height and Esc releases the mouse."
 
 func follow_pov(pov: Transform3D) -> void:
 	_pov = pov
@@ -265,7 +369,7 @@ func set_focus_pick(enabled: bool) -> void:
 	Input.set_default_cursor_shape(Input.CURSOR_CROSS if enabled else Input.CURSOR_ARROW)
 	if enabled:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		_notice.text = "Click a subject in the viewport to set the focus distance."
+		_notice.text = "Click a subject to set focus."
 	else:
 		_note()
 
@@ -299,7 +403,7 @@ func pick_focus_point(pixel: Vector2) -> void:
 			hit_point = point
 			nearest = distance
 	if not hit_point.is_finite():
-		_notice.text = "No surface at that point. Click a visible subject."
+		_notice.text = "Click a visible surface to focus."
 		return
 	focus_on(hit_point)
 
@@ -327,7 +431,7 @@ func set_playing(enabled: bool) -> void:
 	_note()
 
 func _note() -> void:
-	_notice.text = "Play time to capture motion with a long shutter." if not playing else "Long shutters record moving light. The camera stays fixed during the exposure."
+	_notice.text = "Time paused · Play time for light trails" if not playing else "Time playing · Camera locks for exposure"
 
 func _apply() -> void:
 	if not active:
