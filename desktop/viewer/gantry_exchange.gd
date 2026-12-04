@@ -80,7 +80,11 @@ func advance(delta: float, feet: Vector3) -> Dictionary:
 		var from_yaw := float(data.bearing)+float(rest[3])
 		var to_yaw := float(data.bearing)+float(pose[3])
 		var scale := Vector3(pose[5],pose[4],pose[6])
-		var spin := Basis(Vector3.UP,-to_yaw).scaled_local(scale)*Basis(Vector3.UP,from_yaw)
+		# Form the relative rotation directly for rigid parts. Two absolute
+		# rotations can leave a tiny residual translation at a distant site pivot.
+		var spin := Basis(Vector3.UP, wrapf(from_yaw-to_yaw,-PI,PI))
+		if scale != Vector3.ONE:
+			spin = Basis(Vector3.UP,-to_yaw).scaled_local(scale)*Basis(Vector3.UP,from_yaw)
 		result[part] = Transform3D(spin,pivot+orientation*_position(pose)-spin*(pivot+orientation*_position(rest)))
 	return result
 
