@@ -1,0 +1,297 @@
+'use strict';
+
+// Visual styles use a separate seed so changing a haircut never changes who meets whom.
+function visitorAppearance(index, original = {}, seated = false) {
+  const rng = random(Math.imul(index + 1, 0x6c8e9cf5) >>> 0),
+    choose = values => values[Math.floor(rng() * values.length)],
+    age = index % 10,
+    skin = choose(['#e3ba99','#cca07d','#b77e5e','#a16c55','#815446','#613f37','#d6a37f','#edc8ac']),
+    hair = age >= 8 ? choose(['#77706d','#c2b8ad','#a49c94','#504844']) :
+      choose(['#302725','#48332b','#643d30','#ba9463','#262426','#79513c']),
+    hairStyle = choose(['short','long','curly','cropped','bald','tied']),
+    h = age < 2 ? 1.03 + rng() * 0.29 : age === 2 ? 1.39 + rng() * 0.24 : 1.54 + rng() * 0.36,
+    w = (age < 2 ? 0.39 : 0.51) + rng() * 0.20,
+    aid = seated ? null : index % 13 === 4 ? 'cane' : index % 23 === 9 ? 'crutch' : null;
+  return { ...original, h,w,skin,hair,hairStyle,aid,seatScale: 0.63 + h * 0.22,
+    jacket: index % 3 !== 1, lenses: age >= 3 && index % 7 === 2 };
+}
+
+function exposurePeopleMesh() {
+  const mesh = meshBuilder();
+  return { ...mesh, people: [], box: (x,y,z,w,h,d,angle,color) => mesh.box(x,y,z,w,h,d,angle,color) };
+}
+
+// Each range contains only the figure and anything it is wearing or carrying.
+function drawExposurePerson(mesh, key, point, draw) {
+  if (!mesh.exposure) return draw(mesh);
+  const layer = mesh.exposure, start = layer.solid.length;
+  draw(layer);
+  layer.people.push({ key, point: [...point], start, end: layer.solid.length });
+}
+
+const FIGURE_CHAMFER = [[-1,-0.56],[-0.56,-1],[0.56,-1],[1,-0.56],
+  [1,0.56],[0.56,1],[-0.56,1],[-1,0.56]],
+  FIGURE_SQUARE = [[-1,-1],[1,-1],[1,1],[-1,1]];
+
+// Small sections also give the limbs and heads a legible silhouette in the software renderer.
+function figureShell(mesh, at, rings, color, section = FIGURE_CHAMFER) {
+  const levels = rings.map(([u,y,v,d,w]) => section.map(([f,s]) => at(u+f*d/2,y,v+s*w/2))),
+    first = levels[0], last = levels.at(-1);
+  for (let i = 1; i < section.length - 1; i++) {
+    mesh.tri(first[0],first[i],first[i+1],color);
+    mesh.tri(last[0],last[i+1],last[i],color);
+  }
+  for (let i = 1; i < levels.length; i++) for (let j = 0; j < section.length; j++) {
+    const k = (j+1)%section.length;
+    mesh.quad(levels[i-1][j],levels[i][j],levels[i][k],levels[i-1][k],color);
+  }
+}
+
+function figureFrame(x, y, z, angle, scale = 1) {
+  const c = Math.cos(angle)*scale, s = Math.sin(angle)*scale;
+  return (u,h,v) => [x+c*u-s*v,y+h*scale,z+s*u+c*v];
+}
+
+function figureVolume(mesh, at, [u,y,v], [d,h,w], color) {
+  figureShell(mesh,at,[[u,y-h/2,v,d*0.72,w*0.74],[u,y+h*0.30,v,d,w],
+    [u,y+h/2,v,d*0.70,w*0.70]],color);
+}
+
+function figureLimb(mesh, at, a, b, top, tip, paint) {
+  const up = unit(sub(b,a)), across = unit(cross(up,Math.abs(up[2]) > 0.95 ? [1,0,0] : [0,0,1])),
+    side = cross(across,up), end = Math.hypot(...sub(b,a));
+  if (end < 0.001) return;
+  const ring = (u,y,v) => at(...a.map((p,i) => p+across[i]*u+up[i]*y+side[i]*v));
+  const inset = Math.min(0.026,end*0.16);
+  figureShell(mesh,ring,[[0,-inset,0,top,top],[0,end+inset,0,tip,tip]],paint,FIGURE_SQUARE);
+}
+
+function figureHead(mesh, at, [u,y,v], size, appearance) {
+  const skin = rgb(appearance.skin || '#d9b28b'), hair = rgb(appearance.hair || '#50443d'),
+    ink = rgb('#3a322d'), kind = appearance.hairStyle ?? 'short',
+    block = (f,h,s,d,t,w,color) => figureShell(mesh,at,[
+      [u+size*f,y+size*(h-t/2),v+size*s,d*size,w*size],
+      [u+size*f,y+size*(h+t/2),v+size*s,d*size,w*size]],color,FIGURE_SQUARE);
+  figureShell(mesh,at,[[-0.018,-0.50,0.62,0.58],[0.015,-0.24,0.83,0.88],
+    [0,0.30,0.91,0.86],[-0.05,0.50,0.62,0.68]].map(([x,h,d,w])=>[u+x*size,y+h*size,v,d*size,w*size]),skin);
+  for (const side of [-1,1]) {
+    block(-0.06,-0.07,side*0.43,0.18,0.24,0.13,skin);
+    block(0.439,0.060,side*0.17,0.024,0.031,appearance.lenses ? 0.19 : 0.075,ink);
+  }
+  block(0.43,-0.09,0,0.16,0.15,0.115,skin.map(c=>c*0.93));
+  if (kind === 'bald') return;
+  const crown = kind === 'curly' ? 0.72 : kind === 'cropped' ? 0.53 : 0.60;
+  figureShell(mesh,at,[
+    [u-size*0.08,y+size*(kind === 'cropped' ? 0.35 : 0.27),v,size*0.92,size*0.94],
+    [u-size*0.12,y+size*crown,v,size*0.63,size*0.72]],hair);
+  if (kind === 'long' || kind === 'tied') {
+    figureVolume(mesh,at,[u-size*0.33,y-size*(kind === 'long' ? 0.42 : 0.29),v],
+      [size*0.43,size*(kind === 'long' ? 1.7 : 1.25),size*(kind === 'long' ? 0.91 : 0.42)],hair);
+  } else if (kind === 'curly') {
+    block(-0.21,0.54,-0.25,0.34,0.27,0.35,hair.map(c=>c*0.92));
+    block(0.03,0.56,0.18,0.39,0.29,0.39,hair);
+  }
+}
+
+// The planted foot travels backward in local coordinates at the same rate the body advances.
+function figureStep(travel, h, side) {
+  if (travel == null) return [0,0,0];
+  const cycle = h*0.70, phase = mod(travel/cycle+(side>0 ? 0.5 : 0),1), stance = 0.62,
+    reach = cycle*stance/2, swing = clamp((phase-stance)/(1-stance),0,1),
+    lift = Math.sin(Math.PI*swing),
+    foot = phase < stance ? reach-cycle*phase : reach*(2*swing*swing*(3-2*swing)-1);
+  return [foot,h*0.065*lift,Math.cos(TAU*phase)];
+}
+
+function figureKnee(hip, ankle, h) {
+  const dx = ankle[0]-hip[0], dy = ankle[1]-hip[1], length = Math.hypot(dx,dy),
+    thigh = h*0.254, shin = h*0.248,
+    along = (thigh*thigh-shin*shin+length*length)/(2*length),
+    bend = Math.sqrt(Math.max(0,thigh*thigh-along*along));
+  return [hip[0]+(dx*along-dy*bend)/length,hip[1]+(dy*along+dx*bend)/length,ankle[2]];
+}
+
+function lowPolyPerson(mesh, x, y, z, angle, opt = {}) {
+  const h = opt.h || 1.68, w = opt.w || 0.56, travel = opt.travel,
+    at = figureFrame(x,y,z,angle), coat = rgb(opt.cloth || '#7e97b8'), skin = rgb(opt.skin || '#d9b28b'),
+    pants = rgb(opt.dark || '#474e53'), shoes = rgb('#34383b'), seam = coat.map(c=>c*0.78),
+    hipY = h*(travel == null ? 0.539 : 0.507+0.019*Math.cos(2*TAU*(travel/(h*0.70)-0.31))),
+    chest = hipY+h*0.203, shoulderY = chest+h*0.087, width = w*0.68, depth = h*0.142;
+  figureShell(mesh,at,[[0,hipY-h*0.055,0,depth*0.91,width*0.78],
+    [0,hipY+h*0.033,0,depth*0.95,width*0.79]],pants,FIGURE_SQUARE);
+  figureShell(mesh,at,[[0,hipY+h*0.025,0,depth,width*0.79],
+    [0,chest,0,depth*1.04,width],[0.012,shoulderY,0,depth*0.76,width*0.88]],coat);
+  figureShell(mesh,at,[[0.014,shoulderY-h*0.022,0,h*0.12,h*0.125],
+    [0.021,shoulderY+h*0.022,0,h*0.079,h*0.085]],opt.jacket ? seam : skin,FIGURE_SQUARE);
+  figureHead(mesh,at,[0.025,shoulderY+h*0.093,0],h*0.134,opt);
+  if (opt.jacket) figureLimb(mesh,at,[depth*0.477,hipY+h*0.04,0],[depth*0.45,chest+h*0.024,0],0.015,0.014,seam);
+  for (const side of [-1,1]) {
+    const [step,lift,swing] = figureStep(travel,h,side), v = side*width*0.235,
+      hip = [0,hipY,v], ankle = [step,h*0.045+lift,v], knee = figureKnee(hip,ankle,h),
+      foot = at(step+h*0.040,lift,v), sole = h*0.022;
+    figureLimb(mesh,at,hip,knee,width*0.39,width*0.30,pants);
+    figureLimb(mesh,at,knee,ankle,width*0.30,width*0.23,pants);
+    mesh.box(...foot,width*0.26,sole+h*0.021,h*0.144,angle,shoes);
+    mesh.box(...foot,width*0.27,sole*0.62,h*0.147,angle,rgb('#6f6a60'));
+    const shoulder = [0.006,shoulderY-h*0.034,side*width*0.51],
+      aid = side < 0 ? opt.aid : null,
+      arm = aid ? -0.12*swing : -0.32*swing,
+      elbow = [Math.sin(arm)*h*0.158,shoulder[1]-Math.cos(arm)*h*0.158,side*width*0.57],
+      bend = arm+(aid ? 0.75 : 0.28),
+      hand = [elbow[0]+Math.sin(bend)*h*0.14,elbow[1]-Math.cos(bend)*h*0.14,side*width*0.55];
+    figureLimb(mesh,at,shoulder,elbow,width*0.25,width*0.20,coat);
+    figureLimb(mesh,at,elbow,hand,width*0.20,width*0.145,opt.jacket ? coat : skin);
+    figureLimb(mesh,at,hand,[hand[0]+0.01,hand[1]-h*0.04,hand[2]],width*0.14,width*0.12,skin);
+    if (aid) {
+      const ground = [hand[0]+0.13,0.012,side*width*0.73],
+        top = aid === 'crutch' ? [hand[0]-0.10,shoulder[1]-0.06,hand[2]] : hand,
+        shaft = rgb(aid === 'crutch' ? '#91a4a6' : '#664937');
+      figureLimb(mesh,at,ground,top,0.027,0.029,shaft);
+      figureLimb(mesh,at,[hand[0]-0.05,hand[1],hand[2]],[hand[0]+0.06,hand[1],hand[2]],0.030,0.028,shoes);
+    }
+  }
+}
+
+function lowPolyWheelchair(mesh, x, y, z, a, opt = {}) {
+  const { box,quad,tri } = mesh;
+  const w = opt.w || 0.7,
+    skin = rgb(opt.skin || '#d6ad86'),
+    cloth = rgb(opt.cloth || '#8b79b9'),
+    frame = rgb('#70757e'),
+    wheel = rgb('#50545a'),
+    trouser = rgb('#555b60');
+  const T = [-Math.sin(a), 0, Math.cos(a)],
+    D = [Math.cos(a), 0, Math.sin(a)];
+  function at(t, h, d, W, H, L, col) {
+    box(x + t * T[0] + d * D[0], y + h, z + t * T[2] + d * D[2], W, H, L, a, col, true);
+  }
+  function wheelMesh(t, d, r) {
+    const pts = (th, off) => [
+      x + (t + off) * T[0] + (d + r * Math.cos(th)) * D[0],
+      y + r + r * Math.sin(th),
+      z + (t + off) * T[2] + (d + r * Math.cos(th)) * D[2]
+    ];
+    for (let j = 0; j < 12; j++) {
+      const u = (j * TAU) / 12,
+        v = ((j + 1) * TAU) / 12;
+      quad(pts(u, -0.035), pts(v, -0.035), pts(v, 0.035), pts(u, 0.035), wheel);
+      for (const sign of [-1, 1]) {
+        const q = t + sign * 0.035;
+        const c = [x + q * T[0] + d * D[0], y + r, z + q * T[2] + d * D[2]],
+          u0 = pts(u, sign * 0.035),
+          v0 = pts(v, sign * 0.035);
+        if (sign < 0) tri(c, v0, u0, frame);
+        else tri(c, u0, v0, frame);
+      }
+    }
+  }
+  for (const sign of [-1, 1]) {
+    wheelMesh(sign * w * 0.46, -0.12, 0.3);
+    wheelMesh(sign * w * 0.36, 0.32, 0.1);
+  }
+  at(0, 0.43, 0, w * 0.76, 0.08, 0.58, frame);
+  at(0, 0.49, -0.25, w * 0.7, 0.48, 0.09, frame);
+  at(0, 0.52, 0.11, w * 0.52, 0.16, 0.48, trouser);
+  at(0, 0.14, 0.33, w * 0.5, 0.38, 0.17, trouser);
+  at(0, 0.67, -0.06, w * 0.54, 0.39, 0.27, cloth);
+  for (const sign of [-1, 1]) at(sign * w * 0.39, 0.58, -0.02, 0.09, 0.25, 0.12, cloth);
+  figureHead(mesh,figureFrame(x,y,z,a),[-0.04,1.18,0],0.225,opt);
+}
+function lowPolyDog(mesh, x, y, z, a, opt = {}) {
+  const { box } = mesh, frame = figureFrame(x,y,z,a,opt.s || 1);
+  const scale = opt.s || 1, fur = rgb(opt.col || '#ad8a66'), dark = rgb('#5f5044'),
+    chest = rgb('#c6ab87'), nose = rgb('#392f2d'), c = Math.cos(a), s = Math.sin(a),
+    stride = opt.stride ?? 0;
+  const at = (along,side,level,width,height,length,paint,yaw=a) =>
+    box(x+(c*along-s*side)*scale,y+level*scale,z+(s*along+c*side)*scale,
+      width*scale,height*scale,length*scale,yaw,paint,true);
+  at(-0.07,0,0.36,0.24,0.23,0.59,fur);
+  at(0.17,0,0.29,0.275,0.30,0.24,fur);
+  at(-0.30,0,0.35,0.27,0.21,0.25,fur);
+  at(0.31,0,0.43,0.18,0.22,0.23,chest);
+  at(0.45,0,0.52,0.20,0.181,0.23,fur);
+  at(0.59,0,0.51,0.135,0.11,0.19,chest);
+  at(0.676,0,0.546,0.102,0.063,0.040,nose);
+  for (const side of [-1,1]) {
+    at(0.41,side*0.091,0.53,0.067,0.16,0.12,dark,a+side*0.19);
+    at(0.505,side*0.103,0.617,0.013,0.022,0.024,nose);
+    for (const front of [-1,1]) {
+      const leg = front === 1 ? 0.20 : -0.29, step = stride*side*front,
+        hip = [leg,0.40,side*0.102],
+        joint = [leg+0.02+step*0.42,0.20,side*0.11],
+        lift = Math.max(0,step)*0.44, paw = [leg+step,0.041+lift,side*0.117];
+      figureLimb(mesh,frame,hip,joint,0.093,0.073,fur);
+      figureLimb(mesh,frame,joint,paw,0.062,0.042,chest);
+      at(paw[0]+0.023,paw[2],lift,0.065,0.046,0.102,dark);
+    }
+  }
+  for (let i=0;i<4;i++) at(-0.41-i*0.069,stride*i*0.25,0.45+i*0.033,
+    0.089-i*0.013,0.084-i*0.014,0.11,fur,a+stride*2.5);
+}
+
+function lowPolyBird(mesh, x, y, z, a, opt = {}) {
+  const at = figureFrame(x,y,z,a,opt.s || 1), magpie = opt.magpie !== false,
+    black = rgb('#263038'), white = rgb('#dfdcd2'),
+    back = magpie ? rgb('#3b535e') : rgb(opt.col || '#858679');
+  figureVolume(mesh,at,[-0.012,0.133,0],[0.28,0.151,0.13],back);
+  figureVolume(mesh,at,[0.033,0.116,0],[0.23,0.106,0.143],white);
+  figureVolume(mesh,at,[0.127,0.211,0],[0.104,0.102,0.081],magpie ? black : back);
+  figureLimb(mesh,at,[0.156,0.205,0],[0.239,0.194,0],0.047,0.007,black);
+  figureLimb(mesh,at,[-0.093,0.145,0],[-(magpie ? 0.35 : 0.24),0.111,0],0.068,0.026,magpie ? black : back);
+  for (const side of [-1,1]) {
+    const fly = opt.flight != null, hinge = [0.04,0.144,0.051*side],
+      flap = fly ? Math.sin(opt.flight)*0.78 : 0,
+      wing = (u,h,v) => at(hinge[0]+u,hinge[1]+h+v*Math.sin(flap),hinge[2]+side*v*Math.cos(flap));
+    const span = fly ? 0.23 : 0.048;
+    figureShell(mesh,wing,[[-0.077,-0.019,span*0.41,0.16,span],
+      [-0.064,0.025,span*0.36,0.185,span*0.84]],back,FIGURE_SQUARE);
+    if (fly) {
+      mesh.quad(wing(-0.12,0.007,span*0.43),wing(0.012,0.006,span*0.73),
+        wing(-0.073,0.003,span*1.7),wing(-0.19,0.002,span*1.31),white);
+      mesh.tri(wing(-0.073,0.003,span*1.7),wing(-0.19,0.002,span*1.31),
+        wing(-0.19,0,span*1.97),black);
+    } else {
+      figureLimb(mesh,at,[0.011,0.086,side*0.033],[0.030,0.015,side*0.033],0.012,0.009,black);
+      figureLimb(mesh,at,[0.015,0.012,side*0.033],[0.061,0.012,side*0.045],0.012,0.010,black);
+    }
+  }
+}
+
+function drawSmallMammal(mesh, x, y, z, a, opt, hare) {
+  const scale = opt.s || 1, at = figureFrame(x,y,z,a,scale), fur = rgb(opt.col || (hare ? '#aa9178' : '#997450')),
+    light = rgb(hare ? '#d8c8b6' : '#c5a481'), dark = rgb('#423833'),
+    moving = opt.travel != null, wave = moving ? Math.sin(opt.travel*(hare ? 10 : 15)) : 0,
+    lift = Math.max(0,wave)*(hare ? 0.098 : 0.055),
+    body = (u,h,v,dimensions,paint) => figureVolume(mesh,at,[u,h+lift,v],dimensions,paint);
+  body(-0.075,0.174,0,[hare ? 0.34 : 0.27,0.218,0.177],fur);
+  body(0.098,0.209,0,[0.165,0.159,0.132],light);
+  body(0.145,0.273,0,[0.16,0.135,0.121],fur);
+  body(0.211,0.242,0,[0.086,0.077,0.081],light);
+  body(0.256,0.250,0,[0.032,0.034,0.044],dark);
+  if (hare) body(-0.262,0.169,0,[0.109,0.086,0.104],light);
+  else {
+    body(-0.245,0.303,wave*0.037,[0.16,0.35,0.143],fur);
+    body(-0.169,0.449,wave*0.025,[0.178,0.142,0.141],fur);
+    body(-0.108,0.473,wave*0.012,[0.124,0.093,0.112],light);
+  }
+  for (const side of [-1,1]) {
+    const ear = [0.107,0.32+lift,side*0.044], tip = [hare ? 0.035 : 0.104,(hare ? 0.53 : 0.385)+lift,side*0.061];
+    figureLimb(mesh,at,ear,tip,hare ? 0.057 : 0.041,hare ? 0.026 : 0.013,fur);
+    figureLimb(mesh,at,[ear[0]+0.029,ear[1]+0.019,ear[2]],
+      [tip[0]+0.013,tip[1]-0.012,tip[2]],0.022,0.01,light);
+    body(0.170,0.281,side*0.058,[0.027,0.027,0.019],dark);
+    body(-0.117,0.117,side*0.077,[0.205,0.146,0.097],fur);
+    const front = [0.131-wave*0.072,0.023+lift*0.52,side*0.056];
+    figureLimb(mesh,at,[0.115,0.155+lift,front[2]],front,0.048,0.031,light);
+    figureVolume(mesh,at,front,[0.088,0.040,0.044],light);
+    figureVolume(mesh,at,[-0.094+wave*0.116,0.028+lift*0.55,side*0.083],
+      [hare ? 0.161 : 0.107,0.047,0.064],fur);
+  }
+}
+
+function lowPolyRabbit(mesh, x, y, z, a, opt = {}) {
+  drawSmallMammal(mesh,x,y,z,a,opt,true);
+}
+function lowPolySquirrel(mesh, x, y, z, a, opt = {}) {
+  drawSmallMammal(mesh,x,y,z,a,opt,false);
+}

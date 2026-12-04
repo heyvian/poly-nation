@@ -65,21 +65,35 @@ def verify_crowd_exposure(page):
       updateCrowdExposure(gpu.crowd,history,10);
       gpu.crowd[0].point = [0,0,-3];
       updateCrowdExposure(gpu.crowd,history,10.15);
+      const drawArrays = gl.drawArrays.bind(gl);
+      let figureDraws = 0;
+      gl.drawArrays = (mode,offset,count) => {
+        if (mode === gl.TRIANGLES && count === gpu.lengths.crowd) figureDraws++;
+        drawArrays(mode,offset,count);
+      };
       paint();
-      const trail = pixel(58,128), leading = pixel(198,128);
+      const trail = pixel(78,128), leading = pixel(198,128);
+      const trailDraws = figureDraws;
       updateCrowdExposure(gpu.crowd,history,10.5);
       paint();
-      const still = pixel(128,128), cleared = pixel(58,128);
+      const still = pixel(128,128), cleared = pixel(78,128);
       const styles = Array.from({length:77},(_,i)=>visitorAppearance(i));
+      const plantedA = figureStep(0.08,1.68,-1), plantedB = figureStep(0.19,1.68,-1),
+        swing = figureStep(0.19,1.68,1);
       releaseModelRenderer(gl,gpu);
       canvas.remove();
-      return {background,trail,leading,still,cleared,tones:new Set(styles.map(s=>s.skin)).size,
+      return {background,trail,leading,still,cleared,trailDraws,tones:new Set(styles.map(s=>s.skin)).size,
         shorter:styles.some(s=>s.h<1.25),older:styles.some(s=>s.hair==='#c2b8ad'),
+        hairstyles:[...new Set(styles.map(s=>s.hairStyle))],
+        footContact:plantedA[1] === 0 && plantedB[1] === 0 &&
+          Math.abs(plantedA[0]-plantedB[0]-0.11) < 1e-6 && swing[1] > 0,
         aids:styles.filter(s=>s.aid).map(s=>s.aid)};
     }""")
     assert abs(result['still'] / result['background'] - .35) < .025, result
     assert result['trail'] < result['background'] == result['leading'] == result['cleared'], result
     assert result['tones'] == 8 and result['shorter'] and result['older'], result
+    assert result['trailDraws'] == 1 and result['footContact'], result
+    assert {'short','long','bald'} <= set(result['hairstyles']), result
     assert set(result['aids']) == {'cane', 'crutch'}, result
 
 

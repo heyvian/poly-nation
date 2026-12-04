@@ -12,37 +12,30 @@ function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, 
     const touring = a.districtTrip && districtExtent !== undefined && (!districtExtent || Math.hypot(x, z) < districtExtent);
     if ((!a.active && !touring) || (a.kind === 'human' ? !state.showPeople : !state.showAnimals)) continue;
     if (y >= cut || (!roofVisible && y >= g.roofLevel * g.floorHeight)) continue;
-    if (a.kind === 'human') drawExposurePerson(b,'building-' + a.i,a.p,figure => {
-      const style = expose ? visitorAppearance(a.i,a.style,a.wheelchair || a.rideSeat != null) : a.style;
+    const travelTarget = touring && !(a.districtTrip.dwell > 0)
+      ? a.districtTrip.points[a.districtTrip.step] : a.wait <= 0 ? a.path?.[a.step]?.p : null,
+      edge = a.path?.[a.step], groundTravel = !a.onClimb && !a.onSlide && edge?.kind !== 'lift',
+      offset = travelTarget && sub(travelTarget,a.p), run = offset ? Math.hypot(offset[0],offset[2]) : 0,
+      advance = offset && groundTravel && run > 0.01
+        ? Math.min(1,(occupancy.stepBalance || 0)*(touring ? a.speed : edge?.speed ?? a.speed)/Math.hypot(...offset)) : 0,
+      p = advance ? drawingMix(a.p,travelTarget,advance) : a.p,
+      travel = run > 0.01 && groundTravel ? (a.travel ?? 0)+run*advance : undefined;
+    if (a.kind === 'human') drawExposurePerson(b,'building-' + a.i,p,figure => {
+      const style = a.appearance ??= visitorAppearance(a.i,a.style,a.wheelchair);
       if (a.rideSeat != null) {
-        const h = style.h || 1.68,
-          co = rgb(style.cloth || '#7e97b8'),
-          sk = rgb(style.skin || '#d9b28b');
-        figure.box(x, y, z, 0.34, 0.45 * h, 0.22, a.angle, co);
-        figure.box(
-          x + 0.19 * Math.cos(a.angle),
-          y - 0.23,
-          z + 0.19 * Math.sin(a.angle),
-          0.32,
-          0.45,
-          0.19,
-          a.angle,
-          rgb('#555b60')
-        );
-        figure.box(x, y + 0.45 * h, z, 0.2, 0.22, 0.2, a.angle, sk);
-        if (expose) figure.box(x,y+0.45*h+0.18,z,0.215,0.06,0.21,a.angle,rgb(style.hair),true);
-      } else if (a.wheelchair) lowPolyWheelchair(figure.box, figure.quad, figure.tri, x, y, z, a.angle, style);
-      else lowPolyPerson(figure.box, x, y, z, a.angle, touring
-        ? { ...style, stride: Math.sin(occupancy.clock * a.speed * 10.9) * 0.102 } : style);
+        const frame = figureFrame(...p,a.angle);
+        drawDistrictSeatedPerson(figure,(u,v,h)=>frame(u,h,v),a.i,1,style);
+      } else if (a.wheelchair) lowPolyWheelchair(figure,...p,a.angle,style);
+      else lowPolyPerson(figure,...p,a.angle,{ ...style,travel });
     });
-    else if (a.kind === 'dog') lowPolyDog(b.box, x, y, z, a.angle, a.style);
+    else if (a.kind === 'dog') lowPolyDog(b,...p,a.angle,{ ...a.style,stride:travel == null ? 0 : Math.sin(travel*9)*0.075 });
     else if (a.kind === 'bird') {
-      const flight = a.path
-        ? Math.min(2.1, 0.7 + Math.abs(Math.sin((occupancy.clock || 0) * 2 + a.i)) * 0.9)
-        : 0.02;
-      lowPolyBird(b.box, x, y + flight, z, a.angle, a.style);
-    } else if (a.kind === 'rabbit') lowPolyRabbit(b.box, x, y, z, a.angle, a.style);
-    else lowPolySquirrel(b.box, x, y, z, a.angle, a.style);
+      const flight = a.path ? 0.90+Math.sin(occupancy.clock*1.9+a.i)*0.33 : 0;
+      lowPolyBird(b,p[0],p[1]+flight,p[2],a.angle,{
+        ...a.style,magpie:a.i%3 !== 1,flight:flight ? (occupancy.clock+(occupancy.stepBalance || 0))*22+a.i : undefined
+      });
+    } else if (a.kind === 'rabbit') lowPolyRabbit(b,...p,a.angle,{ ...a.style,travel });
+    else lowPolySquirrel(b,...p,a.angle,{ ...a.style,travel });
   }
   return b;
 }
@@ -100,7 +93,7 @@ function updateCrowdExposure(people, history, now) {
       const elapsed = now-last.time, delta = sub(point,last.point), distance = Math.hypot(...delta);
       if (distance > 0.001 || elapsed > 0.25) {
         const length = elapsed > 0.008 && elapsed < 0.56 && distance/elapsed < 80
-          ? Math.min(1.55,distance*0.43/elapsed) : 0;
+          ? Math.min(0.68,distance*0.33/elapsed) : 0;
         history.set(key,{ point,time:now,trail:distance ? delta.map(d=>d*length/distance) : [0,0,0] });
       }
     }
@@ -108,9 +101,6 @@ function updateCrowdExposure(people, history, now) {
   }
   for (const key of history.keys()) if (!present.has(key)) history.delete(key);
 }
-
-const CROWD_EXPOSURE = [0.04,0.06,0.08,0.11,0.15,0.20,0.36].map((weight,i,all) =>
-  [(i/(all.length-1))-1,1-Math.pow(0.35,weight)]);
 
 function refreshPopulationReadout() {
   $('simPeople').textContent = occupancy.people.filter((a) => a.active).length;
@@ -375,7 +365,7 @@ function createWebGLRenderer(gl) {
     uniform vec3 uTarget,uRight,uUp,uBack;
     uniform vec2 uScale;
     uniform float uDepth;
-    uniform vec3 uLens;
+    uniform vec3 uLens,uCrowdPivot;
     uniform vec4 uTint,uSiteSun,uCrowd;
     uniform vec4 uSiteLight;
     uniform vec3 uSiteColor;
@@ -384,7 +374,13 @@ function createWebGLRenderer(gl) {
     varying mediump vec3 vNormal;
     varying mediump float vFinish, vDirect, vDistance;
     void main() {
-      vWorld = aPosition + uCrowd.xyz;
+      float trailLength = length(uCrowd.xyz);
+      float backEdge = 0.;
+      if (trailLength > .001) {
+        float along = dot(aPosition-uCrowdPivot,uCrowd.xyz)/trailLength;
+        backEdge = 1.-smoothstep(-.24,.10,along);
+      }
+      vWorld = aPosition - uCrowd.xyz*backEdge;
       vec3 p = vWorld - uTarget;
       float distance = -dot(p,uBack);
       vDistance = uLens.x > .5 ? max(1.,distance) : 1.;
@@ -415,7 +411,8 @@ function createWebGLRenderer(gl) {
       float highlight = rideLens ? 0. : (gloss + sheen*uSiteLight.y) * pow(max(0.,
         dot(n, normalize(sun + (uLens.x > .5 ? normalize(-p) : uBack)))), vFinish == 8. ? 5. : 14.);
       float opacity = (uSiteSun.w > 0. && aColor.r > 1.1 && aColor.a < 1.) ? aColor.a * uSiteLight.z : min(aColor.a, 1.);
-      vColor = vec4(mix(mix(base, vec3(1.), highlight), uTint.rgb, uTint.a), opacity * uCrowd.w);
+      float fade = 1.-.83*smoothstep(.30,1.,backEdge)*smoothstep(.025,.20,trailLength);
+      vColor = vec4(mix(mix(base, vec3(1.), highlight), uTint.rgb, uTint.a), opacity*uCrowd.w*fade);
     }`;
   const f = `
     precision mediump float;
@@ -513,7 +510,7 @@ function createWebGLRenderer(gl) {
     const at = {};
     for (const name of ['aPosition', 'aNormal', 'aColor', 'aFinish']) at[name] = gl.getAttribLocation(p, name);
     const u = {};
-    for (const name of ['uTarget', 'uRight', 'uUp', 'uBack', 'uScale', 'uDepth', 'uLens', 'uTint', 'uCrowd',
+    for (const name of ['uTarget', 'uRight', 'uUp', 'uBack', 'uScale', 'uDepth', 'uLens', 'uTint', 'uCrowd', 'uCrowdPivot',
       'uLightField', 'uLightGeometry', 'uLightData', 'uLightControls', 'uLightOrigin', 'uLightFrame', 'uSiteSun', 'uSiteLight', 'uSiteColor',
       'uFinishAtlas', 'uSurfaceScale', 'uSunDepth', 'uShadowOrigin', 'uShadowRight', 'uShadowUp', 'uShadowSun', 'uShadowData'])
       u[name] = gl.getUniformLocation(p, name);
@@ -1292,16 +1289,13 @@ function paintWebGL(
       gl.enable(gl.STENCIL_TEST);
       gl.stencilOp(gl.KEEP,gl.KEEP,gl.REPLACE);
     } else gl.enable(gl.CULL_FACE);
-    const samples = gpu.stencil ? CROWD_EXPOSURE : [[0,0.65]];
-    // A single coverage contribution per shutter sample keeps overlapping body parts translucent.
-    for (const [index,[offset,opacity]] of samples.entries()) {
-      if (gpu.stencil) gl.stencilFunc(gl.NOTEQUAL,index+1,255);
-      for (const { person } of visible) {
-        const [x,y,z] = person.trail, still = x === 0 && y === 0 && z === 0;
-        if (still && offset !== 0) continue;
-        gl.uniform4f(u.uCrowd,x*offset,y*offset,z*offset,still ? 0.65 : opacity);
-        gl.drawArrays(gl.TRIANGLES,person.start/10,(person.end-person.start)/10);
-      }
+    // One silhouette per figure. Its trailing surface fades in the direction of travel.
+    if (gpu.stencil) gl.stencilFunc(gl.NOTEQUAL,1,255);
+    for (const { person } of visible) {
+      const [x,y,z] = person.trail;
+      gl.uniform3fv(u.uCrowdPivot,person.point);
+      gl.uniform4f(u.uCrowd,x,y,z,0.65);
+      gl.drawArrays(gl.TRIANGLES,person.start/10,(person.end-person.start)/10);
     }
     if (gpu.stencil) gl.disable(gl.STENCIL_TEST);
     else gl.disable(gl.CULL_FACE);

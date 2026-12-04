@@ -215,13 +215,13 @@ function drawDistrictVisitors(people, visible, mesh = meshBuilder()) {
     const p = a.pose ?? a.p;
     if (!visible(p)) continue;
     if (state.showPeople) drawExposurePerson(mesh,'district-'+a.i,p,figure => {
-      const style = mesh.exposure ? visitorAppearance(a.i + 37,a.style) : a.style;
-      lowPolyPerson(figure.box,p[0],p[1]+0.022,p[2],a.angle,{ ...style,stride:Math.sin(a.travel*10.9)*0.102 });
+      const style = a.appearance ??= visitorAppearance(a.i+37,a.style);
+      lowPolyPerson(figure,p[0],p[1]+0.022,p[2],a.angle,{ ...style,travel:a.pause > 0 ? undefined : a.travel });
     });
     if (a.dog && state.showAnimals) {
       const facing = [Math.cos(a.angle),Math.sin(a.angle)];
-      lowPolyDog(mesh.box,p[0]-facing[0]*0.89,p[1]+0.015,p[2]-facing[1]*0.89,a.angle,
-        {s:0.9,stride:Math.sin(a.travel*9)*0.058});
+      lowPolyDog(mesh,p[0]-facing[0]*0.89,p[1]+0.015,p[2]-facing[1]*0.89,a.angle,
+        {s:0.9,stride:a.pause > 0 ? 0 : Math.sin(a.travel*9)*0.058});
     }
   }
   return mesh;
@@ -286,6 +286,7 @@ function advanceSiteBuildingTour(a, dt) {
   while (trip.step < trip.points.length && remaining > 0) {
     const target = trip.points[trip.step], delta = sub(target,a.p), length = Math.hypot(...delta);
     if (Math.hypot(delta[0],delta[2]) > 0.01) a.angle = Math.atan2(delta[2],delta[0]);
+    if (length > 0) a.travel = (a.travel ?? 0) + Math.hypot(delta[0],delta[2])*Math.min(1,remaining/length);
     if (length > remaining) {
       a.p = drawingMix(a.p,target,remaining/length);
       return false;

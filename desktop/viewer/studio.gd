@@ -612,7 +612,8 @@ func _verify_site_life() -> bool:
 	if not population.actors.is_empty():
 		population.advance(0.1,focus,true,true)
 		var bodies: MultiMesh = population.batches.human_body
-		if bodies.visible_instance_count == 0:
+		var distant: MultiMesh = population.batches.human_body_far
+		if bodies.visible_instance_count + distant.visible_instance_count == 0:
 			_fail("The fitted site activity did not produce any visible figures.")
 			return false
 		var start := population._place(population.actors[0],0.0,focus).origin
@@ -620,24 +621,32 @@ func _verify_site_life() -> bool:
 		if start.is_equal_approx(population._place(population.actors[0],0.0,focus).origin):
 			_fail("Native figures did not progress along their routes.")
 			return false
-		var direct := bodies.visible_instance_count
+		var direct := bodies.visible_instance_count + distant.visible_instance_count
 		population.set_exposure(true)
+		population.advance(0.0,focus,true,true)
+		if bodies.visible_instance_count + distant.visible_instance_count != direct:
+			_fail("Explore rendered additional poses to make the trail.")
+			return false
 		population.advance(0.08,focus,true,true)
-		if bodies.visible_instance_count <= direct:
-			_fail("Explore did not sample the moving figures across the shutter interval.")
+		if population.human_trail.length() <= 0.01:
+			_fail("Explore did not send moving figures to the trail shader.")
 			return false
 		if not population.passengers.is_empty():
+			var previous: Array[Vector3] = []
+			for passenger in population.passengers:
+				previous.append(passenger.previous)
 			site_motion.advance(0.16)
 			population.advance(0.16,focus,true,true)
-			var visible_trails := false
-			for passenger in population.passengers:
-				visible_trails = visible_trails or not passenger.ghosts.is_empty()
-			if not visible_trails:
+			var passenger_trails := false
+			for i in population.passengers.size():
+				var pos: Vector3 = population.passengers[i].previous
+				passenger_trails = passenger_trails or population._motion_trail(pos-previous[i],0.16).length() > 0.01
+			if not passenger_trails:
 				_fail("Motion trails were missing from the baked ride or canal passengers.")
 				return false
 		population.set_exposure(false)
 		population.advance(0.0,focus,false,false)
-		if bodies.visible_instance_count != 0:
+		if bodies.visible_instance_count + distant.visible_instance_count != 0:
 			_fail("The population visibility controls did not hide its geometry.")
 			return false
 	print("NATIVE_LIFE tracks=%d figures=%d" % [scene_meta.life.tracks.size(),population.actors.size()])

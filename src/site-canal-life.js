@@ -108,7 +108,7 @@ function drawSiteCanalLife(mesh, routes, time, nativeMotion = false) {
     const rider = (atSeat,style,facing = 1) => {
       if (nativeMotion) mark(true);
       drawExposurePerson(mesh,route.id,atSeat(0,0,0.35),figure =>
-        drawDistrictSeatedPerson(figure,atSeat,style,facing,nativeMotion || Boolean(mesh.exposure)));
+        drawDistrictSeatedPerson(figure,atSeat,style,facing));
       if (nativeMotion) mark();
     };
     mark();
@@ -130,10 +130,9 @@ function drawSiteCanalLife(mesh, routes, time, nativeMotion = false) {
         balance = kind==='iceWalk' ? 0 : 0.04*glide;
       if (nativeMotion) mark(true);
       drawExposurePerson(mesh,route.id,[x,y,z],figure => {
-        const opts = {h:1.69,cloth:['#a06553','#556c86','#826347'][i%3],
-          stride:glide*(kind==='iceWalk'?0.115:0.047)};
-        lowPolyPerson(figure.box,x,y+0.03,z,angle,nativeMotion || mesh.exposure
-          ? visitorAppearance(i+79,opts,kind !== 'iceWalk') : opts);
+        const opts = {cloth:['#a06553','#556c86','#826347'][i%3],
+          travel:kind === 'iceWalk' && !nativeMotion ? time*route.lengths.at(-1)/route.duration : undefined};
+        lowPolyPerson(figure,x,y+0.03,z,angle,visitorAppearance(i+79,opts,kind !== 'iceWalk'));
       });
       if (nativeMotion) mark();
       if (kind !== 'iceWalk') for (const side of [-1,1]) {
@@ -148,30 +147,23 @@ function drawSiteCanalLife(mesh, routes, time, nativeMotion = false) {
 }
 
 // Seat-relative joints are shared by the boats and amusement rides.
-function drawDistrictSeatedPerson(mesh, at, style, facing = 1, diverse = false) {
-  const appearance = diverse ? visitorAppearance(style + 62,{},true) : {};
-  if (diverse) {
-    const seat = at, s = appearance.seatScale;
-    at = (u,v,h) => seat(u*s,v*s,h*s);
-  }
-  const coats = ['#aa6749','#658987','#6d6d87','#797246','#ba915c','#995f6d'],
-    skin = rgb(appearance.skin ?? ['#d5a789','#996c56','#dbb68d','#bb8c70'][style%4]), coat = rgb(coats[style%coats.length]),
-    trouser = rgb('#414d50'), hair = rgb(appearance.hair ?? (style%6 ? '#483936' : '#766658')),
-    body = (u,v,y,depth,width,height,paint) => {
-      const ring = lift=>[at(u-depth/2,v-width/2,lift),at(u+depth/2,v-width/2,lift),
-        at(u+depth/2,v+width/2,lift),at(u-depth/2,v+width/2,lift)];
-      const a=ring(y), b=ring(y+height);
-      mesh.quad(...b,paint);
-      for (let j=0;j<4;j++) mesh.quad(a[j],a[(j+1)%4],b[(j+1)%4],b[j],paint);
-    };
-  body(-0.015*facing,0,0.07,0.23,0.34,0.43,coat);
-  body(0.02*facing,0,0.50,0.17,0.17,0.21,skin);
-  body(-0.01*facing,0,0.66,0.21,0.185,appearance.hairStyle === 'curly' ? 0.134 : 0.095,hair);
-  if (appearance.hairStyle === 'long') body(-0.085*facing,0,0.43,0.075,0.17,0.24,hair);
+function drawDistrictSeatedPerson(mesh, at, style, facing = 1, appearance = visitorAppearance(style+62,{},true)) {
+  const s = appearance.seatScale, frame = (u,h,v) => at(u*s*facing,v*s*facing,h*s),
+    coats = ['#aa6749','#658987','#6d6d87','#797246','#ba915c','#995f6d'],
+    coat = rgb(appearance.cloth ?? coats[style%coats.length]), skin = rgb(appearance.skin),
+    trousers = rgb('#414d50'), shoes = rgb('#363939');
+  figureShell(mesh,frame,[[-0.01,0.06,0,0.225,0.30],[0,0.36,0,0.23,0.39],[-0.016,0.45,0,0.16,0.335]],coat);
+  figureLimb(mesh,frame,[-0.008,0.40,0],[0.01,0.52,0],0.11,0.092,skin);
+  figureHead(mesh,frame,[0.01,0.58,0],0.219,appearance);
   for (const side of [-1,1]) {
-    drawAssemblyMember(mesh,at(0,side*0.09,0.09),at(0.25*facing,side*0.11,0.06),0.115,trouser);
-    drawAssemblyMember(mesh,at(0.25*facing,side*0.11,0.06),at(0.27*facing,side*0.11,-0.19),0.083,trouser);
-    drawAssemblyMember(mesh,at(0,side*0.17,0.40),at(0.22*facing,side*0.20,0.22),0.095,coat);
+    const knee = [0.245,0.061,side*0.107], ankle = [0.267,-0.17,side*0.109],
+      elbow = [0.097,0.23,side*0.22], hand = [0.22,0.19,side*0.183];
+    figureLimb(mesh,frame,[0,0.087,side*0.09],knee,0.132,0.106,trousers);
+    figureLimb(mesh,frame,knee,ankle,0.106,0.077,trousers);
+    figureLimb(mesh,frame,ankle,[0.365,-0.185,ankle[2]],0.069,0.062,shoes);
+    figureLimb(mesh,frame,[0,0.38,side*0.187],elbow,0.100,0.085,coat);
+    figureLimb(mesh,frame,elbow,hand,0.080,0.058,coat);
+    figureLimb(mesh,frame,hand,[0.274,0.178,hand[2]],0.059,0.049,skin);
   }
 }
 
@@ -190,7 +182,7 @@ function drawDistrictRidePassengers(mesh, motion, plan, limit, nativeMotion = fa
     for (const [i,[at,style,facing]] of frames.entries()) {
       if (used >= limit) break;
       drawExposurePerson(mesh,'ride-'+binding+'-'+i,at(0,0,0.35),figure =>
-        drawDistrictSeatedPerson(figure,at,style,facing,nativeMotion || Boolean(mesh.exposure)));
+        drawDistrictSeatedPerson(figure,at,style,facing));
       used++;
     }
   };

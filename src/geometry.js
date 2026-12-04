@@ -310,241 +310,6 @@ function meshBuilder() {
   };
 }
 
-// The occupancy simulation supplies poses and positions for these people and
-// animals. Their meshes express scale and variety independently of route finding.
-function visitorAppearance(index, original = {}, seated = false) {
-  const rng = random(Math.imul(index + 1, 0x6c8e9cf5) >>> 0),
-    choose = values => values[Math.floor(rng() * values.length)],
-    age = index % 10,
-    skin = choose(['#e3ba99','#cca07d','#b77e5e','#a16c55','#815446','#613f37','#d6a37f','#edc8ac']),
-    hair = age >= 8 ? choose(['#77706d','#c2b8ad','#a49c94','#504844']) :
-      choose(['#302725','#48332b','#643d30','#ba9463','#262426','#79513c']),
-    hairStyle = choose(['short','long','curly','cropped']),
-    h = age < 2 ? 1.03 + rng() * 0.29 : age === 2 ? 1.39 + rng() * 0.24 : 1.54 + rng() * 0.36,
-    w = (age < 2 ? 0.39 : 0.51) + rng() * 0.20,
-    aid = seated ? null : index % 13 === 4 ? 'cane' : index % 23 === 9 ? 'crutch' : null;
-  return { ...original, h,w,skin,hair,hairStyle,aid,seatScale: 0.63 + h * 0.22 };
-}
-
-function exposurePeopleMesh() {
-  const mesh = meshBuilder();
-  return { ...mesh, people: [], box: (x,y,z,w,h,d,angle,color) => mesh.box(x,y,z,w,h,d,angle,color) };
-}
-
-// Each range contains only the figure and anything it is wearing or carrying.
-function drawExposurePerson(mesh, key, point, draw) {
-  if (!mesh.exposure) return draw(mesh);
-  const layer = mesh.exposure, start = layer.solid.length;
-  draw(layer);
-  layer.people.push({ key, point: [...point], start, end: layer.solid.length });
-}
-
-function lowPolyPerson(box, x, y, z, a, opt = {}) {
-  const h = opt.h || 1.68,
-    w = opt.w || 0.56,
-    skin = rgb(opt.skin || '#d9b28b'),
-    cloth = rgb(opt.cloth || '#7e97b8'),
-    dark = rgb(opt.dark || '#6b6b71'),
-    hair = rgb(opt.hair || '#6d5a49'),
-    stroll = opt.stroll || 0, stride = opt.stride || 0;
-  const T = [-Math.sin(a), Math.cos(a)],
-    legH = h * 0.44,
-    torsoH = h * 0.34,
-    head = h * 0.15;
-  for (const side of [-1, 1]) {
-    const sx = side * (w * 0.14 + stroll * side * 0.03),
-      px = x + sx * T[0] + Math.cos(a) * side * stride,
-      pz = z + sx * T[1] + Math.sin(a) * side * stride;
-    box(px, y, pz, w * 0.16, legH, w * 0.16, a, dark, true);
-  }
-  box(x, y + legH, z, w * 0.44, torsoH, w * 0.22, a, cloth, true);
-  for (const side of [-1, 1]) {
-    const px = x + side * w * 0.29 * T[0],
-      pz = z + side * w * 0.29 * T[1];
-    box(
-      px,
-      y + legH + torsoH * 0.19,
-      pz,
-      w * 0.1,
-      torsoH * 0.72,
-      w * 0.1,
-      a + (side < 0 ? 0.25 : -0.25),
-      cloth,
-      true
-    );
-  }
-  box(x, y + legH + torsoH, z, head * 0.72, head, head * 0.72, a, skin, true);
-  const cap = opt.hairStyle === 'curly' ? 0.27 : opt.hairStyle === 'cropped' ? 0.11 : 0.18;
-  box(x, y + legH + torsoH + head * 0.9, z, head * 0.8, head * cap, head * 0.8, a, hair, true);
-  if (opt.hairStyle === 'long' || opt.hairStyle === 'curly') {
-    box(x - Math.cos(a) * head * 0.3, y + legH + torsoH - head * 0.11,
-      z - Math.sin(a) * head * 0.3, head * 0.71, head * 0.97, head * 0.43,a,hair,true);
-  }
-  if (opt.aid) {
-    const forward = (opt.stride || 0) * 0.48 + 0.12, side = -w * 0.38,
-      px = x + side * T[0] + Math.cos(a) * forward, pz = z + side * T[1] + Math.sin(a) * forward,
-      crutch = opt.aid === 'crutch', shaft = rgb(crutch ? '#758581' : '#664937');
-    box(px,y,pz,0.035,h*(crutch ? 0.74 : 0.50),0.035,a,shaft,true);
-    box(px,y+h*(crutch ? 0.73 : 0.49),pz,0.048,0.028,crutch ? 0.18 : 0.13,a,dark,true);
-    if (crutch) box(px,y+h*0.51,pz,0.043,0.029,0.115,a,dark,true);
-  }
-}
-function lowPolyWheelchair(box, quad, tri, x, y, z, a, opt = {}) {
-  const w = opt.w || 0.7,
-    skin = rgb(opt.skin || '#d6ad86'),
-    cloth = rgb(opt.cloth || '#8b79b9'),
-    frame = rgb('#70757e'),
-    wheel = rgb('#50545a'),
-    trouser = rgb('#555b60');
-  const T = [-Math.sin(a), 0, Math.cos(a)],
-    D = [Math.cos(a), 0, Math.sin(a)];
-  function at(t, h, d, W, H, L, col) {
-    box(x + t * T[0] + d * D[0], y + h, z + t * T[2] + d * D[2], W, H, L, a, col, true);
-  }
-  function wheelMesh(t, d, r) {
-    const pts = (th, off) => [
-      x + (t + off) * T[0] + (d + r * Math.cos(th)) * D[0],
-      y + r + r * Math.sin(th),
-      z + (t + off) * T[2] + (d + r * Math.cos(th)) * D[2]
-    ];
-    for (let j = 0; j < 12; j++) {
-      const u = (j * TAU) / 12,
-        v = ((j + 1) * TAU) / 12;
-      quad(pts(u, -0.035), pts(v, -0.035), pts(v, 0.035), pts(u, 0.035), wheel);
-      for (const sign of [-1, 1]) {
-        const q = t + sign * 0.035;
-        const c = [x + q * T[0] + d * D[0], y + r, z + q * T[2] + d * D[2]],
-          u0 = pts(u, sign * 0.035),
-          v0 = pts(v, sign * 0.035);
-        if (sign < 0) tri(c, v0, u0, frame);
-        else tri(c, u0, v0, frame);
-      }
-    }
-  }
-  for (const sign of [-1, 1]) {
-    wheelMesh(sign * w * 0.46, -0.12, 0.3);
-    wheelMesh(sign * w * 0.36, 0.32, 0.1);
-  }
-  at(0, 0.43, 0, w * 0.76, 0.08, 0.58, frame);
-  at(0, 0.49, -0.25, w * 0.7, 0.48, 0.09, frame);
-  at(0, 0.52, 0.11, w * 0.52, 0.16, 0.48, trouser);
-  at(0, 0.14, 0.33, w * 0.5, 0.38, 0.17, trouser);
-  at(0, 0.67, -0.06, w * 0.54, 0.39, 0.27, cloth);
-  for (const sign of [-1, 1]) at(sign * w * 0.39, 0.58, -0.02, 0.09, 0.25, 0.12, cloth);
-  at(0, 1.06, -0.06, 0.23, 0.24, 0.22, skin);
-  at(0, 1.27, -0.06, 0.25, opt.hairStyle === 'curly' ? 0.09 : 0.065, 0.24, rgb(opt.hair || '#66564a'));
-  if (opt.hairStyle === 'long') at(0,1.04,-0.14,0.23,0.28,0.10,rgb(opt.hair));
-}
-function lowPolyDog(box, x, y, z, a, opt = {}) {
-  const scale = opt.s || 1, fur = rgb(opt.col || '#ad8a66'), dark = rgb('#5f5044'),
-    chest = rgb('#c6ab87'), nose = rgb('#392f2d'), c = Math.cos(a), s = Math.sin(a),
-    stride = opt.stride ?? 0;
-  const at = (along,side,level,width,height,length,paint,yaw=a) =>
-    box(x+(c*along-s*side)*scale,y+level*scale,z+(s*along+c*side)*scale,
-      width*scale,height*scale,length*scale,yaw,paint,true);
-  at(-0.07,0,0.36,0.24,0.23,0.59,fur);
-  at(0.17,0,0.29,0.275,0.30,0.24,fur);
-  at(-0.30,0,0.35,0.27,0.21,0.25,fur);
-  at(0.31,0,0.43,0.18,0.22,0.23,chest);
-  at(0.45,0,0.52,0.20,0.181,0.23,fur);
-  at(0.59,0,0.51,0.135,0.11,0.19,chest);
-  at(0.676,0,0.546,0.102,0.063,0.040,nose);
-  for (const side of [-1,1]) {
-    at(0.41,side*0.091,0.53,0.067,0.16,0.12,dark,a+side*0.19);
-    at(0.505,side*0.103,0.617,0.013,0.022,0.024,nose);
-    for (const front of [-1,1]) {
-      const leg = front===1 ? 0.20 : -0.29, step = stride*side*front;
-      at(leg+step*0.35,side*0.104,0.18,0.085,0.22,0.105,fur);
-      at(leg+step,side*0.117,0.025,0.052,0.17,0.061,chest);
-      at(leg+step+0.028,side*0.117,0.015,0.065,0.046,0.102,dark);
-    }
-  }
-  for (let i=0;i<4;i++) at(-0.41-i*0.069,stride*i*0.25,0.45+i*0.033,
-    0.089-i*0.013,0.084-i*0.014,0.11,fur,a+stride*2.5);
-}
-function lowPolyBird(box, x, y, z, a, opt = {}) {
-  const s = opt.s || 1,
-    col = rgb(opt.col || '#8a8f6a');
-  box(x, y + 0.08 * s, z, 0.18 * s, 0.12 * s, 0.12 * s, a, col, true);
-  box(
-    x + 0.11 * s * Math.cos(a),
-    y + 0.12 * s,
-    z + 0.11 * s * Math.sin(a),
-    0.08 * s,
-    0.06 * s,
-    0.06 * s,
-    a,
-    col,
-    true
-  );
-  for (const side of [-1, 1])
-    box(
-      x + side * 0.11 * s * -Math.sin(a),
-      y + 0.11 * s,
-      z + side * 0.11 * s * Math.cos(a),
-      0.14 * s,
-      0.02 * s,
-      0.08 * s,
-      a + side * 0.3,
-      rgb(opt.wing || '#727758'),
-      true
-    );
-}
-function lowPolyRabbit(box, x, y, z, a, opt = {}) {
-  const s = opt.s || 1,
-    col = rgb(opt.col || '#c7b9a6');
-  box(x, y + 0.13 * s, z, 0.24 * s, 0.18 * s, 0.14 * s, a, col, true);
-  box(
-    x + 0.12 * s * Math.cos(a),
-    y + 0.2 * s,
-    z + 0.12 * s * Math.sin(a),
-    0.12 * s,
-    0.11 * s,
-    0.11 * s,
-    a,
-    col,
-    true
-  );
-  for (const side of [-1, 1])
-    box(
-      x + 0.16 * s * Math.cos(a) + side * 0.03 * -Math.sin(a),
-      y + 0.34 * s,
-      z + 0.16 * s * Math.sin(a) + side * 0.03 * Math.cos(a),
-      0.03 * s,
-      0.18 * s,
-      0.03 * s,
-      a,
-      col,
-      true
-    );
-}
-function lowPolySquirrel(box, x, y, z, a, opt = {}) {
-  const s = opt.s || 1,
-    col = rgb(opt.col || '#9f8063');
-  box(x, y + 0.12 * s, z, 0.22 * s, 0.17 * s, 0.12 * s, a, col, true);
-  box(
-    x + 0.11 * s * Math.cos(a),
-    y + 0.19 * s,
-    z + 0.11 * s * Math.sin(a),
-    0.09 * s,
-    0.1 * s,
-    0.09 * s,
-    a,
-    col,
-    true
-  );
-  box(
-    x - 0.12 * s * Math.cos(a),
-    y + 0.26 * s,
-    z - 0.12 * s * Math.sin(a),
-    0.08 * s,
-    0.25 * s,
-    0.08 * s,
-    a - 0.4,
-    col,
-    true
-  );
-}
 // Use a separate vertex value for dim ride lenses so coloured paint and sheen
 // remain distinct from light in both renderers.
 const RIDE_LENS = 2;
@@ -4703,6 +4468,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
       groundY = 0.19;
     const pick = (arr) => arr[Math.floor(rng() * arr.length) % arr.length],
       jitter = (n, s) => n + (rng() - 0.5) * s;
+    let personIndex = 0;
     function personStyle() {
       return {
         h: 1.46 + rng() * 0.46,
@@ -4715,13 +4481,13 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
     }
     function putPerson(x, y, z, a, wheel = false) {
       wheel
-        ? lowPolyWheelchair(box, quad, tri, x, y, z, a, {
+        ? lowPolyWheelchair(b, x, y, z, a, visitorAppearance(personIndex++, {
             h: 1.35 + rng() * 0.28,
             w: 0.62 + rng() * 0.12,
             skin: pick(skins),
             cloth: pick(humanClothes)
-          })
-        : lowPolyPerson(box, x, y, z, a, personStyle());
+          }, true))
+        : lowPolyPerson(b, x, y, z, a, visitorAppearance(personIndex++, personStyle()));
     }
     if (view.showPeople) {
       mark('Placeholders_People');
@@ -4792,7 +4558,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
         if ((q.end - q.start) * rad < 5 || indoorDogs >= 5) continue;
         const a = q.start + (q.end - q.start) * 0.24;
         lowPolyDog(
-          box,
+          b,
           rad * Math.cos(a),
           dockWalkLevel(buildStorey(m, q.f)) + 0.004,
           rad * Math.sin(a),
@@ -4805,7 +4571,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
       for (let i = 0; i < 4; i++) {
         const a = m.lobby.angle + (-0.36 + i * 0.24),
           rad = m.R + MODULE.depth + 3.8 + i * 0.7;
-        lowPolyDog(box, rad * Math.cos(a), groundY, rad * Math.sin(a), a + 0.6, {
+        lowPolyDog(b, rad * Math.cos(a), groundY, rad * Math.sin(a), a + 0.6, {
           s: 0.82 + rng() * 0.2,
           col: i % 2 ? '#b79269' : '#9c8672'
         });
@@ -4813,7 +4579,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
       for (let i = 0; i < 6; i++) {
         const a = (i * TAU) / 6 + 0.18,
           rad = m.R + MODULE.depth + 8.5 + (i % 2) * 2.4;
-        lowPolyBird(box, rad * Math.cos(a), groundY + 0.02, rad * Math.sin(a), a + 0.9, {
+        lowPolyBird(b, rad * Math.cos(a), groundY + 0.02, rad * Math.sin(a), a + 0.9, {
           s: 0.85 + rng() * 0.25
         });
       }
@@ -4823,7 +4589,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
           const q = m.roofPlan.garden[i],
             a = (q.start + q.end) / 2,
             rad = (q.r + q.R) / 2;
-          lowPolyRabbit(box, rad * Math.cos(a), y, rad * Math.sin(a), a + 0.3, {
+          lowPolyRabbit(b, rad * Math.cos(a), y, rad * Math.sin(a), a + 0.3, {
             s: 0.95 + rng() * 0.25
           });
         }
@@ -4831,14 +4597,14 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
           const q = m.roofPlan.garden[i],
             a = (q.start + q.end) / 2,
             rad = (q.r + q.R) / 2;
-          lowPolySquirrel(box, rad * Math.cos(a), y, rad * Math.sin(a), a - 0.2, {
+          lowPolySquirrel(b, rad * Math.cos(a), y, rad * Math.sin(a), a - 0.2, {
             s: 0.95 + rng() * 0.25
           });
         }
         for (let i = 0; i < 10; i++) {
           const a = (i * TAU) / 10 + 0.1,
             rad = m.R - 0.8;
-          lowPolyBird(box, rad * Math.cos(a), y + 0.02, rad * Math.sin(a), a + 0.4, {
+          lowPolyBird(b, rad * Math.cos(a), y + 0.02, rad * Math.sin(a), a + 0.4, {
             s: 0.72 + rng() * 0.18
           });
         }
@@ -4846,14 +4612,14 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
       for (let i = 0; i < 4; i++) {
         const a = 0.65 + i * 0.55,
           rad = m.R + MODULE.depth + 9.5;
-        lowPolyRabbit(box, rad * Math.cos(a), groundY, rad * Math.sin(a), a + 0.2, {
+        lowPolyRabbit(b, rad * Math.cos(a), groundY, rad * Math.sin(a), a + 0.2, {
           s: 0.95 + rng() * 0.2
         });
       }
       for (let i = 0; i < 4; i++) {
         const a = 2.3 + i * 0.47,
           rad = m.R + MODULE.depth + 8.7;
-        lowPolySquirrel(box, rad * Math.cos(a), groundY, rad * Math.sin(a), a - 0.3, {
+        lowPolySquirrel(b, rad * Math.cos(a), groundY, rad * Math.sin(a), a - 0.3, {
           s: 0.9 + rng() * 0.18
         });
       }

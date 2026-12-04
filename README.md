@@ -113,7 +113,7 @@ At a ride platform, press **E** or use the displayed action to board during the 
 
 Set **Daylight cycle** in Explore to play a 24-hour loop in 30 seconds, 1 minute, 2 minutes or 5 minutes. **Paused** holds that view’s current time. For video, select **Normal** or a 2×, 4×, 8× or 16× hyperlapse under **Recording speed**, then record and choose **Stop recording → Save video**. Normal recordings use the browser video format. Hyperlapses save as MJPEG AVI at 24 fps, up to 720p. Closing Explore stops an active recording and keeps the clip available in the current tab. Save JSON carries the viewpoint between instances. The video is a separate download.
 
-Explore gives visitors the appearance of a long-exposure architectural photograph. Figures have 65% opacity, with a directional trail as they walk, ride or cross the water. The crowd includes children, adults and older adults, with a range of skin tones, hairstyles and mobility aids.
+Explore gives visitors the appearance of a long-exposure architectural photograph. A shader fades a short directional trail from each figure at up to 65% opacity using one pose per frame. Children, adults and older visitors have varied features, hair and mobility aids. Their walking poses follow the distance they cover, with planted feet, bending knees and opposing arm swing. Studio shows smoother meshes and finer clothing and wildlife details close by, with fewer polygons at a distance.
 
 At night, warm recessed fixtures make paths, entries, bridge landings, terraces and ride boarding areas legible. Cutoff hoods hide the emitter from above. The glow fades across the walking surface and away from the canal. This is a qualitative lighting study.
 

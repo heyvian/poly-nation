@@ -1150,7 +1150,9 @@ function advanceOccupancy(s, dt) {
         d = sub(target.p, a.p),
         len = Math.hypot(...d),
         time = len / target.speed;
-      if (len > 0.01 && Math.hypot(d[0], d[2]) > 0.01) a.angle = Math.atan2(d[2], d[0]);
+      const horizontal = Math.hypot(d[0],d[2]);
+      if (horizontal > 0.01) a.angle = Math.atan2(d[2], d[0]);
+      if (horizontal > 0) a.travel = (a.travel ?? 0) + horizontal*Math.min(1,remain/time);
       if (time > remain) {
         a.p = a.p.map((v, i) => v + (d[i] * remain) / time);
         remain = 0;

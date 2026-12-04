@@ -1,5 +1,10 @@
 # Changelog
 
+## People, wildlife and Windows Studio 0.3.26
+
+- Shape the web figures with distinct hair, faces, fitted clothing and jointed limbs. Drive the walking pose from distance, with planted feet and opposite arm swing. Add species-specific faces, paws, wings and tails to the wildlife.
+- Give Studio smoother close-up meshes, shaped clothing, more detailed wildlife and lighter meshes at a distance. Draw Explore motion trails from one figure mesh per pose in both apps.
+
 ## Coaster area drawing and Windows Studio 0.3.25
 
 - Accept plan clicks across the visible map at any zoom so reverse-L coaster outlines can reach into the lower-left area. Keep counting corners while the temporary closing edge crosses the draft.
