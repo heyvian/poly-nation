@@ -833,31 +833,44 @@ const openDrawingWorkspace = (() => {
     };
   }
 
-  function renderModulePage(model, paper) {
-    const slots = model.slots.filter((slot) =>
+  const moduleProgrammeName = slot => P[slot.p]?.name ?? 'Commercial';
+  const moduleSheetFloor = slot => slot.pod ? -1 : slot.f;
+  function modulePlanSlots(model) {
+    const installed = model.slots.filter(slot =>
       !slot.blocked && !slot.siteCanalLookout && (slot.p !== EMPTY || slot.use === 'retail'));
-    const floors = [...new Set(slots.map((slot) => slot.f))].sort((a, b) => a - b),
-      floor = $('drawingModulePlanFloor'), bay = $('drawingModulePlanBay'),
-      programme = (slot) => P[slot.p]?.name ?? 'Commercial',
-      roofModules = model.marineHall?.roofModules ?? [];
-    if (roofModules.length) floors.push(-1);
+    installed.sort((a,b)=>a.f-b.f || a.j-b.j);
+    return installed.concat((model.marineHall?.roofModules ?? []).map((pod,index)=>({
+      j:index,i:model.slotN*(model.layers.length+1)+index,f:1,p:FIREHALL,angle:0,pod
+    })));
+  }
+
+  function renderModulePage(model,paper) {
+    const slots = modulePlanSlots(model), floors = [...new Set(slots.map(moduleSheetFloor))],
+      floor = $('drawingModulePlanFloor'), bay = $('drawingModulePlanBay');
     const selectedFloor = floors.includes(settings.modulePlanFloor) ? settings.modulePlanFloor : floors[0],
-      firehall = selectedFloor === -1,
-      candidates = firehall ? roofModules.map((pod,index)=>({
-        j:index, i:model.slotN*(model.layers.length+1)+index, f:1, p:FIREHALL, angle:0, pod
-      })) : slots.filter((slot) => slot.f === selectedFloor),
+      candidates = slots.filter(slot=>moduleSheetFloor(slot)===selectedFloor),
       selected = candidates.find((slot) => slot.j === settings.modulePlanBay) ?? candidates[0];
     floor.replaceChildren(...floors.map((f) => new Option(f===-1 ? 'Firehall roof' : studyFloorName(f,model),String(f))));
-    bay.replaceChildren(...candidates.map((slot)=>new Option(slot.pod?.programme ?? `Bay ${slot.j+1} · ${programme(slot)}`,String(slot.j))));
+    bay.replaceChildren(...candidates.map((slot)=>new Option(slot.pod?.programme ?? `Bay ${slot.j+1} · ${moduleProgrammeName(slot)}`,String(slot.j))));
     floor.disabled = bay.disabled = !selected;
     if (!selected) return null;
     floor.value = String(selectedFloor);
     bay.value = String(selected.j);
+    const { tile,vector,filename } = renderModulePlan(model,selected,paper,moduleExteriorDetails(model,model.seed).balconies);
+    const page = document.createElement('figure'), button = document.createElement('button');
+    page.className = 'lobby-axo-page';
+    button.type = 'button';
+    button.textContent = 'Export SVG';
+    button.onclick = () => downloadBlob(new XMLSerializer().serializeToString(vector()),'image/svg+xml',filename);
+    page.append(button,tile);
+    return { preview:page,vector };
+  }
 
-    const mesh = meshBuilder(), foot = firehall ? 0 : dockFootRadius(model), { angle } = selected,
+  function renderModulePlan(model,selected,paper,balconies) {
+    const firehall = Boolean(selected.pod), mesh = meshBuilder(),
+      foot = firehall ? 0 : dockFootRadius(model), { angle,f } = selected,
       shell = firehall ? firehallRoofModuleShell(selected.pod,selected.j) : null,
-      plan = furnishedModulePlan(model, selected, sourceAssignments, model.seed,
-        !firehall && moduleExteriorDetails(model, model.seed).balconies.has(selected.i),shell),
+      plan = furnishedModulePlan(model,selected,sourceAssignments,model.seed,balconies.has(selected.i),shell),
       materialColour = settings.mode === 'material' || settings.mode === 'combined',
       preview = {
         assignments: sourceAssignments,
@@ -875,7 +888,7 @@ const openDrawingWorkspace = (() => {
       paper, 'auto', false, centeredPlacement(), settings.mode !== 'linework', settings.pens,
       { cutFill: settings.cutFill, scales: LOBBY_DRAWING_SCALES }
     );
-    const title = firehall ? 'Marine firehall · Roof cassette' : `${studyFloorName(selectedFloor,model)} · Bay ${selected.j+1} · ${programme(selected)}`,
+    const title = firehall ? 'Marine firehall · Roof cassette' : `${studyFloorName(f,model)} · Bay ${selected.j+1} · ${moduleProgrammeName(selected)}`,
       subtitle = `${plan.roomName} · Cut +${MODULE_PLAN_CUT_HEIGHT.toFixed(2)} m above finished floor`,
       tile = floorView(frame, title, 0, 0, true, { mapBasis: null }),
       header = svgElement('text', {
@@ -890,15 +903,8 @@ const openDrawingWorkspace = (() => {
     tile.setAttribute('height', paper.height + 'in');
     tile.setAttribute('role', 'img');
     tile.setAttribute('aria-label', title + ' · ' + subtitle);
-    const vector = () => vectorFloorPage(paper, frame, title + ' · ' + subtitle, tile);
-    const page = document.createElement('figure'), button = document.createElement('button');
-    page.className = 'lobby-axo-page';
-    button.type = 'button';
-    button.textContent = 'Export SVG';
-    button.onclick = () => downloadBlob(new XMLSerializer().serializeToString(vector()), 'image/svg+xml',
-      `poly-nation-${model.seed}-${firehall ? 'firehall-roof' : 'module-l'+(selectedFloor+1)}-bay-${selected.j+1}-1-${frame.denominator}.svg`);
-    page.append(button, tile);
-    return { preview: page, vector };
+    return { tile, vector:()=>vectorFloorPage(paper,frame,title+' · '+subtitle,tile),
+      filename:`poly-nation-${model.seed}-${firehall ? 'firehall-roof' : 'module-l'+(f+1)}-bay-${selected.j+1}-1-${frame.denominator}.svg` };
   }
 
   function modulePlanAnnotations(frame,plan,foot,angle,chassis,firehall) {
@@ -1844,6 +1850,7 @@ const openDrawingWorkspace = (() => {
             : siteDrawingDocument() ? sitePages.map(({ preview }) => preview)
               : drawingSetPages(settings.document, siteWorkspace.designModel(sourceModel), sourceAssignments);
         $('printDocument').disabled = !pages.length;
+        $('printModuleSet').disabled = !modulePage;
         if (!pages.length) {
           const message = document.createElement('p');
           message.className = 'hint';
@@ -2010,6 +2017,8 @@ const openDrawingWorkspace = (() => {
     resetPrintPreparation();
     exportButton.disabled = printButton.disabled = true;
     $('printDocument').disabled = true;
+    $('printModuleSet').disabled = true;
+    $('modulePrintStatus').textContent = '';
     $('printFloorSet').disabled = true;
     clearTimeout(timer);
     timer = 0;
@@ -2239,6 +2248,7 @@ const openDrawingWorkspace = (() => {
     $('drawingSiteContextValue').value = settings.siteContextStrength + '%';
     syncLobbyControls();
     $('modulePlanDrawingControls').hidden = settings.document !== 'module-plans';
+    $('printModuleSet').hidden = $('modulePrintStatus').hidden = settings.document !== 'module-plans';
     $('craneDrawingControls').hidden = settings.document !== 'cranes';
     $('drawingCraneSetSupport').value = settings.craneSetSupport;
     $('singleDrawingControls').hidden = $('drawingMainStage').hidden = documentMode;
@@ -2990,7 +3000,7 @@ const openDrawingWorkspace = (() => {
   };
   $('printDocument').onclick = async () => {
     const pages = $('documentPages');
-    if (!settings.document || !pages.childElementCount) return;
+    if (!settings.document || !pages.childElementCount || printPreparation) return;
     if (settings.document === 'phase3') {
       if (!phase3Pages.length) return;
       preparePhase3Print();
@@ -3042,6 +3052,34 @@ const openDrawingWorkspace = (() => {
     }
     prepareDocumentPrint(pages);
     window.print();
+  };
+  $('printModuleSet').onclick = async () => {
+    if (!sourceModel || settings.document!=='module-plans' || !modulePage || printPreparation) return;
+    const button = $('printModuleSet'), feedback = $('modulePrintStatus'), paper = paperDimensions(),
+      model = siteWorkspace.designModel(sourceModel), slots = modulePlanSlots(model),
+      { balconies } = moduleExteriorDetails(model,model.seed),
+      preparation = beginPrintPreparation(button,'Preparing module plans…');
+    $('printDocument').disabled = true;
+    try {
+      const sheets = [];
+      for (const slot of slots) {
+        feedback.textContent = `${sheets.length} of ${slots.length} module sheets prepared`;
+        await new Promise(resolve=>setTimeout(resolve,0));
+        if (panel.hidden || printPreparation!==preparation) return;
+        sheets.push(renderModulePlan(model,slot,paper,balconies).vector());
+      }
+      prepareVectorPrint(sheets,paper);
+      feedback.textContent = `${sheets.length} module sheets ready`;
+      window.print();
+    } catch (error) {
+      console.error('Module plan set print failed',error);
+      feedback.textContent = 'The module plan set could not be prepared.';
+    } finally {
+      if (printPreparation===preparation) {
+        resetPrintPreparation();
+        button.disabled = $('printDocument').disabled = !modulePage;
+      }
+    }
   };
   $('printFloorSet').onclick = async () => {
     if (!geometry || settings.detail || settings.view !== 'plan') return;

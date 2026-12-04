@@ -4,6 +4,7 @@
 
 - Develop distinct plans and detailed fittings for the five programmes, using the original residential and firehall sheets as references. Fit scaled-down layouts in shorter and reused shells.
 - Add dimensioned module sheets with room keys and door symbols in the web app. Include Firehall roof cassettes and carry the fitted furniture into cutaways, Render, Explore and Studio.
+- Print a single bound set of every installed enclosed module, ordered by floor and bay and followed by the Firehall roof sheets.
 
 ## Whole-site drawing extent
 
