@@ -27,6 +27,19 @@ const CASSETTE_FABRIC_COLORS = [
   '#e9dcca', '#c89371', '#789692', '#c6a3a0', '#a9becb', '#968fa6', '#d5b873', '#758696'
 ].map(rgb);
 const CASSETTE_CRAFT_COLORS = ['#eeb46c', '#c87978', '#78a4af', '#a995bc', '#89a37d'].map(rgb);
+const CASSETTE_GARMENT_SEAMS = {
+  shirt: [
+    [[0.40, 0.10], [0.46, 0.143], [0.54, 0.143], [0.60, 0.10]],
+    [[0.55, 0.31], [0.55, 0.43], [0.65, 0.43], [0.65, 0.31]],
+    [[0.33, 0.95], [0.69, 0.93]]
+  ],
+  trousers: [
+    [[0.09, 0.10], [0.91, 0.092]],
+    [[0.50, 0.11], [0.50, 0.32], [0.46, 0.36]],
+    [[0.13, 0.33], [0.14, 0.95]], [[0.89, 0.31], [0.87, 0.95]]
+  ],
+  dress: [[[0.31, 0.40], [0.69, 0.40]], [[0.11, 0.91], [0.89, 0.91]]]
+};
 
 // A line fits between neighboring shells or on edge posts at two adjoining
 // terraces. Keep the window openings and the crane's exchange bays clear.
@@ -144,11 +157,12 @@ function drawCassetteFabricPanel(mesh, at, columns, rows, paint) {
 }
 
 function drawCassetteLaundry(mesh, at, { width, drop }, roll) {
-  const available = width - 0.29, pieces = [], palette = CASSETTE_FABRIC_COLORS;
+  const available = width - 0.29, pieces = [], palette = CASSETTE_FABRIC_COLORS,
+    patterns = Object.entries(CASSETTE_LAUNDRY);
   let used = 0;
-  while (pieces.length < 7 && available - used >= 0.30) {
-    const choices = Object.entries(CASSETTE_LAUNDRY).filter(([, item]) =>
-      item.width <= available - used && item.drop * 0.78 <= drop);
+  while (available - used >= 0.30) {
+    const choices = patterns.filter(([kind, item]) =>
+      item.width <= available - used && item.drop * 0.78 <= drop && !pieces.some(piece => piece.kind === kind));
     if (!choices.length) break;
     const [kind, piece] = choices[Math.floor(roll() * choices.length)];
     pieces.push({ ...piece, kind });
@@ -160,14 +174,17 @@ function drawCassetteLaundry(mesh, at, { width, drop }, roll) {
     const color = kind === 'sheet' ? rgb('#e7dfd1') : kind === 'trousers' ? rgb('#566a7c')
       : palette[Math.floor(roll() * palette.length)],
       hem = Math.min(drop, original * (0.90 + 0.10 * roll())), phase = roll() * TAU, start = from,
-      fabric = (u, v) => at(start + w * (u + 0.034 * v * Math.sin(phase)),
+      fabric = (u, v, face = 0) => at(start + w * (u + 0.034 * v * Math.sin(phase)),
         v * (hem - 0.036 * Math.cos(u * TAU + phase)),
-        v * (0.052 * Math.sin(u * TAU * 2.6 + phase) + 0.040 * Math.sin(v * 3 + phase)));
+        v * (0.052 * Math.sin(u * TAU * 2.6 + phase) + 0.040 * Math.sin(v * 3 + phase)) + face);
     if (kind === 'socks') {
       drawCassetteGarment(mesh, outline, fabric, color);
       drawCassetteGarment(mesh, outline.map(([u, v]) => [u + 0.49, v * 0.92]), fabric, color);
     } else if (outline) {
       drawCassetteGarment(mesh, outline, fabric, color);
+      const stitch = materialTint(color, 0.73);
+      for (const seam of CASSETTE_GARMENT_SEAMS[kind] ?? [])
+        drawCassettePrint(mesh, (x, y) => fabric(x, y, 0.009), seam, 0.007, stitch);
     } else {
       const columns = kind === 'sheet' ? 12 : 8, rows = 8,
         squares = ['#968caa', '#c08b72', '#abac85', '#e2c794', '#8dabb3'].map(rgb);

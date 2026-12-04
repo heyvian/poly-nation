@@ -1,5 +1,9 @@
 # Changelog
 
+## Clothing details in Studio 0.3.46
+
+- Vary the garments on each line and add visible shirt collars and pockets, trouser stitching and dress hems.
+
 ## Cassette clotheslines in Studio 0.3.45
 
 - Fit sagging lines between more neighboring cassettes. Hang draped shirts, trousers, dresses, socks, towels, quilts and sheets with clothespins.
