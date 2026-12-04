@@ -200,10 +200,10 @@ const openRenderWorkspace = (() => {
       lightStamp = next;
     }
     $('renderConditions').textContent = belowGrade() ? 'Below-grade cutaway · Study daylight' :
-      `${winter ? 'Winter' : 'Summer'} · ${date} · ${clock} · ${Math.round(light.altitude * 180 / Math.PI)}° sun altitude · Set in Site`;
+      `${winter ? 'Winter' : 'Summer'} · ${date} · ${clock} · ${Math.round(light.altitude * 180 / Math.PI)}° sun altitude`;
     $('renderLoadTerrain').hidden = siteWorkspace.hasTerrain;
     extent.disabled = !siteWorkspace.hasTerrain;
-    for (const control of [extent, modules, daylight, interior]) control.closest('label').hidden = belowGrade();
+    for (const control of [extent, modules, daylight, interior,$('renderWeather')]) control.closest('label').hidden = belowGrade();
   }
 
   function fitView() {
@@ -260,6 +260,11 @@ const openRenderWorkspace = (() => {
   document.addEventListener('west-village-light', () => {
     if (panel.hidden || !source) return;
     openRenderWorkspace(source, assignments, false);
+  });
+  document.addEventListener('west-village-weather', () => {
+    if (panel.hidden || !source || !assembly) return;
+    syncConditions();
+    present();
   });
   $('renderFit').onclick = () => { fitView(); present(); };
   $('renderLoadTerrain').onclick = () => { $('loadSite').click(); };

@@ -1,5 +1,10 @@
 # Changelog
 
+## Site weather and Studio 0.3.33
+
+- Share bright blue sky, partially overcast, overcast, windy and precipitation presets across Site, Render, Explore and Studio. Save the selection with the project.
+- Match the rain or snow to the scene's season. Adjust direct sunlight, cloud cover, haze and wind. Keep precipitation above fitted roofs and glazing, and pause Studio weather with Photo mode.
+
 ## Furnished module plans and Studio 0.3.32
 
 - Develop distinct plans and detailed fittings for the five programmes, using the original residential and firehall sheets as references. Fit scaled-down layouts in shorter and reused shells.

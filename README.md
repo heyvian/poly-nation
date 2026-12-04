@@ -11,6 +11,8 @@ Poly Nation Studio opens the same saved project in a native Godot Forward+ works
 
 Use **Site life** in Studio 0.3.9 to control the moving rides and cargo blimp, people and cyclists, and wildlife. Studio loads the motion and visibility choices saved in the project.
 
+Choose **Weather** in **Site**, **Render** or **Explore**, or use the weather selector next to the season in Studio. The presets change sky and lighting at the current project time. **Precipitation** gives summer scenes rain and winter scenes snow. The setting follows the project JSON. Studio freezes moving clouds and precipitation when Photo mode pauses time.
+
 The optional Unreal launcher automates the first build on a Windows PC with Unreal Engine 5.6 installed. The Unreal edition is a preview awaiting a verified Windows package. [Unreal launcher and build details](desktop/unreal/README.md)
 
 ## Design workflow

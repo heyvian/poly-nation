@@ -8,6 +8,7 @@ const SETTING_KEYWORDS = {
   solarGantry: 'photovoltaics photovoltaic pv crane renewable energy',
   atriumFinMode: 'louvres louvers sun shade glazing',
   siteSeason: 'winter summer snow ice weather',
+  siteWeather: 'sky cloud clouds overcast precipitation rain snow wind clear',
   siteSunTime: 'time of day nighttime night daylight sunset sunrise',
   siteVisitors: 'people walkers occupancy population crowd',
   siteAttractionTool: 'rides attractions ocean motion rollercoaster ferris wheel coaster track loop corkscrew inversion overpass crossover',

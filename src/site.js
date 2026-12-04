@@ -22,7 +22,8 @@ const siteWorkspace = (() => {
     dataStatus = $('siteWaterStatus'),
     registrationStatus = $('siteRegistration'),
     attractionTool = $('siteAttractionTool'), placedObjects = $('sitePlacedObjects'), plazaType = $('sitePlazaType'), animationToggle = $('siteAnimateAttractions'),
-    season = $('siteSeason'), sunDate = $('siteSunDate'), sunTime = $('siteSunTime'), visitors = $('siteVisitors'),
+    season = $('siteSeason'), weather = $('siteWeather'), weatherPickers = [weather,$('renderWeather'),$('exploreWeather')],
+    sunDate = $('siteSunDate'), sunTime = $('siteSunTime'), visitors = $('siteVisitors'),
     landmarkStatus = $('siteLandmarkStatus'),
     landmarkFields = ['siteLandmarkPumpTop', 'siteLandmarkPumpSouth', 'siteLandmarkGreyhound'].map($),
     defaultLandmarks = WEST_VILLAGE_LANDMARKS.map(({ gps }) => gps),
@@ -116,6 +117,25 @@ const siteWorkspace = (() => {
       siteValidPlacementOutline(placementDraft, contains);
   }
 
+  function syncWeatherControls() {
+    const key = siteWeatherKey(weather.value), winter = season.value === 'winter';
+    for (const picker of weatherPickers) {
+      if (!picker.options.length)
+        picker.replaceChildren(...Object.keys(SITE_WEATHER).map(id => new Option(siteWeatherLabel(id,winter),id)));
+      picker.options[picker.options.length-1].text = siteWeatherLabel('precipitation',winter);
+      picker.value = key;
+    }
+  }
+
+  syncWeatherControls();
+  for (const picker of weatherPickers) picker.onchange = () => {
+    weather.value = siteWeatherKey(picker.value);
+    syncWeatherControls();
+    applyDaylight(false);
+    save();
+    document.dispatchEvent(new Event('west-village-weather'));
+  };
+
   function applySiteSettings(saved) {
     directions = null;
     pin = validSitePoint(saved.pin) && westVillageInside(saved.pin) ? saved.pin : [...defaultPin];
@@ -123,6 +143,8 @@ const siteWorkspace = (() => {
       directions = 'The saved pin was outside Parcel 4. The current pin starts inside Parcel 4.';
     condition.value = saved.condition === 'existing' ? 'existing' : 'proposed';
     season.value = saved.season === 'winter' ? 'winter' : 'summer';
+    weather.value = siteWeatherKey(saved.weather);
+    syncWeatherControls();
     sunDate.value = /^\d{4}-\d{2}-\d{2}$/.test(saved.sunDate ?? '') ? saved.sunDate : sunDate.defaultValue;
     sunTime.value = Number.isFinite(saved.sunTime) ? clamp(saved.sunTime, 0, 1435) : sunTime.defaultValue;
     animationToggle.checked = saved.motion !== false;
@@ -202,7 +224,7 @@ const siteWorkspace = (() => {
     return { pin, condition: condition.value, plan: sourcePicker.value, mode, landmarks, subgradeOffset, subgradeTarget:subgradeTarget.value,
       depth: depth.value, grade: grade.value, lookout: lookout.value, boatCapacity: Number(boatCapacity.value),
       linkDesign: linkDesign.checked, bearing: bearing.value, contours: contours.checked, water: waterToggle.checked,
-      season: season.value, sunDate: sunDate.value, sunTime: sunTime.valueAsNumber, motion: animationToggle.checked,
+      season: season.value, weather: weather.value, sunDate: sunDate.value, sunTime: sunTime.valueAsNumber, motion: animationToggle.checked,
       visitors: visitors.valueAsNumber, freightPin, attractions };
   }
 
@@ -458,7 +480,7 @@ const siteWorkspace = (() => {
   }
   registerModelMotion(panel, () => scene && mode === 'terrain' ? { mesh: scene, context, renderer, present, tick: (now) => animateSeasonalScene(now, scene, attractionMotion, context, renderer) } : null);
 
-  function applyDaylight() {
+  function applyDaylight(publish = true) {
     if (!panel.hidden) {
       const { light, clock, minutes } = renderConditions(),
         degrees = radians => Math.round(radians * 180 / Math.PI);
@@ -472,7 +494,7 @@ const siteWorkspace = (() => {
       }
       present();
     }
-    document.dispatchEvent(new Event('west-village-light'));
+    if (publish) document.dispatchEvent(new Event('west-village-light'));
   }
 
   function rebuild(fit = false) {
@@ -533,9 +555,9 @@ const siteWorkspace = (() => {
 
   function renderConditions(minutes = sunTime.valueAsNumber) {
     const minute = Math.floor(minutes), date = sunDate.value || sunDate.defaultValue,
-      light = siteDaylight(date, minutes),
+      winter = season.value === 'winter', light = siteWeatherLight(siteDaylight(date,minutes),weather.value,winter),
       clock = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')} ${light.zone}`;
-    return { light, clock, date, minutes, winter: season.value === 'winter' };
+    return { light, clock, date, minutes, winter, weather:weather.value };
   }
 
   // Retaining walls stop where the quay and ride stairs open to the water.
@@ -1847,7 +1869,7 @@ const siteWorkspace = (() => {
   }
   condition.onchange = () => queueChange({ refreshWater: true });
   sunDate.onchange = sunTime.onchange = () => { applyDaylight(); save(); };
-  sunTime.oninput = applyDaylight;
+  sunTime.oninput = () => applyDaylight();
   season.onchange = () => {
     renderRevision++;
     if (craneLogisticsStage(state.craneStage)) {
@@ -1859,6 +1881,7 @@ const siteWorkspace = (() => {
       if (building) refreshCraneControls(building);
     }
     sunDate.value = sunDate.value.slice(0, 4) + (season.value === 'winter' ? '-01-15' : '-07-21');
+    syncWeatherControls();
     applyDaylight();
     save();
     if (!panel.hidden && mode === 'terrain') appWork.run('Updating the seasonal site…', () => rebuild());

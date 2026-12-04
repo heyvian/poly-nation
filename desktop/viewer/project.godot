@@ -25,3 +25,7 @@ studio_seconds = {
 "type": "float",
 "value": 0.0
 }
+studio_wind = {
+"type": "float",
+"value": 0.24
+}

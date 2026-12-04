@@ -1153,6 +1153,7 @@
  <aside class="drawing-controls">
   <h2 id="renderTitle" tabindex="-1">Render</h2>
   <p id="renderConditions" class="hint"></p>
+  <label class="drawing-view-field">Weather <select id="renderWeather"></select></label>
   <button id="renderLoadTerrain" type="button">Load site terrain</button>
   <label class="drawing-view-field">Frame
    <select id="renderExtent">
@@ -1220,6 +1221,7 @@
    </select>
   </label>
   <p id="exploreClock" class="hint"></p>
+  <label class="drawing-view-field">Weather <select id="exploreWeather"></select></label>
   <div class="explore-recording">
    <label class="drawing-view-field">Recording speed
     <select id="exploreRecordSpeed">
@@ -1302,10 +1304,11 @@
    <p id="sitePumphouseHeight" class="hint"></p>
   </section>
   <section class="site-control-group" aria-labelledby="siteLightTitle">
-   <h3 id="siteLightTitle">Season &amp; daylight</h3>
+   <h3 id="siteLightTitle">Weather, season &amp; daylight</h3>
    <label class="drawing-view-field">Season
     <select id="siteSeason"><option value="summer">Summer</option><option value="winter">Winter · snow and ice</option></select>
    </label>
+   <label class="drawing-view-field">Weather <select id="siteWeather"></select></label>
    <label class="drawing-view-field">Date <input id="siteSunDate" type="date" value="2026-07-21"></label>
    <label class="drawing-view-field">Calgary time <output id="siteSunClock" for="siteSunTime"></output>
     <input id="siteSunTime" type="range" min="0" max="1435" step="5" value="780">
@@ -1675,6 +1678,7 @@
 <script defer src="src/simulation.js"></script>
 <script defer src="src/render-surfaces.js"></script>
 <script defer src="src/render-shadows.js"></script>
+<script defer src="src/site-weather.js"></script>
 <script defer src="src/lab-ui.js"></script>
 <script defer src="src/materials-catalog.js"></script>
 <script defer src="src/drawing-geometry.js"></script>

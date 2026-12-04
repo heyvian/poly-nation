@@ -55,3 +55,5 @@ godot --headless --path desktop/viewer -- --smoke /path/to/native-scene-folder
 ```
 
 The check opens the generated meshes and materials, tests daylight, site activity, private door collision and opening, lift travel, and ride boarding and return. It also checks the Photo clock and lens. Pass a winter cache after the summer cache to check switching between prepared seasonal scenes.
+
+The **Weather, daylight and season** controls include bright blue sky, partially overcast, overcast, windy and precipitation. The current season determines whether precipitation falls as rain or snow. The renderer uses the fitted roof and glazing elevations to shelter the rooms and atrium. Moving skies and precipitation follow the Photo clock.

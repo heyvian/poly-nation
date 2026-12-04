@@ -497,6 +497,11 @@ const exploreWorkspace = (() => {
       if (!panel.hidden && model) open(model,materialWorkspace.assignments());
     });
   }
+  document.addEventListener('west-village-weather', () => {
+    if (panel.hidden || !scene) return;
+    scene.conditions = siteWorkspace.renderConditions(daylightMinutes);
+    present();
+  });
   new ResizeObserver(present).observe(canvas);
 
   return { open,

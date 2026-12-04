@@ -10,6 +10,7 @@ uniform float sheen = 0.0;
 uniform bool horizontal_grain = false;
 uniform float lamp_output = 0.0;
 global uniform float studio_seconds;
+global uniform float studio_wind;
 varying vec3 surface_point;
 varying vec3 surface_normal;
 
@@ -57,7 +58,8 @@ void fragment() {
 			float speed = family == 29 ? 1.85 : 0.23;
 			vec2 travel = vec2(0.707107) * studio_seconds * speed / finish.x;
 			vec3 waves = texture(finish_maps, vec3(material_uv + travel, 8.0)).rgb;
-			float cross_wave = texture(finish_maps, vec3((material_uv + travel).yx * 0.63, 8.0)).g;
+			vec2 gust = vec2(.84,.37)*max(0.,studio_wind-.24)*studio_seconds*.09/finish.x;
+			float cross_wave = texture(finish_maps, vec3((material_uv + travel + gust).yx * 0.63, 8.0)).g;
 			height = waves.g * 0.69 + cross_wave * 0.31;
 			highlight = (waves.r - 0.5) * 0.44;
 			tint *= vec3(0.92, 1.04, 1.06);

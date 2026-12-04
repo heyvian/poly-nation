@@ -143,6 +143,10 @@ function releaseModelRenderer(canvas, gl, renderer, software) {
       if (texture) gl.deleteTexture(texture);
     }
     gl.activeTexture(gl.TEXTURE0);
+    for (const pass of [renderer.weatherSky,renderer.weatherDrops]) if (pass) {
+      gl.deleteBuffer(pass.buffer);
+      gl.deleteProgram(pass.program);
+    }
     gl.deleteProgram(renderer.p);
   }
   if (software && software.canvas !== canvas) software.canvas.remove();
@@ -225,6 +229,16 @@ function paintSoftware(
   const sky = m.renderLighting && Math.round(43 + 191 * m.renderLighting.daylight);
   ctx.fillStyle = m.siteLighting ? `rgb(${m.siteLighting.sky.map(channel => Math.round(channel * 255)).join(',')})` :
     m.renderLighting ? `rgb(${sky * 0.97},${sky},${sky * 1.03})` : '#e4e8df';
+  const weather = m.siteLighting?.weather, seconds = performance.now()/1000;
+  if (weather && camera.el<1.53) {
+    const gradient = ctx.createLinearGradient(0,0,0,h), horizon = ctx.fillStyle,
+      top = [49,103,177].map((value,i)=>Math.round(
+        value*weather.daylight*(1-weather.clouds)+(1-weather.daylight)*[16,23,40][i]+weather.clouds*value*.2+
+        weather.clouds*m.siteLighting.sky[i]*185));
+    gradient.addColorStop(0,`rgb(${top.join(',')})`);
+    gradient.addColorStop(.68,horizon);
+    ctx.fillStyle = gradient;
+  }
   ctx.fillRect(0, 0, w, h);
   const { back, right, up, target, half } = modelProjection(m, camera, w / h),
     scale = h / (half * 2);
@@ -337,6 +351,11 @@ function paintSoftware(
       paint.push({ z: (p[2] + q[2]) / 2 + 0.02, pts: [p, q], stroke: color(a, i) });
     }
   }
+  if (weather?.precipitation) siteWeatherDrops(m,target,half,w/h,false,seconds,(head,tail,weight)=>{
+    const a=point(head,0), b=tail ? point(tail,0) : [a[0]-.8,a[1]-.8,a[2]];
+    paint.push({ pts:[a,b,[b[0]+1.2,b[1]+.6,b[2]]],z:a[2],
+      alpha:(.21+.22*weight)*(.47+.53*weather.daylight),fill:[207,224,245] });
+  });
   paint.sort((a, b) => a.z - b.z);
   if (m.siteLighting || m.groups.some(({ layer }) => layer.endsWith('_Shared_Furniture'))) {
     paintSoftwareWithDepth(ctx, paint, w, h, scale, lineDraw);
@@ -445,6 +464,8 @@ function createWebGLRenderer(gl) {
     uniform float uSurfaceScale;
     uniform vec4 uLightGeometry, uLightData, uLightControls;
     uniform vec3 uLightOrigin, uLightFrame;
+    uniform vec4 uWeather;
+    uniform vec3 uWeatherSky;
     uniform ${coordinatePrecision} vec3 uShadowOrigin,uShadowRight,uShadowUp,uShadowSun;
     uniform ${coordinatePrecision} vec4 uShadowData;
     vec2 finishSample(${coordinatePrecision} vec2 p, float id) {
@@ -475,6 +496,7 @@ function createWebGLRenderer(gl) {
         ${coordinatePrecision} vec2 p = abs(vNormal.y) > .59
           ? vec2(.86*vWorld.x+.51*vWorld.z,.86*vWorld.z-.51*vWorld.x)
           : vec2(abs(vNormal.x) > abs(vNormal.z) ? vWorld.z : vWorld.x,vWorld.y);
+        if (id == 8. && uWeather.y > .65) p += vec2(uWeather.z,uWeather.z*.44);
         float detailed = smoothstep(8.,57.,uSurfaceScale*tile/vDistance);
         vec2 close = detailed > 0. ? finishSample(p/tile,id)-.502 : vec2(0.);
         float broad = finishSample(p/(tile*12.),id).r-.502,
@@ -521,6 +543,7 @@ function createWebGLRenderer(gl) {
           opacity *= lamp.a*(.30+.70*dusk);
         }
       }
+      ink = mix(ink,uWeatherSky,uWeather.x*smoothstep(20.,440.,vDistance)*.58);
       gl_FragColor = vec4(ink, opacity);
     }`;
   const shaders = [];
@@ -546,7 +569,7 @@ function createWebGLRenderer(gl) {
     for (const name of ['uTarget', 'uRight', 'uUp', 'uBack', 'uScale', 'uDepth', 'uLens', 'uTint', 'uCrowd', 'uCrowdPivot',
       'uLightField', 'uLightGeometry', 'uLightData', 'uLightControls', 'uLightOrigin', 'uLightFrame', 'uSiteSun', 'uSiteLight', 'uSiteColor',
       'uFinishAtlas', 'uSurfaceScale', 'uSunDepth', 'uShadowOrigin', 'uShadowRight', 'uShadowUp', 'uShadowSun', 'uShadowData',
-      'uModuleGrid','uModuleLightField'])
+      'uModuleGrid','uModuleLightField','uWeather','uWeatherSky'])
       u[name] = gl.getUniformLocation(p, name);
     const renderer = {
       p,
@@ -755,6 +778,11 @@ function animateSwingFrame(now) {
       changed = true;
     }
     if (target?.tick?.(now)) changed = true;
+    const weather = target?.mesh.siteLighting?.weather;
+    if (weather && (weather.precipitation || weather.wind>.65) && now-(target.mesh.weatherFrame ?? 0)>=(target.renderer ? 35 : 180)) {
+      target.mesh.weatherFrame = now;
+      changed = true;
+    }
     if (target?.mesh.populationDirty)
       updateScenePopulation(target.mesh,target.context,target.renderer,target.cut,!Number.isFinite(target.cut));
     if (changed) {
@@ -1199,13 +1227,17 @@ function paintWebGL(
   }
   gl.viewport(0, 0, w, h);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | (gpu.stencil ? gl.STENCIL_BUFFER_BIT : 0));
-  gl.useProgram(gpu.p);
   const aspect = w / h,
     perspective = camera.eye,
     { back, right, up, target, half } = perspective
       ? { ...(camera.basis ?? orbitBasis(camera)), target: camera.eye, half: Math.tan((camera.fov ?? 60) * Math.PI / 360) }
       : modelProjection(gpu.mesh, camera, aspect);
+  const weather = district?.weather, seconds = performance.now()/1000;
+  if (weather) drawWebWeatherSky(gl,gpu,{back,right,up,half,perspective,aspect},seconds);
+  gl.useProgram(gpu.p);
   const u = gpu.u;
+  gl.uniform4f(u.uWeather,weather?.haze ?? 0,weather?.wind ?? 0,seconds*(weather?.wind ?? 0)*.13,0);
+  gl.uniform3fv(u.uWeatherSky,district?.sky ?? [0,0,0]);
   const moduleLight = gpu.mesh.moduleLights;
   gl.activeTexture(gl.TEXTURE3);
   gl.uniform1i(u.uModuleLightField,3);
@@ -1355,6 +1387,8 @@ function paintWebGL(
     gl.uniform4f(u.uCrowd,0,0,0,1);
   }
   drawScene('glass', gl.TRIANGLES);
+  if (weather?.precipitation)
+    drawWebPrecipitation(gl,gpu,{back,right,up,target,half,aspect,perspective,far,near,depth:Math.max(500,depth)},seconds,dpr);
   gl.depthMask(true);
   gl.disable(gl.BLEND);
 }

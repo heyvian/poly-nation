@@ -10,6 +10,7 @@ const Photos = preload("res://photo_mode.gd")
 const ExploreVideo = preload("res://explore_video.gd")
 const RideAccess = preload("res://ride_access.gd")
 const ModuleLighting = preload("res://module_lighting.gd")
+const Weather = preload("res://weather.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const EYE = 1.64
@@ -20,6 +21,7 @@ var view: Camera3D
 var walker: CharacterBody3D
 var world: Node3D
 var sky: Environment
+var weather := Weather.new()
 var sun: DirectionalLight3D
 var mode := "Model"
 var orbit := Vector2(0.7, 0.61)
@@ -96,6 +98,7 @@ func _ready() -> void:
 	ui.action_requested.connect(_action)
 	ui.daylight_changed.connect(_daylight_changed)
 	ui.season_changed.connect(_season_changed)
+	ui.weather_changed.connect(_weather_changed)
 	ui.life_changed.connect(_life_changed)
 	ui.update_requested.connect(_update_action)
 	ui.web_requested.connect(func(): OS.shell_open("https://heyvian.github.io/poly-nation/"))
@@ -147,14 +150,8 @@ func _exit_tree() -> void:
 
 func _make_world() -> void:
 	sky = Environment.new()
-	var atmosphere := Sky.new()
-	var gradient := ProceduralSkyMaterial.new()
-	gradient.sky_top_color = Color("#4c7fa9")
-	gradient.sky_horizon_color = Color("#d4e4e7")
-	gradient.ground_bottom_color = Color("#3a4a42")
-	gradient.ground_horizon_color = Color("#bbc7ae")
-	atmosphere.sky_material = gradient
-	sky.sky = atmosphere
+	add_child(weather)
+	sky.sky = weather.build()
 	sky.background_mode = Environment.BG_SKY
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	sky.ambient_light_sky_contribution = 0.86
@@ -208,7 +205,7 @@ func _quality(setting: int) -> void:
 	sky.sdfgi_enabled = setting == 2
 	sky.glow_enabled = setting > 0
 	sky.glow_intensity = 0.19
-	sky.fog_enabled = setting > 0
+	sky.fog_enabled = setting > 0 or float(weather.preset.get("haze",0)) > .20
 	_camera_antialiasing()
 	get_viewport().scaling_3d_scale = 1.0 if setting > 0 else 0.82
 	sun.directional_shadow_max_distance = 350.0 if setting == 2 else 185.0
@@ -401,6 +398,12 @@ func _season_changed(season: String) -> void:
 	draft.site.season = season
 	_open_draft(draft)
 
+func _weather_changed(id: String) -> void:
+	if authored.is_empty() or working:
+		return
+	authored.site.weather = id if id in Weather.ORDER else "clear"
+	_apply_sun()
+
 func _open_project(path: String, draft := false) -> void:
 	if working:
 		return
@@ -583,21 +586,54 @@ func _verify_native_scene() -> void:
 	if not smoke_winter.is_empty():
 		var summer_world := world
 		var view_feet := walker.position
+		var summer_weather := str(authored.site.get("weather","clear"))
+		var verify_precipitation := scene_meta.has("weather")
+		if verify_precipitation:
+			_weather_changed("precipitation")
 		var winter_scene := _read_scene(smoke_winter)
 		requested_season = "winter"
 		await _install_scene(winter_scene)
 		if not scene_meta.winter or float(authored.site.sunTime) != 720 or walker.position.distance_to(view_feet) > 0.5:
 			_fail("Changing season did not retain the visitor position and daylight.")
 			return
+		if verify_precipitation and (authored.site.weather != "precipitation" or weather.kind != "snow"):
+			_fail("Changing season did not turn the current rainfall into snowfall.")
+			return
 		await _season_changed("summer")
 		if world != summer_world or scene_meta.winter:
 			_fail("The cached summer scene did not restore.")
 			return
-	if not _verify_explore_daylight() or not _verify_photo() or not _verify_module_lights():
+		if verify_precipitation:
+			if weather.kind != "rain":
+				_fail("Restoring the summer scene did not turn snowfall back into rain.")
+				return
+			_weather_changed(summer_weather)
+	if not _verify_explore_daylight() or not _verify_photo() or not _verify_module_lights() or not _verify_weather():
 		return
 	print("NATIVE_READY seed=%d floors=%d modules=%d meshes=%d lifts=%d" % [
 		int(scene_meta.seed), int(scene_meta.floors), int(scene_meta.modules), baked_nodes.size(), access.size()])
 	get_tree().quit(0)
+
+func _verify_weather() -> bool:
+	if not scene_meta.has("weather"):
+		return true
+	var original := str(authored.site.get("weather","clear"))
+	var before := world
+	_daylight_changed(str(authored.site.sunDate),720.0)
+	_weather_changed("clear")
+	var bright := sun.light_energy
+	_weather_changed("precipitation")
+	if world != before or weather.cover == null or weather.drops == null or not weather.drops.visible or \
+			weather.kind != ("snow" if scene_meta.winter else "rain") or sun.light_energy >= bright*.25:
+		_fail("The weather preset did not create seasonal precipitation with overcast light.")
+		return false
+	_weather_changed("windy")
+	if weather.drops.visible or float(weather.preset.get("wind",0)) < 2.0:
+		_fail("Windy should move clouds faster without precipitation.")
+		return false
+	_weather_changed(original)
+	print("NATIVE_WEATHER sky presets, seasonal precipitation and roof cover verified")
+	return true
 
 func _verify_site_life() -> bool:
 	var initial: Dictionary = {}
@@ -929,6 +965,8 @@ func _install_scene(result: Dictionary) -> void:
 	if keep_view:
 		authored.site.sunDate = old_site.sunDate
 		authored.site.sunTime = old_site.sunTime
+		authored.site.weather = old_site.get("weather","clear")
+	weather.configure(scene_meta.get("weather",{}))
 	baked_nodes = nodes
 	for group in scene_meta.get("moving",{}).values():
 		for id in group:
@@ -1004,13 +1042,16 @@ func _apply_sun() -> void:
 	var twilight := clampf((direction.y+0.13)/0.37,0,1)
 	var warm := clampf(1.0-absf(direction.y-0.095)*6.5,0,1)
 	darkness = 1.0 - smoothstep(-0.14,0.10,direction.y)
+	weather.apply(str(authored.site.get("weather","clear")),bool(scene_meta.winter),direction,twilight,warm,1.0-darkness)
+	var cloud := float(weather.preset.get("clouds",0.0))
+	var haze := float(weather.preset.get("haze",0.0))
 	sun.light_color = Color("#fff3e3").lerp(Color("#ffc28a"),warm)
-	sun.light_energy = 1.74*pow(maxf(direction.y,0),0.47)
-	sky.ambient_light_energy = lerpf(0.16,0.72,twilight)
-	var atmosphere: ProceduralSkyMaterial = sky.sky.sky_material
-	atmosphere.sky_top_color = Color("#101a2b").lerp(Color("#5485b3"),twilight)
-	atmosphere.sky_horizon_color = Color("#233748").lerp(Color("#d1dedd").lerp(Color("#f2c39d"),warm*0.68),twilight)
-	sky.fog_light_color = atmosphere.sky_horizon_color
+	sun.light_energy = 1.74*pow(maxf(direction.y,0),0.47)*float(weather.preset.get("sun",1.0))
+	sun.light_angular_distance = lerpf(.70,3.60,cloud)
+	sky.ambient_light_energy = lerpf(0.16,0.72,twilight)*float(weather.preset.get("diffuse",1.0))
+	sky.fog_enabled = current_quality>0 or haze>.20
+	sky.fog_density = .00068+haze*.0044
+	sky.fog_light_color = weather.sky_material.get_shader_parameter("horizon")
 	finishes.daylight(1.0-darkness)
 	module_lighting.set_clock(minute,darkness,float(authored.get("workspaces",{}).get("render",{}).get("interior",65))/100.0)
 	sun.look_at(-direction if absf(direction.y) < 0.999 else -direction + Vector3(0.001,0,0))
@@ -1194,6 +1235,7 @@ func _process(delta: float) -> void:
 				int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W)))
 		photo.fly(delta,flight,Input.is_physical_key_pressed(KEY_SHIFT))
 		_update_lights(view.position)
+	weather.follow(view.position)
 	if world == null or photo.active and not photo.playing:
 		return
 	_advance_daylight(delta)

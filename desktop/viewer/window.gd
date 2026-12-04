@@ -15,11 +15,13 @@ signal lift_requested(stop: int)
 signal action_requested
 signal daylight_changed(date: String, minutes: float)
 signal season_changed(season: String)
+signal weather_changed(weather: String)
 signal life_changed(setting: String, enabled: bool)
 signal web_requested
 signal update_requested
 
 const PAPER := "#fcfcf9"
+const Weather = preload("res://weather.gd")
 const LINE := "#d9ddd6"
 const INK := Color("#26322f")
 const GREEN := Color("#294e3e")
@@ -47,6 +49,7 @@ var date_field: LineEdit
 var time_slider: HSlider
 var time_label: Label
 var season_picker: OptionButton
+var weather_picker: OptionButton
 var life_box: VBoxContainer
 var life_options: Dictionary = {}
 var action_button: Button
@@ -202,7 +205,7 @@ func _ready() -> void:
 	daylight_box.add_theme_constant_override("separation", 7)
 	action_column.add_child(daylight_box)
 	daylight_box.add_child(HSeparator.new())
-	daylight_box.add_child(label("Daylight and season", 18, GREEN))
+	daylight_box.add_child(label("Weather, daylight and season",18,GREEN))
 	var date_row := HBoxContainer.new()
 	date_row.add_theme_constant_override("separation", 10)
 	# The compact sidebar uses wrapping for paragraphs, while inline field labels
@@ -236,6 +239,10 @@ func _ready() -> void:
 	season_picker.add_item("Winter · snow and ice")
 	season_picker.item_selected.connect(func(index): season_changed.emit("winter" if index == 1 else "summer"))
 	daylight_box.add_child(season_picker)
+	weather_picker = OptionButton.new()
+	weather_picker.tooltip_text = "Weather"
+	weather_picker.item_selected.connect(func(index): weather_changed.emit(Weather.ORDER[index]))
+	daylight_box.add_child(weather_picker)
 	daylight_box.hide()
 	explore_box = VBoxContainer.new()
 	explore_box.add_theme_constant_override("separation",7)
@@ -377,6 +384,7 @@ func set_status(message: String, working := false) -> void:
 	progress.visible = working
 	busy = working
 	season_picker.disabled = working
+	weather_picker.disabled = working
 	photo_button.disabled = working or save_button.disabled
 	for option in life_options.values():
 		option.disabled = working
@@ -406,6 +414,7 @@ func show_project(filename: String, info: Dictionary, authored: Dictionary) -> v
 	life_options.wildlife.set_pressed_no_signal(authored.state.get("showAnimals",true))
 	set_daylight(str(authored.site.sunDate),float(authored.site.sunTime))
 	set_season(str(authored.site.season))
+	set_weather(str(authored.site.get("weather","clear")),bool(info.get("winter",false)))
 	save_button.disabled = false
 	capture_button.disabled = false
 	photo_button.disabled = false
@@ -457,6 +466,12 @@ func _emit_daylight() -> void:
 
 func set_season(season: String) -> void:
 	season_picker.select(1 if season == "winter" else 0)
+
+func set_weather(weather: String, winter: bool) -> void:
+	weather_picker.clear()
+	for option in Weather.LABELS:
+		weather_picker.add_item(option if option != "Precipitation" else "Precipitation · " + ("Snow" if winter else "Rain"))
+	weather_picker.select(maxi(0,Weather.ORDER.find(weather)))
 
 func show_action(text: String) -> void:
 	action_button.visible = not text.is_empty()
