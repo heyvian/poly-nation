@@ -321,7 +321,8 @@ with serve_lab(root) as url, sync_playwright() as p:
  plan_counts = pairs.evaluate_all('pairs => pairs.map(pair => pair.querySelectorAll("svg").length)')
  plan_count = page.evaluate('model.layers.length + 1')
  assert plan_counts == [2] * (plan_count // 2) + ([1] if plan_count % 2 else [])
- assert page.locator('#documentPages table tbody tr').count() == page.locator('#schedule tr').count()
+ schedule = page.locator('#documentPages .study-table').first
+ assert schedule.locator('tbody tr').all_text_contents() == page.locator('#schedule tr').all_text_contents()
  page.locator('#openMassing').click()
  assert page.evaluate('JSON.stringify({state: {...state, slabThickness: 0.22}, camera})') == before_drawing
  print('desktop navigation, imagery, unchanged model + state, variation passed',flush=True)
