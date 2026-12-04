@@ -31,7 +31,8 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     clock = page.locator('#exploreClock')
     expect(clock).to_contain_text('23:55')
     cycle.select_option('30')
-    page.wait_for_function("($('exploreClock').textContent || '').startsWith('00:')")
+    # A slow software frame can skip past the first simulated hour.
+    page.wait_for_function("Number($('exploreClock').textContent.slice(0, 2)) < 12")
     cycle.select_option('0')
     paused = clock.text_content()
     page.wait_for_timeout(350)

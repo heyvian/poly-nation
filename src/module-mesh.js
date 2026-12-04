@@ -216,7 +216,14 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
       for (const at of [0, length]) for (let j = 1; j < profile.length; j++) {
         const left = profile[j - 1], right = profile[j],
           points = [atEave(left[0], at), atEave(right[0], at), roofPoint(right, at), roofPoint(left, at)];
-        mesh.quad(...(at === 0 ? points : points.reverse()), appearance.skin);
+        const leftFlat = Math.abs(points[3][1] - points[0][1]) < 1e-8,
+          rightFlat = Math.abs(points[2][1] - points[1][1]) < 1e-8;
+        if (leftFlat && rightFlat) continue;
+        if (leftFlat) points.pop();
+        if (rightFlat) points.splice(1, 1);
+        if (at !== 0) points.reverse();
+        if (points.length === 3) mesh.tri(...points, appearance.skin);
+        else mesh.quad(...points, appearance.skin);
       }
       if (skylight) drawModuleSkylight(mesh, skylight, profile, roofPoint, atEave, appearance.trim);
       if (plan.solar?.length) {

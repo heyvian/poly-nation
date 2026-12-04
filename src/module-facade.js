@@ -97,13 +97,16 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
     }
     // Closed panel solids for curved or cut-off ends keep the wall legible
     // in sections. Each run follows the same stations as the roof and floor.
-    const breaks = [from, ...form.stations.filter((s) => s > from && s < to), to];
+    const breaks = [from, ...form.stations.filter((s) => s - from > 1e-8 && to - s > 1e-8), to];
     for (let i = 1; i < breaks.length; i++) {
       const [a, b] = breaks.slice(i - 1, i + 1), low = normal - depth / 2, high = normal + depth / 2,
         at = (s, n, y) => locate(s, n, up + y),
         p = [at(a, low, 0), at(a, high, 0), at(b, high, 0), at(b, low, 0),
           at(a, low, height), at(a, high, height), at(b, high, height), at(b, low, height)];
-      for (const order of [[0, 3, 2, 1], [4, 5, 6, 7], [1, 2, 6, 5], [3, 0, 4, 7], [0, 1, 5, 4], [2, 3, 7, 6]]) {
+      const sides = [[0, 3, 2, 1], [4, 5, 6, 7], [1, 2, 6, 5], [3, 0, 4, 7]];
+      if (i === 1) sides.push([0, 1, 5, 4]);
+      if (i === breaks.length - 1) sides.push([2, 3, 7, 6]);
+      for (const order of sides) {
         const corners = order.map((j) => p[j]);
         mesh.quad(...(sign < 0 ? corners.reverse() : corners), color, mesh.solid, 1 + sheen);
       }

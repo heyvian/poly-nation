@@ -18,7 +18,9 @@ static func summer_clock(year: int, month: int, day: int, minutes: float) -> boo
 	var sunday := 1+posmod(-weekday,7)+(7 if month == 3 else 0)
 	if month == 3:
 		return day > sunday or day == sunday and minutes >= 120
-	return day < sunday or day == sunday and minutes < 120
+	# The clock slider selects the standard-time occurrence of the repeated hour,
+	# matching the web lookup from a Calgary standard-time offset.
+	return day < sunday or day == sunday and minutes < 60
 
 static func direction(date: String, minutes: float, bearing: float) -> Vector3:
 	var parts := date.split("-")

@@ -206,6 +206,7 @@ function meshBuilder() {
   function sector(r, R, a, b, y, h, col, portal = null, hideTop = false, bands = null, outline = null) {
     const point = outline?.point ?? ringPoint;
     const cuts = coreBoundaryAngles(outline, a, b);
+    const closed = b - a >= TAU - 1e-9;
     if (portal) for (const v of [portal.a, portal.b]) if (v > a && v < b) cuts.push(v);
     if (portal) cuts.sort((x, z) => x - z);
     for (let i = 0; i < cuts.length - 1; i++) {
@@ -220,8 +221,13 @@ function meshBuilder() {
         Bt = point(R, u, y + h),
         Ct = point(R, v, y + h),
         Dt = point(r, v, y + h);
-      if (!hideTop) quad(At, Dt, Ct, Bt, col);
-      quad(A, B, C, D, col);
+      if (r === 0) {
+        if (!hideTop) tri(At, Ct, Bt, col);
+        tri(A, B, C, col);
+      } else {
+        if (!hideTop) quad(At, Dt, Ct, Bt, col);
+        quad(A, B, C, D, col);
+      }
       if (portal && u >= portal.a - 1e-8 && v <= portal.b + 1e-8) {
         const lo = clamp(portal.lo, y, y + h),
           hi = clamp(portal.hi, y, y + h);
@@ -238,8 +244,8 @@ function meshBuilder() {
           );
       } else quad(B, Bt, Ct, C, col);
       if (r > 0) quad(A, D, Dt, At, col);
-      if (i === 0) quad(A, At, Bt, B, col);
-      if (i === cuts.length - 2) quad(D, C, Ct, Dt, col);
+      if (!closed && i === 0) quad(A, At, Bt, B, col);
+      if (!closed && i === cuts.length - 2) quad(D, C, Ct, Dt, col);
     }
   }
 
@@ -518,7 +524,7 @@ function buildSwing(b, ride, pose, articulated = false) {
     hub = inner + Math.min(0.24, (crownR - inner) * 0.25);
   // Register the guide collar on the mast and group the chain eyes at their own crown yokes.
   if (articulated) b.mark('Desktop_Swing_Crown', 'crown');
-  sector(inner, hub, 0, TAU, low, rise, frame);
+  sector(inner, hub, 0, TAU, low + 0.31, rise - 0.61, frame);
   sector(inner, hub + 0.075, 0, TAU, low, 0.31, steel);
   sector(inner, hub + 0.075, 0, TAU, low + rise - 0.30, 0.30, steel);
   sector(Math.max(hub, crownR - 0.55), crownR, 0, TAU, low, 0.19, rail);
@@ -1830,8 +1836,8 @@ function drawGuardPanel(mesh, a, b, paint, { glazed = false, endPost = false, he
 
 function glassGuards(mesh) {
   const guardFrame = rgb('#647d74');
-  function glassGuard(a, b) {
-    if (mesh.guardDetail) drawGuardPanel(mesh,a,b,guardFrame,{glazed:true,endPost:true});
+  function glassGuard(a, b, endPost = true) {
+    if (mesh.guardDetail) drawGuardPanel(mesh,a,b,guardFrame,{glazed:true,endPost});
     else {
       const top = ([x,y,z]) => [x,y+1.10,z];
       mesh.quad(a,b,top(b),top(a),rgb('#c7dbd9'),mesh.glass,0.38);
@@ -2140,7 +2146,10 @@ function drawAtriumStair(mesh, r, stair, high, low, deck, palette = null, ground
   for (const radius of [inner + 0.095, outer - 0.075]) {
     for (let i = 0; i < risers - 1; i++) {
       drawAssemblyMember(mesh, point(radius, i, -0.22), point(radius, i + 1, -0.22), 0.12, stringer, 0.28);
-      if (i % 3 === 0) glassGuard(point(radius, i), point(radius, Math.min(risers - 1, i + 3)));
+      if (i % 3 === 0) {
+        const end = Math.min(risers - 1, i + 3);
+        glassGuard(point(radius, i), point(radius, end), end === risers - 1);
+      }
     }
     // Pick up the stringers at each ring landing, outside the clear stair width.
     for (const [i, angle, y] of [[0, top, high], [risers - 1, bottom, low]])

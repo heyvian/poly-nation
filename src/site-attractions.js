@@ -640,11 +640,11 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         }
       }
       member(rotor(0, 0, -5), rotor(0, 0, 5), 1.35, dark);
-      if (nativeMotion) for (const depth of [-4.12,-3.32]) {
-        const bearing = rotor(0,-0.13,depth);
+      if (nativeMotion) for (const bearingDepth of [-4.12,-3.32]) {
+        const bearing = rotor(0,-0.13,bearingDepth);
         siteRideBox(mesh,[bearing[0],bearing[2]],bearing[1]-0.74,1.38,1.52,1.62,p.normal,steel);
-        for (const x of [-0.48,0.48]) for (const depth of [-0.41,0.41]) {
-          const bolt = rotor(x,-0.72,side*1.95+depth);
+        for (const x of [-0.48,0.48]) for (const offset of [-0.41,0.41]) {
+          const bolt = rotor(x,-0.72,bearingDepth+offset);
           siteRideBox(mesh,[bolt[0],bolt[2]],bolt[1],0.13,0.105,0.15,p.normal,dark);
         }
       }

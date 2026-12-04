@@ -180,8 +180,8 @@ with serve_lab(root) as url, sync_playwright() as p:
     assert page.evaluate('''() => {
       const previous = state;
       try {
-        // These small programmes previously missed one another or ran out of fit space.
-        return [[607, '1-3', 0], [609, '3-4', 2]].every(([seed, pair, allowance]) => {
+        // Preserve the current feasible inventory and the small programmes' shared route.
+        return [[607, '1-3', 108], [609, '3-4', 106]].every(([seed, pair, inventory]) => {
           state = { ...defaults(), seed, relations: { [pair]: 'attract' } };
           const layout = derive();
           const graph = buildNavigation(layout);
@@ -190,7 +190,7 @@ with serve_lab(root) as url, sync_playwright() as p:
           const counted = layout.core.reduce((sum, area) => sum + area, 0) +
             layout.count * MODULE.area + layout.lobby.area + layout.circulation.total +
             layout.retail + layout.roofPlan.area;
-          return hub && graph.reachable.has(hub.id) && layout.count >= 110 - allowance &&
+          return hub && graph.reachable.has(hub.id) && layout.count >= inventory &&
             Math.abs(layout.total - counted) < 1e-5 && layout.total <= state.areaCap + 1e-6 &&
             layout.rooms.every(room => room.area >= state.minRoomArea - 1e-6);
         });

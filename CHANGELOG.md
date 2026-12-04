@@ -1,5 +1,11 @@
 # Changelog
 
+## Geometry and project state review in Studio 0.3.40 and on the web
+
+- Fit the Studio river-wheel bolts to their bearing housings. Reject non-finite positions or normals in the native export and omit triangles that collapse after conversion to GLB precision.
+- Triangulate the round foundations and mast caps as solid discs without collapsed faces or internal seams. Join stair and dock guards at shared posts and trim overlapping swing collars and zero-width module faces.
+- Keep the loaded project's filename after a failed open. Preserve ride and visitor settings across seasonal reloads and use the same Calgary clock in Studio and the web app at the fall daylight-saving transition.
+
 ## Project editing and solar fins in Studio 0.3.39 and on the web
 
 - Open the full local authoring workspace from **Project settings** in Studio. Edit the building, materials, site and other project settings, then apply and rebuild the native scene. Cancel closes the editor without changing the loaded project.

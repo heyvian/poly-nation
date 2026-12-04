@@ -58,8 +58,8 @@ with serve_lab(root) as url, sync_playwright() as p:
  print('baseline', {k:v for k,v in baseline.items() if k!='state'},flush=True)
  page.locator('#openRationale').click(); page.wait_for_timeout(200)
  assert page.locator('#designRationale').is_visible() and not page.locator('#massingPhase').is_visible()
- assert page.locator('.dr-svg').count()>=8
- assert page.locator('.dr-slide').evaluate_all('(slides) => slides.every(slide => slide.querySelector("svg, img"))')
+ assert page.locator('#designRationale img[data-project-image]').count() >= 8
+ assert page.locator('.dr-slide').evaluate_all('(slides) => slides.length >= 12 && slides.every(slide => slide.querySelector("h2"))')
  assert page.locator('.dr-hero-image img').evaluate('(im)=>im.complete && im.naturalWidth>0')
  page.get_by_role('link', name='Atrium and roofline').click()
  decisions = page.locator('#drAtrium')
@@ -78,12 +78,13 @@ with serve_lab(root) as url, sync_playwright() as p:
  assert page.get_by_role('link', name='12 Record').get_attribute('href') == '#dr12'
  page.get_by_role('link', name='06 Play').click()
  assert page.locator('#dr06').get_by_role('heading', name='Ride the infrastructure').is_visible()
- page.wait_for_function("document.querySelector('#dr06 .dr-gantry-wide img').naturalWidth > 0")
+ page.wait_for_function("document.querySelector('#dr06 img[data-project-image="boarding"]').naturalWidth > 0")
  page.get_by_role('link', name='Detailed decisions').click()
  decisions_record = page.locator('#drEvolution .dr-decision-entry')
- assert decisions_record.count() == 32
+ entry_count = decisions_record.count()
+ assert entry_count >= 32
  page.get_by_role('button', name='Expand all decisions').click()
- assert page.locator('#drEvolution .dr-decision-entry[open]').count() == 32
+ assert page.locator('#drEvolution .dr-decision-entry[open]').count() == entry_count
  page.get_by_role('button', name='Collapse all decisions').click()
  assert page.locator('#drEvolution .dr-decision-entry[open]').count() == 0
  page.locator('.dr-nav a[href="#dr08"]').click();page.wait_for_timeout(200);page.screenshot(path=str(out/'score-rationale.png'))

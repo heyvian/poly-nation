@@ -771,7 +771,7 @@ function drawDockPassage(mesh, model, slot, storey, enclosed, enclosure) {
   if (enclosure) drawDockWeatherScreen(mesh, model, slot, storey, false);
   const { glassGuard } = glassGuards(mesh);
   for (const side of [-1, 1]) {
-    glassGuard(point(bay.plane + 0.06, side * clear, floor), point(foot, side * clear, floor));
+    glassGuard(point(bay.plane + 0.06, side * clear, floor), point(foot, side * clear, floor), Boolean(slot.siteCanalLookout));
     if (!slot.siteCanalLookout)
       glassGuard(point(foot, side * clear, floor), point(foot, side * (MODULE.width / 2 - 0.10), floor));
   }

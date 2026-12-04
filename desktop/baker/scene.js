@@ -93,6 +93,14 @@ function desktopScene(mesh, center, finishResolver, live = false) {
     return solidBlock.test(layer) || /^Atrium_(?:Filter_Bed_Media|Bathing_Pool_Ceramic|Mast_Timber)/.test(layer) ||
       walk.test(layer) && vertices[i+4] > 0.55;
   };
+  const hasFace = (vertices, i) => {
+    if (vertices[i+3] === 0 && vertices[i+4] === 0 && vertices[i+5] === 0) return false;
+    // Quantizing to desktop GLB positions can also collapse a clipped sliver.
+    const x = Math.fround(vertices[i]), y = Math.fround(vertices[i+1]), z = Math.fround(vertices[i+2]),
+      ux = Math.fround(vertices[i+10])-x, uy = Math.fround(vertices[i+11])-y, uz = Math.fround(vertices[i+12])-z,
+      vx = Math.fround(vertices[i+20])-x, vy = Math.fround(vertices[i+21])-y, vz = Math.fround(vertices[i+22])-z;
+    return uy*vz !== uz*vy || uz*vx !== ux*vz || ux*vy !== uy*vx;
+  };
   const sources = [], fixtureLights = [];
   for (const kind of ['solid','glass']) {
     const a = mesh[kind], finishes = mesh.renderSurfaces[kind];
@@ -130,8 +138,9 @@ function desktopScene(mesh, center, finishResolver, live = false) {
           [lens ? DESKTOP_FINISH.moduleLens : moduleLightOpacity(a[i+9]) >= .99 ? DESKTOP_FINISH.privateWindow : RENDER_SURFACE.glass,0,false];
         return [tile, style, blend, collides, binding, ...finish, occupied, cycleDoor, circuit].join('|');
       };
-      sources.push({ a, kind, from, end, keyFor });
+      sources.push({ a, kind, from, end, keyFor, layer, name });
       for (let i = from; i+29 < end; i += 30) {
+        if (!hasFace(a, i)) continue;
         const key = keyFor(i);
         if (!bins.has(key)) bins.set(key, { key, name: label, occupied, cycleDoor, city, count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
         bins.get(key).count += 3;
@@ -152,12 +161,15 @@ function desktopScene(mesh, center, finishResolver, live = false) {
       (i/255)/12.92 : ((i/255 + .055)/1.055)**2.4) * 255));
   const byte = x => Math.round(clamp(x,0,1)*255);
   const colorEncoder = x => linear[byte(x)];
-  for (const { a, from, end, keyFor, kind } of sources) for (let i = from; i+29 < end; i += 30) {
+  for (const { a, from, end, keyFor, kind, layer, name } of sources) for (let i = from; i+29 < end; i += 30) {
+    if (!hasFace(a, i)) continue;
     const bin = bins.get(keyFor(i));
     for (const j of [i, i+10, i+20]) {
       const pos = bin.write;
       for (let axis=0; axis<3; axis++) {
         const coordinate = Math.fround(a[j+axis]);
+        if (!Number.isFinite(coordinate) || !Number.isFinite(a[j+3+axis]))
+          throw new Error(`Invalid native geometry in ${layer} (${name}).`);
         bin.min[axis] = Math.min(bin.min[axis], coordinate);
         bin.max[axis] = Math.max(bin.max[axis], coordinate);
         payload.setFloat32(pos+axis*4,coordinate,true);

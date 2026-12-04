@@ -37,6 +37,15 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
 
     check_defaults()
     assert page.evaluate('''() => {
+      const { fitted, plan } = siteWorkspace.phase3Plan(model), mesh = meshBuilder();
+      if (!fitted?.wheel) return false;
+      drawSiteAttractions(mesh, fitted, plan.terrain, 0, false, null, false, true);
+      const axle = mesh.groups.findIndex(({ layer }) => layer === 'Site_Attraction_River_Wheel_Structure');
+      if (axle < 0) return false;
+      const start = mesh.groups[axle].solid, end = mesh.groups[axle + 1]?.solid ?? mesh.solid.length;
+      return end > start && mesh.solid.slice(start, end).every(Number.isFinite);
+    }'''), 'Studio axle housings and bolts must have finite geometry'
+    assert page.evaluate('''() => {
       const placed = siteWorkspace.designModel(model), palette = atriumMaterialSettings(materialWorkspace.assignments()),
         sample = (cut, style) => {
           const panels = [], backing = [];

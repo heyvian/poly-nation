@@ -37,6 +37,7 @@ var editor_process := -1
 var editor_session := ""
 var editor_rebuild := false
 var source_file := ""
+var pending_source_file := ""
 var cache := ""
 var scene_meta: Dictionary = {}
 var authored: Dictionary = {}
@@ -448,10 +449,10 @@ func _daylight_changed(date: String, minutes: float) -> void:
 func _season_changed(season: String) -> void:
 	if authored.is_empty() or season == str(authored.site.season):
 		return
-	if working or not trip.is_empty() or swing.seat >= 0:
+	if working or not trip.is_empty() or swing.seat >= 0 or not ride_access.ride.is_empty():
 		ui.set_season(str(authored.site.season))
 		if not working:
-			ui.set_status("Leave the lift or swing before changing season.")
+			ui.set_status("Leave the lift or ride before changing season.")
 		return
 	requested_season = season
 	if seasonal_scenes.has(season):
@@ -475,13 +476,12 @@ func _open_project(path: String, draft := false) -> void:
 		return
 	if requested_season.is_empty():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if not draft:
-		source_file = path
 	_finish_video()
 	var digest := FileAccess.get_sha256(path)
 	if digest.is_empty():
 		ui.set_status("The selected project could not be read.")
 		return
+	pending_source_file = "" if draft else path
 	if requested_season.is_empty():
 		pending_design_hash = digest
 	var cache_key := pending_design_hash if requested_season.is_empty() else design_hash+"-"+requested_season
@@ -678,10 +678,19 @@ func _verify_native_scene() -> void:
 		if verify_precipitation and (authored.site.weather != "precipitation" or weather.kind != "snow"):
 			_fail("Changing season did not turn the current rainfall into snowfall.")
 			return
+		var before := [rides_running, show_people, show_wildlife]
+		var settings := ["motion", "people", "wildlife"]
+		for i in settings.size():
+			_life_changed(settings[i], not before[i])
 		await _season_changed("summer")
 		if world != summer_world or scene_meta.winter:
 			_fail("The cached summer scene did not restore.")
 			return
+		if [rides_running, show_people, show_wildlife] != [not before[0], not before[1], not before[2]]:
+			_fail("Changing season reverted the current site life settings.")
+			return
+		for i in settings.size():
+			_life_changed(settings[i], before[i])
 		if verify_precipitation:
 			if weather.kind != "rain":
 				_fail("Restoring the summer scene did not turn snowfall back into rain.")
@@ -1140,10 +1149,16 @@ func _install_scene(result: Dictionary) -> void:
 	world = replacement
 	scene_meta = result.metadata
 	authored = result.project
+	if not pending_source_file.is_empty():
+		source_file = pending_source_file
+		pending_source_file = ""
 	if keep_view:
 		authored.site.sunDate = old_site.sunDate
 		authored.site.sunTime = old_site.sunTime
 		authored.site.weather = old_site.get("weather","clear")
+		authored.site.motion = rides_running
+		authored.state.showPeople = show_people
+		authored.state.showAnimals = show_wildlife
 	weather.configure(scene_meta.get("weather",{}))
 	baked_nodes = nodes
 	_show_city(show_city_context)
@@ -1244,6 +1259,7 @@ func _apply_sun() -> void:
 func _fail(message: String) -> void:
 	working = false
 	editor_rebuild = false
+	pending_source_file = ""
 	requested_season = ""
 	if not authored.is_empty():
 		ui.set_season(str(authored.site.season))
