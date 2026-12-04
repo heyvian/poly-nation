@@ -21,7 +21,7 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     page.on('pageerror', lambda error: errors.append(str(error)))
     # Reproduce a browser retaining the pre-fix stylesheet across a deployment.
     cached_style = (ROOT / 'assets/styles/laboratory.css').read_text().replace(',#explorePhase[hidden]', '')
-    page.route('**/assets/styles/laboratory.css',
+    page.route(lambda url: url.split('?')[0].endswith('/assets/styles/laboratory.css'),
                lambda route: route.fulfill(content_type='text/css', body=cached_style))
     page.add_init_script('''(() => {
       sessionStorage.setItem('poly-nation-active-view', 'rationale');

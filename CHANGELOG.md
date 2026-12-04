@@ -1,5 +1,9 @@
 # Changelog
 
+## Drawings startup fix
+
+- Version the Drawings scripts and workspace stylesheet together so a cached script cannot attach handlers to the previous layout’s controls.
+
 ## Drawing workspace and Studio 0.3.35
 
 - Make the sheet preview the focus of Drawings. Group single-view settings into View and Cuts, expose only each set’s options in Document, and keep the Sheet and Style tabs available across modes.
