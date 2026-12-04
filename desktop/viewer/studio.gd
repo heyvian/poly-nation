@@ -632,15 +632,24 @@ func _verify_site_life() -> bool:
 			_fail("Explore did not send moving figures to the trail shader.")
 			return false
 		if not population.passengers.is_empty():
-			var previous: Array[Vector3] = []
-			for passenger in population.passengers:
-				previous.append(passenger.previous)
-			site_motion.advance(0.16)
-			population.advance(0.16,focus,true,true)
 			var passenger_trails := false
-			for i in population.passengers.size():
-				var pos: Vector3 = population.passengers[i].previous
-				passenger_trails = passenger_trails or population._motion_trail(pos-previous[i],0.16).length() > 0.01
+			# A project with a coaster alone can still be in the boarding hold at the first sample.
+			for phase in [0.0,9.0,18.0,29.0]:
+				site_motion.clock = first+phase
+				site_motion.advance(0.0)
+				population.advance(0.0,focus,true,true)
+				var previous: Array[Vector3] = []
+				for passenger in population.passengers:
+					previous.append(passenger.previous)
+				site_motion.advance(0.16)
+				population.advance(0.16,focus,true,true)
+				for i in population.passengers.size():
+					var pos: Vector3 = population.passengers[i].previous
+					passenger_trails = passenger_trails or population._motion_trail(pos-previous[i],0.16).length() > 0.01
+				if passenger_trails:
+					break
+			site_motion.clock = first
+			site_motion.advance(0.0)
 			if not passenger_trails:
 				_fail("Motion trails were missing from the baked ride or canal passengers.")
 				return false
