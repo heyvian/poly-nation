@@ -1,5 +1,9 @@
 # Changelog
 
+## Tower swing companion in Studio 0.3.50
+
+- Give the blonde rider in the next chair a black halter dress with bare shoulders and a skirt fitted to her seated pose.
+
 ## Material intensity in Drawings
 
 - Fade material fills and surface texture from the shared Style tab. Floor patterns and coloured furniture recede while the drawing keeps its pen weights and cut fills. The setting carries into SVG and PDF output.

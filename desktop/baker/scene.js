@@ -61,13 +61,14 @@ function desktopFinishResolver(placed, assignments) {
       coreInterior = /^Assembly_Core_Interior_([^_]+)_/.exec(layer),
       coreProgram = coreInterior && PROGRAMS.find(program => program.id === coreInterior[1]),
       accent = coreProgram ? rgb(coreProgram.color) : cassette?.upholstery,
-      knit = layer === 'Desktop_Swing_Companion' && name === 'left' ? SWING_KNIT_STRIPES.map(rgb) : [],
+      swingCloth = layer === 'Desktop_Swing_Companion'
+        ? (name === 'left' ? SWING_KNIT_STRIPES : [SWING_HALTER_DRESS]).map(rgb) : [],
       room = /Assembly_(Core|Module)_Interior_/.test(layer) ? (accent ? [[accent,F.textile],...furniture] : furniture) : null;
     return (style, blended, rideLens, red, green, blue, gloss) => {
       if (layer === 'Desktop_Site_Light_Pools') return [F.siteLightPool,0,false];
       if (rideLens) return [carriage ? F.carriageLens : F.rideLens,0,false];
       if (blended) return [glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];
-      const modeled = knit.some(([r,g,b]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.035)
+      const modeled = swingCloth.some(([r,g,b]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.035)
         ? F.textile : room?.find(([[r,g,b]]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.012)?.[1];
       const surface = lamp && red > 0.80 ? F.light : modeled ?? layerProfile ?? profile ?? style;
       return [surface, surface === F.light ? 0 : Math.round(clamp(gloss,0,0.8)*8)/8,crossGrain];
@@ -245,7 +246,7 @@ function desktopSwing(scene, graph, point, angle) {
     drawSwingCompanion(parts,swingRiderFrame(rest,1).at,false);
     parts.mark('Desktop_Swing_Companion','ahead');
     const blonde = swingRiderFrame(rest,0).at;
-    drawSwingCompanion(parts,blonde,true);
+    drawSwingCompanion(parts,blonde,true,'halter');
     for (const [index,lock] of SWING_BLONDE_LOCKS.entries()) {
       parts.mark('Desktop_Swing_Hair',String(index));
       drawSwingHairLock(parts,blonde,lock);
