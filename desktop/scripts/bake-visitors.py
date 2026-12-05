@@ -14,7 +14,9 @@ import bpy
 import numpy as np
 from mathutils import Quaternion, Vector
 
-MPFB, SYSTEM, DRESSES, OUT = map(Path, sys.argv[sys.argv.index("--") + 1:])
+bake_args = sys.argv[sys.argv.index("--") + 1:]
+MPFB, SYSTEM, DRESSES, OUT = map(Path, bake_args[:4])
+requested_cast = set(bake_args[4:])
 sys.path.insert(0, str(MPFB))
 # A source checkout uses Blender's ordinary add-on loader.
 extension_path = bpy.utils.extension_path_user
@@ -46,6 +48,10 @@ CAST = (
     ("bald", 0.81, 0.87, 0.60, "caucasian", "old", "male_casualsuit06", None),
     ("tied", 0.19, 0.60, 0.51, "asian", "middleage", "male_casualsuit06", "ponytail01"),
     ("youth", 0.50, 0.20, 0.48, "african", "young", "male_casualsuit01", "short03"),
+    ("braided", 0.22, 0.50, 0.58, "african", "middleage", "female_sportsuit01", "braid01"),
+    ("senior-bob", 0.14, 0.84, 0.56, "asian", "old", "female_casualsuit02", "bob02"),
+    ("wavy", 0.78, 0.40, 0.35, "caucasian", "young", "male_elegantsuit01", "short04"),
+    ("youth-bob", 0.15, 0.20, 0.44, "asian", "young", "female_casualsuit01", "bob01"),
     ("knit", 0.06, 0.40, 0.45, "african", "young", "f_dress_11", "long01"),
     ("halter", 0.05, 0.38, 0.43, "caucasian", "young", "f_dress_04", "long01"),
 )
@@ -362,5 +368,8 @@ def bake(cast):
 
 
 OUT.mkdir(parents=True, exist_ok=True)
+if unknown := requested_cast - {character[0] for character in CAST}:
+    raise SystemExit(f"Unknown visitor meshes: {', '.join(sorted(unknown))}")
 for character in CAST:
-    bake(character)
+    if not requested_cast or character[0] in requested_cast:
+        bake(character)

@@ -1215,7 +1215,7 @@ func _install_scene(result: Dictionary) -> void:
 	var routes := people.map(func(person): return person.binding)
 	site_motion.configure(life.get("tracks",{}),scene_meta.get("moving",{}),baked_nodes,keep_view,life.get("exchange",{}),routes)
 	ride_access.configure(life.get("rides",[]),site_motion)
-	population.configure(world,life.get("actors",[]),people,site_motion,swing,bool(scene_meta.winter),keep_view)
+	population.configure(world,life.get("actors",[]),people,site_motion,swing,bool(scene_meta.winter),keep_view,int(scene_meta.seed))
 	for door in scene_meta.get("move", []):
 		door["amount"] = 0.0
 		door["open"] = false

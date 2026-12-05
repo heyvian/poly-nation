@@ -1,5 +1,10 @@
 # Changelog
 
+## Generated visitors in Studio 0.3.52
+
+- Generate the ordinary crowd from the project seed using eleven MakeHuman body meshes. Vary height, build, skin tone, hair colour and clothing for walkers, riders and passengers.
+- Keep both tower-swing companions’ authored appearances and the blonde rider’s wind-driven hair.
+
 ## Architectural entourage in Studio 0.3.51
 
 - Give Studio’s walkers, cyclists, wheelchair users and passengers textured human meshes with a range of ages, builds, hair and skin tones. Pace the walking cycle to the distance each visitor travels.

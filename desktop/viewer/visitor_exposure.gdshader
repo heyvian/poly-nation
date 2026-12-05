@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_always, cull_back, shadows_disabled, world_vertex_coords;
 
 uniform bool depth_only = false;
+uniform bool generated_appearance = false;
+uniform float rest_top = 1.7;
 uniform sampler2D positions : filter_nearest, repeat_disable;
 uniform sampler2D normals : filter_nearest, repeat_disable;
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -13,6 +15,14 @@ varying float shutter_coverage;
 varying float material_region;
 varying float rest_height;
 varying vec3 clothing_tint;
+varying flat int palette_code;
+
+const vec3 HAIR_PIGMENT[6] = vec3[6](
+	vec3(0.017, 0.013, 0.012), vec3(0.046, 0.027, 0.019), vec3(0.112, 0.055, 0.031),
+	vec3(0.180, 0.078, 0.040), vec3(0.316, 0.219, 0.117), vec3(0.253, 0.237, 0.218));
+const vec3 TROUSER_DYE[4] = vec3[4](
+	vec3(0.092, 0.125, 0.177), vec3(0.085, 0.085, 0.083),
+	vec3(0.203, 0.169, 0.116), vec3(0.125, 0.143, 0.151));
 
 vec3 decode_normal(vec2 packed) {
 	vec2 yz = packed * 2.0 - 1.0;
@@ -59,6 +69,7 @@ void vertex() {
 	material_region = UV2.x;
 	rest_height = UV2.y;
 	clothing_tint = COLOR.rgb;
+	palette_code = int(round(COLOR.a * 255.0));
 }
 
 vec3 knit_stripe(float height) {
@@ -80,11 +91,22 @@ void fragment() {
 	}
 	ALPHA = depth_only ? 0.0 : coverage;
 	ALBEDO = swatch.rgb;
-	if (material_region > 0.5 && material_region < 1.5) {
-		float top = smoothstep(0.85, 1.06, rest_height);
+	if (generated_appearance) {
 		float value = dot(swatch.rgb, vec3(0.2126, 0.7152, 0.0722));
-		vec3 dye = clothing_tint * (0.10 + 0.45 * value);
-		ALBEDO = mix(ALBEDO * 0.81, mix(ALBEDO, dye, 0.76), top);
+		int tile = int(UV.x * 3.0) + 3 * int((1.0 - UV.y) * 3.0);
+		if (tile == 0) {
+			float skin = float(palette_code & 7) / 7.0;
+			ALBEDO *= mix(vec3(0.72, 0.63, 0.60), vec3(1.17, 1.14, 1.10), skin);
+		} else if (tile == 4 || tile == 5) {
+			int hair = min((palette_code >> 3) & 7, 5);
+			ALBEDO = mix(swatch.rgb, HAIR_PIGMENT[hair] * (0.68 + 1.9 * sqrt(value)), 0.88);
+		} else if (tile == 1) {
+			int trousers = (palette_code >> 6) & 3;
+			float top = smoothstep(0.48, 0.60, rest_height / rest_top);
+			vec3 shirt = mix(swatch.rgb, clothing_tint * (0.23 + 0.63 * value), 0.76);
+			vec3 pants = mix(swatch.rgb, TROUSER_DYE[trousers] * (0.42 + 1.46 * value), 0.62);
+			ALBEDO = mix(pants, shirt, top);
+		}
 	} else if (material_region > 1.5 && material_region < 2.5) {
 		ALBEDO = knit_stripe(rest_height) * mix(0.64, 1.0, swatch.r);
 	}

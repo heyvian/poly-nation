@@ -26,7 +26,7 @@ var time := 0.0
 var winter := false
 
 func configure(root: Node3D, definitions: Array, seats: Array, site_motion: SiteMotion,
-		tower: TowerSwing, is_winter: bool, keep_time: bool) -> void:
+		tower: TowerSwing, is_winter: bool, keep_time: bool, project_seed: int) -> void:
 	if not keep_time:
 		time = 0.0
 	var old := root.get_node_or_null("StudioPopulation")
@@ -43,7 +43,8 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 	bounds = AABB()
 	var capacities := {}
 	var equipment_count := 0
-	for entry in definitions:
+	for index in definitions.size():
+		var entry: Dictionary = definitions[index]
 		var points := PackedVector3Array()
 		var distance := PackedFloat32Array()
 		var total := 0.0
@@ -62,21 +63,22 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 		var style := int(entry.style)
 		var human: bool = entry.kind in ["walk","chair","cycle"]
 		var appearance: Dictionary = entry.get("appearance",{})
-		var cast := Figures.cast_member(appearance,style) if human else ""
+		var look := Figures.generated_look(project_seed,"visitor/%s/%d" % [entry.kind,index],entry.kind) if human else {}
 		equipment_count += int(entry.kind != "walk" or appearance.get("aid") != null)
 		if human:
-			capacities[cast] = int(capacities.get(cast,0)) + 1
+			capacities[look.cast] = int(capacities.get(look.cast,0)) + 1
 		actors.append({ "points": points, "lengths": distance, "total": total, "loop": entry.loop,
 			"kind": entry.kind, "style": style, "speed": float(entry.speed), "origin": total*style/257.0,
-			"heading": NAN, "appearance": appearance, "human": human, "cast": cast, "stride_distance": total*style/257.0 })
+			"heading": NAN, "aid": appearance.get("aid"), "human": human, "look": look, "stride_distance": total*style/257.0 })
+	var filled_seats := {}
 	for seat in seats:
 		var rest := SiteMotion.pose(seat.frame)
-		var appearance: Dictionary = seat.appearance
-		var cast := Figures.cast_member(appearance,int(seat.style))
-		var scale := Figures.scale_for(appearance) if seat.pose != "seat" else Vector3.ONE * clampf(float(appearance.seatScale)*0.86,0.74,0.92)
-		rest.basis = rest.basis.scaled_local(scale)
-		capacities[cast] = int(capacities.get(cast,0)) + 1
-		passengers.append({"rest":rest,"binding":seat.binding,"style":seat.style,"cast":cast,
+		var seat_number := int(filled_seats.get(seat.binding,0))
+		filled_seats[seat.binding] = seat_number + 1
+		var look := Figures.generated_look(project_seed,"seat/%s/%d" % [seat.binding,seat_number],seat.pose)
+		rest.basis = rest.basis.scaled_local(look.size)
+		capacities[look.cast] = int(capacities.get(look.cast,0)) + 1
+		passengers.append({"rest":rest,"binding":seat.binding,"look":look,
 			"pose":seat.pose,"previous":Vector3.INF,"distance":0.0,"trail":Vector3.ZERO})
 		bounds = bounds.expand(rest.origin)
 	for entry in swing.data.get("companions",[]):
@@ -315,7 +317,7 @@ func _place(actor: Dictionary, delta: float, observer: Vector3) -> Transform3D:
 	if is_nan(heading):
 		heading = 0.0
 	actor.heading = heading
-	var size := Figures.scale_for(actor.appearance) if actor.kind == "walk" else Vector3.ONE
+	var size: Vector3 = actor.look.size if actor.human else Vector3.ONE
 	return Transform3D(Basis(Vector3.UP,-heading).scaled_local(size),p)
 
 func _advance_passengers(delta: float, observer: Vector3, people: bool) -> void:
@@ -335,7 +337,7 @@ func _advance_passengers(delta: float, observer: Vector3, people: bool) -> void:
 			if previous.is_finite() and step.length() < delta*4.0:
 				record.distance += step.length()
 			pose = Figures.walking_pose(record.distance,frame.basis.x.length())
-		figures.draw(record.cast,frame,pose,trail,int(record.style),
+		figures.draw(record.look.cast,frame,pose,trail,record.look.colour,
 			frame.origin.distance_squared_to(observer) > Figures.DETAIL_DISTANCE*Figures.DETAIL_DISTANCE)
 	for i in companions.size():
 		var record := companions[i]
@@ -346,7 +348,7 @@ func _advance_passengers(delta: float, observer: Vector3, people: bool) -> void:
 		var previous: Vector3 = record.previous
 		var trail := Figures.motion_trail(frame.origin-previous,delta) if previous.is_finite() else Vector3.ZERO
 		record.previous = frame.origin
-		figures.draw(record.cast,frame,Figures.SWING+swing.companion_wind,trail,i)
+		figures.draw(record.cast,frame,Figures.SWING+swing.companion_wind,trail,Color.WHITE)
 
 func advance(delta: float, observer: Vector3, people: bool, wildlife: bool) -> void:
 	time += delta
@@ -396,7 +398,7 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool) -> v
 			actor.stride_distance += minf(step.length(),delta*float(actor.speed)*1.22)
 			var pose := Figures.walking_pose(actor.stride_distance,frame.basis.x.length())
 			if actor.kind == "walk":
-				var aid: Variant = actor.appearance.get("aid")
+				var aid: Variant = actor.aid
 				if aid != null:
 					_mobility_aid(frame,aid,pose)
 			else:
@@ -405,7 +407,7 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool) -> v
 				pose = (Figures.CHAIR+crank*Figures.PUSH_FRAMES if chair
 					else Figures.PEDAL_START+crank*Figures.PEDAL_FRAMES)
 				_mobility_equipment(frame,style,crank*TAU,chair)
-			figures.draw(actor.cast,frame,pose,trail,style,
+			figures.draw(actor.look.cast,frame,pose,trail,actor.look.colour,
 				frame.origin.distance_squared_to(observer) > Figures.DETAIL_DISTANCE*Figures.DETAIL_DISTANCE)
 		elif actor.kind in ["magpie","goose"]:
 			_bird(frame,actor.kind == "goose",gait)

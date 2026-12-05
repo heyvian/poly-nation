@@ -3,7 +3,8 @@ extends RefCounted
 # One textured, articulated surface per person. Poses live in GPU textures so
 # a crowd can share instanced draws without updating many individual skeletons.
 const SHADER := preload("res://visitor_exposure.gdshader")
-const CAST := ["short","long","curly","cropped","bald","tied","youth","knit","halter"]
+const ADULT_MESHES := ["short","long","curly","cropped","bald","tied","braided","senior-bob","wavy"]
+const YOUTH_MESHES := ["youth","youth-bob"]
 const DETAIL_DISTANCE := 26.0
 const SHUTTER_SECONDS := 0.25
 const TRAIL_LIMIT := 0.55
@@ -16,9 +17,10 @@ const CHAIR := 35.0
 const PUSH_FRAMES := 10.0
 const GLIDE := 46.0
 const SWING := 50.0
-const TINTS := [
-	Color("#f0c3aa"), Color("#b9c3de"), Color("#c2cdb3"), Color("#dfd1af"),
-	Color("#d0bbc4"), Color("#dbe0d8")
+const CLOTHING := [
+	Color("#ac7968"), Color("#607e9f"), Color("#647b68"), Color("#a38f66"),
+	Color("#8e7788"), Color("#c2c4bb"), Color("#58616d"), Color("#a69785"),
+	Color("#907158"), Color("#617b81"), Color("#9c666a"), Color("#b0a376")
 ]
 
 var assets: Dictionary = {}
@@ -97,6 +99,7 @@ func _load_figure(name: String) -> Dictionary:
 	traits.resize(vertices)
 	positions.resize(vertices)
 	normals.resize(vertices)
+	var rest_top := 0.0
 	for i in vertices:
 		var point := pose_offset + 8 * i
 		positions[i] = Vector3(bytes.decode_half(point),bytes.decode_half(point+2),bytes.decode_half(point+4))
@@ -108,6 +111,7 @@ func _load_figure(name: String) -> Dictionary:
 		uv[i] = Vector2(bytes.decode_float(24+8*i),bytes.decode_float(28+8*i))
 		var tint := 24+vertices*8+8*i
 		traits[i] = Vector2(bytes.decode_float(tint),bytes.decode_float(tint+4))
+		rest_top = maxf(rest_top,traits[i].y)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = positions
@@ -127,6 +131,8 @@ func _load_figure(name: String) -> Dictionary:
 	material.set_shader_parameter("rows_per_pose",rows)
 	material.set_shader_parameter("pose_count",frames)
 	material.set_shader_parameter("atlas",load(path + ".png"))
+	material.set_shader_parameter("generated_appearance",frames > 1)
+	material.set_shader_parameter("rest_top",maxf(rest_top,0.1))
 	# First resolve the visitor's front surface in depth. The following pass
 	# blends that surface with the scene, so skin and hair never add up like X-rays.
 	material.render_priority = 0
@@ -151,17 +157,33 @@ func _load_figure(name: String) -> Dictionary:
 	return figure
 
 
-static func cast_member(appearance: Dictionary, style: int) -> String:
-	if int(appearance.get("age",3)) < 2:
-		return "youth"
-	var hair := str(appearance.get("hairStyle","short"))
-	return hair if hair in CAST.slice(0,6) else CAST[posmod(style,6)]
-
-
-static func scale_for(appearance: Dictionary) -> Vector3:
-	var height := float(appearance.get("h",1.70)) / 1.70
-	var width := lerpf(1.0,float(appearance.get("w",0.58)) / 0.58,0.45)
-	return Vector3(lerpf(1.0,height,0.60),height,width)
+static func generated_look(project_seed: int, identity: String, role: String) -> Dictionary:
+	# Keep the visual draw independent of the numbers that drive routes and gait.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([project_seed,identity])
+	var young := role in ["walk","seat"] and rng.randf() < 0.18
+	var meshes := YOUTH_MESHES if young else ADULT_MESHES
+	var cast: String = meshes[rng.randi_range(0,meshes.size()-1)]
+	var height := rng.randf_range(1.10,1.45) if young else rng.randf_range(1.52,1.91)
+	var width := rng.randf_range(0.88,1.13)
+	var size := Vector3(lerpf(1.0,height/1.70,0.60),height/1.70,width)
+	match role:
+		"seat":
+			size = Vector3.ONE * clampf(height/2.02,0.74,0.92)
+		"chair","cycle":
+			# The normalized poses meet the equipment's seat, grips and pedals.
+			size = Vector3(1.0,1.0,width)
+	var complexion := rng.randi_range(0,7)
+	var hair := rng.randi_range(0,4)
+	if cast in ["bald","senior-bob"] and rng.randf() < 0.68:
+		hair = 5
+	var trousers := rng.randi_range(0,3)
+	var colour: Color = CLOTHING[rng.randi_range(0,CLOTHING.size()-1)]
+	colour = colour.darkened(rng.randf_range(0.0,0.12)).srgb_to_linear()
+	# Encode the three independent swatches in one instance channel, including
+	# on renderers that store instance colours in eight bits per channel.
+	colour.a = float(complexion | (hair << 3) | (trousers << 6))/255.0
+	return {"cast":cast,"size":size,"colour":colour}
 
 
 static func walking_pose(distance: float, scale: float) -> float:
@@ -179,7 +201,7 @@ func begin_frame() -> void:
 	distant_counts.clear()
 
 
-func draw(name: String, frame: Transform3D, pose: float, trail: Vector3, style: int, distant := false) -> void:
+func draw(name: String, frame: Transform3D, pose: float, trail: Vector3, colour: Color, distant := false) -> void:
 	if not batches.has(name):
 		return
 	var low_detail := distant and distant_batches.has(name)
@@ -190,8 +212,7 @@ func draw(name: String, frame: Transform3D, pose: float, trail: Vector3, style: 
 		return
 	field.set_instance_transform(index,frame)
 	field.set_instance_custom_data(index,Color(trail.x,trail.y,trail.z,pose))
-	var tint: Color = TINTS[posmod(style,TINTS.size())]
-	field.set_instance_color(index,tint.srgb_to_linear())
+	field.set_instance_color(index,colour)
 	tally[name] = index + 1
 
 
