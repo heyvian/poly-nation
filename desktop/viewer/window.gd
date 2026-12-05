@@ -368,9 +368,13 @@ func _add_visitor_slider(setting: String) -> void:
 	var spec: Dictionary = VISITOR_CONTROLS[setting]
 	var row := HBoxContainer.new()
 	var title := label(spec.title)
+	title.autowrap_mode = TextServer.AUTOWRAP_OFF
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title)
 	var value := label("%d%%" % spec.initial)
+	value.autowrap_mode = TextServer.AUTOWRAP_OFF
+	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	value.custom_minimum_size.x = 42
 	row.add_child(value)
 	life_box.add_child(row)
 	var slider := HSlider.new()

@@ -1,5 +1,9 @@
 # Changelog
 
+## Character appearance labels in Studio 0.3.55
+
+- Keep slider values on one line in the Site life sidebar, including at 200% trail length.
+
 ## Character exposure controls in Studio 0.3.54
 
 - Add live blur intensity, trail length and opacity controls under Site life. Studio remembers the settings across projects and launches.
