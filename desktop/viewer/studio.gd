@@ -12,6 +12,7 @@ const RideAccess = preload("res://ride_access.gd")
 const ModuleLighting = preload("res://module_lighting.gd")
 const AtriumFins = preload("res://atrium_fins.gd")
 const Weather = preload("res://weather.gd")
+const FloorStudy = preload("res://floor_study.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
@@ -22,6 +23,7 @@ var ui: Node
 var view: Camera3D
 var walker: CharacterBody3D
 var world: Node3D
+var floor_study := FloorStudy.new()
 var sky: Environment
 var weather := Weather.new()
 var sun: DirectionalLight3D
@@ -97,6 +99,11 @@ func _ready() -> void:
 	ui.open_requested.connect(_open_dialog)
 	ui.save_requested.connect(_save_dialog)
 	ui.mode_selected.connect(_change_mode)
+	ui.section_selected.connect(_select_floor)
+	ui.section_fit_requested.connect(func():
+		if mode == "Floor cuts":
+			floor_study.reset_frame()
+			_orbit_view())
 	ui.quality_selected.connect(_quality)
 	ui.capture_requested.connect(_capture_dialog)
 	ui.photo_requested.connect(_toggle_photo)
@@ -117,6 +124,11 @@ func _ready() -> void:
 		if not files.is_empty():
 			_open_project(files[0]))
 	_make_world()
+	add_child(floor_study)
+	floor_study.hide()
+	get_viewport().size_changed.connect(func():
+		if mode == "Floor cuts" and not photo.active:
+			_orbit_view())
 	add_child(photo)
 	photo.build(ui,view)
 	photo.close_requested.connect(_toggle_photo)
@@ -540,6 +552,8 @@ func _verify_native_scene() -> void:
 	if not finishes.has_profiles():
 		_fail("The native finish profiles were not applied.")
 		return
+	if not _verify_floor_study():
+		return
 	if scene_meta.has("life") and not _verify_site_life():
 		return
 	var date := str(authored.site.sunDate)
@@ -731,6 +745,31 @@ func _verify_native_scene() -> void:
 	print("NATIVE_READY seed=%d floors=%d modules=%d meshes=%d lifts=%d" % [
 		int(scene_meta.seed), int(scene_meta.floors), int(scene_meta.modules), baked_nodes.size(), access.size()])
 	get_tree().quit(0)
+
+func _verify_floor_study() -> bool:
+	if floor_study.levels.is_empty():
+		return true
+	var original := mode
+	var selected := floor_study.selected
+	_change_mode("Floor cuts")
+	if world.visible or not floor_study.visible or view.projection != Camera3D.PROJECTION_ORTHOGONAL:
+		_fail("The floor study did not isolate the building in an orthographic view.")
+		return false
+	for i in floor_study.levels.size():
+		_select_floor(i)
+		var level: Dictionary = floor_study.levels[i]
+		var slice := floor_study.bounds
+		if ui.cut_select.selected != i or slice.size.y < .25 or slice.position.y < float(level.bottom)-.003 \
+				or slice.end.y > float(level.top)+.003 or floor_study.get_child_count() != level.nodes.size():
+			_fail("The floor study contains geometry outside " + str(level.label) + ".")
+			return false
+	_select_floor(selected)
+	_change_mode(original)
+	if not world.visible or floor_study.visible:
+		_fail("Leaving the floor study did not restore the full model.")
+		return false
+	print("NATIVE_FLOOR_CUTS %d isolated levels verified" % floor_study.levels.size())
+	return true
 
 func _verify_site_light_pools() -> bool:
 	var receivers: Array[MeshInstance3D] = []
@@ -1141,6 +1180,8 @@ func _install_scene(result: Dictionary) -> void:
 		nodes[String(mesh.name)] = mesh
 		if prepared:
 			continue
+		if String(mesh.name).begins_with("PN_Cut_"):
+			mesh.hide()
 		if city_ranges.has(String(mesh.name)):
 			mesh.visibility_range_end = float(city_ranges[String(mesh.name)])
 			mesh.visibility_range_end_margin = 150.0
@@ -1194,6 +1235,7 @@ func _install_scene(result: Dictionary) -> void:
 		authored.state.showAnimals = show_wildlife
 	weather.configure(scene_meta.get("weather",{}))
 	baked_nodes = nodes
+	floor_study.configure(scene_meta.get("floorSections",[]),baked_nodes)
 	_show_city(show_city_context)
 	for group in scene_meta.get("moving",{}).values():
 		for id in group:
@@ -1325,9 +1367,23 @@ func _apply_sun() -> void:
 	sky.fog_enabled = current_quality>0 or haze>.20
 	sky.fog_density = .00068+haze*.0044
 	sky.fog_light_color = weather.sky_material.get_shader_parameter("horizon")
+	var cut := mode == "Floor cuts"
+	sky.background_mode = Environment.BG_COLOR if cut else Environment.BG_SKY
+	sky.background_color = Color("#e9eee6")
+	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if cut else Environment.AMBIENT_SOURCE_SKY
+	sky.ambient_light_color = Color("#f4f1e8")
+	weather.visible = not cut
 	finishes.daylight(1.0-darkness)
 	module_lighting.set_clock(minute,darkness,float(authored.get("workspaces",{}).get("render",{}).get("interior",65))/100.0)
 	sun.look_at(-direction if absf(direction.y) < 0.999 else -direction + Vector3(0.001,0,0))
+	if cut:
+		sky.ambient_light_energy = .83
+		sky.fog_enabled = false
+		sun.light_energy = 1.12
+		sun.light_color = Color("#fff4e5")
+		sun.look_at(Vector3(.46,-1,.25))
+		for light in atrium_bounce:
+			light.hide()
 	last_light_center = Vector3.INF
 
 func _fail(message: String) -> void:
@@ -1348,6 +1404,8 @@ func vec(value: Array) -> Vector3:
 func _change_mode(id: String) -> void:
 	if world == null:
 		return
+	if id == "Floor cuts" and floor_study.levels.is_empty():
+		id = "Model"
 	if mode == "Explore" and id != "Explore":
 		_finish_video()
 		_end_trip()
@@ -1358,6 +1416,11 @@ func _change_mode(id: String) -> void:
 		ride_access.leave()
 		walking_saved = true
 	mode = id
+	var cut := mode == "Floor cuts"
+	world.visible = not cut
+	floor_study.visible = cut
+	if cut:
+		_select_floor(floor_study.selected)
 	_camera_antialiasing()
 	ui.show_mode(id)
 	ui.display_clock(daylight_preview if mode == "Explore" and daylight_preview >= 0.0 else float(authored.site.sunTime))
@@ -1375,7 +1438,9 @@ func _change_mode(id: String) -> void:
 		_orbit_view()
 
 func _orbit_view() -> void:
-	if mode == "Plan" and not photo.active:
+	if mode == "Floor cuts" and not photo.active:
+		floor_study.frame(view,get_viewport().get_visible_rect().size,float(scene_meta.get("sunBearing",0)))
+	elif mode == "Plan" and not photo.active:
 		view.projection = Camera3D.PROJECTION_ORTHOGONAL
 		view.size = radius * 1.45
 		view.position = focus + Vector3(0, maxf(100.0,radius), 0)
@@ -1385,6 +1450,13 @@ func _orbit_view() -> void:
 		var direction := Vector3(cos(orbit.x)*cos(orbit.y), sin(orbit.y), sin(orbit.x)*cos(orbit.y))
 		view.position = focus + direction * radius
 		view.look_at(focus)
+
+func _select_floor(index: int) -> void:
+	if mode != "Floor cuts" or working:
+		return
+	floor_study.select(index)
+	ui.cut_select.select(floor_study.selected)
+	_orbit_view()
 
 func _walk_view() -> void:
 	if not ride_access.ride.is_empty():
@@ -1465,15 +1537,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_MIDDLE:
 			dragged = event.pressed
 		elif event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			var limit := 2100.0 if scene_meta.has("cityContext") else 500.0
-			radius = clampf(radius * (0.87 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.15),7.0,limit)
+			var step := 0.87 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.15
+			if mode == "Floor cuts":
+				floor_study.zoom = clampf(floor_study.zoom*step,0.075,6.0)
+			else:
+				var limit := 2100.0 if scene_meta.has("cityContext") else 500.0
+				radius = clampf(radius*step,7.0,limit)
 			_orbit_view()
 	elif event is InputEventMouseMotion:
 		if mode == "Explore" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			yaw += event.relative.x * 0.0024
 			pitch = clampf(pitch-event.relative.y*0.0024,-1.47,1.47)
 		elif mode != "Explore" and dragged:
-			if mode == "Plan" and not photo.active or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
+			if mode == "Floor cuts":
+				floor_study.drag(event.relative,get_viewport().get_visible_rect().size.y,view.size)
+			elif mode == "Plan" and not photo.active or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 				focus -= (view.global_basis.x * event.relative.x - view.global_basis.y * event.relative.y) * radius/790.0
 			else:
 				orbit.x -= event.relative.x * 0.006
@@ -1821,6 +1899,10 @@ func _update_doors(delta: float) -> void:
 					baked_nodes[id].position = across * float(door.get("travel",0.744)) * float(door.side) * amount
 
 func _update_lights(at: Vector3) -> void:
+	if mode == "Floor cuts":
+		for lamp in lamps:
+			lamp.hide()
+		return
 	var phase := float(site_motion.exchange.phase.get("start",-1.0))
 	if phase == light_exchange_phase and last_light_center.is_finite() and last_light_center.distance_squared_to(at) < 9.0:
 		return
@@ -1843,6 +1925,8 @@ func _update_lights(at: Vector3) -> void:
 			continue
 		var bucket := near_outside if outside else near_inside
 		var distance := delta.length_squared() + delta.y*delta.y*(3.0 if just_walk and not outside else 0.0)
+		if point.get("pendant",false):
+			distance *= .54
 		bucket.append([distance,position,point])
 	near_inside.sort_custom(func(a,b): return a[0]<b[0])
 	near_outside.sort_custom(func(a,b): return a[0]<b[0])
@@ -1874,6 +1958,11 @@ func _update_lights(at: Vector3) -> void:
 			light.spot_angle = 32.0 if outside else 51.0
 			light.spot_attenuation = 1.15 if outside else 0.87
 			light.shadow_enabled = i < (6 if high else 3) and current_quality > 0
+			if fixture.get("pendant",false):
+				light.light_color = Color("#ffd197")
+				light.light_energy = 2.25 * float(fixture.intensity)
+				light.spot_angle = 58.0
+				light.spot_attenuation = .94
 			if fixture.has("circuit"):
 				var circuit := int(fixture.circuit)
 				light.light_color = module_lighting.colors[circuit]

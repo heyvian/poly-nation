@@ -3056,10 +3056,11 @@ function sharedLobbySeed(hub, seed) {
 }
 
 // Render and the model use the same seeded canopy side and pendant centre.
-function lobbyCanopyPattern(hub, seed) {
+function lobbyCanopyPattern(hub, seed, studioDetail = false) {
   const { axis, couchOuter, passage, tableRadius } = hub.layout,
-    sample = random(sharedLobbySeed(hub, seed) ^ 0x21bebc31);
-  if (!axis || sample() >= 0.46) return null;
+    sample = random(sharedLobbySeed(hub, seed) ^ 0x21bebc31),
+    accentLobby = sample() < 0.46;
+  if (!axis || (!accentLobby && !studioDetail)) return null;
   const sign = sample() < 0.5 ? -1 : 1,
     radius = couchOuter + 0.123,
     angle = Math.PI / 2 + 0.005 + 0.012 / (couchOuter + 0.018),
@@ -3178,19 +3179,22 @@ function lobbyWallBenchRuns(hub, shelfLimit) {
 
 // The furnished lobby is part of the public corridor. Seating flanks the aisle
 // used by the occupancy graph, leaving the route between the two arches open.
-function drawSharedLobby(mesh, hub, y, seed = 0, assembly = false, drawActivity) {
+function drawSharedLobby(mesh, hub, y, seed = 0, assembly = false, drawActivity, studioDetail = false) {
   const { mark, box, quad, tri, textureLine } = mesh,
     { axis, passage, tableRadius, couchInner, couchOuter, shelfOuter, arch } = hub.layout,
     heading = axis ? Math.atan2(-axis[0], axis[1]) : hub.layout.heading,
     edge = passage / 2,
     timber = rgb('#b18a64'),
-    cushion = rgb('#5e8c80'),
-    back = rgb('#3f655d'),
+    cushion = rgb(studioDetail ? '#849b84' : '#5e8c80'),
+    back = rgb(studioDetail ? '#6c856f' : '#3f655d'),
     base = rgb('#374b43'),
     tabletop = rgb('#d9ba91'),
     lobbySeed = sharedLobbySeed(hub, seed),
     cabinetRandom = random(lobbySeed ^ 0x546b2829),
     contentsRandom = random(lobbySeed ^ 0x3c6ef372);
+  const fabricLayer = `Circulation_L${hub.f + 1}_Shared_Furniture_Fabric`,
+    timberLayer = `Circulation_L${hub.f + 1}_Shared_Shelving`,
+    shelfContentsLayer = `Circulation_L${hub.f + 1}_Shared_Shelf_Contents`;
   const point = (along, across, up) => sharedLobbyPoint(hub, along, across, y + up);
   const curved = (sign, radius, angle, up) =>
     point(radius * Math.cos(angle), sign * (edge + radius * Math.sin(angle)), up);
@@ -3200,6 +3204,15 @@ function drawSharedLobby(mesh, hub, y, seed = 0, assembly = false, drawActivity)
     const profile = (angle) => {
       const outside = typeof outer === 'function' ? outer(angle) : outer,
         inside = typeof inner === 'function' ? inner(angle) : inner;
+      if (studioDetail && bevel) {
+        const r = Math.min(bevel,(outside-inside)/2,height/2)-0.0002;
+        if (r > .002) return [
+          [outside-r,bottom+r], [outside-r,top-r], [inside+r,top-r], [inside+r,bottom+r]
+        ].flatMap(([u,v],i)=>Array.from({length:3},(_,j)=>{
+          const θ = (i-1+j/2)*Math.PI/2;
+          return [u+r*Math.cos(θ),v+r*Math.sin(θ)];
+        }));
+      }
       return bevel
         ? [
             [inside + bevel, bottom],
@@ -3426,10 +3439,12 @@ function drawSharedLobby(mesh, hub, y, seed = 0, assembly = false, drawActivity)
   mark(`Circulation_L${hub.f + 1}_Shared_Furniture`, `Shared gathering ${hub.start.toFixed(3)}`);
   for (const sign of [-1, 1]) {
     // A broad half-round table and a regular-depth upholstered seat face each other.
+    if (studioDetail) mark(`Circulation_L${hub.f + 1}_Shared_Furniture`, 'Lobby table and sofa plinth');
     strip(sign, 0.005, tableRadius, 0.69, 0.075, tabletop);
     block(0, sign * (edge + tableRadius * 0.48), 0.037, 0.29, 0.65, 0.32, base);
     const backInner = couchOuter - 0.25;
     strip(sign, couchInner + 0.04, couchOuter, 0.038, 0.318, base);
+    if (studioDetail) mark(fabricLayer, 'Woven seat and back cushions');
     for (let i = 0; i < bayCount; i++) {
       const a = (i * Math.PI) / bayCount,
         b = ((i + 1) * Math.PI) / bayCount,
@@ -3474,10 +3489,97 @@ function drawSharedLobby(mesh, hub, y, seed = 0, assembly = false, drawActivity)
       }
       if (assembly)
         surfaceDetail(sign, couchInner + 0.055, seatTop + 0.003, a + 0.03, b - 0.03, rgb('#9eafa1'));
+      if (studioDetail && !seat && i % 4 === (sign > 0 ? 0 : 3)) {
+        // The wool throw folds over the cushion front. Its fringed hem follows the upholstery.
+        const throwColor = rgb(sign > 0 ? '#c29c74' : '#a97b70'),
+          start = a + 0.06, end = Math.min(b - 0.02,start + 0.17);
+        strip(sign, couchInner - 0.008, couchInner + 0.34, seatTop + 0.005, 0.011,
+          throwColor, start, end);
+        strip(sign, couchInner - 0.019, couchInner + 0.006, seatTop - 0.115, 0.126,
+          throwColor, start, end, 0.004);
+        for (let k=0; k<7; k++) {
+          const θ = start + (end-start)*(k+0.5)/7;
+          drawAssemblyMember(mesh,curved(sign,couchInner-0.021,θ,seatTop-0.117),
+            curved(sign,couchInner-0.021,θ,seatTop-0.138-(k%3)*0.003),0.006,throwColor);
+        }
+      }
     }
   }
   // Use separate seeded variation so contents never change the cabinet or plant layouts.
   // Place objects on the shelf's front band and leave the back free for the fitted wall profile.
+  let shelfNumber = studioDetail ? Math.floor(contentsRandom()*8) : 0;
+  function stockStudioShelf(sign, left, right, shelfY, rear, top) {
+    const radius = shelfInner+0.02, span = (right-left)*radius,
+      room = Math.min(rear(left),rear((left+right)/2),rear(right))-radius-0.018;
+    if (span < 0.28 || room < 0.104) return;
+    mark(shelfContentsLayer,top ? 'Objects on top of the casework' : 'Shared books, games and objects');
+    const at = (t,depth,height) => curved(sign,radius+depth,left+(right-left)*t,shelfY+height),
+      colour = list => list[Math.floor(contentsRandom()*list.length)],
+      item = (t,w,d,h,b,paint,offset = 0) => {
+        const angle = left+(right-left)*t;
+        box(...at(t,d/2+offset,b),w,h,d,heading-sign*(angle-Math.PI/2),paint);
+      };
+    const pages = rgb('#e1ceb1'), dark = rgb('#46433c');
+    const bookWidth = Math.min(.049,span*.43/Math.max(3,Math.floor(span*.43/.049))),
+      count = Math.min(10,Math.floor(span*.43/bookWidth));
+    for (let i=0;i<count;i++) {
+      const t = .035+(i+0.5)*bookWidth/span, h = .116+contentsRandom()*.13,
+        d = Math.min(room,.092+contentsRandom()*.060), cover = colour(bookColors);
+      item(t,bookWidth-.013,d-.012,h-.010,.005,pages,.007);
+      for (const edge of [-1,1])
+        item(t+edge*(bookWidth-.010)/(2*span),.005,d,h,0,cover);
+      item(t,bookWidth-.003,.011,h,0,cover);
+      for (const stripe of [0.025,h-.031])
+        item(t,bookWidth*.54,.0035,.008,stripe,i%3 ? pages : gameColors[i%4],-.004);
+    }
+    const centre = .72, width = Math.min(.265,span*.42), depth = Math.min(room,.19),
+      cylinder = (t,d,h,radii,paints) => {
+        const [x,base,z] = at(t,d,0), sides = 10,
+          ring = ([radius,f],a) => [x+radius*Math.cos(a),base+f*h,z+radius*Math.sin(a)];
+        for (let i=0;i<sides;i++) {
+          const a = i*TAU/sides, b = (i+1)*TAU/sides;
+          for (let j=1;j<radii.length;j++)
+            quad(ring(radii[j-1],a),ring(radii[j],a),ring(radii[j],b),ring(radii[j-1],b),paints[Math.min(j-1,paints.length-1)]);
+        }
+      },
+      r = Math.min(depth*.44,width*.32), variation = shelfNumber++ % 8;
+    if (variation === 0 || variation === 5) {
+      const color = colour(gameColors), lid = color.map(c=>c+(1-c)*.21);
+      item(centre,width,depth,.048,0,color);
+      item(centre,width*.98,depth*.99,.009,.046,lid);
+      item(centre+.026,width*.77,depth*.76,.035,.056,colour(bookColors),depth*.13);
+      item(centre+.026,width*.67,.003,.011,.071,pages,depth*.125);
+    } else if (variation === 1) {
+      // A grille, two drivers and a volume dial face the aisle.
+      item(centre,width*.84,depth,.161,0,timber);
+      item(centre,width*.75,.012,.141,.010,dark,-.008);
+      for (const [h,diameter] of [[.039,.050],[.105,.034]]) {
+        const center = at(centre,-.009,h),
+          side = sub(at(centre+.01,-.009,h),center), tangent = unit(side);
+        for (let i=0;i<12;i++) {
+          const rim = (a) => center.map((p,j)=>p+tangent[j]*Math.cos(a)*diameter/2+(j===1 ? Math.sin(a)*diameter/2 : 0));
+          tri(center,rim(i*TAU/12),rim((i+1)*TAU/12),rgb(i%2 ? '#62706e' : '#555f5b'));
+        }
+      }
+      item(centre,width*.20,.014,.012,.132,pages,-.013);
+    } else if (variation === 2 || variation === 6) {
+      cylinder(centre,depth*.52,.153,[[r*.68,0],[r,.36],[r*.59,.78],[r*.57,1],[r*.40,.99],[r*.39,.84],[0,.84]],
+        [colour(gameColors),colour(bookColors)]);
+      if (top) for (const side of [-1,1]) {
+        const stem = at(centre,depth*.52,.132), tip = at(centre+side*.05,depth*.50,.27);
+        drawAssemblyMember(mesh,stem,tip,.0045,rgb('#7b8666'));
+        drawAssemblyMember(mesh,tip,at(centre+side*.12,depth*.55,.292),.008,rgb('#a1a17a'));
+      }
+    } else if (variation === 3 || variation === 7) {
+      cylinder(centre,depth*.51,.082,[[r*.92,0],[r,1],[r*.83,1],[r*.82,.82],[0,.82]],
+        [rgb('#af825f'),rgb('#b78c6e'),rgb('#d6ba94'),rgb('#ebd9a8')]);
+      item(centre,.007,.006,.018,.065,dark,depth*.49);
+    } else {
+      item(centre,width,depth,.115,0,rgb('#b59568'));
+      for (const h of [.021,.046,.071,.096]) item(centre,width*.97,.005,.005,h,rgb('#9c7c55'),-.003);
+      item(centre,width*.34,.009,.027,.054,dark,-.008);
+    }
+  }
   function stockShelf(sign, left, right, y) {
     const angleAt = (fraction) => left + (right - left) * fraction;
     function item(fraction, depth, width, height, base, color) {
@@ -3569,10 +3671,14 @@ function drawSharedLobby(mesh, hub, y, seed = 0, assembly = false, drawActivity)
       }
       if (low) {
         // The matching sofa bay omits its back so the seat can be reached from the aisle.
-        const seat = () => strip(sign, couchOuter + 0.006, (angle) => outer(angle) - 0.016,
-          high + 0.003, seatTop - high - 0.003, cushion, left, right, 0.036);
+        const seat = () => {
+          if (studioDetail) mark(fabricLayer,'Upholstered reading nook');
+          strip(sign, couchOuter + 0.006, (angle) => outer(angle) - 0.016,
+            high + 0.003, seatTop - high - 0.003, cushion, left, right, 0.036);
+        };
         if (nook) nookSeats.push(seat);
         else seat();
+        if (studioDetail) mark(timberLayer,'Fitted timber casework');
         continue;
       }
       if (type === 'cupboard') {
@@ -3593,7 +3699,11 @@ function drawSharedLobby(mesh, hub, y, seed = 0, assembly = false, drawActivity)
         );
       }
       const openBoards = type === 'cupboard' ? shelfBoards.slice(2) : shelfBoards;
-      for (const shelf of openBoards) stockShelf(sign, left, right, shelf + board + 0.003);
+      for (const shelf of openBoards) {
+        if (studioDetail) stockStudioShelf(sign,left,right,shelf+board+.003,outer,shelf===openBoards.at(-1));
+        else stockShelf(sign, left, right, shelf + board + 0.003);
+      }
+      if (studioDetail) mark(timberLayer,'Fitted timber casework');
     }
   }
   if (nookSeats.length) {
@@ -3623,13 +3733,14 @@ function drawSharedLobby(mesh, hub, y, seed = 0, assembly = false, drawActivity)
     mark(`Circulation_L${hub.f + 1}_Shared_Nook_Benches`, `Wall-scribed bench ${hub.start.toFixed(3)}`);
     strip(sign, (angle) => edgeAt(angle, 'inner'), (angle) => edgeAt(angle, 'outer'),
       0.025, 0.375, timber, first, last);
+    if (studioDetail) mark(fabricLayer,'Woven bench cushion');
     strip(sign, (angle) => edgeAt(angle, 'inner') + 0.02, (angle) => edgeAt(angle, 'outer') - 0.014,
       0.40, 0.105, cushion, first + 0.009, last - 0.009, 0.025);
   }
 
   // A quarter dome springs from the semicircular cabinet backs. Each upright
   // extends an actual cabinet stile, including the low reading-seat bays.
-  const canopy = lobbyCanopyPattern(hub, seed);
+  const canopy = lobbyCanopyPattern(hub, seed, studioDetail);
   if (canopy) {
     const { sign, radius } = canopy,
       bays = shelves[sign < 0 ? 0 : 1],
@@ -3677,8 +3788,10 @@ function drawSharedLobby(mesh, hub, y, seed = 0, assembly = false, drawActivity)
       const angle = (bay.start + bay.end) / 2;
       batten(curved(sign, radius, angle, cabinetTop(bay) - 0.012), at(angle, 0), 0.044);
     }
-    mark(`Circulation_L${hub.f + 1}_Shared_Paper_Pendant`, `Poly Nation paper lantern ${hub.start.toFixed(3)}`);
-    drawLobbyPendant(mesh, canopy.center, at(canopy.angle, canopy.pitch)[1]);
+    const anchor = at(canopy.angle, canopy.pitch)[1], [cx,,cz] = canopy.center;
+    mark(`Circulation_L${hub.f + 1}_Shared_Paper_Pendant`, `Poly Nation paper lantern ${hub.start.toFixed(3)}`,
+      studioDetail ? {lobbyPendant:[cx,anchor-.91,cz]} : null);
+    drawLobbyPendant(mesh, canopy.center, anchor);
   }
   // Use a local random sequence so the same lobby keeps its plants in every workspace.
   const sample = random(lobbySeed);

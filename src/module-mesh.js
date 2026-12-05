@@ -241,7 +241,7 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
   }
   if (interiors) {
     const planSymbols = options.cutPlan || options.planSymbols;
-    drawFurnishedModuleInterior(mesh,slot,x,y,z,plan,reference,planSymbols);
+    drawFurnishedModuleInterior(mesh,slot,x,y,z,plan,reference,planSymbols,preview.nativeMotion);
     if (planSymbols) drawModuleDoorSymbols(mesh,local,plan,reference);
   }
 }
@@ -327,7 +327,7 @@ function drawFittedModuleTerrace(mesh, slot, x, y, z, plan) {
   }
 }
 
-function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference,cutPlan = false) {
+function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference,cutPlan = false, nativeDetail = false) {
   const local = moduleParts(mesh, slot, x, y, z), { box,point } = local,
     { inside, aisleEdge, ceiling, zones, roomName } = plan,
     partition = rgb('#e4dfd4'), accent = rgb(PROGRAMS[slot.p]?.color ?? '#819d97'),
@@ -374,11 +374,14 @@ function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference,cutPla
       const lower = aisleEdge+.055, upper = inside-.029, length = span-.105;
       if (upper>lower && length>.025) {
         box((lower+upper)/2,(start+end)/2,floor+.002,upper-lower,length,.011,rgb(plant ? '#9aa6a2' : '#aac1b8'));
-        // Joint lines make the wet rooms read as finished rooms in plan and 3D.
-        for (let s=start+.27;s<end-.10;s+=plant ? 1.18 : .28)
-          mesh.textureLine(point(lower,s,floor+.014),point(upper,s,floor+.014),rgb('#a2b2a8'));
-        for (let u=lower+.28;u<upper-.08;u+=plant ? 1.18 : .28)
-          mesh.textureLine(point(u,start+.054,floor+.014),point(u,end-.054,floor+.014),rgb('#a2b2a8'));
+        const ink = rgb(nativeDetail ? '#96a69c' : '#a2b2a8'), joint = (a,b,c,d) => {
+          if (!nativeDetail) mesh.textureLine(point(a,b,floor+.014),point(c,d,floor+.014),ink);
+          else box((a+c)/2,(b+d)/2,floor+.0133,Math.max(.006,Math.abs(c-a)),
+            Math.max(.006,Math.abs(d-b)),.0013,ink);
+        };
+        // Model the grout in Studio so the same wet-room finishes survive the mesh export.
+        for (let s=start+.27;s<end-.10;s+=plant ? 1.18 : .28) joint(lower,s,upper,s);
+        for (let u=lower+.28;u<upper-.08;u+=plant ? 1.18 : .28) joint(u,start+.054,u,end-.054);
       }
     }
     mesh.mark('Assembly_Module_Interior_' + use, reference, { programme: roomName });

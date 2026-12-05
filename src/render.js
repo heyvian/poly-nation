@@ -5,7 +5,7 @@
 
 // Distribute light pools along occupied circulation, over the lobby seating, and
 // in room bays. Store a plan of the pools per storey for interactive rendering.
-function makeRenderLighting(model, seed = 0) {
+function makeRenderLighting(model, seed = 0, studioDetail = false) {
   const size = 128,
     levels = model.layers.length,
     extent = model.R + 2,
@@ -28,7 +28,7 @@ function makeRenderLighting(model, seed = 0) {
   }
   for (const hub of model.circulation.hubs) {
     if (!hub.layout) continue;
-    const canopy = lobbyCanopyPattern(hub, seed);
+    const canopy = lobbyCanopyPattern(hub, seed, studioDetail);
     for (const side of [-1, 1]) {
       const paper = canopy?.sign === side;
       const [x, , z] = paper ? canopy.center :
@@ -103,7 +103,7 @@ function drawRenderFixtures(mesh, model, lighting, visibleLevels) {
 // Orbit studies and first-person visits use the same seasonal assembly and surface finishes.
 function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel', modules = true,
   moduleInteriors = false, moduleCutPlans = false, walkthrough = false, gpu = true, nativeLighting = false, nativeMotion = false,
-  lighting = makeRenderLighting(source, state.seed) } = {}) {
+  lighting = makeRenderLighting(source, state.seed, nativeMotion) } = {}) {
   const district = siteWorkspace.hasTerrain && extent !== 'building',
     placed = district ? siteWorkspace.placedModel(source) : siteWorkspace.designModel(source),
     conditions = siteWorkspace.renderConditions(),
@@ -120,6 +120,9 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
   });
   if (nativeLighting) mesh.nativeLights = [];
   drawRenderFixtures(mesh, placed, lighting, visible);
+  if (nativeMotion) for (const group of mesh.groups)
+    if (/^(Assembly_|Core_|Circulation_|Atrium_|Infinite_Rinse_|Climbing_|Slide_|Swing_Tower$)/.test(group.layer))
+      group.studioSection = true;
   if (!district) drawSiteCoreWallLights(mesh, placed, { position: [0,0], angle: 0, foundation: 0 });
   const localCanal = placed.sitePlan?.anchor && placed.sitePlan.surface?.proposed?.length,
     result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, {

@@ -30,6 +30,10 @@ void fragment() {
 		tint *= 0.26;
 	} else if (family == 26) {
 		EMISSION = tint * lamp_output;
+	} else if (family == 34) {
+		// A warm, diffuse paper shade with a little transmitted light in daytime.
+		EMISSION = tint * vec3(0.74, 0.42, 0.20);
+		roughness = 0.92;
 	} else if (family != 0) {
 		vec3 n = normalize(surface_normal);
 		bool horizontal = abs(n.y) > 0.68;

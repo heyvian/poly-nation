@@ -42,6 +42,7 @@ const PROFILES := [
 	Vector4(1, 0, 0.57, 0),          # recessed module luminaire
 	Vector4.ZERO,                    # separate additive receiver for site light pools
 	Vector4(1, 0, 0.62, 0),          # recessed moving-carriage lens
+	Vector4(1, 0, 0.92, 0),          # warm paper lantern
 ]
 
 var _materials: Dictionary = {}

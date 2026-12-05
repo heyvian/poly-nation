@@ -1214,7 +1214,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       if (hub.f !== f || !hub.layout) continue;
       mark(`Circulation_L${f + 1}_Shared_Lobby`, `Lobby ${hub.start.toFixed(3)}`);
       drawSharedLobbyFloor(mesh, hub, base + 0.006);
-      drawSharedLobby(mesh, hub, base + 0.006, preview.view?.seed, true);
+      drawSharedLobby(mesh, hub, base + 0.006, preview.view?.seed, true, undefined, preview.nativeMotion);
     }
     if (layers.slabs) {
       mark(`Core_L${f + 1}_Room_Floor_Pattern`);

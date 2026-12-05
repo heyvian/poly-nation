@@ -5,6 +5,8 @@ extends Node
 signal open_requested
 signal save_requested
 signal mode_selected(mode: String)
+signal section_selected(index: int)
+signal section_fit_requested
 signal quality_selected(quality: int)
 signal capture_requested
 signal video_requested(speed: int)
@@ -31,6 +33,8 @@ var project_name: Label
 var details: Label
 var hint: Label
 var floor_select: OptionButton
+var cut_controls: VBoxContainer
+var cut_select: OptionButton
 var lift_button: Button
 var lift_box: HBoxContainer
 var project_settings: Button
@@ -184,6 +188,23 @@ func _ready() -> void:
 	action_column.add_child(project_name)
 	details = label("Choose a Poly Nation project JSON or drop it into this window.")
 	action_column.add_child(details)
+	var cuts := button("NE axonometric floor cuts",func(): mode_selected.emit("Floor cuts"))
+	cuts.toggle_mode = true
+	cuts.tooltip_text = "Isolate a furnished floor in an orthographic view from the northeast"
+	cuts.hide()
+	action_column.add_child(cuts)
+	view_buttons["Floor cuts"] = cuts
+	cut_controls = VBoxContainer.new()
+	cut_controls.add_child(label("Floor",14,GREEN))
+	var cut_row := HBoxContainer.new()
+	cut_controls.add_child(cut_row)
+	cut_select = OptionButton.new()
+	cut_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cut_select.item_selected.connect(func(index): section_selected.emit(index))
+	cut_row.add_child(cut_select)
+	cut_row.add_child(button("Fit",func(): section_fit_requested.emit()))
+	cut_controls.hide()
+	action_column.add_child(cut_controls)
 	action_column.add_child(button("Open project…", func(): open_requested.emit()))
 	project_settings = button("Project settings…", func(): edit_requested.emit())
 	project_settings.tooltip_text = "Edit the building, materials and site in the full project editor"
@@ -346,6 +367,8 @@ func set_status(message: String, working := false) -> void:
 	date_field.editable = not working
 	time_slider.editable = not working
 	photo_button.disabled = working or save_button.disabled
+	cut_select.disabled = working
+	view_buttons["Floor cuts"].disabled = working or cut_select.item_count == 0
 	for option in life_options.values():
 		option.disabled = working
 	city_context.disabled = working
@@ -371,10 +394,15 @@ func show_project(filename: String, info: Dictionary, authored: Dictionary) -> v
 	save_button.disabled = false
 	capture_button.disabled = false
 	photo_button.disabled = false
+	cut_select.clear()
+	for level in info.get("floorSections",[]):
+		cut_select.add_item(level.label)
+	view_buttons["Floor cuts"].visible = cut_select.item_count > 0
 	_set_view_buttons(true)
 
 func show_mode(id: String) -> void:
 	mode = id
+	cut_controls.visible = id == "Floor cuts"
 	explore_box.visible = id == "Explore"
 	for view in view_buttons:
 		view_buttons[view].set_pressed_no_signal(view == mode)
@@ -382,6 +410,8 @@ func show_mode(id: String) -> void:
 	action_button.hide()
 	if id == "Explore":
 		show_speed(1)
+	elif id == "Floor cuts":
+		hint.text = "Drag to pan   ·   Scroll to zoom"
 	else:
 		hint.text = "Drag to orbit   ·   Scroll to zoom   ·   Middle drag to pan"
 

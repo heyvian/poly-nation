@@ -1,5 +1,10 @@
 # Changelog
 
+## Furnished floor cuts and shared lobbies in Studio 0.3.53
+
+- Frame one furnished level at a time in a northeast orthographic floor cut. Share the modeled partitions, fixtures and furniture between the cut and the walk-through.
+- Fill shared lobby shelves and cabinet tops with books, board games, candlesticks, vases, speakers and baskets. Give the seating woven upholstery and throws, with warm light fitted to the paper pendant.
+
 ## Generated visitors in Studio 0.3.52
 
 - Generate the ordinary crowd from the project seed using eleven MakeHuman body meshes. Vary height, build, skin tone, hair colour and clothing for walkers, riders and passengers.

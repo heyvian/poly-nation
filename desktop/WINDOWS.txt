@@ -8,7 +8,8 @@ and caches its scene. Studio uses the Windows WebView2 Runtime for the fit.
 Studio renders the resulting project in its own native Godot Forward+ viewport.
 Installed browser data and network project storage are separate from Studio.
 
-Model and Plan show the current site and building. Explore lets you walk at eye
+Model and Plan show the current site and building. Choose NE axonometric floor
+cuts in the sidebar to isolate a furnished floor. Explore lets you walk at eye
 height. Click the viewport to capture the mouse and use WASD to move. Tap Shift
 to cycle 1×, 2×, 3× and 5× speed. Escape releases the mouse. Use E at private
 module doors, lift landings, boarding platforms and craft berths. Choose a floor
