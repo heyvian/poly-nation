@@ -16,6 +16,7 @@ const FloorStudy = preload("res://floor_study.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
+const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const EYE = 1.64
 const WALK_SPEEDS := [1,2,3,5]
 
@@ -70,6 +71,9 @@ var sprint := 0
 var water_seconds := 0.0
 var door_target: Dictionary = {}
 var population := Population.new()
+var visitor_preferences := ConfigFile.new()
+var visitor_save_timer := Timer.new()
+var visitor_preferences_dirty := false
 var rides_running := true
 var show_people := true
 var show_wildlife := true
@@ -116,6 +120,12 @@ func _ready() -> void:
 	ui.season_changed.connect(_season_changed)
 	ui.weather_changed.connect(_weather_changed)
 	ui.life_changed.connect(_life_changed)
+	ui.visitor_appearance_changed.connect(_visitor_appearance_changed)
+	visitor_save_timer.one_shot = true
+	visitor_save_timer.wait_time = 0.4
+	visitor_save_timer.timeout.connect(_save_visitor_preferences)
+	add_child(visitor_save_timer)
+	_load_visitor_preferences()
 	ui.city_context_changed.connect(_show_city)
 	ui.update_requested.connect(_update_action)
 	frame_layer = ui.get_child(0)
@@ -162,6 +172,8 @@ func _ready() -> void:
 			break
 
 func _exit_tree() -> void:
+	if visitor_preferences_dirty:
+		_save_visitor_preferences()
 	if editor_process >= 0:
 		OS.kill(editor_process)
 	_clear_editor_files()
@@ -1596,6 +1608,26 @@ func _show_seasonal_visitors() -> void:
 	for id in scene_meta.get("occupied",[]):
 		if baked_nodes.has(id):
 			baked_nodes[id].visible = show_people
+
+func _load_visitor_preferences() -> void:
+	visitor_preferences.load(VISITOR_PREFERENCES)
+	for setting: String in StudioWindow.VISITOR_CONTROLS:
+		var spec: Dictionary = StudioWindow.VISITOR_CONTROLS[setting]
+		var stored = visitor_preferences.get_value("appearance",setting,spec.initial)
+		var percent := clampi(stored,0,spec.maximum) if stored is int else int(spec.initial)
+		RenderingServer.global_shader_parameter_set(setting,percent/100.0)
+		ui.set_visitor_appearance(setting,percent)
+
+func _visitor_appearance_changed(setting: String, percent: int) -> void:
+	RenderingServer.global_shader_parameter_set(setting,percent/100.0)
+	visitor_preferences.set_value("appearance",setting,percent)
+	visitor_preferences_dirty = true
+	visitor_save_timer.start()
+
+func _save_visitor_preferences() -> void:
+	visitor_preferences_dirty = visitor_preferences.save(VISITOR_PREFERENCES) != OK
+	if visitor_preferences_dirty:
+		push_warning("Studio could not save the character appearance settings.")
 
 func _show_city(enabled: bool) -> void:
 	show_city_context = enabled

@@ -10,8 +10,13 @@ uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform int row_width = 1024;
 uniform int rows_per_pose = 1;
 uniform int pose_count = 1;
+global uniform float visitor_blur_intensity;
+global uniform float visitor_trail_length;
+global uniform float visitor_opacity;
 
 varying float shutter_coverage;
+varying float blur_softness;
+varying float texture_blur;
 varying float material_region;
 varying float rest_height;
 varying vec3 clothing_tint;
@@ -54,18 +59,26 @@ void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	vec3 motion = INSTANCE_CUSTOM.xyz;
 	float close = 1.0 - smoothstep(2.0, 7.0, distance(root, CAMERA_POSITION_WORLD));
-	float travel = length(motion);
+	float speed_sample = length(motion);
+	float travel = speed_sample * visitor_trail_length;
+	// Fade the deformation in smoothly at the bottom of the intensity range.
+	float blur = smoothstep(0.0, 0.40, visitor_blur_intensity);
 	float tail = 0.0;
-	if (travel > 0.001) {
-		vec3 direction = motion / travel;
+	if (travel > 0.001 && blur > 0.0) {
+		vec3 direction = motion / speed_sample;
 		float middle = phase < 34.0 || phase >= 46.0 && phase < 50.0 ? 0.85 : 0.42;
 		vec3 centre = MODEL_MATRIX[1].xyz * middle;
 		tail = 1.0 - smoothstep(-0.29, 0.16, dot(offset - centre, direction));
-		offset -= motion * tail * mix(0.88, 0.38, close);
+		offset -= direction * travel * blur * tail * mix(0.78, 0.23, close);
 	}
 	VERTEX = root + offset;
 	NORMAL = normalize(MODEL_NORMAL_MATRIX * normal);
-	shutter_coverage = mix(0.57, 0.65, close) * (1.0 - 0.79 * tail * tail * smoothstep(0.03, 0.29, travel));
+	// The leading edge holds the selected opacity. A stronger exposure makes
+	// the elongation more visible while the far end of the trail stays soft.
+	float fade = blur * smoothstep(0.015, 0.27, travel);
+	shutter_coverage = visitor_opacity * (1.0 - mix(0.98, 0.68, visitor_blur_intensity) * tail * tail * fade);
+	blur_softness = fade * visitor_blur_intensity;
+	texture_blur = 2.5 * tail * fade;
 	material_region = UV2.x;
 	rest_height = UV2.y;
 	clothing_tint = COLOR.rgb;
@@ -83,10 +96,10 @@ vec3 knit_stripe(float height) {
 }
 
 void fragment() {
-	vec4 swatch = texture(atlas, UV);
+	vec4 swatch = texture(atlas, UV, texture_blur);
 	float edge = smoothstep(0.0, 0.28, abs(dot(normalize(NORMAL), VIEW)));
-	float coverage = shutter_coverage * smoothstep(0.08, 0.76, swatch.a) * mix(0.68, 1.0, edge);
-	if (coverage < 0.025) {
+	float coverage = shutter_coverage * smoothstep(0.08, 0.76, swatch.a) * mix(1.0, mix(0.65, 1.0, edge), blur_softness);
+	if (coverage < 0.002) {
 		discard;
 	}
 	ALPHA = depth_only ? 0.0 : coverage;

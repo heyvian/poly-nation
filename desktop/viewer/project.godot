@@ -29,3 +29,15 @@ studio_wind = {
 "type": "float",
 "value": 0.24
 }
+visitor_blur_intensity = {
+"type": "float",
+"value": 0.65
+}
+visitor_trail_length = {
+"type": "float",
+"value": 1.0
+}
+visitor_opacity = {
+"type": "float",
+"value": 0.65
+}

@@ -33,6 +33,7 @@
 | Measurement | Lobby highest, same room next, brief passing low, outdoor gathering valuable; different recent room memories and fun boost; compare configurations | Exact weights and multipliers, proximity/zone rules, duration cap, species/program bonus, normalization and trial machinery |
 | Interface | Prioritize topology and strength, canvas and score below it; favor early visual style, single column, grouped lesser controls; title | CSS/HTML organization, responsive tabs, data dashboards, exports and validation |
 | Studio floor cuts and shared lobbies | Northeast axonometric per floor, detailed modules carried into Studio, stocked shelves, cozy fabric seating and a warm lattice pendant | Section geometry and camera framing, seeded cabinet objects, upholstery surfaces and light placement from the fitted pendant |
+| Studio character appearance | Long-exposure architectural figures with adjustable blur intensity, trail length and opacity | Shader coverage on the animated visitor surface and local appearance preferences |
 | Physical study model | Generate print kits at different scales and detail levels for an X1 Carbon, with the core, modules, mast, swings and a gantry that can travel around its rails. Use cut clear sheet for glazing. | Printable segmentation and model-space joints, schematic thickening, STL checks, rail fit samples, cut outlines and assembly guides |
 
 ## Evidence trail

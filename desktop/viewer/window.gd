@@ -19,6 +19,7 @@ signal daylight_changed(date: String, minutes: float)
 signal season_changed(season: String)
 signal weather_changed(weather: String)
 signal life_changed(setting: String, enabled: bool)
+signal visitor_appearance_changed(setting: String, percent: int)
 signal city_context_changed(enabled: bool)
 signal update_requested
 
@@ -27,6 +28,14 @@ const Weather = preload("res://weather.gd")
 const LINE := "#d9ddd6"
 const INK := Color("#26322f")
 const GREEN := Color("#294e3e")
+const VISITOR_CONTROLS := {
+	"visitor_blur_intensity": {"title":"Blur intensity", "initial":65, "maximum":100,
+		"tip":"How visible the motion trails are. At 0%, people stay sharp."},
+	"visitor_trail_length": {"title":"Trail length", "initial":100, "maximum":200,
+		"tip":"How far the trail extends behind a moving person. 100% is the standard length."},
+	"visitor_opacity": {"title":"Character opacity", "initial":65, "maximum":100,
+		"tip":"Transparency of the people, including ride passengers."}
+}
 
 var status: Label
 var project_name: Label
@@ -54,6 +63,8 @@ var season_picker: OptionButton
 var weather_picker: OptionButton
 var life_box: VBoxContainer
 var life_options: Dictionary = {}
+var visitor_sliders: Dictionary = {}
+var visitor_values: Dictionary = {}
 var city_context: CheckBox
 var action_button: Button
 var save_button: Button
@@ -299,6 +310,9 @@ func _ready() -> void:
 		option.toggled.connect(func(enabled): life_changed.emit(key,enabled))
 		life_options[key] = option
 		life_box.add_child(option)
+	life_box.add_child(label("Character appearance", 15, GREEN))
+	for setting: String in VISITOR_CONTROLS:
+		_add_visitor_slider(setting)
 	life_box.hide()
 	city_context = CheckBox.new()
 	city_context.text = "Show Calgary context"
@@ -350,6 +364,32 @@ func _ready() -> void:
 	action_button.hide()
 	_set_view_buttons(false)
 
+func _add_visitor_slider(setting: String) -> void:
+	var spec: Dictionary = VISITOR_CONTROLS[setting]
+	var row := HBoxContainer.new()
+	var title := label(spec.title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	var value := label("%d%%" % spec.initial)
+	row.add_child(value)
+	life_box.add_child(row)
+	var slider := HSlider.new()
+	slider.accessibility_name = spec.title
+	slider.tooltip_text = spec.tip
+	slider.max_value = spec.maximum
+	slider.step = 1.0
+	slider.value = spec.initial
+	slider.value_changed.connect(func(amount: float):
+		value.text = "%d%%" % int(amount)
+		visitor_appearance_changed.emit(setting,int(amount)))
+	life_box.add_child(slider)
+	visitor_sliders[setting] = slider
+	visitor_values[setting] = value
+
+func set_visitor_appearance(setting: String, percent: int) -> void:
+	visitor_sliders[setting].set_value_no_signal(percent)
+	visitor_values[setting].text = "%d%%" % percent
+
 func show_update(version: String, message: String, waiting: bool = false, ready: bool = false) -> void:
 	update_status.text = "Studio " + version
 	if not message.is_empty():
@@ -371,6 +411,8 @@ func set_status(message: String, working := false) -> void:
 	view_buttons["Floor cuts"].disabled = working or cut_select.item_count == 0
 	for option in life_options.values():
 		option.disabled = working
+	for slider in visitor_sliders.values():
+		slider.editable = not working
 	city_context.disabled = working
 
 func show_city_context(available: bool, enabled: bool) -> void:

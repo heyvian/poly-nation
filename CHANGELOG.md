@@ -1,5 +1,10 @@
 # Changelog
 
+## Character exposure controls in Studio 0.3.54
+
+- Add live blur intensity, trail length and opacity controls under Site life. Studio remembers the settings across projects and launches.
+- Refine the directional shader trail for walkers, cyclists, wheelchair users and ride passengers. Keep one animated pose per person and a crisp silhouette at zero blur.
+
 ## Furnished floor cuts and shared lobbies in Studio 0.3.53
 
 - Frame one furnished level at a time in a northeast orthographic floor cut. Share the modeled partitions, fixtures and furniture between the cut and the walk-through.

@@ -28,6 +28,8 @@ The first change prepares the other season while your current view stays open.
 Open Site life in the left panel to animate the fitted rides and cargo blimp,
 show walkers and cyclists, or show wildlife. Studio uses the motion and
 visibility choices saved in your project. Use Save project as to keep changes.
+Under Character appearance, adjust Blur intensity, Trail length and Character
+opacity. Studio remembers these appearance settings across launches.
 
 Choose Ultra on a dedicated graphics card to enable indirect lighting, contact
 shadows and reflections. Smooth reduces rendering cost. Save screenshot exports
