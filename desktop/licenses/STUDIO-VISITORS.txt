@@ -1,0 +1,30 @@
+POLY NATION STUDIO VISITORS
+
+The Studio visitor meshes adapt the MakeHuman Project's human base mesh,
+phenotypes and game-engine rig, as distributed with MPFB 2.0.18. The release
+grants CC0 1.0 Universal for those bundled data files.
+https://github.com/makehumancommunity/mpfb2/tree/v2.0.18
+https://github.com/makehumancommunity/mpfb2/blob/v2.0.18/LICENSE.md
+
+Visitor clothing, shoes, skin, eyes and hair adapt the MakeHuman legacy
+system assets by the MakeHuman team and contributors, including Data
+Collection AB, Joel Palmius and Jonas Hauquier. The CC0 versions were used.
+https://github.com/Makehuman-2/MH2_Asset_Repository_CCO/releases/tag/CC0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The two tower swing dresses adapt F Dress 04 and F Dress 11 by Mindfront
+(Sweden), CC BY 4.0. Poly Nation fitted them to new bodies and seated poses,
+adjusted the skirt deformation, and coloured F Dress 11 with horizontal
+stripes. The adapted dress components retain the CC BY 4.0 licence.
+https://github.com/Makehuman-2/MH2_Asset_Repository_CC-By/releases
+https://creativecommons.org/licenses/by/4.0/
+
+The packaged figure files contain fitted geometry, texture atlases and baked
+poses. Blender and the MPFB add-on are used only to build those files and
+are not bundled with Studio. The gait, props and exposure shader were made
+for Poly Nation.
+
+To regenerate them, extract the legacy-mh_system_CC0.zip and
+legacy-Mindfront_dress_pk1_cc-by.zip releases above. Use Blender 4.3 or later
+and zstd with the MPFB 2.0.18 source checkout.
+blender -b -t 2 -P desktop/scripts/bake-visitors.py -- MPFB/src SYSTEM_ASSETS DRESSES desktop/viewer/visitors

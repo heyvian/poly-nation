@@ -61,15 +61,12 @@ function desktopFinishResolver(placed, assignments) {
       coreInterior = /^Assembly_Core_Interior_([^_]+)_/.exec(layer),
       coreProgram = coreInterior && PROGRAMS.find(program => program.id === coreInterior[1]),
       accent = coreProgram ? rgb(coreProgram.color) : cassette?.upholstery,
-      swingCloth = layer === 'Desktop_Swing_Companion'
-        ? (name === 'left' ? SWING_KNIT_STRIPES : [SWING_HALTER_DRESS]).map(rgb) : [],
       room = /Assembly_(Core|Module)_Interior_/.test(layer) ? (accent ? [[accent,F.textile],...furniture] : furniture) : null;
     return (style, blended, rideLens, red, green, blue, gloss) => {
       if (layer === 'Desktop_Site_Light_Pools') return [F.siteLightPool,0,false];
       if (rideLens) return [carriage ? F.carriageLens : F.rideLens,0,false];
       if (blended) return [glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];
-      const modeled = swingCloth.some(([r,g,b]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.035)
-        ? F.textile : room?.find(([[r,g,b]]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.012)?.[1];
+      const modeled = room?.find(([[r,g,b]]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.012)?.[1];
       const surface = lamp && red > 0.80 ? F.light : modeled ?? layerProfile ?? profile ?? style;
       return [surface, surface === F.light ? 0 : Math.round(clamp(gloss,0,0.8)*8)/8,crossGrain];
     };
@@ -111,7 +108,7 @@ function desktopScene(mesh, center, finishResolver, live = false) {
       if (end <= from || layer === 'Swing_Crown_and_Seats' || localLayer === 'Module_Lighting_Pool' ||
           (live && layer === 'Atrium_Solar_Fins') ||
           (layer === 'Reference' && kind !== 'solid')) continue;
-      const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Core_Room_Door|Module_Private_Door|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat|Companion|Hair))$/.exec(layer),
+      const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Core_Room_Door|Module_Private_Door|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer),
         part = group.cyclePart ?? group.nativeMotion,
         binding = part ? 'Desktop_Motion' : movement?.[1] ?? '',
         label = part ?? name, cycleDoor = group.cyclePart && layer === 'Assembly_Module_Private_Door'
@@ -182,7 +179,7 @@ function desktopScene(mesh, center, finishResolver, live = false) {
       bin.write += 28;
     }
   }
-  const moving = {}, finishes = {}, occupied = [], passengers = [], litNodes = {}, cityNodes = [], cityRanges = {};
+  const moving = {}, finishes = {}, occupied = [], litNodes = {}, cityNodes = [], cityRanges = {};
   for (const bin of bins.values()) {
     const [, profile, alpha, solid, binding, detailed, sheen, crossGrain,,,circuit] = bin.key.split('|'),
       material = profile + '/' + alpha;
@@ -206,7 +203,6 @@ function desktopScene(mesh, center, finishResolver, live = false) {
     if (binding) (moving[binding + '/' + bin.name] ??= []).push(name);
     if (bin.cycleDoor) (moving[bin.cycleDoor] ??= []).push(name);
     if (bin.occupied) occupied.push(name);
-    if (bin.occupied === 'passenger') passengers.push(name);
     if (bin.city) {
       cityNodes.push(name);
       cityRanges[name] = bin.cityRange;
@@ -216,7 +212,7 @@ function desktopScene(mesh, center, finishResolver, live = false) {
   doc.buffers[0].byteLength = size;
   const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
     chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
-  return { moving, finishes, occupied, passengers, litNodes, fixtureLights, cityNodes, cityRanges, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
+  return { moving, finishes, occupied, litNodes, fixtureLights, cityNodes, cityRanges, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
@@ -239,20 +235,12 @@ function desktopSwing(scene, graph, point, angle) {
     clock = -SWING_CYCLE.boarding - SWING_CYCLE.ascent, rest = swingPose(ride, clock), parts = meshBuilder();
   if (!mesh.groups.some(group => group.layer === 'Swing_Crown_and_Seats')) return null;
   buildSwing(parts, ride, rest, true);
-  const hairRoots = [];
-  if (window.polyNationNativeLife) {
-    // Studio moves these neutral meshes from chair zero to the rider's group.
-    parts.mark('Desktop_Swing_Companion','left');
-    drawSwingCompanion(parts,swingRiderFrame(rest,1).at,false);
-    parts.mark('Desktop_Swing_Companion','ahead');
-    const blonde = swingRiderFrame(rest,0).at;
-    drawSwingCompanion(parts,blonde,true,'halter');
-    for (const [index,lock] of SWING_BLONDE_LOCKS.entries()) {
-      parts.mark('Desktop_Swing_Hair',String(index));
-      drawSwingHairLock(parts,blonde,lock);
-      hairRoots.push(point(blonde(...lock.slice(0,3))));
-    }
-  }
+  const companions = window.polyNationNativeLife ? ['knit','halter'].map((cast,index) => {
+    const rider = swingRiderFrame(rest,1-index);
+    return { cast, frame:desktopPose(point(rider.point(0.279)),
+      sub(point(rider.at(1,0,0)),point(rider.at(0,0,0))),
+      sub(point(rider.at(0,1,0)),point(rider.at(0,0,0)))) };
+  }) : [];
   if (scene.district) placeMotionVertices(parts.solid,0,parts.solid.length,placed.sitePlan);
   const start = mesh.solid.length;
   for (const item of parts.solid) mesh.solid.push(item);
@@ -263,7 +251,7 @@ function desktopSwing(scene, graph, point, angle) {
     boarding:SWING_CYCLE.boarding, unload:SWING_CYCLE.unload, attach:rest.attach,
     direction:rest.direction, gondolas:rest.gondolas, suspension:SWING_SUSPENSION,
     rider:{ across:-rest.direction*SWING_RIDER_SPACING/2, along:SWING_RIDER_ALONG, height:SWING_RIDER_EYE },
-    hairRoots,
+    companions,
     frames:Array.from({length:count+1},(_,i)=>{
       const pose = swingPose(ride,clock+i*interval);
       return [pose.crown,pose.rad,pose.seatY,pose.angle,pose.wind];
@@ -291,7 +279,7 @@ async function bakeDesktopProject() {
       life = live ? desktopLife(scene,graph,point,authored) : null,
       cityCount = live && district ? await desktopCalgaryContext(mesh,plan.terrain,siteWorkspace.registration,conditions.winter) : 0,
       exteriorLights = desktopLightFields(mesh,live),
-      {moving,finishes,occupied,passengers,litNodes,fixtureLights,cityNodes,cityRanges,geometry} =
+      {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,geometry} =
         desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments),live),
       lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
@@ -326,7 +314,7 @@ async function bakeDesktopProject() {
       winter:conditions.winter, day:conditions.date, time:conditions.clock,
       weather:exportSiteWeather(mesh),
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
-      move:move.concat(roomDoors), moving, swing, finishes, occupied, passengers, ...(life && {life}),
+      move:move.concat(roomDoors), moving, swing, finishes, occupied, people:mesh.nativePeople ?? [], ...(life && {life}),
       ...(placed.greenhouse && placed.feature.ride?.roofPitch && { atriumDaylight: {
         center:point([0,buildStorey(placed,0).base,0]), radius:placed.r, height:placed.feature.ride.roofPitch.eaveY-buildStorey(placed,0).base,
         ...atriumEnvelopeOptions(placed)

@@ -22,7 +22,8 @@ static func pose(p: Array) -> Transform3D:
 	var z := x.cross(up).normalized()
 	return Transform3D(Basis(x,z.cross(x),z),point(p))
 
-func configure(data: Dictionary, bindings: Dictionary, meshes: Dictionary, keep_time: bool, exchange_clip: Dictionary = {}) -> void:
+func configure(data: Dictionary, bindings: Dictionary, meshes: Dictionary, keep_time: bool,
+		exchange_clip: Dictionary = {}, passenger_bindings: Array = []) -> void:
 	if not keep_time:
 		clock = 0.0
 	exchange.configure(exchange_clip,keep_time)
@@ -41,7 +42,7 @@ func configure(data: Dictionary, bindings: Dictionary, meshes: Dictionary, keep_
 			if meshes.has(id):
 				parts[name].append(meshes[id])
 	for name in data:
-		if not parts.has(name):
+		if not parts.has(name) and not passenger_bindings.has(name):
 			continue
 		var clip: Dictionary = data[name]
 		match clip.type:

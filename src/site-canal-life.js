@@ -101,15 +101,14 @@ function drawSiteCanalLife(mesh, routes, time, nativeMotion = false) {
     const { p:[x,y,z], angle } = siteCanalLifePose(route,time), { kind,style } = route,
       at = (u,v,h) => [x+u*Math.cos(angle)-v*Math.sin(angle),y+h,z+u*Math.sin(angle)+v*Math.cos(angle)],
       winter = ['iceWalk','skates','skis','sled','iceBike','snowmobile'].includes(kind);
-    const mark = (person = false) => {
-      mesh.mark(person ? 'Site_Canal_Passengers' : 'Site_Canal_Public_Travel',kind+' on the fitted public canal reach');
+    const mark = () => {
+      mesh.mark('Site_Canal_Public_Travel',kind+' on the fitted public canal reach');
       if (nativeMotion) mesh.groups.at(-1).nativeMotion = route.id;
     };
     const rider = (atSeat,style,facing = 1) => {
-      if (nativeMotion) mark(true);
-      drawExposurePerson(mesh,route.id,atSeat(0,0,0.35),figure =>
+      if (nativeMotion) describeStudioPassenger(mesh,route.id,atSeat,style,facing);
+      else drawExposurePerson(mesh,route.id,atSeat(0,0,0.35),figure =>
         drawDistrictSeatedPerson(figure,atSeat,style,facing));
-      if (nativeMotion) mark();
     };
     mark();
     if (!winter) {
@@ -128,13 +127,13 @@ function drawSiteCanalLife(mesh, routes, time, nativeMotion = false) {
     } else {
       const glide = nativeMotion ? 0.12 : Math.sin(time*(kind==='iceWalk'?6.85:2.8)+i),
         balance = kind==='iceWalk' ? 0 : 0.04*glide;
-      if (nativeMotion) mark(true);
-      drawExposurePerson(mesh,route.id,[x,y,z],figure => {
+      if (nativeMotion) describeStudioPassenger(mesh,route.id,(u,v,h)=>at(u,v,h+0.035),i+17,1,
+        kind === 'iceWalk' ? 'walk' : 'glide');
+      else drawExposurePerson(mesh,route.id,[x,y,z],figure => {
         const opts = {cloth:['#a06553','#556c86','#826347'][i%3],
           travel:kind === 'iceWalk' && !nativeMotion ? time*route.lengths.at(-1)/route.duration : undefined};
         lowPolyPerson(figure,x,y+0.03,z,angle,visitorAppearance(i+79,opts,kind !== 'iceWalk'));
       });
-      if (nativeMotion) mark();
       if (kind !== 'iceWalk') for (const side of [-1,1]) {
         const tips = kind==='skis' ? [-0.79,0.80] : [-0.14,0.23], along = balance*side*4,
           lead = tips.map(v=>at(v+along,side*0.123,0.041));
@@ -144,6 +143,13 @@ function drawSiteCanalLife(mesh, routes, time, nativeMotion = false) {
       }
     }
   }
+}
+
+// The Studio viewer fits its shared, textured avatars to these seat frames.
+function describeStudioPassenger(mesh, binding, at, style, facing = 1, pose = 'seat') {
+  const origin = at(0,0,0), forward = unit(sub(at(facing,0,0),origin)), up = unit(sub(at(0,0,1),origin));
+  (mesh.nativePeople ??= []).push({ binding, pose, style, frame:[...origin,...forward,...up],
+    appearance:visitorAppearance(style+62,{},pose === 'seat') });
 }
 
 // Seat-relative joints are shared by the boats and amusement rides.
@@ -177,11 +183,11 @@ function drawDistrictRidePassengers(mesh, motion, plan, limit, nativeMotion = fa
   let used = 0;
   const seats = (binding, frames) => {
     if (!frames.length || used >= limit) return;
-    mesh.mark('Site_Attraction_Passengers','Passengers seated in the actual moving carriage');
-    if (nativeMotion) mesh.groups.at(-1).nativeMotion = binding;
+    if (!nativeMotion) mesh.mark('Site_Attraction_Passengers','Passengers seated in the actual moving carriage');
     for (const [i,[at,style,facing]] of frames.entries()) {
       if (used >= limit) break;
-      drawExposurePerson(mesh,'ride-'+binding+'-'+i,at(0,0,0.35),figure =>
+      if (nativeMotion) describeStudioPassenger(mesh,binding,at,style,facing);
+      else drawExposurePerson(mesh,'ride-'+binding+'-'+i,at(0,0,0.35),figure =>
         drawDistrictSeatedPerson(figure,at,style,facing));
       used++;
     }

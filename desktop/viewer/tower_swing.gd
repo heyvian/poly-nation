@@ -10,7 +10,8 @@ var rider: Dictionary = {}
 var direction := 1
 var crown_drop := 0.074
 var seat_anchor := 0.31
-var hair_roots: Array = []
+var companion_frames: Array[Transform3D] = []
+var companion_wind := 0.0
 var clock := 0.0
 var seat := -1
 var queued := false
@@ -37,7 +38,6 @@ func configure(source: Variant, bindings: Dictionary, meshes: Dictionary, keep_c
 	direction = int(data.get("direction",1))
 	crown_drop = float(suspension.get("crownDrop",0.074))
 	seat_anchor = float(suspension.get("seatAnchor",0.31))
-	hair_roots = data.get("hairRoots",[])
 	pivot = point(data.pivot)
 	if data.anchor != null:
 		anchor = point(data.anchor)
@@ -98,7 +98,7 @@ func leave() -> void:
 	seat = -1
 	exiting = false
 	queued = false
-	_show_companions(false)
+	companion_frames.clear()
 
 func advance(delta: float, feet: Vector3, continuous := false) -> void:
 	landed = false
@@ -199,31 +199,18 @@ func _animate() -> void:
 			_set_pose("Desktop_Swing_Chain/%d/%s" % [i,key],Transform3D(frame,eye_now-frame*rest_eye))
 	_animate_companions(at,rest)
 
-func _show_companions(visible: bool) -> void:
-	for key in ["Desktop_Swing_Companion/left","Desktop_Swing_Companion/ahead"]:
-		for mesh in pieces.get(key,[]):
-			mesh.visible = visible
-	for index in range(hair_roots.size()):
-		for mesh in pieces.get("Desktop_Swing_Hair/%d" % index,[]):
-			mesh.visible = visible
-
 func _animate_companions(at: Vector4, rest: Vector4) -> void:
-	_show_companions(seat >= 0)
-	if seat < 0 or hair_roots.is_empty():
+	companion_frames.clear()
+	if seat < 0:
 		return
-	var ahead := _seat_frame(at,rest,posmod(seat+direction,gondolas),0)
-	_set_pose("Desktop_Swing_Companion/left",_seat_frame(at,rest,seat,0))
-	_set_pose("Desktop_Swing_Companion/ahead",ahead)
+	companion_frames.append(_seat_frame(at,rest,seat,0))
+	companion_frames.append(_seat_frame(at,rest,posmod(seat+direction,gondolas),0))
 	var frames: Array = data.frames
 	var sample := clampf(clock/float(data.interval),0.0,frames.size()-1)
 	var lo := floori(sample)
 	var wind := lerpf(frames[lo][4],frames[mini(lo+1,frames.size()-1)][4],sample-lo)
 	var time := clock+completed_cycles*float(data.duration)
-	var axis := Vector3.UP.cross(_radial(_azimuth(0)+direction*PI/2))
-	for index in range(hair_roots.size()):
-		var root := point(hair_roots[index])
-		var bend := Basis(axis,wind*(1.08+0.15*sin(time*7.1-index*1.3)))
-		_set_pose("Desktop_Swing_Hair/%d" % index,ahead*Transform3D(bend,root-bend*root))
+	companion_wind = wind*(0.87+0.13*sin(time*6.9))
 
 func _set_pose(name: String, transform: Transform3D) -> void:
 	for mesh in pieces.get(name,[]):

@@ -700,6 +700,10 @@ func _verify_native_scene() -> void:
 		if not scene_meta.winter or float(authored.site.sunTime) != 720 or walker.position.distance_to(view_feet) > 0.5:
 			_fail("Changing season did not retain the visitor position and daylight.")
 			return
+		for passenger in population.passengers:
+			if str(passenger.binding).begins_with("canal-") and not site_motion.tracks.has(passenger.binding):
+				_fail("A winter canal visitor lost its fitted motion route.")
+				return
 		if verify_precipitation and (authored.site.weather != "precipitation" or weather.kind != "snow"):
 			_fail("Changing season did not turn the current rainfall into snowfall.")
 			return
@@ -828,51 +832,41 @@ func _verify_site_life() -> bool:
 	site_motion.advance(0.0)
 	if not population.actors.is_empty():
 		population.advance(0.1,focus,true,true)
-		var bodies: MultiMesh = population.batches.human_body
-		var distant: MultiMesh = population.batches.human_body_far
-		if bodies.visible_instance_count + distant.visible_instance_count == 0:
+		if population.figures.visible_count() == 0:
 			_fail("The fitted site activity did not produce any visible figures.")
 			return false
-		var start := population._place(population.actors[0],0.0,focus).origin
+		var actor: Dictionary = population.actors[0]
+		var start := population._place(actor,0.0,focus).origin
 		population.advance(0.7,focus,true,true)
-		if start.is_equal_approx(population._place(population.actors[0],0.0,focus).origin):
+		if start.is_equal_approx(population._place(actor,0.0,focus).origin):
 			_fail("Native figures did not progress along their routes.")
 			return false
-		var direct := bodies.visible_instance_count + distant.visible_instance_count
-		population.set_exposure(true)
-		population.advance(0.0,focus,true,true)
-		if bodies.visible_instance_count + distant.visible_instance_count != direct:
-			_fail("Explore rendered additional poses to make the trail.")
-			return false
 		population.advance(0.08,focus,true,true)
-		if population.human_trail.length() <= 0.01:
-			_fail("Explore did not send moving figures to the trail shader.")
+		if not population.actors.any(func(person): return person.get("trail",Vector3.ZERO).length() > 0.01):
+			_fail("The visitor material did not receive motion from the moving figures.")
+			return false
+		var capacity := population.actors.size()+population.passengers.size()+population.companions.size()
+		if population.figures.visible_count() > capacity:
+			_fail("Visitor exposure duplicated the people on the site.")
 			return false
 		if not population.passengers.is_empty():
 			var passenger_trails := false
-			# A project with a coaster alone can still be in the boarding hold at the first sample.
 			for phase in [0.0,9.0,18.0,29.0]:
 				site_motion.clock = first+phase
 				site_motion.advance(0.0)
 				population.advance(0.0,focus,true,true)
-				var previous: Array[Vector3] = []
-				for passenger in population.passengers:
-					previous.append(passenger.previous)
 				site_motion.advance(0.16)
 				population.advance(0.16,focus,true,true)
-				for i in population.passengers.size():
-					var pos: Vector3 = population.passengers[i].previous
-					passenger_trails = passenger_trails or population._motion_trail(pos-previous[i],0.16).length() > 0.01
+				passenger_trails = population.passengers.any(func(passenger): return passenger.trail.length() > 0.01)
 				if passenger_trails:
 					break
 			site_motion.clock = first
 			site_motion.advance(0.0)
 			if not passenger_trails:
-				_fail("Motion trails were missing from the baked ride or canal passengers.")
+				_fail("Motion trails were missing from the ride or canal passengers.")
 				return false
-		population.set_exposure(false)
 		population.advance(0.0,focus,false,false)
-		if bodies.visible_instance_count + distant.visible_instance_count != 0:
+		if population.figures.visible_count() != 0:
 			_fail("The population visibility controls did not hide its geometry.")
 			return false
 	print("NATIVE_LIFE tracks=%d figures=%d" % [scene_meta.life.tracks.size(),population.actors.size()])
@@ -1005,19 +999,16 @@ func _verify_explore_daylight() -> bool:
 	return true
 
 func _verify_swing_companions() -> bool:
-	var beside: Array = swing.pieces.get("Desktop_Swing_Companion/left",[])
-	var ahead: Array = swing.pieces.get("Desktop_Swing_Companion/ahead",[])
-	var hair: Array = swing.pieces.get("Desktop_Swing_Hair/0",[])
-	if beside.is_empty() or ahead.is_empty() or hair.is_empty():
+	if swing.companion_frames.size() != 2 or population.companions.size() != 2:
 		return false
-	var companion: MeshInstance3D = ahead[0]
-	var lock: MeshInstance3D = hair[0]
-	if not beside[0].visible or not companion.visible or not lock.visible:
-		return false
-	var previous := companion.transform.affine_inverse()*lock.transform
+	population.advance(0.0,view.position,true,false)
+	for cast in ["knit","halter"]:
+		if not population.figures.batches.has(cast) or population.figures.batches[cast].visible_instance_count != 1:
+			return false
+	var wind := swing.companion_wind
 	swing.advance(0.06,walker.position)
-	var current := companion.transform.affine_inverse()*lock.transform
-	return not previous.basis.is_equal_approx(current.basis)
+	population.advance(0.06,view.position,true,false)
+	return not is_equal_approx(wind,swing.companion_wind)
 
 func _verify_photo() -> bool:
 	var original := view.fov
@@ -1220,11 +1211,11 @@ func _install_scene(result: Dictionary) -> void:
 	if rides_running and not keep_view and not smoke and not swing.data.is_empty():
 		swing.clock = maxf(0.0,float(swing.data.boarding)-2.0)
 	var life: Dictionary = scene_meta.get("life",{})
-	site_motion.configure(life.get("tracks",{}),scene_meta.get("moving",{}),baked_nodes,keep_view,life.get("exchange",{}))
+	var people: Array = scene_meta.get("people",[])
+	var routes := people.map(func(person): return person.binding)
+	site_motion.configure(life.get("tracks",{}),scene_meta.get("moving",{}),baked_nodes,keep_view,life.get("exchange",{}),routes)
 	ride_access.configure(life.get("rides",[]),site_motion)
-	population.configure(world,life.get("actors",[]),bool(scene_meta.winter),keep_view)
-	population.configure_passengers(scene_meta.get("passengers",[]),baked_nodes)
-	population.set_exposure(mode == "Explore")
+	population.configure(world,life.get("actors",[]),people,site_motion,swing,bool(scene_meta.winter),keep_view)
 	for door in scene_meta.get("move", []):
 		door["amount"] = 0.0
 		door["open"] = false
@@ -1367,7 +1358,6 @@ func _change_mode(id: String) -> void:
 		ride_access.leave()
 		walking_saved = true
 	mode = id
-	population.set_exposure(mode == "Explore")
 	_camera_antialiasing()
 	ui.show_mode(id)
 	ui.display_clock(daylight_preview if mode == "Explore" and daylight_preview >= 0.0 else float(authored.site.sunTime))

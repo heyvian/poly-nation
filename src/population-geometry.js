@@ -12,7 +12,7 @@ function visitorAppearance(index, original = {}, seated = false) {
     h = age < 2 ? 1.03 + rng() * 0.29 : age === 2 ? 1.39 + rng() * 0.24 : 1.54 + rng() * 0.36,
     w = (age < 2 ? 0.39 : 0.51) + rng() * 0.20,
     aid = seated ? null : index % 13 === 4 ? 'cane' : index % 23 === 9 ? 'crutch' : null;
-  return { ...original, h,w,skin,hair,hairStyle,aid,seatScale: 0.63 + h * 0.22,
+  return { ...original, age,h,w,skin,hair,hairStyle,aid,seatScale: 0.63 + h * 0.22,
     jacket: index % 3 !== 1, lenses: age >= 3 && index % 7 === 2 };
 }
 

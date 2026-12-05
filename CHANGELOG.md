@@ -1,5 +1,11 @@
 # Changelog
 
+## Architectural entourage in Studio 0.3.51
+
+- Give Studio’s walkers, cyclists, wheelchair users and passengers textured human meshes with a range of ages, builds, hair and skin tones. Pace the walking cycle to the distance each visitor travels.
+- Apply a soft fade and directional exposure trail only to the people. Share animated meshes across visitors and simplify distant figures.
+- Keep the blonde passenger’s halter dress and moving hair, and give the companion beside the player a striped knit dress.
+
 ## Tower swing companion in Studio 0.3.50
 
 - Give the blonde rider in the next chair a black halter dress with bare shoulders and a skirt fitted to her seated pose.
