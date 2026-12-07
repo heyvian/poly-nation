@@ -1516,10 +1516,12 @@ func _apply_sun() -> void:
 	var cut := mode == "Floor cuts" and not presentation.active
 	sky.background_mode = Environment.BG_COLOR if cut else Environment.BG_SKY
 	sky.background_color = Color("#e9eee6")
-	# Give the first seated frame the night fill while the sky radiance updates.
+	# Keep the seated night view readable through the exposure change from the close rider to the site.
 	var seated_night := presentation.active and presentation.seated and darkness > .95
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if cut or seated_night else Environment.AMBIENT_SOURCE_SKY
 	sky.ambient_light_color = Color("#485970") if seated_night else Color("#f4f1e8")
+	if seated_night:
+		sky.ambient_light_energy *= 1.55
 	weather.visible = not cut
 	finishes.daylight(1.0-darkness)
 	live.get("swing",swing).lighting.set_darkness(0.0 if cut else darkness)

@@ -69,7 +69,7 @@ func select(conditions: Dictionary) -> bool:
 				swing_start = float(ride.data.duration)*0.42
 				deck.seated = true
 				deck.dynamic_camera = true
-				deck.head = Vector2(deg_to_rad(-66.0),-0.19)
+				deck.head = Vector2(deg_to_rad(-83.0),0.0)
 				deck.set_playback_status("Drag to look around · A / D to turn",true)
 		"gantry":
 			var exchange = visible_scene.motion.exchange
@@ -178,17 +178,42 @@ static func _timelapse_swing_clock(seconds: float, ride_duration: float) -> floa
 	return floorf(seconds/cycle_length)*ride_duration+clampf(fposmod(seconds,cycle_length)-loading,0.0,ride_duration-.001)
 
 func _frame_swing(ride) -> void:
-	if not deck.manual_look:
-		var time := fposmod(elapsed,15.0)
-		var yaw := lerpf(-83.0,57.0,smoothstep(2.3,8.3,time))
-		yaw = lerpf(yaw,-83.0,smoothstep(11.0,14.9,time))
-		deck.head = Vector2(deg_to_rad(yaw),-0.11-0.22*smoothstep(.28,1.0,cos(deg_to_rad(yaw))))
+	var eye: Vector3 = ride.eye()
 	var up: Vector3 = ride.view_up()
 	var heading: float = ride.view_heading()
-	var ahead := Vector3(cos(heading),0,sin(heading)).rotated(up,-deck.head.x)
-	var forward := ahead.rotated(ahead.cross(up).normalized(),deck.head.y)
+	var along := Vector3(cos(heading),0,sin(heading))
+	var companion := _swing_companion_look(ride,eye,along,up)
+	if not deck.manual_look:
+		var time := fposmod(elapsed,18.0)
+		# Hold the outward view through a revolution so the skyline also passes through the shot.
+		var outward := smoothstep(2.8,7.4,time)*(1.0-smoothstep(15.0,18.0,time))
+		deck.head = Vector2(lerpf(companion.x,deg_to_rad(51.0),outward),0.0)
+	var yaw: float = deck.head.x
+	var ahead := along.rotated(up,-yaw)
+	var shoulder_pitch := companion.y*(1.0-smoothstep(companion.x,-.12,yaw))
+	var seat_view := ahead.rotated(ahead.cross(up).normalized(),shoulder_pitch)
+	# The bank lifts the outward edge of the chair. Aim below the world
+	# horizon on this side so the site stays in view through that tilt.
+	var bearing := Vector3(ahead.x,0.0,ahead.z).normalized()
+	var descent := deg_to_rad(23.0)
+	var site_view := bearing*cos(descent)+Vector3.DOWN*sin(descent)
+	var site_weight := smoothstep(0.0,deg_to_rad(49.0),yaw)
+	var aim := seat_view.slerp(site_view,site_weight)
+	var view := Basis.looking_at(aim,up.slerp(Vector3.UP,site_weight*.58))
+	# Lean forward and outward to look over the chair's front corner.
+	var right := along.cross(up).normalized()
+	eye += (along*.27+right*.13+up*.09)*site_weight
 	deck.camera.fov = clampf(72.0*maxf(1.0,.75/maxf(.25,float(deck.viewport.size.x)/deck.viewport.size.y)),72,105)
-	deck.camera.global_transform = Transform3D(Basis.looking_at(forward,up),ride.eye())
+	deck.camera.global_transform = Transform3D(view.rotated(view.x,deck.head.y),eye)
+
+func _swing_companion_look(ride, eye: Vector3, along: Vector3, up: Vector3) -> Vector2:
+	var companions: Array = visible_scene.population.companions
+	if companions.is_empty() or ride.companion_frames.is_empty():
+		return Vector2(deg_to_rad(-83.0),-.19)
+	var frame: Transform3D = ride.companion_frames[0]*companions[0].rest
+	var face := (frame*Vector3(.045,.775,0.0)-eye).normalized()
+	var right := along.cross(up).normalized()
+	return Vector2(atan2(face.dot(right),face.dot(along)),asin(clampf(face.dot(up),-1.0,1.0)))
 
 func exchange_window(data: Dictionary) -> Dictionary:
 	var phases: Array = data.get("phases",[])

@@ -582,7 +582,11 @@ def bake(cast):
                              ("nose/nose-width2-decr", .15), ("nose/nose-nostrils-width-incr", .12),
                              ("nose/nose-scale-depth-incr", .12), ("nose/nose-point-down", .10),
                              ("eyebrows/eyebrows-trans-down", .20), ("mouth/mouth-scale-horiz-incr", .44),
-                             ("mouth/mouth-upperlip-volume-incr", .26), ("mouth/mouth-lowerlip-volume-incr", .16))
+                             ("mouth/mouth-upperlip-volume-incr", .26), ("mouth/mouth-lowerlip-volume-incr", .16),
+                             # Fit the figure to the agency digitals and published proportions,
+                             # scaled to the Studio companion's authored height.
+                             ("torso/measure-bust-circ-decr", .76), ("torso/measure-waist-circ-decr", .82),
+                             ("torso/measure-hips-circ-decr", .56))
             cheek_volume, cheek_height = .28, .24
         else:
             shape_weights = (("head/head-oval", .57), ("head/head-round", .22), ("chin/chin-width-decr", .60),

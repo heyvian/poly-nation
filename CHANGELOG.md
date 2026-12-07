@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 0.3.72
+
+- Frame the adjacent rider on the left of the seated Presentation shot. Lean over the chair's front corner on the right to see the rides, river, and Calgary skyline. The outward look holds through a revolution with a gentler horizon tilt and a more readable night exposure.
+- Refit the dark-haired swing companion’s torso and hips from agency digitals and published measurements at the character’s existing height. The fit carries through the walking and seated animations.
+
 ## Studio 0.3.71
 
 - Refit the dark-haired swing companion from front, three-quarter and profile photos. Narrow the cheeks, blend them into the jaw, soften the chin and refine the nose, eyelids, brows and hair around the temples. The neck and shoulders carry the fit through the same walking and seated animation.
