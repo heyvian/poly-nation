@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 0.3.62
+
+- Anchor the two tower-swing companions’ hair at the scalp, cover the hairline seams and keep the loose lengths wind-driven. Give nearby riders a clearer silhouette while preserving the character opacity controls.
+- Reuse the scene cache from 0.3.61.
+
 ## Studio 0.3.61
 
 - Fill in missing western context with 325 footprints from the registered master plan and estimated building heights.

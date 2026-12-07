@@ -352,9 +352,15 @@ def bake(cast):
         xyz, _ = part.sample(graph)
         attributes.extend((part.tint, p[2]) for p in xyz)
 
-    rest_heights = np.asarray(attributes)[:, 1]
+    attributes = np.asarray(attributes, dtype="<f4")
     rest, _ = parts[0].sample(graph)
     scale = 1.70 / rest[:, 2].max()
+    if dress:
+        # Anchor the cap through the nape. Only the free lengths of hair
+        # drape and move, regardless of the unscaled MakeHuman head height.
+        hair_vertices = attributes[:, 0] == 3
+        scalp_drop = (attributes[hair_vertices, 1].max() - attributes[hair_vertices, 1]) * scale
+        attributes[hair_vertices, 1] = np.clip((scalp_drop - 0.23) / 0.32, 0, 1)
     rows = math.ceil(start / WIDTH)
     frame_list = [("swing", 0)] if dress else (
         [("walk", i / WALK) for i in range(WALK + 1)] + [("pedal", i / PEDAL) for i in range(PEDAL + 1)]
@@ -381,10 +387,10 @@ def bake(cast):
                     arch = np.polyfit(coords[brow_vertices, 0], coords[brow_vertices, 2], 2)
                     y = np.polyval(arch,coords[brow_vertices, 0])
                     coords[brow_vertices, 2] = y + 1.24*(coords[brow_vertices, 2]-y)
-            if dress and part.tint == 3:
+            if part.tint == 3:
                 # Set the seated hair over the shoulders. The shader animates
                 # from this rest shape and keeps the centre strands ahead of the hard backrest.
-                length = np.clip((1.56 - rest_heights[cursor:cursor + len(coords)]) * 2.6,0.0,1.0)
+                length = attributes[cursor:cursor + len(coords), 1]
                 coords[:, 1] -= length**1.6 * 0.115 / scale
                 if name == "knit":
                     coords[:, 0] *= 1.16 + .05 * np.sin(length * 9.0)
@@ -397,7 +403,7 @@ def bake(cast):
     raw = b"".join((
         struct.pack("<4s5I", b"PNV1", start, len(indices), WIDTH, rows, len(frame_list)),
         np.asarray(texcoords, dtype="<f4").tobytes(),
-        np.asarray(attributes, dtype="<f4").tobytes(),
+        attributes.tobytes(),
         np.asarray(indices, dtype="<i4").tobytes(),
         positions.tobytes(), normals.tobytes(),
     ))

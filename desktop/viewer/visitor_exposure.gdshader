@@ -18,6 +18,7 @@ varying float shutter_coverage;
 varying float blur_softness;
 varying float texture_blur;
 varying float material_region;
+// The baked hair region stores freedom to move here, from roots (0) to tips (1).
 varying float rest_height;
 varying vec3 clothing_tint;
 varying flat int palette_code;
@@ -51,7 +52,7 @@ void vertex() {
 	vec3 normal = mix(decode_normal(texelFetch(normals, current, 0).rg),
 		decode_normal(texelFetch(normals, next, 0).rg), fract(frame));
 	if (phase >= 50.0 && UV2.x > 2.5) {
-		float lock = clamp((1.57 - UV2.y) * 2.85, 0.0, 1.0);
+		float lock = UV2.y;
 		float wind = (phase - 50.0) * lock * lock;
 		float ripple = sin(UV2.y * 30.0 + studio_seconds * 9.0 + point.z * 10.0);
 		float side = sign(point.z + 0.00001);
@@ -66,7 +67,9 @@ void vertex() {
 		point.x = mix(point.x, max(-0.145, point.x), apron);
 	}
 
-	vec3 motion = INSTANCE_CUSTOM.xyz;
+	vec3 root = MODEL_MATRIX[3].xyz;
+	float near_companion = phase >= 50.0 ? 1.0 - smoothstep(5.0, 12.0, distance(root, CAMERA_POSITION_WORLD)) : 0.0;
+	vec3 motion = INSTANCE_CUSTOM.xyz * mix(1.0, 0.30, near_companion);
 	float speed = length(motion);
 	if (phase <= 20.0 && pose_count > 47) {
 		// Blend the walk toward the planted idle pose as the visitor slows.
@@ -75,7 +78,6 @@ void vertex() {
 		point = mix(texelFetch(positions, rest, 0).xyz, point, stride);
 		normal = mix(decode_normal(texelFetch(normals, rest, 0).rg), normal, stride);
 	}
-	vec3 root = MODEL_MATRIX[3].xyz;
 	vec3 offset = (MODEL_MATRIX * vec4(point, 0.0)).xyz;
 	float middle = phase < 34.0 || phase >= 46.0 && phase < 50.0 ? 0.85 : 0.42;
 	float along = dot(offset - MODEL_MATRIX[1].xyz * middle, motion / max(speed, 0.001));
@@ -83,7 +85,10 @@ void vertex() {
 	float amount;
 	float softness;
 	offset -= visitor_exposure(root, CAMERA_POSITION_WORLD, along, motion, amount, softness, tail);
-	shutter_coverage = amount;
+	// Keep the close ride companions readable at the default fade, with the
+	// same full range on the opacity slider and the shared exposure at a distance.
+	float companion_opacity = 1.0 - pow(1.0 - visitor_opacity, 2.6);
+	shutter_coverage = mix(amount, amount * companion_opacity / max(0.001, visitor_opacity), near_companion);
 	blur_softness = softness;
 	VERTEX = root + offset;
 	NORMAL = normalize(MODEL_NORMAL_MATRIX * normal);
@@ -106,6 +111,10 @@ vec3 knit_stripe(float height) {
 
 void fragment() {
 	vec4 swatch = texture(atlas, UV, texture_blur);
+	if (material_region > 2.5) {
+		float scalp_coverage = 1.0 - smoothstep(0.0, 0.20, rest_height);
+		swatch.a = max(swatch.a, scalp_coverage);
+	}
 	float coverage = visitor_silhouette(shutter_coverage, blur_softness, NORMAL, VIEW) * smoothstep(0.08, 0.76, swatch.a);
 	if (coverage < 0.002) {
 		discard;
