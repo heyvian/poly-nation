@@ -23,6 +23,7 @@ varying float rest_height;
 varying vec3 clothing_tint;
 varying flat int palette_code;
 varying flat int street_clothes;
+varying flat float companion_detail;
 varying vec3 neutral_position;
 
 const vec3 HAIR_PIGMENT[6] = vec3[6](
@@ -82,6 +83,7 @@ void vertex() {
 
 	vec3 root = MODEL_MATRIX[3].xyz;
 	float near_companion = authored_companion ? 1.0 - smoothstep(5.0, 12.0, distance(root, CAMERA_POSITION_WORLD)) : 0.0;
+	companion_detail = near_companion;
 	vec3 motion = INSTANCE_CUSTOM.xyz * mix(1.0, 0.30, near_companion);
 	float speed = length(motion);
 	if (walking) {
@@ -138,20 +140,25 @@ void fragment() {
 		float scalp_coverage = 1.0 - smoothstep(0.0, 0.20, rest_height);
 		swatch.a = max(swatch.a, scalp_coverage);
 	}
-	float coverage = visitor_silhouette(shutter_coverage, blur_softness, NORMAL, VIEW) * smoothstep(0.08, 0.76, swatch.a);
+	int tile = int(UV.x * 3.0) + 3 * int((1.0 - UV.y) * 3.0);
+	bool black_brow = dark_swing_hair && tile == 4;
+	float silhouette = smoothstep(0.08, 0.76, swatch.a);
+	float coverage = visitor_silhouette(shutter_coverage, blur_softness, NORMAL, VIEW) * silhouette;
+	if (black_brow) {
+		// Resolve close facial detail at the companion's opacity before motion softening.
+		coverage = mix(coverage, silhouette * (1.0 - pow(1.0 - visitor_opacity, 4.3)), companion_detail);
+	}
 	if (coverage < 0.002) {
 		discard;
 	}
 	ALPHA = depth_only ? 0.0 : coverage;
 	ALBEDO = swatch.rgb;
-	int tile = int(UV.x * 3.0) + 3 * int((1.0 - UV.y) * 3.0);
-	bool black_brow = dark_swing_hair && tile == 4;
 	if (black_brow) {
 		// Keep the black brow pigment neutral under the cyan sky reflections.
 		ALBEDO = vec3(0.0);
 		RADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
 		IRRADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
-		EMISSION = vec3(0.008);
+		EMISSION = vec3(0.0);
 	} else if (!authored_companion) {
 		float value = dot(swatch.rgb, vec3(0.2126, 0.7152, 0.0722));
 		if (tile == 0) {
