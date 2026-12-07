@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 0.3.71
+
+- Refit the dark-haired swing companion from front, three-quarter and profile photos. Narrow the cheeks, blend them into the jaw, soften the chin and refine the nose, eyelids, brows and hair around the temples. The neck and shoulders carry the fit through the same walking and seated animation.
+
 ## Studio 0.3.70
 
 - Repair the dark-haired rider’s cheek contour in seated and walking poses. The cheekbones blend into the lower face through the base rig’s sculpted shapes.

@@ -413,7 +413,7 @@ def drape_skirt(coords, normals, rest, pelvis_rest, pelvis_pose, short_hem):
 
 
 def fit_knit_face(body):
-    """Apply the fitted front-face landmark offsets before binding the eyes and hair."""
+    """Fit the face and neck in rest space before binding the rig and proxies."""
     guide = json.loads(Path(__file__).with_name("knit-face-fit.json").read_text())
     field = np.asarray(guide["samples"], dtype=np.float32)
     graph = bpy.context.evaluated_depsgraph_get()
@@ -425,10 +425,32 @@ def fit_knit_face(body):
     distance = np.sum((plane[:, None, :] - field[None, :, :2])**2, axis=2)
     influence = np.exp(-distance / (2 * guide["radius"]**2))
     front = np.clip((.060 - head[local, 1]) / .094, 0, 1)
-    delta = (influence @ field[:, 2:]) * (front*front*(3 - 2*front))[:, None] / scale
+    delta = np.zeros_like(head)
+    delta[local] = (influence @ field[:, 2:]) * (front*front*(3 - 2*front))[:, None]
+
+    # Keep the eye spacing and ear attachment while drawing in the cheek and
+    # lower jaw. Match the turn of the face across its depth, including the
+    # area below the cheekbone that is visible from the adjacent swing seat.
+    across, depth, height = head.T
+    lateral = np.clip((abs(across) - .031) / .028, 0, 1)
+    lateral = lateral*lateral*(3 - 2*lateral)
+    cheek = np.exp(-((height - 1.553) / .036)**2 - ((depth + .034) / .053)**2)
+    jaw = np.exp(-((height - 1.510) / .029)**2 - ((depth + .028) / .055)**2)
+    delta[:, 0] -= np.sign(across) * lateral * (.0065*cheek + .0033*jaw)
+    lower_cheek = np.exp(-((height - 1.531) / .021)**2 - ((depth + .064) / .032)**2
+                         - ((abs(across) - .041) / .022)**2)
+    delta[:, 1] -= .0018 * lower_cheek
+
+    # Ease the visible neck into the shoulder line. The dress proxy inherits
+    # this rest shape, then follows the posed skin in the garment fit below.
+    neck = np.exp(-((height - 1.455) / .038)**2 - (abs(across) / .065)**4)
+    delta[:, 0] -= across * .055 * neck
+    shoulder = np.exp(-((height - 1.386) / .049)**2 - ((abs(across) - .136) / .065)**2)
+    delta[:, 2] -= .004 * shoulder
+
     shape = body.shape_key_add(name="Swing companion face fit", from_mix=False)
-    for v, move in zip(local, delta):
-        shape.data[v].co += Vector(move)
+    for v in np.flatnonzero(np.linalg.norm(delta, axis=1) > 1e-6):
+        shape.data[v].co += Vector(delta[v] / scale)
     shape.value = 1.0
     bpy.context.view_layer.update()
 
@@ -551,16 +573,17 @@ def bake(cast):
     if name in COMPANION_MUSCLE:
         targets = MPFB / "mpfb/data/targets"
         if name == "knit":
-            # Reference proportions: a longer oval, higher cheeks, a defined bridge,
-            # and a relaxed mouth with more width through the corners.
+            # The relaxed mouth and oval contour are shared across the front,
+            # three-quarter and profile references.
             shape_weights = (("head/head-oval", .52), ("head/head-round", .22), ("head/head-invertedtriangular", .72),
-                             ("head/head-scale-horiz-decr", .55), ("chin/chin-width-decr", .76),
-                             ("chin/chin-prominent-decr", .46), ("chin/chin-height-decr", .26),
+                             ("head/head-scale-horiz-decr", .55), ("chin/chin-width-decr", .65),
+                             ("chin/chin-prominent-decr", .33), ("chin/chin-height-decr", .30),
                              ("nose/nose-scale-horiz-decr", .25), ("nose/nose-scale-vert-incr", .29),
-                             ("nose/nose-width2-decr", .15), ("nose/nose-point-up", .05),
+                             ("nose/nose-width2-decr", .15), ("nose/nose-nostrils-width-incr", .12),
+                             ("nose/nose-scale-depth-incr", .12), ("nose/nose-point-down", .10),
                              ("eyebrows/eyebrows-trans-down", .20), ("mouth/mouth-scale-horiz-incr", .44),
-                             ("mouth/mouth-upperlip-volume-incr", .18), ("mouth/mouth-lowerlip-volume-incr", .16))
-            cheek_volume, cheek_height = .32, .28
+                             ("mouth/mouth-upperlip-volume-incr", .26), ("mouth/mouth-lowerlip-volume-incr", .16))
+            cheek_volume, cheek_height = .28, .24
         else:
             shape_weights = (("head/head-oval", .57), ("head/head-round", .22), ("chin/chin-width-decr", .60),
                              ("chin/chin-prominent-decr", .41), ("chin/chin-height-decr", .30), ("nose/nose-scale-horiz-decr", .19))
@@ -574,11 +597,11 @@ def bake(cast):
     if name == "knit":
         for side in ("l", "r"):
             for shape, weight in ((f"eyes/{side}-eye-height1-decr", .33), (f"eyes/{side}-eye-height2-decr", .19),
-                                  (f"eyes/{side}-eye-height3-decr", .28), (f"cheek/{side}-cheek-bones-incr", .15)):
+                                  (f"eyes/{side}-eye-height3-decr", .29), (f"cheek/{side}-cheek-bones-incr", .12)):
                 TargetService.load_target(body, str(targets / f"{shape}.target.gz"), weight=weight)
         face = MPFB / "mpfb/data/targets/expression/units/caucasian"
-        for gesture, weight in (("mouth-corner-puller", .22), ("mouth-open", .036),
-                                ("eye-left-slit", .18), ("eye-right-slit", .16)):
+        for gesture, weight in (("mouth-corner-puller", .19), ("mouth-open", .022),
+                                ("eye-left-slit", .27), ("eye-right-slit", .25)):
             TargetService.load_target(body, str(face / f"{gesture}.target.gz"), weight=weight, name=gesture)
         fit_knit_face(body)
     arm = HumanService.add_builtin_rig(body, "game_engine")
@@ -599,9 +622,10 @@ def bake(cast):
     parts = [Part(body, 0), Part(clothes_obj, 1, 2 if name == "knit" else int(not dress)),
              Part(shoe_obj, 2), Part(eyes, 3), Part(eyebrows, 4)]
     atlas = np.ones((ATLAS, ATLAS, 4), dtype=np.float32)
+    eye_color = {"knit": "brownlight_eye.png", "halter": "blue_eye.png", "bald": "blue_eye.png"}
     tiles = [diffuse(source("skins", skin).with_suffix(".mhmat")),
              diffuse(clothes_path.with_suffix(".mhmat")), diffuse(shoes_path.with_suffix(".mhmat")),
-             SYSTEM / "eyes" / "materials" / ("blue_eye.png" if name in ("bald", "halter") else "brown_eye.png"),
+             SYSTEM / "eyes" / "materials" / eye_color.get(name, "brown_eye.png"),
              diffuse(brow.with_suffix(".mhmat"))]
     if hair:
         hair_path = source("hair", hair)
@@ -626,11 +650,18 @@ def bake(cast):
         load_cell(atlas, i, path)
     if name == "knit":
         eyes_rgb = atlas[CELL:2*CELL, :CELL, :3]
+        hazel_rgb = eyes_rgb.copy()
+        load_cell(atlas, 3, SYSTEM / "eyes" / "materials" / "green_eye.png")
+        eyes_rgb[:] = .74*hazel_rgb + .26*eyes_rgb
         red = np.maximum(eyes_rgb[..., 0] - eyes_rgb[..., 1], 0.0)
         eyes_rgb -= red[..., None] * np.array((.56, -.22, -.16), dtype=np.float32)
         skin_rgb = atlas[:CELL, :CELL, :3]
         saturation = np.maximum(skin_rgb[..., 0] - skin_rgb[..., 1] - .20, 0.0)
         skin_rgb -= saturation[..., None] * np.array((.18, -.05, -.05), dtype=np.float32)
+        hair_rgb = atlas[CELL:2*CELL, 2*CELL:3*CELL, :3]
+        # Suppress the warm bands in the diffuse map while keeping strand detail.
+        warm = np.maximum(hair_rgb[..., 0] - hair_rgb[..., 2], 0.0)
+        hair_rgb -= warm[..., None] * np.array((.76, .28, 0.0), dtype=np.float32)
     elif name == "halter":
         # Dark blonde strands with the same fine alpha detail as the original brows.
         brow_rgb = atlas[CELL:2*CELL, CELL:2*CELL, :3]
@@ -687,13 +718,17 @@ def bake(cast):
         hair_rest, _ = next(part for part in parts if part.obj == hair_obj).sample(graph)
         hair_height = hair_rest[:, 2] * scale
         hair_width = hair_rest[:, 0] * scale
-        # A gently off-centre part and curved crown, with the volume tapering out
-        # at the rooted hairline and leaving the free lengths to the ride motion.
+        hair_depth = hair_rest[:, 1] * scale
+        # Keep the centre part close to the scalp. Open the sides softly past
+        # the temples and put the displaced volume into the loose shoulder waves.
         crown = np.clip((hair_height - 1.59) / .11, 0, 1)
         centre = np.exp(-(hair_width / .063)**2)
         hair_offset = np.zeros_like(hair_rest)
-        hair_offset[:, 0] = .015 * crown * centre / scale
-        hair_offset[:, 2] = crown * (-.005*centre + .007*np.exp(-((hair_width + .047) / .046)**2)) / scale
+        temple = np.exp(-((hair_height - 1.544) / .067)**2 - ((hair_depth + .059) / .060)**2)
+        temple *= np.clip((abs(hair_width) - .027) / .048, 0, 1)
+        hair_offset[:, 0] = (.009*crown*centre + np.sign(hair_width)*.010*temple) / scale
+        hair_offset[:, 1] = .007 * temple / scale
+        hair_offset[:, 2] = crown * (-.008*centre + .006*np.exp(-((hair_width + .047) / .046)**2)) / scale
         brow_rest, _ = next(part for part in parts if part.obj == eyebrows).sample(graph)
         brow_change = np.zeros_like(brow_rest)
         for side in (-1, 1):
@@ -708,7 +743,7 @@ def bake(cast):
                 curve = np.polyfit(lateral, brow_rest[mask, axis], 2)
                 brow_change[mask, axis] = np.polyval(curve, fit) - np.polyval(curve, lateral)
             arch = np.polyval(curve, lateral)
-            thickness = np.interp(along, [0, .48, 1], [.92, 1.02, .86])
+            thickness = np.interp(along, [0, .48, 1], [1.00, 1.16, .86])
             brow_change[mask, 2] += (thickness - 1.0) * (brow_rest[mask, 2] - arch)
     for i, (kind, time) in enumerate(frame_list):
         pose(arm, kind, time, scale, soles)
@@ -728,7 +763,7 @@ def bake(cast):
                 waist = np.exp(-((skirt_rest[:, 2] - pelvis_rest.z - .095) / .14)**2)
                 coords += normal * (waist[:, None] * .019 / scale)
             if name == "knit" and part.obj == eyebrows:
-                # Fill out the outer half of each brow in the head's local space.
+                # Apply the fitted thickness and taper in the head's local space.
                 head = arm.pose.bones["head"]
                 rotation = head.matrix.to_3x3() @ head.bone.matrix_local.to_3x3().inverted()
                 coords += brow_change @ np.array(rotation).T
@@ -744,7 +779,7 @@ def bake(cast):
                     coords += hair_offset @ np.array(aim).T
                     lateral = np.array(aim @ RIGHT)
                     loose = np.clip((length - .12) / .52, 0, 1)
-                    width = (.16 + .05 * np.sin(length * 9.0)) * loose*loose*(3 - 2*loose)
+                    width = (.15 + .09 * np.sin(length * 11.0)) * loose*loose*(3 - 2*loose)
                     coords += (((coords - np.array(head.head)) @ lateral) * width)[:, None] * lateral
             end = cursor + len(coords)
             positions[i, cursor:end, :3] = scene_coordinates(coords) * scale
