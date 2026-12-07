@@ -180,9 +180,9 @@ static func _timelapse_swing_clock(seconds: float, ride_duration: float) -> floa
 func _frame_swing(ride) -> void:
 	if not deck.manual_look:
 		var time := fposmod(elapsed,15.0)
-		var yaw := lerpf(-66.0,57.0,smoothstep(1.6,7.6,time))
-		yaw = lerpf(yaw,-66.0,smoothstep(10.0,14.8,time))
-		deck.head = Vector2(deg_to_rad(yaw),-0.19-0.14*smoothstep(-.2,1.0,cos(deg_to_rad(yaw))))
+		var yaw := lerpf(-83.0,57.0,smoothstep(2.3,8.3,time))
+		yaw = lerpf(yaw,-83.0,smoothstep(11.0,14.9,time))
+		deck.head = Vector2(deg_to_rad(yaw),-0.11-0.22*smoothstep(.28,1.0,cos(deg_to_rad(yaw))))
 	var up: Vector3 = ride.view_up()
 	var heading: float = ride.view_heading()
 	var ahead := Vector3(cos(heading),0,sin(heading)).rotated(up,-deck.head.x)

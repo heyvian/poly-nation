@@ -4,6 +4,7 @@
 
 - Add public activity groups to the fitted district. Adult couples and trios gather on benches and by walls, and pairs hold hands along wider routes. The cast varies in age, size and styling.
 - Fit slacklines, frisbee and football tosses, and picnics in clear lawn pockets in the warm-season scene. Seats, wall groups and walking pairs can also appear in winter. The Studio People toggle and character exposure settings include all of these groups.
+- Animate the seated swing companions in Explore and Presentation. Fit a relaxed grip and resting hand to the chair, add shifts in posture and gaze, and clean up the knit shoulder and close-up hair.
 - Studio refreshes the remembered project’s scene once to generate activity locations.
 
 ## Studio 0.3.65

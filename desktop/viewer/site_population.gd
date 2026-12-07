@@ -419,7 +419,7 @@ func _advance_passengers(delta: float, observer: Vector3, people: bool, show_com
 		var previous: Vector3 = record.previous
 		var trail := Figures.motion_trail(frame.origin-previous,delta) if previous.is_finite() else Vector3.ZERO
 		record.previous = frame.origin
-		figures.draw(record.cast,frame,Figures.SWING+swing.companion_wind,trail,Color.WHITE)
+		figures.draw(record.cast,frame,Figures.swing_pose(swing.clock, swing.companion_wind, i),trail,Color.WHITE)
 
 func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, sample_time := -1.0, show_companions := false) -> void:
 	var sampled := sample_time >= 0.0

@@ -228,6 +228,9 @@ def pose(arm, kind, t, scale, soles):
     pelvis = bones["pelvis"].head.copy()
     cycle = math.tau * t
     walking = kind == "walk"
+    # A relaxed glance towards the seatmate, out across the park, then ahead.
+    glance = math.cos(cycle)
+    breath = math.sin(cycle)
     social = kind in ACTIVITY_POSES
     social_seat = kind in ("bench", "bench_kiss", "picnic")
     standing = walking or kind == "idle" or (social and not social_seat)
@@ -243,7 +246,7 @@ def pose(arm, kind, t, scale, soles):
     seat = social_seat or kind in ("seat", "chair", "pedal", "swing")
     if seat:
         forward, rise = {
-            "seat": (0, 0.105), "chair": (-0.13, 0.745), "pedal": (-0.18, 1.045), "swing": (-0.022, 0.108),
+            "seat": (0, 0.105), "chair": (-0.13, 0.745), "pedal": (-0.18, 1.045), "swing": (-0.052, 0.109),
             "bench": (-.014,.125),"bench_kiss": (.014,.125),"picnic": (0,.145)
         }[kind]
         rise = rise / scale - pelvis.z
@@ -262,10 +265,15 @@ def pose(arm, kind, t, scale, soles):
     if kind in ("pedal", "glide", "swing"):
         set_rotation(bones["spine_02"], RIGHT, {"pedal": 0.53, "glide": 0.19, "swing": 0.13}[kind])
     if kind == "swing":
-        set_rotation(bones["spine_01"], FRONT, .055)
-        set_rotation(bones["spine_03"], UP, .065)
-        set_rotation(bones["neck_01"], RIGHT, -.115)
-        set_rotation(bones["head"], UP, -.115)
+        set_rotation(bones["spine_01"], FRONT, .08 + .032 * breath)
+        set_rotation(bones["spine_02"], RIGHT, .17 + .035 * breath)
+        set_rotation(bones["spine_03"], UP, -.072 - .055 * glance)
+        set_rotation(bones["neck_01"], RIGHT, -.045 + .09 * breath)
+        head = bones["head"]
+        local = head.bone.matrix_local.to_quaternion()
+        turn = Quaternion(UP, -.24 - .23 * glance)
+        tilt = Quaternion(FRONT, -.055 + .062 * breath)
+        head.rotation_quaternion = local.inverted() @ turn @ tilt @ local
     if social:
         lean = {"bench":.02,"bench_kiss":-.30,"kiss":-.21,"neck":-.25,"picnic":-.12,
                 "catch":-.09,"frisbee":-.13,"football":-.18,"balance":.02,"balance_step":-.04}.get(kind,0.0)
@@ -314,8 +322,8 @@ def pose(arm, kind, t, scale, soles):
         elif kind == "glide":
             ankle = FRONT * (side * 0.08) + UP * (foot.bone.head_local.z * scale + 0.045) + RIGHT * (side * 0.123)
         elif kind == "swing":
-            ankle = FRONT * (0.406 + side * .031) - UP * (.32 - side * .023) + RIGHT * (side * .113)
-            pitch = -.12 + side * .10
+            ankle = FRONT * (0.36 + side * .052 + .027 * breath) - UP * (.379 - side * .034) + RIGHT * (side * .116)
+            pitch = -.17 + side * .115 + .038 * breath
         elif social_seat:
             ankle = FRONT * (.43 + side*.061) + UP * (.075 if kind=="picnic" else -.414) + RIGHT * (side * .119)
             pitch = .18 if kind=="picnic" else .02
@@ -348,23 +356,31 @@ def pose(arm, kind, t, scale, soles):
         elif kind == "glide":
             wrist = shoulder.head + FRONT * (side * 0.095) - UP * 0.39 + RIGHT * (side * 0.145)
         elif kind == "swing":
-            # One relaxed hand on the lap bar, the other low over the thigh.
-            forward, height, across = (.292, .249, -.145) if side < 0 else (.193, .247, .126)
+            # The foam restraint is centred at x=.340, y=.211 in the seat frame.
+            # Place the wrist behind it with the palm wrapping over the top.
+            # The hand nearest the seatmate rests low on the upper thigh.
+            forward, height, across = (.286, .251, -.140) if side < 0 else (.204, .174, .118)
             wrist = (FRONT * forward + UP * height + RIGHT * across) / scale
         else:
             wrist = (FRONT * 0.285 + UP * 0.18 + RIGHT * (side * 0.160)) / scale
-        elbow = -UP - .31 * FRONT + RIGHT * (side * .24) if kind == "swing" or social else -FRONT + RIGHT * (side * 0.46)
+        elbow = -UP - .31 * FRONT + RIGHT * (side * .24) if social else -FRONT + RIGHT * (side * 0.46)
+        if kind == "swing":
+            elbow = -UP - .56 * FRONT + RIGHT * (side * .095)
         solve_chain(shoulder, forearm, wrist, elbow)
         hand_direction = (forearm.tail - forearm.head).normalized()
         if kind == "swing":
-            hand_direction = (FRONT - UP * (.18 if side < 0 else .37) - RIGHT * side * .18).normalized()
+            hand_direction = (FRONT - UP * (.19 if side < 0 else .16) - RIGHT * side * .26).normalized()
         elif social_seat:
             hand_direction = (FRONT-.32*UP-.19*RIGHT*side).normalized()
         elif seat:
             hand_direction = (FRONT + 0.28 * hand_direction - UP * 0.24).normalized()
         aim(hand, hand_direction)
         if kind == "swing":
-            curl_fingers(bones,suffix,-UP,.76 if side < 0 else .35)
+            curl_fingers(bones,suffix,-UP,1.68 if side < 0 else .68)
+            # Bring the thumb in toward the palm so it reads as a grip and not a gesture.
+            thumb = bones["thumb_01" + suffix]
+            direction = (thumb.tail - thumb.head).normalized()
+            aim(thumb, direction + .40 * FRONT - .26 * UP + RIGHT * side * .18)
         elif standing or social_seat:
             curl_fingers(bones,suffix,-RIGHT*side,.40)
 
@@ -528,7 +544,7 @@ def bake(cast):
     rows = math.ceil(start / WIDTH)
     frame_list = [("walk", i / WALK) for i in range(WALK + 1)]
     if dress:
-        frame_list += [("idle", 0), ("swing", 0)]
+        frame_list += [("idle", 0)] + [("swing", i / 6) for i in range(7)]
     else:
         frame_list += ([("pedal", i / PEDAL) for i in range(PEDAL + 1)] + [("seat", 0)]
             + [("chair", i / PUSH) for i in range(PUSH + 1)] + [("glide", 0), ("idle", 0)])
@@ -541,6 +557,17 @@ def bake(cast):
     if dress:
         skirt_rest, _ = parts[1].sample(graph)
         pelvis_rest = arm.data.bones["pelvis"].head_local.copy()
+    if name == "knit":
+        brow_rest, _ = next(part for part in parts if part.obj == eyebrows).sample(graph)
+        brow_change = np.zeros(len(brow_rest))
+        for side in (-1, 1):
+            mask = brow_rest[:, 0] * side > 0
+            lateral = abs(brow_rest[mask, 0])
+            height = brow_rest[mask, 2]
+            arch = np.polyval(np.polyfit(lateral, height, 2), lateral)
+            along = (lateral - lateral.min()) / np.ptp(lateral)
+            thickness = np.interp(along, [0, .5, 1], [1.8, 2.15, 3.3])
+            brow_change[mask] = (thickness - 1.0) * (height - arch)
     for i, (kind, time) in enumerate(frame_list):
         pose(arm, kind, time, scale, soles)
         cursor = 0
@@ -550,20 +577,21 @@ def bake(cast):
                 coords, normal = drape_skirt(coords, normal, skirt_rest, pelvis_rest, arm.pose.bones["pelvis"].head, name == "knit")
             elif name == "knit" and part.obj == clothes_obj:
                 coords[:, 2] += np.clip((pelvis_rest.z - 0.07 - skirt_rest[:, 2]) * .42, 0, .11 / scale)
+            if name == "knit" and part.obj == clothes_obj:
+                # Add ease around the shoulder where the posed skin can cross the knit.
+                shoulder_height = skirt_rest[:, 2] * scale
+                shoulder_width = abs(skirt_rest[:, 0]) * scale
+                ease = np.exp(-((shoulder_height - 1.37) / .15)**2 - ((shoulder_width - .155) / .14)**2)
+                coords += normal * (ease[:, None] * .037 / scale)
             if name == "halter" and part.obj == clothes_obj:
                 # Give the waist enough ease for the stronger torso to twist beneath it.
                 waist = np.exp(-((skirt_rest[:, 2] - pelvis_rest.z - .095) / .14)**2)
                 coords += normal * (waist[:, None] * .019 / scale)
             if name == "knit" and part.obj == eyebrows:
-                # Preserve the arch and fill out the outer half of each brow.
-                for side in (-1, 1):
-                    brow_vertices = coords[:, 0] * side > 0
-                    lateral = abs(coords[brow_vertices, 0])
-                    height = coords[brow_vertices, 2]
-                    arch = np.polyval(np.polyfit(lateral, height, 2), lateral)
-                    along_brow = (lateral - lateral.min()) / np.ptp(lateral)
-                    thickness = np.interp(along_brow, [0, 0.5, 1], [1.8, 2.15, 3.3])
-                    coords[brow_vertices, 2] = arch + thickness * (height - arch)
+                # Fill out the outer half of each brow in the head's local space.
+                head = arm.pose.bones["head"]
+                normal_up = head.matrix.to_3x3() @ head.bone.matrix_local.to_3x3().inverted() @ UP
+                coords += brow_change[:, None] * np.array(normal_up)
             if part.tint == 3:
                 # Set the seated hair over the shoulders. The shader animates
                 # from this rest shape and keeps the centre strands ahead of the hard backrest.

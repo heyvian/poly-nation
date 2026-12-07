@@ -47,7 +47,7 @@ ivec2 visit_texel(int vertex, int frame) {
 
 void vertex() {
 	float phase = INSTANCE_CUSTOM.w;
-	street_clothes = phase >= 80.0 ? 1 : 0;
+	street_clothes = !authored_companion && phase >= 80.0 ? 1 : 0;
 	if (street_clothes == 1) { phase -= 128.0; }
 	float holding = phase < -22.0 ? 1.0 : (phase < 0.0 ? -1.0 : 0.0);
 	if (holding != 0.0) {
@@ -55,7 +55,9 @@ void vertex() {
 	}
 	bool on_swing = authored_companion && phase >= 50.0;
 	bool walking = phase <= 20.0 && pose_count > 21;
-	float frame = on_swing ? float(pose_count - 1) : clamp(phase, 0.0, float(pose_count - 1));
+	float seat_sample = max(0.0, phase - 50.0);
+	float frame = on_swing ? mix(22.0, float(pose_count - 1), floor(seat_sample) / 120.0)
+		: clamp(phase, 0.0, float(pose_count - 1));
 	ivec2 current = visit_texel(VERTEX_ID, int(frame));
 	ivec2 next = current + ivec2(0, frame < float(pose_count - 1) ? rows_per_pose : 0);
 	vec4 animated_vertex = mix(texelFetch(positions, current, 0), texelFetch(positions, next, 0), fract(frame));
@@ -64,7 +66,7 @@ void vertex() {
 		decode_normal(texelFetch(normals, next, 0).rg), fract(frame));
 	if (on_swing && UV2.x > 2.5) {
 		float lock = UV2.y;
-		float wind = (phase - 50.0) * lock * lock;
+		float wind = fract(seat_sample) * lock * lock / 0.48;
 		float ripple = sin(UV2.y * 30.0 + studio_seconds * 9.0 + point.z * 10.0);
 		float side = sign(point.z + 0.00001);
 		point.y += wind * (0.16 + 0.047 * ripple);
@@ -106,7 +108,7 @@ void vertex() {
 	offset -= trail * (walking ? smoothstep(0.055, 0.46, point.y) : 1.0);
 	// Keep the close ride companions readable at the default fade, with the
 	// same full range on the opacity slider and the shared exposure at a distance.
-	float companion_opacity = 1.0 - pow(1.0 - visitor_opacity, 2.6);
+	float companion_opacity = 1.0 - pow(1.0 - visitor_opacity, 4.3);
 	shutter_coverage = mix(amount, amount * companion_opacity / max(0.001, visitor_opacity), near_companion);
 	blur_softness = softness;
 	VERTEX = root + offset;

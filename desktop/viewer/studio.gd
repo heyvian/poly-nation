@@ -1164,12 +1164,17 @@ func _verify_swing_companions() -> bool:
 	if swing.companion_frames.size() != 2 or population.companions.size() != 2:
 		return false
 	population.advance(0.0,view.position,true,false)
+	var poses := {}
 	for cast in ["knit","halter"]:
 		if not population.figures.batches.has(cast) or population.figures.batches[cast].visible_instance_count != 1:
 			return false
+		poses[cast] = floori(population.figures.batches[cast].get_instance_custom_data(0).a)
 	var wind := swing.companion_wind
-	swing.advance(0.06,walker.position)
+	swing.advance(0.66,walker.position)
 	population.advance(0.06,view.position,true,false)
+	for cast in poses:
+		if poses[cast] == floori(population.figures.batches[cast].get_instance_custom_data(0).a):
+			return false
 	return not is_equal_approx(wind,swing.companion_wind)
 
 func _verify_photo() -> bool:

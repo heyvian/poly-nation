@@ -224,6 +224,12 @@ static func holding_hands_pose(walk: float, side: int) -> float:
 	return -walk-1.0 if side < 0 else -walk-24.0
 
 
+static func swing_pose(clock: float, wind: float, companion: int) -> float:
+	# The integer portion samples the seated animation. The fraction is wind.
+	var phase := fposmod(clock+(3.0 if companion == 0 else 8.0),15.0)/15.0
+	return SWING+roundf(phase*120.0)+clampf(wind,0.0,1.25)*.48
+
+
 static func motion_trail(step: Vector3, delta: float) -> Vector3:
 	if delta <= 0.0 or delta >= 0.55 or step.length_squared() > pow(55.0*delta,2):
 		return Vector3.ZERO
