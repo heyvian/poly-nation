@@ -118,10 +118,12 @@ function desktopScene(mesh, center, finishResolver, live = false, floorSections 
   const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
   const under = (layer, kind, vertices, i) => {
-    if (/^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/.test(layer)) return vertices[i+4] > 0.55;
+    if (/^(?:Site canal ice|Site_Public_Canal_Ice_Access|Site_Infinite_Rinse_Winter_Practice_Ice)$/.test(layer))
+      return vertices[i+4] > 0.55;
     if (ornament.test(layer)) return false;
     if (kind === 'glass') return /Guard|Glazing|Module_(?:Skin|Windows)|Patio_Enclosure/.test(layer) && Math.abs(vertices[i+4]) < 0.8;
     return solidBlock.test(layer) || /^Atrium_(?:Filter_Bed_Media|Bathing_Pool_Ceramic|Mast_Timber)/.test(layer) ||
+      /^Site_Infinite_Rinse_(?:Court|Pad|Monument_Towers|Warming_Shelter|Splash_Fixtures)/.test(layer) ||
       walk.test(layer) && vertices[i+4] > 0.55;
   };
   const hasFace = (vertices, i) => {
