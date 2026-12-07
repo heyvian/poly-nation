@@ -13,6 +13,7 @@ from pathlib import Path
 import bpy
 import numpy as np
 from mathutils import Quaternion, Vector
+from mathutils.bvhtree import BVHTree
 
 bake_args = sys.argv[sys.argv.index("--") + 1:]
 MPFB, SYSTEM, DRESSES, OUT = map(Path, bake_args[:4])
@@ -410,6 +411,24 @@ def drape_skirt(coords, normals, rest, pelvis_rest, pelvis_pose, short_hem):
     return coords * (1 - blend) + lap * blend, normals * (1 - blend) + normals @ turn.T * blend
 
 
+def fit_knit_shoulders(coords, rest, surface, scale):
+    """Follow the posed shoulder without thickening the neckline or sleeves."""
+    height = rest[:, 2] * scale
+    side = abs(rest[:, 0]) * scale
+    rise = np.clip((height - 1.24) / .13, 0, 1)
+    neck = np.clip((side - .06) / .075, 0, 1)
+    weight = rise * neck
+    for v in np.flatnonzero(weight > .01):
+        point = Vector(coords[v])
+        origin, normal, _, _ = surface.find_nearest(point, .052 / scale)
+        if origin is None:
+            continue
+        gap = (point - origin).dot(normal) * scale
+        adjusted = max(.012, min(gap, .020))
+        correction = (adjusted - gap) * weight[v] / scale
+        coords[v] += np.array(normal) * correction
+
+
 def octahedron(normal):
     normal /= np.abs(normal).sum(axis=1)[:, None].clip(1e-8)
     yz = normal[:, 1:].copy()
@@ -485,7 +504,7 @@ def bake(cast):
         targets = MPFB / "mpfb/data/targets"
         if name == "knit":
             shape_weights = (("head/head-oval", .34), ("head/head-round", .45), ("head/head-invertedtriangular", .78),
-                             ("chin/chin-width-decr", .84), ("chin/chin-prominent-decr", .57), ("chin/chin-height-decr", .54),
+                             ("head/head-scale-horiz-decr", .55), ("chin/chin-width-decr", .84), ("chin/chin-prominent-decr", .57), ("chin/chin-height-decr", .54),
                              ("nose/nose-scale-horiz-decr", .29), ("nose/nose-point-up", .23), ("mouth/mouth-scale-horiz-decr", .23))
             cheek_volume, cheek_height = .55, .36
         else:
@@ -540,6 +559,11 @@ def bake(cast):
         eyes_rgb = atlas[CELL:2*CELL, :CELL, :3]
         red = np.maximum(eyes_rgb[..., 0] - eyes_rgb[..., 1], 0.0)
         eyes_rgb -= red[..., None] * np.array((.47, -.14, -.13), dtype=np.float32)
+    elif name == "halter":
+        # Dark blonde strands with the same fine alpha detail as the original brows.
+        brow_rgb = atlas[CELL:2*CELL, CELL:2*CELL, :3]
+        variation = .73 + .27 * brow_rgb.mean(axis=2, keepdims=True)
+        brow_rgb[:] = variation * np.array((.66, .54, .36), dtype=np.float32)
     image_file(atlas, name)
     graph = bpy.context.evaluated_depsgraph_get()
     indices, texcoords, attributes = [], [], []
@@ -606,6 +630,7 @@ def bake(cast):
             brow_change[mask, 2] += (thickness - 1.0) * (brow_rest[mask, 2] - arch)
     for i, (kind, time) in enumerate(frame_list):
         pose(arm, kind, time, scale, soles)
+        skin_surface = BVHTree.FromObject(body, graph) if name == "knit" else None
         cursor = 0
         for part in parts:
             coords, normal = part.sample(graph)
@@ -614,11 +639,7 @@ def bake(cast):
             elif name == "knit" and part.obj == clothes_obj:
                 coords[:, 2] += np.clip((pelvis_rest.z - 0.07 - skirt_rest[:, 2]) * .42, 0, .11 / scale)
             if name == "knit" and part.obj == clothes_obj:
-                # Add ease around the shoulder where the posed skin can cross the knit.
-                shoulder_height = skirt_rest[:, 2] * scale
-                shoulder_width = abs(skirt_rest[:, 0]) * scale
-                ease = np.exp(-((shoulder_height - 1.37) / .15)**2 - ((shoulder_width - .155) / .14)**2)
-                coords += normal * (ease[:, None] * .037 / scale)
+                fit_knit_shoulders(coords, skirt_rest, skin_surface, scale)
             if name == "halter" and part.obj == clothes_obj:
                 # Give the waist enough ease for the stronger torso to twist beneath it.
                 waist = np.exp(-((skirt_rest[:, 2] - pelvis_rest.z - .095) / .14)**2)
