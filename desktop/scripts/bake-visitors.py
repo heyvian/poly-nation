@@ -426,16 +426,6 @@ def fit_knit_face(body):
     influence = np.exp(-distance / (2 * guide["radius"]**2))
     front = np.clip((.060 - head[local, 1]) / .094, 0, 1)
     delta = (influence @ field[:, 2:]) * (front*front*(3 - 2*front))[:, None] / scale
-    # A rounded cheekbone above a shallow hollow gives the face a soft profile
-    # toward the jaw. Restrict the depth adjustment to the front of the cheeks.
-    lateral = abs(head[local, 0])
-    height = head[local, 2]
-    cheek_front = np.clip((.015 - head[local, 1]) / .073, 0, 1)
-    cheek_front = cheek_front*cheek_front*(3 - 2*cheek_front)
-    apple = np.exp(-((lateral - .052) / .021)**2 - ((height - 1.565) / .019)**2) * cheek_front
-    hollow = np.exp(-((lateral - .059) / .020)**2 - ((height - 1.531) / .020)**2) * cheek_front
-    delta[:, 0] += np.sign(head[local, 0]) * (.0030*apple - .0034*hollow) / scale
-    delta[:, 1] += (-.0092*apple + .0074*hollow) / scale
     shape = body.shape_key_add(name="Swing companion face fit", from_mix=False)
     for v, move in zip(local, delta):
         shape.data[v].co += Vector(move)
@@ -570,7 +560,7 @@ def bake(cast):
                              ("nose/nose-width2-decr", .15), ("nose/nose-point-up", .05),
                              ("eyebrows/eyebrows-trans-down", .20), ("mouth/mouth-scale-horiz-incr", .44),
                              ("mouth/mouth-upperlip-volume-incr", .18), ("mouth/mouth-lowerlip-volume-incr", .16))
-            cheek_volume, cheek_height = .43, .35
+            cheek_volume, cheek_height = .32, .28
         else:
             shape_weights = (("head/head-oval", .57), ("head/head-round", .22), ("chin/chin-width-decr", .60),
                              ("chin/chin-prominent-decr", .41), ("chin/chin-height-decr", .30), ("nose/nose-scale-horiz-decr", .19))
@@ -584,7 +574,7 @@ def bake(cast):
     if name == "knit":
         for side in ("l", "r"):
             for shape, weight in ((f"eyes/{side}-eye-height1-decr", .33), (f"eyes/{side}-eye-height2-decr", .19),
-                                  (f"eyes/{side}-eye-height3-decr", .28), (f"cheek/{side}-cheek-bones-incr", .24)):
+                                  (f"eyes/{side}-eye-height3-decr", .28), (f"cheek/{side}-cheek-bones-incr", .15)):
                 TargetService.load_target(body, str(targets / f"{shape}.target.gz"), weight=weight)
         face = MPFB / "mpfb/data/targets/expression/units/caucasian"
         for gesture, weight in (("mouth-corner-puller", .22), ("mouth-open", .036),

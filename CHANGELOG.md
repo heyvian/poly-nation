@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 0.3.70
+
+- Repair the dark-haired rider’s cheek contour in seated and walking poses. The cheekbones blend into the lower face through the base rig’s sculpted shapes.
+
 ## Studio 0.3.69
 
 - Fit the dark-haired swing companion’s face proportions more closely to the supplied Chloe Bechini references. Round the hair crown and define the cheekbones and hollows. Lower the knit neckline and finish the sleeves just past the elbows.
