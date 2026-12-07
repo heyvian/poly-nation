@@ -235,9 +235,15 @@ def drape_skirt(coords, normals, rest, pelvis_rest, pelvis_pose, short_hem):
     skirt = rest - hip
     if short_hem:
         # Bring the knit hem up the thigh without narrowing it across the lap.
-        skirt[:, 2] = np.where(skirt[:, 2] < -0.065, -0.065 + (skirt[:, 2] + 0.065) * 0.64, skirt[:, 2])
+        hem_weight = np.clip((-0.065 - skirt[:, 2]) / 0.16, 0, 1)
+        skirt[:, 2] = np.where(skirt[:, 2] < -0.065, -0.065 + (skirt[:, 2] + 0.065) * 0.27, skirt[:, 2])
     lap = skirt @ turn.T + posed_hip
     lap += np.array((0, -0.022, 0.028))
+    if short_hem:
+        # Settle the shortened front edge into a shallow curve across the thighs.
+        over_thighs = np.clip((posed_hip[1] - lap[:, 1] - 0.09) / 0.10, 0, 1)
+        across_lap = np.clip(1 - abs(skirt[:, 0]) / 0.18, 0, 1)
+        lap[:, 2] -= 0.024 * hem_weight * over_thighs * across_lap
     return coords * (1 - blend) + lap * blend, normals * (1 - blend) + normals @ turn.T * blend
 
 
@@ -379,14 +385,15 @@ def bake(cast):
             if dress and part.obj == clothes_obj:
                 coords, normal = drape_skirt(coords, normal, skirt_rest, pelvis_rest, arm.pose.bones["pelvis"].head, name == "knit")
             if name == "knit" and part.obj == eyebrows:
-                # Thicken each brow against its own arch, without moving its position on the forehead.
+                # Preserve the arch and fill out the outer half of each brow.
                 for side in (-1, 1):
                     brow_vertices = coords[:, 0] * side > 0
-                    if np.count_nonzero(brow_vertices) < 3:
-                        continue
-                    arch = np.polyfit(coords[brow_vertices, 0], coords[brow_vertices, 2], 2)
-                    y = np.polyval(arch,coords[brow_vertices, 0])
-                    coords[brow_vertices, 2] = y + 1.24*(coords[brow_vertices, 2]-y)
+                    lateral = abs(coords[brow_vertices, 0])
+                    height = coords[brow_vertices, 2]
+                    arch = np.polyval(np.polyfit(lateral, height, 2), lateral)
+                    along_brow = (lateral - lateral.min()) / np.ptp(lateral)
+                    thickness = np.interp(along_brow, [0, 0.5, 1], [1.8, 2.15, 3.3])
+                    coords[brow_vertices, 2] = arch + thickness * (height - arch)
             if part.tint == 3:
                 # Set the seated hair over the shoulders. The shader animates
                 # from this rest shape and keeps the centre strands ahead of the hard backrest.

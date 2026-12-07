@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 0.3.63
+
+- Give the black-haired swing companion fuller eyebrows with less taper at the outer ends, and shorten her striped knit dress in the seated pose.
+- Reuse the scene cache from 0.3.62.
+
 ## Studio 0.3.62
 
 - Anchor the two tower-swing companions’ hair at the scalp, cover the hairline seams and keep the loose lengths wind-driven. Give nearby riders a clearer silhouette while preserving the character opacity controls.
