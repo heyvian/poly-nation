@@ -4,6 +4,7 @@ extends RefCounted
 # fitted steel crown, chains and gondolas at the same pose the passenger sees.
 var data: Dictionary = {}
 var pieces: Dictionary = {}
+var lighting := preload("res://swing_lighting.gd").new()
 var gondolas := 18
 var suspension: Dictionary = {}
 var rider: Dictionary = {}
@@ -22,13 +23,14 @@ var completed_cycles := 0
 var pivot := Vector3.ZERO
 var anchor := Vector3.ZERO
 
-func configure(source: Variant, bindings: Dictionary, meshes: Dictionary, keep_cycle := false) -> void:
+func configure(parent: Node3D, source: Variant, bindings: Dictionary, meshes: Dictionary, keep_cycle := false) -> void:
 	if not keep_cycle or data.is_empty():
 		clock = 0.0
 		completed_cycles = 0
 		active = false
 	data = source if source is Dictionary else {}
 	pieces.clear()
+	lighting.configure(parent)
 	leave()
 	if data.is_empty():
 		return
@@ -48,7 +50,55 @@ func configure(source: Variant, bindings: Dictionary, meshes: Dictionary, keep_c
 				if meshes.has(id):
 					group.append(meshes[id])
 			pieces[key] = group
+	_fit_lighting()
 	_animate()
+
+func _fit_lighting() -> void:
+	var zero: Array = data.frames[0]
+	var rest := Vector4(zero[0],zero[1],zero[2],zero[3])
+	var attach := float(data.attach)
+	var half_spacing := absf(float(rider.get("across",.28)))
+	var eyes: Array = suspension.get("eyes",[[-0.22,0.0],[0.22,0.0]])
+	var crown := "Desktop_Swing_Crown/crown"
+	for i in gondolas:
+		var azimuth := _azimuth(i)
+		var radial := _radial(azimuth)
+		var forward := _radial(azimuth+direction*PI/2)
+		var centre := _seat_center(rest,azimuth)
+		var seat_binding := "Desktop_Swing_Seat/%d" % i
+		var colour := i % lighting.PALETTE.size()
+		if pieces.has(crown):
+			var at := pivot+radial*(attach-.24)+Vector3.UP*(rest.x-.092)
+			lighting.add_fixture(crown,"TrussDownlight",at,Vector3.DOWN,Vector3(.34,.16,.10),colour,Vector3(6.2,31,.46))
+		if not pieces.has(seat_binding):
+			continue
+		for side in [-1,1]:
+			# Behind the raked shell. A shallow rearward tilt shows the lens from the following chair.
+			var back := centre+radial*(float(side)*half_spacing)-forward*.405+Vector3.UP*(.515-seat_anchor)
+			lighting.add_fixture(seat_binding,"SeatBack",back,-forward+Vector3.DOWN*.78,
+				Vector3(.28,.08,.055),colour,Vector3(4.2,24,.37))
+		for link in eyes.size():
+			var across := float(eyes[link][0])
+			var along := float(eyes[link][1])
+			if along < 0.0:
+				continue
+			var key: String = ["-0.22","0.22"][link] if suspension.is_empty() else str(link)
+			var chain_binding := "Desktop_Swing_Chain/%d/%s" % [i,key]
+			if not pieces.has(chain_binding):
+				continue
+			var lower := centre+radial*across+forward*along
+			var eye := pivot+radial*(attach+across)+forward*along+Vector3.UP*(rest.x-crown_drop)
+			var inward := -signf(across)*radial
+			var axis := -forward*.62+inward*.28+Vector3.DOWN*.70
+			# The lower clips illuminate the faces. One higher lens per chair marks the hanging chain.
+			var low := lower.lerp(eye,.35)+inward*.063-forward*.025
+			lighting.add_fixture(chain_binding,"ChainRiderLight",low,axis,Vector3(.09,.10,.10),
+				2 if across*direction > 0 else 0,Vector3(3.8,38,1.06))
+			if link%2 == i%2:
+				var high := lower.lerp(eye,.61)+inward*.057
+				lighting.add_fixture(chain_binding,"ChainMarker",high,Vector3.DOWN+inward*.52,
+					Vector3(.076,.09,.085),colour,Vector3(2.6,29,.23))
+
 
 func point(p: Array) -> Vector3:
 	return Vector3(float(p[0]),float(p[1]),float(p[2]))
@@ -213,5 +263,6 @@ func _animate_companions(at: Vector4, rest: Vector4) -> void:
 	companion_wind = wind*(0.94+0.16*sin(time*6.9)+0.08*sin(time*11.8))
 
 func _set_pose(name: String, transform: Transform3D) -> void:
+	lighting.follow(name,transform)
 	for mesh in pieces.get(name,[]):
 		mesh.transform = transform

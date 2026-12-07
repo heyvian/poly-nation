@@ -189,6 +189,8 @@ void fragment() {
 		}
 	} else if (material_region > 1.5 && material_region < 2.5) {
 		ALBEDO = knit_stripe(rest_height) * mix(0.64, 1.0, swatch.r);
+	} else if (dark_swing_hair && tile == 0) {
+		ALBEDO = mix(ALBEDO, vec3(0.012, 0.011, 0.012), clamp(-material_region, 0.0, 1.0));
 	}
 	ROUGHNESS = 0.85;
 	SPECULAR = black_brow ? 0.0 : 0.28;

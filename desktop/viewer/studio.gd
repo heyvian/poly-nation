@@ -1385,7 +1385,7 @@ func _install_scene(result: Dictionary) -> void:
 	move_doors.clear()
 	door_target.clear()
 	lift_heights.clear()
-	swing.configure(scene_meta.get("swing"),scene_meta.get("moving",{}),baked_nodes,keep_view)
+	swing.configure(world,scene_meta.get("swing"),scene_meta.get("moving",{}),baked_nodes,keep_view)
 	rides_running = authored.site.get("motion",true)
 	show_people = authored.state.get("showPeople",true)
 	show_wildlife = authored.state.get("showAnimals",true)
@@ -1516,10 +1516,13 @@ func _apply_sun() -> void:
 	var cut := mode == "Floor cuts" and not presentation.active
 	sky.background_mode = Environment.BG_COLOR if cut else Environment.BG_SKY
 	sky.background_color = Color("#e9eee6")
-	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if cut else Environment.AMBIENT_SOURCE_SKY
-	sky.ambient_light_color = Color("#f4f1e8")
+	# Give the first seated frame the night fill while the sky radiance updates.
+	var seated_night := presentation.active and presentation.seated and darkness > .95
+	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if cut or seated_night else Environment.AMBIENT_SOURCE_SKY
+	sky.ambient_light_color = Color("#485970") if seated_night else Color("#f4f1e8")
 	weather.visible = not cut
 	finishes.daylight(1.0-darkness)
+	live.get("swing",swing).lighting.set_darkness(0.0 if cut else darkness)
 	live.get("lighting",module_lighting).set_clock(minute,darkness,float(authored.get("workspaces",{}).get("render",{}).get("interior",65))/100.0)
 	sun.look_at(-direction if absf(direction.y) < 0.999 else -direction + Vector3(0.001,0,0))
 	if cut:
@@ -1738,7 +1741,7 @@ func _install_presentation_season(result: Dictionary, nodes: Dictionary) -> void
 	var life: Dictionary = meta.get("life",{})
 	var people: Array = meta.get("people",[])
 	var alternate_swing := Swing.new()
-	alternate_swing.configure(meta.get("swing"),bindings,nodes)
+	alternate_swing.configure(model,meta.get("swing"),bindings,nodes)
 	var alternate_motion := SiteMotion.new()
 	alternate_motion.configure(life.get("tracks",{}),bindings,nodes,false,life.get("exchange",{}),
 		people.map(func(person): return person.binding))
@@ -2232,6 +2235,7 @@ func _update_lights(at: Vector3) -> void:
 	var live := presentation_playback.visible_scene if presentation.active else {}
 	var motion = live.get("motion",site_motion)
 	var lighting = live.get("lighting",module_lighting)
+	live.get("swing",swing).lighting.illuminate(at if presentation.active else view.position)
 	var phase := float(motion.exchange.phase.get("start",-1.0))
 	if phase == light_exchange_phase and last_light_center.is_finite() and last_light_center.distance_squared_to(at) < 9.0:
 		return

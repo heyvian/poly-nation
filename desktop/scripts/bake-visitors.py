@@ -481,14 +481,28 @@ def bake(cast):
     macro.update(gender=gender, age=age, weight=weight, muscle=COMPANION_MUSCLE.get(name, 0.35))
     macro["race"] = {key: 0.82 if key == heritage else 0.09 for key in macro["race"]}
     body = HumanService.create_human(macro_detail_dict=macro)
-    expression = []
+    if name in COMPANION_MUSCLE:
+        targets = MPFB / "mpfb/data/targets"
+        if name == "knit":
+            shape_weights = (("head/head-oval", .34), ("head/head-round", .45), ("head/head-invertedtriangular", .78),
+                             ("chin/chin-width-decr", .84), ("chin/chin-prominent-decr", .57), ("chin/chin-height-decr", .54),
+                             ("nose/nose-scale-horiz-decr", .29), ("nose/nose-point-up", .23), ("mouth/mouth-scale-horiz-decr", .23))
+            cheek_volume, cheek_height = .55, .36
+        else:
+            shape_weights = (("head/head-oval", .57), ("head/head-round", .22), ("chin/chin-width-decr", .60),
+                             ("chin/chin-prominent-decr", .41), ("chin/chin-height-decr", .30), ("nose/nose-scale-horiz-decr", .19))
+            cheek_volume, cheek_height = .36, .24
+        for shape, weight in shape_weights:
+            TargetService.load_target(body, str(targets / f"{shape}.target.gz"), weight=weight)
+        for side in ("l", "r"):
+            for shape, weight in ((f"cheek/{side}-cheek-volume-incr", cheek_volume),
+                                  (f"cheek/{side}-cheek-trans-up", cheek_height), (f"eyes/{side}-eye-bag-decr", .23)):
+                TargetService.load_target(body, str(targets / f"{shape}.target.gz"), weight=weight)
     if name == "knit":
         face = MPFB / "mpfb/data/targets/expression/units/caucasian"
-        for gesture, calm, smile in (("mouth-corner-puller", .39, .79), ("mouth-open", .05, .14),
-                                     ("mouth-upward-retraction", .01, .065),
-                                     ("eye-left-slit", .080, .24), ("eye-right-slit", .075, .21)):
-            key = TargetService.load_target(body, str(face / f"{gesture}.target.gz"), weight=calm, name=gesture)
-            expression.append((key, calm, smile))
+        for gesture, weight in (("mouth-corner-puller", .43), ("mouth-open", .065),
+                                ("eye-left-slit", .118), ("eye-right-slit", .118)):
+            TargetService.load_target(body, str(face / f"{gesture}.target.gz"), weight=weight, name=gesture)
     arm = HumanService.add_builtin_rig(body, "game_engine")
 
     def garment(path, kind):
@@ -522,6 +536,10 @@ def bake(cast):
         tiles.append(diffuse(hair_mat))
     for i, path in enumerate(tiles):
         load_cell(atlas, i, path)
+    if name == "knit":
+        eyes_rgb = atlas[CELL:2*CELL, :CELL, :3]
+        red = np.maximum(eyes_rgb[..., 0] - eyes_rgb[..., 1], 0.0)
+        eyes_rgb -= red[..., None] * np.array((.47, -.14, -.13), dtype=np.float32)
     image_file(atlas, name)
     graph = bpy.context.evaluated_depsgraph_get()
     indices, texcoords, attributes = [], [], []
@@ -537,6 +555,15 @@ def bake(cast):
     attributes = np.asarray(attributes, dtype="<f4")
     rest, _ = parts[0].sample(graph)
     scale = 1.70 / rest[:, 2].max()
+    if name == "knit":
+        # A soft dark base on the covered scalp keeps the skin from flashing
+        # between root cards. It follows the fitted head and leaves the face and ears clear.
+        head_space = rest * scale
+        frontal = np.clip((-head_space[:, 1] - .005) / .115, 0, 1)
+        boundary = 1.53 + .160 * frontal
+        cap = np.clip((head_space[:, 2] - boundary) / .024, 0, 1)
+        cap *= np.clip((.094 - abs(head_space[:, 0])) / .012, 0, 1)
+        attributes[:len(rest), 0] = -cap*cap*(3 - 2*cap)
     soles = shoe_soles(parts[2].sample(graph)[0])
     if dress:
         # Anchor the cap through the nape. Only the free lengths of hair
@@ -569,7 +596,7 @@ def bake(cast):
             span = np.ptp(lateral)
             along = (lateral - lateral.min()) / span
             # Leave the inner brow in place and pull the outer end back from the temple.
-            fit = lateral - .22 * span * np.clip((along - .27) / .73, 0, 1)**1.5
+            fit = lateral - .14 * span * np.clip((along - .27) / .73, 0, 1)**1.5
             brow_change[mask, 0] = (fit - lateral) * side
             for axis in (1, 2):
                 curve = np.polyfit(lateral, brow_rest[mask, axis], 2)
@@ -578,11 +605,6 @@ def bake(cast):
             thickness = .60 * np.interp(along, [0, .5, 1], [1.8, 2.15, 3.3])
             brow_change[mask, 2] += (thickness - 1.0) * (brow_rest[mask, 2] - arch)
     for i, (kind, time) in enumerate(frame_list):
-        if expression:
-            # Peak as she turns toward her seatmate, then soften as she looks out.
-            delight = smooth((math.cos(math.tau * (time - .12)) + .40) / 1.40) if kind == "swing" else 0.0
-            for key, calm, smile in expression:
-                key.value = calm + (smile - calm) * delight
         pose(arm, kind, time, scale, soles)
         cursor = 0
         for part in parts:
@@ -613,7 +635,12 @@ def bake(cast):
                 if kind == "swing":
                     coords[:, 1] -= length**1.6 * 0.115 / scale
                 if name == "knit":
-                    coords[:, 0] *= 1.16 + .05 * np.sin(length * 9.0)
+                    head = arm.pose.bones["head"]
+                    aim = head.matrix.to_3x3() @ head.bone.matrix_local.to_3x3().inverted()
+                    lateral = np.array(aim @ RIGHT)
+                    loose = np.clip((length - .12) / .52, 0, 1)
+                    width = (.16 + .05 * np.sin(length * 9.0)) * loose*loose*(3 - 2*loose)
+                    coords += (((coords - np.array(head.head)) @ lateral) * width)[:, None] * lateral
             end = cursor + len(coords)
             positions[i, cursor:end, :3] = scene_coordinates(coords) * scale
             normals[i, cursor:end, :] = octahedron(scene_coordinates(normal))

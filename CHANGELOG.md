@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio 0.3.67
+
+- Set the seated tower swing presentation to a clear Calgary night.
+- Fit recessed coloured lights behind both seats, beneath the rotating truss and along the forward chains. The lenses fade in at dusk. Short downward beams light nearby riders and hardware in all Studio views. Existing project caches can use the new lights.
+- Refine both riders’ faces. Give the black-haired rider a softer tapered jaw, restore her relaxed expression and slightly lengthen her brows. Anchor the hair cap at the scalp while the loose lengths keep their volume.
+
 ## Studio 0.3.66
 
 - Add public activity groups to the fitted district. Adult couples and trios gather on benches and by walls, and pairs hold hands along wider routes. The cast varies in age, size and styling.

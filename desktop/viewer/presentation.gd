@@ -267,7 +267,7 @@ func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exc
 				_add_look(views,base,"Public realm · summer rain",{"season":"summer","weather":"precipitation","minute":795},true)
 		"dr06":
 			if has_swing:
-				_add_look(views,base,"Tower swings · seated mid-ride",{"kind":"swing","weather":"clear","minute":1140},true)
+				_add_look(views,base,"Tower swings · seated at night",{"kind":"swing","weather":"clear","minute":1425},true)
 		"drParcel4":
 			if district:
 				_add_look(views,base,"Summer splash courts",{"season":"summer","weather":"clear","minute":835},true)
