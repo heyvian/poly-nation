@@ -4,6 +4,12 @@
 
 - Fit four staggered water towers and two path-connected splash courts on Parcel 4. Show the tower court as practice ice and the smaller court as snow play in winter.
 - Add a sheltered warming stop with a schematic secondary heat-recovery loop beside the towers. Show the same layouts in Site, Render, Drawings and Studio 0.3.56.
+- Reserve tower, court and approach envelopes before fitting site rides, paths, add-on plazas and planting.
+
+## Live design rationale presentation
+
+- Add a split-screen presentation with all existing topics, a topic picker and animated camera views derived from the current project. Keep the standalone rationale and PDF layout available.
+- Clarify the architectural proposition and show the separate groundwater, play-water and heat circuits alongside the fitted Parcel 4 plan.
 
 ## Character appearance labels in Studio 0.3.55
 

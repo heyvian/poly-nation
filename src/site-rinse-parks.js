@@ -1,14 +1,14 @@
 'use strict';
 
-// Reserve the public courts after the authored rides, docks and plazas have fitted.
-function fitSiteRinseParks(plan, registration, paths, plazas, blocked) {
+// Fit the civic works on registered dry land before placing adjacent attractions.
+function fitSiteRinseParks(plan, registration, paths, blocked) {
   if (!plan || !paths.paths.length) return [];
   const { terrain, water, position, rinseWells } = plan, parcel = westVillageParcel(registration),
     wells = rinseWells?.wellheads ?? [], target = wells.length ? wells[Math.floor(wells.length / 2)] : position,
     edge = Math.max(plan.radius + MODULE.depth + 2, (plan.runway?.radii.at(-1) ?? 0) + 2),
     occupied = [...siteLobbyGroundRegions(plan.accesses), ...(plan.gantryBoarding?.protection ?? []),
       ...(plan.boatBay ? [...siteFirehallFootprints(plan.boatBay),plan.boatBay.connection.outline].map(siteDistrictRegion) : []),
-      ...[...plan.publicZones, ...plazas.filter(Boolean), plan.climbingPlaza, plan.pumphousePlaza].filter(Boolean)
+      ...[plan.climbingPlaza, plan.pumphousePlaza].filter(Boolean)
         .flatMap(zone => [zone.bounds,zone.link?.outline,zone.tie?.outline].filter(Boolean).map(siteDistrictRegion)),
       ...wells.map(point => siteDistrictRegion(siteFootprintAt(point,2.7)))],
     grade = point => siteTerrainHeight(terrain,...point),
@@ -58,6 +58,34 @@ function fitSiteRinseParks(plan, registration, paths, plazas, blocked) {
 
 const RINSE_TOWER_POSITIONS = [[-5.7,5.7,10.8,1.21],[-2.6,6.5,8.9,1.12],
   [0.6,6.0,14.1,1.34],[3.8,5.35,7.0,0.94]];
+
+function siteRinseParkVolumes(park) {
+  const {level,bounds,link} = park;
+  return [
+    { ...siteDistrictRegion(bounds), low:level-0.9, high:level+3.2 },
+    { ...siteDistrictRegion(link.outline), low:Math.min(link.low,link.high)-0.16, high:Math.max(link.low,link.high)+2.7 },
+    ...siteRinseTowerFootprints(park).map(({point,height,radius})=>({
+      ...siteDistrictRegion(siteFootprintAt(point,2*radius+0.55)), low:level, high:level+height+.8
+    }))
+  ];
+}
+
+function siteRinseParkContext(context, parks) {
+  if (!parks.length) return context;
+  const query = siteDistrictIndex(parks.flatMap(siteRinseParkVolumes));
+  const overlaps = corners => {
+    const footprint = siteDistrictRegion(corners), face = corners.map(([x,z])=>[x,0,z]);
+    return footprint ? query(footprint).flatMap(region=>{
+      const contact = trimDrawingFace(face,region.planes);
+      return contact.length >= 3 ? [{ region,contact }] : [];
+    }) : [];
+  };
+  const test = (corners,low = -Infinity,high = Infinity,walking = true) =>
+    context(corners,low,high,walking) || overlaps(corners).some(({region,contact})=>
+      region.low < high+.10 && region.high > (typeof low === 'function' ? Math.min(...contact.map(low)) : low)-.10);
+  test.highest = corners => Math.max(context.highest(corners),...overlaps(corners).map(({region})=>region.high));
+  return test;
+}
 
 function siteRinseTowerFootprints(park) {
   if (park.kind !== 'towers') return [];

@@ -845,10 +845,12 @@ function siteFoundationPlan(model, terrain, {
     publicNetwork = paths && sitePublicApproachNetwork(plan,paths);
   plan.gantryBoarding = siteGantryBoarding(model, plan, paths, context);
   plan.climbingPlaza = siteClimbingPlaza(model, plan, publicNetwork, context);
+  plan.rinseWells = fitSiteRinseWells(model, plan, registration, paths);
+  plan.rinseParks = registration && paths ? fitSiteRinseParks(plan,registration,paths,context) : [];
   plan.publicZones = sitePublicRealm(model, plan, registration, publicNetwork, context);
   plan.pumphousePlaza = fitPumphousePlaza(model, plan, registration, context);
-  plan.rinseWells = fitSiteRinseWells(model, plan, registration, paths);
-  if (plan.moduleBerth && plan.gantryBoarding) plan.craneExchange = fitCraneExchange(model, plan, context);
+  if (plan.moduleBerth && plan.gantryBoarding)
+    plan.craneExchange = fitCraneExchange(model,plan,siteRinseParkContext(context,plan.rinseParks));
   plan.contextReach = Math.max(plan.contextReach, ...plan.publicZones.map(zone => zone.r + zone.depth));
   return plan;
 }

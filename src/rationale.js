@@ -13,9 +13,23 @@ function initRationaleSlides(root, onSlide) {
   let current = 0;
   slides.forEach((slide) => slide.classList.add('dr-slide'));
   root.classList.add('dr-slide-deck');
+  const controls = previous.parentElement, top = root.querySelector('.dr-top'),
+    topics = document.createElement('select'), topic = document.createElement('label'),
+    tools = document.createElement('div');
+  tools.className = 'dr-reading-tools';
+  top.before(tools);
+  tools.append(top,root.querySelector('.dr-nav'),controls);
+  topic.className = 'dr-topic';
+  topics.id = 'drTopic';
+  topics.setAttribute('aria-label','Topic');
+  topic.append('Topic',topics);
+  topics.replaceChildren(...slides.map((slide,i)=>new Option(
+    links.find(link=>link.hash.slice(1)===slideId(slide))?.textContent.replace(/^\d+ /,'') ?? slide.querySelector('h2').textContent,i)));
+  topics.onchange = ()=>show(topics.selectedIndex,false,true);
+  controls.prepend(topic);
   addRationaleDrawingViewer(root);
   // Keep the active heading, topic link and slide count in step during a presentation.
-  function show(index, focus) {
+  function show(index, focus, resetScroll = focus) {
     current = Math.min(slides.length - 1, Math.max(0, index));
     for (const [i, slide] of slides.entries())
       slide.toggleAttribute('data-current-slide', i === current);
@@ -26,13 +40,17 @@ function initRationaleSlides(root, onSlide) {
       );
     previous.disabled = current === 0;
     next.disabled = current === slides.length - 1;
+    topics.selectedIndex = current;
     status.value = `${current + 1} / ${slides.length}`;
     onSlide?.(slides[current]);
     if (focus) {
       const heading = slides[current].querySelector('h2');
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
+    }
+    if (resetScroll) {
       root.scrollTop = 0;
+      root.querySelector('.dr-wrap').scrollTop = 0;
       window.scrollTo(0, 0);
     }
   }
@@ -79,7 +97,7 @@ function initRationaleSlides(root, onSlide) {
       End: slides.length - 1
     };
     if (!Object.hasOwn(positions, event.key) || event.altKey || event.ctrlKey || event.metaKey ||
-      event.target.closest('.dr-decision-entry, .dr-record-controls, .dr-wide-scroll, .dr-drawing-viewer'))
+      event.target.closest('input,select,textarea,.dr-live,.dr-decision-entry,.dr-record-controls,.dr-wide-scroll,.dr-drawing-viewer'))
       return;
     event.preventDefault();
     show(positions[event.key], true);

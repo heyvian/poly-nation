@@ -21,6 +21,8 @@ The optional Unreal launcher automates the first build on a Windows PC with Unre
 
 ## Design workflow
 
+Open **Design rationale → Presentation mode** to keep the current project running beside the deck. Move through the topics with **Previous**, **Next**, or the topic list. The live pane follows the topic and offers additional fitted viewpoints where available. Drag to orbit and use **Reframe** to return to the chosen subject. The presentation takes the project’s current season, lighting, materials, placement and motion settings.
+
 The web app opens the saved 609 project in a fresh browser, including the site, materials, and saved Explore view. Returning browsers keep their locally saved work. To reload the starting project, choose **Files & export → Reset to defaults** and confirm. Use **Save JSON** first to keep your current design for later.
 
 Use **Find settings** in the header or press **Ctrl+K** or **⌘K**. Search by name or keyword and choose a match to open its workspace, tab, and section. Search for **solar panels** to find the mast, gantry, and module options. The module option appears when **Generate unique units** is enabled.

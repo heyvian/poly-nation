@@ -179,7 +179,9 @@ initCraneControls();
     const credit = img.closest('figure')?.querySelector('.dr-project-image-source');
     return { img, src: img.getAttribute('src'), source: img.dataset.projectSource, alt: img.alt, credit, note: credit?.textContent };
   });
+  const livePresentation = initRationalePresentation(rationale,()=>({model,assignments:materialWorkspace.assignments()}));
   function closeRationale() {
+    livePresentation.close();
     clearProjectImages();
     for (const { img, src, source, alt, credit, note } of referenceFigures) {
       if (img.getAttribute('src') !== src) img.setAttribute('src', src);
@@ -189,10 +191,11 @@ initCraneControls();
     }
   }
   function refreshRationaleSlide(slide) {
+    livePresentation.refresh(slide);
     if (rationale.hidden || !slide?.querySelector('[data-project-image]')) return;
     requestAnimationFrame(() => {
       if (!rationale.hidden && slide.hasAttribute('data-current-slide'))
-        updateProjectFigures(slide, projectImageSet(model, materialWorkspace.assignments()));
+        updateProjectFigures(slide, projectImageSet(model, materialWorkspace.assignments()),rationale.classList.contains('dr-presenting'));
     });
   }
   const presentation = initRationaleSlides(rationale, refreshRationaleSlide);
@@ -233,7 +236,8 @@ initCraneControls();
     });
     if (!rationale.hidden) window.print();
   });
-  const startupWorkspace = Object.hasOwn(workspaces, initialWorkspace) ? initialWorkspace : 'massing';
+  const openPresentation = new URLSearchParams(location.search).has('presentation');
+  const startupWorkspace = openPresentation ? 'rationale' : Object.hasOwn(workspaces, initialWorkspace) ? initialWorkspace : 'massing';
   if (window.polyNationSceneBake || window.polyNationProjectEditor) {
     // Desktop supplies its project after loading these scripts.
     project.hidden = true;
@@ -242,7 +246,14 @@ initCraneControls();
     initCrossUI();
     wheelRender();
     showWorkspace(startupWorkspace, startupWorkspace !== 'massing');
+    if (openPresentation) livePresentation.open();
   } else {
-    appWork.run('Opening Poly Nation…', openDefaultProject);
+    appWork.run('Opening Poly Nation…', () => {
+      openDefaultProject();
+      if (openPresentation) {
+        showWorkspace('rationale');
+        livePresentation.open();
+      }
+    });
   }
 })();

@@ -44,6 +44,10 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       const towers = siteRinseTowerFootprints(main);
       if (new Set(towers.map(tower => tower.height)).size !== 4 ||
           phase3SitePlan(site.model, site).querySelectorAll('[data-rinse-park]').length !== 2) return false;
+      const occupied = site.fitted.coasters.filter(Boolean).map(siteCoasterOccupied);
+      if (!occupied.length || parks.some(park => siteRinseParkVolumes(park).some(volume => occupied.some(query =>
+        query(volume).some(part => part.low < volume.high && part.high > volume.low &&
+          trimDrawingFace(volume.points.map(([x,z])=>[x,0,z]),part.planes).length >= 3))))) return false;
       const layers = winter => {
         const mesh = meshBuilder();
         drawSiteRinseParks(mesh, site.plan, parks, winter);

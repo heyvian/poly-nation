@@ -192,9 +192,10 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
 }
 
 // Read only figures marked as current. Historic evidence stays associated with the design stage it documents.
-function updateProjectFigures(container, images) {
+function updateProjectFigures(container, images, livePresentation = false) {
   try {
     for (const img of container.querySelectorAll('img[data-project-image]')) {
+      if (livePresentation && ['site','boarding','summer','winter'].includes(img.dataset.projectImage)) continue;
       const { url, source, note, alt } = images.get(img.dataset.projectImage);
       if (!url) continue;
       img.src = url;

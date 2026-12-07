@@ -10,6 +10,7 @@ function sitePlacedPlazas(requests, plan, terrain, registration, network, contex
   if (!plan || !requests?.length) return requests?.map(() => null) ?? [];
   const types = ['green', 'fountain', 'lounge', 'patio'],
     reserved = [...(plan.publicZones ?? []).map(zone => siteDistrictRegion(zone.bounds)),
+      ...(plan.rinseParks ?? []).flatMap(park=>[park.bounds,park.link.outline].map(siteDistrictRegion)),
       ...siteLobbyGroundRegions(plan.accesses), ...(plan.gantryBoarding?.protection ?? [])], accepted = [];
   return requests.map(({ point, type = 'auto' }) => {
     const origin = westVillageToGround(point, registration),

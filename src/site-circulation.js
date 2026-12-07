@@ -221,7 +221,8 @@ function siteDistrictReservedLand(model, plan, includeModules = true) {
       const left = siteLine(position, azimuth, -0.68), right = siteLine(position, azimuth, 0.68);
       return [left(radius - 0.68), left(radius + 0.68), right(radius + 0.68), right(radius - 0.68)];
     })) ?? [];
-  return [...[core, ...modules, ...runwayPiers, ...wingJoint, ...hall].map(siteDistrictRegion),
+  const parks = (plan.rinseParks ?? []).flatMap(park=>includeModules ? [park.bounds,park.link.outline] : [park.bounds]);
+  return [...[core, ...modules, ...runwayPiers, ...wingJoint, ...hall, ...parks].map(siteDistrictRegion),
     ...(includeModules ? plan.gantryBoarding?.protection ?? [] : [])].filter(Boolean);
 }
 
