@@ -1,7 +1,9 @@
 # Poly Nation Studio for Windows 11
 
-Download the ZIP, extract all files into one folder, and run **Poly Nation Studio.exe**. Open or drop your project JSON into the window.
+Run Setup to add Studio to the Windows Start menu. Studio remembers the last opened project and can reopen it from the local cache.
 
-[Download Studio 0.3.56 for Windows x64](https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/desktop-v0.3.56/Poly-Nation-Studio-Windows-x64.zip)
+[Install Studio for Windows x64](https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/desktop-v0.3.57/Poly-Nation-Studio-Setup.exe)
+
+[Download the portable Studio 0.3.57 ZIP](https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/desktop-v0.3.57/Poly-Nation-Studio-Windows-x64.zip)
 
 [Release coverage and source](https://github.com/heyvian/poly-nation/blob/main/desktop/README.md)
