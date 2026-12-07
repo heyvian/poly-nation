@@ -1,6 +1,9 @@
 extends CanvasLayer
 
 signal exited
+signal fullscreen_requested
+
+const Graphics = preload("res://presentation_graphics.gd")
 
 const INK := Color("#26322f")
 const MUTED := Color("#53685f")
@@ -9,10 +12,10 @@ var active := false
 var camera: Camera3D
 var viewport: SubViewport
 var slides: Array = []
-var texture_cache: Dictionary = {}
 var main_view: Camera3D
 var main_screen: CanvasLayer
-var deck: VBoxContainer
+var deck := Graphics.new()
+var fullscreen_button: Button
 var scroll: ScrollContainer
 var topic: OptionButton
 var viewpoint: OptionButton
@@ -43,13 +46,17 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 
 	var sheet := PanelContainer.new()
 	sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sheet.add_theme_stylebox_override("panel",ui.panel_style(SIDE_RIGHT))
+	sheet.add_theme_stylebox_override("panel",Graphics.panel(Graphics.PAPER,17.0))
 	screen.add_child(sheet)
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation",10)
 	sheet.add_child(left)
 	var header := HBoxContainer.new()
 	left.add_child(header)
+	var brand := _label("Poly Nation",14,Graphics.MOSS)
+	brand.autowrap_mode = TextServer.AUTOWRAP_OFF
+	brand.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(brand)
 	topic = OptionButton.new()
 	_style_control(topic)
 	topic.clip_text = true
@@ -60,13 +67,22 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	header.add_child(ui.button("Exit",close))
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(scroll)
-	deck = VBoxContainer.new()
+	var reading_margin := MarginContainer.new()
+	reading_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reading_margin.add_theme_constant_override("margin_right",10)
+	reading_margin.add_theme_constant_override("margin_bottom",5)
+	scroll.add_child(reading_margin)
 	deck.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	deck.add_theme_constant_override("separation",12)
-	scroll.add_child(deck)
-	scroll.resized.connect(_resize_pictures)
+	reading_margin.add_child(deck)
+	deck.resized.connect(func(): deck.set_width(deck.size.x))
+	deck.topic_requested.connect(func(id):
+		for index in slides.size():
+			if slides[index].id == id:
+				_navigate(index)
+				return)
 	var controls := HBoxContainer.new()
 	left.add_child(controls)
 	previous = ui.button("← Previous",func(): _navigate(current-1))
@@ -83,7 +99,15 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	prep = ui.button("Rehearse all views",_rehearse)
 	prep.tooltip_text = "Visit every camera and load the slide images on this computer before presenting."
 	_style_control(prep)
-	left.add_child(prep)
+	var tools := HBoxContainer.new()
+	tools.add_theme_constant_override("separation",7)
+	left.add_child(tools)
+	prep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tools.add_child(prep)
+	fullscreen_button = ui.button("Full screen",func(): fullscreen_requested.emit())
+	fullscreen_button.tooltip_text = "Toggle full-screen presentation · F11"
+	_style_control(fullscreen_button)
+	tools.add_child(fullscreen_button)
 
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -213,16 +237,8 @@ func _style_control(control: Control) -> void:
 	control.add_theme_color_override("font_hover_color",INK)
 	control.add_theme_color_override("font_hover_pressed_color",Color("#fcfcf9"))
 
-func _resize_pictures() -> void:
-	for child in deck.get_children():
-		if child is TextureRect:
-			_resize_picture(child)
-
-func _resize_picture(art: TextureRect) -> void:
-	if not is_instance_valid(art.texture):
-		return
-	art.custom_minimum_size.y = minf(350.0,maxf(250.0,scroll.size.x-20.0)*float(art.texture.get_height())/art.texture.get_width())
-
+func set_fullscreen(fullscreen: bool) -> void:
+	fullscreen_button.text = "Exit full screen" if fullscreen else "Full screen"
 
 func _navigate(index: int) -> void:
 	_stop_rehearsal()
@@ -235,31 +251,7 @@ func _show_slide(index: int, animate: bool) -> void:
 	previous.disabled = current == 0
 	next.disabled = current == slides.size()-1
 	position_label.text = "%d / %d" % [current+1,slides.size()]
-	for child in deck.get_children():
-		deck.remove_child(child)
-		child.queue_free()
-	deck.add_child(_label(slide.title,27,INK))
-	for block in slide.blocks:
-		match block.kind:
-			"figure":
-				var texture := _image(block.image)
-				if texture:
-					var art := TextureRect.new()
-					art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-					art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-					art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-					art.texture = texture
-					art.tooltip_text = block.description
-					deck.add_child(art)
-					_resize_picture(art)
-				if not str(block.text).is_empty():
-					deck.add_child(_label(str(block.text).trim_suffix(" Enlarge drawing"),13,MUTED))
-			"table":
-				for row in block.rows:
-					deck.add_child(_label("  ·  ".join(row),14,MUTED))
-			_:
-				var heading: bool = block.kind == "heading"
-				deck.add_child(_label(block.text,18 if heading else 15,INK if heading else MUTED))
+	deck.show_slide(slide,deck.size.x)
 	scroll.set_deferred("scroll_vertical",0)
 	viewpoint.clear()
 	for shot in slide.views:
@@ -274,23 +266,6 @@ func _label(text: String, size: int, color: Color) -> Label:
 	item.add_theme_font_size_override("font_size",size)
 	item.add_theme_color_override("font_color",color)
 	return item
-
-func _image(path: String) -> Texture2D:
-	if texture_cache.has(path):
-		return texture_cache[path]
-	var location := OS.get_executable_path().get_base_dir().path_join("generator").path_join(path)
-	if not FileAccess.file_exists(location):
-		location = ProjectSettings.globalize_path("res://").path_join("../../").path_join(path).simplify_path()
-	if not FileAccess.file_exists(location):
-		return null
-	var image := Image.load_from_file(location)
-	if image == null or image.is_empty():
-		return null
-	if image.get_width() > 1100:
-		image.resize(1100,roundi(1100.0*image.get_height()/image.get_width()),Image.INTERPOLATE_LANCZOS)
-	var texture := ImageTexture.create_from_image(image)
-	texture_cache[path] = texture
-	return texture
 
 func _frame(index: int, animate := true) -> void:
 	var views: Array = slides[current].views
@@ -310,24 +285,53 @@ func _frame(index: int, animate := true) -> void:
 	marker.hide()
 	_clear_pins()
 	motion = create_tween()
-	if pose.interior or destination.interior:
+	if not _can_fly(pose,destination):
 		cover.modulate.a = 0
 		cover.show()
-		motion.tween_property(cover,"modulate:a",1.0,.19)
+		motion.tween_property(cover,"modulate:a",1.0,.15).set_trans(Tween.TRANS_SINE)
 		motion.tween_callback(_set_pose.bind(destination))
-		motion.tween_property(cover,"modulate:a",0.0,.27)
+		motion.tween_property(cover,"modulate:a",0.0,.24).set_trans(Tween.TRANS_SINE)
 		motion.tween_callback(cover.hide)
 	else:
 		var start := pose
 		motion.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		motion.tween_method(func(weight: float):
-			_set_pose({"target":start.target.lerp(destination.target,weight),
-				"heading":Vector2(lerp_angle(start.heading.x,destination.heading.x,weight),
-					lerpf(start.heading.y,destination.heading.y,weight)),
-				"half":exp(lerpf(log(start.half),log(destination.half),weight)),
-				"fov":lerpf(start.fov,destination.fov,weight),"mark":false,"interior":false,"label":""}),
-			0.0,1.0,1.1)
+		motion.tween_method(func(weight: float): _set_pose(_between(start,destination,weight)),0.0,1.0,1.1)
 		motion.tween_callback(_set_pose.bind(destination))
+
+func _between(start: Dictionary, end: Dictionary, weight: float) -> Dictionary:
+	return {"target":start.target.lerp(end.target,weight),
+		"heading":Vector2(lerp_angle(start.heading.x,end.heading.x,weight),lerpf(start.heading.y,end.heading.y,weight)),
+		"half":exp(lerpf(log(start.half),log(end.half),weight)),
+		"fov":lerpf(start.fov,end.fov,weight),"mark":false,"interior":false,"label":""}
+
+func _can_fly(start: Dictionary, end: Dictionary) -> bool:
+	if start.interior or end.interior or not start.get("pins",[]).is_empty() or not end.get("pins",[]).is_empty():
+		return false
+	if _eye(start).distance_to(_eye(end))>165.0:
+		return false
+	var space := camera.get_world_3d().direct_space_state
+	var prior := _eye(start)
+	for sample in range(1,13):
+		var eye := _eye(_between(start,end,sample/12.0))
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(prior,eye)).is_empty():
+			return false
+		# Keep the flythrough outside canopy, guard and bank surfaces.
+		var clearance := PhysicsRayQueryParameters3D.create(eye+Vector3.UP*.35,eye-Vector3.UP*.65)
+		if not space.intersect_ray(clearance).is_empty():
+			return false
+		prior = eye
+	return true
+
+func _eye(frame: Dictionary) -> Vector3:
+	var heading: Vector2 = frame.heading
+	var direction := Vector3(cos(heading.x)*cos(heading.y),sin(heading.y),sin(heading.x)*cos(heading.y))
+	var aspect := float(viewport.size.x)/maxf(1.0,viewport.size.y)
+	var half := float(frame.half)
+	if not frame.get("pins",[]).is_empty():
+		half *= 1.57
+	if not frame.interior:
+		half *= maxf(1.0,.83/maxf(.1,aspect))
+	return frame.target + direction*(half/tan(deg_to_rad(float(frame.fov))*.5))
 
 func _stop_motion() -> void:
 	if motion and motion.is_valid():
@@ -359,19 +363,11 @@ func _set_pose(value: Dictionary) -> void:
 func _apply_pose() -> void:
 	if pose.is_empty() or not active:
 		return
-	var heading: Vector2 = pose.heading
-	var direction := Vector3(cos(heading.x)*cos(heading.y),sin(heading.y),sin(heading.x)*cos(heading.y))
 	var aspect := float(viewport.size.x)/maxf(1.0,viewport.size.y)
-	var half := float(pose.half)
-	if not pose.get("pins",[]).is_empty():
-		half *= 1.57
 	camera.fov = pose.fov
 	if pose.interior:
 		camera.fov = clampf(rad_to_deg(2.0*atan(tan(deg_to_rad(camera.fov)*.5)*maxf(1.0,.83/maxf(.1,aspect)))),45.0,112.0)
-	else:
-		half *= maxf(1.0,.83/maxf(.1,aspect))
-	var distance := half/tan(deg_to_rad(float(pose.fov))*.5)
-	camera.position = pose.target + direction*distance
+	camera.position = _eye(pose)
 	camera.look_at(pose.target)
 	marker.visible = pose.mark
 

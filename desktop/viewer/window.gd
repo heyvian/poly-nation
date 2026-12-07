@@ -13,6 +13,7 @@ signal capture_requested
 signal video_requested(speed: int)
 signal daylight_cycle_changed(duration: int)
 signal presentation_requested
+signal fullscreen_requested
 signal photo_requested
 signal edit_requested
 signal lift_requested(stop: int)
@@ -74,6 +75,7 @@ var save_button: Button
 var capture_button: Button
 var photo_button: Button
 var presentation_button: Button
+var fullscreen_button: Button
 var update_box: VBoxContainer
 var update_button: Button
 var update_status: Label
@@ -211,6 +213,9 @@ func _ready() -> void:
 	presentation_button = button("Presentation mode",func(): presentation_requested.emit())
 	presentation_button.hide()
 	action_column.add_child(presentation_button)
+	fullscreen_button = button("Full screen",func(): fullscreen_requested.emit())
+	fullscreen_button.tooltip_text = "Toggle full-screen Studio · F11"
+	action_column.add_child(fullscreen_button)
 	var cuts := button("NE axonometric floor cuts",func(): mode_selected.emit("Floor cuts"))
 	cuts.toggle_mode = true
 	cuts.tooltip_text = "Isolate a furnished floor in an orthographic view from the northeast"
@@ -450,6 +455,9 @@ func set_recent_projects(paths: Array[String]) -> void:
 
 func _open_recent(index: int) -> void:
 	recent_requested.emit(str(recent_menu.get_popup().get_item_metadata(index)))
+
+func set_fullscreen(fullscreen: bool) -> void:
+	fullscreen_button.text = "Exit full screen" if fullscreen else "Full screen"
 
 func show_project(filename: String, info: Dictionary, authored: Dictionary) -> void:
 	project_name.text = filename.get_file().get_basename()

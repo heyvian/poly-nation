@@ -322,7 +322,7 @@ function drawAtriumRoomFinish(mesh,model,floor,storey,palette,massingRooms=false
     walls=atriumHeatClearArcs(model,floor), wainscot=Math.min(top-.1,bottom+1.08);
   for(const room of model.rooms) {
     if(room.f!==floor || Math.abs(r-room.r)>.002 || room.R-r<.2) continue;
-    const k=(room.start+room.end)/2,gap=Math.min(.16/((room.r+room.R)/2),(room.end-room.start)*.17),
+    const k=(room.start+room.end)/2,gap=Math.min((massingRooms ? .16 : .008)/r,(room.end-room.start)*.17),
       door=Math.min(.60/r,(room.end-room.start)*.28)+.07/r,
       spans=room.facadeFacing ? [[room.start+gap,k-door],[k+door,room.end-gap]] :
         [[room.start+gap,room.end-gap]];

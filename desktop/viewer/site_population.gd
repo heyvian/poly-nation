@@ -3,6 +3,7 @@ extends RefCounted
 # Routes come from the fitted project. Equipment and wildlife keep their
 # lightweight primitive batches. Each person is drawn by VisitorFigures.
 const Figures = preload("res://visitor_figures.gd")
+const EQUIPMENT_EXPOSURE := preload("res://visitor_equipment.gdshader")
 const SiteMotion = preload("res://site_motion.gd")
 const TowerSwing = preload("res://tower_swing.gd")
 const COATS := [Color("#a46150"),Color("#617798"),Color("#9c8757"),Color("#527963"),Color("#88697c"),Color("#c5ae80")]
@@ -19,7 +20,9 @@ var companions: Array[Dictionary] = []
 var figures := Figures.new()
 var motion: SiteMotion
 var swing: TowerSwing
-var solid_material: StandardMaterial3D
+var equipment_exposure: ShaderMaterial
+var motion_sample := Vector3.ZERO
+var exposure_centre := Vector3.ZERO
 var detailed := true
 var bounds := AABB()
 var time := 0.0
@@ -113,24 +116,27 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 	tire.outer_radius = 0.50
 	tire.rings = 18
 	tire.ring_segments = 6
-	solid_material = StandardMaterial3D.new()
-	solid_material.vertex_color_use_as_albedo = true
-	solid_material.roughness = 0.79
+	var surface := ShaderMaterial.new()
+	surface.shader = EQUIPMENT_EXPOSURE
+	equipment_exposure = surface.duplicate() as ShaderMaterial
+	equipment_exposure.set_shader_parameter("depth_only",true)
+	equipment_exposure.render_priority = -1
+	equipment_exposure.next_pass = surface
 	var shapes := [["body",sphere,26],["limb",cylinder,24],["tire",tire,2],
 		["body_far",distant_sphere,26],["limb_far",distant_cylinder,24]]
 	for setup in shapes:
 		var field := MultiMesh.new()
 		field.transform_format = MultiMesh.TRANSFORM_3D
 		field.use_colors = true
+		field.use_custom_data = true
 		field.mesh = setup[1]
 		field.instance_count = equipment_count*int(setup[2])
 		field.visible_instance_count = 0
 		field.custom_aabb = bounds.grow(3.6)
 		var batch := MultiMeshInstance3D.new()
 		batch.multimesh = field
-		batch.material_override = solid_material
-		if setup[0] == "tire":
-			batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		batch.material_override = equipment_exposure
+		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root_node.add_child(batch)
 		batches[setup[0]] = field
 
@@ -139,8 +145,11 @@ func _part(shape: String, frame: Transform3D, at: Vector3, size: Vector3, color:
 		shape += "_far"
 	var group: MultiMesh = batches[shape]
 	var index: int = written.get(shape,0)
-	group.set_instance_transform(index,frame * Transform3D(local.scaled_local(size),at))
+	var part := frame * Transform3D(local.scaled_local(size),at)
+	group.set_instance_transform(index,part)
 	group.set_instance_color(index,color.srgb_to_linear())
+	var along := (part.origin-exposure_centre).dot(motion_sample.normalized())
+	group.set_instance_custom_data(index,Color(motion_sample.x,motion_sample.y,motion_sample.z,along))
 	written[shape] = index+1
 
 func _limb(frame: Transform3D, a: Vector3, b: Vector3, width: float, color: Color) -> void:
@@ -289,6 +298,17 @@ func _bird(frame: Transform3D, goose: bool, gait: float) -> void:
 			Vector3(0.019,0.019,0.018)*size,SHADE.lightened(0.26))
 
 
+func _route_position(points: PackedVector3Array, lengths: PackedFloat32Array, distance: float) -> Vector3:
+	var lo := 0
+	var hi := lengths.size()-1
+	while hi-lo > 1:
+		var middle := (hi+lo)>>1
+		if lengths[middle] <= distance:
+			lo = middle
+		else:
+			hi = middle
+	return points[lo].lerp(points[hi],(distance-lengths[lo])/(lengths[hi]-lengths[lo]))
+
 func _place(actor: Dictionary, delta: float, observer: Vector3) -> Transform3D:
 	var points: PackedVector3Array = actor.points
 	var lengths: PackedFloat32Array = actor.lengths
@@ -298,22 +318,26 @@ func _place(actor: Dictionary, delta: float, observer: Vector3) -> Transform3D:
 	var returning := position > total
 	if returning:
 		position = 2.0*total-position
-	var lo := 0
-	var hi := lengths.size()-1
-	while hi-lo > 1:
-		var middle := (hi+lo)>>1
-		if lengths[middle] <= position:
-			lo = middle
-		else:
-			hi = middle
-	var direction := points[hi]-points[lo]
-	var p := points[lo]+direction*((position-lengths[lo])/(lengths[hi]-lengths[lo]))
+	if not actor.loop:
+		var turn := minf(.58,total*.15)
+		var edge := minf(position,total-position)
+		if edge < turn:
+			var t := edge/turn
+			var eased := turn*t*t*(2.0-t)
+			position = eased if position < total*.5 else total-eased
+	var p := _route_position(points,lengths,position)
 	if p.distance_squared_to(observer)>280.0*280.0:
 		return Transform3D(Basis.IDENTITY,Vector3.INF)
+	var before := maxf(0.0,position-.25)
+	var after := minf(total,position+.47)
+	if actor.loop:
+		before = fposmod(position-.25,total)
+		after = fposmod(position+.47,total)
+	var direction := _route_position(points,lengths,after)-_route_position(points,lengths,before)
 	var heading := float(actor.heading)
 	if Vector2(direction.x,direction.z).length_squared() > 0.00001:
 		var target := atan2(direction.z,direction.x)+(PI if returning else 0.0)
-		heading = target if is_nan(heading) else lerp_angle(heading,target,1.0-exp(-delta*10.0))
+		heading = target if is_nan(heading) else lerp_angle(heading,target,1.0-exp(-delta*8.0))
 	if is_nan(heading):
 		heading = 0.0
 	actor.heading = heading
@@ -362,40 +386,45 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool) -> v
 		var actor := actors[id]
 		if not (people if actor.human else wildlife):
 			actor.erase("last_position")
+			actor.erase("trail")
 			continue
 		var frame := _place(actor,delta,observer)
 		if not frame.origin.is_finite():
 			actor.erase("last_position")
+			actor.erase("trail")
 			continue
 		detailed = frame.origin.distance_squared_to(observer) < FIGURE_DETAIL_DISTANCE*FIGURE_DETAIL_DISTANCE
 		if actor.human:
-			# Approach more slowly when someone occupies the same lane or crosses ahead.
-			var advance := frame.basis.x.normalized()
-			var offset := Vector3.ZERO
+			# Slow at an occupied crossing. The fitted lane already has clearance
+			# for the body and props, so steering never pushes them sideways into a wall.
+			var forward := frame.basis.x.normalized()
+			var slowdown := 0.0
 			for other in positions.size():
 				if other == id or not actors[other].human or not positions[other].is_finite():
 					continue
 				var gap := positions[other]-frame.origin
-				var forward := gap.dot(advance)
-				var side := gap.dot(frame.basis.z)
-				if absf(gap.y) > 0.40 or gap.length_squared() > 0.92*0.92:
+				if absf(gap.y) > 0.35 or gap.length_squared() > 1.08*1.08:
 					continue
-				if forward > 0.06 and absf(side) < 0.39:
-					actor.spacing_delay = float(actor.get("spacing_delay",0.0))+delta*float(actor.speed)*0.58
-				if gap.length_squared() < 0.60*0.60:
-					offset += frame.basis.z*(-0.15 if side >= 0.0 else 0.15)
-			frame.origin += offset.limit_length(0.23)
-			actor.last_position = frame.origin
+				var ahead := gap.dot(forward)
+				var across := absf(gap.dot(frame.basis.z.normalized()))
+				if ahead > .08 and across < .41:
+					slowdown = maxf(slowdown, .74*(1.0-smoothstep(.36,1.08,ahead)))
+			actor.spacing_delay = float(actor.get("spacing_delay",0.0))+delta*float(actor.speed)*slowdown
+		var step := frame.origin-positions[id] if positions[id].is_finite() else Vector3.ZERO
+		actor.last_position = frame.origin
+		var trail := Figures.motion_trail(step,delta)
+		var previous_trail: Vector3 = actor.get("trail",Vector3.ZERO)
+		motion_sample = previous_trail.lerp(trail,1.0-exp(-delta*16.0))
+		actor.trail = motion_sample
+		var height := .85 if actor.kind == "walk" else .42 if actor.human else .37
+		if actor.kind in ["goose","magpie"]:
+			height = 0.0
+		exposure_centre = frame.origin + frame.basis.y*height
 		var distance := time*float(actor.speed)+float(actor.origin)-float(actor.get("spacing_delay",0.0))
 		var gait := distance*6.8
 		var style := int(actor.style)
 		if actor.human:
-			var step := frame.origin-positions[id] if positions[id].is_finite() else Vector3.ZERO
-			var trail := Figures.motion_trail(step,delta)
-			actor.trail = trail
-			# Sidesteps from spacing still move the hips. Bound the distance so
-			# a neighbour appearing or disappearing cannot skip a gait cycle.
-			actor.stride_distance += minf(step.length(),delta*float(actor.speed)*1.22)
+			actor.stride_distance += minf(Vector2(step.x,step.z).length(),delta*float(actor.speed)*1.18)
 			var pose := Figures.walking_pose(actor.stride_distance,frame.basis.x.length())
 			if actor.kind == "walk":
 				var aid: Variant = actor.aid
@@ -407,7 +436,7 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool) -> v
 				pose = (Figures.CHAIR+crank*Figures.PUSH_FRAMES if chair
 					else Figures.PEDAL_START+crank*Figures.PEDAL_FRAMES)
 				_mobility_equipment(frame,style,crank*TAU,chair)
-			figures.draw(actor.look.cast,frame,pose,trail,actor.look.colour,
+			figures.draw(actor.look.cast,frame,pose,motion_sample,actor.look.colour,
 				frame.origin.distance_squared_to(observer) > Figures.DETAIL_DISTANCE*Figures.DETAIL_DISTANCE)
 		elif actor.kind in ["magpie","goose"]:
 			_bird(frame,actor.kind == "goose",gait)

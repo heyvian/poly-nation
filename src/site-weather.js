@@ -115,7 +115,11 @@ function webWeatherProgram(gl, vertexSource, fragmentSource, names) {
   }
 }
 
-function drawWebWeatherSky(gl,gpu,{back,right,up,half,perspective,aspect},seconds) {
+// The one-dimensional skyline encodes three angular ridge lines over true north.
+const siteRockiesProfile = typeof Image === 'undefined' ? null : new Image();
+if (siteRockiesProfile) siteRockiesProfile.src = 'assets/site/rockies-horizon.png';
+
+function drawWebWeatherSky(gl,gpu,{back,right,up,half,perspective,aspect,target},seconds) {
   const { weather,sky,direction } = gpu.mesh.siteLighting;
   if (!perspective && back[1]>.98) return;
   if (gpu.weatherSky === undefined) {
@@ -128,6 +132,8 @@ function drawWebWeatherSky(gl,gpu,{back,right,up,half,perspective,aspect},second
       uniform vec3 sky,cameraForward,cameraRight,cameraUp,sun;
       uniform vec2 spread;
       uniform vec4 climate;
+      uniform sampler2D rockies;
+      uniform vec4 ridgeWeather;
       float hash(vec2 p) {
         vec3 q = fract(p.xyx*.1031);
         q += dot(q,q.yzx+19.19);
@@ -152,8 +158,23 @@ function drawWebWeatherSky(gl,gpu,{back,right,up,half,perspective,aspect},second
           ink = mix(ink,tone,cloud);
         }
         ink += vec3(.21,.15,.08)*pow(max(0.,dot(ray,sun)),48.)*climate.y*climate.w;
+        if (ridgeWeather.x > 0.0) {
+          float bearing = fract(atan(-ray.x,ray.z)/6.2831853+1.0);
+          float sector = smoothstep(.6194,.645,bearing)*(1.-smoothstep(.848,.8778,bearing));
+          vec3 line = texture2D(rockies,vec2(bearing,.5)).rgb*.15-.08-
+            ridgeWeather.y/vec3(86.,112.,165.);
+          float altitude = asin(clamp(ray.y,-1.,1.));
+          for (int band=2; band>=0; band--) {
+            float head = line[band]-altitude;
+            float mask = smoothstep(-.00065,.0008,head)*sector*ridgeWeather.x;
+            float cap = (1.-smoothstep(0.0,.0065,head))*ridgeWeather.z;
+            vec3 stone = mix(vec3(.27,.39,.49),vec3(.47,.57,.65),float(band)*.30);
+            vec3 tone = mix(stone,vec3(.81,.86,.88),cap*.56);
+            ink = mix(ink,mix(ink,tone,ridgeWeather.w),mask);
+          }
+        }
         gl_FragColor = vec4(ink,1.);
-      }`,['sky','cameraForward','cameraRight','cameraUp','sun','spread','climate']);
+      }`,['sky','cameraForward','cameraRight','cameraUp','sun','spread','climate','rockies','ridgeWeather']);
     if (gpu.weatherSky) {
       gl.bindBuffer(gl.ARRAY_BUFFER,gpu.weatherSky.buffer);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
@@ -170,6 +191,22 @@ function drawWebWeatherSky(gl,gpu,{back,right,up,half,perspective,aspect},second
   gl.uniform3fv(u.sun,direction);
   gl.uniform2f(u.spread,(perspective ? half : .67)*aspect,perspective ? half : .48);
   gl.uniform4f(u.climate,weather.clouds,weather.daylight,seconds*weather.wind*.022,weather.sun);
+  const terrain = gpu.mesh.siteDatum, distant = Number.isFinite(terrain) && siteRockiesProfile?.naturalWidth;
+  gl.activeTexture(gl.TEXTURE4);
+  if (distant && !pass.ridge) {
+    pass.ridge = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,pass.ridge);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,siteRockiesProfile);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  }
+  gl.bindTexture(gl.TEXTURE_2D,pass.ridge ?? null);
+  gl.uniform1i(u.rockies,4);
+  gl.uniform4f(u.ridgeWeather,distant ? weather.daylight**1.35*Math.exp(-weather.haze*5.2) : 0,
+    distant ? (terrain+target[1]-1055)*.001 : 0,gpu.mesh.siteSnow ? .76 : .54,.69);
+  gl.activeTexture(gl.TEXTURE0);
   gl.disable(gl.DEPTH_TEST);
   gl.depthMask(false);
   gl.bindBuffer(gl.ARRAY_BUFFER,pass.buffer);

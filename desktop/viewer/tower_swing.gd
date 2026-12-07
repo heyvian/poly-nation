@@ -210,7 +210,7 @@ func _animate_companions(at: Vector4, rest: Vector4) -> void:
 	var lo := floori(sample)
 	var wind := lerpf(frames[lo][4],frames[mini(lo+1,frames.size()-1)][4],sample-lo)
 	var time := clock+completed_cycles*float(data.duration)
-	companion_wind = wind*(0.87+0.13*sin(time*6.9))
+	companion_wind = wind*(0.94+0.16*sin(time*6.9)+0.08*sin(time*11.8))
 
 func _set_pose(name: String, transform: Transform3D) -> void:
 	for mesh in pieces.get(name,[]):

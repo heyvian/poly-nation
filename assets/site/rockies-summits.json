@@ -1,0 +1,204 @@
+{
+  "source": "https://github.com/open-peaks/data/tree/5c8dc7ea4d9cf7c34df299660ad16cc80de07d48/north-america/canada",
+  "licence": "CC0-1.0",
+  "fields": [
+    "name",
+    "longitude",
+    "latitude",
+    "elevationMetres"
+  ],
+  "peaks": [
+    [
+      "Cascade Mountain",
+      -115.562,
+      51.2278,
+      2998
+    ],
+    [
+      "Castle Mountain",
+      -115.939,
+      51.3055,
+      2766
+    ],
+    [
+      "Cinquefoil Mountain",
+      -117.999028,
+      53.055694,
+      2259
+    ],
+    [
+      "Cirque Peak",
+      -116.418,
+      51.7,
+      2993
+    ],
+    [
+      "Gap Mountain",
+      -115.054861,
+      50.656806,
+      2675
+    ],
+    [
+      "Grotto Mountain",
+      -115.267639,
+      51.087917,
+      2706
+    ],
+    [
+      "Ha Ling Peak",
+      -115.399722,
+      51.064167,
+      2407
+    ],
+    [
+      "Heart Mountain",
+      -115.132771,
+      51.037994,
+      2135
+    ],
+    [
+      "Mist Mountain",
+      -114.909697,
+      50.554398,
+      3140
+    ],
+    [
+      "Mount Allen",
+      -116.22,
+      51.2908,
+      3310
+    ],
+    [
+      "Mount Assiniboine",
+      -115.65125,
+      50.869894,
+      3618
+    ],
+    [
+      "Mount Baldy",
+      -115.049515,
+      51.012135,
+      2192
+    ],
+    [
+      "Mount Birdwood",
+      -115.36778,
+      50.78472,
+      3097
+    ],
+    [
+      "Mount Bourgeau",
+      -115.775,
+      51.132,
+      2930
+    ],
+    [
+      "Mount Brett",
+      -115.82,
+      51.1617,
+      2984
+    ],
+    [
+      "Mount Buller",
+      -115.315,
+      50.8917,
+      2800
+    ],
+    [
+      "Mount Chester",
+      -115.262139,
+      50.806528,
+      3054
+    ],
+    [
+      "Mount Galatea",
+      -115.275,
+      50.8389,
+      3185
+    ],
+    [
+      "Mount Indefatigable",
+      -115.172083,
+      50.65375,
+      2670
+    ],
+    [
+      "Mount Kent-Urquhart",
+      -125.896861,
+      49.676539,
+      1802
+    ],
+    [
+      "Mount Kidd",
+      -115.19002,
+      50.893938,
+      2958
+    ],
+    [
+      "Mount Lady MacDonald",
+      -115.316806,
+      51.124583,
+      2605
+    ],
+    [
+      "Mount Lougheed",
+      -115.262,
+      50.965,
+      3107
+    ],
+    [
+      "Mount Louis",
+      -115.687361,
+      51.212083,
+      2682
+    ],
+    [
+      "Mount Rundle",
+      -115.494118,
+      51.147371,
+      2949
+    ],
+    [
+      "Mount Smuts",
+      -115.367972,
+      50.783983,
+      2938
+    ],
+    [
+      "Mount Sparrowhawk",
+      -115.264778,
+      50.940636,
+      3121
+    ],
+    [
+      "Mount Temple",
+      -116.206083,
+      51.350986,
+      3544
+    ],
+    [
+      "Mount Yamnuska",
+      -115.117,
+      51.1236,
+      2240
+    ],
+    [
+      "Old Goat Mountain",
+      -115.371839,
+      50.944861,
+      3120
+    ],
+    [
+      "Pilot Mountain",
+      -115.825,
+      51.1878,
+      2954
+    ],
+    [
+      "Rundle, East End of (EEOR)",
+      -115.422,
+      51.0806,
+      2591
+    ]
+  ]
+}

@@ -18,7 +18,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-07-north-bank-presentation"
+const SCENE_CACHE_EPOCH = "2026-12-07-presentation-and-routes"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const EYE = 1.64
@@ -71,6 +71,7 @@ var swing := Swing.new()
 var site_motion := SiteMotion.new()
 var ride_access := RideAccess.new()
 var presentation := Presentation.new()
+var last_window_mode := Window.MODE_WINDOWED
 var photo := Photos.new()
 var video := ExploreVideo.new()
 var video_title := ""
@@ -123,6 +124,7 @@ func _ready() -> void:
 	ui.capture_requested.connect(_capture_dialog)
 	ui.photo_requested.connect(_toggle_photo)
 	ui.presentation_requested.connect(_open_presentation)
+	ui.fullscreen_requested.connect(_toggle_fullscreen)
 	ui.video_requested.connect(_video_dialog)
 	ui.daylight_cycle_changed.connect(_set_daylight_duration)
 	ui.edit_requested.connect(_edit_project)
@@ -148,6 +150,7 @@ func _ready() -> void:
 	_make_world()
 	add_child(presentation)
 	presentation.build(ui,view)
+	presentation.fullscreen_requested.connect(_toggle_fullscreen)
 	presentation.exited.connect(func():
 		if world != null:
 			world.visible = mode != "Floor cuts"
@@ -1594,7 +1597,22 @@ func _open_presentation() -> void:
 			world.show()
 			floor_study.hide()
 
+func _toggle_fullscreen() -> void:
+	var window := get_window()
+	var full := window.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]
+	if full:
+		window.mode = last_window_mode
+	else:
+		last_window_mode = Window.MODE_MAXIMIZED if window.mode==Window.MODE_MAXIMIZED else Window.MODE_WINDOWED
+		window.mode = Window.MODE_FULLSCREEN
+	ui.set_fullscreen(not full)
+	presentation.set_fullscreen(not full)
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode==KEY_F11 and event.pressed and not event.echo:
+		_toggle_fullscreen()
+		get_viewport().set_input_as_handled()
+		return
 	if presentation.active:
 		presentation.handle(event)
 
@@ -1738,7 +1756,7 @@ func _show_city(enabled: bool) -> void:
 	var context: Array = scene_meta.get("cityContext",{}).get("nodes",[])
 	for id in context:
 		baked_nodes[id].visible = enabled
-	view.far = 6300.0 if enabled and not context.is_empty() else 2300.0
+	view.far = 12100.0 if enabled and not context.is_empty() else 2300.0
 	ui.show_city_context(not context.is_empty(),enabled)
 
 func _process(delta: float) -> void:

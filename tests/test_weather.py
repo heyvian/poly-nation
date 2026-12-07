@@ -16,6 +16,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     page = browser.new_page()
     page.add_init_script('window.polyNationSceneBake = true')
     page.goto(url)
+    page.wait_for_function('siteRockiesProfile?.naturalWidth > 0')
     page.evaluate('''() => {
       const check = (condition,error) => { if (!condition) throw Error(error); };
       const design=structuredClone(POLY_NATION_DEFAULT_PROJECT);
@@ -81,5 +82,18 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       render(rain);
       render(snow);
       check(renderer.weatherDrops,'The WebGL precipitation pass did not render.');
+      const horizon = (light, placed) => {
+        mesh.siteLighting = light;
+        mesh.siteDatum = placed ? 1055 : undefined;
+        const view = {back:[-1,0,0],right:[0,0,1],up:[0,1,0],half:.17,perspective:true,aspect:1,target:[0,120,0]};
+        drawWebWeatherSky(gl,renderer,view,0);
+        const pixels = new Uint8Array(canvas.width*4);
+        gl.readPixels(0,Math.floor(canvas.height/2),canvas.width,1,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        return pixels;
+      }, difference = (a,b) => a.reduce((sum,value,i)=>sum+Math.abs(value-b[i]),0);
+      const clearRidge = difference(horizon(clear,true),horizon(clear,false)),
+        stormRidge = difference(horizon(rain,true),horizon(rain,false));
+      check(gl.getError()===gl.NO_ERROR && renderer.weatherSky.ridge && clearRidge>100 && stormRidge<clearRidge*.35,
+        'The western ridge should be visible in a clear view and fade in precipitation.');
     }''')
     print('Verified all five presets, shared settings, seasonal rain and snow, shelter, and GPU rendering.')

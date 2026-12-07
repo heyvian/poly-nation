@@ -2,8 +2,8 @@
 
 // Index the rendered surfaces so a visitor can move freely through fitted routes, off the
 // district paths on dry ground, and across stairs and bridges at their actual elevations.
-function exploreGround(mesh) {
-  const ground = { surface, step, roomDoors:[] };
+function exploreGround(mesh, visitors = false) {
+  const ground = { surface, blocked, step, roomDoors:[] }, stairFloors = new Set(), restricted = new Set();
   const size = 4, cells = new Map(), key = (x, z) => Math.floor(x / size) * 65536 + Math.floor(z / size),
     walkable = [
       /^(Reference|Site terrain|.*(?:Promenade|_Plaza|Walkable|_Bridge_Deck|_Deck_Surface))/i,
@@ -33,35 +33,45 @@ function exploreGround(mesh) {
     if (decoration.test(layer) && !/^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/.test(layer)) continue;
     // The lift trip keeps the visitor inside its car. Winter module doors open on approach.
     if (layer === CORE_ROOM_DOOR || /^Assembly_(?:Core_Lift_Cab(?:_Door)?|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
-    const walks = walkable.some(pattern => pattern.test(layer)), blocks = obstacles.some(pattern => pattern.test(layer));
+    const stairs = visitors && /Stair|(?:^|_)Steps(?:_|$)/i.test(layer),
+      basin = visitors && /^Atrium_(?:Filter_(?:Water|Bed_Media)|Bathing_(?:Water|Pool_Ceramic))$/.test(layer),
+      piers = visitors && /^Site_Foundation_(?:Runway_Piers|Access_Piers|Bank_Bents)$/.test(layer),
+      walks = walkable.some(pattern => pattern.test(layer)),
+      blocks = basin || stairs || piers || obstacles.some(pattern => pattern.test(layer));
     if (!walks && !blocks) continue;
     for (const kind of ['solid', 'glass']) {
       const vertices = mesh[kind], end = next?.[kind] ?? vertices.length;
       for (let i = group[kind]; i < end; i += 30) {
         const normalY = Math.abs(vertices[i + 4]), floor = kind === 'solid' && walks && normalY >= 0.60;
-        if (!floor && (!blocks || normalY >= 0.79 || vertices[i + 6] > 1.1)) continue;
+        const boundary = blocks && (stairs || basin || !floor && normalY < 0.79 && vertices[i+6] <= 1.1);
+        if (!floor && !boundary) continue;
+        const pad = boundary ? visitors ? 0.62 : 0.24 : 0;
         const x0 = vertices[i], x1 = vertices[i+10], x2 = vertices[i+20],
           z0 = vertices[i+2], z1 = vertices[i+12], z2 = vertices[i+22],
-          left = Math.floor((Math.min(x0,x1,x2) - (floor ? 0 : 0.24)) / size),
-          right = Math.floor((Math.max(x0,x1,x2) + (floor ? 0 : 0.24)) / size),
-          front = Math.floor((Math.min(z0,z1,z2) - (floor ? 0 : 0.24)) / size),
-          back = Math.floor((Math.max(z0,z1,z2) + (floor ? 0 : 0.24)) / size);
+          left = Math.floor((Math.min(x0,x1,x2) - pad) / size),
+          right = Math.floor((Math.max(x0,x1,x2) + pad) / size),
+          front = Math.floor((Math.min(z0,z1,z2) - pad) / size),
+          back = Math.floor((Math.max(z0,z1,z2) + pad) / size);
         // Offsets refer to the original geometry, including glazed guards, without another mesh copy.
         const offset = kind === 'glass' ? -i - 1 : i;
+        if (floor && stairs) stairFloors.add(offset);
+        if (basin) restricted.add(offset);
         for (let x = left; x <= right; x++) for (let z = front; z <= back; z++) {
           const code = x * 65536 + z;
           let cell = cells.get(code);
           if (!cell) cells.set(code, cell = { floors: [], obstacles: [] });
-          (floor ? cell.floors : cell.obstacles).push(offset);
+          if (floor) cell.floors.push(offset);
+          if (boundary) cell.obstacles.push(offset);
         }
       }
     }
   }
 
-  function surface(x, z, y, up = 0.31, down = 0.48) {
+  function surface(x, z, y, up = 0.31, down = 0.48, wheels = false) {
     const a = mesh.solid;
     let height = -Infinity;
     for (const i of cells.get(key(x,z))?.floors ?? []) {
+      if (wheels && stairFloors.has(i)) continue;
       if (Math.max(a[i+1], a[i+11], a[i+21]) < y - down ||
           Math.min(a[i+1], a[i+11], a[i+21]) > y + up) continue;
       const u = a[i+10] - a[i], v = a[i+12] - a[i+2], w = a[i+20] - a[i], q = a[i+22] - a[i+2],
@@ -75,7 +85,7 @@ function exploreGround(mesh) {
     return Number.isFinite(height) ? height : null;
   }
 
-  function blocked(x, z, y) {
+  function blocked(x, z, y, radius = 0.215, wheels = false) {
     const cycle = mesh.craneExchange, dock = cycle?.docks.get(cycle.frame?.locked);
     if (dock && craneCycleWithinDock(dock, craneCycleLocalFeet(mesh,[x,y,z]), true)) return true;
     for (const door of ground.roomDoors) {
@@ -87,10 +97,17 @@ function exploreGround(mesh) {
     }
     for (const offset of cells.get(key(x,z))?.obstacles ?? []) {
       const a = offset < 0 ? mesh.glass : mesh.solid, i = offset < 0 ? -offset - 1 : offset;
-      // Step over the vertical faces of treads while keeping the shoulders out of walls and guards.
-      const low = y + 0.27, high = y + 1.65;
+      const forbidden = restricted.has(offset), stair = stairFloors.has(offset);
+      if (stair && !wheels) continue;
+      // Planted beds and water remain excluded even when a deck passes behind them.
+      const low = y + (forbidden || stair ? -0.035 : wheels ? 0.055 : 0.27), high = y + 1.65;
       if (Math.max(a[i+1],a[i+11],a[i+21]) <= low || Math.min(a[i+1],a[i+11],a[i+21]) >= high) continue;
       const nx = a[i+3], ny = a[i+4], nz = a[i+5];
+      if (forbidden || stair) {
+        const side = (p,q)=>(a[q]-a[p])*(z-a[p+2])-(a[q+2]-a[p+2])*(x-a[p]);
+        const b = side(i,i+10), c = side(i+10,i+20), d = side(i+20,i);
+        if ((b>=0 && c>=0 && d>=0 || b<=0 && c<=0 && d<=0) && Math.abs(ny)>.15) return true;
+      }
       if (Math.abs(ny) > 0.06) {
         const h = a[i+1] - (nx*(x-a[i]) + nz*(z-a[i+2])) / ny;
         if (h < low - 0.26 || h > high + 0.26) continue;
@@ -99,7 +116,7 @@ function exploreGround(mesh) {
         const q = p === i+20 ? i : p+10,
           dx = a[q]-a[p], dz = a[q+2]-a[p+2], px = x-a[p], pz = z-a[p+2],
           t = clamp((px*dx + pz*dz)/(dx*dx + dz*dz || 1),0,1);
-        if ((px-t*dx)**2 + (pz-t*dz)**2 < 0.215**2) return true;
+        if ((px-t*dx)**2 + (pz-t*dz)**2 < radius**2) return true;
       }
     }
     return false;

@@ -8,6 +8,9 @@ uniform vec3 sun_direction = vec3(.35,.85,.25);
 uniform float sunlight = 1.;
 uniform float cover = 0.;
 uniform float wind = .24;
+uniform sampler2D rockies_profile : filter_linear, repeat_disable;
+uniform bool rockies_enabled = false;
+uniform vec3 ridge_conditions;
 global uniform float studio_seconds;
 
 float hash(vec2 p) {
@@ -21,6 +24,24 @@ float noise(vec2 p) {
 	vec2 t = smoothstep(0.,1.,fract(p));
 	return mix(mix(hash(cell),hash(cell+vec2(1.,0.)),t.x),
 		mix(hash(cell+vec2(0.,1.)),hash(cell+1.),t.x),t.y);
+}
+
+vec3 rockies(vec3 sky_color, vec3 ray, float elevation) {
+	float bearing = fract(atan(-ray.x,ray.z)/TAU+1.0);
+	float sector = smoothstep(.6194,.645,bearing)*(1.0-smoothstep(.848,.8778,bearing));
+	vec3 profile = texture(rockies_profile,vec2(bearing,.5)).rgb*.15-.08;
+	vec3 crest = profile-(elevation-1055.0)/vec3(86000.,112000.,165000.);
+	float altitude = asin(clamp(ray.y,-1.,1.));
+	vec3 color = sky_color;
+	for (int band=2; band>=0; band--) {
+		float below_crest = crest[band]-altitude;
+		float silhouette = smoothstep(-.00065,.0008,below_crest)*sector*ridge_conditions.x;
+		float cap = (1.0-smoothstep(0.0,.0065,below_crest))*ridge_conditions.z;
+		vec3 stone = mix(vec3(.058,.125,.205),vec3(.18,.277,.355),float(band)*.30);
+		vec3 tone = mix(stone,vec3(.60,.71,.76),cap*.56);
+		color = mix(color,mix(color,tone,.69),silhouette);
+	}
+	return color;
 }
 
 void sky() {
@@ -40,5 +61,9 @@ void sky() {
 		ink = mix(ink,mix(cloud_dark.rgb,cloud_light.rgb,field),cloud);
 	}
 	float glow = pow(max(0.,dot(EYEDIR,sun_direction)),48.)*sunlight;
-	COLOR = ink+vec3(.32,.18,.068)*glow;
+	ink += vec3(.32,.18,.068)*glow;
+	if (!AT_CUBEMAP_PASS && rockies_enabled && ridge_conditions.x > .006) {
+		ink = rockies(ink,EYEDIR,POSITION.y+ridge_conditions.y);
+	}
+	COLOR = ink;
 }

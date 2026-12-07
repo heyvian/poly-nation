@@ -11,12 +11,24 @@ var key := "clear"
 var kind := ""
 var cover: ImageTexture
 var cover_origin := Vector3.ZERO
+var rockies_profile: Texture2D
+var terrain_datum := 1055.0
 var sky_material := ShaderMaterial.new()
 var drops: MultiMeshInstance3D
 var drop_material: ShaderMaterial
 
 func build() -> Sky:
 	sky_material.shader = SkyShader
+	const HORIZON := "res://rockies-horizon.png"
+	if ResourceLoader.exists(HORIZON,"Texture2D"):
+		rockies_profile = load(HORIZON)
+	else:
+		var source := ProjectSettings.globalize_path("res://").path_join("../../assets/site/rockies-horizon.png").simplify_path()
+		if FileAccess.file_exists(source):
+			var image := Image.load_from_file(source)
+			if image != null:
+				rockies_profile = ImageTexture.create_from_image(image)
+	sky_material.set_shader_parameter("rockies_profile",rockies_profile)
 	var sky := Sky.new()
 	sky.sky_material = sky_material
 	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
@@ -25,6 +37,8 @@ func build() -> Sky:
 
 func configure(info: Dictionary) -> void:
 	data = info
+	terrain_datum = float(info.get("terrainDatum",1055.0))
+	sky_material.set_shader_parameter("rockies_enabled",rockies_profile != null and info.has("terrainDatum"))
 	cover = null
 	if info.has("cover"):
 		var image := Image.new()
@@ -61,6 +75,9 @@ func apply(id: String, winter: bool, direction: Vector3, twilight: float, warm: 
 	sky_material.set_shader_parameter("sunlight",daylight*float(preset.get("sun",1.0)))
 	sky_material.set_shader_parameter("cover",cloud)
 	sky_material.set_shader_parameter("wind",wind)
+	var haze := float(preset.get("haze",0))*(.37+.63*daylight)
+	sky_material.set_shader_parameter("ridge_conditions",
+		Vector3(pow(daylight,1.35)*exp(-5.2*haze),terrain_datum,.76 if winter else .54))
 	RenderingServer.global_shader_parameter_set("studio_wind",wind)
 	if not kind.is_empty() and drops == null:
 		_make_drops()

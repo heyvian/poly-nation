@@ -6,7 +6,8 @@ import json
 from math import cos, dist, pi, radians
 from pathlib import Path
 
-from shapely.geometry import Polygon
+from shapely.geometry import Polygon, shape
+from shapely.strtree import STRtree
 
 
 ARCHIVE = 'https://github.com/edwinzhng/slop-calgary/tree/4831e7f026f50a91b341e924b86c81c604e20c42/data'
@@ -38,6 +39,7 @@ def main():
     args.add_argument('survey', type=Path, help='calgary-meshes.json from the pinned archive')
     args.add_argument('previous', type=Path, help='original Studio city dataset for the western survey remnants')
     args.add_argument('output', type=Path)
+    args.add_argument('--west-survey', type=Path, help='City 3D Buildings GeoJSON or cached FeatureCollection')
     files = args.parse_args()
 
     archive = json.loads(files.map.read_text())
@@ -89,6 +91,36 @@ def main():
                 result.append([height, grade, outline])
                 height_sources['earlier City survey sample'] += 1
 
+    west_count = 0
+    if files.west_survey:
+        data = json.loads(files.west_survey.read_text())
+        existing = [Polygon(outline) for _, _, outline in result]
+        index = STRtree(existing)
+        for feature in data.get('payload', data)['features']:
+            fields = feature['properties']
+            if not feature.get('geometry') or fields.get('stage') != 'CONSTRUCTED':
+                continue
+            geometry = shape(feature['geometry'])
+            if geometry.is_empty or geometry.centroid.x >= western_edge - .0001:
+                continue
+            if not (-114.224 <= geometry.centroid.x <= western_edge and 51.005 <= geometry.centroid.y <= 51.11):
+                continue
+            height = float(fields.get('height_m') or 0)
+            ground = float(fields.get('grd_elev_min_z') or 0)
+            if height < 1.6:
+                continue
+            for part in geometry.geoms if geometry.geom_type == 'MultiPolygon' else [geometry]:
+                if not isinstance(part, Polygon):
+                    continue
+                polygon = Polygon([local(lon, lat) for lon, lat, *_ in part.exterior.coords])
+                for outline in rings(polygon, .55 if dist(polygon.centroid.coords[0], study) < 2600 else .88):
+                    candidate = Polygon(outline)
+                    if any(candidate.intersection(existing[n]).area > candidate.area*.20 for n in index.query(candidate)):
+                        continue
+                    result.append([round(height, 2), round(ground, 2) if 990 <= ground <= 1350 else None, outline])
+                    west_count += 1
+        height_sources['supplemental City 3D Buildings survey'] = west_count
+
     rivers = [outline for water in archive['waters'] if water['kind'] == 'river'
               for outline in rings(Polygon([project(*point) for point in water['ring']]), 1.2)]
     metadata = {
@@ -104,6 +136,7 @@ def main():
         'axis': ['west', 'north'],
         'heightSources': dict(height_sources),
         'rivers': rivers,
+        'westSurvey': 'City of Calgary 3D Buildings, cchr-krqg' if west_count else None,
     }
     result.sort(key=lambda building: building[2][0])
     with files.output.open('w', encoding='utf-8') as stream:

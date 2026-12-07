@@ -8,7 +8,7 @@ const YOUTH_MESHES := ["youth","youth-bob"]
 const DETAIL_DISTANCE := 26.0
 const SHUTTER_SECONDS := 0.25
 const TRAIL_LIMIT := 0.55
-const STRIDE := 1.22
+const STRIDE := 1.10
 const WALK_END := 20.0
 const PEDAL_START := 21.0
 const PEDAL_FRAMES := 12.0
@@ -132,6 +132,7 @@ func _load_figure(name: String) -> Dictionary:
 	material.set_shader_parameter("pose_count",frames)
 	material.set_shader_parameter("atlas",load(path + ".png"))
 	material.set_shader_parameter("generated_appearance",frames > 1)
+	material.set_shader_parameter("dark_swing_hair",name=="knit")
 	material.set_shader_parameter("rest_top",maxf(rest_top,0.1))
 	# First resolve the visitor's front surface in depth. The following pass
 	# blends that surface with the scene, so skin and hair never add up like X-rays.

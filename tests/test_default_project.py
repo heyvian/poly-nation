@@ -44,8 +44,10 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       const {towers,feed} = site.plan.rinseMonuments, plan = phase3SitePlan(site.model,site),
         points = towers.map(tower=>westVillageToPage(tower.point,site.registration)),
         shore = westVillageNorthBank().map(point=>westVillageToGround(point,site.registration));
-      if (towers.length < 10 || points.at(-1)[0]-points[0][0]<840 ||
-          new Set(towers.map(tower=>tower.height)).size!==towers.length ||
+      if (towers.length < 32 || points.at(-1)[0]-points[0][0]<840 ||
+          new Set(towers.map(tower=>tower.height)).size<12 ||
+          Math.max(...towers.map(tower=>tower.height))<16 ||
+          towers.length<new Set(towers.map(tower=>tower.group)).size*1.7 ||
           new Set(towers.map(tower=>tower.color)).size!==4 ||
           towers.some(tower=>site.plan.water.overlapsFootprint(tower.bounds) ||
             shore.slice(1).every((edge,i)=>canalWalkDistance(tower.point,[shore[i],edge]).distance>15)) ||
@@ -65,6 +67,30 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       return summer.has(spray) && !winter.has(spray) && winter.has('Site_Infinite_Rinse_Winter_Practice_Ice') &&
         winter.has('Site_Infinite_Rinse_Winter_Snow_Play') && winter.has('Site_Infinite_Rinse_Buried_Heat_Loop');
     }'''), 'The north-bank in-pipes span West Village and avoid the rides. Both courts switch by season.'
+    assert page.evaluate('''() => {
+      const {plan,fitted} = siteWorkspace.phase3Plan(model),
+        piers = siteRunwayPierFootprints(plan), docks = fitted.docks.filter(Boolean);
+      if (!piers.length || !docks.length) return false;
+      const clear = points => !piers.some(({planes}) =>
+        trimDrawingFace(points.map(([x,z]) => [x,0,z]),planes).length >= 3);
+      return docks.every(({approach:{at,levels,width,path}}) =>
+        clear(siteWaterRideAccessFootprint(at(0),at(levels.at(-1)[0]),width)) &&
+        (!path || clear(siteWaterRideAccessFootprint(...path,width))));
+    }'''), 'Boat dock stairs, guards and their path connections clear the gantry footings'
+    assert page.evaluate('''() => {
+      const terrain = {size:100,count:2,datum:0,elevations:[2,2,2,2]},
+        originalLine = [[0,0,0],[13,0,0]], bed = ([x,,z]) => [x,-8,z],
+        panels = siteCanalPanels(terrain, [
+          {line:originalLine}, {line:[[0,0,4],[4,0,4]]}, {line:[[0,0,8],[2,0,8]]}
+        ], bed);
+      const closed = coreRoomWallJoints([{start:0,end:1},{start:1.012,end:2},{start:2.08,end:3}],18);
+      return panels.map(panel => panel.width).join() === '6,6,,4,2' &&
+        panels.filter(panel => panel.width).every(panel => {
+          const courses = siteCanalPanelCourses(panel,.13);
+          return courses.length === 2 && courses[0].bottom === courses[1].top &&
+            courses.at(-1).bottom <= -8 && courses.every(c => SITE_CANAL_PANEL_HEIGHTS.includes(c.height));
+        }) && closed.length === 1 && closed[0][0] === 1;
+    }'''), 'Canal stems use three stock widths and level courses, and wall joints preserve passage widths'
     assert page.evaluate('''() => {
       const { fitted, plan } = siteWorkspace.phase3Plan(model), mesh = meshBuilder();
       if (!fitted?.wheel) return false;

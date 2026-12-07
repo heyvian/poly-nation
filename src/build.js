@@ -844,6 +844,27 @@ function intersectRoomArcs(arcs, clear) {
   return arcs.flatMap(([a,b]) => clear.map(([c,d]) => [Math.max(a,c),Math.min(b,d)]).filter(([c,d]) => d>c));
 }
 
+// The room fit can leave short residual intervals between neighboring walls.
+// Carry the backing across those joints while keeping real circulation gaps.
+function coreRoomWallJoints(rooms, radius) {
+  const spans = rooms.flatMap(room => {
+    const start = mod(room.start, TAU), end = start + room.end - room.start;
+    return end > TAU ? [[0, end - TAU], [start, TAU]] : [[start, end]];
+  }).sort(([a], [b]) => a - b);
+  if (spans.length < 2) return [];
+  const joints = [];
+  let edge = spans[0][1];
+  for (const [start, end] of [...spans.slice(1), [spans[0][0] + TAU, spans[0][1] + TAU]]) {
+    const width = (start - edge) * radius;
+    if (width > 0.0001 && width <= 0.36) {
+      if (edge < TAU) joints.push([edge, Math.min(start, TAU)]);
+      if (start > TAU) joints.push([0, start - TAU]);
+    }
+    edge = Math.max(edge, end);
+  }
+  return joints;
+}
+
 function drawCoreRoomWindow(mesh, outline, low, high, window, name) {
   const { start,end,bottom,top,full } = window, frame = rgb('#526761'),
     depth = (low+high)/2, half = .036/depth, point = outline?.point ?? mesh.ringPoint,
@@ -1128,7 +1149,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       if (layers.slabs) drawCoreSlabEdge(base,y,coreFacadeTallOpenings(model,f,slidePortals));
     }
     if (layers.walls) {
-      const partitionLayer = 'Assembly_Room_Partitions_' + (f + 1), returns = new Set(), windows = new Map(),
+      const partitionLayer = 'Assembly_Room_Partitions_' + (f + 1), returns = new Set(), windows = new Map(), wallRuns = new Map(),
         point = outline?.point ?? ringPoint;
       for (const [index,room] of model.rooms.entries()) {
         if (room.f !== f || room.R - room.r < 0.16) continue;
@@ -1156,6 +1177,12 @@ function buildAssemblyMesh(model, layers, levels, preview) {
             leaf(a,b,start,end,bottom,sill);
             leaf(a,b,start,end,top,soffit);
           };
+        const atriumEdge = Math.abs(room.r-model.r)<.002;
+        for (const [wallRadius, side] of [[room.r, 'inner'], ...(!room.facadeFacing ? [[room.R, 'outer']] : [])]) {
+          const key = side + '/' + wallRadius.toFixed(4);
+          if (!wallRuns.has(key)) wallRuns.set(key,{ radius:wallRadius,side,atrium:side === 'inner' && atriumEdge,rooms:[] });
+          wallRuns.get(key).rooms.push(room);
+        }
         // Extend the backing into the floor joint, including the strip underneath
         // door openings. Keep the room and shared-lobby passages at their fitted sizes.
         if (!room.facadeFacing)
@@ -1203,6 +1230,13 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           windows.set(room,window);
           drawCoreRoomWindow(mesh,outline,room.r,room.r+wall,window,String(index));
         }
+      }
+      mark(partitionLayer, 'Opaque backing at room wall joints');
+      const reserved = atriumHeatClearArcs(model,f);
+      for (const {radius,side,atrium:edge,rooms} of wallRuns.values()) {
+        const joints = coreRoomWallJoints(rooms,radius), inner = side === 'inner', bottom = edge && layers.slabs ? y : base;
+        for (const [a,b] of edge ? intersectRoomArcs(joints,reserved) : joints)
+          sector(inner ? radius : radius-.12,inner ? radius+.12 : radius,a,b,bottom,soffit-bottom,partition,null,false,null,outline);
       }
       drawAtriumRoomFinish(mesh,model,f,storey,atrium,false,windows);
       drawAtriumHeatServices(mesh, model, f, storey, floors, layers.climbing !== false);

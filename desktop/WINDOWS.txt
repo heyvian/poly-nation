@@ -13,7 +13,7 @@ Installed browser data and network project storage are separate from Studio.
 
 Choose Presentation mode in the sidebar for the rationale beside the live Godot
 view. Rehearse all views visits each camera and loads the slide images. Escape
-returns to the previous Studio view.
+returns to the previous Studio view. F11 toggles full screen in either workspace.
 
 Model and Plan show the current site and building. Choose NE axonometric floor
 cuts in the sidebar to isolate a furnished floor. Explore lets you walk at eye
@@ -36,7 +36,8 @@ Open Site life in the left panel to animate the fitted rides and cargo blimp,
 show walkers and cyclists, or show wildlife. Studio uses the motion and
 visibility choices saved in your project. Use Save project as to keep changes.
 Under Character appearance, adjust Blur intensity, Trail length and Character
-opacity. Studio remembers these appearance settings across launches.
+opacity for people, their equipment and wildlife. Studio remembers these
+appearance settings across launches.
 
 Choose Ultra on a dedicated graphics card to enable indirect lighting, contact
 shadows and reflections. Smooth reduces rendering cost. Save screenshot exports
@@ -56,6 +57,8 @@ Show Calgary context adds mapped buildings beyond the West Village boundary.
 Street blocks have a shorter draw distance than the skyline. Map data © OpenStreetMap
 contributors under ODbL 1.0. Contains information licensed under the Open Government
 Licence – City of Calgary. Source credits are in generator/assets/site/calgary-massing.json.
+The western mountain horizon follows actual summit bearings and elevations,
+with ridges estimated between summits. Haze and precipitation reduce visibility.
 Contains information licensed under the Open Government Licence – City of
 Calgary. Source: https://data.calgary.ca/d/cchr-krqg
 

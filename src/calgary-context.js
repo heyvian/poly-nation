@@ -2,7 +2,7 @@
 
 const CALGARY_MASSING_LAYER = 'Desktop_Calgary_Context';
 const CALGARY_CITY_CELL = 320;
-const CALGARY_LAND_RANGE = 5900;
+const CALGARY_LAND_RANGE = 11600;
 
 // The registered study limit includes every design parcel. Keep all outside
 // massing out of that rectangle, including outlines with edges crossing it.
@@ -55,23 +55,28 @@ function drawCalgaryGround(mesh, terrain, buildings, registration, winter) {
     cell.count++;
     bays.set(key, cell);
   }
-  const xs = calgaryGroundAxis(half, terrain.count, bounds[0] - 95, bounds[2] + 95),
-    zs = calgaryGroundAxis(half, terrain.count, bounds[1] - 95, bounds[3] + 95),
+  const westShoulder = Math.max(bounds[2]+360,7400), westEdge = westShoulder+2200,
+    xs = calgaryGroundAxis(half, terrain.count, bounds[0] - 450, westEdge),
+    zs = calgaryGroundAxis(half, terrain.count, bounds[1] - 560, bounds[3] + 650),
     seam = (x,z) => siteTerrainHeight(terrain, clamp(x,-half,half), clamp(z,-half,half));
   function fittedGrade(x, z) {
     const edge = seam(x,z), beyond = Math.max(Math.abs(x), Math.abs(z)) - half;
     if (beyond <= 0) return edge;
     const u = Math.floor(x / sampleSize), v = Math.floor(z / sampleSize);
-    let weighted = 0, total = 0;
-    for (let a = u - 2; a <= u + 2; a++) for (let b = v - 2; b <= v + 2; b++) {
+    let weighted = 0, total = 0, nearest = Infinity;
+    for (let a = u - 4; a <= u + 4; a++) for (let b = v - 4; b <= v + 4; b++) {
       const cell = bays.get(surveyKey(a,b));
       if (!cell) continue;
       const distance = Math.hypot(x - cell.x / cell.count, z - cell.z / cell.count),
-        weight = 1 / (distance + 22) ** 3;
+        weight = (1-clamp(distance/465,0,1))**2 / (distance+48)**2;
+      nearest = Math.min(nearest,distance);
       weighted += cell.grade * weight / cell.count;
       total += weight;
     }
-    return total ? edge + (weighted / total - edge) * clamp(beyond / 180,0,1) : edge;
+    const support = clamp((465-nearest)/220,0,1), fade = clamp((x-westShoulder)/(westEdge-westShoulder),0,1),
+      city = total ? edge+(weighted/total-edge)*clamp(beyond/220,0,1)*support : edge;
+    // Lower the unsurveyed outer strip gradually so its edge falls behind the distant skyline.
+    return city+(-85-city)*fade*fade*(3-2*fade);
   }
   const grid = xs.map(x => zs.map(z => [x,fittedGrade(x,z),z])), valid = new Set(),
     outside = (a,d) => a[0] >= half || d[0] <= -half || a[2] >= half || d[2] <= -half,
@@ -153,7 +158,8 @@ function drawCalgaryContext(mesh, terrain, registration, winter, stock) {
     cells = new Map();
   drawCalgaryRiver(mesh,stock.rivers,terrainGrid,winter);
   for (const building of buildings) {
-    const [x,z] = building.center, range = building.height >= 44 ? 5700 : building.height >= 17 ? 4100 : 2450,
+    const [x,z] = building.center, range = x>2000 ? (building.height>=17 ? 7200 : 5450) :
+      building.height >= 44 ? 5700 : building.height >= 17 ? 4100 : 2450,
       cell = `buildings/${Math.floor(x / CALGARY_CITY_CELL)}/${Math.floor(z / CALGARY_CITY_CELL)}/${range}`;
     if (!cells.has(cell)) cells.set(cell,{ range, buildings:[] });
     cells.get(cell).buildings.push(building);

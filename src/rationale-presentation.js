@@ -46,13 +46,16 @@ function rationaleSiteViews(scene, site, slide) {
     bankCenter = firstTower && drawingMix(firstTower.point,lastTower.point,.5),
     nearTower = monuments.reduce((nearest,tower)=>!nearest ||
       Math.hypot(...sub(tower.point,plan.position)) < Math.hypot(...sub(nearest.point,plan.position)) ? tower : nearest,null),
-    towerDetail = nearTower && shot('Coloured cattail in-pipes',
-      at(nearTower.point,nearTower.level+nearTower.height*.58),13,nearTower.angle+.91,.25),
+    partner = nearTower && monuments.find(tower=>tower!==nearTower && tower.group===nearTower.group),
+    servicePoint = partner ? drawingMix(nearTower.point,partner.point,.5) : nearTower?.point,
+    towerDetail = nearTower && shot('Paired cattail in-pipes and river edge',
+      at(servicePoint,nearTower.level+Math.max(nearTower.height,partner?.height ?? 0)*.55),17,nearTower.angle+1.46,.29,false),
     towerRow = bankCenter && {...shot('West Village north-bank in-pipe line',
       at(bankCenter,(firstTower.level+lastTower.level)/2+4),
       Math.max(29,Math.hypot(...sub(firstTower.point,lastTower.point))*.42),
       Math.atan2(lastTower.point[1]-firstTower.point[1],lastTower.point[0]-firstTower.point[0])+1.42,.91,false),
-      pins:monuments.map(tower=>({point:at(tower.point,tower.level+tower.height+.64),color:tower.color}))},
+      pins:monuments.filter((tower,i)=>tower.group!==monuments[i-1]?.group).map(tower=>
+        ({point:at(tower.point,tower.level+tower.height+.64),color:tower.color}))},
     splashPark = rides?.rinseParks?.find(park=>park.kind==='splash'),
     splash = splashPark && shot(scene.conditions.winter ? 'Practice ice and warming shelter' : 'Splash park and shelter',
       at(splashPark.center,splashPark.level+1),12,splashPark.angle-Math.PI/2+.30,.51),
@@ -78,66 +81,134 @@ function rationaleSiteViews(scene, site, slide) {
     ferris = wheel && shot('Ferris wheel and river bank',at(wheel.at(0,wheel.center),wheel.y+7),28,wheel.normal+.55,.33),
     coaster = coast && shot('Coaster alignment',at(coast.station,siteTerrainHeight(plan.terrain,...coast.station)+7),44,-1.12,.72),
     firehallPoint = boat?.at((boat.rim+boat.back)/2),
-    firehall = firehallPoint && shot('Marine Firehall and launch',at(firehallPoint,boat.roofLevel-.52),21,boat.angle+.36,.73),
+    firehall = firehallPoint && shot('Marine Firehall and launch',at(firehallPoint,boat.roofLevel+.30),19,boat.angle-1.85,.57),
     slot = placed.slots.find(slot=>slot.f===Math.min(3,placed.layers.length-1) && !slot.blocked && dockInUse(slot)),
     cassette = slot && shot('Removable cassette and dock',world([(placed.R+MODULE.depth*.38)*Math.cos(slot.angle),
       buildStorey(placed,slot.f).base+1.4,(placed.R+MODULE.depth*.38)*Math.sin(slot.angle)]),12,slot.angle+bearing+.73,.34),
     cradle = slot && shot('Dock jamb, module frame and support',world([(placed.R+3.6)*Math.cos(slot.angle),
       buildStorey(placed,slot.f).base-.40,(placed.R+3.6)*Math.sin(slot.angle)]),10.3,slot.angle+bearing+.74,.45),
+    circulation = shot('Galleries, bridges and entrances in plan',world([0,firstFloor+9,0]),
+      placed.R+12,placed.lobby.angle+bearing-1.48,1.02,false),
+    riverSide = wheel && shot('The civic ring in its river district',world([0,firstFloor+11,0]),
+      placed.R+43,Math.atan2(wheel.at(0,wheel.center)[1]-plan.position[1],
+        wheel.at(0,wheel.center)[0]-plan.position[0])+.27,.38,false),
     groups = {
       drTitle:[whole,ring], drSite:[towerDetail,towerRow,wells,plantedWalk], dr01:[ring,cassette,roof], dr02:[cassette,backRing],
       dr03:[roof,ring,entry], dr04:[approaches,lobbyInterior,atrium,roofWalk], drAtrium:[atrium,plantedWalk,roof,mast],
       dr05:[forecourt,entry,roofWalk], dr06:[transfer,mast,coaster,ferris], drParcel4:[splash,play,towerRow,ferris],
-      dr07:[entry,firehall], dr08:[lobbyInterior,plantedWalk], dr09:[plantedWalk,whole], dr10:[firehall,backRing],
+      dr07:[entry,firehall], dr08:[lobbyInterior,plantedWalk], dr09:[circulation,plantedWalk,whole], dr10:[firehall,backRing],
       drStructure:[cradle,transfer,backRing], dr11:[timber,cassette,towerDetail], dr12:[roofWalk,whole],
-      drEvolution:[ferris,whole,backRing]
+      drEvolution:[riverSide,whole,backRing,ferris]
     };
   const result = (groups[slide] ?? [whole]).filter(view=>view && (scene.districtWide || view!==towerRow));
   return result.length ? result : [ring];
 }
 
-// The native renderer uses the same written deck and project-relative views.
+// Represent the original graphics as typed blocks so the native deck can
+// draw values, group comparisons and retain headings and their descriptions.
 function studioRationaleDeck(scene, site) {
   const root = document.querySelector('#designRationale'),
     links = new Map([...root.querySelectorAll('.dr-nav a')].map(link=>[link.hash.slice(1),link.textContent.trim()])),
-    content = node => node.textContent.replace(/\s+/g,' ').trim();
+    clean = value=>value.replace(/\s+/g,' ').trim(),
+    content = node => clean(node?.textContent ?? ''),
+    item = node=>{
+      const heading = node.querySelector(':scope > b,:scope > strong'), href = node.querySelector('a')?.getAttribute('href') ?? '';
+      const copy = node.cloneNode(true);
+      copy.querySelector(':scope > b,:scope > strong')?.remove();
+      return {title:content(heading),text:content(copy),href};
+    },
+    evidence = new Map([
+      ['#drSite','assets/rationale/registered-site.webp'],['#drStructure','assets/rationale/dock-section.webp'],
+      ['#dr04','assets/rationale/circulation-axo.webp']
+    ]);
+  function figure(node) {
+    const caption = node.querySelector('figcaption'), details = caption?.querySelector('.dr-project-image-source'),
+      copy = caption?.cloneNode(true), image = node.querySelector('img'), weights = node.querySelector('.dr-score-chart'),
+      journey = node.querySelector('.dr-journey'), process = node.querySelector('.dr-process'),
+      example = node.querySelector('.dr-score-example'), key = node.querySelector('.dr-relationship-key');
+    copy?.querySelectorAll('.dr-project-image-source,button').forEach(element=>element.remove());
+    const note = {text:content(copy),credit:content(details)};
+    if (image?.getAttribute('src')?.startsWith('assets/'))
+      return {kind:'figure',image:image.getAttribute('src'),description:image.alt,...note};
+    if (weights) return {kind:'bars',title:'Encounter weights',rows:[...weights.querySelectorAll('.dr-weight')].map(row=>{
+      const bar = row.querySelector('i');
+      return {label:content(row.querySelector('span')),value:content(row.querySelector('b')),
+        amount:parseFloat(bar.style.width)/100,color:bar.style.backgroundColor};
+    }),...note};
+    if (journey) return {kind:'flow',title:'A visit through the building',steps:[...journey.children].map(node=>
+      node.localName==='ul' ? [...node.children].map(item) : [item(node)]),...note};
+    if (process) return {kind:'flow',title:'A matched comparison',steps:[...process.children].map(node=>[item(node)]),...note};
+    if (example) return {kind:'calculation',title:content(example.querySelector('h3')),intro:content(example.querySelector('p')),
+      rows:[...example.querySelectorAll('dl>div')].map(row=>[content(row.querySelector('dt')),content(row.querySelector('dd'))]),...note};
+    if (key) return {kind:'cards',items:[...key.children].map(item),...note};
+    return null;
+  }
   function blocks(parent) {
     return [...parent.children].flatMap(node=>{
       const tag = node.localName;
-      if (tag === 'figure') {
-        const image = node.querySelector('img'), caption = node.querySelector('figcaption');
-        return image && image.getAttribute('src').startsWith('assets/') ?
-          [{kind:'figure', image:image.getAttribute('src'), description:image.alt, text:caption ? content(caption) : ''}] :
-          blocks(node);
+      if (tag==='figure') {
+        const visual = figure(node);
+        return visual ? [visual] : blocks(node);
       }
-      if (tag === 'table') {
-        return [{kind:'table',rows:[...node.rows].map(row=>[...row.cells].map(cell=>content(cell)))}];
-      }
-      if (['h2','button','nav','script','input','dialog'].includes(tag)) return [];
-      if (['h3','h4','summary','p','li','dt','dd','span','figcaption','blockquote'].includes(tag)) {
-        const text = content(node);
-        if (!text) return [];
-        if (tag === 'li' || tag === 'blockquote') return [{kind:'body',text:tag==='li' ? '• '+text : text}];
-        return [{kind:['h3','h4','summary','dt'].includes(tag) ? 'heading' : tag==='span' ? 'kicker' : 'body',text}];
-      }
-      if (tag === 'img') {
-        const image = node.getAttribute('src');
-        return image?.startsWith('assets/') ? [{kind:'figure',image,description:node.alt,text:''}] : [];
+      if (node.matches('.dr-media-pair,.dr-pair') && node.childElementCount>1 &&
+          [...node.children].every(child=>child.localName==='figure' && figure(child)?.kind==='figure'))
+        return [{kind:'comparison',items:[...node.children].map(figure)}];
+      if (node.matches('.dr-water-systems,.dr-summary'))
+        return [{kind:'cards',items:[...node.children].map(card=>({title:content(card.querySelector('h3')),
+          text:[...card.querySelectorAll('p')].map(content).join(' ')}))}];
+      if (tag==='table') return [{kind:'table',rows:[...node.rows].map(row=>[...row.cells].map(content))}];
+      if (tag==='ul' || tag==='ol') return [{kind:'list',items:[...node.children].map(item)}];
+      if (node.matches('.dr-evidence-links')) return [{kind:'evidence',title:content(node.querySelector('h3')),
+        items:[...node.querySelectorAll('ul>li')].map(row=>({...item(row),image:evidence.get(item(row).href)}))}];
+      if (node.matches('h2,button,nav,script,input,dialog,.dr-section-heading,.dr-kicker,.dr-lead')) return [];
+      if (['h3','h4','summary','p','dt','dd','figcaption','blockquote'].includes(tag)) {
+        const value = content(node);
+        return value ? [{kind:['h3','h4','summary','dt'].includes(tag) ? 'heading' : 'body',text:value}] : [];
       }
       return blocks(node);
     });
   }
+  const overview = site.plan?.rinseMonuments?.towers.length ? studioRiverDiagram(site) : null;
   return [...root.querySelectorAll('.dr-hero, article.dr-section')].map(slide=>{
-    const heading = slide.querySelector('h2'), id = slide.id || heading.id;
-    return {id, title:content(heading), topic:links.get(id) ?? content(heading), blocks:blocks(slide),
+    const heading = slide.querySelector('h2'), id = slide.id || heading.id, contentBlocks = blocks(slide);
+    const leading = {dr08:'bars',dr09:'flow',dr12:'evidence'}[id],
+      lead = leading ? contentBlocks.findIndex(block=>block.kind===leading) : -1;
+    if (lead>0) contentBlocks.unshift(...contentBlocks.splice(lead,1));
+    if (id==='drSite' && overview) contentBlocks.unshift(overview);
+    return {id,title:content(heading),topic:links.get(id) ?? content(heading),
+      eyebrow:content(slide.querySelector('.dr-kicker,.dr-section-heading>span')),
+      lead:content(slide.querySelector('.dr-lead,.dr-section-heading>p')),blocks:contentBlocks,
       views:rationaleSiteViews({...scene,districtWide:true},site,id)};
   });
+}
+
+function studioRiverDiagram({plan,registration}) {
+  const bank = westVillageNorthBank(), towers = plan.rinseMonuments.towers,
+    map = p=>westVillageToPage(p,registration).map(value=>value.toFixed(2)).join(','),
+    start = bank[0], end = bank.at(-1), top = Math.min(...bank.map(p=>p[1]))-51,
+    bottom = Math.max(...bank.map(p=>p[1]))+66,
+    shore = bank.map(p=>p.join(',')).join(' '),
+    line = plan.rinseMonuments.feed.slice(0,2).map(([x,,z])=>map([x,z])).join(' '),
+    ring = map(plan.position).split(',');
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+[start[0]-13,top,end[0]-start[0]+26,bottom-top].join(' ')+'">'+
+    '<rect x="'+(start[0]-13)+'" y="'+top+'" width="'+(end[0]-start[0]+26)+'" height="'+(bottom-top)+'" fill="#e7e8dc"/>'+
+    '<polygon points="'+start[0]+','+top+' '+end[0]+','+top+' '+[...bank].reverse().map(p=>p.join(',')).join(' ')+'" fill="#bfd3d2"/>'+
+    '<polyline points="'+shore+'" fill="none" stroke="#557c77" stroke-width="2"/>'+
+    '<polyline points="'+line+'" fill="none" stroke="#345f95" stroke-width="2.6" stroke-dasharray="5 4"/>'+
+    '<circle cx="'+ring[0]+'" cy="'+ring[1]+'" r="12" fill="#133f34" stroke="#fffaf1" stroke-width="2"/>'+
+    towers.map(tower=>{
+      const [x,y] = map(tower.point).split(',');
+      return '<circle cx="'+x+'" cy="'+y+'" r="3.7" stroke="#fffaf1" fill="'+tower.color+'"/>';
+    }).join('')+'</svg>';
+  return {kind:'diagram',title:'The northern river edge',svg,
+    text:'Paired in-pipes trace the Bow River. The dashed connection leads to the Poly Nation core.'};
 }
 
 function initRationalePresentation(root, inputs) {
   const panel = root.querySelector('#drLiveSite'), canvas = root.querySelector('#drLiveCanvas'),
     toggle = root.querySelector('#drPresent'), chooser = root.querySelector('#drLiveView'),
     conditionsLabel = root.querySelector('#drLiveConditions'), marker = root.querySelector('#drLiveMarker'),
+    cover = root.querySelector('#drLiveFade'),
     reduce = matchMedia('(prefers-reduced-motion: reduce)'),
     camera = { az:-.94,el:.65,zoom:1,pan:0,panX:0,fov:52 };
   let context, renderer, fallback, scene, source, key, lightKey, site, views = [], current, slideId,
@@ -166,6 +237,7 @@ function initRationalePresentation(root, inputs) {
     cancelAnimationFrame(flight);
     flight = 0;
     travel = null;
+    cover.style.opacity = '0';
   }
 
   function frame(index, animate = true) {
@@ -184,14 +256,22 @@ function initRationalePresentation(root, inputs) {
       mesh.orbitPivot = drawingMix(from.target,incoming.target,t);
       camera.zoom = (from.half*(scale/from.half)**t)/baseViewHalf(mesh,camera,aspect());
     };
-    if (!animate || reduce.matches || incoming.interior || previous?.interior) { finish(1); present(); return; }
+    if (!animate || reduce.matches) { finish(1); present(); return; }
+    const cut = incoming.interior || previous?.interior || incoming.pins || previous?.pins ||
+      Math.hypot(...sub(incoming.target,from.target))>165;
     travel = incoming;
-    let start;
+    let start, switched = false;
     const move = now => {
       if (!isVisible()) { stopFlight(); return; }
       start ??= now;
-      const t = clamp((now-start)/1050,0,1);
-      finish(t*t*(3-2*t));
+      const t = clamp((now-start)/(cut ? 385 : 1050),0,1);
+      if (cut) {
+        cover.style.opacity = String(t<.40 ? t/.40 : (1-t)/.60);
+        if (t>=.40 && !switched) {
+          finish(1);
+          switched = true;
+        }
+      } else finish(t*t*(3-2*t));
       if (t < 1) flight = requestAnimationFrame(move);
       else stopFlight();
       present();

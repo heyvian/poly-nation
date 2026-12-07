@@ -194,7 +194,11 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
   }
 }
 
-// A straight panel can be clipped at its ends without moving the construction joints or paint seed.
+const SITE_CANAL_PANEL_WIDTHS = [6, 4, 2];
+const SITE_CANAL_PANEL_HEIGHTS = [1.2, 2.4, 3.6, 4.8, 6];
+
+// Keep the precast grid measured from the original bank so site crops and
+// access cuts do not change the panel sizes or the location of their joints.
 function siteCanalPanels(terrain, banks, proposedBed) {
   const panels = [];
   for (const { line, originalLine = line, inward } of banks) {
@@ -206,31 +210,46 @@ function siteCanalPanels(terrain, banks, proposedBed) {
       along = ([px, , pz]) => (px - x) * dx + (pz - z) * dz,
       at = (station, height, offset = 0) => [x + station * dx + offset * nx, height, z + station * dz + offset * nz],
       [start, end] = line.map(along),
-      divisions = Math.max(1, Math.ceil(length / 5.8)), step = length / divisions,
       runSeed = Math.imul(Math.round(x * 100), 0x45d9f3b) ^ Math.imul(Math.round(z * 100), 0x119de1f3) ^
         Math.imul(Math.round(u * 100 + v), 0x1b873593),
       grade = s => { const [px, , pz] = at(s, level); return siteTerrainHeight(terrain, px, pz); },
       run = { key: [x,z,u,v].join('/'), length, level, seed: runSeed, reverse: dx * nz - dz * nx < 0, grade, at };
-    for (let i = Math.max(0, Math.floor(start / step)); i < divisions && i * step < end; i++) {
-      const a = i * step, b = (i + 1) * step, from = Math.max(start, a), to = Math.min(end, b);
+    for (let i = 0, station = 0; station < end - 0.015; i++) {
+      const a = station, width = SITE_CANAL_PANEL_WIDTHS.find(value => value <= length - a + 1e-6),
+        b = Math.min(length, width ? a + width : length), from = Math.max(start, a), to = Math.min(end, b),
+        complete = width !== undefined && from <= a + 1e-6 && to >= b - 1e-6;
+      station = b;
       if (to - from < 0.015) continue;
-      const slope = (first, last) => (s) => first + (last - first) * (s - a) / step,
-        bed = slope(proposedBed(at(a, level))[1], proposedBed(at(b, level))[1]),
-        top = slope(Math.max(level + 0.32, grade(a) + 0.025), Math.max(level + 0.32, grade(b) + 0.025)),
-        seed = (runSeed ^ Math.imul(i + 1, 0x27d4eb2d)) >>> 0;
-      panels.push({ from, to, at, top, bed, level, seed, run, intact: from <= a + 0.015 && to >= b - 0.015 });
+      const slope = (first, last) => s => first + (last - first) * (s - a) / (b - a);
+      const bed = slope(proposedBed(at(a, level))[1], proposedBed(at(b, level))[1]),
+        top = slope(Math.max(level + 0.32, grade(a) + 0.025), Math.max(level + 0.32, grade(b) + 0.025));
+      const seed = (runSeed ^ Math.imul(i + 1, 0x27d4eb2d)) >>> 0;
+      panels.push({ from, to, at, top, bed, level, seed, run, width: complete ? width : null });
     }
   }
   return panels;
 }
 
+function siteCanalPanelCourses(panel, copingDepth) {
+  if (!panel.width) return [];
+  const low = Math.min(panel.bed(panel.from),panel.bed(panel.to)),
+    crown = Math.min(panel.top(panel.from),panel.top(panel.to)) - copingDepth,
+    tallest = SITE_CANAL_PANEL_HEIGHTS.at(-1), courses = [];
+  for (let top = crown; top > low + 1e-6;) {
+    const height = SITE_CANAL_PANEL_HEIGHTS.find(h => h >= top - low - 1e-6) ?? tallest;
+    courses.push({ top, bottom:top-height, height });
+    top -= height;
+  }
+  return courses;
+}
+
 // Each canal bank is a retaining stem with a landward base and a coping following the local grade.
 function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail, canalGraffiti, graffitiSite, artBanks, cleanBanks = [] }) {
-  const panels = siteCanalPanels(terrain, banks, proposedBed);
+  const copingDepth = 0.13, panels = siteCanalPanels(terrain, banks, proposedBed)
+    .map(panel => ({ ...panel, courses:canalWallDetail ? siteCanalPanelCourses(panel,copingDepth) : [] }));
   if (!panels.length) return;
   const concrete = rgb('#bcc1c2'), footing = rgb('#939e9f'), coping = rgb('#d2d5d0'),
-    joint = rgb('#879194'), tie = rgb('#798588'), splash = rgb('#8d9ca2'),
-    copingDepth = 0.13;
+    joint = rgb('#879194'), tie = rgb('#798588'), splash = rgb('#8d9ca2');
   const face = ({ from, to, at }, low, high, color) =>
     mesh.quad(at(from, low(from)), at(to, low(to)), at(to, high(to)), at(from, high(from)), color);
   function volume(panel, low, high, front, back, color, waterline = null) {
@@ -250,35 +269,49 @@ function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail
     mesh.quad(b, c, g, f, color);
   }
   const stemTop = (panel) => (s) => panel.top(s) - copingDepth;
-  mesh.mark('Site_Canal_Concrete_Walls', 'Concrete retaining stems along the proposed canal');
+  mesh.mark('Site_Canal_Concrete_Walls', 'Standard precast panels and cast-in-place closures');
   for (const panel of panels) {
-    const { top, bed, seed, level } = panel, variation = (seed % 19 - 9) * 0.0028,
+    const { top, bed, seed, level, courses } = panel, variation = (seed % 19 - 9) * 0.0028,
       shade = concrete.map(value => value + variation);
     if (!canalWallDetail) {
       face(panel, bed, top, shade);
       continue;
     }
-    const high = stemTop(panel), waterline = (s) => Math.min(level + 0.095, high(s) - 0.016);
-    volume(panel, bed, high, 0, -0.32, shade, waterline);
+    const high = stemTop(panel);
+    const stem = (low,top) => {
+      const waterline = level + 0.095,
+        split = Math.max(low(panel.from),low(panel.to)) < waterline && Math.min(top(panel.from),top(panel.to)) > waterline;
+      volume(panel,low,top,0,-0.32,top(panel.from)<=waterline && top(panel.to)<=waterline ? splash : shade,
+        split ? () => waterline : null);
+    };
+    if (!courses.length) {
+      stem(bed,high);
+      continue;
+    }
+    for (const course of courses) stem(() => course.bottom,() => course.top);
   }
   if (!canalWallDetail) return;
 
   mesh.mark('Site_Canal_Concrete_Footings', 'Landward footing below the canal bed');
-  for (const panel of panels) volume(panel, s => panel.bed(s) - 0.34, panel.bed, 0.09, -0.70, footing);
+  for (const panel of panels) {
+    const base = panel.courses.at(-1)?.bottom,
+      bearing = base === undefined ? panel.bed : () => base;
+    volume(panel, s => bearing(s) - 0.34, bearing, 0.09, -0.70, footing);
+  }
 
   mesh.mark('Site_Canal_Concrete_Details', 'Concrete coping, panel joints and formwork ties');
   for (const panel of panels) {
-    const { from, to, at, top, level } = panel, high = stemTop(panel);
+    const { from, to, at, top, level, courses } = panel,
+      high = courses.length ? () => courses[0].top : stemTop(panel);
     volume(panel, high, top, 0.042, -0.50, coping);
     mesh.line(at(from, high(from), 0.044), at(to, high(to), 0.044), joint);
-    if (panel.intact) mesh.line(at(from, level + 0.055, 0.009), at(from, high(from), 0.009), joint);
-    // Casting lifts share a water datum, continuing between retaining panels as the grade changes.
-    const exposed = Math.min(high(from), high(to));
-    for (let y = level + 1.28; y + 0.10 < exposed; y += 1.28) {
-      const seam = (station, offset) => at(station, y + offset, 0.008);
-      mesh.quad(seam(from, 0), seam(to, 0), seam(to, 0.023), seam(from, 0.023), joint);
-    }
-    if (!panel.intact || to - from < 1.15) continue;
+    if (!courses.length) continue;
+    // Back the joint with the panel itself, even when the line is visible up close.
+    const foot = Math.max(courses.at(-1).bottom,Math.min(panel.bed(from),panel.bed(to)));
+    mesh.quad(at(from,foot,.008),at(from+.016,foot,.008),
+      at(from+.016,high(from),.008),at(from,high(from),.008),joint);
+    for (const {top:y} of courses.slice(1))
+      mesh.quad(at(from,y-.008,.008),at(to,y-.008,.008),at(to,y+.008,.008),at(from,y+.008,.008),joint);
     for (const fraction of [0.26, 0.74]) {
       const s = from + (to - from) * fraction, y = high(s) - 0.32;
       if (y < level + 0.22) continue;

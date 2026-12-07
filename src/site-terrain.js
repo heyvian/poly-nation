@@ -526,6 +526,7 @@ function siteAssemblyMesh(
       ? [0, assembly.H * 0.47, 0]
       : [siteX, foundation + assembly.H * 0.47, siteZ],
     foundation,
-    ...(includeTerrain && supportPlan ? { districtExtent: contextRadius } : {})
+    ...(includeTerrain && supportPlan ? { districtExtent: contextRadius,
+      ...(!relative && { siteDatum:terrain.datum, siteSnow:winter }) } : {})
   };
 }

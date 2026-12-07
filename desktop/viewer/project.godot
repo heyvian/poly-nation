@@ -10,6 +10,7 @@ config/features=PackedStringArray("4.6", "Forward Plus")
 window/size/viewport_width=1500
 window/size/viewport_height=940
 window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [physics]
 3d/physics_engine="Jolt Physics"

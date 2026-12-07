@@ -1,5 +1,13 @@
 # Changelog
 
+## Studio 0.3.59
+
+- Lay out the presentation with diagrams, bar charts, comparisons and separate source notes. Add full-screen Studio and presentation with **F11**, plus short fades for camera cuts.
+- Give walkers a slower, grounded stride. Include animals and visitor equipment in the exposure settings. Let visitors take clearance-checked detours on dry grass and through the atrium. Keep wheelchair routes clear of stair flights.
+- Refine both swing companions’ seated fit and wind-driven hair. Extend the western Calgary context with 595 surveyed buildings and add a weather-responsive Rocky Mountain horizon based on mapped summit coordinates and elevations.
+- Fit denser pairs of taller, staggered cattail in-pipes along the north bank. Seat snow drifts into the grade and roof deck.
+- Back narrow room-wall joints, keep dock landings and stairs clear of gantry footing envelopes, and use straight canal panels in three stock widths and five stock heights.
+
 ## Studio 0.3.58
 
 - Fit the complete north-bank line in the native presentation, clip markers to the live view, and improve text contrast for keyboard navigation. Reuse the scene cache from 0.3.57.

@@ -177,7 +177,7 @@ function westVillageNorthBank() {
 // In-pipe monuments follow the registered northern shore. Vary the height,
 // keeping a common landward alignment and moving along it to clear crossings.
 function fitSiteRinseMonuments(model, plan, registration, context) {
-  if (!registration || !plan.surface?.existing.length) return null;
+  if (!registration || !plan.surface?.existing?.length) return null;
   const [left,top,right,bottom] = WEST_VILLAGE_PLAN.limits,
     inStudy = point=>{const [x,y] = westVillageToPage(point,registration); return x>=left && x<=right && y>=top && y<=bottom;},
     bank = siteDistrictRoute(westVillageNorthBank().map(point=>westVillageToGround(point,registration))),
@@ -189,13 +189,18 @@ function fitSiteRinseMonuments(model, plan, registration, context) {
       {height:8.6,head:3.05,radius:.66,color:'#6f948b',band:'#bdc494'},
       {height:13.3,head:4.05,radius:.91,color:'#7a649d',band:'#c7a7cf'},
       {height:6.8,head:2.55,radius:.59,color:'#b28254',band:'#e7c491'}
-    ], towers = [], count = Math.max(4,Math.ceil(bank.length/112));
-  for (let index=0;index<count;index++) {
-    const nominal = bank.length*(index+.5)/count, style = types[index%types.length],
-      type = {...style,height:style.height+Math.floor(index/types.length)*.19};
+    ], towers = [], count = Math.max(3,Math.ceil(bank.length/79));
+  // Group the visible pipes at service intervals. Each pair leaves room for
+  // access along the bank while connecting to the same buried collector.
+  const pairs = Array.from({length:count},(_,group)=>[-4.2,4.2].map((spread,i)=>({
+    group, nominal:bank.length*(group+.5)/count+spread,
+    type:types[(group*3+i)%types.length]
+  }))).flat();
+  for (const {group,nominal,type:profile} of pairs) {
+    const type = {...profile,height:profile.height*1.24,head:profile.head*1.23,radius:profile.radius*1.27};
     let tower;
     for (const setback of [5.4,7.5,9.6,11.7,13.8]) {
-      for (const shift of [0,-3,3,-6,6,-10,10,-16,16,-23,23,-33,33]) {
+      for (const shift of [0,-2,2,-4,4,-7,7,-11,11,-16,16]) {
         const station = nominal+shift, edge = bank.at(station), {angle} = bank.locate(station),
           landward = westVillageToPage(siteLine(edge,angle,3)(0),registration)[1] >
             westVillageToPage(edge,registration)[1] ? 1 : -1,
@@ -204,11 +209,11 @@ function fitSiteRinseMonuments(model, plan, registration, context) {
           region = siteDistrictRegion(bounds), face = bounds.map(([x,z])=>[x,0,z]),
           levels = [...bounds,point].map(p=>siteTerrainHeight(plan.terrain,...p)),
           base = Math.min(...levels)-.14, level = Math.max(...levels)+.05;
-        if (station < 3 || station > bank.length-3 || station-(towers.at(-1)?.station ?? -Infinity) < 13 ||
+        if (station < 3 || station > bank.length-3 || station-(towers.at(-1)?.station ?? -Infinity) < (group===towers.at(-1)?.group ? 5.6 : 18) ||
             level-base > 1.85 || water.overlapsFootprint(bounds) ||
             !bounds.every(inStudy) || context(bounds,base,level+type.height+.85) ||
             occupied(region).some(({planes})=>trimDrawingFace(face,planes).length>=3)) continue;
-        tower = { ...type, point, bounds, base, level, station, setback, angle };
+        tower = { ...type, height:type.height+(group%5)*.15, point, bounds, base, level, station, setback, angle, group };
         break;
       }
       if (tower) break;

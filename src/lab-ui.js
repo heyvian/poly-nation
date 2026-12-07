@@ -150,6 +150,7 @@ function releaseModelRenderer(canvas, gl, renderer, software) {
     for (const pass of [renderer.weatherSky,renderer.weatherDrops]) if (pass) {
       if (pass.position >= 0) gl.disableVertexAttribArray(pass.position);
       gl.deleteBuffer(pass.buffer);
+      if (pass.ridge) gl.deleteTexture(pass.ridge);
       gl.deleteProgram(pass.program);
     }
     if (renderer.city) gl.deleteBuffer(renderer.city.buffer);
@@ -1262,7 +1263,7 @@ function paintWebGL(
       ? { ...(camera.basis ?? orbitBasis(camera)), target: camera.eye, half: Math.tan((camera.fov ?? 60) * Math.PI / 360) }
       : modelProjection(gpu.mesh, camera, aspect);
   const weather = district?.weather, seconds = performance.now()/1000;
-  if (weather) drawWebWeatherSky(gl,gpu,{back,right,up,half,perspective,aspect},seconds);
+  if (weather) drawWebWeatherSky(gl,gpu,{back,right,up,half,perspective,aspect,target},seconds);
   gl.useProgram(gpu.p);
   const u = gpu.u;
   gl.uniform4f(u.uWeather,weather?.haze ?? 0,weather?.wind ?? 0,seconds*(weather?.wind ?? 0)*.13,0);
@@ -1337,8 +1338,8 @@ function paintWebGL(
     depth = Math.hypot(extent + Math.abs(pivotX), extent + Math.abs(pivotZ), H) + 32;
   gl.uniform1f(u.uDepth, Math.max(500, depth));
   const city = gpu.city?.visible ? gpu.city : null;
-  const far = city ? 6500 : 2600, near = 0.065;
-  if (city && !perspective) gl.uniform1f(u.uDepth,Math.max(6500,depth));
+  const far = city ? 12100 : 2600, near = 0.065;
+  if (city && !perspective) gl.uniform1f(u.uDepth,Math.max(far,depth));
   gl.uniform3f(u.uLens, Number(Boolean(perspective)), (far + near) / (far - near), 2 * far * near / (far - near));
   gl.uniform4f(u.uTint, 0, 0, 0, 0);
   gl.uniform4f(u.uCrowd,0,0,0,1);

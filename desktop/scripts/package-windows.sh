@@ -17,6 +17,7 @@ mkdir -p "$stage/generator/desktop/baker" "$stage/viewer"
 version=$(tr -d '\r\n' < "$app_root/desktop/viewer/version.txt")
 printf 'Exporting Poly Nation Studio %s\n' "$version"
 tar -C "$app_root/desktop/viewer" --exclude='./.godot' --exclude='./dist' -cf - . | tar -C "$stage/viewer" -xf -
+cp "$app_root/assets/site/rockies-horizon.png" "$stage/viewer/"
 cp "$template" "$stage/windows-template.exe"
 printf '\ncustom_template/release="%s"\napplication/file_version="%s.0"\napplication/product_version="%s.0"\n' \
   "$stage/windows-template.exe" "$version" "$version" >> "$stage/viewer/export_presets.cfg"

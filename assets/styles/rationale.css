@@ -242,3 +242,11 @@
   .dr-reading-tools, .dr-live { display: none !important; }
   .dr-presenting .dr-wrap { overflow: visible; }
 }
+
+.dr-live-fade {
+  position: absolute;
+  inset: 0;
+  background: #142820;
+  opacity: 0;
+  pointer-events: none;
+}

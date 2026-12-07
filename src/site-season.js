@@ -249,14 +249,16 @@ function drawSiteGroves(mesh, plan, registration, forests, layout, winter) {
 function drawSnowDrift(mesh, [x,z], grade, width, depth, height, phase) {
   const pale = rgb('#eef3f6'), shaded = rgb('#d8e5eb'), ridge = rgb('#e7eef2'),
     at = (i, fraction, y) => {
-      const t=i*TAU/8+phase, rx=width*fraction*Math.cos(t)/2, rz=depth*fraction*Math.sin(t)/2;
+      const t=i*TAU/14+phase, rx=width*fraction*Math.cos(t)/2, rz=depth*fraction*Math.sin(t)/2;
       return [x+rx, grade(x+rx,z+rz)+y, z+rz];
     },
     top = [x+width*0.08,grade(x,z)+height,z-depth*0.09];
-  for (let i=0; i<8; i++) {
-    const a=at(i,1,0.014), b=at(i+1,1,0.014),
-      p=at(i,0.54,height*0.64), q=at(i+1,0.54,height*0.62);
-    mesh.quad(a,p,q,b,i%3 ? ridge : shaded);
+  for (let i=0; i<14; i++) {
+    const a=at(i,1,-0.036), b=at(i+1,1,-0.036),
+      shoulder=at(i,0.80,height*.25), edge=at(i+1,0.80,height*.25),
+      p=at(i,0.49,height*0.67), q=at(i+1,0.49,height*0.67);
+    mesh.quad(a,shoulder,edge,b,i%3 ? ridge : shaded);
+    mesh.quad(shoulder,p,q,edge,ridge);
     mesh.tri(p,top,q,i%3 ? pale : ridge);
   }
 }
@@ -344,14 +346,14 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
       const a = start + (end - start) * i / count, b = start + (end - start) * (i + 1) / count,
         inner = r0 + 0.06 + 0.035 * Math.cos(a * 27), outer = r1 - 0.10 + 0.08 * Math.cos(b * 23),
         high = roofY + 0.12 + 0.071 * Math.sin(a * 17 + 3) ** 2;
-      mesh.sector(inner, outer, a + plan.angle, b + plan.angle, roofY + 0.012, high - roofY - 0.012, snow);
+      mesh.sector(inner, outer, a + plan.angle, b + plan.angle, roofY - 0.021, high - roofY + 0.021, snow);
     }
   }
   if (r1 > r0 + 0.58) for (const [start, end] of openArcs(reserved)) {
     const radius = r1 - 0.63;
     for (let angle = start + 0.7 / radius; angle < end - 0.6 / radius; angle += (2.1 + sample() * 1.8) / radius) {
       const center = siteLine(plan.position, angle + plan.angle)(radius);
-      drawSnowDrift(mesh, center, () => roofY + 0.14,
+      drawSnowDrift(mesh, center, () => roofY + 0.024,
         0.92 + sample() * 0.56, 0.56 + sample() * 0.45, 0.17 + sample() * 0.26, angle);
     }
   }
@@ -362,7 +364,7 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
       radius = Math.min((zone.R+zone.r)/2,model.R-model.roofPlan.walk-width/2-0.14),
       p = siteLine(plan.position,angle)(radius);
     if (radius<model.r+0.6) continue;
-    drawSnowDrift(mesh,p,()=>plan.foundation+y+0.08,width,0.94,0.24,sample()*TAU);
+    drawSnowDrift(mesh,p,()=>plan.foundation+y+0.018,width,0.94,0.24,sample()*TAU);
   }
 }
 

@@ -69,7 +69,12 @@ function siteRideAccess(terrain, water, start, finish, high, width, clear = () =
   return { at, width, axis, levels, stair, cuts, terrain: bankCut ? terrain : null, water };
 }
 
-function siteWaterRideApproach(terrain, water, geometry, width, elevation, clear, context, network) {
+function siteWaterRideAccessFootprint(start, finish, width) {
+  return siteFootprintAt(drawingMix(start,finish,0.5),width+0.28,
+    Math.hypot(...sub(finish,start))+0.26,Math.atan2(finish[1]-start[1],finish[0]-start[0]));
+}
+
+function siteWaterRideApproach(terrain, water, geometry, width, elevation, clear, context, network, clearAccess) {
   const { at, from, to, center, bank, kind } = geometry,
     cutBank = kind !== 'wheel',
     fixed = kind === 'wheel' ? center - 3.12 : kind === 'swing' ? (from + to) / 2 - 2.11 : from + 0.81;
@@ -77,7 +82,7 @@ function siteWaterRideApproach(terrain, water, geometry, width, elevation, clear
   for (const shore of cutBank ? [bank-1.4, bank-3.4, bank-6.75, bank-11, bank-16, bank-23] : [bank - 0.35, from - 1.25, bank - 1.8, bank - 4.4]) {
     for (const along of [0, -3, 3, -5.5, 5.5, -8, 8, -11, 11, -15, 15, -19, 19]) {
       const start = at(along, shore), finish = at(0, fixed);
-      if (water.overlaps(start, 0.68)) continue;
+      if (water.overlaps(start, 0.68) || !clearAccess(siteWaterRideAccessFootprint(start,finish,width))) continue;
       const approach = siteRideAccess(terrain, water, start, finish, elevation, width, clear, cutBank ? context : null);
       if (!approach) continue;
       if (!cutBank) return { approach, landing: finish };
@@ -85,7 +90,8 @@ function siteWaterRideApproach(terrain, water, geometry, width, elevation, clear
         end = nearest?.distance > 1e-5 ? start.map((x, i) => x + (nearest.point[i] - x) * Math.min(1, gap / nearest.distance)) : start,
         distance = Math.hypot(...sub(end, start)), sample = Math.max(1, Math.ceil(distance / 0.44)),
         // Prefer landings that can join a district path on the same bank.
-        linked = distance < 0.25 || distance <= 25 && Array.from({ length: sample + 1 }, (_, i) =>
+        linked = distance < 0.25 || distance <= 25 && clearAccess(siteWaterRideAccessFootprint(start,end,width)) &&
+          Array.from({ length: sample + 1 }, (_, i) =>
           start.map((x, axis) => x + (end[axis] - x) * i / sample)).every(p =>
           clear(p, 0.85) && !water.overlaps(p, 0.78) && !context(siteFootprintAt(p, 1.50), 0, Infinity, false)),
         score = approach.levels.at(-1)[0] + Math.abs(along) * 0.22 + (linked ? distance : 32);
@@ -98,7 +104,8 @@ function siteWaterRideApproach(terrain, water, geometry, width, elevation, clear
   return best;
 }
 
-function siteWaterRideFit(kind, point, terrain, water, surface, registration, clear, pierClear, context, network, accept = ride => ride) {
+function siteWaterRideFit(kind, point, terrain, water, surface, registration, clear, pierClear, context, network,
+  clearAccess, accept = ride => ride) {
   // The river wheel boards from the Bow River bank. The smaller rides use the proposed canal branches.
   const river = kind === 'wheel', proposed = river ? surface?.existing : surface?.proposed;
   if (!proposed?.length) return null;
@@ -131,7 +138,7 @@ function siteWaterRideFit(kind, point, terrain, water, surface, registration, cl
       }
       if (piers.length !== 4) continue;
       const position = { kind, origin, normal, tangent, center, water: level, y: base, at, piers, bank, from, to },
-        access = siteWaterRideApproach(terrain, water, position, 3.25, level + 0.47, clear, context, network);
+        access = siteWaterRideApproach(terrain, water, position, 3.25, level + 0.47, clear, context, network, clearAccess);
       if (access) return { ...position, ...access };
       continue;
     }
@@ -143,7 +150,7 @@ function siteWaterRideFit(kind, point, terrain, water, surface, registration, cl
       level - 0.2, level + (kind === 'swing' ? 13 : 2.4), false)) continue;
     const position = { kind, origin, normal, tangent, from, to, bank, water: level, at, supports },
       access = siteWaterRideApproach(terrain, water, position, kind === 'swing' ? 1.95 : 1.62,
-        level + (kind === 'swing' ? 0.64 : 0.35), clear, context, network);
+        level + (kind === 'swing' ? 0.64 : 0.35), clear, context, network, clearAccess);
     const fit = access && accept({ ...position, ...access });
     if (fit) return fit;
   }
@@ -187,6 +194,9 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
     rinseParks = project?.rinseParks ?? [], rinseVolumes = siteRinseVolumes(project),
     context = siteRinseContext(siteDistrictObstacles(registration,terrain,surface),rinseVolumes),
     network = siteDistrictVectors(registration, WEST_VILLAGE_CIRCULATION),
+    pierRegions = siteDistrictIndex(siteRunwayPierFootprints(project)),
+    clearAccess = points => !pierRegions(siteDistrictRegion(points)).some(({planes}) =>
+      trimDrawingFace(points.map(([x,z]) => [x,0,z]),planes).length >= 3),
     stationRegions = siteDistrictIndex(project?.gantryBoarding?.protection ?? []),
     onRinseWorks = (p,padding) => rinseVolumes.some(region=>overlapsDockRegion(region,p,padding)),
     clear = (p, padding) => p.every(value => Math.abs(value) < terrain.size / 2 - 2) &&
@@ -206,7 +216,7 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
     },
     waterfront = (kind, p) => {
       const ride = siteWaterRideFit(kind, convert(p), terrain, water, surface, registration,
-        (p,pad) => clear(p,pad) && avoidsRides(p,pad), pierClear, context, network);
+        (p,pad) => clear(p,pad) && avoidsRides(p,pad), pierClear, context, network, clearAccess);
       if (ride) {
         const center = ride.center ?? (ride.from + ride.to) / 2;
         rideZones.push({point:ride.at(0,center), radius:kind === 'wheel' ? 31 : kind === 'swing' ? 8.5 : 4,
@@ -221,7 +231,7 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
     bumpers = (options.bumpers ?? []).map(p => {
       const fixed = [...docks,...swings].filter(Boolean).map(ride=>ride.landing),
         fit = siteWaterRideFit('dock',convert(p),terrain,water,surface,registration,
-          (q,pad)=>clear(q,pad)&&avoidsRides(q,pad),pierClear,context,network,
+          (q,pad)=>clear(q,pad)&&avoidsRides(q,pad),pierClear,context,network,clearAccess,
           dock=>siteBumperFit(dock,proposed,context,fixed,project?.moduleBerth,
             point => dockObstacles.some(region => overlapsDockRegion(region, point, 1.18))));
       if (fit) rideZones.push({point:fit.landing,radius:4.2,top:fit.water+1.2});

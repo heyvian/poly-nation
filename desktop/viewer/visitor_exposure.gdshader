@@ -3,6 +3,8 @@ render_mode blend_mix, depth_draw_always, cull_back, shadows_disabled, world_ver
 
 uniform bool depth_only = false;
 uniform bool generated_appearance = false;
+uniform bool dark_swing_hair = false;
+global uniform float studio_seconds;
 uniform float rest_top = 1.7;
 uniform sampler2D positions : filter_nearest, repeat_disable;
 uniform sampler2D normals : filter_nearest, repeat_disable;
@@ -10,9 +12,7 @@ uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat
 uniform int row_width = 1024;
 uniform int rows_per_pose = 1;
 uniform int pose_count = 1;
-global uniform float visitor_blur_intensity;
-global uniform float visitor_trail_length;
-global uniform float visitor_opacity;
+#include "res://visitor_trail.gdshaderinc"
 
 varying float shutter_coverage;
 varying float blur_softness;
@@ -38,47 +38,56 @@ vec3 decode_normal(vec2 packed) {
 	return normalize(vec3(x, yz));
 }
 
+ivec2 visit_texel(int vertex, int frame) {
+	return ivec2(vertex % row_width, vertex / row_width + frame * rows_per_pose);
+}
+
 void vertex() {
 	float phase = INSTANCE_CUSTOM.w;
 	float frame = clamp(phase, 0.0, float(pose_count - 1));
-	int row = (VERTEX_ID / row_width) + int(frame) * rows_per_pose;
-	ivec2 current = ivec2(VERTEX_ID % row_width, row);
+	ivec2 current = visit_texel(VERTEX_ID, int(frame));
 	ivec2 next = current + ivec2(0, frame < float(pose_count - 1) ? rows_per_pose : 0);
 	vec3 point = mix(texelFetch(positions, current, 0).xyz, texelFetch(positions, next, 0).xyz, fract(frame));
 	vec3 normal = mix(decode_normal(texelFetch(normals, current, 0).rg),
 		decode_normal(texelFetch(normals, next, 0).rg), fract(frame));
 	if (phase >= 50.0 && UV2.x > 2.5) {
-		// The lower half of the blonde passenger's hair responds to her chair's wind.
-		float lock = clamp((1.57 - UV2.y) * 2.6, 0.0, 1.0);
-		float wind = phase - 50.0;
-		point.x -= wind * lock * lock * 0.29;
-		point.y += wind * lock * lock * 0.085;
-		point.z += sin(UV2.y * 35.0 + wind * 9.0) * wind * lock * 0.022;
+		float lock = clamp((1.57 - UV2.y) * 2.85, 0.0, 1.0);
+		float wind = (phase - 50.0) * lock * lock;
+		float ripple = sin(UV2.y * 30.0 + studio_seconds * 9.0 + point.z * 10.0);
+		float side = sign(point.z + 0.00001);
+		point.y += wind * (0.16 + 0.047 * ripple);
+		point.z += wind * (side * 0.104 + 0.054 * ripple);
+		point.x -= wind * (dark_swing_hair ? 0.25 : 0.32);
+		// Seat top is about 0.48 m above the cushion. Keep hair in
+		// front of the shell until a strand clears the top or a side.
+		float beside = smoothstep(0.19, 0.31, abs(point.z));
+		float above = smoothstep(0.47, 0.57, point.y);
+		float apron = 1.0 - max(beside, above);
+		point.x = mix(point.x, max(-0.145, point.x), apron);
 	}
-	vec3 offset = (MODEL_MATRIX * vec4(point, 0.0)).xyz;
-	vec3 root = MODEL_MATRIX[3].xyz;
+
 	vec3 motion = INSTANCE_CUSTOM.xyz;
-	float close = 1.0 - smoothstep(2.0, 7.0, distance(root, CAMERA_POSITION_WORLD));
-	float speed_sample = length(motion);
-	float travel = speed_sample * visitor_trail_length;
-	// Fade the deformation in smoothly at the bottom of the intensity range.
-	float blur = smoothstep(0.0, 0.40, visitor_blur_intensity);
-	float tail = 0.0;
-	if (travel > 0.001 && blur > 0.0) {
-		vec3 direction = motion / speed_sample;
-		float middle = phase < 34.0 || phase >= 46.0 && phase < 50.0 ? 0.85 : 0.42;
-		vec3 centre = MODEL_MATRIX[1].xyz * middle;
-		tail = 1.0 - smoothstep(-0.29, 0.16, dot(offset - centre, direction));
-		offset -= direction * travel * blur * tail * mix(0.78, 0.23, close);
+	float speed = length(motion);
+	if (phase <= 20.0 && pose_count > 47) {
+		// Blend the walk toward the planted idle pose as the visitor slows.
+		float stride = smoothstep(0.025, 0.12, speed);
+		ivec2 rest = visit_texel(VERTEX_ID, 47);
+		point = mix(texelFetch(positions, rest, 0).xyz, point, stride);
+		normal = mix(decode_normal(texelFetch(normals, rest, 0).rg), normal, stride);
 	}
+	vec3 root = MODEL_MATRIX[3].xyz;
+	vec3 offset = (MODEL_MATRIX * vec4(point, 0.0)).xyz;
+	float middle = phase < 34.0 || phase >= 46.0 && phase < 50.0 ? 0.85 : 0.42;
+	float along = dot(offset - MODEL_MATRIX[1].xyz * middle, motion / max(speed, 0.001));
+	float tail;
+	float amount;
+	float softness;
+	offset -= visitor_exposure(root, CAMERA_POSITION_WORLD, along, motion, amount, softness, tail);
+	shutter_coverage = amount;
+	blur_softness = softness;
 	VERTEX = root + offset;
 	NORMAL = normalize(MODEL_NORMAL_MATRIX * normal);
-	// The leading edge holds the selected opacity. A stronger exposure makes
-	// the elongation more visible while the far end of the trail stays soft.
-	float fade = blur * smoothstep(0.015, 0.27, travel);
-	shutter_coverage = visitor_opacity * (1.0 - mix(0.98, 0.68, visitor_blur_intensity) * tail * tail * fade);
-	blur_softness = fade * visitor_blur_intensity;
-	texture_blur = 2.5 * tail * fade;
+	texture_blur = 2.5 * tail * blur_softness;
 	material_region = UV2.x;
 	rest_height = UV2.y;
 	clothing_tint = COLOR.rgb;
@@ -97,8 +106,7 @@ vec3 knit_stripe(float height) {
 
 void fragment() {
 	vec4 swatch = texture(atlas, UV, texture_blur);
-	float edge = smoothstep(0.0, 0.28, abs(dot(normalize(NORMAL), VIEW)));
-	float coverage = shutter_coverage * smoothstep(0.08, 0.76, swatch.a) * mix(1.0, mix(0.65, 1.0, edge), blur_softness);
+	float coverage = visitor_silhouette(shutter_coverage, blur_softness, NORMAL, VIEW) * smoothstep(0.08, 0.76, swatch.a);
 	if (coverage < 0.002) {
 		discard;
 	}

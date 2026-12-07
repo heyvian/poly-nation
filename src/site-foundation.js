@@ -10,6 +10,8 @@ const SITE_PILE_CAP_DEPTH = 0.48;
 const SITE_PILE_DISPLAY_LENGTH = 3.2;
 const SITE_CANAL_MINIMUM_CLEARANCE = 3.5;
 const SITE_RUNWAY_STUDY_SPAN = 42;
+const SITE_RUNWAY_PILE_CAP_WIDTH = 2.15;
+const SITE_RUNWAY_PILE_CAP_MARGIN = 0.62;
 
 function siteDiskPlanes([x, z], radius) {
   // Tangent half-planes enclose the full circular footprint.
@@ -374,6 +376,15 @@ function siteRunwaySupports(crane, position, angle, water, pitch, wing = null, c
     });
   const longSpans = spans.filter(({ length }) => length > SITE_RUNWAY_STUDY_SPAN);
   return { radii, poles, spans, longSpans, contextTop, unresolved: poles.length < 3 || longSpans.length > 0 };
+}
+
+function siteRunwayPierFootprints(plan) {
+  const runway = plan?.moat?.runway ?? plan?.runway;
+  if (!runway) return [];
+  const width = plan.moat ? 0.48 : 0.64, buffer = 0.34;
+  return runway.poles.flatMap(angle => runway.radii.map(radius =>
+    siteDistrictRegion(siteFootprintAt(siteLine(plan.position,angle)(radius),
+      SITE_RUNWAY_PILE_CAP_WIDTH + buffer,width + SITE_RUNWAY_PILE_CAP_MARGIN + buffer,angle))));
 }
 
 function siteLobbyPathTie(route, network, terrain, water, context) {
@@ -919,8 +930,8 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
     concrete = rgb('#b3b1a1'), stone = rgb('#a6a28f'), steel = rgb('#546e65'), paving = sitePavingColor(winter),
     rail = rgb('#475e57'), beamTop = floor - SITE_PLATFORM_BEAM_TOP;
   function pier([x, z], angle, top, piled = false, width = 0.56, ground = siteTerrainHeight(terrain, x, z)) {
-    const footing = Math.min(ground - 0.58, top - 0.18), cap = piled ? 0.48 : 0.34, size = width + 0.62;
-    mesh.box(x, footing - cap, z, piled ? 2.15 : size, cap, size, angle, stone, true);
+    const footing = Math.min(ground - 0.58, top - 0.18), cap = piled ? 0.48 : 0.34, size = width + SITE_RUNWAY_PILE_CAP_MARGIN;
+    mesh.box(x, footing - cap, z, piled ? SITE_RUNWAY_PILE_CAP_WIDTH : size, cap, size, angle, stone, true);
     mesh.box(x, footing, z, width, top - footing, width, angle, concrete, true);
     if (piled) for (const side of [-1, 1])
       drawSitePile(mesh, x + side * Math.sin(angle) * 0.75, z - side * Math.cos(angle) * 0.75, footing - cap, concrete);

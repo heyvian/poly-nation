@@ -207,32 +207,84 @@ function desktopDockTrips(motion, plan, tracks, board) {
   }
 }
 
-// Use the solver's actual public walking graph, including intermediate points on
-// curved routes and slopes, and avoid stairs and narrow spurs for bicycles.
-function desktopVisitorRoute(graph, start, rng, place, legal, distance, lane = 0) {
-  const points = [place(graph.nodes[start].p)];
-  let here = start, previous = -1, travelled = 0;
-  for (let i=0; i<900 && travelled<distance; i++) {
-    const neighbours = graph.edges[here].filter(edge => legal(graph.nodes[here],graph.nodes[edge.to],edge));
-    const forward = neighbours.filter(edge => edge.to !== previous), choices = forward.length ? forward : neighbours;
+// Reuse the explorer's fitted floor, stair, wall and guard geometry when
+// assigning routes. Apply the width of the person and their equipment.
+function desktopVisitorFloor(ground, kind) {
+  const wheels = kind === 'chair' || kind === 'cycle',
+    width = kind === 'chair' ? .40 : kind === 'cycle' ? .34 : .255;
+  return waypoints => {
+    const points = [];
+    for (const [i,to] of waypoints.entries()) {
+      const from = waypoints[i-1] ?? to, run = Math.hypot(to[0]-from[0],to[2]-from[2]),
+        steps = Math.max(1,Math.ceil(run/.34));
+      for (let step=i ? 1 : steps;step<=steps;step++) {
+        const [x,y,z] = drawingMix(from,to,step/steps),
+          level = ground.surface(x,z,y,wheels ? .09 : .26,wheels ? .13 : .39,wheels),
+          previous = points.at(-1);
+        if (level === null || ground.blocked(x,z,level,width,wheels) ||
+            previous && Math.abs(level-previous[1]) > (wheels ? .043 : .235)) return null;
+        points.push([x,level,z]);
+      }
+    }
+    return points;
+  };
+}
+
+function desktopVisitorRoute(graph, start, rng, place, legal, distance, kind, ground, options = {}) {
+  const {lane = 0, wander = () => 0, checked = new WeakMap()} = options,
+    fit = desktopVisitorFloor(ground,kind), points = [];
+  let here = start, previous = -1, travelled = 0, failed = 0;
+  function prepared(origin, edge) {
+    if (checked.has(edge)) return checked.get(edge);
+    const next = graph.nodes[edge.to], width = Math.min(origin.width ?? 0,next.width ?? 0),
+      line = edge.path.map((p,i,steps) => {
+        if (!width || !lane || i===0 || i===steps.length-1) return place(p);
+        const a = steps[i-1], b = steps[i+1], angle = Math.atan2(b[2]-a[2],b[0]-a[0]), offset = siteVisitorLane(width,lane);
+        return place([p[0]-Math.sin(angle)*offset,p[1],p[2]+Math.cos(angle)*offset]);
+      }),
+      result = fit(line) ?? (width && lane ? fit(edge.path.map(place)) : null);
+    checked.set(edge,result);
+    return result;
+  }
+  for (let i=0;i<540 && travelled<distance && failed<4;i++) {
+    const origin = graph.nodes[here], neighbours = graph.edges[here]
+      .filter(edge=>legal(origin,graph.nodes[edge.to],edge) && prepared(origin,edge));
+    const forward = neighbours.filter(edge=>edge.to!==previous), choices = forward.length ? forward : neighbours;
     if (!choices.length) break;
-    const along = graph.nodes[here].trail == null ? null : choices.find(edge => graph.nodes[edge.to].trail === graph.nodes[here].trail);
-    const edge = along && rng()<0.74 ? along : choices[Math.floor(rng()*choices.length)];
-    const next = graph.nodes[edge.to];
-    points.push(...edge.path.slice(1).map((p,i,tail) => {
-      if (!next.width || !lane) return place(p);
-      const previous = i ? tail[i-1] : edge.path[0], angle = Math.atan2(p[2]-previous[2],p[0]-previous[0]),
-        offset = siteVisitorLane(Math.min(graph.nodes[here].width,next.width),lane);
-      return place([p[0]-Math.sin(angle)*offset,p[1],p[2]+Math.cos(angle)*offset]);
-    }));
+    const along = origin.trail == null ? null : choices.find(edge=>graph.nodes[edge.to].trail===origin.trail),
+      edge = along && rng()<.77 ? along : choices[Math.floor(rng()*choices.length)],
+      next = graph.nodes[edge.to], route = prepared(origin,edge);
+    const reach = wander(origin,next,edge);
+    let line = route;
+    if (reach>0) {
+      const a = route[0], b = route.at(-1), angle = Math.atan2(b[2]-a[2],b[0]-a[0]), direction = rng()<.5 ? -1 : 1;
+      for (const fraction of [1,-1,.65,-.65]) {
+        const detour = Array.from({length:15},(_,index)=>{
+          const t = index/14, p = drawingMix(a,b,t),
+            offset = Math.sin(Math.PI*t)**2*reach*direction*fraction;
+          return [p[0]-Math.sin(angle)*offset,p[1],p[2]+Math.cos(angle)*offset];
+        });
+        const safe = fit(detour);
+        if (safe) { line = safe; break; }
+      }
+    }
+    const connection = points.length && Math.hypot(...sub(points.at(-1),line[0]))>.002
+      ? fit([points.at(-1),line[0]]) : null;
+    if (points.length && Math.hypot(...sub(points.at(-1),line[0]))>.002 && !connection) {
+      failed++;
+      break;
+    }
+    if (connection) points.push(...connection.slice(1));
+    points.push(...(points.length ? line.slice(1) : line));
     travelled += edge.len;
+    if (edge.to===previous && travelled<7) break;
     previous = here;
     here = edge.to;
   }
   return points;
 }
 
-function desktopPeople(scene, graph, point, authored) {
+function desktopPeople(scene, graph, point, authored, ground) {
   const actors = [], { placed, mesh, conditions, motion } = scene, winter = conditions.winter,
     rng = random((placed.seed ^ 0x52c7ef51) >>> 0), position = placed.sitePlan?.position,
     walking = mesh.siteVisitorMotion?.walking,
@@ -249,10 +301,20 @@ function desktopPeople(scene, graph, point, authored) {
     bicycle = (a,b,edge) => edge.kind === 'walk' && [a,b].every(node => ['path','bridge'].includes(node.kind) && node.width >= 2.3),
     zone = route => route.nodes.filter(({ id, kind }) => ['corridor','bridge','roof','entry','greenhouse','plaza','hub'].includes(kind) &&
       route.edges[id].some(edge => human(null,null,edge))),
-    occupied = zone(graph);
+    occupied = zone(graph), interiorWalks = new WeakMap(), interiorChairs = new WeakMap(),
+    atGroundAtrium = node => Math.hypot(node.p[0],node.p[2]) < placed.r+.4 && node.p[1] < buildStorey(placed,0).base+.82,
+    indoorWander = (a,b,edge) => atGroundAtrium(a) && atGroundAtrium(b) && edge.len>1.35 && rng()<.54 ? 1.2+rng()*2.8 : 0;
   for (let i=0; occupied.length && i<clamp(Number(authored.state.visitorCount ?? 36),0,160); i++) {
-    const chair = i%13 === 8, legal = chair ? (a,b,edge) => human(a,b,edge) && edge.kind !== 'stairs' : human;
-    stride(chair ? 'chair' : 'walk',0.85+rng()*0.58,desktopVisitorRoute(graph,pick(occupied).id,rng,point,legal,105));
+    const chair = i%13===8, kind = chair ? 'chair' : 'walk',
+      legal = chair ? (a,b,edge)=>human(a,b,edge) && !/stair/i.test(edge.kind) : human,
+      options = {checked:chair ? interiorChairs : interiorWalks, wander:indoorWander};
+    // A corridor can be too tight for a wider mobility aid. Try another fitted start.
+    for (let attempt=0;attempt<6;attempt++) {
+      const path = desktopVisitorRoute(graph,pick(occupied).id,rng,point,legal,105,kind,ground,options);
+      if (path.length < 19) continue;
+      stride(kind,chair ? .92+rng()*.38 : .91+rng()*.51,path);
+      break;
+    }
   }
   if (outdoor?.nodes.length) {
     const near = outdoor.nodes.filter(({p,component}) => outdoor.components[component].length > 16 &&
@@ -261,14 +323,22 @@ function desktopPeople(scene, graph, point, authored) {
       cyclists = pool.filter(node => outdoor.edges[node.id].some(edge => bicycle(node,outdoor.nodes[edge.to],edge))),
       dogWalk = pool.filter(node => outdoor.edges[node.id].some(edge => publicRoute(node,outdoor.nodes[edge.to],edge))),
       identity = p => p, count = Math.max(0,clamp(Number(authored.site?.visitors ?? 45),0,160)-(motion?.nativeVisitors ?? 0));
+    const outdoorWander = (a,b,edge) => !winter && a.kind==='path' && b.kind==='path' &&
+      edge.kind==='walk' && edge.len>2.8 && rng()<.17 ? 2.3+rng()*2.8 : 0;
     for (let i=0; i<count; i++) {
       const bike = cyclists.length && i%6===2, wheelchair = !bike && i%17===7,
-        legal = bike ? bicycle : wheelchair ? (a,b,edge) => edge.kind !== 'stairs' : human;
-      stride(bike ? 'cycle' : wheelchair ? 'chair' : 'walk', (bike ? 3.1+rng()*1.35 : 0.9+rng()*0.65)*(winter ? 0.83 : 1),
-        desktopVisitorRoute(outdoor,pick(bike ? cyclists : pool).id,rng,identity,legal,bike ? 340 : 140,0.27+(i%4)*0.22));
+        kind = bike ? 'cycle' : wheelchair ? 'chair' : 'walk',
+        legal = bike ? bicycle : wheelchair ? (a,b,edge)=>human(a,b,edge) && !/stair/i.test(edge.kind) : human,
+        options = {lane:.26+(i%4)*.18,...(!bike && !wheelchair && {wander:outdoorWander})};
+      for (let attempt=0;attempt<6;attempt++) {
+        const path = desktopVisitorRoute(outdoor,pick(bike ? cyclists : pool).id,rng,identity,legal,bike ? 340 : 140,kind,ground,options);
+        if (path.length < 22) continue;
+        stride(kind,(bike ? 3.1+rng()*1.35 : .96+rng()*.54)*(winter ? .83 : 1),path);
+        break;
+      }
     }
     for (let i=0; dogWalk.length && i<4; i++) {
-      const start = pick(dogWalk), path = desktopVisitorRoute(outdoor,start.id,rng,identity,publicRoute,135,0.9);
+      const start = pick(dogWalk), path = desktopVisitorRoute(outdoor,start.id,rng,identity,publicRoute,135,"dog",ground,{lane:.82});
       stride('dog',1.12,path);
     }
     const { plan, landscape } = walking, centre = plan.position;
@@ -297,6 +367,6 @@ function desktopPeople(scene, graph, point, authored) {
   return actors;
 }
 
-function desktopLife(scene, graph, point, authored) {
-  return { ...desktopRideMotion(scene,graph,point,authored), actors: desktopPeople(scene,graph,point,authored) };
+function desktopLife(scene, graph, point, authored, ground) {
+  return { ...desktopRideMotion(scene,graph,point,authored), actors: desktopPeople(scene,graph,point,authored,ground) };
 }

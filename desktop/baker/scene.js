@@ -363,14 +363,15 @@ async function bakeDesktopProject() {
       next = graph.edges[graph.entry]?.[0]?.path.at(-1),
       entry = graph.nodes[graph.entry]?.p ?? [placed.R+4,0.4,0], toward = next ?? [0,0,0],
       swing = desktopSwing(scene,graph,point,angle),
-      life = live ? desktopLife(scene,graph,point,authored) : null,
+      ground = exploreGround(mesh,live),
+      life = live ? desktopLife(scene,graph,point,authored,ground) : null,
       floorSections = live ? desktopFloorSections(placed,point) : [],
       cityCount = live && district ? drawCalgaryContext(mesh,plan.terrain,siteWorkspace.registration,conditions.winter,await loadCalgaryMassing().catch(()=>({buildings:[],rivers:[]}))) : 0,
       exteriorLights = desktopLightFields(mesh,live),
       {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,geometry} =
         desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments),live,floorSections),
       lights = mesh.renderLighting;
-    const {stops} = prepareExploreAccess(scene,graph,point,exploreGround(mesh));
+    const {stops} = prepareExploreAccess(scene,graph,point,ground);
     const lobbyFronts = lobbyEntranceFronts(placed),
       roomDoors = mesh.groups.flatMap(group => {
         const door = group.pick?.roomDoor, nodes = moving[CORE_ROOM_DOOR+'/'+group.name];
@@ -401,7 +402,7 @@ async function bakeDesktopProject() {
       start:point(entry), forward:point(toward), focus:point([0,placed.roofPlan.y*0.48,0]), extent:placed.R+24,
       sunlight:conditions.light.direction, sunBearing:mesh.renderBearing ?? 0,
       winter:conditions.winter, day:conditions.date, time:conditions.clock,
-      weather:exportSiteWeather(mesh),
+      weather:{...exportSiteWeather(mesh),...(district && {terrainDatum:plan.terrain.datum})},
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
       move:move.concat(roomDoors), moving, swing, finishes, occupied, people:mesh.nativePeople ?? [], ...(life && {life}),
       ...(placed.greenhouse && placed.feature.ride?.roofPitch && { atriumDaylight: {
