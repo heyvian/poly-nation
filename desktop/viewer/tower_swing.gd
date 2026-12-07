@@ -12,6 +12,7 @@ var direction := 1
 var crown_drop := 0.074
 var seat_anchor := 0.31
 var companion_frames: Array[Transform3D] = []
+var public_seat_frames: Array[Transform3D] = []
 var companion_wind := 0.0
 var clock := 0.0
 var seat := -1
@@ -30,6 +31,7 @@ func configure(parent: Node3D, source: Variant, bindings: Dictionary, meshes: Di
 		active = false
 	data = source if source is Dictionary else {}
 	pieces.clear()
+	public_seat_frames.clear()
 	lighting.configure(parent)
 	leave()
 	if data.is_empty():
@@ -228,11 +230,20 @@ func _animate() -> void:
 	var rise := Vector3(0,at.x-rest.x,0)
 	_set_pose("Desktop_Swing_Crown/crown", Transform3D(spin,pivot+rise-spin*pivot))
 	var eyes: Array = suspension.get("eyes",[[-0.22,0.0],[0.22,0.0]])
+	public_seat_frames.resize(2*gondolas)
 	for i in range(gondolas):
 		var rest_angle := _azimuth(i)
 		var heading := rest_angle+angle
 		var seat_frame := _seat_frame(at,rest,i,i)
 		_set_pose("Desktop_Swing_Seat/%d" % i,seat_frame)
+		var bank := _bank(at,heading)
+		var forward := _radial(heading+direction*PI/2)
+		var basis := Basis(forward,bank*Vector3.UP,forward.cross(bank*Vector3.UP))
+		var reference := _seat_center(at,heading)+forward*float(rider.get("along",-.08))
+		var separation := absf(float(rider.get("across",.28)))
+		for side in 2:
+			var across := (2*side-1)*direction*separation
+			public_seat_frames[2*i+side] = Transform3D(basis,reference+bank*(_radial(heading)*across+Vector3.UP*(.279-seat_anchor)))
 		for link in range(eyes.size()):
 			var across := float(eyes[link][0])
 			var r := float(data.attach)+across

@@ -6,6 +6,7 @@ const Daylight = preload("res://daylight.gd")
 const Swing = preload("res://tower_swing.gd")
 const SiteMotion = preload("res://site_motion.gd")
 const Population = preload("res://site_population.gd")
+const CassettePresentation = preload("res://cassette_presentation.gd")
 const Presentation = preload("res://presentation.gd")
 const PresentationPlayback = preload("res://presentation_playback.gd")
 const Photos = preload("res://photo_mode.gd")
@@ -20,7 +21,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-07-public-activities"
+const SCENE_CACHE_EPOCH = "2026-12-07-presentation-cassettes"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const EYE = 1.64
@@ -53,6 +54,7 @@ var recent: Array[String] = []
 var source_digest := ""
 var session := ConfigFile.new()
 var restoring: Dictionary = {}
+var restored_draft_view_key := ""
 var scene_meta: Dictionary = {}
 var authored: Dictionary = {}
 var thread: Thread
@@ -89,11 +91,14 @@ var sprint := 0
 var water_seconds := 0.0
 var door_target: Dictionary = {}
 var population := Population.new()
+var cassette_presentation := CassettePresentation.new()
 var visitor_preferences := ConfigFile.new()
 var visitor_save_timer := Timer.new()
 var visitor_preferences_dirty := false
 var rides_running := true
 var show_people := true
+var visitor_count := 0
+var population_save_timer := Timer.new()
 var show_wildlife := true
 var show_city_context := true
 var requested_season := ""
@@ -141,6 +146,11 @@ func _ready() -> void:
 	ui.season_changed.connect(_season_changed)
 	ui.weather_changed.connect(_weather_changed)
 	ui.life_changed.connect(_life_changed)
+	ui.people_count_changed.connect(_people_count_changed)
+	population_save_timer.one_shot = true
+	population_save_timer.wait_time = .4
+	population_save_timer.timeout.connect(_remember_project_session)
+	add_child(population_save_timer)
 	ui.visitor_appearance_changed.connect(_visitor_appearance_changed)
 	visitor_save_timer.one_shot = true
 	visitor_save_timer.wait_time = 0.4
@@ -193,6 +203,7 @@ func _ready() -> void:
 		resume_snapshot = args[1]
 		source_file = args[2]
 		source_digest = FileAccess.get_sha256(source_file)
+		_preserve_draft_views()
 		_open_project(resume_snapshot,true)
 		return
 	for arg in args:
@@ -570,7 +581,13 @@ func _restore_project_session() -> void:
 			working = true
 			_start_loading(cache)
 			return
+	_preserve_draft_views()
 	_open_draft(snapshot)
+
+func _preserve_draft_views() -> void:
+	var key := str(session.get_value("session","scene","")).left(64)
+	if source_file.is_empty() and RegEx.create_from_string("^[0-9a-f]{64}$").search(key) != null:
+		restored_draft_view_key = "draft-"+key
 
 func _remember_project_session() -> void:
 	if smoke or authored.is_empty():
@@ -599,6 +616,8 @@ func _open_project(path: String, draft := false) -> void:
 	if not FileAccess.file_exists(path) or not path.to_lower().ends_with(".json"):
 		ui.set_status("Choose a Poly Nation JSON project file.")
 		return
+	if not draft:
+		restored_draft_view_key = ""
 	if requested_season.is_empty():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	presentation.close()
@@ -1335,6 +1354,7 @@ func _install_scene(result: Dictionary) -> void:
 	presentation_playback.set_alternate({})
 	var keep_view := not requested_season.is_empty()
 	var edited := editor_rebuild
+	var saved_people_count: bool = authored.get("workspaces",{}).get("studio",{}).has("people")
 	var previous_focus := vec(scene_meta.focus) if edited else Vector3.ZERO
 	editor_rebuild = false
 	var old_site: Dictionary = authored.get("site",{})
@@ -1363,6 +1383,10 @@ func _install_scene(result: Dictionary) -> void:
 	var fitting: Dictionary = scene_meta.get("life",{})
 	var can_exchange: bool = not fitting.get("exchange",{}).is_empty() or (scene_meta.winter
 		and scene_meta.district and authored.state.get("craneRunway")=="elevated" and authored.state.get("craneStage") in ["idle","caterpillar"])
+	if not restored_draft_view_key.is_empty():
+		presentation.project_key = restored_draft_view_key
+		presentation.copy_project_views(_presentation_project_key())
+		restored_draft_view_key = ""
 	presentation.configure(scene_meta.get("presentation",[]),
 		str(authored.get("workspaces",{}).get("rationale",{}).get("slide","drTitle")),_presentation_project_key(),
 		scene_meta.get("swing") is Dictionary,bool(scene_meta.get("district",false)),can_exchange)
@@ -1373,6 +1397,8 @@ func _install_scene(result: Dictionary) -> void:
 		authored.site.motion = rides_running
 		authored.state.showPeople = show_people
 		authored.state.showAnimals = show_wildlife
+	if (keep_view or edited) and saved_people_count:
+		_store_people_count()
 	weather.configure(scene_meta.get("weather",{}))
 	baked_nodes = nodes
 	floor_study.configure(scene_meta.get("floorSections",[]),baked_nodes)
@@ -1389,6 +1415,10 @@ func _install_scene(result: Dictionary) -> void:
 	rides_running = authored.site.get("motion",true)
 	show_people = authored.state.get("showPeople",true)
 	show_wildlife = authored.state.get("showAnimals",true)
+	var legacy_count := int(authored.state.get("visitorCount",36))
+	if scene_meta.district:
+		legacy_count += int(authored.site.get("visitors",45))
+	visitor_count = clampi(int(authored.get("workspaces",{}).get("studio",{}).get("people",legacy_count)),0,Population.MAX_HUMANS)
 	_show_seasonal_visitors()
 	if rides_running and not keep_view and not smoke and not swing.data.is_empty():
 		swing.clock = maxf(0.0,float(swing.data.boarding)-2.0)
@@ -1398,6 +1428,8 @@ func _install_scene(result: Dictionary) -> void:
 	site_motion.configure(life.get("tracks",{}),scene_meta.get("moving",{}),baked_nodes,keep_view,life.get("exchange",{}),routes)
 	ride_access.configure(life.get("rides",[]),site_motion)
 	population.configure(world,life.get("actors",[]),people,site_motion,swing,bool(scene_meta.winter),keep_view,scene_meta)
+	population.set_human_count(visitor_count)
+	cassette_presentation.configure(world,scene_meta.get("cassettes",{}),baked_nodes)
 	for door in scene_meta.get("move", []):
 		door["amount"] = 0.0
 		door["open"] = false
@@ -1424,6 +1456,7 @@ func _install_scene(result: Dictionary) -> void:
 	_apply_sun()
 	working = false
 	ui.show_project(source_file if not source_file.is_empty() else "Poly Nation",scene_meta,authored)
+	ui.set_people_count(visitor_count)
 	if not resume_snapshot.is_empty():
 		DirAccess.remove_absolute(resume_snapshot)
 		resume_snapshot = ""
@@ -1506,7 +1539,9 @@ func _apply_sun() -> void:
 	var haze := float(weather.preset.get("haze",0.0))
 	sun.light_color = Color("#fff3e3").lerp(Color("#ffc28a"),warm)
 	sun.light_energy = 1.74*pow(maxf(direction.y,0),0.47)*float(weather.preset.get("sun",1.0))
-	sun.light_angular_distance = lerpf(.70,3.60,cloud)
+	# A narrow penumbra and the higher sample count retain the distant cast shadows
+	# without spreading the shadow edge over a large, noisy area on each time step.
+	sun.light_angular_distance = .21 if exchange_shadows else lerpf(.70,3.60,cloud)
 	sun.directional_shadow_max_distance = 254.0 if exchange_shadows else (350.0 if current_quality == 2 else 185.0)
 	sky.ambient_light_energy = lerpf(0.16,0.72,twilight)*float(weather.preset.get("diffuse",1.0))
 	_light_atrium_bounce(direction,cloud)
@@ -1638,11 +1673,11 @@ func _open_presentation() -> void:
 		return
 	presentation_playback.open(presentation,{"model":world,"metadata":scene_meta,
 		"season":"winter" if scene_meta.winter else "summer","swing":swing,
-		"motion":site_motion,"population":population,"fins":atrium_fins,"lighting":module_lighting})
+		"motion":site_motion,"population":population,"fins":atrium_fins,"lighting":module_lighting,"cassettes":cassette_presentation})
 	world.show()
 	floor_study.hide()
 	presentation.open()
-	if scene_meta.get("district",false):
+	if presentation.needs_alternate_season(presentation_playback.primary.season):
 		presentation.season_preparing = not design_hash.is_empty() and presentation_preview.is_empty()
 		_prepare_presentation_season.call_deferred()
 
@@ -1679,7 +1714,7 @@ func _set_exchange_shadows(enabled: bool) -> void:
 	var renderer := RenderingServer.get_rendering_device()
 	if enabled and renderer != null:
 		size = mini(8192,renderer.limit_get(RenderingDevice.LIMIT_MAX_TEXTURE_SIZE_2D))
-		filter = RenderingServer.SHADOW_QUALITY_SOFT_HIGH
+		filter = RenderingServer.SHADOW_QUALITY_SOFT_ULTRA
 	RenderingServer.directional_shadow_atlas_set_size(size,bool(ProjectSettings.get_setting(settings+"16_bits")))
 	RenderingServer.directional_soft_shadow_filter_set_quality(filter)
 	# The camera holds one orthographic work area, so the full atlas can cover it.
@@ -1750,19 +1785,22 @@ func _install_presentation_season(result: Dictionary, nodes: Dictionary) -> void
 	var alternate_population := Population.new()
 	alternate_population.figures.assets = population.figures.assets
 	alternate_population.configure(model,life.get("actors",[]),people,alternate_motion,alternate_swing,bool(meta.winter),false,meta)
+	alternate_population.set_human_count(visitor_count)
 	var alternate_fins := AtriumFins.new()
 	alternate_fins.configure(model,meta.get("atriumFins",{}))
 	var alternate_lighting := ModuleLighting.new()
 	alternate_lighting.configure(meta.get("moduleLighting",{}),nodes)
+	var alternate_cassettes := CassettePresentation.new()
+	alternate_cassettes.configure(model,meta.get("cassettes",{}),nodes)
 	for id in meta.get("cityContext",{}).get("nodes",[]):
 		nodes[id].visible = show_city_context
 	for id in meta.get("occupied",[]):
-		nodes[id].visible = show_people
+		nodes[id].visible = show_people and visitor_count > 0
 	model.hide()
 	add_child(model)
 	presentation_preview = {"model":model,"metadata":meta,"season":"winter" if meta.winter else "summer",
 		"swing":alternate_swing,"motion":alternate_motion,"population":alternate_population,
-		"fins":alternate_fins,"lighting":alternate_lighting}
+		"fins":alternate_fins,"lighting":alternate_lighting,"cassettes":alternate_cassettes}
 	presentation_playback.set_alternate(presentation_preview)
 
 func _toggle_fullscreen() -> void:
@@ -1897,7 +1935,25 @@ func _life_changed(setting: String, enabled: bool) -> void:
 func _show_seasonal_visitors() -> void:
 	for id in scene_meta.get("occupied",[]):
 		if baked_nodes.has(id):
-			baked_nodes[id].visible = show_people
+			baked_nodes[id].visible = show_people and visitor_count > 0
+
+func _store_people_count() -> void:
+	if not authored.has("workspaces"):
+		authored.workspaces = {}
+	if not authored.workspaces.has("studio"):
+		authored.workspaces.studio = {}
+	authored.workspaces.studio.people = visitor_count
+
+func _people_count_changed(count: int) -> void:
+	if authored.is_empty() or working:
+		return
+	visitor_count = clampi(count,0,Population.MAX_HUMANS)
+	_store_people_count()
+	population.set_human_count(visitor_count)
+	if not presentation_preview.is_empty():
+		presentation_preview.population.set_human_count(visitor_count)
+	_show_seasonal_visitors()
+	population_save_timer.start()
 
 func _load_visitor_preferences() -> void:
 	visitor_preferences.load(VISITOR_PREFERENCES)

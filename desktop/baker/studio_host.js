@@ -6,6 +6,7 @@
     studio = params.get('engine') === 'studio';
   const endpoint = name => './' + name + '?key=' + encodeURIComponent(key);
   const button = document.createElement('button');
+  let studioSettings;
   button.type = 'button';
   button.className = 'primary';
   button.textContent = studio ? 'Apply and rebuild' : 'View in Unreal';
@@ -18,6 +19,12 @@
     document.querySelector('.app-brand-name').textContent = 'Poly Nation Studio';
     $('windowsStudioDownload').hidden = true;
     $('openRationale').hidden = true;
+    for (const [id, selector] of [
+      ['visitorCount', '.field'], ['siteVisitors', 'label'],
+      ['simPeople', '.readout'], ['simPeopleOutside', '.readout'],
+      ['siteBuildingPeople', '.readout'], ['siteDistrictPeople', '.readout']
+    ]) $(id).closest(selector).style.display = 'none';
+    $('siteVisitorNote').hidden = true;
     document.querySelector('.header-actions').append(status, cancel, button);
   } else {
     document.querySelector('.workspace-nav').append(button);
@@ -41,7 +48,10 @@
   }
   button.onclick = () => {
     const design = exportProjectData();
-    if (design) send(studio ? '__apply_project' : '__view_in_unreal', design);
+    if (design) {
+      if (studioSettings) design.workspaces.studio = studioSettings;
+      send(studio ? '__apply_project' : '__view_in_unreal', design);
+    }
   };
   cancel.onclick = () => send('__cancel_project');
   if (!params.has('load')) return;
@@ -51,6 +61,7 @@
     if (!result.ok) throw new Error('The project snapshot is unavailable.');
     const project = await result.json();
     if (!project?.state) throw new Error('The project snapshot has no design settings.');
+    studioSettings = studio ? project.workspaces?.studio : undefined;
     await appWork.run('Opening the selected project…', () => {
       restoreProjectInputs(project);
       projectNavigation.restoreDesign(studio

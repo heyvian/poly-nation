@@ -22,12 +22,14 @@ signal daylight_changed(date: String, minutes: float)
 signal season_changed(season: String)
 signal weather_changed(weather: String)
 signal life_changed(setting: String, enabled: bool)
+signal people_count_changed(count: int)
 signal visitor_appearance_changed(setting: String, percent: int)
 signal city_context_changed(enabled: bool)
 signal update_requested
 
 const PAPER := "#fcfcf9"
 const Weather = preload("res://weather.gd")
+const MAX_HUMANS: int = preload("res://site_population.gd").MAX_HUMANS
 const LINE := "#d9ddd6"
 const INK := Color("#26322f")
 const GREEN := Color("#294e3e")
@@ -66,6 +68,8 @@ var time_label: Label
 var season_picker: OptionButton
 var weather_picker: OptionButton
 var life_box: VBoxContainer
+var people_slider: HSlider
+var people_count_label: Label
 var life_options: Dictionary = {}
 var visitor_sliders: Dictionary = {}
 var visitor_values: Dictionary = {}
@@ -327,6 +331,21 @@ func _ready() -> void:
 		option.toggled.connect(func(enabled): life_changed.emit(key,enabled))
 		life_options[key] = option
 		life_box.add_child(option)
+	var people_row := HBoxContainer.new()
+	var people_label := label("People on site")
+	people_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	people_row.add_child(people_label)
+	people_count_label = label("")
+	people_row.add_child(people_count_label)
+	life_box.add_child(people_row)
+	people_slider = HSlider.new()
+	people_slider.max_value = MAX_HUMANS
+	people_slider.step = 1
+	people_slider.tooltip_text = "Total visitors across the building, grounds and rides."
+	people_slider.value_changed.connect(func(value: float):
+		people_count_label.text = str(int(value))
+		people_count_changed.emit(int(value)))
+	life_box.add_child(people_slider)
 	life_box.add_child(label("Character appearance", 15, GREEN))
 	for setting: String in VISITOR_CONTROLS:
 		_add_visitor_slider(setting)
@@ -458,6 +477,10 @@ func _open_recent(index: int) -> void:
 
 func set_fullscreen(fullscreen: bool) -> void:
 	fullscreen_button.text = "Exit full screen" if fullscreen else "Full screen"
+
+func set_people_count(count: int) -> void:
+	people_slider.set_value_no_signal(count)
+	people_count_label.text = str(count)
 
 func show_project(filename: String, info: Dictionary, authored: Dictionary) -> void:
 	project_name.text = filename.get_file().get_basename()

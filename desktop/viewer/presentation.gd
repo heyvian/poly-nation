@@ -11,6 +11,26 @@ const VIEW_FILE := "user://presentation-views.cfg"
 
 const INK := Color("#26322f")
 const MUTED := Color("#53685f")
+const SLIDE_CONDITIONS := {
+	"drTitle":{"season":"summer","weather":"clear","minute":780},
+	"drSite":{"season":"summer","weather":"windy","minute":960},
+	"dr01":{"kind":"framework","season":"summer","weather":"clear","minute":575},
+	"dr02":{"cassette_colours":true,"season":"summer","weather":"overcast","minute":650},
+	"dr03":{"season":"summer","weather":"partly","minute":860},
+	"dr04":{"season":"winter","weather":"clear","minute":910},
+	"drAtrium":{"season":"winter","weather":"overcast","minute":735},
+	"dr05":{"season":"summer","weather":"precipitation","minute":795},
+	"dr06":{"season":"summer","weather":"clear","minute":995},
+	"drParcel4":{"season":"summer","weather":"clear","minute":835},
+	"dr07":{"season":"winter","weather":"clear","minute":1010},
+	"dr08":{"season":"summer","weather":"partly","minute":1015},
+	"dr09":{"season":"summer","weather":"clear","minute":720},
+	"dr10":{"season":"summer","weather":"overcast","minute":910},
+	"drStructure":{"season":"summer","weather":"clear","minute":540},
+	"dr11":{"season":"winter","weather":"overcast","minute":790},
+	"dr12":{"season":"summer","weather":"clear","minute":1240},
+	"drEvolution":{"season":"summer","weather":"partly","minute":665},
+}
 
 var active := false
 var camera: Camera3D
@@ -24,6 +44,7 @@ var fullscreen_button: Button
 var scroll: ScrollContainer
 var topic: OptionButton
 var viewpoint: OptionButton
+var transition: OptionButton
 var previous: Button
 var next: Button
 var position_label: Label
@@ -35,6 +56,7 @@ var current := 0
 var shot_index := 0
 var pose: Dictionary = {}
 var motion: Tween
+var flying := false
 var ticket := 0
 var rehearsing := false
 var warmed := false
@@ -50,6 +72,7 @@ var view_hint: PanelContainer
 var playback_row: HBoxContainer
 var playback_label: Label
 var replay: Button
+var programme_legend: HFlowContainer
 var exchange_tags: Array[Label] = []
 var dynamic_camera := false
 var seated := false
@@ -186,6 +209,14 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 		_stop_rehearsal()
 		_frame(index))
 	view_controls.add_child(viewpoint)
+	transition = OptionButton.new()
+	_style_control(transition)
+	transition.custom_minimum_size.y = 39
+	transition.tooltip_text = "How to arrive at this slide from the previous view."
+	transition.add_item("Fly")
+	transition.add_item("Fade")
+	transition.item_selected.connect(_set_transition)
+	view_controls.add_child(transition)
 	var drone_button: Button = ui.button("Drone",_begin_drone)
 	drone_button.tooltip_text = "Fly the live camera to compose a view for this slide."
 	_style_control(drone_button)
@@ -194,13 +225,19 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	reset_view.tooltip_text = "Remove this slide’s saved view and return to its fitted view."
 	_style_control(reset_view)
 	view_controls.add_child(reset_view)
+	programme_legend = HFlowContainer.new()
+	programme_legend.add_theme_constant_override("h_separation",12)
+	lower_rows.add_child(programme_legend)
+	programme_legend.hide()
 	playback_row = HBoxContainer.new()
 	lower_rows.add_child(playback_row)
 	playback_label = _label("",13,MUTED)
 	playback_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	playback_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	playback_row.add_child(playback_label)
-	replay = ui.button("Replay",func(): replay_requested.emit())
+	replay = ui.button("Replay",func():
+		_stop_motion()
+		replay_requested.emit())
 	replay.tooltip_text = "Restart the current live sequence."
 	_style_control(replay)
 	playback_row.add_child(replay)
@@ -256,24 +293,31 @@ func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exc
 	var views: Array = slide.views
 	if views.is_empty():
 		return
+	var conditions: Dictionary = SLIDE_CONDITIONS.get(str(slide.id),{})
+	for shot in views:
+		if not conditions.is_empty() and not shot.has("look"):
+			shot.look = conditions
 	var base: Dictionary = views[0]
 	match str(slide.id):
 		"drTitle":
-			_add_look(views,base,"Day into night",{"kind":"dusk","weather":"partly","minute":1215,"end":1380})
-		"drSite":
-			_add_look(views,base,"River edge · windy",{"weather":"windy","minute":960},true)
-		"dr05":
-			if district:
-				_add_look(views,base,"Public realm · summer rain",{"season":"summer","weather":"precipitation","minute":795},true)
+			_add_look(views,base,"Day into night",{"kind":"dusk","season":"summer","weather":"partly","minute":1215,"end":1380})
+		"dr01":
+			base.half = float(base.half)*1.45
+		"dr02":
+			# Lead with the full ring to show the programme distribution across the cassettes.
+			if views.size() > 1:
+				var overview: Dictionary = views[1]
+				overview.label = "Cassette programmes · ring overview"
+				overview.half = float(overview.half)*1.22
+				overview.el = .68
+				views.push_front(views.pop_at(1))
 		"dr06":
 			if has_swing:
-				_add_look(views,base,"Tower swings · seated at night",{"kind":"swing","weather":"clear","minute":1425},true)
+				_add_look(views,base,"Tower swings · clear summer night",{"kind":"swing","season":"summer","weather":"clear","minute":1425},true)
 		"drParcel4":
 			if district:
-				_add_look(views,base,"Summer splash courts",{"season":"summer","weather":"clear","minute":835},true)
+				base.label = "Summer splash courts"
 				_add_look(views,base,"Winter play · snowfall",{"season":"winter","weather":"precipitation","minute":740},true)
-		"dr07":
-			_add_look(views,base,"Arrival at night",{"weather":"clear","minute":1395},true)
 		"drStructure":
 			if has_exchange:
 				_add_look(views,base,"Cassette exchange · axonometric timelapse",{"kind":"gantry","season":"summer","weather":"clear","minute":540},true)
@@ -286,6 +330,13 @@ func _add_look(views: Array, base: Dictionary, label: String, conditions: Dictio
 	shot.erase("pins")
 	shot.look = conditions
 	views.insert(0 if primary else views.size(),shot)
+
+func needs_alternate_season(season: String) -> bool:
+	for slide in slides:
+		for shot in slide.views:
+			if shot.get("look",{}).get("season",season) != season:
+				return true
+	return false
 
 func open() -> void:
 	if slides.is_empty() or active:
@@ -328,7 +379,7 @@ func handle(event: InputEvent) -> void:
 			return
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			return
-	elif seated and _handle_seated(event):
+	elif seated and not flying and _handle_seated(event):
 		get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventKey or not event.pressed or event.echo:
@@ -351,7 +402,7 @@ func handle(event: InputEvent) -> void:
 func update(delta := 0.0) -> void:
 	if editing_view and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and get_window().has_focus():
 		flight.fly(camera,delta,Drone.controls(),Input.is_physical_key_pressed(KEY_SHIFT))
-	if seated and not editing_view and get_window().has_focus():
+	if seated and not flying and not editing_view and get_window().has_focus():
 		var turn := int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A))
 		if turn != 0:
 			_look_seated(Vector2(turn*delta*1.22,0))
@@ -364,7 +415,7 @@ func update(delta := 0.0) -> void:
 		pin.visible = not camera.is_position_behind(target) and Rect2(Vector2.ZERO,Vector2(viewport.size)).has_point(where)
 		pin.position = where - pin.size*.5
 	for tag in exchange_tags:
-		if editing_view or not tag.has_meta("target"):
+		if editing_view or flying or not tag.has_meta("target"):
 			tag.hide()
 			continue
 		var target: Vector3 = tag.get_meta("target")
@@ -397,9 +448,28 @@ func reset_playback_camera() -> void:
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	viewport.use_taa = main_view.get_viewport().use_taa
 	viewport.msaa_3d = main_view.get_viewport().msaa_3d
+	viewport.scaling_3d_scale = main_view.get_viewport().scaling_3d_scale
+	set_programme_legend([])
 	for tag in exchange_tags:
 		tag.hide()
 		tag.remove_meta("target")
+
+func set_programme_legend(entries: Array) -> void:
+	for child in programme_legend.get_children():
+		programme_legend.remove_child(child)
+		child.queue_free()
+	for programme in entries:
+		var item := HBoxContainer.new()
+		programme_legend.add_child(item)
+		var swatch := ColorRect.new()
+		swatch.color = Color(programme.color)
+		swatch.custom_minimum_size = Vector2(11,11)
+		swatch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		item.add_child(swatch)
+		var caption := _label(str(programme.name),12,INK)
+		caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+		item.add_child(caption)
+	programme_legend.visible = not entries.is_empty()
 
 func mark_exchange(loads: Array[Vector3]) -> void:
 	for i in loads.size():
@@ -441,6 +511,7 @@ func _show_slide(index: int, animate: bool) -> void:
 	deck.show_slide(slide,deck.size.x)
 	scroll.set_deferred("scroll_vertical",0)
 	_refresh_views()
+	transition.select(_transition())
 	_frame(0,animate)
 
 func _views() -> Array:
@@ -479,7 +550,11 @@ func _saved_view() -> Dictionary:
 	var fov := float(lens)
 	if not view.transform.is_finite() or not is_finite(fov) or fov < 1.0 or fov >= 179.0:
 		return {}
-	return {"transform":view.transform,"fov":fov,"label":"Saved view"}
+	var views: Array = slides[current].views
+	var conditions: Dictionary = {} if views.is_empty() else views[0].get("look",{}).duplicate()
+	if conditions.get("kind") != "framework":
+		conditions.erase("kind")
+	return {"transform":view.transform,"fov":fov,"label":"Saved view","look":conditions}
 
 func _save_views() -> Error:
 	var pending := VIEW_FILE + ".%d.pending" % OS.get_process_id()
@@ -489,6 +564,19 @@ func _save_views() -> Error:
 	if status != OK and FileAccess.file_exists(pending):
 		DirAccess.remove_absolute(pending)
 	return status
+
+func _transition() -> int:
+	return int(saved_views.get_value(project_key,"transition/"+str(slides[current].id),"fly") == "fade")
+
+func _set_transition(index: int) -> void:
+	var key := "transition/"+str(slides[current].id)
+	var previous: Variant = saved_views.get_value(project_key,key,"fly")
+	saved_views.set_value(project_key,key,"fade" if index == 1 else "fly")
+	if _save_views() != OK:
+		saved_views.set_value(project_key,key,previous)
+		transition.select(_transition())
+		view_help.text = "Studio couldn’t save the transition. Try again."
+		view_hint.show()
 
 func _store_view(value: Variant) -> bool:
 	var id := str(slides[current].id)
@@ -600,51 +688,121 @@ func _frame(index: int, animate := true) -> void:
 		return
 	marker.hide()
 	_clear_pins()
-	motion = create_tween()
-	if not _can_fly(pose,destination):
-		cover.modulate.a = 0
-		cover.show()
-		motion.tween_property(cover,"modulate:a",1.0,.15).set_trans(Tween.TRANS_SINE)
-		motion.tween_callback(_commit_pose.bind(destination))
-		motion.tween_property(cover,"modulate:a",0.0,.24).set_trans(Tween.TRANS_SINE)
-		motion.tween_callback(cover.hide)
+	if _transition() == 0:
+		_fly_to(destination)
 	else:
-		var start := pose
-		motion.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		motion.tween_method(func(weight: float): _set_pose(_between(start,destination,weight)),0.0,1.0,1.1)
-		motion.tween_callback(_commit_pose.bind(destination))
+		_fade_to(destination)
+
+func _fade_to(destination: Dictionary) -> void:
+	cover.modulate.a = 0
+	cover.show()
+	motion = create_tween()
+	motion.tween_property(cover,"modulate:a",1.0,.19).set_trans(Tween.TRANS_SINE)
+	motion.tween_callback(_commit_pose.bind(destination))
+	motion.tween_property(cover,"modulate:a",0.0,.26).set_trans(Tween.TRANS_SINE)
+	motion.tween_callback(cover.hide)
+
+func _flight_frame() -> Dictionary:
+	var frame := camera.global_transform
+	var fov := camera.fov
+	if camera.projection == Camera3D.PROJECTION_ORTHOGONAL:
+		# Match the projected scale at the timelapse's 150 m focal distance.
+		fov = rad_to_deg(2.0*atan(camera.size/300.0))
+	return {"frame":frame,"fov":fov,"orthogonal":camera.projection == Camera3D.PROJECTION_ORTHOGONAL,
+		"size":camera.size}
+
+func _fly_to(destination: Dictionary) -> void:
+	var start := _flight_frame()
+	# Establish the destination's live world and its real seat or axonometric camera.
+	_commit_pose(destination)
+	var finish := _flight_frame()
+	flying = true
+	marker.hide()
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	_sample_flight(0.0,null,start,finish)
+	motion = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	var distance: float = start.frame.origin.distance_to(finish.frame.origin)
+	var route := _flight_route(start.frame.origin,finish.frame.origin) if distance > .01 else null
+	if route != null or distance <= .01:
+		var duration := clampf(1.05+distance/290.0,1.1,2.55)
+		motion.tween_method(_sample_flight.bind(route,start,finish),0.0,1.0,duration)
+	else:
+		_bridge_blocked_route(start,finish)
+	motion.tween_callback(_finish_flight.bind(finish))
+
+func _finish_flight(finish: Dictionary) -> void:
+	flying = false
+	if finish.orthogonal:
+		camera.set_orthogonal(finish.size,camera.near,camera.far)
+	_apply_pose()
+
+func _bridge_blocked_route(start: Dictionary, finish: Dictionary) -> void:
+	# Fly the clear legs on each side of a wall or canopy, then bridge the obstruction under a short fade.
+	var takeoff := _clear_flight_leg(start,finish.frame.origin)
+	var landing := _clear_flight_leg(finish,start.frame.origin)
+	if takeoff.frame.origin.distance_squared_to(start.frame.origin) > .25:
+		motion.tween_method(_sample_flight.bind(null,start,takeoff),0.0,1.0,.65)
+	motion.tween_callback(func():
+		cover.modulate.a = 0.0
+		cover.show())
+	motion.tween_property(cover,"modulate:a",1.0,.15)
+	motion.tween_callback(_sample_flight.bind(0.0,null,landing,finish))
+	motion.tween_property(cover,"modulate:a",0.0,.22)
+	motion.parallel().tween_method(_sample_flight.bind(null,landing,finish),0.0,1.0,.90)
+	motion.tween_callback(cover.hide)
+
+func _clear_flight_leg(endpoint: Dictionary, toward: Vector3) -> Dictionary:
+	var frame: Transform3D = endpoint.frame
+	var span := toward-frame.origin
+	var distance := minf(60.0,span.length()*.36)
+	var preferred := span.normalized()
+	var space := camera.get_world_3d().direct_space_state
+	var clear := 0.0
+	var travel := preferred
+	for heading: Vector3 in [preferred,(preferred+Vector3.UP*.4).normalized(),frame.basis.z,-frame.basis.z]:
+		var candidate := frame.origin+heading*distance
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(frame.origin,candidate))
+		var available := distance if hit.is_empty() else maxf(0.0,frame.origin.distance_to(hit.position)-.65)
+		if available > clear:
+			clear = available
+			travel = heading
+		if clear >= distance-.05:
+			break
+	frame.origin += travel*clear
+	return {"frame":frame,"fov":endpoint.fov}
+
+func _sample_flight(weight: float, route: Curve3D, start: Dictionary, finish: Dictionary) -> void:
+	var frame: Transform3D = start.frame.interpolate_with(finish.frame,weight)
+	if route != null:
+		frame.origin = route.sample_baked(weight*route.get_baked_length(),true)
+	camera.global_transform = frame
+	camera.fov = lerpf(start.fov,finish.fov,weight)
+
+func _flight_route(start: Vector3, finish: Vector3) -> Curve3D:
+	var span := finish-start
+	var side := Vector3(-span.z,0,span.x).normalized()
+	var lift := clampf(span.length()*.25,12,100)
+	var space := camera.get_world_3d().direct_space_state
+	for offset in [Vector3.ZERO,Vector3.UP*lift,(Vector3.UP+side*.88)*lift,
+			(Vector3.UP-side*.88)*lift,side*lift,-side*lift]:
+		var route := Curve3D.new()
+		route.bake_interval = 2.0
+		route.add_point(start,Vector3.ZERO,span/3.0+offset)
+		route.add_point(finish,-span/3.0+offset)
+		var points := route.get_baked_points()
+		var clear := true
+		for i in range(1,points.size()):
+			if not space.intersect_ray(PhysicsRayQueryParameters3D.create(points[i-1],points[i])).is_empty():
+				clear = false
+				break
+		if clear:
+			return route
+	return null
 
 func _commit_pose(destination: Dictionary) -> void:
 	reset_playback_camera()
 	_set_pose(destination)
 	shot_selected.emit(destination.get("look",{}))
-
-func _between(start: Dictionary, end: Dictionary, weight: float) -> Dictionary:
-	return {"target":start.target.lerp(end.target,weight),
-		"heading":Vector2(lerp_angle(start.heading.x,end.heading.x,weight),lerpf(start.heading.y,end.heading.y,weight)),
-		"half":exp(lerpf(log(start.half),log(end.half),weight)),
-		"fov":lerpf(start.fov,end.fov,weight),"mark":false,"interior":false,"label":""}
-
-func _can_fly(start: Dictionary, end: Dictionary) -> bool:
-	if not start.get("look",{}).is_empty() or not end.get("look",{}).is_empty():
-		return false
-	if start.has("transform") or end.has("transform") or start.interior or end.interior or \
-			not start.get("pins",[]).is_empty() or not end.get("pins",[]).is_empty():
-		return false
-	if _eye(start).distance_to(_eye(end))>165.0:
-		return false
-	var space := camera.get_world_3d().direct_space_state
-	var prior := _eye(start)
-	for sample in range(1,13):
-		var eye := _eye(_between(start,end,sample/12.0))
-		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(prior,eye)).is_empty():
-			return false
-		# Keep the flythrough outside canopy, guard and bank surfaces.
-		var clearance := PhysicsRayQueryParameters3D.create(eye+Vector3.UP*.35,eye-Vector3.UP*.65)
-		if not space.intersect_ray(clearance).is_empty():
-			return false
-		prior = eye
-	return true
 
 func _eye(frame: Dictionary) -> Vector3:
 	var heading: Vector2 = frame.heading
@@ -660,6 +818,7 @@ func _eye(frame: Dictionary) -> Vector3:
 func _stop_motion() -> void:
 	if motion and motion.is_valid():
 		motion.kill()
+	flying = false
 	cover.hide()
 
 func _clear_pins() -> void:
@@ -685,7 +844,7 @@ func _set_pose(value: Dictionary) -> void:
 	update()
 
 func _apply_pose() -> void:
-	if pose.is_empty() or not active or editing_view or dynamic_camera:
+	if pose.is_empty() or not active or editing_view or dynamic_camera or flying:
 		return
 	camera.fov = pose.fov
 	if pose.has("transform"):

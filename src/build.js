@@ -685,7 +685,7 @@ function drawSharedDockSupports(mesh, model, slots, structure, slabThickness, gr
 }
 
 // The fixed receiver squares off the jambs and carries an inward-folding bay door.
-function drawDockClosure(mesh, model, slot, storey, installed = dockInUse(slot)) {
+function drawDockClosure(mesh, model, slot, storey, installed = dockInUse(slot), presentationCassette = false) {
   const { width, half, plane, inner: innerFace, jamb } = dockBayOpening(model, slot),
     floor = dockWalkLevel(storey), openingHead = dockBayHead(storey),
     panelHead = openingHead - DOCK_ENTRY.shutterPocket,
@@ -722,6 +722,10 @@ function drawDockClosure(mesh, model, slot, storey, installed = dockInUse(slot))
   const leaf = (panelHead - floor) / 2;
   if (folded) {
     // Park the two mirrored leaves under the perimeter beam, inside the weather line.
+    if (presentationCassette) {
+      mesh.mark(`Dock_Closure_Folded_L${slot.f + 1}`, `Slot_${slot.j}`);
+      mesh.groups.at(-1).presentationShutter = slot.i;
+    }
     for (const [i, color] of [door, seam].entries())
       block(hinge - leaf / 2, 0, panelHead + 0.018 + i * 0.064,
         width - 0.024, 0.057, leaf, color, true);
@@ -1376,7 +1380,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       if (crane) drawDockInsertionGuides(mesh, model, slot, base);
     }
     const installed = dockInUse(slot) && cranePose?.slot?.i !== slot.i;
-    if (layers.facade || layers.docks) drawDockClosure(mesh, model, slot, storey, installed);
+    if (layers.facade || layers.docks) drawDockClosure(mesh, model, slot, storey, installed,
+      Boolean(hungCassettes && occupied && !slot.siteCanalLookout));
     if (!installed) continue;
     if (!layers.modules) {
       if (layers.facade) drawDockWeatherScreen(mesh, model, slot, storey, occupied);
@@ -1416,6 +1421,10 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       cover: layers.moduleRoofs ?? true
     });
     if (plan.balcony) drawModuleBalcony(mesh, model, slot, base, null, false, plan);
+    if (hungCassettes && !cutPlan) {
+      const cassette = { id:slot.i, programme:P[slot.p]?.id ?? slot.use };
+      for (const group of mesh.groups.slice(moduleStart)) group.presentationCassette = cassette;
+    }
     if (exchange?.candidates.some(candidate => candidate.slot.i === slot.i)) tagCraneCycleModules(mesh, moduleStart, slot);
   }
   if (hungCassettes) {

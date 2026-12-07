@@ -798,6 +798,7 @@ function drawFirehallUpperRooms(mesh,bay,model,steel,paving) {
     for (const group of mesh.groups.slice(start+1)) {
       group.layer = 'Site_Firehall_Roof_Module_'+group.layer;
       group.name = pod.programme;
+      group.presentationCassette = { id:slot.i, programme:'fire' };
     }
     const y=roofLevel+.31+DOCK_ENTRY.finish, width=DOCK_ENTRY.width+1.25;
     mesh.mark('Site_Firehall_Roof_Module_Deck_Surface',pod.programme);

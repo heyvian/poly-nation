@@ -1,5 +1,14 @@
 # Changelog
 
+## Studio 0.3.73
+
+- Shorten the companion glance and turn down toward the site in one continuous diagonal movement. The seated swing view always opens on a clear summer night.
+- Give the live slides distinct Calgary lighting and weather, including sunny days, overcast light, summer rain, winter snowfall, and dusk.
+- Filter the cassette exchange’s sun shadows spatially at native viewport resolution to keep their edges stable through the stepped timelapse.
+- Choose Fly or Fade for each presentation slide. Fly is the default and includes the live swing and cassette exchange. An obstructed path uses a short fade between clear flight segments.
+- Highlight each fitted cassette by programme on Allocation. On Framework, stagger 60 m pulls and returns for about a third of the modules and close each core bay while its cassette is out. Both scenes use the slide’s saved camera when set.
+- Set a single Studio crowd of up to 400 people across the building, grounds, activities, and rides. The tower swings draw their other passengers from that crowd while keeping both authored chairs in Explore and Presentation. Studio refreshes the remembered project’s scene once to fit the new routes and cassette parts.
+
 ## Studio 0.3.72
 
 - Frame the adjacent rider on the left of the seated Presentation shot. Lean over the chair's front corner on the right to see the rides, river, and Calgary skyline. The outward look holds through a revolution with a gentler horizon tilt and a more readable night exposure.

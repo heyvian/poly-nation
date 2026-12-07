@@ -284,16 +284,16 @@ function desktopVisitorRoute(graph, start, rng, place, legal, distance, kind, gr
   return points;
 }
 
-function desktopPeople(scene, graph, point, authored, ground) {
-  const actors = [], { placed, mesh, conditions, motion } = scene, winter = conditions.winter,
+function desktopPeople(scene, graph, point, ground) {
+  const actors = [], { placed, mesh, conditions } = scene, winter = conditions.winter,
     rng = random((placed.seed ^ 0x52c7ef51) >>> 0), position = placed.sitePlan?.position,
     walking = mesh.siteVisitorMotion?.walking,
     outdoor = walking?.network, pick = pool => pool[Math.floor(rng()*pool.length)],
-    stride = (kind,speed,path,loop = false) => {
+    stride = (kind,speed,path,loop = false, outdoors = false) => {
       if (path.length < 2) return;
       const style = Math.floor(rng()*256), appearance = ['walk','chair','cycle'].includes(kind)
         ? visitorAppearance(actors.length+137,{},kind !== 'walk') : undefined;
-      actors.push({ kind, speed, loop, style, appearance, path: path.map(desktopCoordinates) });
+      actors.push({ kind, speed, loop, style, appearance, outdoors, path: path.map(desktopCoordinates) });
     },
     human = (a,b,edge) => !/lift|slide|swing|climb/i.test(edge.kind),
     publicRoute = (a,b,edge) => human(a,b,edge) && ['path','bridge','tie','approach','atrium'].includes(a.kind) &&
@@ -304,7 +304,9 @@ function desktopPeople(scene, graph, point, authored, ground) {
     occupied = zone(graph), interiorWalks = new WeakMap(), interiorChairs = new WeakMap(),
     atGroundAtrium = node => Math.hypot(node.p[0],node.p[2]) < placed.r+.4 && node.p[1] < buildStorey(placed,0).base+.82,
     indoorWander = (a,b,edge) => atGroundAtrium(a) && atGroundAtrium(b) && edge.len>1.35 && rng()<.54 ? 1.2+rng()*2.8 : 0;
-  for (let i=0; occupied.length && i<clamp(Number(authored.state.visitorCount ?? 36),0,160); i++) {
+  // Bake a reusable route pool. Studio chooses how many actors to draw live.
+  const routeLimit = 400, indoorLimit = outdoor?.nodes.length ? 160 : routeLimit;
+  for (let i=0; occupied.length && i<indoorLimit; i++) {
     const chair = i%13===8, kind = chair ? 'chair' : 'walk',
       legal = chair ? (a,b,edge)=>human(a,b,edge) && !/stair/i.test(edge.kind) : human,
       options = {checked:chair ? interiorChairs : interiorWalks, wander:indoorWander};
@@ -322,7 +324,7 @@ function desktopPeople(scene, graph, point, authored, ground) {
       pool = near.length ? near : outdoor.nodes,
       cyclists = pool.filter(node => outdoor.edges[node.id].some(edge => bicycle(node,outdoor.nodes[edge.to],edge))),
       dogWalk = pool.filter(node => outdoor.edges[node.id].some(edge => publicRoute(node,outdoor.nodes[edge.to],edge))),
-      identity = p => p, count = Math.max(0,clamp(Number(authored.site?.visitors ?? 45),0,160)-(motion?.nativeVisitors ?? 0));
+      identity = p => p, count = occupied.length ? routeLimit-indoorLimit : routeLimit;
     const outdoorWander = (a,b,edge) => !winter && a.kind==='path' && b.kind==='path' &&
       edge.kind==='walk' && edge.len>2.8 && rng()<.17 ? 2.3+rng()*2.8 : 0;
     for (let i=0; i<count; i++) {
@@ -333,7 +335,7 @@ function desktopPeople(scene, graph, point, authored, ground) {
       for (let attempt=0;attempt<6;attempt++) {
         const path = desktopVisitorRoute(outdoor,pick(bike ? cyclists : pool).id,rng,identity,legal,bike ? 340 : 140,kind,ground,options);
         if (path.length < 22) continue;
-        stride(kind,(bike ? 3.1+rng()*1.35 : .96+rng()*.54)*(winter ? .83 : 1),path);
+        stride(kind,(bike ? 3.1+rng()*1.35 : .96+rng()*.54)*(winter ? .83 : 1),path,false,true);
         break;
       }
     }
@@ -368,7 +370,7 @@ function desktopPeople(scene, graph, point, authored, ground) {
 }
 
 function desktopLife(scene, graph, point, authored, ground) {
-  return { ...desktopRideMotion(scene,graph,point,authored), actors: desktopPeople(scene,graph,point,authored,ground),
+  return { ...desktopRideMotion(scene,graph,point,authored), actors: desktopPeople(scene,graph,point,ground),
     activities:desktopPublicActivities(scene,ground) };
 }
 

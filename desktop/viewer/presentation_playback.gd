@@ -30,6 +30,7 @@ func open(presentation: CanvasLayer, context: Dictionary) -> void:
 func close() -> void:
 	if primary.is_empty():
 		return
+	visible_scene.cassettes.stop()
 	if not alternate.is_empty():
 		alternate.model.hide()
 	_restore_primary()
@@ -46,6 +47,7 @@ func select(conditions: Dictionary) -> bool:
 		return false
 	look = conditions.duplicate()
 	var previous: Dictionary = visible_scene
+	previous.cassettes.stop()
 	var requested := str(look.get("season",primary.season))
 	var available: bool = requested == primary.season or not alternate.is_empty() and requested == alternate.season
 	visible_scene = alternate if available and requested != primary.season else primary
@@ -81,10 +83,17 @@ func select(conditions: Dictionary) -> bool:
 				deck.dynamic_camera = true
 				deck.viewport.use_taa = false
 				deck.viewport.msaa_3d = Viewport.MSAA_2X
+				deck.viewport.scaling_3d_scale = 1.0
 				deck.set_playback_status("09:00 · 0 / 150 min · Cassette exchange",true)
 		"dusk":
 			deck.set_playback_status("Day into night",true)
+		"framework":
+			visible_scene.cassettes.start(true,visible_scene.motion.parts)
+			deck.set_playback_status("Schematic cassette removal · 60 m travel",visible_scene.cassettes.active)
 		_:
+			if look.get("cassette_colours",false):
+				visible_scene.cassettes.start(false,visible_scene.motion.parts)
+				deck.set_programme_legend(visible_scene.cassettes.legend)
 			deck.set_playback_status(_condition_label())
 	return previous != visible_scene
 
@@ -118,14 +127,15 @@ func sunlight() -> Dictionary:
 func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: float) -> Dictionary:
 	if visible_scene.is_empty():
 		return {"time":base_time}
-	elapsed += delta
+	if not deck.flying or look.get("kind") not in ["swing","gantry"]:
+		elapsed += delta
 	var scene := visible_scene
 	var ride = scene.swing
 	var motion = scene.motion
 	var refresh_sun := false
 	var shader_time := base_time+elapsed
 	if not cycle.is_empty():
-		if not deck.editing_view:
+		if not deck.editing_view and not deck.flying:
 			_frame_exchange()
 		var sample := mini(floori(elapsed*TIMELAPSE_HZ),roundi(TIMELAPSE_SECONDS*TIMELAPSE_HZ))
 		shader_time = base_time+float(sample)/(TIMELAPSE_SECONDS*TIMELAPSE_HZ)*EXCHANGE_SECONDS
@@ -146,12 +156,13 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 	else:
 		if deck.seated:
 			_sample_swing(ride,swing_start+elapsed,true)
-			if not deck.editing_view:
+			if not deck.editing_view and not deck.flying:
 				_frame_swing(ride)
 		elif rides:
 			ride.advance(delta,Vector3.INF,true)
 		if rides:
-			motion.advance(delta)
+			motion.advance(delta,Vector3.INF,not scene.cassettes.active)
+		scene.cassettes.step(elapsed)
 		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated)
 		if look.get("kind") == "dusk":
 			var sample := mini(floori(elapsed*8),roundi(DUSK_SECONDS*8))
@@ -182,26 +193,29 @@ func _frame_swing(ride) -> void:
 	var up: Vector3 = ride.view_up()
 	var heading: float = ride.view_heading()
 	var along := Vector3(cos(heading),0,sin(heading))
+	var right := along.cross(up).normalized()
 	var companion := _swing_companion_look(ride,eye,along,up)
+	var site_turn := deg_to_rad(51.0)
 	if not deck.manual_look:
-		var time := fposmod(elapsed,18.0)
+		var time := fposmod(elapsed,16.3)
 		# Hold the outward view through a revolution so the skyline also passes through the shot.
-		var outward := smoothstep(2.8,7.4,time)*(1.0-smoothstep(15.0,18.0,time))
-		deck.head = Vector2(lerpf(companion.x,deg_to_rad(51.0),outward),0.0)
+		var outward := smoothstep(1.4,4.6,time)*(1.0-smoothstep(13.3,16.3,time))
+		deck.head = Vector2(lerpf(companion.x,site_turn,outward),0.0)
 	var yaw: float = deck.head.x
-	var ahead := along.rotated(up,-yaw)
-	var shoulder_pitch := companion.y*(1.0-smoothstep(companion.x,-.12,yaw))
-	var seat_view := ahead.rotated(ahead.cross(up).normalized(),shoulder_pitch)
+	var site_weight := clampf(inverse_lerp(companion.x,site_turn,yaw),0.0,1.0)
 	# The bank lifts the outward edge of the chair. Aim below the world
 	# horizon on this side so the site stays in view through that tilt.
+	var ahead := along.rotated(up,-maxf(yaw,site_turn))
 	var bearing := Vector3(ahead.x,0.0,ahead.z).normalized()
 	var descent := deg_to_rad(23.0)
 	var site_view := bearing*cos(descent)+Vector3.DOWN*sin(descent)
-	var site_weight := smoothstep(0.0,deg_to_rad(49.0),yaw)
-	var aim := seat_view.slerp(site_view,site_weight)
+	var site := Vector2(atan2(site_view.dot(right),site_view.dot(along)),asin(clampf(site_view.dot(up),-1.0,1.0)))
+	# Pan and dip together in the chair's frame, using the same easing in both axes.
+	var swivel := Vector2(minf(yaw,companion.x),companion.y).lerp(site,site_weight)
+	var aim := along.rotated(up,-swivel.x)
+	aim = aim.rotated(aim.cross(up).normalized(),swivel.y)
 	var view := Basis.looking_at(aim,up.slerp(Vector3.UP,site_weight*.58))
 	# Lean forward and outward to look over the chair's front corner.
-	var right := along.cross(up).normalized()
 	eye += (along*.27+right*.13+up*.09)*site_weight
 	deck.camera.fov = clampf(72.0*maxf(1.0,.75/maxf(.25,float(deck.viewport.size.x)/deck.viewport.size.y)),72,105)
 	deck.camera.global_transform = Transform3D(view.rotated(view.x,deck.head.y),eye)

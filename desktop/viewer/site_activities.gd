@@ -46,7 +46,8 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 			var trousers := 1 if social else rng.randi_range(0,3)
 			colour.a = float(complexion | (hair << 3) | (trousers << 6))/255.0
 			looks.append({"cast":cast, "size":Vector3(scale, scale, rng.randf_range(.89, 1.14)), "colour":colour})
-		var group := {"kind":kind, "frame":frame, "phase":rng.randf_range(0.0, 32.0), "looks":looks, "styled":social}
+		var group := {"kind":kind, "frame":frame, "phase":rng.randf_range(0.0, 32.0), "looks":looks, "styled":social,
+			"active":true, "props":[]}
 		if kind == "handhold":
 			var path := PackedVector3Array()
 			var lengths := PackedFloat32Array()
@@ -65,7 +66,9 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 			group.merge({"path":path, "lengths":lengths, "total":total})
 		elif entry.has("ends"):
 			group.merge({"a":SiteMotion.point(entry.ends[0]), "b":SiteMotion.point(entry.ends[1])})
+			var first_prop := props.get_child_count()
 			_add_lawn_props(group)
+			group.props = props.get_children().slice(first_prop)
 		for look in looks:
 			capacities[look.cast] = int(capacities.get(look.cast, 0)) + 1
 		person_count += looks.size()
@@ -116,13 +119,25 @@ func _add_lawn_props(group: Dictionary) -> void:
 				_shape(CylinderMesh.new(), frame*Vector3(.14*i-.15,.045,-.18), Vector3(.09,.022,.09), Color("#e1cdb8"))
 
 
+func set_human_limit(limit: int) -> int:
+	var used := 0
+	for group in groups:
+		var size: int = group.looks.size()
+		group.active = used+size <= limit
+		if group.active:
+			used += size
+		for item: Node3D in group.props:
+			item.visible = group.active
+	return used
+
+
 func advance(figures: Figures, time: float, observer: Vector3, people: bool) -> void:
 	props.visible = people
 	if not people:
 		return
 	for group in groups:
 		var frame: Transform3D = group.frame
-		if frame.origin.distance_squared_to(observer) > 280.0*280.0:
+		if not group.active or frame.origin.distance_squared_to(observer) > 280.0*280.0:
 			continue
 		var phase := time+float(group.phase)
 		match group.kind:

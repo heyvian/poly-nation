@@ -148,7 +148,7 @@ func _track_pose(name: String, track: Dictionary) -> Transform3D:
 		current.basis = current.basis.rotated(Vector3.UP,turn)
 	return current * track.rest
 
-func advance(delta: float, feet := Vector3.INF) -> void:
+func advance(delta: float, feet := Vector3.INF, run_exchange := true) -> void:
 	clock += delta
 	for name in departures.keys():
 		departures[name] = float(departures[name])+delta
@@ -163,6 +163,8 @@ func advance(delta: float, feet := Vector3.INF) -> void:
 		_set_part("gantry",Transform3D(spin,pivot-spin*pivot))
 	for name in tracks:
 		_set_part(name,_track_pose(name,tracks[name]))
+	if not run_exchange:
+		return
 	var exchange_parts := exchange.advance(delta,feet)
 	for name in exchange_parts:
 		var next: Transform3D = exchange_parts[name]

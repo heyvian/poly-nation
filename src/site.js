@@ -691,10 +691,9 @@ const siteWorkspace = (() => {
     drawSiteCargoBlimp(mesh, airship, motion.phase, nativeMotion);
     if (staticScene) return { mesh, motion: null };
     if (nativeMotion) {
-      motion.nativeCanal = districtCanalTravel(motion,visitors.valueAsNumber);
+      motion.nativeCanal = districtCanalTravel(motion,160);
       drawSiteCanalLife(mesh,motion.nativeCanal,motion.phase,true);
-      motion.nativeVisitors = motion.nativeCanal.length +
-        drawDistrictRidePassengers(mesh,motion,plan,Math.floor(visitors.valueAsNumber/2),true);
+      drawDistrictRidePassengers(mesh,motion,plan,80,true);
     }
     if (walking) {
       if (explorePeople) mesh.explorePeople = new Map();
