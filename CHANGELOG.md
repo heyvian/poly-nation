@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 0.3.69
+
+- Fit the dark-haired swing companion’s face proportions more closely to the supplied Chloe Bechini references. Round the hair crown and define the cheekbones and hollows. Lower the knit neckline and finish the sleeves just past the elbows.
+
 ## Studio 0.3.68
 
 - Refine the black-haired swing companion from the supplied face references. Give her a longer oval face, less rounded eyelids, subtle lashes, finer brows and a wider, relaxed mouth. The same mesh appears aboard the swing and along her walking route.

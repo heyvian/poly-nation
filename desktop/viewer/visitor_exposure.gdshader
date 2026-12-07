@@ -197,6 +197,7 @@ void fragment() {
 	} else if (dark_swing_hair && tile == 0) {
 		ALBEDO = mix(ALBEDO, vec3(0.012, 0.011, 0.012), clamp(-material_region, 0.0, 1.0));
 	}
-	ROUGHNESS = 0.85;
-	SPECULAR = dark_face_hair ? 0.0 : 0.28;
+	bool knit_hair = dark_swing_hair && material_region > 2.5;
+	ROUGHNESS = knit_hair ? 0.93 : 0.85;
+	SPECULAR = dark_face_hair ? 0.0 : (knit_hair ? 0.17 : 0.28);
 }

@@ -4,6 +4,7 @@ Run with blender -b -t 2 -P desktop/scripts/bake-visitors.py -- MPFB_SRC SYSTEM_
 See desktop/licenses/STUDIO-VISITORS.txt for the source archives.
 """
 
+import json
 import math
 import struct
 import subprocess
@@ -411,6 +412,63 @@ def drape_skirt(coords, normals, rest, pelvis_rest, pelvis_pose, short_hem):
     return coords * (1 - blend) + lap * blend, normals * (1 - blend) + normals @ turn.T * blend
 
 
+def fit_knit_face(body):
+    """Apply the fitted front-face landmark offsets before binding the eyes and hair."""
+    guide = json.loads(Path(__file__).with_name("knit-face-fit.json").read_text())
+    field = np.asarray(guide["samples"], dtype=np.float32)
+    graph = bpy.context.evaluated_depsgraph_get()
+    rest = np.array([v.co for v in body.evaluated_get(graph).data.vertices])
+    scale = 1.70 / rest[:, 2].max()
+    head = rest * scale
+    local = np.flatnonzero((head[:, 2] > 1.44) & (head[:, 1] < .06))
+    plane = head[local][:, (0, 2)]
+    distance = np.sum((plane[:, None, :] - field[None, :, :2])**2, axis=2)
+    influence = np.exp(-distance / (2 * guide["radius"]**2))
+    front = np.clip((.060 - head[local, 1]) / .094, 0, 1)
+    delta = (influence @ field[:, 2:]) * (front*front*(3 - 2*front))[:, None] / scale
+    # A rounded cheekbone above a shallow hollow gives the face a soft profile
+    # toward the jaw. Restrict the depth adjustment to the front of the cheeks.
+    lateral = abs(head[local, 0])
+    height = head[local, 2]
+    cheek_front = np.clip((.015 - head[local, 1]) / .073, 0, 1)
+    cheek_front = cheek_front*cheek_front*(3 - 2*cheek_front)
+    apple = np.exp(-((lateral - .052) / .021)**2 - ((height - 1.565) / .019)**2) * cheek_front
+    hollow = np.exp(-((lateral - .059) / .020)**2 - ((height - 1.531) / .020)**2) * cheek_front
+    delta[:, 0] += np.sign(head[local, 0]) * (.0030*apple - .0034*hollow) / scale
+    delta[:, 1] += (-.0092*apple + .0074*hollow) / scale
+    shape = body.shape_key_add(name="Swing companion face fit", from_mix=False)
+    for v, move in zip(local, delta):
+        shape.data[v].co += Vector(move)
+    shape.value = 1.0
+    bpy.context.view_layer.update()
+
+
+def fit_knit_neckline_and_cuffs(coords, rest, surface, arm, scale):
+    """Lower the front neckline and finish the sleeve just below each elbow."""
+    planar = rest * scale
+    chest = arm.pose.bones["spine_03"]
+    pitch = chest.matrix.to_3x3() @ chest.bone.matrix_local.to_3x3().inverted()
+    across = np.clip((.13 - abs(planar[:, 0])) / .095, 0, 1)
+    front = np.clip((-planar[:, 1] - .04) / .047, 0, 1)
+    neck = .031 * np.exp(-((planar[:, 2] - 1.335) / .105)**2) * across * front
+    coords -= neck[:, None] * np.array(pitch @ UP) / scale
+    for index in np.flatnonzero(neck > .008):
+        point = Vector(coords[index])
+        skin, normal, _, _ = surface.find_nearest(point, .035 / scale)
+        if skin is not None:
+            gap = (point - skin).dot(normal) * scale
+            if gap < .008:
+                coords[index] += np.array(normal) * (.008 - gap) / scale
+    for side, sign in (("l", 1), ("r", -1)):
+        cuff = arm.pose.bones[f"lowerarm_{side}"]
+        stand_axis = (arm.data.bones[f"hand_{side}"].head_local - cuff.bone.head_local).normalized()
+        along = ((rest - np.array(cuff.bone.head_local)) @ np.array(stand_axis)) * scale
+        hem = np.clip((along - .018) / .050, 0, 1)
+        sleeve = np.clip((planar[:, 0] * sign - .24) / .056, 0, 1)
+        axis = (arm.pose.bones[f"hand_{side}"].head - cuff.head).normalized()
+        coords -= (hem*hem*(3 - 2*hem)*sleeve)[:, None] * np.array(axis) * (.021 / scale)
+
+
 def fit_knit_shoulders(coords, rest, surface, scale):
     """Follow the posed shoulder without thickening the neckline or sleeves."""
     height = rest[:, 2] * scale
@@ -532,6 +590,7 @@ def bake(cast):
         for gesture, weight in (("mouth-corner-puller", .22), ("mouth-open", .036),
                                 ("eye-left-slit", .18), ("eye-right-slit", .16)):
             TargetService.load_target(body, str(face / f"{gesture}.target.gz"), weight=weight, name=gesture)
+        fit_knit_face(body)
     arm = HumanService.add_builtin_rig(body, "game_engine")
 
     def garment(path, kind):
@@ -556,7 +615,13 @@ def bake(cast):
              diffuse(brow.with_suffix(".mhmat"))]
     if hair:
         hair_path = source("hair", hair)
-        parts.append(Part(garment(hair_path.with_suffix(".mhclo"), "Hair"), 5, 3 if dress else 0))
+        hair_obj = garment(hair_path.with_suffix(".mhclo"), "Hair")
+        if name == "knit":
+            cap = hair_obj.modifiers.new("Rounded hair cards", "SUBSURF")
+            cap.levels = 1
+            cap.render_levels = 1
+            cap.boundary_smooth = "PRESERVE_CORNERS"
+        parts.append(Part(hair_obj, 5, 3 if dress else 0))
         if dress:
             alternative = "joepal_long_01_blond" if name == "halter" else "toigo_long_01_black"
             hair_mat = next((hair_path.parent / alternative).glob("*.mhmat"))
@@ -629,6 +694,16 @@ def bake(cast):
         skirt_rest, _ = parts[1].sample(graph)
         pelvis_rest = arm.data.bones["pelvis"].head_local.copy()
     if name == "knit":
+        hair_rest, _ = next(part for part in parts if part.obj == hair_obj).sample(graph)
+        hair_height = hair_rest[:, 2] * scale
+        hair_width = hair_rest[:, 0] * scale
+        # A gently off-centre part and curved crown, with the volume tapering out
+        # at the rooted hairline and leaving the free lengths to the ride motion.
+        crown = np.clip((hair_height - 1.59) / .11, 0, 1)
+        centre = np.exp(-(hair_width / .063)**2)
+        hair_offset = np.zeros_like(hair_rest)
+        hair_offset[:, 0] = .015 * crown * centre / scale
+        hair_offset[:, 2] = crown * (-.005*centre + .007*np.exp(-((hair_width + .047) / .046)**2)) / scale
         brow_rest, _ = next(part for part in parts if part.obj == eyebrows).sample(graph)
         brow_change = np.zeros_like(brow_rest)
         for side in (-1, 1):
@@ -656,6 +731,7 @@ def bake(cast):
             elif name == "knit" and part.obj == clothes_obj:
                 coords[:, 2] += np.clip((pelvis_rest.z - 0.07 - skirt_rest[:, 2]) * .42, 0, .11 / scale)
             if name == "knit" and part.obj == clothes_obj:
+                fit_knit_neckline_and_cuffs(coords, skirt_rest, skin_surface, arm, scale)
                 fit_knit_shoulders(coords, skirt_rest, skin_surface, scale)
             if name == "halter" and part.obj == clothes_obj:
                 # Give the waist enough ease for the stronger torso to twist beneath it.
@@ -675,6 +751,7 @@ def bake(cast):
                 if name == "knit":
                     head = arm.pose.bones["head"]
                     aim = head.matrix.to_3x3() @ head.bone.matrix_local.to_3x3().inverted()
+                    coords += hair_offset @ np.array(aim).T
                     lateral = np.array(aim @ RIGHT)
                     loose = np.clip((length - .12) / .52, 0, 1)
                     width = (.16 + .05 * np.sin(length * 9.0)) * loose*loose*(3 - 2*loose)
