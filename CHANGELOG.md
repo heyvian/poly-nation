@@ -1,5 +1,12 @@
 # Changelog
 
+## Studio 0.3.65
+
+- Put both swing companions on seeded public walk routes. Give the dark-haired runner and the athletic blonde their authored proportions, and use a more relaxed seated pose fitted to the chair and lap bar.
+- Rework Studio’s walk cycles using a whole-body motion-capture reference and heel-to-toe contact fitted to each shoe. Ease out-and-back turns on the fitted routes.
+- Show the cassette transfer more side-on at the same axonometric elevation. Give the shot a finer shadow map and a four-minute background swing cycle with a longer stop at the platform.
+- Reuse the prepared project scene from 0.3.64.
+
 ## Studio 0.3.64
 
 - Add a live seated tower-swing view with a guided look and manual camera controls.

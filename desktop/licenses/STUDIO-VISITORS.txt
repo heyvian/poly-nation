@@ -21,8 +21,13 @@ https://creativecommons.org/licenses/by/4.0/
 
 The packaged figure files contain fitted geometry, texture atlases and baked
 poses. Blender and the MPFB add-on are used only to build those files and
-are not bundled with Studio. The gait, props and exposure shader were made
-for Poly Nation.
+are not bundled with Studio. The props and exposure shader were made for
+Poly Nation. The walk bake uses a small reference curve sampled from CMU
+Motion Capture Database trial 02_01, with fitted sole contact, limb targets
+and adaptation to each body. The database was created with funding from
+NSF EIA-0196217. Studio includes the adapted poses.
+http://mocap.cs.cmu.edu/
+https://github.com/cyun9601/CMU-MOCAP-Data/blob/2bedcd3b002488f7053d2b8c42690beddbf6620a/data/CMU/asfamc/subjects/02/02_01.amc
 
 To regenerate them, extract the legacy-mh_system_CC0.zip and
 legacy-Mindfront_dress_pk1_cc-by.zip releases above. Use Blender 4.3 or later

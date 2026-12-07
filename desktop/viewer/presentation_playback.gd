@@ -4,6 +4,7 @@ extends RefCounted
 const EXCHANGE_SECONDS := 150.0 * 60.0
 const TIMELAPSE_SECONDS := 24.0
 const TIMELAPSE_HZ := 8.0
+const TIMELAPSE_SWING_CYCLE := 240.0
 const DUSK_SECONDS := 19.0
 
 var deck: CanvasLayer
@@ -71,11 +72,12 @@ func select(conditions: Dictionary) -> bool:
 				deck.head = Vector2(deg_to_rad(-66.0),-0.19)
 				deck.set_playback_status("Drag to look around · A / D to turn",true)
 		"gantry":
-			cycle = exchange_window(visible_scene.motion.exchange.data)
+			var exchange = visible_scene.motion.exchange
+			cycle = exchange_window(exchange.data)
 			if cycle.is_empty():
 				deck.set_playback_status("Cassette exchange unavailable in this project")
 			else:
-				view_bounds = _axonometric_bounds(visible_scene.motion.exchange,cycle)
+				view_bounds = _axonometric_bounds(exchange,cycle)
 				deck.dynamic_camera = true
 				deck.viewport.use_taa = false
 				deck.viewport.msaa_3d = Viewport.MSAA_2X
@@ -133,7 +135,8 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 			motion.exchange.clock = lerpf(cycle.start,cycle.end,progress)
 			if rides:
 				motion.clock = shader_time
-				_sample_swing(ride,shader_time,false)
+				if not ride.data.is_empty():
+					_sample_swing(ride,_timelapse_swing_clock(shader_time,float(ride.data.duration)),false)
 			motion.advance(0.0)
 			_mark_loads(motion)
 			scene.population.advance(0.0,deck.camera.position,people,wildlife,shader_time)
@@ -167,6 +170,13 @@ func _sample_swing(ride, seconds: float, occupied: bool) -> void:
 	ride.seat = 0 if occupied else -1
 	ride._animate()
 
+static func _timelapse_swing_clock(seconds: float, ride_duration: float) -> float:
+	# A longer public loading turnaround leaves the fitted ascent, spin and
+	# descent at their existing rates. Use this clock only for freight playback.
+	var cycle_length := maxf(TIMELAPSE_SWING_CYCLE,ride_duration)
+	var loading := (cycle_length-ride_duration)*.70
+	return floorf(seconds/cycle_length)*ride_duration+clampf(fposmod(seconds,cycle_length)-loading,0.0,ride_duration-.001)
+
 func _frame_swing(ride) -> void:
 	if not deck.manual_look:
 		var time := fposmod(elapsed,15.0)
@@ -180,10 +190,15 @@ func _frame_swing(ride) -> void:
 	deck.camera.fov = clampf(72.0*maxf(1.0,.75/maxf(.25,float(deck.viewport.size.x)/deck.viewport.size.y)),72,105)
 	deck.camera.global_transform = Transform3D(Basis.looking_at(forward,up),ride.eye())
 
-static func exchange_window(data: Dictionary) -> Dictionary:
+func exchange_window(data: Dictionary) -> Dictionary:
 	var phases: Array = data.get("phases",[])
+	var windows: Array[Dictionary] = []
+	var bays := {}
 	for i in phases.size()-1:
 		if not phases[i].get("unload",false):
+			continue
+		var bay := str(int(phases[i].bay))
+		if bays.has(bay) or not data.docks.has(bay):
 			continue
 		var last := i+1
 		while last+1 < phases.size() and not phases[last+1].get("boarding",false):
@@ -191,10 +206,36 @@ static func exchange_window(data: Dictionary) -> Dictionary:
 		var start := float(phases[i+1].start)
 		var end := float(phases[last].end)-.015
 		if end > start:
-			return {"first":i+1,"last":last,"start":start,"end":end}
-	return {}
+			bays[bay] = true
+			windows.append({"first":i+1,"last":last,"start":start,"end":end,"bay":bay})
+	if windows.is_empty():
+		return {}
+	var exchange = visible_scene.motion.exchange
+	var points := _exchange_points(exchange,windows[0])
+	var centre := Vector3.ZERO
+	for p in points:
+		centre += p-exchange.pivot
+	var original := atan2(centre.z,centre.x)+.36
+	var selected: Dictionary = windows[0]
+	var close_to_broadside := INF
+	for window in windows:
+		var dock_yaw: float = data.docks[window.bay].angle+data.bearing
+		var near_side := 1.0 if wrapf(original-dock_yaw,-PI,PI) >= 0.0 else -1.0
+		# Show the side of the transfer while keeping a small view into the
+		# dock face. Limit the adjustment to preserve the original axonometric.
+		var preferred := dock_yaw+near_side*deg_to_rad(72.0)
+		var shift := clampf(wrapf(preferred-original,-PI,PI),-.58,.58)
+		var facing := cos(dock_yaw-original-shift)
+		var score := absf(facing-.31)*2.0+absf(shift)*.28
+		if facing < .13:
+			score += 4.0
+		if score < close_to_broadside:
+			close_to_broadside = score
+			selected = window
+			selected.azimuth = original+shift
+	return selected
 
-func _axonometric_bounds(exchange, window: Dictionary) -> Array:
+func _exchange_points(exchange, window: Dictionary) -> Array[Vector3]:
 	var phases: Array = exchange.data.phases.slice(window.first,window.last+1)
 	var points: Array[Vector3] = []
 	load_ids.clear()
@@ -210,16 +251,14 @@ func _axonometric_bounds(exchange, window: Dictionary) -> Array:
 				points.append(exchange.pivot+exchange.orientation*Vector3(p[0],p[1]+1.7,p[2]))
 				if part != "barge":
 					points.append(points.back()+Vector3.UP*5.0)
+	return points
+
+func _axonometric_bounds(exchange, window: Dictionary) -> Array:
+	var points := _exchange_points(exchange,window)
 	var middle: Vector3 = exchange.pivot+Vector3.UP*14.0
 	if points.is_empty():
 		return [middle,Vector3(1,.82,1).normalized(),85.0,85.0]
-	# Look from the working side of the ring so the berth and both cribs stay visible.
-	var mean := Vector3.ZERO
-	for p in points:
-		mean += p
-	mean /= float(points.size())
-	var radial: Vector3 = mean-exchange.pivot
-	var azimuth := atan2(radial.z,radial.x)+.36
+	var azimuth: float = window.azimuth
 	var eye := Vector3(cos(azimuth),.91,sin(azimuth)).normalized()
 	var basis := Basis.looking_at(-eye)
 	var low := Vector3(INF,INF,0)

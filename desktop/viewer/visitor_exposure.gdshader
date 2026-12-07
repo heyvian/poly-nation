@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_always, cull_back, shadows_disabled, world_vertex_coords;
 
 uniform bool depth_only = false;
-uniform bool generated_appearance = false;
+uniform bool authored_companion = false;
 uniform bool dark_swing_hair = false;
 global uniform float studio_seconds;
 uniform float rest_top = 1.7;
@@ -45,13 +45,15 @@ ivec2 visit_texel(int vertex, int frame) {
 
 void vertex() {
 	float phase = INSTANCE_CUSTOM.w;
-	float frame = clamp(phase, 0.0, float(pose_count - 1));
+	bool on_swing = authored_companion && phase >= 50.0;
+	bool walking = phase <= 20.0 && pose_count > 21;
+	float frame = on_swing ? float(pose_count - 1) : clamp(phase, 0.0, float(pose_count - 1));
 	ivec2 current = visit_texel(VERTEX_ID, int(frame));
 	ivec2 next = current + ivec2(0, frame < float(pose_count - 1) ? rows_per_pose : 0);
 	vec3 point = mix(texelFetch(positions, current, 0).xyz, texelFetch(positions, next, 0).xyz, fract(frame));
 	vec3 normal = mix(decode_normal(texelFetch(normals, current, 0).rg),
 		decode_normal(texelFetch(normals, next, 0).rg), fract(frame));
-	if (phase >= 50.0 && UV2.x > 2.5) {
+	if (on_swing && UV2.x > 2.5) {
 		float lock = UV2.y;
 		float wind = (phase - 50.0) * lock * lock;
 		float ripple = sin(UV2.y * 30.0 + studio_seconds * 9.0 + point.z * 10.0);
@@ -68,13 +70,13 @@ void vertex() {
 	}
 
 	vec3 root = MODEL_MATRIX[3].xyz;
-	float near_companion = phase >= 50.0 ? 1.0 - smoothstep(5.0, 12.0, distance(root, CAMERA_POSITION_WORLD)) : 0.0;
+	float near_companion = authored_companion ? 1.0 - smoothstep(5.0, 12.0, distance(root, CAMERA_POSITION_WORLD)) : 0.0;
 	vec3 motion = INSTANCE_CUSTOM.xyz * mix(1.0, 0.30, near_companion);
 	float speed = length(motion);
-	if (phase <= 20.0 && pose_count > 47) {
+	if (walking) {
 		// Blend the walk toward the planted idle pose as the visitor slows.
-		float stride = smoothstep(0.025, 0.12, speed);
-		ivec2 rest = visit_texel(VERTEX_ID, 47);
+		float stride = smoothstep(0.013, 0.068, length(INSTANCE_CUSTOM.xyz));
+		ivec2 rest = visit_texel(VERTEX_ID, authored_companion ? 21 : 47);
 		point = mix(texelFetch(positions, rest, 0).xyz, point, stride);
 		normal = mix(decode_normal(texelFetch(normals, rest, 0).rg), normal, stride);
 	}
@@ -84,7 +86,8 @@ void vertex() {
 	float tail;
 	float amount;
 	float softness;
-	offset -= visitor_exposure(root, CAMERA_POSITION_WORLD, along, motion, amount, softness, tail);
+	vec3 trail = visitor_exposure(root, CAMERA_POSITION_WORLD, along, motion, amount, softness, tail);
+	offset -= trail * (walking ? smoothstep(0.055, 0.46, point.y) : 1.0);
 	// Keep the close ride companions readable at the default fade, with the
 	// same full range on the opacity slider and the shared exposure at a distance.
 	float companion_opacity = 1.0 - pow(1.0 - visitor_opacity, 2.6);
@@ -121,7 +124,7 @@ void fragment() {
 	}
 	ALPHA = depth_only ? 0.0 : coverage;
 	ALBEDO = swatch.rgb;
-	if (generated_appearance) {
+	if (!authored_companion) {
 		float value = dot(swatch.rgb, vec3(0.2126, 0.7152, 0.0722));
 		int tile = int(UV.x * 3.0) + 3 * int((1.0 - UV.y) * 3.0);
 		if (tile == 0) {

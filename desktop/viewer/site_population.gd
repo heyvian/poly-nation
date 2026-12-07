@@ -29,7 +29,7 @@ var time := 0.0
 var winter := false
 
 func configure(root: Node3D, definitions: Array, seats: Array, site_motion: SiteMotion,
-		tower: TowerSwing, is_winter: bool, keep_time: bool, project_seed: int) -> void:
+		tower: TowerSwing, is_winter: bool, keep_time: bool, metadata: Dictionary) -> void:
 	if not keep_time:
 		time = 0.0
 	var old := root.get_node_or_null("StudioPopulation")
@@ -46,6 +46,8 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 	bounds = AABB()
 	var capacities := {}
 	var equipment_count := 0
+	var project_seed := int(metadata.seed)
+	var authored_walkers := _companion_routes(definitions,metadata)
 	for index in definitions.size():
 		var entry: Dictionary = definitions[index]
 		var points := PackedVector3Array()
@@ -66,13 +68,16 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 		var style := int(entry.style)
 		var human: bool = entry.kind in ["walk","chair","cycle"]
 		var appearance: Dictionary = entry.get("appearance",{})
-		var look := Figures.generated_look(project_seed,"visitor/%s/%d" % [entry.kind,index],entry.kind) if human else {}
+		var companion := str(authored_walkers.get(index,""))
+		var look := Figures.companion_look(companion) if not companion.is_empty() else (
+			Figures.generated_look(project_seed,"visitor/%s/%d" % [entry.kind,index],entry.kind) if human else {})
 		equipment_count += int(entry.kind != "walk" or appearance.get("aid") != null)
 		if human:
 			capacities[look.cast] = int(capacities.get(look.cast,0)) + 1
 		actors.append({ "points": points, "lengths": distance, "total": total, "loop": entry.loop,
 			"kind": entry.kind, "style": style, "speed": float(entry.speed), "origin": total*style/257.0,
-			"heading": NAN, "aid": appearance.get("aid"), "human": human, "look": look, "stride_distance": total*style/257.0 })
+			"heading": NAN, "aid": appearance.get("aid"), "human": human, "look": look,
+			"companion": not companion.is_empty(), "stride_distance": total*style/257.0 })
 	var filled_seats := {}
 	for seat in seats:
 		var rest := SiteMotion.pose(seat.frame)
@@ -86,7 +91,7 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 		bounds = bounds.expand(rest.origin)
 	for entry in swing.data.get("companions",[]):
 		var rest := SiteMotion.pose(entry.frame)
-		rest.basis = rest.basis.scaled_local(Vector3(1.0,1.10,0.99) if entry.cast == "knit" else Vector3.ONE*0.96)
+		rest.basis = rest.basis.scaled_local(Figures.companion_look(entry.cast).size)
 		capacities[entry.cast] = 1
 		companions.append({"rest":rest,"cast":entry.cast,"previous":Vector3.INF})
 		bounds = bounds.expand(rest.origin)
@@ -139,6 +144,43 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 		batch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root_node.add_child(batch)
 		batches[setup[0]] = field
+
+func _companion_routes(definitions: Array, metadata: Dictionary) -> Dictionary:
+	if not metadata.get("district",false):
+		return {}
+	# Reserve two public walkers from the already fitted path network. Cached
+	# projects have the same route geometry, so a visual cast change needs no bake.
+	var centre := SiteMotion.point(metadata.focus)
+	var grade := float(metadata.start[1])
+	var plaza := maxf(8.0,float(metadata.extent)-19.0)
+	var nearby: Array[int] = []
+	var other: Array[int] = []
+	for i in definitions.size():
+		var person: Dictionary = definitions[i]
+		if person.kind != "walk" or person.get("appearance",{}).get("aid") != null:
+			continue
+		var path: Array = person.path
+		var outside := 0
+		var closest := INF
+		for j in range(0,path.size(),4):
+			var p := SiteMotion.point(path[j])
+			var radius := Vector2(p.x-centre.x,p.z-centre.z).length()
+			if radius > plaza and absf(p.y-grade) < 3.2:
+				outside += 1
+				closest = minf(closest,radius)
+		if outside >= 8:
+			(nearby if closest < plaza + 36.0 else other).append(i)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([int(metadata.seed),"tower companions"])
+	var assigned := {}
+	for cast in Figures.COMPANION_HEIGHTS:
+		var pool := nearby if not nearby.is_empty() else other
+		if pool.is_empty():
+			break
+		var index := rng.randi_range(0,pool.size()-1)
+		assigned[pool[index]] = cast
+		pool.remove_at(index)
+	return assigned
 
 func _part(shape: String, frame: Transform3D, at: Vector3, size: Vector3, color: Color, local := Basis.IDENTITY) -> void:
 	if not detailed and shape != "tire":
@@ -316,12 +358,13 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 	var travelled: float = actor.origin+time*actor.speed
 	if not sampled:
 		travelled -= float(actor.get("spacing_delay",0.0))
-	var position := fposmod(travelled,total if actor.loop else 2.0*total)
+	var cycle := fposmod(travelled,total if actor.loop else 2.0*total)
+	var position := cycle
 	var returning := position > total
 	if returning:
 		position = 2.0*total-position
+	var turn := minf(.84,total*.15)
 	if not actor.loop:
-		var turn := minf(.58,total*.15)
 		var edge := minf(position,total-position)
 		if edge < turn:
 			var t := edge/turn
@@ -338,8 +381,19 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 	var direction := _route_position(points,lengths,after)-_route_position(points,lengths,before)
 	var heading := float(actor.heading)
 	if Vector2(direction.x,direction.z).length_squared() > 0.00001:
-		var target := atan2(direction.z,direction.x)+(PI if returning else 0.0)
-		heading = target if sampled or is_nan(heading) else lerp_angle(heading,target,1.0-exp(-delta*8.0))
+		var tangent := atan2(direction.z,direction.x)
+		var target := tangent+(PI if returning else 0.0)
+		if actor.kind == "walk" and not actor.loop:
+			# Lead with the shoulders at an out-and-back reversal while the
+			# eased route sample slows the feet at the same location.
+			var far := cycle-total
+			var near := wrapf(cycle,-total,total)
+			var sign_of_turn := 1.0 if int(actor.style)%2 == 0 else -1.0
+			if absf(far) < turn:
+				target = tangent+sign_of_turn*PI*smoothstep(-turn,turn,far)
+			elif absf(near) < turn:
+				target = tangent+sign_of_turn*PI*(1.0-smoothstep(-turn,turn,near))
+		heading = target if sampled or is_nan(heading) else lerp_angle(heading,target,1.0-exp(-delta*10.0))
 	if is_nan(heading):
 		heading = 0.0
 	actor.heading = heading
@@ -381,13 +435,14 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 	time = sample_time if sampled else time+delta
 	figures.begin_frame()
 	_advance_passengers(delta,observer,people,show_companions)
+	var companions_seated := swing.seat >= 0 and swing.companion_frames.size() == companions.size() and not companions.is_empty()
 	written.clear()
 	var positions: Array[Vector3] = []
 	for actor in actors:
 		positions.append(actor.get("last_position",Vector3.INF))
 	for id in actors.size():
 		var actor := actors[id]
-		if not (people if actor.human else wildlife):
+		if not (people if actor.human else wildlife) or (companions_seated and actor.companion):
 			actor.erase("last_position")
 			actor.erase("trail")
 			continue

@@ -38,7 +38,27 @@ ATLAS = CELL * 3
 WALK = 20
 PEDAL = 12
 PUSH = 10
-STRIDE = 1.10
+STRIDE = 1.24
+STANCE = 0.62
+HEEL_ROLL = 0.19
+TOE_ROLL = -0.37
+COMPANION_MUSCLE = {"knit": 0.42, "halter": 0.65}
+# CMU trial 02_01, left strike at frame 134 and right at frame 68 (one-based).
+# Average mirrored strides and sample their pelvis lift and sway (metres), hip
+# yaw, relative chest yaw, chest roll and pitch (radians), wrist travel (m),
+# and elbow flexion (degrees). Limb IK still fits each Studio body and shoe.
+WALK_REFERENCE = np.array([
+    [-.001,  .000, -.121,  .101,  .028,  .024, -.113, 16.0],
+    [-.019, -.007, -.105,  .109,  .035, -.005, -.097, 14.4],
+    [-.006, -.015, -.090,  .081,  .029, -.020, -.025, 19.3],
+    [ .004, -.019, -.010, -.002,  .001, -.003,  .079, 31.9],
+    [ .003, -.018,  .076, -.071, -.018,  .016,  .169, 49.9],
+    [ .000, -.013,  .136, -.112, -.022,  .018,  .211, 61.4],
+    [-.008, -.006,  .123, -.117, -.032, -.018,  .193, 60.3],
+    [ .002,  .003,  .101, -.096, -.021, -.025,  .131, 42.7],
+    [ .013,  .007,  .016, -.012,  .005, -.011,  .042, 23.1],
+    [ .013,  .005, -.071,  .049,  .024,  .005, -.057, 16.5],
+])
 CAST = (
     # Age and proportions are authored independently of the visitor's route.
     ("short", 0.85, 0.47, 0.47, "asian", "young", "male_casualsuit03", "short01"),
@@ -52,8 +72,8 @@ CAST = (
     ("senior-bob", 0.14, 0.84, 0.56, "asian", "old", "female_casualsuit02", "bob02"),
     ("wavy", 0.78, 0.40, 0.35, "caucasian", "young", "male_elegantsuit01", "short04"),
     ("youth-bob", 0.15, 0.20, 0.44, "asian", "young", "female_casualsuit01", "bob01"),
-    ("knit", 0.06, 0.40, 0.45, "caucasian", "young", "f_dress_11", "long01"),
-    ("halter", 0.05, 0.38, 0.43, "caucasian", "young", "f_dress_04", "long01"),
+    ("knit", 0.06, 0.40, 0.31, "caucasian", "young", "f_dress_11", "long01"),
+    ("halter", 0.05, 0.38, 0.46, "caucasian", "young", "f_dress_04", "long01"),
 )
 
 
@@ -118,26 +138,68 @@ def solve_chain(upper, lower, end, pole):
     aim(lower, end - lower.head)
 
 
-def feet(phase):
-    stance = 0.63
-    reach = STRIDE * stance / 2
-    if phase < stance:
-        # Move backward at the body's speed while the shoe is on the ground.
-        # Roll the ankle over the supporting heel, then over the toe.
-        heel = max(0.0, 1 - phase / 0.115)
-        toe = max(0.0, (phase - 0.49) / (stance - 0.49))
-        return reach - STRIDE * phase, 0.027 * heel + 0.047 * toe, 0.17 * heel - 0.27 * toe
-    t = (phase - stance) / (1 - stance)
-    # Match the stance velocity at both ends. Lift promptly for toe clearance.
-    ease = t * t * (3 - 2 * t)
-    matching_velocity = -STRIDE * (1 - stance) * t * (1 - t) * (1 - 2 * t)
-    advance = (2 * ease - 1) * reach + matching_velocity
-    lift = 0.047 * (1 - t) + 0.027 * t + 0.105 * math.sin(math.pi * t)**1.4
-    pitch = -0.27 * (1 - t) + 0.17 * t - 0.11 * math.sin(math.tau * t)
-    return advance, lift, pitch
+def smooth(value):
+    t = min(1.0, max(0.0, value))
+    return t * t * (3.0 - 2.0 * t)
 
 
-def pose(arm, kind, t, scale):
+def walk_reference(phase):
+    index = (phase % 1.0) * len(WALK_REFERENCE)
+    i, t = math.floor(index), index % 1.0
+    a, b, c, d = WALK_REFERENCE[np.arange(i - 1, i + 3) % len(WALK_REFERENCE)]
+    return b + .5*t*(c-a + t*(2*a-5*b+4*c-d + t*(3*(b-c)+d-a)))
+
+
+def shoe_soles(coords):
+    """Keep the actual fitted soles so roll and ground contact agree across shoes."""
+    soles = {}
+    for side in (-1, 1):
+        shoe = coords[coords[:, 0] * side < 0]
+        near_ground = shoe[:, 2] < shoe[:, 2].min() + 0.025
+        soles[side] = np.unique(shoe[near_ground], axis=0)
+    return soles
+
+
+def walking_foot(foot, side, phase, scale, sole, walking):
+    rest = foot.bone.head_local
+    support = phase <= STANCE
+    reach = STRIDE * STANCE / 2
+    advance = lift = roll = 0.0
+    if walking and support:
+        advance = reach - STRIDE * phase
+        roll = HEEL_ROLL * (1.0 - smooth(phase / .105)) + TOE_ROLL * smooth((phase - .46) / (STANCE - .46))
+    elif walking:
+        t = (phase - STANCE) / (1 - STANCE)
+        # The same backward velocity at liftoff and contact prevents a world-space snap.
+        advance = (2 * smooth(t) - 1) * reach - STRIDE * (1 - STANCE) * t * (1 - t) * (1 - 2 * t)
+        lift = 0.070 * math.sin(math.pi * t)**1.75
+        roll = TOE_ROLL + (HEEL_ROLL - TOE_ROLL) * smooth(t)
+    turn = Quaternion(UP, -side * 0.063) @ Quaternion(RIGHT, roll)
+    relative = sole - np.asarray(rest)
+    rotated = relative @ np.asarray(turn.to_matrix()).T
+    # Hold the loaded point of the shoe in world space while the ankle rolls above it.
+    # Fade the support change across the loaded middle of the step.
+    forward = -relative[:, 1]
+    contact = np.clip((forward - forward.min()) / np.ptp(forward), 0, 1)
+    weight = (1 - contact)**4 if roll >= 0.0 else contact**4
+    offset = Vector(np.average(relative - rotated, axis=0, weights=weight))
+    stance = np.clip(abs(rest.dot(RIGHT)) * scale, 0.06, 0.101)
+    across = side * (stance + (0.012 * math.sin(math.pi * (phase - STANCE) / (1 - STANCE)) if walking and not support else 0))
+    ankle = FRONT * (rest.dot(FRONT) + advance / scale) + RIGHT * (across / scale)
+    ankle += UP * (lift / scale - rotated[:, 2].min()) + FRONT * offset.dot(FRONT)
+    return ankle, turn
+
+
+def curl_fingers(bones, suffix, palm, strength):
+    for digit, weight in (("index", .9), ("middle", 1.0), ("ring", 1.08), ("pinky", 1.16)):
+        for joint, bend in enumerate((.41, .49, .27), 1):
+            bone = bones[f"{digit}_0{joint}{suffix}"]
+            direction = (bone.tail - bone.head).normalized()
+            inward = palm - direction * direction.dot(palm)
+            aim(bone, direction + inward.normalized() * bend * weight * strength)
+
+
+def pose(arm, kind, t, scale, soles):
     bones = arm.pose.bones
     for bone in bones:
         bone.matrix_basis.identity()
@@ -147,14 +209,20 @@ def pose(arm, kind, t, scale):
     pelvis = bones["pelvis"].head.copy()
     cycle = math.tau * t
     walking = kind == "walk"
-    hip_turn = 0.050 * math.sin(cycle) if walking else 0
-    sway = 0.011 * math.cos(cycle) if walking else 0
-    rise = -0.034 - 0.014 * math.cos(2 * cycle) if walking else -0.015
+    standing = walking or kind == "idle"
+    hip_turn = sway = chest_yaw = chest_roll = chest_pitch = 0.0
+    rise = -0.015
+    if walking:
+        lead, opposite = walk_reference(t), walk_reference(t + .5)
+        sway, hip_turn, chest_yaw, chest_roll = (lead - opposite)[1:5] * .5
+        rise = (-.033 + (lead[0] + opposite[0]) * .5) / scale
+        chest_pitch = (lead[5] + opposite[5]) * .5
+        sway /= scale
     forward = 0.0
     seat = kind in ("seat", "chair", "pedal", "swing")
     if seat:
         forward, rise = {
-            "seat": (0, 0.105), "chair": (-0.13, 0.745), "pedal": (-0.18, 1.045), "swing": (0, 0.115)
+            "seat": (0, 0.105), "chair": (-0.13, 0.745), "pedal": (-0.18, 1.045), "swing": (-0.022, 0.108)
         }[kind]
         rise = rise / scale - pelvis.z
         sway = hip_turn = 0
@@ -164,25 +232,43 @@ def pose(arm, kind, t, scale):
     offset = FRONT * (forward / scale) + UP * rise + RIGHT * sway
     root.location = root.bone.matrix_local.to_3x3().inverted() @ offset
     set_rotation(bones["pelvis"], UP, hip_turn)
-    set_rotation(bones["spine_01"], UP, -hip_turn * 1.55)
+    set_rotation(bones["spine_01"], UP, chest_yaw)
     if walking:
-        set_rotation(bones["spine_02"], RIGHT, 0.035)
+        set_rotation(bones["spine_02"], RIGHT, -0.047 - chest_pitch)
+        set_rotation(bones["spine_03"], FRONT, -chest_roll)
+        set_rotation(bones["neck_01"], UP, -(hip_turn + chest_yaw) * .62)
     if kind in ("pedal", "glide", "swing"):
-        set_rotation(bones["spine_02"], RIGHT, {"pedal": 0.53, "glide": 0.19, "swing": -0.10}[kind])
+        set_rotation(bones["spine_02"], RIGHT, {"pedal": 0.53, "glide": 0.19, "swing": 0.13}[kind])
+    if kind == "swing":
+        set_rotation(bones["spine_01"], FRONT, .055)
+        set_rotation(bones["spine_03"], UP, .065)
+        set_rotation(bones["neck_01"], RIGHT, -.115)
+        set_rotation(bones["head"], UP, -.115)
     bpy.context.view_layer.update()
+
+    foot_goals = {}
+    if standing:
+        lower_by = 0.0
+        for side, suffix in ((-1, "_l"), (1, "_r")):
+            step = (t + (0.5 if side == 1 else 0)) % 1
+            ankle, turn = walking_foot(bones["foot" + suffix], side, step, scale, soles[side], walking)
+            foot_goals[side] = (ankle, turn)
+            upper, lower = bones["thigh" + suffix], bones["calf" + suffix]
+            dx, dy, dz = upper.head - ankle
+            reach = upper.length + lower.length - .008 / scale
+            lower_by = max(lower_by, dz - math.sqrt(max(0.0, reach * reach - dx * dx - dy * dy)))
+        root.location -= root.bone.matrix_local.to_3x3().inverted() @ (UP * lower_by)
+        bpy.context.view_layer.update()
 
     for side, suffix in ((-1, "_l"), (1, "_r")):
         upper = bones["thigh" + suffix]
         lower = bones["calf" + suffix]
         foot = bones["foot" + suffix]
-        rest_forward = foot.bone.head_local.dot(FRONT)
-        rest_z = foot.bone.head_local.z
         step = (t + (0.5 if side == 1 else 0)) % 1
         pitch = 0.0
-        if walking or kind == "idle":
-            advance, lift, pitch = feet(step) if walking else (0.0, 0.0, 0.0)
-            stance_width = max(0.065, min(0.115, abs(foot.bone.head_local.dot(RIGHT) * scale)))
-            ankle = FRONT * (advance + rest_forward * scale) + UP * (rest_z * scale + lift) + RIGHT * (side * stance_width)
+        if standing:
+            ankle, turn = foot_goals[side]
+            ankle = ankle * scale
         elif kind == "pedal":
             pedal = step * math.tau
             ankle = FRONT * (-0.12 + 0.153 * math.cos(pedal)) + UP * (0.45 + 0.153 * math.sin(pedal)) + RIGHT * (side * 0.15)
@@ -190,22 +276,29 @@ def pose(arm, kind, t, scale):
         elif kind == "chair":
             ankle = FRONT * 0.32 + UP * 0.265 + RIGHT * (side * 0.117)
         elif kind == "glide":
-            ankle = FRONT * (side * 0.08) + UP * (rest_z * scale + 0.045) + RIGHT * (side * 0.123)
+            ankle = FRONT * (side * 0.08) + UP * (foot.bone.head_local.z * scale + 0.045) + RIGHT * (side * 0.123)
+        elif kind == "swing":
+            ankle = FRONT * (0.406 + side * .031) - UP * (.32 - side * .023) + RIGHT * (side * .113)
+            pitch = -.12 + side * .10
         else:
-            ankle = FRONT * (0.385 if kind == "swing" else 0.335) - UP * 0.265 + RIGHT * (side * 0.109)
-        solve_chain(upper, lower, ankle / scale, FRONT)
+            ankle = FRONT * 0.335 - UP * 0.265 + RIGHT * (side * 0.109)
+        solve_chain(upper, lower, ankle / scale, FRONT + RIGHT * (side * .11 if standing else 0))
         rest_matrix = foot.bone.matrix_local
-        rotation = (Quaternion(RIGHT, pitch).to_matrix() @ rest_matrix.to_3x3()).to_4x4()
+        rotation = ((turn if standing else Quaternion(RIGHT, pitch)).to_matrix() @ rest_matrix.to_3x3()).to_4x4()
         rotation.translation = foot.head
         foot.matrix = rotation
 
         shoulder = bones["upperarm" + suffix]
         forearm = bones["lowerarm" + suffix]
         hand = bones["hand" + suffix]
-        if walking or kind == "idle":
-            arm_swing = 0.116 * math.cos((step - 0.04) * math.tau) if walking else 0.0
-            relaxed_reach = (shoulder.length + forearm.length) * 0.965
-            wrist = shoulder.head + FRONT * (0.036 + arm_swing) - UP * relaxed_reach + RIGHT * (side * 0.027)
+        if standing:
+            # The arm opposes the leg on its side, with an easy bend on the forward swing.
+            travel, flex = walk_reference(step)[6:] if walking else (.044, 17.0)
+            upper, lower = shoulder.length, forearm.length
+            reach = math.sqrt(upper**2 + lower**2 + 2*upper*lower*math.cos(math.radians(flex*.62)))
+            fore = (.024 + .86*(travel-.044)) / scale
+            drop = math.sqrt(max(0.0, reach * reach - fore * fore - (.034 / scale)**2))
+            wrist = shoulder.head + FRONT * fore - UP * drop + RIGHT * (side * .034 / scale)
         elif kind == "pedal":
             wrist = (FRONT * 0.39 + UP * 1.045 + RIGHT * (side * 0.215)) / scale
         elif kind == "chair":
@@ -213,13 +306,24 @@ def pose(arm, kind, t, scale):
                      + UP * (0.545 + 0.092 * math.cos(cycle)) + RIGHT * (side * 0.255)) / scale
         elif kind == "glide":
             wrist = shoulder.head + FRONT * (side * 0.095) - UP * 0.39 + RIGHT * (side * 0.145)
+        elif kind == "swing":
+            # One relaxed hand on the lap bar, the other low over the thigh.
+            forward, height, across = (.292, .249, -.145) if side < 0 else (.193, .247, .126)
+            wrist = (FRONT * forward + UP * height + RIGHT * across) / scale
         else:
-            wrist = (FRONT * (0.305 if kind == "swing" else 0.285) + UP * (0.238 if kind == "swing" else 0.18) + RIGHT * (side * 0.160)) / scale
-        solve_chain(shoulder, forearm, wrist, -FRONT + RIGHT * (side * 0.46))
+            wrist = (FRONT * 0.285 + UP * 0.18 + RIGHT * (side * 0.160)) / scale
+        elbow = -UP - .31 * FRONT + RIGHT * (side * .24) if kind == "swing" else -FRONT + RIGHT * (side * 0.46)
+        solve_chain(shoulder, forearm, wrist, elbow)
         hand_direction = (forearm.tail - forearm.head).normalized()
-        if seat:
+        if kind == "swing":
+            hand_direction = (FRONT - UP * (.18 if side < 0 else .37) - RIGHT * side * .18).normalized()
+        elif seat:
             hand_direction = (FRONT + 0.28 * hand_direction - UP * 0.24).normalized()
         aim(hand, hand_direction)
+        if kind == "swing":
+            curl_fingers(bones,suffix,-UP,.76 if side < 0 else .35)
+        elif standing:
+            curl_fingers(bones,suffix,-RIGHT*side,.40)
 
 
 
@@ -305,7 +409,7 @@ def bake(cast):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=True)
     macro = TargetService.get_default_macro_info_dict()
-    macro.update(gender=gender, age=age, weight=weight, muscle=0.35)
+    macro.update(gender=gender, age=age, weight=weight, muscle=COMPANION_MUSCLE.get(name, 0.35))
     macro["race"] = {key: 0.82 if key == heritage else 0.09 for key in macro["race"]}
     body = HumanService.create_human(macro_detail_dict=macro)
     if name == "knit":
@@ -361,6 +465,7 @@ def bake(cast):
     attributes = np.asarray(attributes, dtype="<f4")
     rest, _ = parts[0].sample(graph)
     scale = 1.70 / rest[:, 2].max()
+    soles = shoe_soles(parts[2].sample(graph)[0])
     if dress:
         # Anchor the cap through the nape. Only the free lengths of hair
         # drape and move, regardless of the unscaled MakeHuman head height.
@@ -368,22 +473,30 @@ def bake(cast):
         scalp_drop = (attributes[hair_vertices, 1].max() - attributes[hair_vertices, 1]) * scale
         attributes[hair_vertices, 1] = np.clip((scalp_drop - 0.23) / 0.32, 0, 1)
     rows = math.ceil(start / WIDTH)
-    frame_list = [("swing", 0)] if dress else (
-        [("walk", i / WALK) for i in range(WALK + 1)] + [("pedal", i / PEDAL) for i in range(PEDAL + 1)]
-        + [("seat", 0)] + [("chair", i / PUSH) for i in range(PUSH + 1)] + [("glide", 0), ("idle", 0)]
-    )
+    frame_list = [("walk", i / WALK) for i in range(WALK + 1)]
+    if dress:
+        frame_list += [("idle", 0), ("swing", 0)]
+    else:
+        frame_list += ([("pedal", i / PEDAL) for i in range(PEDAL + 1)] + [("seat", 0)]
+            + [("chair", i / PUSH) for i in range(PUSH + 1)] + [("glide", 0), ("idle", 0)])
     positions = np.zeros((len(frame_list), rows * WIDTH, 4), dtype="<f2")
     normals = np.zeros((len(frame_list), rows * WIDTH, 2), dtype=np.uint8)
     if dress:
         skirt_rest, _ = parts[1].sample(graph)
         pelvis_rest = arm.data.bones["pelvis"].head_local.copy()
     for i, (kind, time) in enumerate(frame_list):
-        pose(arm, kind, time, scale)
+        pose(arm, kind, time, scale, soles)
         cursor = 0
         for part in parts:
             coords, normal = part.sample(graph)
-            if dress and part.obj == clothes_obj:
+            if kind == "swing" and part.obj == clothes_obj:
                 coords, normal = drape_skirt(coords, normal, skirt_rest, pelvis_rest, arm.pose.bones["pelvis"].head, name == "knit")
+            elif name == "knit" and part.obj == clothes_obj:
+                coords[:, 2] += np.clip((pelvis_rest.z - 0.07 - skirt_rest[:, 2]) * .42, 0, .11 / scale)
+            if name == "halter" and part.obj == clothes_obj:
+                # Give the waist enough ease for the stronger torso to twist beneath it.
+                waist = np.exp(-((skirt_rest[:, 2] - pelvis_rest.z - .095) / .14)**2)
+                coords += normal * (waist[:, None] * .019 / scale)
             if name == "knit" and part.obj == eyebrows:
                 # Preserve the arch and fill out the outer half of each brow.
                 for side in (-1, 1):
@@ -398,7 +511,8 @@ def bake(cast):
                 # Set the seated hair over the shoulders. The shader animates
                 # from this rest shape and keeps the centre strands ahead of the hard backrest.
                 length = attributes[cursor:cursor + len(coords), 1]
-                coords[:, 1] -= length**1.6 * 0.115 / scale
+                if kind == "swing":
+                    coords[:, 1] -= length**1.6 * 0.115 / scale
                 if name == "knit":
                     coords[:, 0] *= 1.16 + .05 * np.sin(length * 9.0)
             end = cursor + len(coords)
@@ -414,7 +528,7 @@ def bake(cast):
         np.asarray(indices, dtype="<i4").tobytes(),
         positions.tobytes(), normals.tobytes(),
     ))
-    compressed = subprocess.run(["zstd", "-q", "-12", "--stdout", "-"], input=raw, capture_output=True, check=True).stdout
+    compressed = subprocess.run(["zstd", "-q", "-16", "--stdout", "-"], input=raw, capture_output=True, check=True).stdout
     (OUT / f"{name}.vat.zst").write_bytes(struct.pack("<I", len(raw)) + compressed)
 
 

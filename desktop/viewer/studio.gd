@@ -77,6 +77,7 @@ var presentation_playback := PresentationPlayback.new()
 var presentation_loading := false
 var presentation_thread: Thread
 var presentation_preview: Dictionary = {}
+var exchange_shadows := false
 var last_window_mode := Window.MODE_WINDOWED
 var photo := Photos.new()
 var video := ExploreVideo.new()
@@ -1396,7 +1397,7 @@ func _install_scene(result: Dictionary) -> void:
 	var routes := people.map(func(person): return person.binding)
 	site_motion.configure(life.get("tracks",{}),scene_meta.get("moving",{}),baked_nodes,keep_view,life.get("exchange",{}),routes)
 	ride_access.configure(life.get("rides",[]),site_motion)
-	population.configure(world,life.get("actors",[]),people,site_motion,swing,bool(scene_meta.winter),keep_view,int(scene_meta.seed))
+	population.configure(world,life.get("actors",[]),people,site_motion,swing,bool(scene_meta.winter),keep_view,scene_meta)
 	for door in scene_meta.get("move", []):
 		door["amount"] = 0.0
 		door["open"] = false
@@ -1506,7 +1507,7 @@ func _apply_sun() -> void:
 	sun.light_color = Color("#fff3e3").lerp(Color("#ffc28a"),warm)
 	sun.light_energy = 1.74*pow(maxf(direction.y,0),0.47)*float(weather.preset.get("sun",1.0))
 	sun.light_angular_distance = lerpf(.70,3.60,cloud)
-	sun.directional_shadow_max_distance = 340.0 if not live.is_empty() and not presentation_playback.cycle.is_empty() else (350.0 if current_quality == 2 else 185.0)
+	sun.directional_shadow_max_distance = 254.0 if exchange_shadows else (350.0 if current_quality == 2 else 185.0)
 	sky.ambient_light_energy = lerpf(0.16,0.72,twilight)*float(weather.preset.get("diffuse",1.0))
 	_light_atrium_bounce(direction,cloud)
 	sky.fog_enabled = current_quality>0 or haze>.20
@@ -1642,6 +1643,7 @@ func _open_presentation() -> void:
 
 func _close_presentation() -> void:
 	presentation_playback.close()
+	_set_exchange_shadows(false)
 	if world == null:
 		return
 	world.visible = mode != "Floor cuts"
@@ -1656,10 +1658,28 @@ func _presentation_shot(look: Dictionary) -> void:
 		return
 	if presentation_playback.select(look):
 		weather.configure(presentation_playback.visible_scene.metadata.get("weather",{}))
+	_set_exchange_shadows(not presentation_playback.cycle.is_empty())
 	var sample := presentation_playback.step(0.0,rides_running,show_people,show_wildlife,water_seconds)
 	presentation.update()
 	RenderingServer.global_shader_parameter_set("studio_seconds",sample.time)
 	_apply_sun()
+
+func _set_exchange_shadows(enabled: bool) -> void:
+	if exchange_shadows == enabled:
+		return
+	exchange_shadows = enabled
+	const settings := "rendering/lights_and_shadows/directional_shadow/"
+	var size := int(ProjectSettings.get_setting(settings+"size"))
+	var filter := int(ProjectSettings.get_setting(settings+"soft_shadow_filter_quality"))
+	var renderer := RenderingServer.get_rendering_device()
+	if enabled and renderer != null:
+		size = mini(8192,renderer.limit_get(RenderingDevice.LIMIT_MAX_TEXTURE_SIZE_2D))
+		filter = RenderingServer.SHADOW_QUALITY_SOFT_HIGH
+	RenderingServer.directional_shadow_atlas_set_size(size,bool(ProjectSettings.get_setting(settings+"16_bits")))
+	RenderingServer.directional_soft_shadow_filter_set_quality(filter)
+	# The camera holds one orthographic work area, so the full atlas can cover it.
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if enabled else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.shadow_normal_bias = .75 if enabled else 2.0
 
 func _prepare_presentation_season() -> void:
 	if not presentation.active or presentation_loading or not presentation_preview.is_empty() or design_hash.is_empty():
@@ -1724,7 +1744,7 @@ func _install_presentation_season(result: Dictionary, nodes: Dictionary) -> void
 		people.map(func(person): return person.binding))
 	var alternate_population := Population.new()
 	alternate_population.figures.assets = population.figures.assets
-	alternate_population.configure(model,life.get("actors",[]),people,alternate_motion,alternate_swing,bool(meta.winter),false,int(meta.seed))
+	alternate_population.configure(model,life.get("actors",[]),people,alternate_motion,alternate_swing,bool(meta.winter),false,meta)
 	var alternate_fins := AtriumFins.new()
 	alternate_fins.configure(model,meta.get("atriumFins",{}))
 	var alternate_lighting := ModuleLighting.new()

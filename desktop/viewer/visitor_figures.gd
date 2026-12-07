@@ -5,10 +5,11 @@ extends RefCounted
 const SHADER := preload("res://visitor_exposure.gdshader")
 const ADULT_MESHES := ["short","long","curly","cropped","bald","tied","braided","senior-bob","wavy"]
 const YOUTH_MESHES := ["youth","youth-bob"]
+const COMPANION_HEIGHTS := {"knit":1.753,"halter":1.67}
 const DETAIL_DISTANCE := 26.0
 const SHUTTER_SECONDS := 0.25
 const TRAIL_LIMIT := 0.55
-const STRIDE := 1.10
+const STRIDE := 1.24
 const WALK_END := 20.0
 const PEDAL_START := 21.0
 const PEDAL_FRAMES := 12.0
@@ -131,7 +132,7 @@ func _load_figure(name: String) -> Dictionary:
 	material.set_shader_parameter("rows_per_pose",rows)
 	material.set_shader_parameter("pose_count",frames)
 	material.set_shader_parameter("atlas",load(path + ".png"))
-	material.set_shader_parameter("generated_appearance",frames > 1)
+	material.set_shader_parameter("authored_companion",COMPANION_HEIGHTS.has(name))
 	material.set_shader_parameter("dark_swing_hair",name=="knit")
 	material.set_shader_parameter("rest_top",maxf(rest_top,0.1))
 	# First resolve the visitor's front surface in depth. The following pass
@@ -185,6 +186,10 @@ static func generated_look(project_seed: int, identity: String, role: String) ->
 	# on renderers that store instance colours in eight bits per channel.
 	colour.a = float(complexion | (hair << 3) | (trousers << 6))/255.0
 	return {"cast":cast,"size":size,"colour":colour}
+
+
+static func companion_look(cast: String) -> Dictionary:
+	return {"cast":cast,"size":Vector3.ONE*(float(COMPANION_HEIGHTS[cast])/1.70),"colour":Color.WHITE}
 
 
 static func walking_pose(distance: float, scale: float) -> float:
