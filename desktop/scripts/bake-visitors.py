@@ -481,11 +481,14 @@ def bake(cast):
     macro.update(gender=gender, age=age, weight=weight, muscle=COMPANION_MUSCLE.get(name, 0.35))
     macro["race"] = {key: 0.82 if key == heritage else 0.09 for key in macro["race"]}
     body = HumanService.create_human(macro_detail_dict=macro)
+    expression = []
     if name == "knit":
         face = MPFB / "mpfb/data/targets/expression/units/caucasian"
-        for gesture, weight in (("mouth-corner-puller",.43),("mouth-open",.065),
-                                ("eye-left-slit",.118),("eye-right-slit",.118)):
-            TargetService.load_target(body,str(face / f"{gesture}.target.gz"),weight=weight,name=gesture)
+        for gesture, calm, smile in (("mouth-corner-puller", .39, .79), ("mouth-open", .05, .14),
+                                     ("mouth-upward-retraction", .01, .065),
+                                     ("eye-left-slit", .080, .24), ("eye-right-slit", .075, .21)):
+            key = TargetService.load_target(body, str(face / f"{gesture}.target.gz"), weight=calm, name=gesture)
+            expression.append((key, calm, smile))
     arm = HumanService.add_builtin_rig(body, "game_engine")
 
     def garment(path, kind):
@@ -559,16 +562,27 @@ def bake(cast):
         pelvis_rest = arm.data.bones["pelvis"].head_local.copy()
     if name == "knit":
         brow_rest, _ = next(part for part in parts if part.obj == eyebrows).sample(graph)
-        brow_change = np.zeros(len(brow_rest))
+        brow_change = np.zeros_like(brow_rest)
         for side in (-1, 1):
             mask = brow_rest[:, 0] * side > 0
             lateral = abs(brow_rest[mask, 0])
-            height = brow_rest[mask, 2]
-            arch = np.polyval(np.polyfit(lateral, height, 2), lateral)
-            along = (lateral - lateral.min()) / np.ptp(lateral)
-            thickness = .75 * np.interp(along, [0, .5, 1], [1.8, 2.15, 3.3])
-            brow_change[mask] = (thickness - 1.0) * (height - arch)
+            span = np.ptp(lateral)
+            along = (lateral - lateral.min()) / span
+            # Leave the inner brow in place and pull the outer end back from the temple.
+            fit = lateral - .22 * span * np.clip((along - .27) / .73, 0, 1)**1.5
+            brow_change[mask, 0] = (fit - lateral) * side
+            for axis in (1, 2):
+                curve = np.polyfit(lateral, brow_rest[mask, axis], 2)
+                brow_change[mask, axis] = np.polyval(curve, fit) - np.polyval(curve, lateral)
+            arch = np.polyval(curve, lateral)
+            thickness = .60 * np.interp(along, [0, .5, 1], [1.8, 2.15, 3.3])
+            brow_change[mask, 2] += (thickness - 1.0) * (brow_rest[mask, 2] - arch)
     for i, (kind, time) in enumerate(frame_list):
+        if expression:
+            # Peak as she turns toward her seatmate, then soften as she looks out.
+            delight = smooth((math.cos(math.tau * (time - .12)) + .40) / 1.40) if kind == "swing" else 0.0
+            for key, calm, smile in expression:
+                key.value = calm + (smile - calm) * delight
         pose(arm, kind, time, scale, soles)
         cursor = 0
         for part in parts:
@@ -590,8 +604,8 @@ def bake(cast):
             if name == "knit" and part.obj == eyebrows:
                 # Fill out the outer half of each brow in the head's local space.
                 head = arm.pose.bones["head"]
-                normal_up = head.matrix.to_3x3() @ head.bone.matrix_local.to_3x3().inverted() @ UP
-                coords += brow_change[:, None] * np.array(normal_up)
+                rotation = head.matrix.to_3x3() @ head.bone.matrix_local.to_3x3().inverted()
+                coords += brow_change @ np.array(rotation).T
             if part.tint == 3:
                 # Set the seated hair over the shoulders. The shader animates
                 # from this rest shape and keeps the centre strands ahead of the hard backrest.

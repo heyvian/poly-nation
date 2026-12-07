@@ -122,7 +122,8 @@ void vertex() {
 }
 
 vec3 knit_stripe(float height) {
-	float stripe = mod(floor(height * 13.5), 6.0);
+	// Use the authored rider height to size each colour band in metres.
+	float stripe = mod(floor((height / rest_top * 1.753) / 0.0508), 6.0);
 	if (stripe < 1.0) { return vec3(0.032, 0.105, 0.166); }
 	if (stripe < 2.0) { return vec3(0.46, 0.084, 0.135); }
 	if (stripe < 3.0) { return vec3(0.745, 0.415, 0.094); }
@@ -143,9 +144,12 @@ void fragment() {
 	}
 	ALPHA = depth_only ? 0.0 : coverage;
 	ALBEDO = swatch.rgb;
-	if (!authored_companion) {
+	int tile = int(UV.x * 3.0) + 3 * int((1.0 - UV.y) * 3.0);
+	bool black_brow = dark_swing_hair && tile == 4;
+	if (black_brow) {
+		ALBEDO = vec3(0.009);
+	} else if (!authored_companion) {
 		float value = dot(swatch.rgb, vec3(0.2126, 0.7152, 0.0722));
-		int tile = int(UV.x * 3.0) + 3 * int((1.0 - UV.y) * 3.0);
 		if (tile == 0) {
 			float skin = float(palette_code & 7) / 7.0;
 			ALBEDO *= mix(vec3(0.72, 0.63, 0.60), vec3(1.17, 1.14, 1.10), skin);
@@ -176,5 +180,5 @@ void fragment() {
 		ALBEDO = knit_stripe(rest_height) * mix(0.64, 1.0, swatch.r);
 	}
 	ROUGHNESS = 0.85;
-	SPECULAR = 0.28;
+	SPECULAR = black_brow ? 0.0 : 0.28;
 }
