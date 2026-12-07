@@ -51,7 +51,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	var header := HBoxContainer.new()
 	left.add_child(header)
 	topic = OptionButton.new()
-	_styled_choice(topic)
+	_style_control(topic)
 	topic.clip_text = true
 	topic.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	topic.custom_minimum_size.x = 100
@@ -69,6 +69,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	var controls := HBoxContainer.new()
 	left.add_child(controls)
 	previous = ui.button("← Previous",func(): _navigate(current-1))
+	_style_control(previous)
 	controls.add_child(previous)
 	position_label = _label("",14,MUTED)
 	position_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -76,9 +77,11 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	position_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	controls.add_child(position_label)
 	next = ui.button("Next →",func(): _navigate(current+1))
+	_style_control(next)
 	controls.add_child(next)
 	prep = ui.button("Rehearse all views",_rehearse)
 	prep.tooltip_text = "Visit every camera and load the slide images on this computer before presenting."
+	_style_control(prep)
 	left.add_child(prep)
 
 	var right := VBoxContainer.new()
@@ -87,6 +90,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	screen.add_child(right)
 	var stage := SubViewportContainer.new()
 	stage.stretch = true
+	stage.clip_contents = true
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	right.add_child(stage)
@@ -122,7 +126,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	live.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	framing.add_child(live)
 	viewpoint = OptionButton.new()
-	_styled_choice(viewpoint)
+	_style_control(viewpoint)
 	viewpoint.custom_minimum_size.y = 39
 	viewpoint.clip_text = true
 	viewpoint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -161,7 +165,7 @@ func open() -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_show_slide(current,false)
 	_sync_prep()
-	next.grab_focus()
+	topic.grab_focus()
 
 func close() -> void:
 	if not active:
@@ -199,10 +203,11 @@ func update() -> void:
 		marker.position = camera.unproject_position(target) - marker.size*.5
 	for pin in pins.get_children():
 		var target: Vector3 = pin.get_meta("target")
-		pin.visible = not camera.is_position_behind(target)
-		pin.position = camera.unproject_position(target) - pin.size*.5
+		var where := camera.unproject_position(target)
+		pin.visible = not camera.is_position_behind(target) and Rect2(Vector2.ZERO,Vector2(viewport.size)).has_point(where)
+		pin.position = where - pin.size*.5
 
-func _styled_choice(control: OptionButton) -> void:
+func _style_control(control: Control) -> void:
 	control.add_theme_color_override("font_focus_color",INK)
 	control.add_theme_color_override("font_hover_color",INK)
 	control.add_theme_color_override("font_hover_pressed_color",Color("#fcfcf9"))
@@ -247,7 +252,7 @@ func _show_slide(index: int, animate: bool) -> void:
 							scroll.resized.disconnect(resize))
 					_resize_picture(art)
 				if not str(block.text).is_empty():
-					deck.add_child(_label(block.text,13,MUTED))
+					deck.add_child(_label(str(block.text).trim_suffix(" Enlarge drawing"),13,MUTED))
 			"table":
 				for row in block.rows:
 					deck.add_child(_label("  ·  ".join(row),14,MUTED))
@@ -357,6 +362,8 @@ func _apply_pose() -> void:
 	var direction := Vector3(cos(heading.x)*cos(heading.y),sin(heading.y),sin(heading.x)*cos(heading.y))
 	var aspect := float(viewport.size.x)/maxf(1.0,viewport.size.y)
 	var half := float(pose.half)
+	if not pose.get("pins",[]).is_empty():
+		half *= 1.57
 	camera.fov = pose.fov
 	if pose.interior:
 		camera.fov = clampf(rad_to_deg(2.0*atan(tan(deg_to_rad(camera.fov)*.5)*maxf(1.0,.83/maxf(.1,aspect)))),45.0,112.0)

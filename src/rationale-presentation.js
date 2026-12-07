@@ -174,7 +174,7 @@ function initRationalePresentation(root, inputs) {
     stopFlight();
     const {mesh} = scene, incoming = current, previous = lastFrame, from = modelProjection(mesh,camera,aspect()),
       az = camera.az, el = camera.el, turn = mod(incoming.az-az+Math.PI,TAU)-Math.PI,
-      oldFov = camera.fov, scale = incoming.half*(incoming.interior ? 1 : Math.max(1,.83/aspect()));
+      oldFov = camera.fov, scale = incoming.half*(incoming.pins ? 1.57 : 1)*(incoming.interior ? 1 : Math.max(1,.83/aspect()));
     lastFrame = incoming;
     const finish = t => {
       camera.az = az+turn*t;

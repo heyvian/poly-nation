@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 0.3.58
+
+- Fit the complete north-bank line in the native presentation, clip markers to the live view, and improve text contrast for keyboard navigation. Reuse the scene cache from 0.3.57.
+
 ## Studio 0.3.57
 
 - Add a native split-screen presentation with the design rationale, topic-specific cameras, a ground-level view up through the atrium, and a rehearsal pass.
