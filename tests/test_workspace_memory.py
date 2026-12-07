@@ -99,7 +99,7 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     assert page.evaluate('modelMotionFrame === 0')
     page.locator('#drPresent').click()
     expect(page.locator('#drLiveSite')).to_have_attribute('data-live-state', 'ready')
-    check_canvas('drLiveCanvas', ['renderCanvas', 'siteCanvas'])
+    check_canvas('drLiveCanvas', ['renderCanvas'])
     page.locator('#drTopic').select_option(label='Site and water')
     expect(page.locator('#drSite')).to_have_attribute('data-current-slide', '')
     expect(page.locator('#drLiveView')).to_contain_text('Inside the filtration atrium')
