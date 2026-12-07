@@ -66,6 +66,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	deck.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	deck.add_theme_constant_override("separation",12)
 	scroll.add_child(deck)
+	scroll.resized.connect(_resize_pictures)
 	var controls := HBoxContainer.new()
 	left.add_child(controls)
 	previous = ui.button("← Previous",func(): _navigate(current-1))
@@ -212,6 +213,11 @@ func _style_control(control: Control) -> void:
 	control.add_theme_color_override("font_hover_color",INK)
 	control.add_theme_color_override("font_hover_pressed_color",Color("#fcfcf9"))
 
+func _resize_pictures() -> void:
+	for child in deck.get_children():
+		if child is TextureRect:
+			_resize_picture(child)
+
 func _resize_picture(art: TextureRect) -> void:
 	if not is_instance_valid(art.texture):
 		return
@@ -245,11 +251,6 @@ func _show_slide(index: int, animate: bool) -> void:
 					art.texture = texture
 					art.tooltip_text = block.description
 					deck.add_child(art)
-					var resize := _resize_picture.bind(art)
-					scroll.resized.connect(resize)
-					art.tree_exiting.connect(func():
-						if scroll.resized.is_connected(resize):
-							scroll.resized.disconnect(resize))
 					_resize_picture(art)
 				if not str(block.text).is_empty():
 					deck.add_child(_label(str(block.text).trim_suffix(" Enlarge drawing"),13,MUTED))
