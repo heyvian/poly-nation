@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 0.3.68
+
+- Refine the black-haired swing companion from the supplied face references. Give her a longer oval face, less rounded eyelids, subtle lashes, finer brows and a wider, relaxed mouth. The same mesh appears aboard the swing and along her walking route.
+
 ## Studio 0.3.67
 
 - Set the seated tower swing presentation to a clear Calgary night.

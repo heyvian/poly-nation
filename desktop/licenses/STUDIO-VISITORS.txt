@@ -6,7 +6,7 @@ grants CC0 1.0 Universal for those bundled data files.
 https://github.com/makehumancommunity/mpfb2/tree/v2.0.18
 https://github.com/makehumancommunity/mpfb2/blob/v2.0.18/LICENSE.md
 
-Visitor clothing, shoes, skin, eyes and hair adapt the MakeHuman legacy
+Visitor clothing, shoes, skin, eyes, eyelashes and hair adapt the MakeHuman legacy
 system assets by the MakeHuman team and contributors, including Data
 Collection AB, Joel Palmius and Jonas Hauquier. The CC0 versions were used.
 https://github.com/Makehuman-2/MH2_Asset_Repository_CCO/releases/tag/CC0

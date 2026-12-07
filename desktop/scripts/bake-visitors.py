@@ -503,10 +503,16 @@ def bake(cast):
     if name in COMPANION_MUSCLE:
         targets = MPFB / "mpfb/data/targets"
         if name == "knit":
-            shape_weights = (("head/head-oval", .34), ("head/head-round", .45), ("head/head-invertedtriangular", .78),
-                             ("head/head-scale-horiz-decr", .55), ("chin/chin-width-decr", .84), ("chin/chin-prominent-decr", .57), ("chin/chin-height-decr", .54),
-                             ("nose/nose-scale-horiz-decr", .29), ("nose/nose-point-up", .23), ("mouth/mouth-scale-horiz-decr", .23))
-            cheek_volume, cheek_height = .55, .36
+            # Reference proportions: a longer oval, higher cheeks, a defined bridge,
+            # and a relaxed mouth with more width through the corners.
+            shape_weights = (("head/head-oval", .52), ("head/head-round", .22), ("head/head-invertedtriangular", .72),
+                             ("head/head-scale-horiz-decr", .55), ("chin/chin-width-decr", .76),
+                             ("chin/chin-prominent-decr", .46), ("chin/chin-height-decr", .26),
+                             ("nose/nose-scale-horiz-decr", .25), ("nose/nose-scale-vert-incr", .29),
+                             ("nose/nose-width2-decr", .15), ("nose/nose-point-up", .05),
+                             ("eyebrows/eyebrows-trans-down", .20), ("mouth/mouth-scale-horiz-incr", .44),
+                             ("mouth/mouth-upperlip-volume-incr", .18), ("mouth/mouth-lowerlip-volume-incr", .16))
+            cheek_volume, cheek_height = .43, .35
         else:
             shape_weights = (("head/head-oval", .57), ("head/head-round", .22), ("chin/chin-width-decr", .60),
                              ("chin/chin-prominent-decr", .41), ("chin/chin-height-decr", .30), ("nose/nose-scale-horiz-decr", .19))
@@ -518,9 +524,13 @@ def bake(cast):
                                   (f"cheek/{side}-cheek-trans-up", cheek_height), (f"eyes/{side}-eye-bag-decr", .23)):
                 TargetService.load_target(body, str(targets / f"{shape}.target.gz"), weight=weight)
     if name == "knit":
+        for side in ("l", "r"):
+            for shape, weight in ((f"eyes/{side}-eye-height1-decr", .33), (f"eyes/{side}-eye-height2-decr", .19),
+                                  (f"eyes/{side}-eye-height3-decr", .28), (f"cheek/{side}-cheek-bones-incr", .24)):
+                TargetService.load_target(body, str(targets / f"{shape}.target.gz"), weight=weight)
         face = MPFB / "mpfb/data/targets/expression/units/caucasian"
-        for gesture, weight in (("mouth-corner-puller", .43), ("mouth-open", .065),
-                                ("eye-left-slit", .118), ("eye-right-slit", .118)):
+        for gesture, weight in (("mouth-corner-puller", .22), ("mouth-open", .036),
+                                ("eye-left-slit", .18), ("eye-right-slit", .16)):
             TargetService.load_target(body, str(face / f"{gesture}.target.gz"), weight=weight, name=gesture)
     arm = HumanService.add_builtin_rig(body, "game_engine")
 
@@ -553,12 +563,19 @@ def bake(cast):
         else:
             hair_mat = hair_path.with_suffix(".mhmat")
         tiles.append(diffuse(hair_mat))
+    if name == "knit":
+        lashes = source("eyelashes", "eyelashes01")
+        parts.append(Part(garment(lashes.with_suffix(".mhclo"), "Eyelashes"), 6))
+        tiles.append(diffuse(lashes.with_suffix(".mhmat")))
     for i, path in enumerate(tiles):
         load_cell(atlas, i, path)
     if name == "knit":
         eyes_rgb = atlas[CELL:2*CELL, :CELL, :3]
         red = np.maximum(eyes_rgb[..., 0] - eyes_rgb[..., 1], 0.0)
-        eyes_rgb -= red[..., None] * np.array((.47, -.14, -.13), dtype=np.float32)
+        eyes_rgb -= red[..., None] * np.array((.56, -.22, -.16), dtype=np.float32)
+        skin_rgb = atlas[:CELL, :CELL, :3]
+        saturation = np.maximum(skin_rgb[..., 0] - skin_rgb[..., 1] - .20, 0.0)
+        skin_rgb -= saturation[..., None] * np.array((.18, -.05, -.05), dtype=np.float32)
     elif name == "halter":
         # Dark blonde strands with the same fine alpha detail as the original brows.
         brow_rgb = atlas[CELL:2*CELL, CELL:2*CELL, :3]
@@ -626,7 +643,7 @@ def bake(cast):
                 curve = np.polyfit(lateral, brow_rest[mask, axis], 2)
                 brow_change[mask, axis] = np.polyval(curve, fit) - np.polyval(curve, lateral)
             arch = np.polyval(curve, lateral)
-            thickness = .60 * np.interp(along, [0, .5, 1], [1.8, 2.15, 3.3])
+            thickness = np.interp(along, [0, .48, 1], [.92, 1.02, .86])
             brow_change[mask, 2] += (thickness - 1.0) * (brow_rest[mask, 2] - arch)
     for i, (kind, time) in enumerate(frame_list):
         pose(arm, kind, time, scale, soles)

@@ -141,10 +141,15 @@ void fragment() {
 		swatch.a = max(swatch.a, scalp_coverage);
 	}
 	int tile = int(UV.x * 3.0) + 3 * int((1.0 - UV.y) * 3.0);
-	bool black_brow = dark_swing_hair && tile == 4;
+	bool face_detail = authored_companion && (tile == 4 || tile == 6);
+	if (depth_only && face_detail) {
+		// Fine lashes and brows blend onto the skin already drawn beneath them.
+		discard;
+	}
+	bool dark_face_hair = dark_swing_hair && face_detail;
 	float silhouette = smoothstep(0.08, 0.76, swatch.a);
 	float coverage = visitor_silhouette(shutter_coverage, blur_softness, NORMAL, VIEW) * silhouette;
-	if (black_brow) {
+	if (dark_face_hair) {
 		// Resolve close facial detail at the companion's opacity before motion softening.
 		coverage = mix(coverage, silhouette * (1.0 - pow(1.0 - visitor_opacity, 4.3)), companion_detail);
 	}
@@ -153,8 +158,8 @@ void fragment() {
 	}
 	ALPHA = depth_only ? 0.0 : coverage;
 	ALBEDO = swatch.rgb;
-	if (black_brow) {
-		// Keep the black brow pigment neutral under the cyan sky reflections.
+	if (dark_face_hair) {
+		// Keep the brows and fine lashes dark under the cyan sky reflections.
 		ALBEDO = vec3(0.0);
 		RADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
 		IRRADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
@@ -193,5 +198,5 @@ void fragment() {
 		ALBEDO = mix(ALBEDO, vec3(0.012, 0.011, 0.012), clamp(-material_region, 0.0, 1.0));
 	}
 	ROUGHNESS = 0.85;
-	SPECULAR = black_brow ? 0.0 : 0.28;
+	SPECULAR = dark_face_hair ? 0.0 : 0.28;
 }
