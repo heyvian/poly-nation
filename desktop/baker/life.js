@@ -211,7 +211,7 @@ function desktopDockTrips(motion, plan, tracks, board) {
 // assigning routes. Apply the width of the person and their equipment.
 function desktopVisitorFloor(ground, kind) {
   const wheels = kind === 'chair' || kind === 'cycle',
-    width = kind === 'chair' ? .40 : kind === 'cycle' ? .34 : .255;
+    width = kind === 'pair' ? .67 : kind === 'chair' ? .40 : kind === 'cycle' ? .34 : .255;
   return waypoints => {
     const points = [];
     for (const [i,to] of waypoints.entries()) {
@@ -368,5 +368,90 @@ function desktopPeople(scene, graph, point, authored, ground) {
 }
 
 function desktopLife(scene, graph, point, authored, ground) {
-  return { ...desktopRideMotion(scene,graph,point,authored), actors: desktopPeople(scene,graph,point,authored,ground) };
+  return { ...desktopRideMotion(scene,graph,point,authored), actors: desktopPeople(scene,graph,point,authored,ground),
+    activities:desktopPublicActivities(scene,ground) };
+}
+
+function desktopPublicActivities({mesh, placed, conditions}, ground) {
+  const walking = mesh.siteVisitorMotion?.walking;
+  if (!walking?.network?.nodes?.length) return [];
+  const { plan, network, landscape, pathRooms } = walking, activities = [], reserved = [],
+    rng = random((placed.seed ^ 0x365df7b1) >>> 0),
+    distance = (a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),
+    nearRing = p => distance(p,plan.position) < 185,
+    free = (p,r) => !reserved.some(({at,reach})=>distance(at,p)<r+reach),
+    place = (kind,point,bearing,reach,data = {}) => {
+      reserved.push({at:[point[0],point[2]],reach});
+      activities.push({kind,point:desktopCoordinates(point),bearing,style:Math.floor(rng()*4096),...data});
+    };
+  const benches = (mesh.nativeBenches ?? []).filter(({ point:[x,,z] })=>nearRing([x,z]))
+    .map(bench=>({ ...bench,key:rng()})).sort((a,b)=>a.key-b.key);
+  for (const kind of ['bench','bench','trio-bench','bench']) {
+    const seat = benches.find(({point:[x,,z]})=>free([x,z],15));
+    if (!seat) break;
+    place(kind,seat.point,seat.facing,15);
+  }
+
+  const pathNodes = network.nodes.filter(({p,kind})=>['path','plaza','approach','tie'].includes(kind) && nearRing([p[0],p[2]]));
+  for (const kind of ['trio-wall','wall','wall']) {
+    for (const {p,width} of pathNodes) {
+      const wall = ground.wallNear(p,8);
+      if (!wall || !free(wall.point,4)) continue;
+      const away = siteLine(wall.point,wall.facing), start = away(.41), far = away(1.22),
+        y = ground.surface(start[0],start[1],p[1],.30,.34);
+      if (y === null || distance(far,[p[0],p[2]]) < (width ?? 1.5)*.51+0.5 ||
+          ground.blocked(start[0],start[1],y,.22) || ground.blocked(far[0],far[1],y,.29)) continue;
+      const stance = [[.50,-.49],[.50,.49],[1.05,-.40],[1.05,.40]].map(([step,side])=>siteLine(wall.point,wall.facing,side)(step));
+      if (stance.some(([x,z])=>ground.surface(x,z,y,.13,.16) === null || ground.blocked(x,z,y,.23))) continue;
+      place(kind,[start[0],y,start[1]],wall.facing,4);
+      break;
+    }
+  }
+
+  const broad = node => ['path','bridge'].includes(node.kind) && (node.width ?? 0) >= 2.7,
+    pathPair = (a,b,edge) => broad(a) && broad(b) && edge.kind === 'walk',
+    starts = pathNodes.filter(node=>broad(node) && network.edges[node.id].some(edge=>pathPair(node,network.nodes[edge.to],edge)))
+      .map(node=>({node,key:rng()})).sort((a,b)=>a.key-b.key);
+  let pairs = 0;
+  for (const {node} of starts) {
+    const path = desktopVisitorRoute(network,node.id,rng,p=>p,pathPair,65,'pair',ground,{lane:.18});
+    if (path.length < 42 || !free([path[0][0],path[0][2]],7)) continue;
+    place('handhold',path[0],0,7,{path:path.map(desktopCoordinates)});
+    if (++pairs === 3) break;
+  }
+
+  if (!conditions.winter) {
+    const lawns = landscape.network.paths.flatMap(path=>{
+      const route = siteDistrictRoute(path.points), spots = [];
+      for (let s=8;s<route.length-6;s+=12) {
+        if (nearRing(route.at(s))) spots.push({route,s,width:path.width,angle:route.locate(s).angle,key:rng()});
+      }
+      return spots;
+    }).sort((a,b)=>a.key-b.key);
+    const registration = siteWorkspace.registration, trees = mesh.nativeTrees ?? [];
+    for (const [kind,radius,span] of [['slackline',5,6.6],['frisbee',8.5,13],['football',7.5,10.5],['picnic',3.4,3],['picnic',3.4,3]]) {
+      let found = false;
+      for (const {route,s,width,angle} of lawns) {
+        for (const side of [-1,1]) {
+          const point = route.at(s,side*(width/2+radius+2.2)), foot = siteFootprintAt(point,radius*2),
+            y = siteTerrainHeight(plan.terrain,...point), samples = [point,...foot],
+            heights = samples.map(p=>siteTerrainHeight(plan.terrain,...p));
+          if (!free(point,radius+3) || !landscape.clear(point,radius) ||
+              trees.some(({at, radius:crown})=>distance(at,point)<radius+crown) ||
+              Math.max(...heights)-Math.min(...heights) > (kind==='picnic' ? .46 : .72) ||
+              foot.some(p=>!westVillageInside(westVillageToPage(p,registration))) ||
+              pathRooms.some(room=>samples.some(p=>siteInsideOutline(p,room.bounds)) || distance(room.center,point)<radius+4)) continue;
+          const axis = siteLine(point,angle), ends = [-span/2,span/2].map(dx=>{
+            const [x,z] = axis(dx);
+            return [x,siteTerrainHeight(plan.terrain,x,z),z];
+          });
+          place(kind,[point[0],y,point[1]],angle,radius+3,{ends:ends.map(desktopCoordinates)});
+          found = true;
+          break;
+        }
+        if (found) break;
+      }
+    }
+  }
+  return activities;
 }

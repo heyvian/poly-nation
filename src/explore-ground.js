@@ -3,7 +3,7 @@
 // Index the rendered surfaces so a visitor can move freely through fitted routes, off the
 // district paths on dry ground, and across stairs and bridges at their actual elevations.
 function exploreGround(mesh, visitors = false) {
-  const ground = { surface, blocked, step, roomDoors:[] }, stairFloors = new Set(), restricted = new Set();
+  const ground = { surface, blocked, step, wallNear, roomDoors:[] }, stairFloors = new Set(), restricted = new Set(), exteriorWalls = new Set();
   const size = 4, cells = new Map(), key = (x, z) => Math.floor(x / size) * 65536 + Math.floor(z / size),
     walkable = [
       /^(Reference|Site terrain|.*(?:Promenade|_Plaza|Walkable|_Bridge_Deck|_Deck_Surface))/i,
@@ -36,6 +36,7 @@ function exploreGround(mesh, visitors = false) {
     const stairs = visitors && /Stair|(?:^|_)Steps(?:_|$)/i.test(layer),
       basin = visitors && /^Atrium_(?:Filter_(?:Water|Bed_Media)|Bathing_(?:Water|Pool_Ceramic))$/.test(layer),
       piers = visitors && /^Site_Foundation_(?:Runway_Piers|Access_Piers|Bank_Bents)$/.test(layer),
+      socialWall = visitors && window.polyNationNativeLife && /^(?:Site_District_Pumphouse_Theatre|Site_Firehall_Workshop_Enclosure|Assembly_Core_(?:Facade|Skin|Wall)|Assembly_.*Exterior_Wall)/.test(layer),
       walks = walkable.some(pattern => pattern.test(layer)),
       blocks = basin || stairs || piers || obstacles.some(pattern => pattern.test(layer));
     if (!walks && !blocks) continue;
@@ -56,6 +57,9 @@ function exploreGround(mesh, visitors = false) {
         const offset = kind === 'glass' ? -i - 1 : i;
         if (floor && stairs) stairFloors.add(offset);
         if (basin) restricted.add(offset);
+        if (socialWall && boundary && kind === 'solid' && normalY < .15 &&
+          Math.max(vertices[i+1],vertices[i+11],vertices[i+21])-Math.min(vertices[i+1],vertices[i+11],vertices[i+21]) > 1.55)
+          exteriorWalls.add(offset);
         for (let x = left; x <= right; x++) for (let z = front; z <= back; z++) {
           const code = x * 65536 + z;
           let cell = cells.get(code);
@@ -65,6 +69,33 @@ function exploreGround(mesh, visitors = false) {
         }
       }
     }
+  }
+
+  function wallNear([x,y,z], reach) {
+    let best = null, distance = reach;
+    const a = mesh.solid;
+    const firstX = Math.floor((x-reach)/size), lastX = Math.floor((x+reach)/size),
+      firstZ = Math.floor((z-reach)/size), lastZ = Math.floor((z+reach)/size), seen = new Set();
+    for (let u=firstX;u<=lastX;u++) for (let v=firstZ;v<=lastZ;v++) {
+      for (const i of cells.get(u*65536+v)?.obstacles ?? []) {
+        if (!exteriorWalls.has(i) || seen.has(i)) continue;
+        seen.add(i);
+        const crossing = [];
+        for (const p of [i,i+10,i+20]) {
+          const q = p === i+20 ? i : p+10, h = y+1.05;
+          if ((a[p+1]<h)===(a[q+1]<h)) continue;
+          const t = (h-a[p+1])/(a[q+1]-a[p+1]);
+          crossing.push([a[p]+t*(a[q]-a[p]),a[p+2]+t*(a[q+2]-a[p+2])]);
+        }
+        if (crossing.length !== 2) continue;
+        const { nearest:point, distance:gap } = canalWalkDistance([x,z],crossing);
+        if (gap >= distance || gap<.45) continue;
+        const heading = Math.atan2(a[i+5],a[i+3]), toward = Math.cos(heading)*(x-point[0])+Math.sin(heading)*(z-point[1]);
+        best = {point, facing:heading+(toward<0 ? Math.PI : 0)};
+        distance = gap;
+      }
+    }
+    return best;
   }
 
   function surface(x, z, y, up = 0.31, down = 0.48, wheels = false) {

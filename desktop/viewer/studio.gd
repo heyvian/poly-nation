@@ -20,7 +20,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-07-west-context-and-landings"
+const SCENE_CACHE_EPOCH = "2026-12-07-public-activities"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const EYE = 1.64
@@ -1007,7 +1007,7 @@ func _verify_site_life() -> bool:
 		if not population.actors.any(func(person): return person.get("trail",Vector3.ZERO).length() > 0.01):
 			_fail("The visitor material did not receive motion from the moving figures.")
 			return false
-		var capacity := population.actors.size()+population.passengers.size()+population.companions.size()
+		var capacity := population.actors.size()+population.passengers.size()+population.companions.size()+population.public_activities.person_count
 		if population.figures.visible_count() > capacity:
 			_fail("Visitor exposure duplicated the people on the site.")
 			return false

@@ -36,13 +36,16 @@ WIDTH = 1024
 CELL = 384
 ATLAS = CELL * 3
 WALK = 20
-PEDAL = 12
-PUSH = 10
+PEDAL = 6
+PUSH = 6
 STRIDE = 1.24
 STANCE = 0.62
 HEEL_ROLL = 0.19
 TOE_ROLL = -0.37
 COMPANION_MUSCLE = {"knit": 0.42, "halter": 0.65}
+ACTIVITY_CAST = {"short", "long", "curly", "cropped", "bald", "braided", "senior-bob", "wavy"}
+ACTIVITY_POSES = ("bench", "bench_kiss", "kiss", "neck", "hold_left", "hold_right", "picnic",
+                  "catch", "frisbee", "football", "balance", "balance_step")
 # CMU trial 02_01, left strike at frame 134 and right at frame 68 (one-based).
 # Average mirrored strides and sample their pelvis lift and sway (metres), hip
 # yaw, relative chest yaw, chest roll and pitch (radians), wrist travel (m),
@@ -199,6 +202,22 @@ def curl_fingers(bones, suffix, palm, strength):
             aim(bone, direction + inward.normalized() * bend * weight * strength)
 
 
+def activity_wrist(kind, shoulder, side, scale):
+    if kind in ("bench", "bench_kiss", "picnic"):
+        return (FRONT * (.28 + side * .034) + UP * (.246 if kind != "picnic" else .41) + RIGHT * side * .122) / scale
+    if kind in ("hold_left", "hold_right"):
+        joining = side == (-1 if kind == "hold_left" else 1)
+        return shoulder + (FRONT * .063 - UP * (.51 if joining else .55) + RIGHT * side * (.205 if joining else .055)) / scale
+    if kind in ("kiss", "neck"):
+        return shoulder + (FRONT * (.32 + side * .09) - UP * (.36 + side * .12) + RIGHT * side * .064) / scale
+    if kind in ("balance", "balance_step"):
+        return shoulder + (FRONT * (side * .075) + UP * (.054 + side * .113) + RIGHT * side * .54) / scale
+    if side < 0:
+        return shoulder + (FRONT * .26 - UP * .34 + RIGHT * side * .13) / scale
+    forward, height, across = {"catch": (.22,-.20,.26),"frisbee": (.47,-.10,.23),"football": (.39,.29,.15)}[kind]
+    return shoulder + (FRONT * forward + UP * height + RIGHT * side * across) / scale
+
+
 def pose(arm, kind, t, scale, soles):
     bones = arm.pose.bones
     for bone in bones:
@@ -209,7 +228,9 @@ def pose(arm, kind, t, scale, soles):
     pelvis = bones["pelvis"].head.copy()
     cycle = math.tau * t
     walking = kind == "walk"
-    standing = walking or kind == "idle"
+    social = kind in ACTIVITY_POSES
+    social_seat = kind in ("bench", "bench_kiss", "picnic")
+    standing = walking or kind == "idle" or (social and not social_seat)
     hip_turn = sway = chest_yaw = chest_roll = chest_pitch = 0.0
     rise = -0.015
     if walking:
@@ -219,10 +240,11 @@ def pose(arm, kind, t, scale, soles):
         chest_pitch = (lead[5] + opposite[5]) * .5
         sway /= scale
     forward = 0.0
-    seat = kind in ("seat", "chair", "pedal", "swing")
+    seat = social_seat or kind in ("seat", "chair", "pedal", "swing")
     if seat:
         forward, rise = {
-            "seat": (0, 0.105), "chair": (-0.13, 0.745), "pedal": (-0.18, 1.045), "swing": (-0.022, 0.108)
+            "seat": (0, 0.105), "chair": (-0.13, 0.745), "pedal": (-0.18, 1.045), "swing": (-0.022, 0.108),
+            "bench": (-.014,.125),"bench_kiss": (.014,.125),"picnic": (0,.145)
         }[kind]
         rise = rise / scale - pelvis.z
         sway = hip_turn = 0
@@ -244,6 +266,17 @@ def pose(arm, kind, t, scale, soles):
         set_rotation(bones["spine_03"], UP, .065)
         set_rotation(bones["neck_01"], RIGHT, -.115)
         set_rotation(bones["head"], UP, -.115)
+    if social:
+        lean = {"bench":.02,"bench_kiss":-.30,"kiss":-.21,"neck":-.25,"picnic":-.12,
+                "catch":-.09,"frisbee":-.13,"football":-.18,"balance":.02,"balance_step":-.04}.get(kind,0.0)
+        set_rotation(bones["spine_02"], RIGHT, lean)
+        if kind in ("bench_kiss", "kiss", "neck"):
+            set_rotation(bones["neck_01"], RIGHT, -.09 if kind=="neck" else .12)
+            set_rotation(bones["head"], FRONT, .16 if kind=="neck" else -.12)
+        elif kind in ("frisbee", "football", "catch"):
+            set_rotation(bones["spine_01"], UP, -.36 if kind=="catch" else .27)
+        elif kind in ("balance", "balance_step"):
+            set_rotation(bones["spine_03"], FRONT, -.09 if kind=="balance" else .17)
     bpy.context.view_layer.update()
 
     foot_goals = {}
@@ -252,6 +285,9 @@ def pose(arm, kind, t, scale, soles):
         for side, suffix in ((-1, "_l"), (1, "_r")):
             step = (t + (0.5 if side == 1 else 0)) % 1
             ankle, turn = walking_foot(bones["foot" + suffix], side, step, scale, soles[side], walking)
+            if kind in ("balance", "balance_step"):
+                ankle = Vector((0,0,ankle.z)) + FRONT*((side*.15+(.23 if kind=="balance_step" and side>0 else 0))/scale)
+                ankle += UP * (.10 / scale if kind=="balance_step" and side>0 else 0)
             foot_goals[side] = (ankle, turn)
             upper, lower = bones["thigh" + suffix], bones["calf" + suffix]
             dx, dy, dz = upper.head - ankle
@@ -280,6 +316,9 @@ def pose(arm, kind, t, scale, soles):
         elif kind == "swing":
             ankle = FRONT * (0.406 + side * .031) - UP * (.32 - side * .023) + RIGHT * (side * .113)
             pitch = -.12 + side * .10
+        elif social_seat:
+            ankle = FRONT * (.43 + side*.061) + UP * (.075 if kind=="picnic" else -.414) + RIGHT * (side * .119)
+            pitch = .18 if kind=="picnic" else .02
         else:
             ankle = FRONT * 0.335 - UP * 0.265 + RIGHT * (side * 0.109)
         solve_chain(upper, lower, ankle / scale, FRONT + RIGHT * (side * .11 if standing else 0))
@@ -291,7 +330,9 @@ def pose(arm, kind, t, scale, soles):
         shoulder = bones["upperarm" + suffix]
         forearm = bones["lowerarm" + suffix]
         hand = bones["hand" + suffix]
-        if standing:
+        if social:
+            wrist = activity_wrist(kind,shoulder.head,side,scale)
+        elif standing:
             # The arm opposes the leg on its side, with an easy bend on the forward swing.
             travel, flex = walk_reference(step)[6:] if walking else (.044, 17.0)
             upper, lower = shoulder.length, forearm.length
@@ -312,17 +353,19 @@ def pose(arm, kind, t, scale, soles):
             wrist = (FRONT * forward + UP * height + RIGHT * across) / scale
         else:
             wrist = (FRONT * 0.285 + UP * 0.18 + RIGHT * (side * 0.160)) / scale
-        elbow = -UP - .31 * FRONT + RIGHT * (side * .24) if kind == "swing" else -FRONT + RIGHT * (side * 0.46)
+        elbow = -UP - .31 * FRONT + RIGHT * (side * .24) if kind == "swing" or social else -FRONT + RIGHT * (side * 0.46)
         solve_chain(shoulder, forearm, wrist, elbow)
         hand_direction = (forearm.tail - forearm.head).normalized()
         if kind == "swing":
             hand_direction = (FRONT - UP * (.18 if side < 0 else .37) - RIGHT * side * .18).normalized()
+        elif social_seat:
+            hand_direction = (FRONT-.32*UP-.19*RIGHT*side).normalized()
         elif seat:
             hand_direction = (FRONT + 0.28 * hand_direction - UP * 0.24).normalized()
         aim(hand, hand_direction)
         if kind == "swing":
             curl_fingers(bones,suffix,-UP,.76 if side < 0 else .35)
-        elif standing:
+        elif standing or social_seat:
             curl_fingers(bones,suffix,-RIGHT*side,.40)
 
 
@@ -402,6 +445,16 @@ class Part:
         evaluated.to_mesh_clear()
         return coords.reshape(-1, 3)[self.vertices], normals.reshape(-1, 3)[self.vertices]
 
+    def arm_weights(self, graph):
+        evaluated = self.obj.evaluated_get(graph)
+        mesh = evaluated.to_mesh()
+        prefixes = ("upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky")
+        groups = {g.index: -1.0 if g.name.endswith("_l") else 1.0 for g in self.obj.vertex_groups
+                  if g.name.startswith(prefixes)}
+        weights = [sum(groups.get(g.group,0.0)*g.weight for g in mesh.vertices[i].groups) for i in self.vertices]
+        evaluated.to_mesh_clear()
+        return np.clip(weights,-1.0,1.0)
+
 
 def bake(cast):
     name, gender, age, weight, heritage, skin_age, clothes, hair = cast
@@ -479,8 +532,12 @@ def bake(cast):
     else:
         frame_list += ([("pedal", i / PEDAL) for i in range(PEDAL + 1)] + [("seat", 0)]
             + [("chair", i / PUSH) for i in range(PUSH + 1)] + [("glide", 0), ("idle", 0)])
+    if name in ACTIVITY_CAST:
+        frame_list += [(kind,0) for kind in ACTIVITY_POSES]
     positions = np.zeros((len(frame_list), rows * WIDTH, 4), dtype="<f2")
     normals = np.zeros((len(frame_list), rows * WIDTH, 2), dtype=np.uint8)
+    if name in ACTIVITY_CAST:
+        positions[0, :start, 3] = np.concatenate([part.arm_weights(graph) for part in parts])
     if dress:
         skirt_rest, _ = parts[1].sample(graph)
         pelvis_rest = arm.data.bones["pelvis"].head_local.copy()
@@ -521,14 +578,22 @@ def bake(cast):
             cursor = end
     print(f"{name} {start} vertices {len(indices) // 3} triangles {rows} rows", flush=True)
     assert np.isfinite(positions).all()
+    # Whole-body cycles have strong frame-to-frame coherence. Store the
+    # differences losslessly before compressing so extra poses fit offline.
+    magic = b"PNV1" if dress else b"PNV2"
+    if not dress:
+        bits = positions.view("<u2")
+        for start_frame, end_frame in ((0,21),(21,28),(29,36)):
+            bits[start_frame+1:end_frame] ^= bits[start_frame:end_frame-1].copy()
+            normals[start_frame+1:end_frame] ^= normals[start_frame:end_frame-1].copy()
     raw = b"".join((
-        struct.pack("<4s5I", b"PNV1", start, len(indices), WIDTH, rows, len(frame_list)),
+        struct.pack("<4s5I", magic, start, len(indices), WIDTH, rows, len(frame_list)),
         np.asarray(texcoords, dtype="<f4").tobytes(),
         attributes.tobytes(),
         np.asarray(indices, dtype="<i4").tobytes(),
         positions.tobytes(), normals.tobytes(),
     ))
-    compressed = subprocess.run(["zstd", "-q", "-16", "--stdout", "-"], input=raw, capture_output=True, check=True).stdout
+    compressed = subprocess.run(["zstd", "-q", "-16" if dress else "-20", "--ultra", "--stdout", "-"], input=raw, capture_output=True, check=True).stdout
     (OUT / f"{name}.vat.zst").write_bytes(struct.pack("<I", len(raw)) + compressed)
 
 

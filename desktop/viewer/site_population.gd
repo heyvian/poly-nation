@@ -18,6 +18,7 @@ var written: Dictionary = {}
 var passengers: Array[Dictionary] = []
 var companions: Array[Dictionary] = []
 var figures := Figures.new()
+var public_activities := preload("res://site_activities.gd").new()
 var motion: SiteMotion
 var swing: TowerSwing
 var equipment_exposure: ShaderMaterial
@@ -98,6 +99,7 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 	var root_node := Node3D.new()
 	root_node.name = "StudioPopulation"
 	root.add_child(root_node)
+	public_activities.configure(root_node,metadata.get("life",{}).get("activities",[]),capacities,project_seed)
 	# The ride frames move well outside their rest bounds.
 	figures.configure(root_node,capacities,bounds.grow(200.0))
 	if equipment_count == 0:
@@ -340,17 +342,6 @@ func _bird(frame: Transform3D, goose: bool, gait: float) -> void:
 			Vector3(0.019,0.019,0.018)*size,SHADE.lightened(0.26))
 
 
-func _route_position(points: PackedVector3Array, lengths: PackedFloat32Array, distance: float) -> Vector3:
-	var lo := 0
-	var hi := lengths.size()-1
-	while hi-lo > 1:
-		var middle := (hi+lo)>>1
-		if lengths[middle] <= distance:
-			lo = middle
-		else:
-			hi = middle
-	return points[lo].lerp(points[hi],(distance-lengths[lo])/(lengths[hi]-lengths[lo]))
-
 func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false) -> Transform3D:
 	var points: PackedVector3Array = actor.points
 	var lengths: PackedFloat32Array = actor.lengths
@@ -370,7 +361,7 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 			var t := edge/turn
 			var eased := turn*t*t*(2.0-t)
 			position = eased if position < total*.5 else total-eased
-	var p := _route_position(points,lengths,position)
+	var p := SiteMotion.route_position(points,lengths,position)
 	if p.distance_squared_to(observer)>280.0*280.0:
 		return Transform3D(Basis.IDENTITY,Vector3.INF)
 	var before := maxf(0.0,position-.25)
@@ -378,7 +369,7 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 	if actor.loop:
 		before = fposmod(position-.25,total)
 		after = fposmod(position+.47,total)
-	var direction := _route_position(points,lengths,after)-_route_position(points,lengths,before)
+	var direction := SiteMotion.route_position(points,lengths,after)-SiteMotion.route_position(points,lengths,before)
 	var heading := float(actor.heading)
 	if Vector2(direction.x,direction.z).length_squared() > 0.00001:
 		var tangent := atan2(direction.z,direction.x)
@@ -434,6 +425,7 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 	var sampled := sample_time >= 0.0
 	time = sample_time if sampled else time+delta
 	figures.begin_frame()
+	public_activities.advance(figures,time,observer,people)
 	_advance_passengers(delta,observer,people,show_companions)
 	var companions_seated := swing.seat >= 0 and swing.companion_frames.size() == companions.size() and not companions.is_empty()
 	written.clear()

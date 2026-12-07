@@ -73,6 +73,7 @@ function drawSiteWheelIceProtection(mesh, wheel, terrain) {
 }
 
 function drawSiteJuniper(mesh, [x,z], ground, height, phase, winter) {
+  if (window.polyNationNativeLife) (mesh.nativeTrees ??= []).push({at:[x,z],radius:height*.23});
   const bark = rgb('#77735e'), green = rgb('#526b54'), light = rgb('#717f5c'), snow = rgb('#e1eaed');
   mesh.box(x,ground,z,height*0.036,height*0.56,height*0.036,phase,bark);
   for (let tier = 0; tier < 4; tier++) {

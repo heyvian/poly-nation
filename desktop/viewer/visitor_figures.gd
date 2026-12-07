@@ -12,12 +12,21 @@ const TRAIL_LIMIT := 0.55
 const STRIDE := 1.24
 const WALK_END := 20.0
 const PEDAL_START := 21.0
-const PEDAL_FRAMES := 12.0
-const SEAT := 34.0
-const CHAIR := 35.0
-const PUSH_FRAMES := 10.0
-const GLIDE := 46.0
+const PEDAL_FRAMES := 6.0
+const SEAT := 28.0
+const CHAIR := 29.0
+const PUSH_FRAMES := 6.0
+const GLIDE := 36.0
 const SWING := 50.0
+const BENCH := 38.0
+const BENCH_KISS := 39.0
+const KISS := 40.0
+const NECK := 41.0
+const PICNIC := 44.0
+const CATCH := 45.0
+const FRISBEE := 46.0
+const FOOTBALL := 47.0
+const BALANCE := 48.0
 const CLOTHING := [
 	Color("#ac7968"), Color("#607e9f"), Color("#647b68"), Color("#a38f66"),
 	Color("#8e7788"), Color("#c2c4bb"), Color("#58616d"), Color("#a69785"),
@@ -77,7 +86,8 @@ func _load_figure(name: String) -> Dictionary:
 		push_error("Studio visitor animation could not be loaded: " + name)
 		return {}
 	var bytes := packed_file.slice(4).decompress(size,FileAccess.COMPRESSION_ZSTD)
-	if bytes.size() < 24 or bytes.slice(0,4).get_string_from_ascii() != "PNV1":
+	var format := bytes.slice(0,4).get_string_from_ascii()
+	if bytes.size() < 24 or format not in ["PNV1", "PNV2"]:
 		push_error("Studio visitor animation could not be loaded: " + name)
 		return {}
 	var vertices := bytes.decode_u32(4)
@@ -92,6 +102,14 @@ func _load_figure(name: String) -> Dictionary:
 	if samples == 0 or vertices > width * rows or normal_offset + samples * 2 != bytes.size():
 		push_error("Studio visitor animation has invalid geometry: " + name)
 		return {}
+	var position_data := bytes.slice(pose_offset,normal_offset)
+	var normal_data := bytes.slice(normal_offset)
+	if format == "PNV2":
+		if frames < 38 or (width*rows)%4 != 0:
+			push_error("Studio visitor animation has invalid frame samples: " + name)
+			return {}
+		_restore_cycles(position_data,width*rows*8)
+		_restore_cycles(normal_data,width*rows*2)
 	var uv := PackedVector2Array()
 	var traits := PackedVector2Array()
 	var positions := PackedVector3Array()
@@ -125,9 +143,9 @@ func _load_figure(name: String) -> Dictionary:
 	var material := ShaderMaterial.new()
 	material.shader = SHADER
 	material.set_shader_parameter("positions",ImageTexture.create_from_image(Image.create_from_data(
-		width,rows*frames,false,Image.FORMAT_RGBAH,bytes.slice(pose_offset,normal_offset))))
+		width,rows*frames,false,Image.FORMAT_RGBAH,position_data)))
 	material.set_shader_parameter("normals",ImageTexture.create_from_image(Image.create_from_data(
-		width,rows*frames,false,Image.FORMAT_RG8,bytes.slice(normal_offset))))
+		width,rows*frames,false,Image.FORMAT_RG8,normal_data)))
 	material.set_shader_parameter("row_width",width)
 	material.set_shader_parameter("rows_per_pose",rows)
 	material.set_shader_parameter("pose_count",frames)
@@ -157,6 +175,12 @@ func _load_figure(name: String) -> Dictionary:
 			figure.distant = distant
 			break
 	return figure
+
+
+static func _restore_cycles(data: PackedByteArray, stride: int) -> void:
+	for cycle in [Vector2i(0,21),Vector2i(21,28),Vector2i(29,36)]:
+		for offset in range((cycle.x+1)*stride,cycle.y*stride,8):
+			data.encode_u64(offset,data.decode_u64(offset)^data.decode_u64(offset-stride))
 
 
 static func generated_look(project_seed: int, identity: String, role: String) -> Dictionary:
@@ -194,6 +218,10 @@ static func companion_look(cast: String) -> Dictionary:
 
 static func walking_pose(distance: float, scale: float) -> float:
 	return fposmod(distance/(STRIDE*maxf(scale,0.15)),1.0)*WALK_END
+
+
+static func holding_hands_pose(walk: float, side: int) -> float:
+	return -walk-1.0 if side < 0 else -walk-24.0
 
 
 static func motion_trail(step: Vector3, delta: float) -> Vector3:

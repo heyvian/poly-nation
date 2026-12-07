@@ -22,6 +22,8 @@ varying float material_region;
 varying float rest_height;
 varying vec3 clothing_tint;
 varying flat int palette_code;
+varying flat int street_clothes;
+varying vec3 neutral_position;
 
 const vec3 HAIR_PIGMENT[6] = vec3[6](
 	vec3(0.017, 0.013, 0.012), vec3(0.046, 0.027, 0.019), vec3(0.112, 0.055, 0.031),
@@ -45,12 +47,19 @@ ivec2 visit_texel(int vertex, int frame) {
 
 void vertex() {
 	float phase = INSTANCE_CUSTOM.w;
+	street_clothes = phase >= 80.0 ? 1 : 0;
+	if (street_clothes == 1) { phase -= 128.0; }
+	float holding = phase < -22.0 ? 1.0 : (phase < 0.0 ? -1.0 : 0.0);
+	if (holding != 0.0) {
+		phase = -phase - (holding < 0.0 ? 1.0 : 24.0);
+	}
 	bool on_swing = authored_companion && phase >= 50.0;
 	bool walking = phase <= 20.0 && pose_count > 21;
 	float frame = on_swing ? float(pose_count - 1) : clamp(phase, 0.0, float(pose_count - 1));
 	ivec2 current = visit_texel(VERTEX_ID, int(frame));
 	ivec2 next = current + ivec2(0, frame < float(pose_count - 1) ? rows_per_pose : 0);
-	vec3 point = mix(texelFetch(positions, current, 0).xyz, texelFetch(positions, next, 0).xyz, fract(frame));
+	vec4 animated_vertex = mix(texelFetch(positions, current, 0), texelFetch(positions, next, 0), fract(frame));
+	vec3 point = animated_vertex.xyz;
 	vec3 normal = mix(decode_normal(texelFetch(normals, current, 0).rg),
 		decode_normal(texelFetch(normals, next, 0).rg), fract(frame));
 	if (on_swing && UV2.x > 2.5) {
@@ -76,12 +85,19 @@ void vertex() {
 	if (walking) {
 		// Blend the walk toward the planted idle pose as the visitor slows.
 		float stride = smoothstep(0.013, 0.068, length(INSTANCE_CUSTOM.xyz));
-		ivec2 rest = visit_texel(VERTEX_ID, authored_companion ? 21 : 47);
+		ivec2 rest = visit_texel(VERTEX_ID, authored_companion ? 21 : 37);
 		point = mix(texelFetch(positions, rest, 0).xyz, point, stride);
 		normal = mix(decode_normal(texelFetch(normals, rest, 0).rg), normal, stride);
 	}
+	if (holding != 0.0 && pose_count > 43) {
+		ivec2 joined = visit_texel(VERTEX_ID, holding < 0.0 ? 42 : 43);
+		float hand = clamp(texelFetch(positions, visit_texel(VERTEX_ID, 0), 0).w * holding, 0.0, 1.0);
+		point = mix(point, texelFetch(positions, joined, 0).xyz, hand);
+		normal = mix(normal, decode_normal(texelFetch(normals, joined, 0).rg), hand);
+	}
 	vec3 offset = (MODEL_MATRIX * vec4(point, 0.0)).xyz;
-	float middle = phase < 34.0 || phase >= 46.0 && phase < 50.0 ? 0.85 : 0.42;
+	bool standing = walking || phase >= 36.0 && phase < 38.0 || phase >= 40.0 && phase < 44.0 || phase >= 45.0 && !on_swing;
+	float middle = standing ? 0.85 : 0.42;
 	float along = dot(offset - MODEL_MATRIX[1].xyz * middle, motion / max(speed, 0.001));
 	float tail;
 	float amount;
@@ -100,6 +116,7 @@ void vertex() {
 	rest_height = UV2.y;
 	clothing_tint = COLOR.rgb;
 	palette_code = int(round(COLOR.a * 255.0));
+	neutral_position = street_clothes == 1 ? texelFetch(positions, visit_texel(VERTEX_ID, 37), 0).xyz : vec3(0.0);
 }
 
 vec3 knit_stripe(float height) {
@@ -130,6 +147,12 @@ void fragment() {
 		if (tile == 0) {
 			float skin = float(palette_code & 7) / 7.0;
 			ALBEDO *= mix(vec3(0.72, 0.63, 0.60), vec3(1.17, 1.14, 1.10), skin);
+			if (street_clothes == 1 && (palette_code & 1) == 0) {
+				float collar = (1.0 - smoothstep(0.011, 0.017, abs(neutral_position.y - 1.46)))
+					* (1.0 - smoothstep(0.075, 0.095, abs(neutral_position.z)));
+				float stud = (1.0 - smoothstep(0.008, 0.015, abs(neutral_position.z))) * smoothstep(0.045, 0.08, neutral_position.x);
+				ALBEDO = mix(ALBEDO, mix(vec3(0.024, 0.020, 0.022), vec3(0.29, 0.29, 0.27), stud), collar);
+			}
 		} else if (tile == 4 || tile == 5) {
 			int hair = min((palette_code >> 3) & 7, 5);
 			ALBEDO = mix(swatch.rgb, HAIR_PIGMENT[hair] * (0.68 + 1.9 * sqrt(value)), 0.88);
@@ -138,6 +161,13 @@ void fragment() {
 			float top = smoothstep(0.48, 0.60, rest_height / rest_top);
 			vec3 shirt = mix(swatch.rgb, clothing_tint * (0.23 + 0.63 * value), 0.76);
 			vec3 pants = mix(swatch.rgb, TROUSER_DYE[trousers] * (0.42 + 1.46 * value), 0.62);
+			if (street_clothes == 1) {
+				vec2 plaid = abs(fract(neutral_position.yz * vec2(19.0, 18.0)) - 0.5);
+				shirt *= 0.66 + 0.38 * smoothstep(0.15, 0.20, plaid.x) * smoothstep(0.16, 0.22, plaid.y);
+				float belt = 1.0 - smoothstep(0.016, 0.024, abs(neutral_position.y - rest_top * 0.55));
+				float buckle = belt * (1.0 - smoothstep(0.025, 0.039, abs(neutral_position.z))) * smoothstep(0.04, 0.10, neutral_position.x);
+				pants = mix(mix(pants, vec3(0.024, 0.018, 0.019), belt), vec3(0.35, 0.33, 0.30), buckle);
+			}
 			ALBEDO = mix(pants, shirt, top);
 		}
 	} else if (material_region > 1.5 && material_region < 2.5) {

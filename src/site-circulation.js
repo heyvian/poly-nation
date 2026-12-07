@@ -717,6 +717,8 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
       mesh.box(p[0], y + 0.44, p[1], 0.48, 0.092, 1.92, bearing, wood);
       const back = route.at(s, side * (edge + 1.44));
       mesh.box(back[0], y + 0.55, back[1], 0.086, 0.34, 1.92, bearing, wood);
+      if (window.polyNationNativeLife) (mesh.nativeBenches ??= []).push({point:[p[0],y+.532,p[1]],
+        facing:Math.atan2(center[1]-p[1],center[0]-p[0])});
       drawSiteJuniper(mesh, q, ground([q[0], 0, q[1]]), 2.8 + 0.4 * Math.sin(s), bearing, winter);
     }
   }
