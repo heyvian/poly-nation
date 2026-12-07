@@ -498,7 +498,9 @@ func _build_people_page(page: VBoxContainer) -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title)
 	people_count_label = label("0",14,GREEN)
+	people_count_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	people_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	people_count_label.custom_minimum_size.x = 36
 	row.add_child(people_count_label)
 	people_slider = HSlider.new()
 	people_slider.accessibility_name = "People on site"

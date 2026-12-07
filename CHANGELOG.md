@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 0.3.75
+
+- Keep the population value on one line beside the People on site slider.
+
 ## Studio 0.3.74
 
 - Restore **Restart to update**. Studio checks for an open editor or active build, saves the current project session, and launches the staged release. The update area explains what needs attention if a restart is blocked.
