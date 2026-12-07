@@ -14,6 +14,10 @@ Installed browser data and network project storage are separate from Studio.
 Choose Presentation mode in the sidebar for the rationale beside the live Godot
 view. Rehearse all views visits each camera and loads the slide images. Escape
 returns to the previous Studio view. F11 toggles full screen in either workspace.
+Choose Drone beside the live view, click the scene, and fly with WASD and Q/E.
+Hold Shift to fly faster. Press Enter to save the current angle for the slide,
+or press Esc to release the mouse and choose Set view. Studio remembers views
+per slide and project on this computer. Reset removes that slide's saved view.
 
 Model and Plan show the current site and building. Choose NE axonometric floor
 cuts in the sidebar to isolate a furnished floor. Explore lets you walk at eye

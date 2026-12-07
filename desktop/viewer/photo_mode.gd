@@ -7,13 +7,13 @@ signal save_requested
 const StackShader = preload("res://photo_stack.gdshader")
 const Glazing = preload("res://glazing.gdshader")
 const SiteLightPools = preload("res://site_light_pools.gdshader")
+const Drone = preload("res://drone_camera.gd")
 const SHUTTERS := [0.001, 0.002, 0.004, 0.008, 0.0166667, 0.0333333, 0.0666667, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 15.0, 30.0]
 const LENSES := [14.0, 20.0, 24.0, 28.0, 35.0, 50.0, 70.0, 85.0, 105.0, 135.0, 200.0]
 const APERTURES := [1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11.0, 16.0, 22.0]
 const ISO := [50, 100, 200, 400, 800, 1600, 3200, 6400]
 const ND_STOPS := [0, 3, 6, 10]
 const ADJUSTMENT_RADIUS := 3.0
-const PITCH_LIMIT := 1.56
 const PAPER := Color("#edf3e9")
 const MUTED := Color("#becfc4")
 const ACCENT := Color("#e4edba")
@@ -28,8 +28,7 @@ var _camera: Camera3D
 var _pov: Transform3D
 var _offset := Vector3.ZERO
 var _look_offset := Vector2.ZERO
-var _flight_angles := Vector2.ZERO
-var _flight_velocity := Vector3.ZERO
+var _flight := Drone.new()
 var _original_attributes: CameraAttributes
 var _original_fov: float
 var _original_projection: int
@@ -312,9 +311,7 @@ func set_drone(enabled: bool) -> void:
 		reset_pov()
 		return
 	drone = true
-	_flight_velocity = Vector3.ZERO
-	var forward := -_camera.global_basis.z
-	_flight_angles = Vector2(atan2(-forward.x,-forward.z),asin(clampf(forward.y,-1.0,1.0)))
+	_flight.start(_camera)
 	_drone_button.text = "Exit drone camera"
 	_flight_help.text = "Click the view to fly. WASD moves, Q/E changes height, Shift speeds up and Esc releases the mouse."
 
@@ -324,7 +321,7 @@ func reset_pov() -> void:
 	drone = false
 	_offset = Vector3.ZERO
 	_look_offset = Vector2.ZERO
-	_flight_velocity = Vector3.ZERO
+	_flight.stop()
 	_camera.global_transform = _pov
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	set_focus_pick(false)
@@ -351,7 +348,7 @@ func look(motion: Vector2) -> void:
 	var pitch := _pov.basis.get_euler().x
 	_look_offset.x = wrapf(_look_offset.x-motion.x*0.0024,-PI,PI)
 	if not is_zero_approx(motion.y):
-		_look_offset.y = clampf(pitch+_look_offset.y-motion.y*0.0024,-PITCH_LIMIT,PITCH_LIMIT)-pitch
+		_look_offset.y = clampf(pitch+_look_offset.y-motion.y*0.0024,-Drone.PITCH_LIMIT,Drone.PITCH_LIMIT)-pitch
 	_place_adjusted_pov()
 
 func _place_adjusted_pov() -> void:
@@ -359,7 +356,7 @@ func _place_adjusted_pov() -> void:
 		_camera.global_transform = _pov
 		return
 	var angle := _pov.basis.get_euler()
-	var pitch := clampf(angle.x+_look_offset.y,-PITCH_LIMIT,PITCH_LIMIT) if _look_offset.y != 0.0 else angle.x
+	var pitch := clampf(angle.x+_look_offset.y,-Drone.PITCH_LIMIT,Drone.PITCH_LIMIT) if _look_offset.y != 0.0 else angle.x
 	var basis := Basis.from_euler(Vector3(pitch,angle.y+_look_offset.x,angle.z))
 	_camera.global_transform = Transform3D(basis,_pov.origin+_offset.rotated(Vector3.UP,angle.y))
 
@@ -416,14 +413,10 @@ func focus_on(point: Vector3) -> void:
 	_notice.text = "Focused at %.1f m." % _focus.value
 
 func fly(delta: float, controls: Vector3, fast: bool) -> void:
-	var direction := controls.limit_length().rotated(Vector3.UP,_flight_angles.x)
-	_flight_velocity = _flight_velocity.lerp(direction*(28.0 if fast else 8.0),1.0-exp(-8.0*delta))
-	_camera.global_position += _flight_velocity*delta
+	_flight.fly(_camera,delta,controls,fast)
 
 func look_from_drone(motion: Vector2) -> void:
-	_flight_angles.x -= motion.x*0.0024
-	_flight_angles.y = clampf(_flight_angles.y-motion.y*0.0024,-PITCH_LIMIT,PITCH_LIMIT)
-	_camera.global_rotation = Vector3(_flight_angles.y,_flight_angles.x,0.0)
+	_flight.look(_camera,motion)
 
 func set_playing(enabled: bool) -> void:
 	playing = enabled

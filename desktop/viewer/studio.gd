@@ -8,6 +8,7 @@ const SiteMotion = preload("res://site_motion.gd")
 const Population = preload("res://site_population.gd")
 const Presentation = preload("res://presentation.gd")
 const Photos = preload("res://photo_mode.gd")
+const Drone = preload("res://drone_camera.gd")
 const ExploreVideo = preload("res://explore_video.gd")
 const RideAccess = preload("res://ride_access.gd")
 const ModuleLighting = preload("res://module_lighting.gd")
@@ -302,7 +303,7 @@ func _open_dialog() -> void:
 func _save_dialog() -> void:
 	if authored.is_empty() or working:
 		return
-	_dialog("Save Poly Nation project", "json", func(path):
+	_dialog("Save Poly Nation project", "json", func(path: String):
 		var file := FileAccess.open(path, FileAccess.WRITE)
 		if file == null:
 			ui.set_status("The project could not be saved at that location.")
@@ -311,8 +312,18 @@ func _save_dialog() -> void:
 		file.close()
 		source_file = path
 		source_digest = FileAccess.get_sha256(path)
+		var camera_status: Error = presentation.copy_project_views(_presentation_project_key())
 		_remember_project_session()
-		ui.set_status("Saved " + path.get_file()), true)
+		var label := "Saved " + path.get_file()
+		if camera_status != OK:
+			label += ". Studio couldn’t copy the saved presentation views."
+		ui.set_status(label), true)
+
+func _presentation_project_key() -> String:
+	if source_file.is_empty():
+		return "draft-" + (design_hash if not design_hash.is_empty() else active_cache.sha256_text())
+	var path := source_file.replace("\\","/").simplify_path()
+	return "project-" + (path.to_lower() if OS.get_name() == "Windows" else path).sha256_text()
 
 func _video_dialog(speed: int) -> void:
 	if world == null or mode != "Explore" or photo.active or working or video.active():
@@ -1328,11 +1339,12 @@ func _install_scene(result: Dictionary) -> void:
 	scene_meta = result.metadata
 	authored = result.project
 	presentation.close()
-	presentation.configure(scene_meta.get("presentation",[]),str(authored.get("workspaces",{}).get("rationale",{}).get("slide","drTitle")))
 	if not pending_source_file.is_empty():
 		source_file = pending_source_file
 		source_digest = pending_design_hash
 		pending_source_file = ""
+	presentation.configure(scene_meta.get("presentation",[]),
+		str(authored.get("workspaces",{}).get("rationale",{}).get("slide","drTitle")),_presentation_project_key())
 	if keep_view:
 		authored.site.sunDate = old_site.sunDate
 		authored.site.sunTime = old_site.sunTime
@@ -1765,14 +1777,12 @@ func _process(delta: float) -> void:
 	if photo.active and not photo.capturing:
 		var flight := Vector3.ZERO
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and get_window().has_focus():
-			flight = Vector3(int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),
-				int(Input.is_physical_key_pressed(KEY_E))-int(Input.is_physical_key_pressed(KEY_Q)),
-				int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W)))
+			flight = Drone.controls()
 		photo.adjust(delta,flight,Input.is_physical_key_pressed(KEY_SHIFT))
 		_update_lights(view.position)
 	var rendered_camera := presentation.camera if presentation.active else view
 	if presentation.active:
-		presentation.update()
+		presentation.update(delta)
 	weather.follow(rendered_camera.position)
 	if world == null or photo.active and not photo.playing:
 		return

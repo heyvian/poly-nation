@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 0.3.60
+
+- Fly the live camera in Presentation and save a view for each slide. Saved views open automatically for that project. Fitted views stay in the view menu, and **Reset** removes an override.
+- Reuse the scene cache from 0.3.59.
+
 ## Studio 0.3.59
 
 - Lay out the presentation with diagrams, bar charts, comparisons and separate source notes. Add full-screen Studio and presentation with **F11**, plus short fades for camera cuts.

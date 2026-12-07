@@ -4,6 +4,8 @@ signal exited
 signal fullscreen_requested
 
 const Graphics = preload("res://presentation_graphics.gd")
+const Drone = preload("res://drone_camera.gd")
+const VIEW_FILE := "user://presentation-views.cfg"
 
 const INK := Color("#26322f")
 const MUTED := Color("#53685f")
@@ -11,6 +13,7 @@ const MUTED := Color("#53685f")
 var active := false
 var camera: Camera3D
 var viewport: SubViewport
+var stage: SubViewportContainer
 var slides: Array = []
 var main_view: Camera3D
 var main_screen: CanvasLayer
@@ -33,6 +36,15 @@ var motion: Tween
 var ticket := 0
 var rehearsing := false
 var warmed := false
+var project_key := ""
+var saved_views := ConfigFile.new()
+var editing_view := false
+var flight := Drone.new()
+var view_controls: HBoxContainer
+var drone_controls: HBoxContainer
+var reset_view: Button
+var view_help: Label
+var view_hint: PanelContainer
 
 func build(ui: Node, scene_camera: Camera3D) -> void:
 	main_view = scene_camera
@@ -113,7 +125,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.add_theme_constant_override("separation",0)
 	screen.add_child(right)
-	var stage := SubViewportContainer.new()
+	stage = SubViewportContainer.new()
 	stage.stretch = true
 	stage.clip_contents = true
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -144,12 +156,14 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	var lower := PanelContainer.new()
 	lower.add_theme_stylebox_override("panel",ui.panel_style(SIDE_TOP))
 	right.add_child(lower)
-	var framing := HBoxContainer.new()
-	lower.add_child(framing)
+	var lower_rows := VBoxContainer.new()
+	lower.add_child(lower_rows)
+	view_controls = HBoxContainer.new()
+	lower_rows.add_child(view_controls)
 	var live := _label("Live view",15,INK)
 	live.autowrap_mode = TextServer.AUTOWRAP_OFF
 	live.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	framing.add_child(live)
+	view_controls.add_child(live)
 	viewpoint = OptionButton.new()
 	_style_control(viewpoint)
 	viewpoint.custom_minimum_size.y = 39
@@ -159,11 +173,51 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	viewpoint.item_selected.connect(func(index):
 		_stop_rehearsal()
 		_frame(index))
-	framing.add_child(viewpoint)
+	view_controls.add_child(viewpoint)
+	var drone_button: Button = ui.button("Drone",_begin_drone)
+	drone_button.tooltip_text = "Fly the live camera to compose a view for this slide."
+	_style_control(drone_button)
+	view_controls.add_child(drone_button)
+	reset_view = ui.button("Reset",_reset_saved_view)
+	reset_view.tooltip_text = "Remove this slide’s saved view and return to its fitted view."
+	_style_control(reset_view)
+	view_controls.add_child(reset_view)
+	drone_controls = HBoxContainer.new()
+	lower_rows.add_child(drone_controls)
+	var editing := _label("Frame this slide",15,INK)
+	editing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	editing.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	drone_controls.add_child(editing)
+	var set_view: Button = ui.button("Set view",_save_drone_view)
+	_style_control(set_view)
+	drone_controls.add_child(set_view)
+	var cancel: Button = ui.button("Cancel",_cancel_drone)
+	_style_control(cancel)
+	drone_controls.add_child(cancel)
+	drone_controls.hide()
+	view_hint = PanelContainer.new()
+	view_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view_hint.add_theme_stylebox_override("panel",Graphics.panel(Color("#f5f5edeb"),9.0))
+	stage.add_child(view_hint)
+	view_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	view_hint.offset_top = -63
+	view_hint.offset_bottom = -12
+	view_hint.offset_left = 12
+	view_hint.offset_right = -12
+	view_help = _label("",13,MUTED)
+	view_help.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	view_help.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	view_hint.add_child(view_help)
+	view_hint.hide()
+	get_window().focus_exited.connect(func():
+		if editing_view:
+			_release_drone_mouse())
+	saved_views.load(VIEW_FILE)
 	hide()
 
-func configure(content: Array, initial: String) -> void:
+func configure(content: Array, initial: String, key: String) -> void:
 	_stop_rehearsal()
+	project_key = key
 	slides = content
 	warmed = false
 	topic.clear()
@@ -197,6 +251,7 @@ func close() -> void:
 		return
 	_stop_rehearsal()
 	_stop_motion()
+	_end_drone()
 	active = false
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	hide()
@@ -205,6 +260,12 @@ func close() -> void:
 	exited.emit()
 
 func handle(event: InputEvent) -> void:
+	if editing_view:
+		if _handle_drone(event):
+			get_viewport().set_input_as_handled()
+			return
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	match event.keycode:
@@ -222,7 +283,9 @@ func handle(event: InputEvent) -> void:
 			return
 	get_viewport().set_input_as_handled()
 
-func update() -> void:
+func update(delta := 0.0) -> void:
+	if editing_view and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and get_window().has_focus():
+		flight.fly(camera,delta,Drone.controls(),Input.is_physical_key_pressed(KEY_SHIFT))
 	if marker.visible:
 		var target: Vector3 = pose.target
 		marker.position = camera.unproject_position(target) - marker.size*.5
@@ -245,6 +308,7 @@ func _navigate(index: int) -> void:
 	_show_slide(index,true)
 
 func _show_slide(index: int, animate: bool) -> void:
+	_end_drone()
 	current = clampi(index,0,slides.size()-1)
 	var slide: Dictionary = slides[current]
 	topic.select(current)
@@ -253,11 +317,135 @@ func _show_slide(index: int, animate: bool) -> void:
 	position_label.text = "%d / %d" % [current+1,slides.size()]
 	deck.show_slide(slide,deck.size.x)
 	scroll.set_deferred("scroll_vertical",0)
-	viewpoint.clear()
-	for shot in slide.views:
-		viewpoint.add_item(shot.label)
-	viewpoint.disabled = slide.views.size() == 1
+	_refresh_views()
 	_frame(0,animate)
+
+func _views() -> Array:
+	var slide: Dictionary = slides[current]
+	var saved := _saved_view()
+	return slide.views if saved.is_empty() else [saved]+slide.views
+
+func _refresh_views() -> void:
+	var views := _views()
+	viewpoint.clear()
+	for shot in views:
+		viewpoint.add_item(shot.label)
+	viewpoint.disabled = views.size() <= 1
+	reset_view.visible = not _saved_view().is_empty()
+
+func copy_project_views(key: String) -> Error:
+	var previous := project_key
+	project_key = key
+	if key == previous or not saved_views.has_section(previous):
+		return OK
+	for id in saved_views.get_section_keys(previous):
+		saved_views.set_value(key,id,saved_views.get_value(previous,id))
+	var status := _save_views()
+	if status != OK:
+		saved_views = ConfigFile.new()
+		saved_views.load(VIEW_FILE)
+	return status
+
+func _saved_view() -> Dictionary:
+	var view: Variant = saved_views.get_value(project_key,str(slides[current].id),{})
+	if not view is Dictionary or not view.get("transform") is Transform3D:
+		return {}
+	var lens: Variant = view.get("fov")
+	if not (lens is float or lens is int):
+		return {}
+	var fov := float(lens)
+	if not view.transform.is_finite() or not is_finite(fov) or fov < 1.0 or fov >= 179.0:
+		return {}
+	return {"transform":view.transform,"fov":fov,"label":"Saved view"}
+
+func _save_views() -> Error:
+	var pending := VIEW_FILE + ".%d.pending" % OS.get_process_id()
+	var status := saved_views.save(pending)
+	if status == OK:
+		status = DirAccess.rename_absolute(pending,VIEW_FILE)
+	if status != OK and FileAccess.file_exists(pending):
+		DirAccess.remove_absolute(pending)
+	return status
+
+func _store_view(value: Variant) -> bool:
+	var id := str(slides[current].id)
+	var previous: Variant = saved_views.get_value(project_key,id,{})
+	saved_views.set_value(project_key,id,value)
+	if _save_views() != OK:
+		saved_views.set_value(project_key,id,null if previous == {} else previous)
+		_release_drone_mouse()
+		view_help.text = "Studio couldn’t save this change. Try again."
+		view_hint.show()
+		return false
+	warmed = false
+	_sync_prep()
+	return true
+
+func _begin_drone() -> void:
+	_stop_rehearsal()
+	_stop_motion()
+	editing_view = true
+	flight.start(camera)
+	marker.hide()
+	_clear_pins()
+	view_controls.hide()
+	drone_controls.show()
+	_release_drone_mouse()
+
+func _release_drone_mouse() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	flight.stop()
+	if editing_view:
+		view_help.text = "Click the live view to fly. Use WASD to move and Q/E to change height."
+		view_hint.show()
+
+func _end_drone() -> void:
+	if editing_view:
+		editing_view = false
+		_release_drone_mouse()
+		drone_controls.hide()
+		view_controls.show()
+	view_hint.hide()
+
+func _cancel_drone() -> void:
+	_end_drone()
+	_frame(shot_index,false)
+
+func _save_drone_view() -> void:
+	if not _store_view({"transform":camera.global_transform,"fov":camera.fov}):
+		return
+	_end_drone()
+	_refresh_views()
+	_frame(0,false)
+
+func _reset_saved_view() -> void:
+	_stop_rehearsal()
+	if not _store_view(null):
+		return
+	view_hint.hide()
+	_refresh_views()
+	_frame(0)
+
+func _handle_drone(event: InputEvent) -> bool:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		flight.look(camera,event.relative)
+		return true
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and \
+			stage.get_global_rect().has_point(event.position):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		view_help.text = "WASD to move · Q/E for height · Shift to speed up · Enter to set · Esc to release"
+		return true
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE:
+			if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+				_release_drone_mouse()
+			else:
+				_cancel_drone()
+			return true
+		if event.keycode in [KEY_ENTER,KEY_KP_ENTER] and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			_save_drone_view()
+			return true
+	return false
 
 func _label(text: String, size: int, color: Color) -> Label:
 	var item := Label.new()
@@ -268,18 +456,20 @@ func _label(text: String, size: int, color: Color) -> Label:
 	return item
 
 func _frame(index: int, animate := true) -> void:
-	var views: Array = slides[current].views
+	var views := _views()
 	if index < 0 or index >= views.size():
 		return
 	shot_index = index
 	viewpoint.select(index)
 	var shot: Dictionary = views[index]
-	var target := Vector3(shot.target[0],shot.target[1],shot.target[2])
-	var fov := float(shot.get("fov",52))
-	var destination := {"target":target,"heading":Vector2(shot.az,shot.el),"half":float(shot.half),
-		"fov":fov,"mark":shot.mark,"interior":shot.get("interior",false),"label":shot.label,"pins":shot.get("pins",[])}
+	var destination := shot
+	if not shot.has("transform"):
+		var target := Vector3(shot.target[0],shot.target[1],shot.target[2])
+		destination = {"target":target,"heading":Vector2(shot.az,shot.el),"half":float(shot.half),
+			"fov":float(shot.get("fov",52)),"mark":shot.mark,"interior":shot.get("interior",false),
+			"label":shot.label,"pins":shot.get("pins",[])}
 	_stop_motion()
-	if not animate or pose.is_empty() or pose.label == destination.label:
+	if not animate or pose.is_empty() or pose == destination:
 		_set_pose(destination)
 		return
 	marker.hide()
@@ -305,7 +495,8 @@ func _between(start: Dictionary, end: Dictionary, weight: float) -> Dictionary:
 		"fov":lerpf(start.fov,end.fov,weight),"mark":false,"interior":false,"label":""}
 
 func _can_fly(start: Dictionary, end: Dictionary) -> bool:
-	if start.interior or end.interior or not start.get("pins",[]).is_empty() or not end.get("pins",[]).is_empty():
+	if start.has("transform") or end.has("transform") or start.interior or end.interior or \
+			not start.get("pins",[]).is_empty() or not end.get("pins",[]).is_empty():
 		return false
 	if _eye(start).distance_to(_eye(end))>165.0:
 		return false
@@ -361,10 +552,14 @@ func _set_pose(value: Dictionary) -> void:
 	update()
 
 func _apply_pose() -> void:
-	if pose.is_empty() or not active:
+	if pose.is_empty() or not active or editing_view:
+		return
+	camera.fov = pose.fov
+	if pose.has("transform"):
+		camera.global_transform = pose.transform
+		marker.hide()
 		return
 	var aspect := float(viewport.size.x)/maxf(1.0,viewport.size.y)
-	camera.fov = pose.fov
 	if pose.interior:
 		camera.fov = clampf(rad_to_deg(2.0*atan(tan(deg_to_rad(camera.fov)*.5)*maxf(1.0,.83/maxf(.1,aspect)))),45.0,112.0)
 	camera.position = _eye(pose)
@@ -393,7 +588,7 @@ func _rehearse() -> void:
 	_sync_prep()
 	for index in slides.size():
 		_show_slide(index,false)
-		for view in slides[index].views.size():
+		for view in _views().size():
 			_frame(view,false)
 			await get_tree().create_timer(.16).timeout
 			if ticket != run or not active:
