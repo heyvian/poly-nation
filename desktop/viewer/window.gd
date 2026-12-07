@@ -33,6 +33,7 @@ const MAX_HUMANS: int = preload("res://site_population.gd").MAX_HUMANS
 const LINE := "#d9ddd6"
 const INK := Color("#26322f")
 const GREEN := Color("#294e3e")
+enum { OPEN_PROJECT, RECENT_PROJECTS, SAVE_PROJECT }
 const VISITOR_CONTROLS := {
 	"visitor_blur_intensity": {"title":"Blur intensity", "initial":65, "maximum":100,
 		"tip":"How visible the motion trails are. At 0%, people stay sharp."},
@@ -44,7 +45,8 @@ const VISITOR_CONTROLS := {
 
 var status: Label
 var project_name: Label
-var recent_menu: MenuButton
+var project_menu: MenuButton
+var recent_menu := PopupMenu.new()
 var details: Label
 var hint: Label
 var floor_select: OptionButton
@@ -56,18 +58,21 @@ var project_settings: Button
 var view_buttons: Dictionary = {}
 var fade: ColorRect
 var progress: ProgressBar
-var action_column: VBoxContainer
+var sidebar_tabs: TabContainer
+var empty_sidebar: Control
+var open_button: Button
+var has_project := false
 var toolbar: PanelContainer
 var wordmark: Label
-var daylight_box: VBoxContainer
 var explore_box: VBoxContainer
+var explore_daylight: VBoxContainer
+var recording_button: Button
 var date_label: Label
 var date_field: LineEdit
 var time_slider: HSlider
 var time_label: Label
 var season_picker: OptionButton
 var weather_picker: OptionButton
-var life_box: VBoxContainer
 var people_slider: HSlider
 var people_count_label: Label
 var life_options: Dictionary = {}
@@ -75,7 +80,6 @@ var visitor_sliders: Dictionary = {}
 var visitor_values: Dictionary = {}
 var city_context: CheckBox
 var action_button: Button
-var save_button: Button
 var capture_button: Button
 var photo_button: Button
 var presentation_button: Button
@@ -83,6 +87,8 @@ var fullscreen_button: Button
 var update_box: VBoxContainer
 var update_button: Button
 var update_status: Label
+var update_version: Label
+var appearance_box: VBoxContainer
 var mode: String = "Model"
 
 func button(text: String, action: Callable) -> Button:
@@ -123,6 +129,19 @@ func make_theme() -> Theme:
 	skin.set_color("font_color", "Label", INK)
 	skin.set_color("font_color", "CheckBox", INK)
 	skin.set_color("font_hover_color", "CheckBox", GREEN)
+	skin.set_color("font_pressed_color","CheckBox",INK)
+	skin.set_color("font_hover_pressed_color","CheckBox",GREEN)
+	skin.set_color("font_disabled_color","CheckBox",Color("#77847d"))
+	for state in ["normal","pressed","disabled","hover","hover_pressed"]:
+		var option := box_style("#e9efe7" if state.begins_with("hover") else "#00000000",5)
+		option.set_corner_radius_all(4)
+		skin.set_stylebox(state,"CheckBox",option)
+	for state in ["slider","grabber_area","grabber_area_highlight"]:
+		var track := box_style("#dae2da" if state == "slider" else "#598273",0)
+		track.set_content_margin(SIDE_TOP,3)
+		track.set_content_margin(SIDE_BOTTOM,3)
+		track.set_corner_radius_all(3)
+		skin.set_stylebox(state,"HSlider",track)
 	var separator := box_style(LINE, 0)
 	separator.content_margin_top = 1
 	skin.set_stylebox("separator","HSeparator",separator)
@@ -154,7 +173,7 @@ func _ready() -> void:
 	toolbar.add_theme_stylebox_override("panel", panel_style(SIDE_BOTTOM))
 	base.add_child(toolbar)
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 13)
+	top.add_theme_constant_override("separation", 10)
 	toolbar.add_child(top)
 	# The wordmark sets its full minimum width before the spacer takes the remaining room.
 	var mark := TextureRect.new()
@@ -190,172 +209,7 @@ func _ready() -> void:
 	photo_button.tooltip_text = "Photo mode  ·  P"
 	photo_button.disabled = true
 	top.add_child(photo_button)
-	var side := PanelContainer.new()
-	side.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	side.offset_top = 69
-	side.offset_right = 286
-	side.offset_bottom = -44
-	side.add_theme_stylebox_override("panel", panel_style(SIDE_RIGHT))
-	base.add_child(side)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.follow_focus = true
-	side.add_child(scroll)
-	action_column = VBoxContainer.new()
-	action_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	action_column.add_theme_constant_override("separation", 10)
-	scroll.add_child(action_column)
-	project_name = label("Open a project", 20, GREEN)
-	action_column.add_child(project_name)
-	details = label("Choose a Poly Nation project JSON or drop it into this window.")
-	action_column.add_child(details)
-	recent_menu = MenuButton.new()
-	recent_menu.text = "Recent projects"
-	recent_menu.custom_minimum_size.y = 39
-	recent_menu.hide()
-	action_column.add_child(recent_menu)
-	presentation_button = button("Presentation mode",func(): presentation_requested.emit())
-	presentation_button.hide()
-	action_column.add_child(presentation_button)
-	fullscreen_button = button("Full screen",func(): fullscreen_requested.emit())
-	fullscreen_button.tooltip_text = "Toggle full-screen Studio · F11"
-	action_column.add_child(fullscreen_button)
-	var cuts := button("NE axonometric floor cuts",func(): mode_selected.emit("Floor cuts"))
-	cuts.toggle_mode = true
-	cuts.tooltip_text = "Isolate a furnished floor in an orthographic view from the northeast"
-	cuts.hide()
-	action_column.add_child(cuts)
-	view_buttons["Floor cuts"] = cuts
-	cut_controls = VBoxContainer.new()
-	cut_controls.add_child(label("Floor",14,GREEN))
-	var cut_row := HBoxContainer.new()
-	cut_controls.add_child(cut_row)
-	cut_select = OptionButton.new()
-	cut_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cut_select.item_selected.connect(func(index): section_selected.emit(index))
-	cut_row.add_child(cut_select)
-	cut_row.add_child(button("Fit",func(): section_fit_requested.emit()))
-	cut_controls.hide()
-	action_column.add_child(cut_controls)
-	action_column.add_child(button("Open project…", func(): open_requested.emit()))
-	project_settings = button("Project settings…", func(): edit_requested.emit())
-	project_settings.tooltip_text = "Edit the building, materials and site in the full project editor"
-	project_settings.hide()
-	action_column.add_child(project_settings)
-	save_button = button("Save project as…", func(): save_requested.emit())
-	save_button.disabled = true
-	action_column.add_child(save_button)
-	capture_button = button("Save screenshot…", func(): capture_requested.emit())
-	capture_button.disabled = true
-	action_column.add_child(capture_button)
-	update_box = VBoxContainer.new()
-	update_box.visible = OS.get_name() == "Windows"
-	action_column.add_child(update_box)
-	update_box.add_child(HSeparator.new())
-	update_status = label("", 12)
-	update_box.add_child(update_status)
-	update_button = button("Check for updates",func(): update_requested.emit())
-	update_box.add_child(update_button)
-	daylight_box = VBoxContainer.new()
-	daylight_box.add_theme_constant_override("separation", 7)
-	action_column.add_child(daylight_box)
-	daylight_box.add_child(HSeparator.new())
-	daylight_box.add_child(label("Weather, daylight and season",18,GREEN))
-	var date_row := HBoxContainer.new()
-	date_row.add_theme_constant_override("separation", 10)
-	# The compact sidebar uses wrapping for paragraphs, while inline field labels
-	# retain their full word width next to expanding inputs.
-	date_label = label("Date")
-	date_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	date_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	date_row.add_child(date_label)
-	date_field = LineEdit.new()
-	date_field.placeholder_text = "YYYY-MM-DD"
-	date_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	date_field.text_submitted.connect(func(_value): _emit_daylight())
-	date_field.focus_exited.connect(_emit_daylight)
-	date_row.add_child(date_field)
-	daylight_box.add_child(date_row)
-	time_label = label("Calgary time")
-	daylight_box.add_child(time_label)
-	time_slider = HSlider.new()
-	time_slider.max_value = 1439
-	time_slider.step = 1
-	time_slider.value_changed.connect(func(_value): _emit_daylight())
-	daylight_box.add_child(time_slider)
-	var presets := HBoxContainer.new()
-	for preset in [["Day",720],["Night",1410]]:
-		var item := button(preset[0],func(): time_slider.value = preset[1])
-		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		presets.add_child(item)
-	daylight_box.add_child(presets)
-	season_picker = OptionButton.new()
-	season_picker.add_item("Summer")
-	season_picker.add_item("Winter · snow and ice")
-	season_picker.item_selected.connect(func(index): season_changed.emit("winter" if index == 1 else "summer"))
-	daylight_box.add_child(season_picker)
-	weather_picker = OptionButton.new()
-	weather_picker.tooltip_text = "Weather"
-	weather_picker.item_selected.connect(func(index): weather_changed.emit(Weather.ORDER[index]))
-	daylight_box.add_child(weather_picker)
-	daylight_box.hide()
-	explore_box = VBoxContainer.new()
-	explore_box.add_theme_constant_override("separation",7)
-	action_column.add_child(explore_box)
-	action_column.move_child(explore_box,daylight_box.get_index())
-	explore_box.add_child(HSeparator.new())
-	explore_box.add_child(label("Explore camera",18,GREEN))
-	explore_box.add_child(label("Daylight cycle"))
-	var cycle := OptionButton.new()
-	for choice in [["Paused",0],["24 hours in 5 min",300],["24 hours in 2 min",120],["24 hours in 1 min",60],["24 hours in 30 sec",30]]:
-		cycle.add_item(choice[0],choice[1])
-	cycle.item_selected.connect(func(index): daylight_cycle_changed.emit(cycle.get_item_id(index)))
-	explore_box.add_child(cycle)
-	explore_box.add_child(label("Recording speed"))
-	var speed := OptionButton.new()
-	speed.add_item("Normal",1)
-	for rate in [2,4,8,16]:
-		speed.add_item("%d× hyperlapse" % rate,rate)
-	explore_box.add_child(speed)
-	explore_box.add_child(button("Record video…",func(): video_requested.emit(speed.get_selected_id())))
-	explore_box.add_child(label("Press F9 to finish recording."))
-	explore_box.hide()
-	life_box = VBoxContainer.new()
-	action_column.add_child(life_box)
-	life_box.add_child(HSeparator.new())
-	life_box.add_child(label("Site life", 18, GREEN))
-	for entry in [["motion","Animate rides and blimp"],["people","Show people and cyclists"],["wildlife","Show wildlife"]]:
-		var key: String = entry[0]
-		var option := CheckBox.new()
-		option.text = entry[1]
-		option.toggled.connect(func(enabled): life_changed.emit(key,enabled))
-		life_options[key] = option
-		life_box.add_child(option)
-	var people_row := HBoxContainer.new()
-	var people_label := label("People on site")
-	people_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	people_row.add_child(people_label)
-	people_count_label = label("")
-	people_row.add_child(people_count_label)
-	life_box.add_child(people_row)
-	people_slider = HSlider.new()
-	people_slider.max_value = MAX_HUMANS
-	people_slider.step = 1
-	people_slider.tooltip_text = "Total visitors across the building, grounds and rides."
-	people_slider.value_changed.connect(func(value: float):
-		people_count_label.text = str(int(value))
-		people_count_changed.emit(int(value)))
-	life_box.add_child(people_slider)
-	life_box.add_child(label("Character appearance", 15, GREEN))
-	for setting: String in VISITOR_CONTROLS:
-		_add_visitor_slider(setting)
-	life_box.hide()
-	city_context = CheckBox.new()
-	city_context.text = "Show Calgary context"
-	city_context.tooltip_text = "City of Calgary and OpenStreetMap outlines. Street blocks have a shorter draw distance than the skyline."
-	city_context.toggled.connect(func(enabled): city_context_changed.emit(enabled))
-	action_column.add_child(city_context)
-	city_context.hide()
+	_build_sidebar(base)
 	var foot := PanelContainer.new()
 	foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	foot.offset_top = -43
@@ -400,6 +254,309 @@ func _ready() -> void:
 	action_button.hide()
 	_set_view_buttons(false)
 
+func _build_sidebar(base: Control) -> void:
+	var side := PanelContainer.new()
+	side.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	side.offset_top = 69
+	side.offset_right = 286
+	side.offset_bottom = -44
+	var shell := panel_style(SIDE_RIGHT)
+	shell.bg_color = Color("#f3f5ef")
+	shell.set_content_margin_all(10)
+	side.add_theme_stylebox_override("panel",shell)
+	base.add_child(side)
+
+	var rail := VBoxContainer.new()
+	rail.add_theme_constant_override("separation",7)
+	side.add_child(rail)
+	_build_project_header(rail)
+
+	empty_sidebar = Control.new()
+	empty_sidebar.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rail.add_child(empty_sidebar)
+	sidebar_tabs = TabContainer.new()
+	sidebar_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sidebar_tabs.add_theme_font_size_override("font_size",13)
+	sidebar_tabs.add_theme_color_override("font_selected_color",GREEN)
+	sidebar_tabs.add_theme_color_override("font_unselected_color",Color("#576b60"))
+	sidebar_tabs.add_theme_stylebox_override("panel",box_style("#f3f5ef",0))
+	for state in ["selected","unselected","hovered"]:
+		var tab := box_style("#dce9df" if state == "selected" else "#edf1ea" if state == "hovered" else "#f3f5ef",7)
+		tab.set_corner_radius_all(4)
+		tab.set_content_margin(SIDE_LEFT,13)
+		tab.set_content_margin(SIDE_RIGHT,13)
+		sidebar_tabs.add_theme_stylebox_override("tab_"+state,tab)
+	rail.add_child(sidebar_tabs)
+	_build_view_page(_sidebar_page("View"))
+	_build_environment_page(_sidebar_page("Environment"))
+	_build_people_page(_sidebar_page("People"))
+	sidebar_tabs.hide()
+	_build_update_footer(rail)
+
+func _build_project_header(rail: VBoxContainer) -> void:
+	var row := HBoxContainer.new()
+	rail.add_child(row)
+	project_name = label("Open a project",19,GREEN)
+	project_name.autowrap_mode = TextServer.AUTOWRAP_OFF
+	project_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	project_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	project_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(project_name)
+
+	project_menu = MenuButton.new()
+	project_menu.text = "File ▾"
+	project_menu.flat = false
+	project_menu.tooltip_text = "Open, reopen or save a project"
+	project_menu.custom_minimum_size.y = 34
+	row.add_child(project_menu)
+	var files := project_menu.get_popup()
+	files.add_item("Open project…",OPEN_PROJECT)
+	recent_menu.name = "RecentProjects"
+	files.add_submenu_node_item("Recent projects",recent_menu,RECENT_PROJECTS)
+	files.add_separator()
+	files.add_item("Save project as…",SAVE_PROJECT)
+	files.set_item_disabled(files.get_item_index(SAVE_PROJECT),true)
+	files.set_item_disabled(files.get_item_index(RECENT_PROJECTS),true)
+	files.id_pressed.connect(_project_action)
+	recent_menu.index_pressed.connect(_open_recent)
+
+	details = label("Choose a project JSON or drop it into this window.",13)
+	rail.add_child(details)
+	open_button = button("Open project…",func(): open_requested.emit())
+	rail.add_child(open_button)
+	var actions := HBoxContainer.new()
+	rail.add_child(actions)
+	project_settings = button("Edit project…",func(): edit_requested.emit())
+	project_settings.tooltip_text = "Open the design editor for the building, materials and site."
+	project_settings.custom_minimum_size.y = 34
+	project_settings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	project_settings.hide()
+	actions.add_child(project_settings)
+	presentation_button = button("Present",func(): presentation_requested.emit())
+	presentation_button.tooltip_text = "Open the project’s live presentation."
+	presentation_button.custom_minimum_size.y = 34
+	presentation_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var primary := box_style("#2c5544",8)
+	primary.set_corner_radius_all(5)
+	presentation_button.add_theme_stylebox_override("normal",primary)
+	var hover := primary.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("#396752")
+	presentation_button.add_theme_stylebox_override("hover",hover)
+	presentation_button.add_theme_color_override("font_color",Color(PAPER))
+	presentation_button.add_theme_color_override("font_hover_color",Color(PAPER))
+	presentation_button.hide()
+	actions.add_child(presentation_button)
+
+func _project_action(id: int) -> void:
+	match id:
+		OPEN_PROJECT: open_requested.emit()
+		SAVE_PROJECT: save_requested.emit()
+
+func _sidebar_page(title: String) -> VBoxContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = title
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	sidebar_tabs.add_child(scroll)
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_top",10)
+	margin.add_theme_constant_override("margin_bottom",3)
+	scroll.add_child(margin)
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation",9)
+	margin.add_child(page)
+	return page
+
+func _tool_group(page: VBoxContainer, heading: String) -> VBoxContainer:
+	var card := PanelContainer.new()
+	var style := box_style("#fbfcf8",9)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(6)
+	style.border_color = Color("#dce3da")
+	card.add_theme_stylebox_override("panel",style)
+	page.add_child(card)
+	var items := VBoxContainer.new()
+	items.add_theme_constant_override("separation",6)
+	card.add_child(items)
+	items.add_child(label(heading,15,GREEN))
+	return items
+
+func _build_view_page(page: VBoxContainer) -> void:
+	var controls := _tool_group(page,"Navigation")
+	var view_row := HBoxContainer.new()
+	controls.add_child(view_row)
+	var cuts := button("NE floor cuts",func(): mode_selected.emit("Model" if mode=="Floor cuts" else "Floor cuts"))
+	cuts.toggle_mode = true
+	cuts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cuts.tooltip_text = "Isolate a furnished floor in an axonometric view from the northeast."
+	view_row.add_child(cuts)
+	view_buttons["Floor cuts"] = cuts
+	fullscreen_button = button("Full screen",func(): fullscreen_requested.emit())
+	fullscreen_button.tooltip_text = "Toggle full-screen Studio · F11"
+	fullscreen_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view_row.add_child(fullscreen_button)
+	cut_controls = VBoxContainer.new()
+	controls.add_child(cut_controls)
+	cut_controls.add_child(label("Floor"))
+	var cut_row := HBoxContainer.new()
+	cut_controls.add_child(cut_row)
+	cut_select = OptionButton.new()
+	cut_select.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cut_select.accessibility_name = "Floor"
+	cut_select.item_selected.connect(func(index): section_selected.emit(index))
+	cut_row.add_child(cut_select)
+	cut_row.add_child(button("Fit",func(): section_fit_requested.emit()))
+	cut_controls.hide()
+	city_context = CheckBox.new()
+	city_context.text = "Show Calgary context"
+	city_context.tooltip_text = "Show mapped city blocks and the skyline around the site."
+	city_context.toggled.connect(func(enabled): city_context_changed.emit(enabled))
+	controls.add_child(city_context)
+	city_context.hide()
+
+	var capture := _tool_group(page,"Capture")
+	capture_button = button("Save screenshot…",func(): capture_requested.emit())
+	capture_button.disabled = true
+	capture.add_child(capture_button)
+	explore_box = VBoxContainer.new()
+	capture.add_child(explore_box)
+	explore_box.add_child(label("Recording speed"))
+	var recording_speed := OptionButton.new()
+	recording_speed.accessibility_name = "Recording speed"
+	recording_speed.add_item("Normal",1)
+	for rate in [2,4,8,16]:
+		recording_speed.add_item("%d× hyperlapse" % rate,rate)
+	explore_box.add_child(recording_speed)
+	recording_button = button("Record video…",func(): video_requested.emit(recording_speed.get_selected_id()))
+	recording_button.tooltip_text = "Record a walk or ride. Press F9 to finish recording."
+	explore_box.add_child(recording_button)
+	explore_box.hide()
+
+func _build_environment_page(page: VBoxContainer) -> void:
+	var conditions := _tool_group(page,"Conditions")
+	conditions.add_child(label("Season"))
+	season_picker = OptionButton.new()
+	season_picker.accessibility_name = "Season"
+	season_picker.add_item("Summer")
+	season_picker.add_item("Winter · snow and ice")
+	season_picker.item_selected.connect(func(index): season_changed.emit("winter" if index == 1 else "summer"))
+	conditions.add_child(season_picker)
+	conditions.add_child(label("Weather"))
+	weather_picker = OptionButton.new()
+	weather_picker.accessibility_name = "Weather"
+	weather_picker.item_selected.connect(func(index): weather_changed.emit(Weather.ORDER[index]))
+	conditions.add_child(weather_picker)
+
+	var daylight_box := _tool_group(page,"Daylight")
+	var date_row := HBoxContainer.new()
+	date_row.add_theme_constant_override("separation",10)
+	date_label = label("Date")
+	date_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	date_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	date_row.add_child(date_label)
+	date_field = LineEdit.new()
+	date_field.accessibility_name = "Date"
+	date_field.placeholder_text = "YYYY-MM-DD"
+	date_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	date_field.text_submitted.connect(func(_value): _emit_daylight())
+	date_field.focus_exited.connect(_emit_daylight)
+	date_row.add_child(date_field)
+	daylight_box.add_child(date_row)
+
+	time_label = label("Calgary time")
+	daylight_box.add_child(time_label)
+	time_slider = HSlider.new()
+	time_slider.accessibility_name = "Calgary time"
+	time_slider.max_value = 1439
+	time_slider.step = 1
+	time_slider.value_changed.connect(func(_value): _emit_daylight())
+	daylight_box.add_child(time_slider)
+	var presets := HBoxContainer.new()
+	for preset in [["Day",720],["Night",1410]]:
+		var item := button(preset[0],func(): time_slider.value = preset[1])
+		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		presets.add_child(item)
+	daylight_box.add_child(presets)
+
+	explore_daylight = VBoxContainer.new()
+	daylight_box.add_child(explore_daylight)
+	explore_daylight.add_child(label("Daylight cycle"))
+	var cycle := OptionButton.new()
+	cycle.accessibility_name = "Daylight cycle"
+	for choice in [["Paused",0],["24 hours in 5 min",300],["24 hours in 2 min",120],["24 hours in 1 min",60],["24 hours in 30 sec",30]]:
+		cycle.add_item(choice[0],choice[1])
+	cycle.item_selected.connect(func(index): daylight_cycle_changed.emit(cycle.get_item_id(index)))
+	explore_daylight.add_child(cycle)
+	explore_daylight.hide()
+
+func _build_people_page(page: VBoxContainer) -> void:
+	var people := _tool_group(page,"Visitors")
+	var row := HBoxContainer.new()
+	people.add_child(row)
+	var title := label("People on site")
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	people_count_label = label("0",14,GREEN)
+	people_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	row.add_child(people_count_label)
+	people_slider = HSlider.new()
+	people_slider.accessibility_name = "People on site"
+	people_slider.max_value = MAX_HUMANS
+	people_slider.step = 1
+	people_slider.tooltip_text = "Total visitors across the building, grounds and rides."
+	people_slider.value_changed.connect(func(value: float):
+		people_count_label.text = str(int(value))
+		people_count_changed.emit(int(value)))
+	people.add_child(people_slider)
+	_add_life_toggle(people,"people","Show people and cyclists")
+
+	var activity := _tool_group(page,"Site activity")
+	_add_life_toggle(activity,"motion","Animate rides and blimp")
+	_add_life_toggle(activity,"wildlife","Show wildlife")
+
+	var appearance := Button.new()
+	appearance.custom_minimum_size.y = 39
+	appearance.toggle_mode = true
+	appearance.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	page.add_child(appearance)
+	appearance_box = VBoxContainer.new()
+	appearance_box.add_theme_constant_override("separation",5)
+	page.add_child(appearance_box)
+	for setting: String in VISITOR_CONTROLS:
+		_add_visitor_slider(setting)
+	appearance_box.hide()
+	appearance.toggled.connect(func(expanded: bool):
+		appearance_box.visible = expanded
+		appearance.text = ("▾  " if expanded else "▸  ") + "Character appearance")
+	appearance.text = "▸  Character appearance"
+
+func _add_life_toggle(parent: VBoxContainer, key: String, title: String) -> void:
+	var option := CheckBox.new()
+	option.text = title
+	option.toggled.connect(func(enabled): life_changed.emit(key,enabled))
+	life_options[key] = option
+	parent.add_child(option)
+
+func _build_update_footer(rail: VBoxContainer) -> void:
+	update_box = VBoxContainer.new()
+	update_box.visible = OS.get_name() == "Windows"
+	rail.add_child(update_box)
+	update_box.add_child(HSeparator.new())
+	var row := HBoxContainer.new()
+	update_box.add_child(row)
+	update_version = label("",12)
+	update_version.autowrap_mode = TextServer.AUTOWRAP_OFF
+	update_version.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	update_version.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(update_version)
+	update_button = button("Check for updates",func(): update_requested.emit())
+	update_button.custom_minimum_size.y = 34
+	row.add_child(update_button)
+	update_status = label("",12)
+	update_box.add_child(update_status)
+	update_status.hide()
+
 func _add_visitor_slider(setting: String) -> void:
 	var spec: Dictionary = VISITOR_CONTROLS[setting]
 	var row := HBoxContainer.new()
@@ -412,7 +569,7 @@ func _add_visitor_slider(setting: String) -> void:
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	value.custom_minimum_size.x = 42
 	row.add_child(value)
-	life_box.add_child(row)
+	appearance_box.add_child(row)
 	var slider := HSlider.new()
 	slider.accessibility_name = spec.title
 	slider.tooltip_text = spec.tip
@@ -422,7 +579,7 @@ func _add_visitor_slider(setting: String) -> void:
 	slider.value_changed.connect(func(amount: float):
 		value.text = "%d%%" % int(amount)
 		visitor_appearance_changed.emit(setting,int(amount)))
-	life_box.add_child(slider)
+	appearance_box.add_child(slider)
 	visitor_sliders[setting] = slider
 	visitor_values[setting] = value
 
@@ -431,30 +588,38 @@ func set_visitor_appearance(setting: String, percent: int) -> void:
 	visitor_values[setting].text = "%d%%" % percent
 
 func show_update(version: String, message: String, waiting: bool = false, ready: bool = false) -> void:
-	update_status.text = "Studio " + version
-	if not message.is_empty():
-		update_status.text += "\n" + message
+	update_version.text = "Studio " + version
+	update_status.text = message
+	update_status.visible = not message.is_empty()
 	update_button.disabled = waiting
-	update_button.text = "Restart to update" if ready else "Check for updates"
+	if waiting:
+		update_button.text = "Restarting…" if ready else "Checking…"
+	else:
+		update_button.text = "Restart to update" if ready else "Check for updates"
 
 func set_status(message: String, working := false) -> void:
 	status.text = message
 	status.tooltip_text = message
 	progress.visible = working
+	open_button.disabled = working
+	project_menu.disabled = working
 	project_settings.disabled = working
 	season_picker.disabled = working
 	weather_picker.disabled = working
 	date_field.editable = not working
 	time_slider.editable = not working
-	photo_button.disabled = working or save_button.disabled
+	photo_button.disabled = working or not has_project
+	capture_button.disabled = working or not has_project
+	recording_button.disabled = working
 	presentation_button.disabled = working
-	recent_menu.disabled = working
 	cut_select.disabled = working
+	_set_view_buttons(has_project and not working)
 	view_buttons["Floor cuts"].disabled = working or cut_select.item_count == 0
 	for option in life_options.values():
 		option.disabled = working
 	for slider in visitor_sliders.values():
 		slider.editable = not working
+	people_slider.editable = not working
 	city_context.disabled = working
 
 func show_city_context(available: bool, enabled: bool) -> void:
@@ -462,18 +627,16 @@ func show_city_context(available: bool, enabled: bool) -> void:
 	city_context.set_pressed_no_signal(enabled)
 
 func set_recent_projects(paths: Array[String]) -> void:
-	var menu := recent_menu.get_popup()
-	menu.clear()
+	recent_menu.clear()
 	for path in paths:
-		menu.add_item(path.get_file().get_basename())
-		menu.set_item_metadata(menu.item_count-1,path)
-		menu.set_item_tooltip(menu.item_count-1,path)
-	if not menu.index_pressed.is_connected(_open_recent):
-		menu.index_pressed.connect(_open_recent)
-	recent_menu.visible = not paths.is_empty()
+		recent_menu.add_item(path.get_file().get_basename())
+		recent_menu.set_item_metadata(recent_menu.item_count-1,path)
+		recent_menu.set_item_tooltip(recent_menu.item_count-1,path)
+	var files := project_menu.get_popup()
+	files.set_item_disabled(files.get_item_index(RECENT_PROJECTS),paths.is_empty())
 
 func _open_recent(index: int) -> void:
-	recent_requested.emit(str(recent_menu.get_popup().get_item_metadata(index)))
+	recent_requested.emit(str(recent_menu.get_item_metadata(index)))
 
 func set_fullscreen(fullscreen: bool) -> void:
 	fullscreen_button.text = "Exit full screen" if fullscreen else "Full screen"
@@ -483,20 +646,24 @@ func set_people_count(count: int) -> void:
 	people_count_label.text = str(count)
 
 func show_project(filename: String, info: Dictionary, authored: Dictionary) -> void:
+	has_project = true
 	project_name.text = filename.get_file().get_basename()
-	details.text = "%d storeys  ·  %d installed modules\n%s" % [
-		int(info.get("floors", 0)),int(info.get("modules", 0)),
-		"Parcel 4" if info.get("district") else "Standalone building"]
+	project_name.tooltip_text = filename
+	details.text = "%d storeys · %d modules" % [int(info.get("floors",0)),int(info.get("modules",0))]
+	if info.get("district"):
+		details.text += " · Parcel 4"
 	project_settings.show()
-	daylight_box.show()
-	life_box.show()
+	open_button.hide()
+	empty_sidebar.hide()
+	sidebar_tabs.show()
 	life_options.motion.set_pressed_no_signal(authored.site.get("motion",true))
 	life_options.people.set_pressed_no_signal(authored.state.get("showPeople",true))
 	life_options.wildlife.set_pressed_no_signal(authored.state.get("showAnimals",true))
 	set_daylight(str(authored.site.sunDate),float(authored.site.sunTime))
 	set_season(str(authored.site.season))
 	set_weather(str(authored.site.get("weather","clear")),bool(info.get("winter",false)))
-	save_button.disabled = false
+	var files := project_menu.get_popup()
+	files.set_item_disabled(files.get_item_index(SAVE_PROJECT),false)
 	capture_button.disabled = false
 	photo_button.disabled = false
 	presentation_button.visible = not info.get("presentation",[]).is_empty()
@@ -509,7 +676,9 @@ func show_project(filename: String, info: Dictionary, authored: Dictionary) -> v
 func show_mode(id: String) -> void:
 	mode = id
 	cut_controls.visible = id == "Floor cuts"
+	view_buttons["Floor cuts"].text = "Exit floor cuts" if cut_controls.visible else "NE floor cuts"
 	explore_box.visible = id == "Explore"
+	explore_daylight.visible = id == "Explore"
 	for view in view_buttons:
 		view_buttons[view].set_pressed_no_signal(view == mode)
 	lift_box.hide()

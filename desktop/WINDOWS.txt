@@ -6,12 +6,12 @@ Keep the PCK, baker executable and generator folder beside Studio.
 
 Open or drop a Poly Nation project JSON. The first open fits the design locally
 and caches its scene. Studio uses the Windows WebView2 Runtime for the fit.
-On launch Studio restores your last project. Recent projects lists earlier JSON files.
+On launch Studio restores your last project. File → Recent projects lists earlier JSON files.
 Compatible updates keep the scene cache. Generator changes rebuild the project locally.
 Studio renders the resulting project in its own native Godot Forward+ viewport.
 Installed browser data and network project storage are separate from Studio.
 
-Choose Presentation mode in the sidebar for the rationale beside the live Godot
+Choose Present in the sidebar for the rationale beside the live Godot
 view. Rehearse all views visits each camera and loads the slide images. Escape
 returns to the previous Studio view. F11 toggles full screen in either workspace.
 Choose Drone beside the live view, click the scene, and fly with WASD and Q/E.
@@ -19,8 +19,8 @@ Hold Shift to fly faster. Press Enter to save the current angle for the slide,
 or press Esc to release the mouse and choose Set view. Studio remembers views
 per slide and project on this computer. Reset removes that slide's saved view.
 
-Model and Plan show the current site and building. Choose NE axonometric floor
-cuts in the sidebar to isolate a furnished floor. Explore lets you walk at eye
+Model and Plan show the current site and building. Choose View → NE floor cuts
+to isolate a furnished floor. Explore lets you walk at eye
 height. Click the viewport to capture the mouse and use WASD to move. Tap Shift
 to cycle 1×, 2×, 3× and 5× speed. Escape releases the mouse. Use E at private
 module doors, lift landings, boarding platforms and craft berths. Choose a floor
@@ -32,22 +32,22 @@ press F12 to preview the shot. Save photo writes a PNG. Studio remembers the
 last save folder.
 For motion trails, choose Play time and set a shutter of up to 30 seconds.
 
-Set the date, scrub the live time slider, or choose Day or Night under
-Daylight and season. Summer and Winter use the actual seasonal model.
+Open Environment to choose the weather and season, set the date, scrub the
+Calgary clock, or choose Day or Night. Summer and Winter use the actual seasonal model.
 The first change prepares the other season while your current view stays open.
 
-Open Site life in the left panel to animate the fitted rides and cargo blimp,
-show walkers and cyclists, or show wildlife. Studio uses the motion and
-visibility choices saved in your project. Use Save project as to keep changes.
-Under Character appearance, adjust Blur intensity, Trail length and Character
+Open People to set the total number of visitors across the site and control
+the moving rides, blimp, and wildlife. Studio uses the crowd and visibility
+choices saved in your project. Choose File → Save project as to keep changes.
+Expand Character appearance to adjust Blur intensity, Trail length and Character
 opacity for people, their equipment and wildlife. Studio remembers these
 appearance settings across launches.
 
 Choose Ultra on a dedicated graphics card to enable indirect lighting, contact
-shadows and reflections. Smooth reduces rendering cost. Save screenshot exports
-the viewport. Project settings opens the bundled editor for building, materials,
-site and other project controls. Apply and rebuild tests the changes in Studio.
-Save project as writes a JSON file you can also open in the web app.
+shadows and reflections. Smooth reduces rendering cost. View → Save screenshot
+exports the viewport. Edit project opens the bundled editor for building,
+materials and site controls. Apply and rebuild tests the changes in Studio.
+File → Save project as writes a JSON file you can also open in the web app.
 
 Set the atrium fins to follow the sun to admit or block direct light. They move
 with the Calgary date and time, including through Explore's daylight cycle.

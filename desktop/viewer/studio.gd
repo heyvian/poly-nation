@@ -27,7 +27,7 @@ const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const EYE = 1.64
 const WALK_SPEEDS := [1,2,3,5]
 
-var ui: Node
+var ui: StudioWindow
 var view: Camera3D
 var walker: CharacterBody3D
 var world: Node3D
@@ -108,6 +108,7 @@ var pending_design_hash := ""
 var lift_heights: Dictionary = {}
 var desktop_version := ""
 var checking_updates := false
+var restarting_update := false
 var resume_snapshot := ""
 var smoke := false
 var smoke_winter := ""
@@ -123,6 +124,7 @@ func _ready() -> void:
 		desktop_version = "0.1.0"
 	ui = StudioWindow.new()
 	add_child(ui)
+	ui.show_update(desktop_version,"")
 	ui.open_requested.connect(_open_dialog)
 	ui.recent_requested.connect(_open_project)
 	ui.save_requested.connect(_save_dialog)
@@ -213,7 +215,8 @@ func _ready() -> void:
 	_restore_project_session()
 
 func _exit_tree() -> void:
-	_remember_project_session()
+	if not restarting_update:
+		_remember_project_session()
 	if visitor_preferences_dirty:
 		_save_visitor_preferences()
 	if editor_process >= 0:
@@ -589,9 +592,9 @@ func _preserve_draft_views() -> void:
 	if source_file.is_empty() and RegEx.create_from_string("^[0-9a-f]{64}$").search(key) != null:
 		restored_draft_view_key = "draft-"+key
 
-func _remember_project_session() -> void:
+func _remember_project_session() -> Error:
 	if smoke or authored.is_empty():
-		return
+		return OK
 	if FileAccess.file_exists(source_file):
 		recent.erase(source_file)
 		recent.push_front(source_file)
@@ -605,10 +608,12 @@ func _remember_project_session() -> void:
 	session.set_value("session","source_digest",source_digest)
 	session.set_value("session","recent",recent)
 	var draft := PROJECT_SESSION + ".pending"
-	if session.save(draft) == OK:
-		DirAccess.rename_absolute(draft,PROJECT_SESSION)
+	var error := session.save(draft)
+	if error == OK:
+		error = DirAccess.rename_absolute(draft,PROJECT_SESSION)
 	if is_instance_valid(ui) and ui.is_inside_tree():
 		ui.set_recent_projects(recent)
+	return error
 
 func _open_project(path: String, draft := false) -> void:
 	if working:
@@ -2391,25 +2396,33 @@ func _staged_update() -> String:
 func _launch_update(path: String, args: PackedStringArray) -> bool:
 	if path.is_empty():
 		return false
-	var launch_args := PackedStringArray(["--"])
-	launch_args.append_array(args)
+	var launch_args := PackedStringArray()
+	if not args.is_empty():
+		launch_args.append("--")
+		launch_args.append_array(args)
 	if OS.create_process(path,launch_args,false) < 0:
 		return false
+	restarting_update = true
 	get_tree().quit()
 	return true
 
 func _update_action() -> void:
+	if restarting_update:
+		return
 	var next := _staged_update()
 	if next.is_empty():
 		_check_updates()
 		return
+	if editor_process >= 0:
+		ui.show_update(desktop_version,"Apply or cancel the open project edits first.",false,true)
+		return
 	if working or photo.capturing or video.active():
-		ui.set_status("Finish the current build or capture before restarting.")
+		ui.show_update(desktop_version,"Finish the current build or capture first.",false,true)
 		return
-	if not ui.pending_values().is_empty():
-		ui.set_status("Apply and rebuild your pending edits before restarting.")
+	if _remember_project_session() != OK:
+		ui.show_update(desktop_version,"Studio couldn’t save this session. Try again.",false,true)
 		return
-	_remember_project_session()
+	ui.show_update(desktop_version,"Opening the new version…",true,true)
 	if not _launch_update(next,PackedStringArray()):
 		ui.show_update(desktop_version,"The update could not start. Try again.",false,true)
 

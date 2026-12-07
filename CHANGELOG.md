@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 0.3.74
+
+- Restore **Restart to update**. Studio checks for an open editor or active build, saves the current project session, and launches the staged release. The update area explains what needs attention if a restart is blocked.
+- Reorganize the Studio sidebar around **View**, **Environment**, and **People**. Keep project actions at the top, move open and save commands into **File**, and pin update controls at the bottom. Explore adds video recording and the daylight cycle to their relevant tabs.
+
 ## Studio 0.3.73
 
 - Shorten the companion glance and turn down toward the site in one continuous diagonal movement. The seated swing view always opens on a clear summer night.
