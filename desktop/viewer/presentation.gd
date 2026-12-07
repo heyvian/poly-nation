@@ -2,6 +2,8 @@ extends CanvasLayer
 
 signal exited
 signal fullscreen_requested
+signal shot_selected(look: Dictionary)
+signal replay_requested
 
 const Graphics = preload("res://presentation_graphics.gd")
 const Drone = preload("res://drone_camera.gd")
@@ -45,6 +47,16 @@ var drone_controls: HBoxContainer
 var reset_view: Button
 var view_help: Label
 var view_hint: PanelContainer
+var playback_row: HBoxContainer
+var playback_label: Label
+var replay: Button
+var exchange_tags: Array[Label] = []
+var dynamic_camera := false
+var seated := false
+var seat_drag := false
+var manual_look := false
+var head := Vector2.ZERO
+var season_preparing := false
 
 func build(ui: Node, scene_camera: Camera3D) -> void:
 	main_view = scene_camera
@@ -182,6 +194,17 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	reset_view.tooltip_text = "Remove this slide’s saved view and return to its fitted view."
 	_style_control(reset_view)
 	view_controls.add_child(reset_view)
+	playback_row = HBoxContainer.new()
+	lower_rows.add_child(playback_row)
+	playback_label = _label("",13,MUTED)
+	playback_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	playback_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	playback_row.add_child(playback_label)
+	replay = ui.button("Replay",func(): replay_requested.emit())
+	replay.tooltip_text = "Restart the current live sequence."
+	_style_control(replay)
+	playback_row.add_child(replay)
+	playback_row.hide()
 	drone_controls = HBoxContainer.new()
 	lower_rows.add_child(drone_controls)
 	var editing := _label("Frame this slide",15,INK)
@@ -210,22 +233,59 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	view_hint.add_child(view_help)
 	view_hint.hide()
 	get_window().focus_exited.connect(func():
+		seat_drag = false
 		if editing_view:
 			_release_drone_mouse())
 	saved_views.load(VIEW_FILE)
 	hide()
 
-func configure(content: Array, initial: String, key: String) -> void:
+func configure(content: Array, initial: String, key: String, has_swing := false, district := false, has_exchange := false) -> void:
 	_stop_rehearsal()
 	project_key = key
-	slides = content
+	slides = content.duplicate(true)
 	warmed = false
 	topic.clear()
 	current = 0
 	for index in slides.size():
+		_add_live_views(slides[index],has_swing,district,has_exchange)
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == initial:
 			current = index
+
+func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exchange: bool) -> void:
+	var views: Array = slide.views
+	if views.is_empty():
+		return
+	var base: Dictionary = views[0]
+	match str(slide.id):
+		"drTitle":
+			_add_look(views,base,"Day into night",{"kind":"dusk","weather":"partly","minute":1215,"end":1380})
+		"drSite":
+			_add_look(views,base,"River edge · windy",{"weather":"windy","minute":960},true)
+		"dr05":
+			if district:
+				_add_look(views,base,"Public realm · summer rain",{"season":"summer","weather":"precipitation","minute":795},true)
+		"dr06":
+			if has_swing:
+				_add_look(views,base,"Tower swings · seated mid-ride",{"kind":"swing","weather":"clear","minute":1140},true)
+		"drParcel4":
+			if district:
+				_add_look(views,base,"Summer splash courts",{"season":"summer","weather":"clear","minute":835},true)
+				_add_look(views,base,"Winter play · snowfall",{"season":"winter","weather":"precipitation","minute":740},true)
+		"dr07":
+			_add_look(views,base,"Arrival at night",{"weather":"clear","minute":1395},true)
+		"drStructure":
+			if has_exchange:
+				_add_look(views,base,"Cassette exchange · axonometric timelapse",{"kind":"gantry","season":"summer","weather":"clear","minute":540},true)
+				slide.blocks.push_front({"kind":"body","text":"Indicative exchange window of about 2–3 hours with the barge in place and the bay prepared. The live sequence compresses 2½ hours into 24 seconds."})
+
+func _add_look(views: Array, base: Dictionary, label: String, conditions: Dictionary, primary := false) -> void:
+	var shot := base.duplicate()
+	shot.label = label
+	shot.mark = false
+	shot.erase("pins")
+	shot.look = conditions
+	views.insert(0 if primary else views.size(),shot)
 
 func open() -> void:
 	if slides.is_empty() or active:
@@ -252,6 +312,8 @@ func close() -> void:
 	_stop_rehearsal()
 	_stop_motion()
 	_end_drone()
+	reset_playback_camera()
+	set_playback_status("")
 	active = false
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	hide()
@@ -266,6 +328,9 @@ func handle(event: InputEvent) -> void:
 			return
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			return
+	elif seated and _handle_seated(event):
+		get_viewport().set_input_as_handled()
+		return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	match event.keycode:
@@ -286,6 +351,10 @@ func handle(event: InputEvent) -> void:
 func update(delta := 0.0) -> void:
 	if editing_view and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and get_window().has_focus():
 		flight.fly(camera,delta,Drone.controls(),Input.is_physical_key_pressed(KEY_SHIFT))
+	if seated and not editing_view and get_window().has_focus():
+		var turn := int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A))
+		if turn != 0:
+			_look_seated(Vector2(turn*delta*1.22,0))
 	if marker.visible:
 		var target: Vector3 = pose.target
 		marker.position = camera.unproject_position(target) - marker.size*.5
@@ -294,6 +363,60 @@ func update(delta := 0.0) -> void:
 		var where := camera.unproject_position(target)
 		pin.visible = not camera.is_position_behind(target) and Rect2(Vector2.ZERO,Vector2(viewport.size)).has_point(where)
 		pin.position = where - pin.size*.5
+	for tag in exchange_tags:
+		if editing_view or not tag.has_meta("target"):
+			tag.hide()
+			continue
+		var target: Vector3 = tag.get_meta("target")
+		var point := camera.unproject_position(target)
+		tag.position = point-Vector2(tag.size.x*.5,tag.size.y+6)
+		tag.visible = not camera.is_position_behind(target) and Rect2(Vector2.ZERO,Vector2(viewport.size)).encloses(Rect2(tag.position,tag.size))
+
+func _handle_seated(event: InputEvent) -> bool:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed and stage.get_global_rect().has_point(event.position):
+			seat_drag = true
+			return true
+		if not event.pressed and seat_drag:
+			seat_drag = false
+			return true
+	if event is InputEventMouseMotion and seat_drag:
+		_look_seated(Vector2(event.relative.x,-event.relative.y)*0.004)
+		return true
+	return false
+
+func _look_seated(change: Vector2) -> void:
+	manual_look = true
+	head = (head+change).clamp(Vector2(-1.7,-.90),Vector2(1.7,.75))
+
+func reset_playback_camera() -> void:
+	seated = false
+	seat_drag = false
+	manual_look = false
+	dynamic_camera = false
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	viewport.use_taa = main_view.get_viewport().use_taa
+	viewport.msaa_3d = main_view.get_viewport().msaa_3d
+	for tag in exchange_tags:
+		tag.hide()
+		tag.remove_meta("target")
+
+func mark_exchange(loads: Array[Vector3]) -> void:
+	for i in loads.size():
+		if i == exchange_tags.size():
+			var tag := _label("Incoming cassette" if i == 0 else "Outgoing cassette",13,Color.WHITE)
+			tag.autowrap_mode = TextServer.AUTOWRAP_OFF
+			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tag.add_theme_stylebox_override("normal",Graphics.panel(Color("#254035e8") if i==0 else Color("#763d21eb"),5.0))
+			stage.add_child(tag)
+			stage.move_child(tag,cover.get_index())
+			exchange_tags.append(tag)
+		exchange_tags[i].set_meta("target",loads[i])
+
+func set_playback_status(text: String, can_replay := false) -> void:
+	playback_label.text = text
+	replay.visible = can_replay
+	playback_row.visible = not text.is_empty() and not editing_view
 
 func _style_control(control: Control) -> void:
 	control.add_theme_color_override("font_focus_color",INK)
@@ -385,6 +508,9 @@ func _begin_drone() -> void:
 	_stop_rehearsal()
 	_stop_motion()
 	editing_view = true
+	seat_drag = false
+	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	playback_row.hide()
 	flight.start(camera)
 	marker.hide()
 	_clear_pins()
@@ -467,10 +593,10 @@ func _frame(index: int, animate := true) -> void:
 		var target := Vector3(shot.target[0],shot.target[1],shot.target[2])
 		destination = {"target":target,"heading":Vector2(shot.az,shot.el),"half":float(shot.half),
 			"fov":float(shot.get("fov",52)),"mark":shot.mark,"interior":shot.get("interior",false),
-			"label":shot.label,"pins":shot.get("pins",[])}
+			"label":shot.label,"pins":shot.get("pins",[]),"look":shot.get("look",{})}
 	_stop_motion()
 	if not animate or pose.is_empty() or pose == destination:
-		_set_pose(destination)
+		_commit_pose(destination)
 		return
 	marker.hide()
 	_clear_pins()
@@ -479,14 +605,19 @@ func _frame(index: int, animate := true) -> void:
 		cover.modulate.a = 0
 		cover.show()
 		motion.tween_property(cover,"modulate:a",1.0,.15).set_trans(Tween.TRANS_SINE)
-		motion.tween_callback(_set_pose.bind(destination))
+		motion.tween_callback(_commit_pose.bind(destination))
 		motion.tween_property(cover,"modulate:a",0.0,.24).set_trans(Tween.TRANS_SINE)
 		motion.tween_callback(cover.hide)
 	else:
 		var start := pose
 		motion.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		motion.tween_method(func(weight: float): _set_pose(_between(start,destination,weight)),0.0,1.0,1.1)
-		motion.tween_callback(_set_pose.bind(destination))
+		motion.tween_callback(_commit_pose.bind(destination))
+
+func _commit_pose(destination: Dictionary) -> void:
+	reset_playback_camera()
+	_set_pose(destination)
+	shot_selected.emit(destination.get("look",{}))
 
 func _between(start: Dictionary, end: Dictionary, weight: float) -> Dictionary:
 	return {"target":start.target.lerp(end.target,weight),
@@ -495,6 +626,8 @@ func _between(start: Dictionary, end: Dictionary, weight: float) -> Dictionary:
 		"fov":lerpf(start.fov,end.fov,weight),"mark":false,"interior":false,"label":""}
 
 func _can_fly(start: Dictionary, end: Dictionary) -> bool:
+	if not start.get("look",{}).is_empty() or not end.get("look",{}).is_empty():
+		return false
 	if start.has("transform") or end.has("transform") or start.interior or end.interior or \
 			not start.get("pins",[]).is_empty() or not end.get("pins",[]).is_empty():
 		return false
@@ -552,7 +685,7 @@ func _set_pose(value: Dictionary) -> void:
 	update()
 
 func _apply_pose() -> void:
-	if pose.is_empty() or not active or editing_view:
+	if pose.is_empty() or not active or editing_view or dynamic_camera:
 		return
 	camera.fov = pose.fov
 	if pose.has("transform"):
@@ -586,6 +719,10 @@ func _rehearse() -> void:
 	var resume_slide := current
 	var resume_view := shot_index
 	_sync_prep()
+	while season_preparing:
+		await get_tree().create_timer(.16).timeout
+		if ticket != run or not active:
+			return
 	for index in slides.size():
 		_show_slide(index,false)
 		for view in _views().size():

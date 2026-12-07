@@ -7,6 +7,7 @@ const Swing = preload("res://tower_swing.gd")
 const SiteMotion = preload("res://site_motion.gd")
 const Population = preload("res://site_population.gd")
 const Presentation = preload("res://presentation.gd")
+const PresentationPlayback = preload("res://presentation_playback.gd")
 const Photos = preload("res://photo_mode.gd")
 const Drone = preload("res://drone_camera.gd")
 const ExploreVideo = preload("res://explore_video.gd")
@@ -72,6 +73,10 @@ var swing := Swing.new()
 var site_motion := SiteMotion.new()
 var ride_access := RideAccess.new()
 var presentation := Presentation.new()
+var presentation_playback := PresentationPlayback.new()
+var presentation_loading := false
+var presentation_thread: Thread
+var presentation_preview: Dictionary = {}
 var last_window_mode := Window.MODE_WINDOWED
 var photo := Photos.new()
 var video := ExploreVideo.new()
@@ -152,10 +157,9 @@ func _ready() -> void:
 	add_child(presentation)
 	presentation.build(ui,view)
 	presentation.fullscreen_requested.connect(_toggle_fullscreen)
-	presentation.exited.connect(func():
-		if world != null:
-			world.visible = mode != "Floor cuts"
-			floor_study.visible = mode == "Floor cuts")
+	presentation.shot_selected.connect(_presentation_shot)
+	presentation.replay_requested.connect(func(): _presentation_shot(presentation_playback.look))
+	presentation.exited.connect(_close_presentation)
 	_load_project_session()
 	add_child(floor_study)
 	floor_study.hide()
@@ -205,6 +209,10 @@ func _exit_tree() -> void:
 	_clear_editor_files()
 	if video.active():
 		video.finish()
+	if presentation_thread != null:
+		var result: Dictionary = presentation_thread.wait_to_finish()
+		if result.has("model"):
+			result.model.free()
 	# Cached seasonal scenes are detached from the tree, so normal scene teardown
 	# does not own their collision bodies or GPU resources.
 	for inactive in seasonal_scenes.values():
@@ -1281,8 +1289,7 @@ func _read_scene(path: String) -> Dictionary:
 		return {"error":"The native geometry contains no scene."}
 	return {"model":visual, "metadata":info, "project":config, "cache":path}
 
-func _install_scene(result: Dictionary) -> void:
-	# Prepare collision on the replacement scene while the current view remains usable.
+func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 	var replacement: Node3D = result.model
 	var prepared: bool = replacement.has_meta("studio_prepared")
 	var nodes := {}
@@ -1292,29 +1299,39 @@ func _install_scene(result: Dictionary) -> void:
 	for i in range(meshes.size()):
 		var mesh: MeshInstance3D = meshes[i]
 		nodes[String(mesh.name)] = mesh
-		if prepared:
-			continue
-		if String(mesh.name).begins_with("PN_Cut_"):
-			mesh.hide()
-		if city_ranges.has(String(mesh.name)):
-			mesh.visibility_range_end = float(city_ranges[String(mesh.name)])
-			mesh.visibility_range_end_margin = 150.0
-			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		for surface in range(mesh.mesh.get_surface_count()):
-			var original: Material = mesh.mesh.surface_get_material(surface)
-			var detail: Array = finish_data.get(String(mesh.name), [])
-			var material := finishes.for_surface(original, detail)
-			if material != original:
-				mesh.set_surface_override_material(surface,material)
-			if material != null and material == finishes.site_light_pool:
+		if not prepared:
+			if String(mesh.name).begins_with("PN_Cut_"):
+				mesh.hide()
+			if city_ranges.has(String(mesh.name)):
+				mesh.visibility_range_end = float(city_ranges[String(mesh.name)])
+				mesh.visibility_range_end_margin = 150.0
 				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		if String(mesh.name).begins_with("PN_Solid_"):
+			for surface in range(mesh.mesh.get_surface_count()):
+				var original: Material = mesh.mesh.surface_get_material(surface)
+				var detail: Array = finish_data.get(String(mesh.name), [])
+				var material := finishes.for_surface(original, detail)
+				if material != original:
+					mesh.set_surface_override_material(surface,material)
+				if material != null and material == finishes.site_light_pool:
+					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		if collision and not prepared and String(mesh.name).begins_with("PN_Solid_"):
 			mesh.create_trimesh_collision()
-		if i % 35 == 34:
+		if not prepared and i % 35 == 34:
 			await get_tree().process_frame
 	replacement.set_meta("studio_prepared",true)
+	return nodes
+
+func _install_scene(result: Dictionary) -> void:
+	# Prepare collision on the replacement scene while the current view remains usable.
+	var replacement: Node3D = result.model
+	var nodes := await _prepare_scene(result,true)
+	presentation.close()
+	if not presentation_preview.is_empty():
+		presentation_preview.model.queue_free()
+		presentation_preview = {}
+	presentation_playback.set_alternate({})
 	var keep_view := not requested_season.is_empty()
 	var edited := editor_rebuild
 	var previous_focus := vec(scene_meta.focus) if edited else Vector3.ZERO
@@ -1338,13 +1355,16 @@ func _install_scene(result: Dictionary) -> void:
 	active_cache = str(result.get("cache",""))
 	scene_meta = result.metadata
 	authored = result.project
-	presentation.close()
 	if not pending_source_file.is_empty():
 		source_file = pending_source_file
 		source_digest = pending_design_hash
 		pending_source_file = ""
+	var fitting: Dictionary = scene_meta.get("life",{})
+	var can_exchange: bool = not fitting.get("exchange",{}).is_empty() or (scene_meta.winter
+		and scene_meta.district and authored.state.get("craneRunway")=="elevated" and authored.state.get("craneStage") in ["idle","caterpillar"])
 	presentation.configure(scene_meta.get("presentation",[]),
-		str(authored.get("workspaces",{}).get("rationale",{}).get("slide","drTitle")),_presentation_project_key())
+		str(authored.get("workspaces",{}).get("rationale",{}).get("slide","drTitle")),_presentation_project_key(),
+		scene_meta.get("swing") is Dictionary,bool(scene_meta.get("district",false)),can_exchange)
 	if keep_view:
 		authored.site.sunDate = old_site.sunDate
 		authored.site.sunTime = old_site.sunTime
@@ -1469,32 +1489,37 @@ func _light_atrium_bounce(direction: Vector3, cloud: float) -> void:
 		light.visible = light.light_energy > .002
 
 func _apply_sun() -> void:
-	var date := str(authored.site.sunDate)
-	var minute := daylight_preview if mode == "Explore" and daylight_preview >= 0.0 else float(authored.site.sunTime)
-	var direction := Daylight.direction(date,minute,float(scene_meta.get("sunBearing",0)))
-	atrium_fins.follow(direction)
+	var live := presentation_playback.visible_scene if presentation.active else {}
+	var conditions := presentation_playback.sunlight() if not live.is_empty() else {}
+	var metadata: Dictionary = live.get("metadata",scene_meta)
+	var date := str(conditions.get("date",authored.site.sunDate))
+	var project_minute := daylight_preview if mode == "Explore" and daylight_preview >= 0.0 else float(authored.site.sunTime)
+	var minute := float(conditions.get("minute",project_minute))
+	var direction := Daylight.direction(date,minute,float(metadata.get("sunBearing",0)))
+	live.get("fins",atrium_fins).follow(direction)
 	var twilight := clampf((direction.y+0.13)/0.37,0,1)
 	var warm := clampf(1.0-absf(direction.y-0.095)*6.5,0,1)
 	darkness = 1.0 - smoothstep(-0.14,0.10,direction.y)
-	weather.apply(str(authored.site.get("weather","clear")),bool(scene_meta.winter),direction,twilight,warm,1.0-darkness)
+	weather.apply(str(conditions.get("weather",authored.site.get("weather","clear"))),bool(metadata.winter),direction,twilight,warm,1.0-darkness)
 	var cloud := float(weather.preset.get("clouds",0.0))
 	var haze := float(weather.preset.get("haze",0.0))
 	sun.light_color = Color("#fff3e3").lerp(Color("#ffc28a"),warm)
 	sun.light_energy = 1.74*pow(maxf(direction.y,0),0.47)*float(weather.preset.get("sun",1.0))
 	sun.light_angular_distance = lerpf(.70,3.60,cloud)
+	sun.directional_shadow_max_distance = 340.0 if not live.is_empty() and not presentation_playback.cycle.is_empty() else (350.0 if current_quality == 2 else 185.0)
 	sky.ambient_light_energy = lerpf(0.16,0.72,twilight)*float(weather.preset.get("diffuse",1.0))
 	_light_atrium_bounce(direction,cloud)
 	sky.fog_enabled = current_quality>0 or haze>.20
 	sky.fog_density = .00068+haze*.0044
 	sky.fog_light_color = weather.sky_material.get_shader_parameter("horizon")
-	var cut := mode == "Floor cuts"
+	var cut := mode == "Floor cuts" and not presentation.active
 	sky.background_mode = Environment.BG_COLOR if cut else Environment.BG_SKY
 	sky.background_color = Color("#e9eee6")
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if cut else Environment.AMBIENT_SOURCE_SKY
 	sky.ambient_light_color = Color("#f4f1e8")
 	weather.visible = not cut
 	finishes.daylight(1.0-darkness)
-	module_lighting.set_clock(minute,darkness,float(authored.get("workspaces",{}).get("render",{}).get("interior",65))/100.0)
+	live.get("lighting",module_lighting).set_clock(minute,darkness,float(authored.get("workspaces",{}).get("render",{}).get("interior",65))/100.0)
 	sun.look_at(-direction if absf(direction.y) < 0.999 else -direction + Vector3(0.001,0,0))
 	if cut:
 		sky.ambient_light_energy = .83
@@ -1603,11 +1628,117 @@ func _set_walking_pov(eye: Vector3, forward: Vector3, up := Vector3.UP) -> void:
 		view.global_transform = pov
 
 func _open_presentation() -> void:
-	if not working and not photo.active and not video.active():
-		presentation.open()
-		if presentation.active:
-			world.show()
-			floor_study.hide()
+	if working or world == null or presentation.slides.is_empty() or presentation.active or photo.active or video.active():
+		return
+	presentation_playback.open(presentation,{"model":world,"metadata":scene_meta,
+		"season":"winter" if scene_meta.winter else "summer","swing":swing,
+		"motion":site_motion,"population":population,"fins":atrium_fins,"lighting":module_lighting})
+	world.show()
+	floor_study.hide()
+	presentation.open()
+	if scene_meta.get("district",false):
+		presentation.season_preparing = not design_hash.is_empty() and presentation_preview.is_empty()
+		_prepare_presentation_season.call_deferred()
+
+func _close_presentation() -> void:
+	presentation_playback.close()
+	if world == null:
+		return
+	world.visible = mode != "Floor cuts"
+	floor_study.visible = mode == "Floor cuts"
+	weather.configure(scene_meta.get("weather",{}))
+	RenderingServer.global_shader_parameter_set("studio_seconds",water_seconds)
+	_apply_sun()
+	population.advance(0.0,view.position,show_people,show_wildlife)
+
+func _presentation_shot(look: Dictionary) -> void:
+	if presentation_playback.primary.is_empty():
+		return
+	if presentation_playback.select(look):
+		weather.configure(presentation_playback.visible_scene.metadata.get("weather",{}))
+	var sample := presentation_playback.step(0.0,rides_running,show_people,show_wildlife,water_seconds)
+	presentation.update()
+	RenderingServer.global_shader_parameter_set("studio_seconds",sample.time)
+	_apply_sun()
+
+func _prepare_presentation_season() -> void:
+	if not presentation.active or presentation_loading or not presentation_preview.is_empty() or design_hash.is_empty():
+		return
+	presentation_loading = true
+	presentation.season_preparing = true
+	var source_world := world.get_instance_id()
+	var season := "summer" if scene_meta.winter else "winter"
+	var base := ProjectSettings.globalize_path("user://scenes/"+SCENE_CACHE_EPOCH+"-"+design_hash)
+	var saved_scene := base+"-"+season
+	var preview_path := base+"-presentation-"+season
+	if FileAccess.file_exists(saved_scene.path_join("ready")):
+		preview_path = saved_scene
+	elif not FileAccess.file_exists(preview_path.path_join("ready")):
+		var generator := _baker()
+		var path := ProjectSettings.globalize_path("user://presentation-season-%d.json" % OS.get_process_id())
+		var draft := authored.duplicate(true)
+		draft.site.season = season
+		var file := FileAccess.open(path,FileAccess.WRITE) if FileAccess.file_exists(generator) else null
+		if file != null:
+			file.store_string(JSON.stringify(draft))
+			file.close()
+			DirAccess.make_dir_recursive_absolute(preview_path)
+			var process := OS.create_process(generator,PackedStringArray([path,preview_path,"--live"]),false)
+			while process > 0 and OS.is_process_running(process) and not FileAccess.file_exists(preview_path.path_join("ready")):
+				await get_tree().create_timer(.30).timeout
+			DirAccess.remove_absolute(path)
+	var result := {}
+	if FileAccess.file_exists(preview_path.path_join("ready")) and source_world == world.get_instance_id():
+		presentation_thread = Thread.new()
+		if presentation_thread.start(_read_scene.bind(preview_path)) == OK:
+			while presentation_thread.is_alive():
+				await get_tree().create_timer(.16).timeout
+			result = presentation_thread.wait_to_finish()
+		presentation_thread = null
+	if result.has("model"):
+		var nodes := await _prepare_scene(result,false)
+		if source_world == world.get_instance_id():
+			_install_presentation_season(result,nodes)
+		else:
+			result.model.queue_free()
+	elif source_world == world.get_instance_id():
+		presentation_playback.set_alternate({},true)
+	presentation_loading = false
+	presentation.season_preparing = false
+	if presentation.active:
+		if source_world != world.get_instance_id():
+			_prepare_presentation_season.call_deferred()
+		elif presentation_playback.look.has("season") and presentation_playback.look.season != presentation_playback.primary.season:
+			_presentation_shot(presentation_playback.look)
+
+func _install_presentation_season(result: Dictionary, nodes: Dictionary) -> void:
+	var model: Node3D = result.model
+	var meta: Dictionary = result.metadata
+	var bindings: Dictionary = meta.get("moving",{})
+	var life: Dictionary = meta.get("life",{})
+	var people: Array = meta.get("people",[])
+	var alternate_swing := Swing.new()
+	alternate_swing.configure(meta.get("swing"),bindings,nodes)
+	var alternate_motion := SiteMotion.new()
+	alternate_motion.configure(life.get("tracks",{}),bindings,nodes,false,life.get("exchange",{}),
+		people.map(func(person): return person.binding))
+	var alternate_population := Population.new()
+	alternate_population.figures.assets = population.figures.assets
+	alternate_population.configure(model,life.get("actors",[]),people,alternate_motion,alternate_swing,bool(meta.winter),false,int(meta.seed))
+	var alternate_fins := AtriumFins.new()
+	alternate_fins.configure(model,meta.get("atriumFins",{}))
+	var alternate_lighting := ModuleLighting.new()
+	alternate_lighting.configure(meta.get("moduleLighting",{}),nodes)
+	for id in meta.get("cityContext",{}).get("nodes",[]):
+		nodes[id].visible = show_city_context
+	for id in meta.get("occupied",[]):
+		nodes[id].visible = show_people
+	model.hide()
+	add_child(model)
+	presentation_preview = {"model":model,"metadata":meta,"season":"winter" if meta.winter else "summer",
+		"swing":alternate_swing,"motion":alternate_motion,"population":alternate_population,
+		"fins":alternate_fins,"lighting":alternate_lighting}
+	presentation_playback.set_alternate(presentation_preview)
 
 func _toggle_fullscreen() -> void:
 	var window := get_window()
@@ -1780,19 +1911,24 @@ func _process(delta: float) -> void:
 			flight = Drone.controls()
 		photo.adjust(delta,flight,Input.is_physical_key_pressed(KEY_SHIFT))
 		_update_lights(view.position)
-	var rendered_camera := presentation.camera if presentation.active else view
 	if presentation.active:
+		var sample := presentation_playback.step(delta,rides_running,show_people,show_wildlife,water_seconds)
 		presentation.update(delta)
-	weather.follow(rendered_camera.position)
+		RenderingServer.global_shader_parameter_set("studio_seconds",sample.time)
+		if sample.get("sun",false):
+			_apply_sun()
+		weather.follow(presentation.camera.position)
+		return
+	weather.follow(view.position)
 	if world == null or photo.active and not photo.playing:
 		return
 	_advance_daylight(delta)
 	water_seconds += delta
 	RenderingServer.global_shader_parameter_set("studio_seconds",water_seconds)
 	if rides_running or photo.active or not ride_access.ride.is_empty() or not ride_access.waiting.is_empty():
-		var walker_feet := walker.position if mode == "Explore" and not presentation.active and ride_access.ride.is_empty() and swing.seat < 0 else Vector3.INF
+		var walker_feet := walker.position if mode == "Explore" and ride_access.ride.is_empty() and swing.seat < 0 else Vector3.INF
 		site_motion.advance(delta,walker_feet)
-	population.advance(delta,rendered_camera.position,show_people,show_wildlife)
+	population.advance(delta,view.position,show_people,show_wildlife)
 
 func _physics_process(delta: float) -> void:
 	if world == null or photo.review_image != null:
@@ -1801,12 +1937,12 @@ func _physics_process(delta: float) -> void:
 		if mode == "Explore":
 			_walk_view()
 		return
-	var on_swing := swing.seat >= 0
-	if rides_running or photo.active or on_swing or swing.queued or swing.active and smoke:
-		swing.advance(delta,Vector3.INF if presentation.active else walker.position,(rides_running or photo.active) and not smoke)
 	if presentation.active:
 		_update_lights(presentation.camera.position)
 		return
+	var on_swing := swing.seat >= 0
+	if rides_running or photo.active or on_swing or swing.queued or swing.active and smoke:
+		swing.advance(delta,walker.position,(rides_running or photo.active) and not smoke)
 	if mode != "Explore":
 		_update_lights(view.position if photo.active else focus)
 		return
@@ -2069,23 +2205,26 @@ func _update_doors(delta: float) -> void:
 					baked_nodes[id].position = across * float(door.get("travel",0.744)) * float(door.side) * amount
 
 func _update_lights(at: Vector3) -> void:
-	if mode == "Floor cuts":
+	if mode == "Floor cuts" and not presentation.active:
 		for lamp in lamps:
 			lamp.hide()
 		return
-	var phase := float(site_motion.exchange.phase.get("start",-1.0))
+	var live := presentation_playback.visible_scene if presentation.active else {}
+	var motion = live.get("motion",site_motion)
+	var lighting = live.get("lighting",module_lighting)
+	var phase := float(motion.exchange.phase.get("start",-1.0))
 	if phase == light_exchange_phase and last_light_center.is_finite() and last_light_center.distance_squared_to(at) < 9.0:
 		return
 	light_exchange_phase = phase
 	last_light_center = at
 	var near_inside := []
 	var near_outside := []
-	for point in lamp_locations:
+	for point in live.get("metadata",{}).get("fields",lamp_locations):
 		var position := vec(point.position)
 		if point.has("circuit"):
-			if float(module_lighting.levels.get(int(point.circuit),0.0)) < .025:
+			if float(lighting.levels.get(int(point.circuit),0.0)) < .025:
 				continue
-			if point.has("part") and position.distance_squared_to(site_motion.transform_for(point.part)*position) > .0025:
+			if point.has("part") and position.distance_squared_to(motion.transform_for(point.part)*position) > .0025:
 				continue
 		var delta := position - at
 		var outside := bool(point.get("outside",false))
@@ -2135,8 +2274,8 @@ func _update_lights(at: Vector3) -> void:
 				light.spot_attenuation = .94
 			if fixture.has("circuit"):
 				var circuit := int(fixture.circuit)
-				light.light_color = module_lighting.colors[circuit]
-				light.light_energy = float(module_lighting.levels[circuit])*float(fixture.intensity)*2.2
+				light.light_color = lighting.colors[circuit]
+				light.light_energy = float(lighting.levels[circuit])*float(fixture.intensity)*2.2
 				light.spot_range = float(fixture.reach)
 				light.spot_angle = 34.0
 

@@ -1,0 +1,293 @@
+extends RefCounted
+
+# These scenes are played through the same fitted native meshes and clocks.
+const EXCHANGE_SECONDS := 150.0 * 60.0
+const TIMELAPSE_SECONDS := 24.0
+const TIMELAPSE_HZ := 8.0
+const DUSK_SECONDS := 19.0
+
+var deck: CanvasLayer
+var primary: Dictionary = {}
+var alternate: Dictionary = {}
+var visible_scene: Dictionary = {}
+var saved: Dictionary = {}
+var look: Dictionary = {}
+var alternate_failed := false
+var elapsed := 0.0
+var sample_index := -1
+var cycle: Dictionary = {}
+var view_bounds := []
+var load_ids := PackedStringArray()
+var swing_start := 0.0
+
+func open(presentation: CanvasLayer, context: Dictionary) -> void:
+	deck = presentation
+	primary = context
+	visible_scene = context
+	saved = _snapshot(context)
+
+func close() -> void:
+	if primary.is_empty():
+		return
+	if not alternate.is_empty():
+		alternate.model.hide()
+	_restore_primary()
+	primary = {}
+	visible_scene = {}
+	look = {}
+
+func set_alternate(context: Dictionary, failed := false) -> void:
+	alternate = context
+	alternate_failed = failed
+
+func select(conditions: Dictionary) -> bool:
+	if primary.is_empty():
+		return false
+	look = conditions.duplicate()
+	var previous: Dictionary = visible_scene
+	var requested := str(look.get("season",primary.season))
+	var available: bool = requested == primary.season or not alternate.is_empty() and requested == alternate.season
+	visible_scene = alternate if available and requested != primary.season else primary
+	previous.model.visible = false
+	visible_scene.model.visible = true
+	if previous == primary:
+		_restore_primary()
+	elapsed = 0.0
+	sample_index = -1
+	cycle = {}
+	swing_start = 0.0
+	deck.reset_playback_camera()
+	if not available:
+		deck.set_playback_status("%s site unavailable" % requested.capitalize() if alternate_failed else "Preparing the %s site…" % requested)
+		return previous != visible_scene
+	var ride = visible_scene.swing
+	match str(look.get("kind","")):
+		"swing":
+			if not ride.data.is_empty():
+				# Start within the sustained top-speed portion of the fitted cycle.
+				swing_start = float(ride.data.duration)*0.42
+				deck.seated = true
+				deck.dynamic_camera = true
+				deck.head = Vector2(deg_to_rad(-66.0),-0.19)
+				deck.set_playback_status("Drag to look around · A / D to turn",true)
+		"gantry":
+			cycle = exchange_window(visible_scene.motion.exchange.data)
+			if cycle.is_empty():
+				deck.set_playback_status("Cassette exchange unavailable in this project")
+			else:
+				view_bounds = _axonometric_bounds(visible_scene.motion.exchange,cycle)
+				deck.dynamic_camera = true
+				deck.viewport.use_taa = false
+				deck.viewport.msaa_3d = Viewport.MSAA_2X
+				deck.set_playback_status("09:00 · 0 / 150 min · Cassette exchange",true)
+		"dusk":
+			deck.set_playback_status("Day into night",true)
+		_:
+			deck.set_playback_status(_condition_label())
+	return previous != visible_scene
+
+func _condition_label() -> String:
+	if look.is_empty():
+		return ""
+	var conditions: Array[String] = []
+	if look.has("season"):
+		conditions.append(str(visible_scene.season).capitalize())
+	if look.has("minute") and _conditions_ready():
+		conditions.append(format_minutes(float(look.minute)))
+	if look.has("weather") and _conditions_ready():
+		conditions.append({"precipitation": "Snow" if visible_scene.season == "winter" else "Rain",
+			"clear":"Clear sky", "windy":"Windy", "partly":"Partly cloudy"}.get(look.weather,"Overcast"))
+	return " · ".join(conditions)
+
+func _conditions_ready() -> bool:
+	return look.get("season",visible_scene.get("season")) == visible_scene.get("season")
+
+func sunlight() -> Dictionary:
+	if not _conditions_ready() or not look.has("minute"):
+		return {}
+	var winter: bool = visible_scene.season == "winter"
+	var minute := float(look.minute)
+	if not cycle.is_empty():
+		minute += EXCHANGE_SECONDS/60.0*clampf(float(sample_index)/(TIMELAPSE_SECONDS*TIMELAPSE_HZ),0,1)
+	elif look.get("kind") == "dusk":
+		minute = lerpf(minute,float(look.end),minf(elapsed/DUSK_SECONDS,1.0))
+	return {"date":"2026-12-21" if winter else "2026-07-21", "minute":minute,"weather":look.weather}
+
+func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: float) -> Dictionary:
+	if visible_scene.is_empty():
+		return {"time":base_time}
+	elapsed += delta
+	var scene := visible_scene
+	var ride = scene.swing
+	var motion = scene.motion
+	var refresh_sun := false
+	var shader_time := base_time+elapsed
+	if not cycle.is_empty():
+		if not deck.editing_view:
+			_frame_exchange()
+		var sample := mini(floori(elapsed*TIMELAPSE_HZ),roundi(TIMELAPSE_SECONDS*TIMELAPSE_HZ))
+		shader_time = base_time+float(sample)/(TIMELAPSE_SECONDS*TIMELAPSE_HZ)*EXCHANGE_SECONDS
+		if sample != sample_index:
+			sample_index = sample
+			var progress := float(sample)/(TIMELAPSE_SECONDS*TIMELAPSE_HZ)
+			motion.exchange.clock = lerpf(cycle.start,cycle.end,progress)
+			if rides:
+				motion.clock = shader_time
+				_sample_swing(ride,shader_time,false)
+			motion.advance(0.0)
+			_mark_loads(motion)
+			scene.population.advance(0.0,deck.camera.position,people,wildlife,shader_time)
+			var minutes := progress*EXCHANGE_SECONDS/60.0
+			deck.set_playback_status("%s · %d / 150 min · %s" % [format_minutes(float(look.minute)+minutes),roundi(minutes),_exchange_stage(progress)],true)
+			refresh_sun = true
+	else:
+		if deck.seated:
+			_sample_swing(ride,swing_start+elapsed,true)
+			if not deck.editing_view:
+				_frame_swing(ride)
+		elif rides:
+			ride.advance(delta,Vector3.INF,true)
+		if rides:
+			motion.advance(delta)
+		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated)
+		if look.get("kind") == "dusk":
+			var sample := mini(floori(elapsed*8),roundi(DUSK_SECONDS*8))
+			if sample != sample_index:
+				sample_index = sample
+				deck.set_playback_status("%s · Day into night" % format_minutes(sunlight().minute),true)
+				refresh_sun = true
+	return {"time":shader_time,"sun":refresh_sun}
+
+func _sample_swing(ride, seconds: float, occupied: bool) -> void:
+	if ride.data.is_empty():
+		return
+	var duration := float(ride.data.duration)
+	ride.clock = fposmod(seconds,duration)
+	ride.completed_cycles = floori(seconds/duration)
+	ride.seat = 0 if occupied else -1
+	ride._animate()
+
+func _frame_swing(ride) -> void:
+	if not deck.manual_look:
+		var time := fposmod(elapsed,15.0)
+		var yaw := lerpf(-66.0,57.0,smoothstep(1.6,7.6,time))
+		yaw = lerpf(yaw,-66.0,smoothstep(10.0,14.8,time))
+		deck.head = Vector2(deg_to_rad(yaw),-0.19-0.14*smoothstep(-.2,1.0,cos(deg_to_rad(yaw))))
+	var up: Vector3 = ride.view_up()
+	var heading: float = ride.view_heading()
+	var ahead := Vector3(cos(heading),0,sin(heading)).rotated(up,-deck.head.x)
+	var forward := ahead.rotated(ahead.cross(up).normalized(),deck.head.y)
+	deck.camera.fov = clampf(72.0*maxf(1.0,.75/maxf(.25,float(deck.viewport.size.x)/deck.viewport.size.y)),72,105)
+	deck.camera.global_transform = Transform3D(Basis.looking_at(forward,up),ride.eye())
+
+static func exchange_window(data: Dictionary) -> Dictionary:
+	var phases: Array = data.get("phases",[])
+	for i in phases.size()-1:
+		if not phases[i].get("unload",false):
+			continue
+		var last := i+1
+		while last+1 < phases.size() and not phases[last+1].get("boarding",false):
+			last += 1
+		var start := float(phases[i+1].start)
+		var end := float(phases[last].end)-.015
+		if end > start:
+			return {"first":i+1,"last":last,"start":start,"end":end}
+	return {}
+
+func _axonometric_bounds(exchange, window: Dictionary) -> Array:
+	var phases: Array = exchange.data.phases.slice(window.first,window.last+1)
+	var points: Array[Vector3] = []
+	load_ids.clear()
+	for phase in phases:
+		for part in phase.changed:
+			var cassette := str(part).begins_with("Crane_Cycle_Module_")
+			if part != "barge" and not cassette:
+				continue
+			if cassette and not part in load_ids:
+				load_ids.append(part)
+			for key in ["from","to"]:
+				var p: Array = phase[key][part]
+				points.append(exchange.pivot+exchange.orientation*Vector3(p[0],p[1]+1.7,p[2]))
+				if part != "barge":
+					points.append(points.back()+Vector3.UP*5.0)
+	var middle: Vector3 = exchange.pivot+Vector3.UP*14.0
+	if points.is_empty():
+		return [middle,Vector3(1,.82,1).normalized(),85.0,85.0]
+	# Look from the working side of the ring so the berth and both cribs stay visible.
+	var mean := Vector3.ZERO
+	for p in points:
+		mean += p
+	mean /= float(points.size())
+	var radial: Vector3 = mean-exchange.pivot
+	var azimuth := atan2(radial.z,radial.x)+.36
+	var eye := Vector3(cos(azimuth),.91,sin(azimuth)).normalized()
+	var basis := Basis.looking_at(-eye)
+	var low := Vector3(INF,INF,0)
+	var high := Vector3(-INF,-INF,0)
+	for p in points:
+		var local := basis.inverse()*(p-middle)
+		low = low.min(local)
+		high = high.max(local)
+	var centre := middle+basis*Vector3((low.x+high.x)*.5,(low.y+high.y)*.5,0)
+	return [centre,eye,maxf(70.0,high.x-low.x+33.0),maxf(64.0,high.y-low.y+28.0)]
+
+func _frame_exchange() -> void:
+	var centre: Vector3 = view_bounds[0]
+	var eye: Vector3 = view_bounds[1]
+	var aspect := float(deck.viewport.size.x)/maxf(float(deck.viewport.size.y),1.0)
+	deck.camera.set_orthogonal(maxf(view_bounds[3],view_bounds[2]/maxf(.25,aspect)),.10,deck.main_view.far)
+	deck.camera.global_transform = Transform3D(Basis.looking_at(-eye),centre+eye*150.0)
+
+func _mark_loads(motion) -> void:
+	var exchange = motion.exchange
+	var anchors: Array[Vector3] = []
+	for id in load_ids:
+		var rest: Array = exchange.data.refs[id]
+		var local := Vector3(rest[0],float(rest[1])+3.6,rest[2])
+		anchors.append(motion.transform_for(id)*(exchange.pivot+exchange.orientation*local))
+	deck.mark_exchange(anchors)
+
+func _exchange_stage(progress: float) -> String:
+	var phase: Dictionary = visible_scene.motion.exchange.phase
+	if phase.has("action"):
+		return str(phase.action)
+	if progress < 0.19:
+		return "Incoming cassette to crib"
+	if progress < 0.43:
+		return "Remove outgoing cassette"
+	if progress < 0.69:
+		return "Install replacement"
+	if progress < 1.0:
+		return "Return outgoing cassette to barge"
+	return "Exchange complete"
+
+static func format_minutes(minute: float) -> String:
+	var clock := posmod(floori(minute),1440)
+	return "%02d:%02d" % [floori(float(clock)/60.0),clock%60]
+
+func _snapshot(context: Dictionary) -> Dictionary:
+	var ride = context.swing
+	var motion = context.motion
+	var crowd = context.population
+	return {"clock":motion.clock,"exchange":motion.exchange.clock,"departures":motion.departures.duplicate(),
+		"swing":{"clock":ride.clock,"seat":ride.seat,"queued":ride.queued,"exiting":ride.exiting,
+			"active":ride.active,"landed":ride.landed,"completed_cycles":ride.completed_cycles},
+		"people_time":crowd.time,"actors":crowd.actors.duplicate(true),"passengers":crowd.passengers.duplicate(true),
+		"companions":crowd.companions.duplicate(true)}
+
+func _restore_primary() -> void:
+	var motion = primary.motion
+	var ride = primary.swing
+	var population = primary.population
+	motion.clock = saved.clock
+	motion.exchange.clock = saved.exchange
+	motion.departures = saved.departures.duplicate()
+	motion.advance(0.0)
+	for key in saved.swing:
+		ride.set(key,saved.swing[key])
+	if not ride.data.is_empty():
+		ride._animate()
+	population.time = saved.people_time
+	population.actors.assign(saved.actors.duplicate(true))
+	population.passengers.assign(saved.passengers.duplicate(true))
+	population.companions.assign(saved.companions.duplicate(true))

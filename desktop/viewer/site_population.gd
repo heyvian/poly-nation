@@ -309,11 +309,13 @@ func _route_position(points: PackedVector3Array, lengths: PackedFloat32Array, di
 			hi = middle
 	return points[lo].lerp(points[hi],(distance-lengths[lo])/(lengths[hi]-lengths[lo]))
 
-func _place(actor: Dictionary, delta: float, observer: Vector3) -> Transform3D:
+func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false) -> Transform3D:
 	var points: PackedVector3Array = actor.points
 	var lengths: PackedFloat32Array = actor.lengths
 	var total: float = actor.total
-	var travelled: float = actor.origin+time*actor.speed-float(actor.get("spacing_delay",0.0))
+	var travelled: float = actor.origin+time*actor.speed
+	if not sampled:
+		travelled -= float(actor.get("spacing_delay",0.0))
 	var position := fposmod(travelled,total if actor.loop else 2.0*total)
 	var returning := position > total
 	if returning:
@@ -337,14 +339,14 @@ func _place(actor: Dictionary, delta: float, observer: Vector3) -> Transform3D:
 	var heading := float(actor.heading)
 	if Vector2(direction.x,direction.z).length_squared() > 0.00001:
 		var target := atan2(direction.z,direction.x)+(PI if returning else 0.0)
-		heading = target if is_nan(heading) else lerp_angle(heading,target,1.0-exp(-delta*8.0))
+		heading = target if sampled or is_nan(heading) else lerp_angle(heading,target,1.0-exp(-delta*8.0))
 	if is_nan(heading):
 		heading = 0.0
 	actor.heading = heading
 	var size: Vector3 = actor.look.size if actor.human else Vector3.ONE
 	return Transform3D(Basis(Vector3.UP,-heading).scaled_local(size),p)
 
-func _advance_passengers(delta: float, observer: Vector3, people: bool) -> void:
+func _advance_passengers(delta: float, observer: Vector3, people: bool, show_companions := false) -> void:
 	for record in passengers:
 		var frame: Transform3D = motion.transform_for(record.binding)*record.rest
 		var previous: Vector3 = record.previous
@@ -365,7 +367,7 @@ func _advance_passengers(delta: float, observer: Vector3, people: bool) -> void:
 			frame.origin.distance_squared_to(observer) > Figures.DETAIL_DISTANCE*Figures.DETAIL_DISTANCE)
 	for i in companions.size():
 		var record := companions[i]
-		if not people or swing.seat < 0 or swing.companion_frames.size() <= i:
+		if not (people or show_companions) or swing.seat < 0 or swing.companion_frames.size() <= i:
 			record.previous = Vector3.INF
 			continue
 		var frame: Transform3D = swing.companion_frames[i]*record.rest
@@ -374,10 +376,11 @@ func _advance_passengers(delta: float, observer: Vector3, people: bool) -> void:
 		record.previous = frame.origin
 		figures.draw(record.cast,frame,Figures.SWING+swing.companion_wind,trail,Color.WHITE)
 
-func advance(delta: float, observer: Vector3, people: bool, wildlife: bool) -> void:
-	time += delta
+func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, sample_time := -1.0, show_companions := false) -> void:
+	var sampled := sample_time >= 0.0
+	time = sample_time if sampled else time+delta
 	figures.begin_frame()
-	_advance_passengers(delta,observer,people)
+	_advance_passengers(delta,observer,people,show_companions)
 	written.clear()
 	var positions: Array[Vector3] = []
 	for actor in actors:
@@ -388,13 +391,13 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool) -> v
 			actor.erase("last_position")
 			actor.erase("trail")
 			continue
-		var frame := _place(actor,delta,observer)
+		var frame := _place(actor,delta,observer,sampled)
 		if not frame.origin.is_finite():
 			actor.erase("last_position")
 			actor.erase("trail")
 			continue
 		detailed = frame.origin.distance_squared_to(observer) < FIGURE_DETAIL_DISTANCE*FIGURE_DETAIL_DISTANCE
-		if actor.human:
+		if actor.human and not sampled:
 			# Slow at an occupied crossing. The fitted lane already has clearance
 			# for the body and props, so steering never pushes them sideways into a wall.
 			var forward := frame.basis.x.normalized()
@@ -414,7 +417,7 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool) -> v
 		actor.last_position = frame.origin
 		var trail := Figures.motion_trail(step,delta)
 		var previous_trail: Vector3 = actor.get("trail",Vector3.ZERO)
-		motion_sample = previous_trail.lerp(trail,1.0-exp(-delta*16.0))
+		motion_sample = Vector3.ZERO if sampled else previous_trail.lerp(trail,1.0-exp(-delta*16.0))
 		actor.trail = motion_sample
 		var height := .85 if actor.kind == "walk" else .42 if actor.human else .37
 		if actor.kind in ["goose","magpie"]:
@@ -424,7 +427,12 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool) -> v
 		var gait := distance*6.8
 		var style := int(actor.style)
 		if actor.human:
-			actor.stride_distance += minf(Vector2(step.x,step.z).length(),delta*float(actor.speed)*1.18)
+			if sampled:
+				actor.stride_distance = time*float(actor.speed)+float(actor.origin)
+				# Evaluate the articulated pose without stretching a multi-second time jump.
+				motion_sample = frame.basis.x.normalized()*minf(.12,float(actor.speed)*.18)
+			else:
+				actor.stride_distance += minf(Vector2(step.x,step.z).length(),delta*float(actor.speed)*1.18)
 			var pose := Figures.walking_pose(actor.stride_distance,frame.basis.x.length())
 			if actor.kind == "walk":
 				var aid: Variant = actor.aid

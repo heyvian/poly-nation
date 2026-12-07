@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio 0.3.64
+
+- Add a live seated tower-swing view with a guided look and manual camera controls.
+- Present a fitted cassette exchange in orthographic timelapse, with separate cassette markers, stepped visitor movement and Calgary sun. Show 150 modeled minutes in 24 seconds.
+- Give presentation shots their own day, night, summer, winter and weather conditions. Keep the original project and ride state when returning to Studio. Reuse the existing primary scene cache.
+
 ## Studio 0.3.63
 
 - Give the black-haired swing companion fuller eyebrows with less taper at the outer ends, and shorten her striped knit dress in the seated pose.
