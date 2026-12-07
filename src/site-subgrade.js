@@ -5,9 +5,9 @@ const SITE_SUBGRADE_CAMERA = Object.freeze({ az: -Math.PI / 2, el: Math.PI / 2 }
 // The quay, canal and crew connection use the installed site datums. Frame the fitted
 // hall and its launch apron, or the raised core when there is no marine wing.
 function siteSubgradeStudy(model, plan, canalDepth, target = 'firehall') {
-  const rinse = target === 'rinse' ? plan.rinseWells : null,
+  const rinse = target === 'rinse' ? plan.rinseWells : null, monuments = rinse && plan.rinseMonuments,
     bay = rinse ? null : plan.boatBay, { floor, position: [x, z] } = plan, reach = plan.radius,
-    footprint = rinse ? [...rinse.wellheads,[rinse.combine[0],rinse.combine[2]],[rinse.endpoint[0],rinse.endpoint[2]]] : bay ? [...bay.outline, ...bay.clearance, ...bay.connection.outline, ...(bay.workshop?.outline ?? [])] :
+    footprint = rinse ? [...rinse.wellheads,...(monuments?.towers ?? []).map(tower=>tower.point),[rinse.combine[0],rinse.combine[2]],[rinse.endpoint[0],rinse.endpoint[2]]] : bay ? [...bay.outline, ...bay.clearance, ...bay.connection.outline, ...(bay.workshop?.outline ?? [])] :
       [[x - reach, z - reach], [x + reach, z + reach]],
     xs = footprint.map(p => p[0]), zs = footprint.map(p => p[1]),
     minX = Math.min(...xs) - 5, maxX = Math.max(...xs) + 5,
@@ -15,7 +15,7 @@ function siteSubgradeStudy(model, plan, canalDepth, target = 'firehall') {
     extent = Math.max(maxX - minX, maxZ - minZ) / 2,
     roomLevels = plan.lowerRooms.map(room => room.level), waterLevel = plan.water?.level,
     lowerLevel = Math.min(bay?.deck ?? floor, waterLevel < floor ? waterLevel : floor, ...roomLevels, floor - 0.6),
-    bottom = rinse ? rinse.buried-2 : lowerLevel - (bay ? Math.max(1.3, canalDepth) : 1.3),
+    bottom = rinse ? Math.min(rinse.buried-2,(monuments?.buried ?? Infinity)-.6) : lowerLevel - (bay ? Math.max(1.3, canalDepth) : 1.3),
     min = Math.ceil((lowerLevel - floor + 0.05) * 10) / 10, max = 1.5,
     first = rinse ? floor+0.15 : bay ? Math.max(bay.deck + 1.25, bay.level + bay.boat.airDraft + 0.15) :
       roomLevels.length ? Math.max(...roomLevels) + 1.2 : floor - 0.45,
@@ -32,8 +32,8 @@ function siteSubgradeStudy(model, plan, canalDepth, target = 'firehall') {
       });
     if (rinse) {
       // Keep the bank alignment legible above the buried pipework without covering the header.
-      mesh.mark('Site_Infinite_Rinse_Canal_Outline','Canal bank projected over the underground network');
-      for (const { kind,line } of banks) if (kind==='proposed') mesh.line(...line,rgb('#9eaeaa'));
+      mesh.mark('Site_Infinite_Rinse_Canal_Outline','Bow River and canal banks projected over the underground network');
+      for (const {kind,line} of banks) mesh.line(...line,rgb(kind==='existing' ? '#7e9aa0' : '#9eaeaa'));
     } else {
       // Open water at the working slips keeps the rescue boats and the launch route visible.
       addSiteWater(mesh, plan.terrain, { faces, banks }, { showWater: true, canalDepth, canalGraffiti: false });

@@ -33,16 +33,22 @@ if [[ -e "$area/$tag" ]]; then
   exit 1
 fi
 name=Poly-Nation-Studio-Windows-x64.zip
+setup=Poly-Nation-Studio-Setup.exe
+install=$(dirname "$archive")/$setup
+test -s "$install"
 digest=$(sha256sum "$archive" | cut -d ' ' -f1)
 mkdir -p "$area/$tag"
 cp "$archive" "$area/$tag/$name"
-printf '{"tag":"%s","digest":"sha256:%s","source":"%s"}\n' "$tag" "$digest" "$commit" > "$area/windows-latest.json"
+cp "$install" "$area/$tag/$setup"
+printf '{"tag":"%s","digest":"sha256:%s","source":"%s","installer":"%s"}\n' "$tag" "$digest" "$commit" "$setup" > "$area/windows-latest.json"
 cat > "$area/README.md" <<NOTICE
 # Poly Nation Studio for Windows 11
 
-Download the ZIP, extract all files into one folder, and run **Poly Nation Studio.exe**. Open or drop your project JSON into the window.
+Run Setup to add Studio to the Windows Start menu. Studio remembers the last opened project and can reopen it from the local cache.
 
-[Download Studio $version for Windows x64](https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/$tag/$name)
+[Install Studio for Windows x64](https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/$tag/$setup)
+
+[Download the portable Studio $version ZIP](https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/$tag/$name)
 
 [Release coverage and source](https://github.com/heyvian/poly-nation/blob/main/desktop/README.md)
 NOTICE

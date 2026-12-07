@@ -223,6 +223,7 @@ function siteDistrictReservedLand(model, plan, includeModules = true) {
     })) ?? [];
   const parks = (plan.rinseParks ?? []).flatMap(park=>includeModules ? [park.bounds,park.link.outline] : [park.bounds]);
   return [...[core, ...modules, ...runwayPiers, ...wingJoint, ...hall, ...parks].map(siteDistrictRegion),
+    ...siteRinseMonumentVolumes(plan.rinseMonuments),
     ...(includeModules ? plan.gantryBoarding?.protection ?? [] : [])].filter(Boolean);
 }
 

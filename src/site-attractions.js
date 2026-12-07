@@ -184,15 +184,15 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
     waterLevel = surface.level - terrain.datum,
     convert = p => westVillageToGround(p, registration),
     wing = project?.boatBay?.outline && siteDistrictRegion(project.boatBay.outline),
-    rinseParks = project?.rinseParks ?? [], parkVolumes = rinseParks.flatMap(siteRinseParkVolumes),
-    context = siteRinseParkContext(siteDistrictObstacles(registration,terrain,surface),rinseParks),
+    rinseParks = project?.rinseParks ?? [], rinseVolumes = siteRinseVolumes(project),
+    context = siteRinseContext(siteDistrictObstacles(registration,terrain,surface),rinseVolumes),
     network = siteDistrictVectors(registration, WEST_VILLAGE_CIRCULATION),
     stationRegions = siteDistrictIndex(project?.gantryBoarding?.protection ?? []),
-    onPark = (p,padding) => parkVolumes.some(region=>overlapsDockRegion(region,p,padding)),
+    onRinseWorks = (p,padding) => rinseVolumes.some(region=>overlapsDockRegion(region,p,padding)),
     clear = (p, padding) => p.every(value => Math.abs(value) < terrain.size / 2 - 2) &&
       (!project?.position || Math.hypot(...sub(p, project.position)) > project.radius + MODULE.depth + 1.4 + padding) &&
       (!wing || !wing.planes.every(plane => drawingDistance([p[0], 0, p[1]], plane) <= padding * Math.hypot(plane.x, plane.z))) &&
-      westVillagePumphouseDistance(p, registration) > padding + 1.2 && !onPark(p,padding),
+      westVillagePumphouseDistance(p, registration) > padding + 1.2 && !onRinseWorks(p,padding),
     // Reuse the fitted waterfront and coaster envelopes as context for later placements.
     rideZones = [], coasterObstacles = [], dockObstacles = [],
     overlapsDockRegion = (region, [x,z], pad) => region.planes.every(plane =>
@@ -237,7 +237,7 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
       const grades = region.points.map(gradeAt);
       return { ...region, low: Math.min(...grades) - 0.12, high: Math.max(...grades) + 2.7 };
     }),
-    publicSpace = (publicRegions.length || parkVolumes.length) && siteDistrictIndex([...publicRegions,...parkVolumes],13),
+    publicSpace = (publicRegions.length || rinseVolumes.length) && siteDistrictIndex([...publicRegions,...rinseVolumes],13),
     matchesVolume = (footprint, queries, low = -Infinity, high = Infinity) => {
       if (!queries.length || !footprint) return [];
       const points = footprint.points.map(([x,z]) => [x,0,z]);

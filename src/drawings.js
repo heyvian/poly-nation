@@ -1468,12 +1468,23 @@ const openDrawingWorkspace = (() => {
       studyMark(area,'polyline',{points:annotation([header,service]),fill:'none',stroke:'#467b83','stroke-width':2.6,'stroke-dasharray':'7 4'});
       const [tx,tz] = rinse.takeoff, [x,,z] = rinse.endpoint;
       studyMark(area,'polyline',{points:annotation([[tx,tz],service,[x,z]]),fill:'none',stroke:'#af785b','stroke-width':2.6});
-      for (const [index,[point,label]] of [[header,'North injection wells'],[service,'Lower-core recovery manifold'],
-        [[x,z],'Riser to Infinite Rinse programme']].entries()) {
-        mark(point,index+1);
-        text(margin+index*286,h-49,String(index+1)+'   '+label,13);
+      const keys = [[header,'North injection wells'],[service,'Lower-core recovery manifold'],[[x,z],'Riser to Infinite Rinse rooms']],
+        monuments = plan.rinseMonuments;
+      if (monuments?.feed.length) {
+        const toPlan = path => path.map(([x,,z])=>[x,z]),
+          chart = (points,style)=>studyMark(area,'polyline',{points:annotation(points),fill:'none',
+            stroke:SITE_RINSE_BANK_FEED,'stroke-width':2.2,...style});
+        chart(toPlan(monuments.header),{});
+        chart(toPlan(monuments.feed.slice(0,2)),{'stroke-dasharray':'6 3'});
+        const arrow = siteRinseFlowArrow(monuments.feed,21);
+        if (arrow.length) chart(arrow,{});
+        keys.push([toPlan(monuments.feed)[0],'North-bank in-pipes to the core']);
       }
-      text(margin,h-28,'Blue · treated-water injection   /   Terracotta · groundwater recovery   /   Dashed ring · core above',12);
+      for (const [index,[point,label]] of keys.entries()) {
+        mark(point,index+1);
+        text(margin+index*285,h-49,String(index+1)+'   '+label,13);
+      }
+      text(margin,h-28,'Teal · treated-water injection   /   Indigo · river-side inflow   /   Terracotta · groundwater recovery   /   Dashed ring · core above',12);
     }
     if (bay && offset < 0) studyMark(area, 'polygon', { points: bay.connection.outline.map(project).join(' '),
       fill: 'none', stroke: ink, 'stroke-width': 1.5, 'stroke-dasharray': '4 3' });

@@ -150,3 +150,137 @@ function drawSiteRinseWells(mesh, plan) {
   if (Math.hypot(...sub(riser,combine)) > 0.03) pipe(combine,riser,0.17,returnPipe);
   pipe(riser,endpoint,0.155,returnPipe);
 }
+
+const SITE_RINSE_BANK_FEED = '#345f95';
+
+// Take the southern edge of the digitized Bow River triangles across the study.
+function westVillageNorthBank() {
+  const [left,top,right,bottom] = WEST_VILLAGE_PLAN.limits, bank = [];
+  for (let x=left+5;x<right-5;x+=4) {
+    let y = -Infinity;
+    for (const face of WEST_VILLAGE_WATER.river) for (let i=0;i<6;i+=2) {
+      const j = (i+2)%6, a = face[i], b = face[j];
+      if (a===b || x<Math.min(a,b) || x>Math.max(a,b)) continue;
+      y = Math.max(y,face[i+1]+(face[j+1]-face[i+1])*(x-a)/(b-a));
+    }
+    if (y>=top && y<bottom-7) bank.push([x,y]);
+  }
+  // Narrow slivers where the reference triangles meet bridges and the
+  // meander can spike beyond the continuous river edge. Follow the local median.
+  return bank.map(([x,y],i)=>{
+    if (i<6 || i>=bank.length-6) return [x,y];
+    const nearby = bank.slice(i-6,i+7).map(p=>p[1]).sort((a,b)=>a-b);
+    return [x,nearby[6]];
+  });
+}
+
+// In-pipe monuments follow the registered northern shore. Vary the height,
+// keeping a common landward alignment and moving along it to clear crossings.
+function fitSiteRinseMonuments(model, plan, registration, context) {
+  if (!registration || !plan.surface?.existing.length) return null;
+  const [left,top,right,bottom] = WEST_VILLAGE_PLAN.limits,
+    inStudy = point=>{const [x,y] = westVillageToPage(point,registration); return x>=left && x<=right && y>=top && y<=bottom;},
+    bank = siteDistrictRoute(westVillageNorthBank().map(point=>westVillageToGround(point,registration))),
+    water = siteFoundationWater(plan.surface,bank.at(bank.length*.5),bank.length+18),
+    occupied = siteDistrictIndex([...siteDistrictReservedLand(model,plan),...siteLobbyGroundRegions(plan.accesses),
+      ...(plan.rinseWells?.wellheads ?? []).map(point=>siteDistrictRegion(siteFootprintAt(point,2.7)))]),
+    types = [
+      {height:10.6,head:3.55,radius:.75,color:'#a76478',band:'#ddb18c'},
+      {height:8.6,head:3.05,radius:.66,color:'#6f948b',band:'#bdc494'},
+      {height:13.3,head:4.05,radius:.91,color:'#7a649d',band:'#c7a7cf'},
+      {height:6.8,head:2.55,radius:.59,color:'#b28254',band:'#e7c491'}
+    ], towers = [], count = Math.max(4,Math.ceil(bank.length/112));
+  for (let index=0;index<count;index++) {
+    const nominal = bank.length*(index+.5)/count, style = types[index%types.length],
+      type = {...style,height:style.height+Math.floor(index/types.length)*.19};
+    let tower;
+    for (const setback of [5.4,7.5,9.6,11.7,13.8]) {
+      for (const shift of [0,-3,3,-6,6,-10,10,-16,16,-23,23,-33,33]) {
+        const station = nominal+shift, edge = bank.at(station), {angle} = bank.locate(station),
+          landward = westVillageToPage(siteLine(edge,angle,3)(0),registration)[1] >
+            westVillageToPage(edge,registration)[1] ? 1 : -1,
+          point = siteLine(edge,angle,landward*setback)(0),
+          bounds = siteFootprintAt(point,2*type.radius+1.1,2*type.radius+1.1,angle),
+          region = siteDistrictRegion(bounds), face = bounds.map(([x,z])=>[x,0,z]),
+          levels = [...bounds,point].map(p=>siteTerrainHeight(plan.terrain,...p)),
+          base = Math.min(...levels)-.14, level = Math.max(...levels)+.05;
+        if (station < 3 || station > bank.length-3 || station-(towers.at(-1)?.station ?? -Infinity) < 13 ||
+            level-base > 1.85 || water.overlapsFootprint(bounds) ||
+            !bounds.every(inStudy) || context(bounds,base,level+type.height+.85) ||
+            occupied(region).some(({planes})=>trimDrawingFace(face,planes).length>=3)) continue;
+        tower = { ...type, point, bounds, base, level, station, setback, angle };
+        break;
+      }
+      if (tower) break;
+    }
+    if (tower) towers.push(tower);
+  }
+  if (!towers.length) return null;
+  const service = plan.rinseWells, buried = Math.min(plan.water.level-2.4,
+    (service?.buried ?? plan.floor-4.2)-.78,...towers.map(tower=>tower.base-1.2)),
+    header = towers.map(({point:[x,z]})=>[x,buried,z]);
+  // Keep this incoming line separate from the lower-core groundwater manifold.
+  const core = service ? [service.combine[0]-.73,service.combine[1]-.28,service.combine[2]+.86] : null;
+  const branch = core && header.reduce((nearest,point)=>Math.hypot(point[0]-core[0],point[2]-core[2]) <
+    Math.hypot(nearest[0]-core[0],nearest[2]-core[2]) ? point : nearest);
+  const feed = branch ? [branch,[core[0],buried,core[2]],core] : [];
+  return { towers, header, feed, buried };
+}
+
+function siteRinseMonumentVolumes(monuments) {
+  return (monuments?.towers ?? []).map(({bounds,base,level,height})=>({
+    ...siteDistrictRegion(bounds), low:base, high:level+height+.85
+  }));
+}
+
+function drawSiteRinseMonuments(mesh, monuments, includes = () => true) {
+  if (!monuments) return;
+  const sleeve = rgb('#566e6c'), steel = rgb('#657d74'), concrete = rgb('#b5b3a5'), count = 24;
+  for (const [index,tower] of monuments.towers.entries()) {
+    if (!includes(tower)) continue;
+    const {point:[x,z],base,level,height,head,radius,color,band} = tower,
+      top = level+height, bottom = top-head, tint = rgb(color), accent = rgb(band),
+      tube = (a,b,d,paint)=>drawAtriumServiceTube(mesh,[[x,a,z],[x,b,z]],d,paint,16),
+      profile = [[0,.20],[.045,.55],[.12,.87],[.20,.98],[.37,1],[.44,.997],[.47,.997],
+        [.63,.985],[.66,.98],[.80,.94],[.90,.81],[.966,.58],[1,.20]],
+      ring = ([fraction,ratio],i)=>[x+ratio*radius*Math.cos(i*TAU/count),bottom+fraction*head,
+        z+ratio*radius*Math.sin(i*TAU/count)];
+    mesh.mark('Site_Infinite_Rinse_Monument_Towers',`North-bank cattail in-pipe ${index+1}`);
+    tube(base,level+.13,radius*1.56,concrete);
+    tube(level+.08,bottom+.06,radius*.51,steel);
+    tube(level+.10,level+.25,radius*.77,sleeve);
+    tube(bottom-.17,bottom+.035,radius*.64,sleeve);
+    tube(top-.015,top+.59,radius*.24,sleeve);
+    tube(top+.52,top+.62,radius*.30,steel);
+    for (let j=0;j<count;j++) {
+      mesh.tri([x,bottom,z],ring(profile[0],j),ring(profile[0],j+1),sleeve);
+      mesh.tri([x,top,z],ring(profile.at(-1),j+1),ring(profile.at(-1),j),sleeve);
+      for (let i=1;i<profile.length;i++) {
+        const a=profile[i-1], b=profile[i],
+          paint = i===6 || i===8 ? accent : tint.map(value=>value*(j%6===0 ? .84 : i<3 || i>10 ? .93 : 1));
+        mesh.quad(ring(a,j+1),ring(a,j),ring(b,j),ring(b,j+1),paint);
+      }
+    }
+  }
+}
+
+function siteRinseFlowArrow(feed, size = 4) {
+  if (feed.length<2) return [];
+  const [x,,z] = feed[0], [u,,v] = feed[1], run = Math.hypot(u-x,v-z);
+  if (run < 1.5*size) return [];
+  const angle = Math.atan2(v-z,u-x), centre = [(x+u)*.5,(z+v)*.5];
+  return [siteLine(centre,angle,size*.35)(-size*.53),siteLine(centre,angle)(size*.42),
+    siteLine(centre,angle,-size*.35)(-size*.53)];
+}
+
+function drawSiteRinseBankFeed(mesh, monuments) {
+  if (!monuments) return;
+  const {towers,header,feed,buried} = monuments, blue = rgb(SITE_RINSE_BANK_FEED);
+  mesh.mark('Site_Infinite_Rinse_North_Bank_Collection','North-bank in-pipes and buried collection header');
+  for (const {point:[x,z],base,radius} of towers)
+    drawAtriumServiceTube(mesh,[[x,buried,z],[x,base+.045,z]],radius*.36,blue,12);
+  if (header.length>1) drawAtriumServiceTube(mesh,atriumPipeElbows(header,.75),.43,blue,14);
+  if (!feed.length) return;
+  mesh.mark('Site_Infinite_Rinse_Bank_Feed_To_Core','Incoming bank-side conveyance to the lower Poly Nation treatment rooms');
+  drawAtriumServiceTube(mesh,atriumPipeElbows(feed,.55),.51,blue,14);
+}

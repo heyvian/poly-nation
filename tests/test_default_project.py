@@ -39,15 +39,23 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     assert page.evaluate('''() => {
       const site = siteWorkspace.phase3Plan(model), parks = site.fitted.rinseParks,
         [main, smaller] = parks;
-      if (parks.length !== 2 || main.kind !== 'towers' || smaller.kind !== 'play' ||
+      if (parks.length !== 2 || main.kind !== 'splash' || smaller.kind !== 'play' ||
           parks.some(park => !park.link.joined || site.plan.water.overlapsFootprint(park.bounds))) return false;
-      const towers = siteRinseTowerFootprints(main);
-      if (new Set(towers.map(tower => tower.height)).size !== 4 ||
-          phase3SitePlan(site.model, site).querySelectorAll('[data-rinse-park]').length !== 2) return false;
+      const {towers,feed} = site.plan.rinseMonuments, plan = phase3SitePlan(site.model,site),
+        points = towers.map(tower=>westVillageToPage(tower.point,site.registration)),
+        shore = westVillageNorthBank().map(point=>westVillageToGround(point,site.registration));
+      if (towers.length < 10 || points.at(-1)[0]-points[0][0]<840 ||
+          new Set(towers.map(tower=>tower.height)).size!==towers.length ||
+          new Set(towers.map(tower=>tower.color)).size!==4 ||
+          towers.some(tower=>site.plan.water.overlapsFootprint(tower.bounds) ||
+            shore.slice(1).every((edge,i)=>canalWalkDistance(tower.point,[shore[i],edge]).distance>15)) ||
+          feed.length!==3 || Math.hypot(...sub([feed[2][0],feed[2][2]],site.position))>site.model.R ||
+          plan.querySelectorAll('[data-rinse-tower]').length!==towers.length ||
+          plan.querySelectorAll('[data-rinse-park]').length!==2) return false;
       const occupied = site.fitted.coasters.filter(Boolean).map(siteCoasterOccupied);
-      if (!occupied.length || parks.some(park => siteRinseParkVolumes(park).some(volume => occupied.some(query =>
+      if (!occupied.length || siteRinseVolumes(site.plan).some(volume => occupied.some(query =>
         query(volume).some(part => part.low < volume.high && part.high > volume.low &&
-          trimDrawingFace(volume.points.map(([x,z])=>[x,0,z]),part.planes).length >= 3))))) return false;
+          trimDrawingFace(volume.points.map(([x,z])=>[x,0,z]),part.planes).length >= 3)))) return false;
       const layers = winter => {
         const mesh = meshBuilder();
         drawSiteRinseParks(mesh, site.plan, parks, winter);
@@ -56,7 +64,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       const summer = layers(false), winter = layers(true), spray = 'Site_Infinite_Rinse_Clean_Water_Spray';
       return summer.has(spray) && !winter.has(spray) && winter.has('Site_Infinite_Rinse_Winter_Practice_Ice') &&
         winter.has('Site_Infinite_Rinse_Winter_Snow_Play') && winter.has('Site_Infinite_Rinse_Buried_Heat_Loop');
-    }'''), 'Both Infinite Rinse courts fit and switch season around the four towers'
+    }'''), 'The north-bank in-pipes span West Village and avoid the rides. Both courts switch by season.'
     assert page.evaluate('''() => {
       const { fitted, plan } = siteWorkspace.phase3Plan(model), mesh = meshBuilder();
       if (!fitted?.wheel) return false;

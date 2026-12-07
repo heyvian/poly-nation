@@ -365,7 +365,7 @@ async function bakeDesktopProject() {
       swing = desktopSwing(scene,graph,point,angle),
       life = live ? desktopLife(scene,graph,point,authored) : null,
       floorSections = live ? desktopFloorSections(placed,point) : [],
-      cityCount = live && district ? await desktopCalgaryContext(mesh,plan.terrain,siteWorkspace.registration,conditions.winter) : 0,
+      cityCount = live && district ? drawCalgaryContext(mesh,plan.terrain,siteWorkspace.registration,conditions.winter,await loadCalgaryMassing().catch(()=>({buildings:[],rivers:[]}))) : 0,
       exteriorLights = desktopLightFields(mesh,live),
       {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,geometry} =
         desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments),live,floorSections),
@@ -397,7 +397,7 @@ async function bakeDesktopProject() {
     });
     const metadata = {
       version:1, seed:placed.seed, floors:placed.layers.length, district, modules:placed.count,
-      floorSections,
+      floorSections, ...(live && {presentation:studioRationaleDeck(scene,siteWorkspace.phase3Plan(model))}),
       start:point(entry), forward:point(toward), focus:point([0,placed.roofPlan.y*0.48,0]), extent:placed.R+24,
       sunlight:conditions.light.direction, sunBearing:mesh.renderBearing ?? 0,
       winter:conditions.winter, day:conditions.date, time:conditions.clock,

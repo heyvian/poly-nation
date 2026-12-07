@@ -425,6 +425,8 @@ function siteAssemblyMesh(
     atriumOpening = supportPlan?.anchor && !supportPlan.canalSpan.raised ? siteCanalOpening(supportPlan, true) : null;
   if (supportPlan && includeFoundations)
     drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth, dryGeometry, winter, assembly.atriumPalette, Boolean(assembly.craneExchange));
+  if (supportPlan && includeTerrain) drawSiteRinseMonuments(mesh,supportPlan.rinseMonuments,
+    ({bounds:foot})=>!bounds || foot.every(([x,z])=>bounds.every(plane=>drawingDistance([x,0,z],plane)<=0)));
   if (supportPlan && includeTerrain && rinseParks.length)
     drawSiteRinseParks(mesh,supportPlan,rinseParks.filter(park=>!bounds || park.bounds.every(([x,z])=>
       bounds.every(plane=>drawingDistance([x,0,z],plane)<=0))),winter);

@@ -1,12 +1,19 @@
 POLY NATION STUDIO — WINDOWS 11 x64
 
-Extract all files from this ZIP into one folder. Open Poly Nation Studio.exe.
+Run Poly-Nation-Studio-Setup.exe to add Studio to the Windows Start menu.
+For the portable ZIP, extract all files into one folder and open Poly Nation Studio.exe.
 Keep the PCK, baker executable and generator folder beside Studio.
 
 Open or drop a Poly Nation project JSON. The first open fits the design locally
 and caches its scene. Studio uses the Windows WebView2 Runtime for the fit.
+On launch Studio restores your last project. Recent projects lists earlier JSON files.
+Compatible updates keep the scene cache. Generator changes rebuild the project locally.
 Studio renders the resulting project in its own native Godot Forward+ viewport.
 Installed browser data and network project storage are separate from Studio.
+
+Choose Presentation mode in the sidebar for the rationale beside the live Godot
+view. Rehearse all views visits each camera and loads the slide images. Escape
+returns to the previous Studio view.
 
 Model and Plan show the current site and building. Choose NE axonometric floor
 cuts in the sidebar to isolate a furnished floor. Explore lets you walk at eye

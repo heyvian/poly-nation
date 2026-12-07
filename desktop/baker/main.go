@@ -24,7 +24,13 @@ import (
 const maxProject = 384 << 20
 const maxScene = 800 << 20
 
+var windowsSetup string
+
 func main() {
+	if windowsSetup == "yes" {
+		setupStudio()
+		return
+	}
 	if (len(os.Args) == 3 && os.Args[1] == "--studio-host") ||
 		(len(os.Args) == 4 && os.Args[1] == "--edit-project") {
 		owner := ""
@@ -92,7 +98,7 @@ func bake(project, out string, live bool) error {
 	}
 	index = bytes.Replace(index, []byte("<title>"), []byte("<script>window.polyNationSceneBake=true;</script><title>"), 1)
 	if live {
-		index = bytes.Replace(index, []byte("</body>"), []byte("<script>window.polyNationNativeLife=true;</script><script defer src=\"desktop/baker/life.js\"></script><script defer src=\"desktop/baker/city.js\"></script></body>"), 1)
+		index = bytes.Replace(index, []byte("</body>"), []byte("<script>window.polyNationNativeLife=true;</script><script defer src=\"desktop/baker/life.js\"></script></body>"), 1)
 	}
 	index = bytes.Replace(index, []byte("</body>"), []byte("<script defer src=\"desktop/baker/scene.js\"></script></body>"), 1)
 	secret := make([]byte, 24)
@@ -122,7 +128,7 @@ func bake(project, out string, live bool) error {
 			_, _ = w.Write(index)
 		default:
 			if strings.HasPrefix(r.URL.Path, "/src/") || strings.HasPrefix(r.URL.Path, "/assets/") ||
-				r.URL.Path == "/desktop/baker/scene.js" || (live && (r.URL.Path == "/desktop/baker/life.js" || r.URL.Path == "/desktop/baker/city.js")) {
+				r.URL.Path == "/desktop/baker/scene.js" || (live && r.URL.Path == "/desktop/baker/life.js") {
 				files.ServeHTTP(w, r)
 			} else {
 				http.NotFound(w, r)

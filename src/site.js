@@ -465,6 +465,58 @@ const siteWorkspace = (() => {
     return constraints;
   }
 
+  const cityButton = $('siteCityContext'), districtButton = $('siteFitDistrict');
+  districtButton.onclick = ()=>{
+    if (!scene || mode !== 'terrain') return;
+    const [left,top,right,bottom] = WEST_VILLAGE_PLAN.limits,
+      boundary = [[left,top],[right,top],[right,bottom],[left,bottom]].map(point=>westVillageToGround(point,registration)),
+      [x,z] = westVillageToGround([(left+right)/2,(top+bottom)/2],registration),
+      span = Math.max(...boundary.map(point=>Math.hypot(point[0]-x,point[1]-z))),
+      aspect = Math.max(.2,canvas.clientWidth/Math.max(1,canvas.clientHeight));
+    scene.orbitPivot = [x,siteTerrainHeight(terrain,x,z),z];
+    view.az = -Math.PI/2;
+    view.el = 1.33;
+    view.pan = view.panX = 0;
+    view.zoom = span*1.06*Math.max(1,1/aspect)/baseViewHalf(scene,view,aspect);
+    present();
+  };
+  let showCity = true, citySource = null;
+  cityButton.onclick = ()=>{
+    showCity = !showCity;
+    cityButton.setAttribute('aria-pressed',String(showCity));
+    syncCityContext();
+    present();
+  };
+
+  function syncCityContext() {
+    districtButton.hidden = mode !== 'terrain';
+    cityButton.hidden = mode !== 'terrain' || !renderer;
+    if (!renderer) return;
+    if (renderer.city) renderer.city.visible = showCity && mode === 'terrain' && citySource?.installed;
+    if (!showCity || mode !== 'terrain' || !terrain || !renderer) return;
+    const winter = renderConditions().winter;
+    if (citySource?.terrain === terrain && citySource.registration === registration && citySource.winter === winter &&
+        citySource.renderer === renderer) return;
+    const source = citySource = { terrain,registration,winter,renderer,installed:false };
+    cityButton.setAttribute('aria-busy','true');
+    loadCalgaryMassing().then(stock=>{
+      if (source !== citySource || source.renderer !== renderer) return;
+      const city = meshBuilder();
+      drawCalgaryContext(city,source.terrain,source.registration,winter,stock);
+      uploadWebGLCity(context,renderer,city);
+      source.installed = true;
+      renderer.city.visible = showCity && mode === 'terrain';
+      cityButton.title = 'Mapped Calgary buildings · City of Calgary and OpenStreetMap';
+      present();
+    }).catch(()=>{
+      if (source !== citySource) return;
+      citySource = null;
+      cityButton.title = 'Calgary context could not load. Toggle to try again.';
+    }).finally(()=>{
+      if (source === citySource || !citySource) cityButton.removeAttribute('aria-busy');
+    });
+  }
+
   function present() {
     if (panel.hidden || mode === 'plan' || !scene) return;
     if (compassAzimuth !== view.az || compassElevation !== view.el) {
@@ -511,6 +563,7 @@ const siteWorkspace = (() => {
     }
     const plan = supportPlan(building);
     if (mode === 'subgrade') {
+      syncCityContext();
       subgradeTarget.querySelector('[value=rinse]').disabled = !plan.rinseWells;
       if (subgradeTarget.value==='rinse' && !plan.rinseWells) subgradeTarget.value = 'firehall';
       if (cutStudy?.plan !== plan || cutStudy.target !== subgradeTarget.value)
@@ -536,7 +589,7 @@ const siteWorkspace = (() => {
       });
       assembly.sitePlan = plan;
     }
-    ({ mesh: scene, motion: attractionMotion } = composeSeasonalScene(assembly, building, assemblyOptions.assignments));
+    ({ mesh: scene, motion: attractionMotion } = composeSeasonalScene(assembly, building, assemblyOptions.assignments, {extent:"district"}));
     $('siteCanalDetail').hidden = !scene.canalWallViews?.length;
     const circulation = scene.districtCirculation, circulationStatus = $('siteCirculationStatus');
     circulationStatus.hidden = !circulation;
@@ -547,6 +600,7 @@ const siteWorkspace = (() => {
         (steepApproaches ? ` ${steepApproaches} ${steepApproaches === 1 ? 'bridge has an approach' : 'bridges have approaches'} above the 5% study grade.` : '');
     }
     prepareCompanionMotion(scene, placed, context, renderer, Infinity, true);
+    syncCityContext();
     if (!importedCamera && (fit || terrainNeedsFit)) fitCurrentView();
     terrainNeedsFit = importedCamera = false;
     applyDaylight();
@@ -555,7 +609,7 @@ const siteWorkspace = (() => {
   // The saved placement and terrain still serve the shared design and the plan editor.
   function releaseTerrainPreview() {
     if (renderer || fallback) releaseModelRenderer(canvas, context, renderer, fallback);
-    assembly = scene = attractionMotion = cutStudy = context = renderer = fallback = null;
+    assembly = scene = attractionMotion = cutStudy = context = renderer = fallback = citySource = null;
   }
 
   function renderConditions(minutes = sunTime.valueAsNumber) {
@@ -1101,13 +1155,21 @@ const siteWorkspace = (() => {
           'stroke-width':0.85,'vector-effect':'non-scaling-stroke','pointer-events':'none'});
       }
       for (const park of fit.rinseParks ?? []) {
-        const winter = renderConditions().winter, towers = siteRinseTowerFootprints(park);
-        label(towers.length ? 'Infinite Rinse water towers and seasonal court' : winter ? 'Infinite Rinse snow play' : 'Infinite Rinse splash park',
+        const winter = renderConditions().winter;
+        label(winter ? 'Infinite Rinse winter play court' : 'Infinite Rinse splash park',
           outline(park.bounds.map(p=>westVillageToPage(p,registration)),'#796281',winter ? '#b9cfd5b5' : '#87abb295',null));
-        for (const {point,radius} of towers) {
+      }
+      const monuments = support.rinseMonuments;
+      if (monuments) {
+        const page = ([x,,z])=>westVillageToPage([x,z],registration),
+          arrow = siteRinseFlowArrow(monuments.feed,12);
+        label('Incoming Infinite Rinse pipe toward Poly Nation',
+          outline(monuments.feed.map(page),SITE_RINSE_BANK_FEED,null,null,false));
+        if (arrow.length) outline(arrow.map(p=>westVillageToPage(p,registration)),SITE_RINSE_BANK_FEED,null,null,false);
+        for (const {point,radius,color} of monuments.towers) {
           const [cx,cy] = westVillageToPage(point,registration);
-          element('circle',{cx,cy,r:radius/westVillageScale(registration),fill:'#85688f',
-            'pointer-events':'none','data-rinse-tower':''});
+          label('North-bank cattail in-pipe',element('circle',{cx,cy,r:Math.max(1.55,radius/westVillageScale(registration)),
+            fill:color,stroke:'#fffaf1','stroke-width':.55,'pointer-events':'none','data-rinse-tower':''}));
         }
       }
     }
@@ -2155,6 +2217,7 @@ const siteWorkspace = (() => {
         drawSitePumphouse(districtContext, plan.terrain, registration);
         drawSiteGroves(districtContext, plan, registration, attractions.forests, landscape, winter);
         drawSitePublicRealm(districtContext, plan, winter, features.plazas.filter(Boolean));
+        drawSiteRinseMonuments(districtContext,plan.rinseMonuments);
         drawSiteRinseParks(districtContext,plan,features.rinseParks ?? [],winter);
         drawSiteParcelPathRooms(districtContext,plan,districtWalkingStudy(placed,features)?.pathRooms ?? [],winter);
         drawSiteAttractions(districtContext, features, terrain, 0, false, null, winter);

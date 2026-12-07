@@ -3,6 +3,7 @@ extends Node
 # The studio tools sit around the native viewport. Authoring updates regenerate
 # a fitted scene from the same portable project file used on the web.
 signal open_requested
+signal recent_requested(path: String)
 signal save_requested
 signal mode_selected(mode: String)
 signal section_selected(index: int)
@@ -11,6 +12,7 @@ signal quality_selected(quality: int)
 signal capture_requested
 signal video_requested(speed: int)
 signal daylight_cycle_changed(duration: int)
+signal presentation_requested
 signal photo_requested
 signal edit_requested
 signal lift_requested(stop: int)
@@ -39,6 +41,7 @@ const VISITOR_CONTROLS := {
 
 var status: Label
 var project_name: Label
+var recent_menu: MenuButton
 var details: Label
 var hint: Label
 var floor_select: OptionButton
@@ -70,6 +73,7 @@ var action_button: Button
 var save_button: Button
 var capture_button: Button
 var photo_button: Button
+var presentation_button: Button
 var update_box: VBoxContainer
 var update_button: Button
 var update_status: Label
@@ -199,6 +203,14 @@ func _ready() -> void:
 	action_column.add_child(project_name)
 	details = label("Choose a Poly Nation project JSON or drop it into this window.")
 	action_column.add_child(details)
+	recent_menu = MenuButton.new()
+	recent_menu.text = "Recent projects"
+	recent_menu.custom_minimum_size.y = 39
+	recent_menu.hide()
+	action_column.add_child(recent_menu)
+	presentation_button = button("Presentation mode",func(): presentation_requested.emit())
+	presentation_button.hide()
+	action_column.add_child(presentation_button)
 	var cuts := button("NE axonometric floor cuts",func(): mode_selected.emit("Floor cuts"))
 	cuts.toggle_mode = true
 	cuts.tooltip_text = "Isolate a furnished floor in an orthographic view from the northeast"
@@ -411,6 +423,8 @@ func set_status(message: String, working := false) -> void:
 	date_field.editable = not working
 	time_slider.editable = not working
 	photo_button.disabled = working or save_button.disabled
+	presentation_button.disabled = working
+	recent_menu.disabled = working
 	cut_select.disabled = working
 	view_buttons["Floor cuts"].disabled = working or cut_select.item_count == 0
 	for option in life_options.values():
@@ -422,6 +436,20 @@ func set_status(message: String, working := false) -> void:
 func show_city_context(available: bool, enabled: bool) -> void:
 	city_context.visible = available
 	city_context.set_pressed_no_signal(enabled)
+
+func set_recent_projects(paths: Array[String]) -> void:
+	var menu := recent_menu.get_popup()
+	menu.clear()
+	for path in paths:
+		menu.add_item(path.get_file().get_basename())
+		menu.set_item_metadata(menu.item_count-1,path)
+		menu.set_item_tooltip(menu.item_count-1,path)
+	if not menu.index_pressed.is_connected(_open_recent):
+		menu.index_pressed.connect(_open_recent)
+	recent_menu.visible = not paths.is_empty()
+
+func _open_recent(index: int) -> void:
+	recent_requested.emit(str(recent_menu.get_popup().get_item_metadata(index)))
 
 func show_project(filename: String, info: Dictionary, authored: Dictionary) -> void:
 	project_name.text = filename.get_file().get_basename()
@@ -440,6 +468,7 @@ func show_project(filename: String, info: Dictionary, authored: Dictionary) -> v
 	save_button.disabled = false
 	capture_button.disabled = false
 	photo_button.disabled = false
+	presentation_button.visible = not info.get("presentation",[]).is_empty()
 	cut_select.clear()
 	for level in info.get("floorSections",[]):
 		cut_select.add_item(level.label)

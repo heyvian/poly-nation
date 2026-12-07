@@ -17,45 +17,121 @@ function rationaleSiteViews(scene, site, slide) {
       parcelCenter ? Math.max(105,parcelReach*.92) : placed.R*2.0,-.94,.65,false),
     ring = shot('The permanent ring and its modules',world([0,placed.roofPlan.y*.40,0]),placed.R+19,-1.05,.61,false),
     roof = shot('Public roof and atrium canopy',world([0,placed.roofPlan.y,0]),placed.R+6,-.91,.82),
-    atrium = shot('Inside the filtration atrium',world([0,buildStorey(placed,0).base+3,0]),
-      Math.min(9.4,placed.r*.40),placed.lobby.angle+bearing+.28,.13,false),
+    firstFloor = buildStorey(placed,0).base, climb = planAtriumClimbing(placed),
+    climbAngle = climb?.pad.angle ?? placed.greenhouse?.axis ?? placed.lobby.angle,
+    inside = (label,eye,point,fov)=>{
+      const target = world(point), [x,y,z] = sub(world(eye),target);
+      return {...shot(label,target,Math.hypot(x,y,z)*Math.tan(fov*Math.PI/360),
+        Math.atan2(z,x),Math.atan2(y,Math.hypot(x,z)),false), fov,interior:true};
+    },
+    [eyeX,eyeZ] = siteLine([0,0],climbAngle+.90)(-placed.r*.72),
+    atrium = inside(climb ? 'Ground-level atrium · climbing wall, bridges and roof' : 'Ground-level atrium · bridges and glass roof',
+      [eyeX,firstFloor+1.64,eyeZ],
+      [placed.r*.53*Math.cos(climbAngle),firstFloor+(placed.roofPlan.y-firstFloor)*.49,placed.r*.53*Math.sin(climbAngle)],84),
+    gardenAngle = (placed.greenhouse?.axis ?? placed.lobby.angle)+.38,
+    polar = (radius,angle,y)=>[radius*Math.cos(angle),y,radius*Math.sin(angle)],
+    plantedWalk = inside('Filtration beds and public walk',polar(-placed.r*.59,gardenAngle,firstFloor+2.7),
+      polar(placed.r*.30,gardenAngle-.68,firstFloor+1.1),76),
+
     lobbyPoint = siteLine(plan?.position ?? [0,0],placed.lobby.angle+bearing)(placed.R+1.2),
     entry = shot('Lobby threshold and public approach',at(lobbyPoint,ground+2.2),14,placed.lobby.angle+bearing+.34,.25),
     hub = placed.circulation.hubs.find(item=>item.layout),
     lobby = hub && shot('Furnished shared lobby',
       world(sharedLobbyPoint(hub,0,0,buildStorey(placed,hub.f).base+1.32)),3.15,hub.layout.heading+bearing+.46,.08,false),
+    lobbyInterior = lobby && {...lobby,interior:true},
     plaza = plan?.pumphousePlaza,
-    forecourt = plaza && shot('Pumphouse forecourt',at(plaza.center,plaza.level+1.25),10,plaza.angle+.8,.46),
-    towerPark = rides?.rinseParks?.find(park=>park.kind==='towers'),
-    towers = towerPark && shot('Infinite Rinse towers and seasonal court',
-      at(towerPark.center,towerPark.level+4.8),15,
-      Math.atan2(towerPark.center[1]-plan.position[1],towerPark.center[0]-plan.position[0])+.64,.40),
-    splashPark = rides?.rinseParks?.find(park=>park.kind==='play'),
-    splash = splashPark && shot(scene.conditions.winter ? 'Neighbourhood snow-play court' : 'Neighbourhood splash park',
+    forecourt = plaza && shot('Pumphouse forecourt',at(plaza.center,plaza.level+1.25),11,plaza.angle-1.0,.62),
+    monuments = plan?.rinseMonuments?.towers ?? [],
+    firstTower = monuments[0], lastTower = monuments.at(-1),
+    bankCenter = firstTower && drawingMix(firstTower.point,lastTower.point,.5),
+    nearTower = monuments.reduce((nearest,tower)=>!nearest ||
+      Math.hypot(...sub(tower.point,plan.position)) < Math.hypot(...sub(nearest.point,plan.position)) ? tower : nearest,null),
+    towerDetail = nearTower && shot('Coloured cattail in-pipes',
+      at(nearTower.point,nearTower.level+nearTower.height*.58),13,nearTower.angle+.91,.25),
+    towerRow = bankCenter && {...shot('West Village north-bank in-pipe line',
+      at(bankCenter,(firstTower.level+lastTower.level)/2+4),
+      Math.max(29,Math.hypot(...sub(firstTower.point,lastTower.point))*.42),
+      Math.atan2(lastTower.point[1]-firstTower.point[1],lastTower.point[0]-firstTower.point[0])+1.42,.91,false),
+      pins:monuments.map(tower=>({point:at(tower.point,tower.level+tower.height+.64),color:tower.color}))},
+    splashPark = rides?.rinseParks?.find(park=>park.kind==='splash'),
+    splash = splashPark && shot(scene.conditions.winter ? 'Practice ice and warming shelter' : 'Splash park and shelter',
       at(splashPark.center,splashPark.level+1),12,splashPark.angle-Math.PI/2+.30,.51),
+    playPark = rides?.rinseParks?.find(park=>park.kind==='play'),
+    play = playPark && shot(scene.conditions.winter ? 'Neighbourhood snow-play court' : 'Neighbourhood splash park',
+      at(playPark.center,playPark.level+1),11,playPark.angle-Math.PI/2+.30,.51),
     well = plan?.rinseWells?.wellheads?.[Math.floor((plan?.rinseWells?.wellheads?.length ?? 0)/2)],
     wells = well && shot('North injection wellheads',at(well,siteTerrainHeight(plan.terrain,...well)+.4),16,-.94,.62),
     mast = shot('Tower swings and boarding level',world([0,placed.feature.ride.height*.77,0]),
       Math.max(24,placed.feature.ride.height*.28),-.91,.30,false),
+    approaches = shot('Across the canal to the building entrances',world([0,firstFloor+4.8,0]),
+      placed.R+19,placed.lobby.angle+bearing+.14,.32,false),
+    roofWalk = shot('Roof promenade and occupied deck',world([0,placed.roofPlan.y+1,0]),
+      placed.R+10,placed.lobby.angle+bearing+1.37,.48,false),
+    timber = inside('Laminated mast and timber bridge soffits',
+      [placed.r*.32*Math.cos(climbAngle+1),firstFloor+1.64,placed.r*.32*Math.sin(climbAngle+1)],
+      [0,firstFloor+(placed.roofPlan.y-firstFloor)*.41,0],78),
+    backRing = shot('Rear elevation and cassette stacks',world([0,placed.roofPlan.y*.48,0]),
+      placed.R+13,placed.lobby.angle+bearing+2.78,.38,false),
     berth = plan?.moduleBerth,
-    transfer = berth && shot('Gantry and barge transfer',at(berth.point,berth.deck+3),27,berth.heading+1.33,.49),
+    transfer = berth && shot('Gantry and barge transfer',at(berth.point,berth.deck+4.4),26,berth.heading+1.23,.85),
     wheel = rides?.wheel, coast = rides?.coaster, boat = plan?.boatBay,
     ferris = wheel && shot('Ferris wheel and river bank',at(wheel.at(0,wheel.center),wheel.y+7),28,wheel.normal+.55,.33),
     coaster = coast && shot('Coaster alignment',at(coast.station,siteTerrainHeight(plan.terrain,...coast.station)+7),44,-1.12,.72),
     firehallPoint = boat?.at((boat.rim+boat.back)/2),
-    firehall = firehallPoint && shot('Marine Firehall and launch',at(firehallPoint,boat.deck+3.3),19,(boat.angle ?? -1.56)+.72,.47),
+    firehall = firehallPoint && shot('Marine Firehall and launch',at(firehallPoint,boat.roofLevel-.52),21,boat.angle+.36,.73),
     slot = placed.slots.find(slot=>slot.f===Math.min(3,placed.layers.length-1) && !slot.blocked && dockInUse(slot)),
     cassette = slot && shot('Removable cassette and dock',world([(placed.R+MODULE.depth*.38)*Math.cos(slot.angle),
       buildStorey(placed,slot.f).base+1.4,(placed.R+MODULE.depth*.38)*Math.sin(slot.angle)]),12,slot.angle+bearing+.73,.34),
+    cradle = slot && shot('Dock jamb, module frame and support',world([(placed.R+3.6)*Math.cos(slot.angle),
+      buildStorey(placed,slot.f).base-.40,(placed.R+3.6)*Math.sin(slot.angle)]),10.3,slot.angle+bearing+.74,.45),
     groups = {
-      drTitle:[whole,ring], drSite:[towers,wells,atrium,whole], dr01:[ring,cassette,roof], dr02:[cassette,ring],
-      dr03:[lobby,ring,entry], dr04:[entry,lobby,atrium,roof], drAtrium:[atrium,roof,mast], dr05:[forecourt,roof,entry,whole],
-      dr06:[transfer,mast,coaster,ferris,whole], drParcel4:[towers,splash,ferris,whole],
-      dr07:[entry,forecourt,whole], dr08:[lobby,entry,atrium], dr09:[ring,whole], dr10:[firehall,cassette,ring],
-      drStructure:[transfer,cassette,ring], dr11:[cassette,atrium,towers], dr12:[whole,ring], drEvolution:[whole,ring]
+      drTitle:[whole,ring], drSite:[towerDetail,towerRow,wells,plantedWalk], dr01:[ring,cassette,roof], dr02:[cassette,backRing],
+      dr03:[roof,ring,entry], dr04:[approaches,lobbyInterior,atrium,roofWalk], drAtrium:[atrium,plantedWalk,roof,mast],
+      dr05:[forecourt,entry,roofWalk], dr06:[transfer,mast,coaster,ferris], drParcel4:[splash,play,towerRow,ferris],
+      dr07:[entry,firehall], dr08:[lobbyInterior,plantedWalk], dr09:[plantedWalk,whole], dr10:[firehall,backRing],
+      drStructure:[cradle,transfer,backRing], dr11:[timber,cassette,towerDetail], dr12:[roofWalk,whole],
+      drEvolution:[ferris,whole,backRing]
     };
-  const result = (groups[slide] ?? [whole]).filter(Boolean);
+  const result = (groups[slide] ?? [whole]).filter(view=>view && (scene.districtWide || view!==towerRow));
   return result.length ? result : [ring];
+}
+
+// The native renderer uses the same written deck and project-relative views.
+function studioRationaleDeck(scene, site) {
+  const root = document.querySelector('#designRationale'),
+    links = new Map([...root.querySelectorAll('.dr-nav a')].map(link=>[link.hash.slice(1),link.textContent.trim()])),
+    content = node => node.textContent.replace(/\s+/g,' ').trim();
+  function blocks(parent) {
+    return [...parent.children].flatMap(node=>{
+      const tag = node.localName;
+      if (tag === 'figure') {
+        const image = node.querySelector('img'), caption = node.querySelector('figcaption');
+        return image && image.getAttribute('src').startsWith('assets/') ?
+          [{kind:'figure', image:image.getAttribute('src'), description:image.alt, text:caption ? content(caption) : ''}] :
+          blocks(node);
+      }
+      if (tag === 'table') {
+        return [{kind:'table',rows:[...node.rows].map(row=>[...row.cells].map(cell=>content(cell)))}];
+      }
+      if (['h2','button','nav','script','input','dialog'].includes(tag)) return [];
+      if (['h3','h4','summary','p','li','dt','dd','span','figcaption','blockquote'].includes(tag)) {
+        const text = content(node);
+        if (!text) return [];
+        if (tag === 'li' || tag === 'blockquote') return [{kind:'body',text:tag==='li' ? '• '+text : text}];
+        return [{kind:['h3','h4','summary','dt'].includes(tag) ? 'heading' : tag==='span' ? 'kicker' : 'body',text}];
+      }
+      if (tag === 'img') {
+        const image = node.getAttribute('src');
+        return image?.startsWith('assets/') ? [{kind:'figure',image,description:node.alt,text:''}] : [];
+      }
+      return blocks(node);
+    });
+  }
+  return [...root.querySelectorAll('.dr-hero, article.dr-section')].map(slide=>{
+    const heading = slide.querySelector('h2'), id = slide.id || heading.id;
+    return {id, title:content(heading), topic:links.get(id) ?? content(heading), blocks:blocks(slide),
+      views:rationaleSiteViews({...scene,districtWide:true},site,id)};
+  });
 }
 
 function initRationalePresentation(root, inputs) {
@@ -63,18 +139,19 @@ function initRationalePresentation(root, inputs) {
     toggle = root.querySelector('#drPresent'), chooser = root.querySelector('#drLiveView'),
     conditionsLabel = root.querySelector('#drLiveConditions'), marker = root.querySelector('#drLiveMarker'),
     reduce = matchMedia('(prefers-reduced-motion: reduce)'),
-    camera = { az:-.94,el:.65,zoom:1,pan:0,panX:0 };
+    camera = { az:-.94,el:.65,zoom:1,pan:0,panX:0,fov:52 };
   let context, renderer, fallback, scene, source, key, lightKey, site, views = [], current, slideId,
-    request = 0, flight = 0, travel, active = false;
+    request = 0, flight = 0, travel, lastFrame, active = false;
   const isVisible = ()=>active && !root.hidden;
   const aspect = ()=>Math.max(.1,canvas.clientWidth/Math.max(1,canvas.clientHeight));
 
   function present() {
     if (!scene || !isVisible()) return;
     const {mesh} = scene, projection = modelProjection(mesh,camera,aspect()), {target,half,back,right,up} = projection;
-    const distance = half/Math.tan(26*Math.PI/180);
+    const fov = camera.fov, distance = half/Math.tan(fov*Math.PI/360),
+      frameFov = current?.interior && !travel ? Math.min(112,2*Math.atan(Math.tan(fov*Math.PI/360)*Math.max(1,.83/aspect()))*180/Math.PI) : fov;
     if (renderer) {
-      paintWebGL(canvas,context,renderer,{ ...camera,eye:target.map((value,i)=>value+back[i]*distance),fov:52 });
+      paintWebGL(canvas,context,renderer,{ ...camera,eye:target.map((value,i)=>value+back[i]*distance),fov:frameFov });
     } else if (fallback) paintSoftware(mesh,fallback,camera,canvas,1);
     if (!current?.mark || travel) { marker.hidden = true; return; }
     const delta = sub(current.target,target), depth = distance-dot(delta,back),
@@ -95,17 +172,19 @@ function initRationalePresentation(root, inputs) {
     current = views[index];
     if (!scene || !current) return;
     stopFlight();
-    const {mesh} = scene, incoming = current, from = modelProjection(mesh,camera,aspect()),
+    const {mesh} = scene, incoming = current, previous = lastFrame, from = modelProjection(mesh,camera,aspect()),
       az = camera.az, el = camera.el, turn = mod(incoming.az-az+Math.PI,TAU)-Math.PI,
-      scale = incoming.half*Math.max(1,.75/aspect());
+      oldFov = camera.fov, scale = incoming.half*(incoming.interior ? 1 : Math.max(1,.83/aspect()));
+    lastFrame = incoming;
     const finish = t => {
       camera.az = az+turn*t;
       camera.el = el+(incoming.el-el)*t;
+      camera.fov = oldFov+((incoming.fov ?? 52)-oldFov)*t;
       camera.pan = camera.panX = 0;
       mesh.orbitPivot = drawingMix(from.target,incoming.target,t);
       camera.zoom = (from.half*(scale/from.half)**t)/baseViewHalf(mesh,camera,aspect());
     };
-    if (!animate || reduce.matches) { finish(1); present(); return; }
+    if (!animate || reduce.matches || incoming.interior || previous?.interior) { finish(1); present(); return; }
     travel = incoming;
     let start;
     const move = now => {
@@ -144,7 +223,8 @@ function initRationalePresentation(root, inputs) {
     try {
       const rebuild = source !== model || key !== next || !scene;
       if (rebuild) {
-        scene = buildRenderScene(model,assignments,{extent:'parcel',gpu:Boolean(renderer)});
+        scene = buildRenderScene(model,assignments,{extent:'district',gpu:Boolean(renderer)});
+        scene.districtWide = true;
         source = model;
         key = next;
         site = siteWorkspace.phase3Plan(model);

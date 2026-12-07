@@ -35,7 +35,7 @@ function calgaryGridIndex(axis, coordinate) {
 
 // Blend coarse grades sampled from the building survey into the saved DEM
 // along all four edges. The original terrain sample positions stay on the seam.
-function desktopCalgaryGround(mesh, terrain, buildings, registration, winter) {
+function drawCalgaryGround(mesh, terrain, buildings, registration, winter) {
   const half = terrain.size / 2, bounds = [-half, -half, half, half],
     bays = new Map(), sampleSize = 120;
   function surveyKey(x, z) {
@@ -128,23 +128,28 @@ function drawCalgaryRiver(mesh, rivers, { height, xs, zs, valid }, winter) {
   }
 }
 
-async function desktopCalgaryContext(mesh, terrain, registration, winter) {
-  let stock;
-  try {
-    const response = await fetch('assets/site/calgary-massing.json');
-    if (!response.ok) return 0;
-    stock = await response.json();
-  } catch {
-    return 0;
-  }
-  if (stock.version !== 2) return 0;
+let calgaryMassingData;
+async function loadCalgaryMassing() {
+  calgaryMassingData ??= fetch('assets/site/calgary-massing.json').then(async response=>{
+    if (!response.ok) throw new Error('Calgary context is unavailable.');
+    const data = await response.json();
+    if (data.version !== 2) throw new Error('The Calgary context format is unavailable.');
+    return data;
+  }).catch(error=>{
+    calgaryMassingData = null;
+    throw error;
+  });
+  return calgaryMassingData;
+}
+
+function drawCalgaryContext(mesh, terrain, registration, winter, stock) {
   const buildings = stock.buildings.flatMap(([height,grade,outline]) => {
     if (!outsideWestVillage(outline,registration)) return [];
     const center = outline.reduce(([x,z],[u,v])=>[x+u/outline.length,z+v/outline.length],[0,0]);
     return [{ height, grade, outline, center }];
   });
   if (!buildings.length) return 0;
-  const terrainGrid = desktopCalgaryGround(mesh,terrain,buildings,registration,winter), ground = terrainGrid.height,
+  const terrainGrid = drawCalgaryGround(mesh,terrain,buildings,registration,winter), ground = terrainGrid.height,
     cells = new Map();
   drawCalgaryRiver(mesh,stock.rivers,terrainGrid,winter);
   for (const building of buildings) {
@@ -156,7 +161,8 @@ async function desktopCalgaryContext(mesh, terrain, registration, winter) {
   let count = 0;
   for (const [cell, batch] of cells) {
     mesh.mark(CALGARY_MASSING_LAYER,'Calgary building massing');
-    Object.assign(mesh.groups.at(-1), { cityCell:cell, cityRange:batch.range });
+    Object.assign(mesh.groups.at(-1), { cityCell:cell, cityRange:batch.range,
+      cityCenter:batch.buildings[0].center });
     for (const {height, outline, center:[x,z]} of batch.buildings) {
       const grades = outline.map(point=>ground(...point)).sort((a,b)=>a-b),
         base = grades[0]-0.45, roof = grades[Math.floor(grades.length/2)]+height;

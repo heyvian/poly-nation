@@ -152,6 +152,7 @@ function releaseModelRenderer(canvas, gl, renderer, software) {
       gl.deleteBuffer(pass.buffer);
       gl.deleteProgram(pass.program);
     }
+    if (renderer.city) gl.deleteBuffer(renderer.city.buffer);
     gl.deleteProgram(renderer.p);
   }
   if (software && software.canvas !== canvas) software.canvas.remove();
@@ -1209,6 +1210,18 @@ function draw() {
   paintWebGL(canvas, gl, gpu, camera);
 }
 
+// The static city uses its own packed buffer, so site edits and animated rides
+// can update the district without re-uploading the surrounding neighbourhoods.
+function uploadWebGLCity(gl, gpu, mesh) {
+  const buffer = gpu.city?.buffer ?? gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mesh.solid),gl.STATIC_DRAW);
+  gpu.city = { buffer, visible:true, cells:mesh.groups.flatMap((group,i)=>{
+    const end = mesh.groups[i+1]?.solid ?? mesh.solid.length, count = (end-group.solid)/10;
+    return count ? [{ start:group.solid/10,count,center:group.cityCenter,range:group.cityRange }] : [];
+  }) };
+}
+
 function paintWebGL(
   canvas,
   gl,
@@ -1323,11 +1336,13 @@ function paintWebGL(
     [pivotX, , pivotZ] = modelViewPivot(gpu.mesh),
     depth = Math.hypot(extent + Math.abs(pivotX), extent + Math.abs(pivotZ), H) + 32;
   gl.uniform1f(u.uDepth, Math.max(500, depth));
-  const far = 2600, near = 0.065;
+  const city = gpu.city?.visible ? gpu.city : null;
+  const far = city ? 6500 : 2600, near = 0.065;
+  if (city && !perspective) gl.uniform1f(u.uDepth,Math.max(6500,depth));
   gl.uniform3f(u.uLens, Number(Boolean(perspective)), (far + near) / (far - near), 2 * far * near / (far - near));
   gl.uniform4f(u.uTint, 0, 0, 0, 0);
   gl.uniform4f(u.uCrowd,0,0,0,1);
-  function bindBatch(k) {
+  function bindBatch(k,buffer = gpu.buffers[k]) {
     const finish = gpu.mesh.renderSurfaces && gpu.surfaceBuffers[k];
     if (finish) {
       gl.bindBuffer(gl.ARRAY_BUFFER,finish);
@@ -1337,7 +1352,7 @@ function paintWebGL(
       gl.disableVertexAttribArray(gpu.at.aFinish);
       gl.vertexAttrib1f(gpu.at.aFinish,0);
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, gpu.buffers[k]);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     for (const [key, size, offset] of [
       ['aPosition', 3, 0],
       ['aNormal', 3, 12],
@@ -1360,6 +1375,17 @@ function paintWebGL(
   }
   gl.enable(gl.POLYGON_OFFSET_FILL);
   gl.polygonOffset(1, 1);
+  if (city) {
+    bindBatch('city',city.buffer);
+    for (const {start,count,center,range} of city.cells) {
+      if (center) {
+        const dx = center[0]-target[0], dz = center[1]-target[2], margin = 280;
+        if (Math.hypot(dx,dz)>range+margin) continue;
+        if (!perspective && Math.abs(dx*right[0]+dz*right[2])>half*aspect+margin) continue;
+      }
+      gl.drawArrays(gl.TRIANGLES,start,count);
+    }
+  }
   const preview = gpu.mesh.programPreview;
   if (preview) {
     const start = preview.start / 10,
@@ -2679,9 +2705,9 @@ exportMenu.addEventListener('toggle', async () => {
   try {
     const response = await fetch(channel + 'windows-latest.json', { cache: 'no-cache' });
     if (!response.ok) return;
-    const { tag } = await response.json();
+    const {tag,installer} = await response.json();
     if (typeof tag === 'string' && /^desktop-v\d+\.\d+\.\d+$/.test(tag))
-      $('windowsStudioDownload').href = channel + tag + '/Poly-Nation-Studio-Windows-x64.zip';
+      $('windowsStudioDownload').href = channel + tag + '/' + (installer === 'Poly-Nation-Studio-Setup.exe' ? installer : 'Poly-Nation-Studio-Windows-x64.zip');
   } catch {
     // The link still opens the release page if the manifest is unavailable.
   }

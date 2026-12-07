@@ -196,15 +196,24 @@ function phase3SitePlan(model, { registration, position, bearing, condition, win
   for (const zone of [...(plan?.publicZones ?? []), ...[plan?.climbingPlaza].filter(Boolean)])
     polygon(zone.bounds, '#c8c3a5');
   for (const park of fitted?.rinseParks ?? []) {
-    const towers = siteRinseTowerFootprints(park), { link } = park;
+    const {link} = park;
     route([link.a,link.b],link.width*2,'#b49b74');
     polygon(park.bounds,winter ? '#c7d9dc' : '#9cbcbe',{stroke:'#715c7c','stroke-width':1.05,'data-rinse-park':park.kind});
-    for (const {point,radius} of towers) {
-      const [cx,cy] = project(point);
-      studyMark(layer,'circle',{cx,cy,r:radius*2,fill:'#8c7395',stroke:'#5c4668','stroke-width':0.8});
-    }
-    mapLabel(park.center,towers.length ? (winter ? 'Infinite Rinse towers and warming stop' : 'Infinite Rinse towers and splash park')
+    mapLabel(park.center,park.kind==='splash' ? (winter ? 'Practice ice and warming shelter' : 'Infinite Rinse splash park')
       : winter ? 'Snow play court' : 'Neighbourhood splash park',5,'#55425e');
+  }
+  const monuments = plan?.rinseMonuments;
+  if (monuments) {
+    const feed = monuments.feed.slice(0,2).map(([x,,z])=>[x,z]),
+      arrow = siteRinseFlowArrow(monuments.feed);
+    if (feed.length) route(feed,.65,SITE_RINSE_BANK_FEED);
+    if (arrow.length) route(arrow,.75,SITE_RINSE_BANK_FEED);
+    for (const {point,radius,color} of monuments.towers) {
+      const [cx,cy] = project(point);
+      studyMark(layer,'circle',{cx,cy,r:Math.max(1.7,radius*2),fill:color,stroke:'#51435d','stroke-width':.65,'data-rinse-tower':''});
+    }
+    const near = monuments.towers.reduce((a,b)=>Math.hypot(...sub(a.point,position)) < Math.hypot(...sub(b.point,position)) ? a : b);
+    mapLabel(near.point,'North-bank cattail in-pipes',5,'#55425e');
   }
   for (const forest of attractions.forests ?? [])
     polygon(forest.map(ground), '#c2d6b9', { stroke: '#6d8f66', 'stroke-width': 0.7, 'stroke-dasharray': '3 2' });

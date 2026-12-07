@@ -846,11 +846,13 @@ function siteFoundationPlan(model, terrain, {
   plan.gantryBoarding = siteGantryBoarding(model, plan, paths, context);
   plan.climbingPlaza = siteClimbingPlaza(model, plan, publicNetwork, context);
   plan.rinseWells = fitSiteRinseWells(model, plan, registration, paths);
+  plan.rinseMonuments = fitSiteRinseMonuments(model,plan,registration,context);
   plan.rinseParks = registration && paths ? fitSiteRinseParks(plan,registration,paths,context) : [];
-  plan.publicZones = sitePublicRealm(model, plan, registration, publicNetwork, context);
-  plan.pumphousePlaza = fitPumphousePlaza(model, plan, registration, context);
+  const publicContext = siteRinseContext(context,siteRinseVolumes(plan));
+  plan.publicZones = sitePublicRealm(model, plan, registration, publicNetwork, publicContext);
+  plan.pumphousePlaza = fitPumphousePlaza(model, plan, registration, publicContext);
   if (plan.moduleBerth && plan.gantryBoarding)
-    plan.craneExchange = fitCraneExchange(model,plan,siteRinseParkContext(context,plan.rinseParks));
+    plan.craneExchange = fitCraneExchange(model,plan,publicContext);
   plan.contextReach = Math.max(plan.contextReach, ...plan.publicZones.map(zone => zone.r + zone.depth));
   return plan;
 }
@@ -1187,6 +1189,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
   drawSiteModuleBerth(mesh, plan, winter, !movingBarge);
   drawPumphousePlaza(mesh, plan, winter);
   drawSiteRinseWells(mesh, plan);
+  drawSiteRinseBankFeed(mesh,plan.rinseMonuments);
   if (showRunwaySupports) drawSiteGantryBoarding(mesh, plan, winter);
 }
 

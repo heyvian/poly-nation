@@ -1,5 +1,12 @@
 # Changelog
 
+## Studio 0.3.57
+
+- Add a native split-screen presentation with the design rationale, topic-specific cameras, a ground-level view up through the atrium, and a rehearsal pass.
+- Add a Windows installer, Start menu entry, recent projects and automatic reopening. Keep the scene cache across compatible releases.
+- Place staggered coloured cattail in-pipes along the northern West Village river edge. Show incoming flow toward Poly Nation and reserve in-pipe footprints in site and ride generation.
+- Bring the shared Calgary massing dataset to the web Site workspace.
+
 ## Infinite Rinse monuments and seasonal play courts
 
 - Fit four staggered water towers and two path-connected splash courts on Parcel 4. Show the tower court as practice ice and the smaller court as snow play in winter.

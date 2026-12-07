@@ -317,7 +317,7 @@ function siteParcelPathRooms(plan, registration, features, forests, layout, cuts
     depot = groves.length ? siteBerryDepot(plan,registration,groves,layout) : null,
     wheel = features.wheel, berth = plan.moduleBerth,
     rideAccess = [wheel,...features.docks,...features.swings,...features.bumpers].flatMap(ride => ride?.approach.cuts ?? []),
-    fixed = siteDistrictIndex([...rideAccess,...plan.publicZones.flatMap(zone=>[zone.bounds,zone.link?.outline].filter(Boolean).map(siteDistrictRegion)),
+    fixed = siteDistrictIndex([...rideAccess,...siteRinseVolumes(plan),...plan.publicZones.flatMap(zone=>[zone.bounds,zone.link?.outline].filter(Boolean).map(siteDistrictRegion)),
       ...(plan.climbingPlaza ? [siteDistrictRegion(plan.climbingPlaza.bounds)] : []),
       ...(berth ? [berth.point,berth.launch].map(p=>siteDistrictRegion(siteFootprintAt(p,MODULE_FLOAT.width+3,MODULE_FLOAT.length+3,berth.heading))) : []),
       ...(depot ? [siteDistrictRegion(siteFootprintAt(depot.point,depot.width+2,depot.length+2,depot.heading))] : [])].filter(Boolean)),

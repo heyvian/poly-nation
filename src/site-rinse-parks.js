@@ -10,7 +10,8 @@ function fitSiteRinseParks(plan, registration, paths, blocked) {
       ...(plan.boatBay ? [...siteFirehallFootprints(plan.boatBay),plan.boatBay.connection.outline].map(siteDistrictRegion) : []),
       ...[plan.climbingPlaza, plan.pumphousePlaza].filter(Boolean)
         .flatMap(zone => [zone.bounds,zone.link?.outline,zone.tie?.outline].filter(Boolean).map(siteDistrictRegion)),
-      ...wells.map(point => siteDistrictRegion(siteFootprintAt(point,2.7)))],
+      ...wells.map(point => siteDistrictRegion(siteFootprintAt(point,2.7))),
+      ...siteRinseMonumentVolumes(plan.rinseMonuments)],
     grade = point => siteTerrainHeight(terrain,...point),
     dry = bounds => !water.overlapsFootprint(bounds,0.42) && !plan.moat?.footprint.overlapsFootprint(bounds),
     inside = bounds => bounds.every(point => siteInsideOutline(point,parcel)),
@@ -20,7 +21,7 @@ function fitSiteRinseParks(plan, registration, paths, blocked) {
         region.minX < maxX && region.maxX > minX && region.minZ < maxZ && region.maxZ > minZ &&
         trimDrawingFace(face,planes).length >= 3);
     }, parks = [];
-  for (const [kind,width,depth,reach] of [['towers',20,18,15],['play',13,11,3.2]]) {
+  for (const [kind,width,depth,reach] of [['splash',20,18,3.2],['play',13,11,3.2]]) {
     const choices = [];
     for (const path of paths.paths) {
       const route = siteDistrictRoute(path.points);
@@ -41,8 +42,8 @@ function fitSiteRinseParks(plan, registration, paths, blocked) {
             link = sitePublicPathLink(entry,landing,2.35,terrain,water,
               (foot,low,high)=>collides(foot,low,high,false),level,grade(landing)+SITE_PATH_SURFACE);
           if (!link?.outline || !inside(link.outline)) continue;
-          const northPenalty = kind === 'towers' ? Math.max(0,position[1]-center[1])*3 : 0,
-            distance = Math.hypot(...sub(center,kind === 'towers' ? target : position)),
+          const northPenalty = kind === 'splash' ? Math.max(0,position[1]-center[1])*3 : 0,
+            distance = Math.hypot(...sub(center,kind === 'splash' ? target : position)),
             score = distance+relief*17+setback*2+northPenalty;
           choices.push({kind,width,depth,angle,center,bounds,level,link,score});
         }
@@ -56,23 +57,21 @@ function fitSiteRinseParks(plan, registration, paths, blocked) {
   return parks;
 }
 
-const RINSE_TOWER_POSITIONS = [[-5.7,5.7,10.8,1.21],[-2.6,6.5,8.9,1.12],
-  [0.6,6.0,14.1,1.34],[3.8,5.35,7.0,0.94]];
-
 function siteRinseParkVolumes(park) {
   const {level,bounds,link} = park;
   return [
     { ...siteDistrictRegion(bounds), low:level-0.9, high:level+3.2 },
     { ...siteDistrictRegion(link.outline), low:Math.min(link.low,link.high)-0.16, high:Math.max(link.low,link.high)+2.7 },
-    ...siteRinseTowerFootprints(park).map(({point,height,radius})=>({
-      ...siteDistrictRegion(siteFootprintAt(point,2*radius+0.55)), low:level, high:level+height+.8
-    }))
   ];
 }
 
-function siteRinseParkContext(context, parks) {
-  if (!parks.length) return context;
-  const query = siteDistrictIndex(parks.flatMap(siteRinseParkVolumes));
+function siteRinseVolumes(plan) {
+  return [...(plan?.rinseParks ?? []).flatMap(siteRinseParkVolumes),...siteRinseMonumentVolumes(plan?.rinseMonuments)];
+}
+
+function siteRinseContext(context, volumes) {
+  if (!volumes.length) return context;
+  const query = siteDistrictIndex(volumes);
   const overlaps = corners => {
     const footprint = siteDistrictRegion(corners), face = corners.map(([x,z])=>[x,0,z]);
     return footprint ? query(footprint).flatMap(region=>{
@@ -87,57 +86,17 @@ function siteRinseParkContext(context, parks) {
   return test;
 }
 
-function siteRinseTowerFootprints(park) {
-  if (park.kind !== 'towers') return [];
-  return RINSE_TOWER_POSITIONS.map(([u,v,height,radius])=>({
-    point:siteLine(park.center,park.angle,v)(u),height,radius
-  }));
-}
-
-// A turned tank with dished heads, coloured jacket courses and visible lower connections.
-function drawRinseTower(mesh, point, grade, height, radius, index) {
-  const [x,z] = point, neck = grade+height, bottom = neck-3.72*radius,
-    steel = rgb('#797087'), plate = rgb('#aca89a'), collar = rgb('#5f576e'),
-    courses = ['#736280','#9a80a4','#ad91b1','#c5b396','#9baeb0','#8ca6a6','#a792b1','#90749c','#796986'].map(rgb),
-    profile = [[0,0.22],[.10,.61],[.31,.87],[.58,.99],[.79,1],[.85,1],[.92,1],[.98,1],[1,0.98],
-      [1.08,0.96]],
-    body = profile.map(([h,r],i)=>[i===9 ? neck-0.78*radius : bottom+h*2.73*radius,r*radius]);
-  const rings = [...body,[neck-.50*radius,.87*radius],[neck-.23*radius,.61*radius],[neck,.22*radius]],
-    segments = 24,
-    ring = ([y,r],k)=>[x+Math.cos(k*TAU/segments)*r,y,z+Math.sin(k*TAU/segments)*r];
-  const riser = (px,pz,a,b,diameter,color) => drawAtriumServiceTube(mesh,[[px,a,pz],[px,b,pz]],diameter,color,14);
-  riser(x,z,grade-0.10,grade+0.23,radius*1.32,plate);
-  riser(x,z,grade+0.23,bottom+0.14,radius*0.41,steel);
-  riser(x,z,grade+0.22,grade+0.36,radius*0.64,collar);
-  riser(x,z,bottom-0.16,bottom+0.06,radius*0.61,collar);
-  riser(x,z,neck-0.035,neck+0.52,radius*0.27,steel);
-  riser(x,z,neck+0.46,neck+0.53,radius*0.38,collar);
-  for (let i=1;i<rings.length;i++) for (let j=0;j<segments;j++) {
-    const a=rings[i-1], b=rings[i], tone=courses[Math.min(courses.length-1,Math.max(0,i-2))];
-    const color = j%6 === index%6 && i>3 && i<10 ? tone.map(v=>v*.90) : tone;
-    mesh.quad(ring(a,j+1),ring(a,j),ring(b,j),ring(b,j+1),color);
-  }
-  for (let j=0;j<segments;j++) {
-    mesh.tri([x,bottom,z],ring(rings[0],j),ring(rings[0],j+1),collar);
-    mesh.tri([x,neck,z],ring(rings.at(-1),j+1),ring(rings.at(-1),j),collar);
-  }
-  for (const turn of [0,TAU/3,2*TAU/3]) {
-    const a = turn+index*0.32, px=x+Math.cos(a)*radius*.36, pz=z+Math.sin(a)*radius*.36;
-    drawAssemblyMember(mesh,[px,grade+.22,pz],[x+Math.cos(a)*radius*.16,bottom-.14,z+Math.sin(a)*radius*.16],0.09,steel);
-  }
-}
-
 function drawSiteRinseParks(mesh, plan, parks, winter) {
   const paving = rgb(winter ? '#bfc2be' : '#bab5a5'), stone = rgb('#a8a69c'),
     timber = rgb('#ab8761'), frame = rgb('#685d74'), clean = rgb('#78b9c8'), bronze = rgb('#b97853');
   for (const park of parks) {
-    const { kind, width, depth, angle, level, center, bounds, link } = park, main = kind === 'towers',
+    const { kind, width, depth, angle, level, center, bounds, link } = park, main = kind === 'splash',
       at = (u,v,y=0) => { const [x,z] = siteLine(center,angle,v)(u); return [x,level+y,z]; },
       box = (u,v,y,w,h,d,color) => mesh.box(...at(u,v,y),w,h,d,angle,color,true),
       tube = (points,diameter,color,sides = 10) => drawAtriumServiceTube(mesh,points,diameter,color,sides),
       surface = (u,v,hx,hz,y,c) => mesh.quad(at(u-hx,v-hz,y),at(u-hx,v+hz,y),at(u+hx,v+hz,y),at(u+hx,v-hz,y),c),
       pad = main ? [0,-3.2,6.95,3.60] : [0,0.55,4.35,3.45],
-      [u,v,hx,hz] = pad, title = main ? 'Infinite Rinse monument court' : 'Infinite Rinse neighbourhood splash park';
+      [u,v,hx,hz] = pad, title = main ? 'Infinite Rinse splash and warming court' : 'Infinite Rinse neighbourhood splash park';
     mesh.mark('Site_Infinite_Rinse_Court',title);
     const top = bounds.map(([x,z])=>[x,level,z]), bottom = bounds.map(([x,z])=>[x,siteTerrainHeight(plan.terrain,x,z)-.08,z]);
     mesh.quad(...top.slice().reverse(),paving);
@@ -153,9 +112,7 @@ function drawSiteRinseParks(mesh, plan, parks, winter) {
       for (let s=-hx+.20;s<hx-.12;s+=.31) surface(u+s,v+side*(hz+.025),.029,.08,.023,stone);
     }
     if (main) {
-      mesh.mark('Site_Infinite_Rinse_Monument_Towers','Four staggered vessels marking the Infinite Rinse works');
-      siteRinseTowerFootprints(park).forEach(({point,height,radius},i)=>drawRinseTower(mesh,point,level,height,radius,i));
-      mesh.mark('Site_Infinite_Rinse_Warming_Shelter','Timber wind shelter with hydronic benches beside the tower field');
+      mesh.mark('Site_Infinite_Rinse_Warming_Shelter','Timber wind shelter with hydronic benches beside the splash court');
       for (const s of [-3.6,3.6]) for (const t of [-.54,2.64]) box(s,t,0,.13,2.48,.13,frame);
       box(0,2.62,.14,7.24,2.24,.095,frame);
       for (let s=-3.48;s<3.6;s+=.31) box(s,2.54,.12,.15,2.20,.068,timber);

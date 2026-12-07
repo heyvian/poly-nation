@@ -6,6 +6,7 @@ const Daylight = preload("res://daylight.gd")
 const Swing = preload("res://tower_swing.gd")
 const SiteMotion = preload("res://site_motion.gd")
 const Population = preload("res://site_population.gd")
+const Presentation = preload("res://presentation.gd")
 const Photos = preload("res://photo_mode.gd")
 const ExploreVideo = preload("res://explore_video.gd")
 const RideAccess = preload("res://ride_access.gd")
@@ -15,6 +16,9 @@ const Weather = preload("res://weather.gd")
 const FloorStudy = preload("res://floor_study.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
+const PROJECT_SESSION = "user://project-session.cfg"
+# Change this key when the geometry generator or baked scene data changes.
+const SCENE_CACHE_EPOCH = "2026-12-07-north-bank-presentation"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const EYE = 1.64
@@ -42,6 +46,11 @@ var editor_rebuild := false
 var source_file := ""
 var pending_source_file := ""
 var cache := ""
+var active_cache := ""
+var recent: Array[String] = []
+var source_digest := ""
+var session := ConfigFile.new()
+var restoring: Dictionary = {}
 var scene_meta: Dictionary = {}
 var authored: Dictionary = {}
 var thread: Thread
@@ -61,6 +70,7 @@ var move_doors: Array = []
 var swing := Swing.new()
 var site_motion := SiteMotion.new()
 var ride_access := RideAccess.new()
+var presentation := Presentation.new()
 var photo := Photos.new()
 var video := ExploreVideo.new()
 var video_title := ""
@@ -101,6 +111,7 @@ func _ready() -> void:
 	ui = StudioWindow.new()
 	add_child(ui)
 	ui.open_requested.connect(_open_dialog)
+	ui.recent_requested.connect(_open_project)
 	ui.save_requested.connect(_save_dialog)
 	ui.mode_selected.connect(_change_mode)
 	ui.section_selected.connect(_select_floor)
@@ -111,6 +122,7 @@ func _ready() -> void:
 	ui.quality_selected.connect(_quality)
 	ui.capture_requested.connect(_capture_dialog)
 	ui.photo_requested.connect(_toggle_photo)
+	ui.presentation_requested.connect(_open_presentation)
 	ui.video_requested.connect(_video_dialog)
 	ui.daylight_cycle_changed.connect(_set_daylight_duration)
 	ui.edit_requested.connect(_edit_project)
@@ -134,6 +146,13 @@ func _ready() -> void:
 		if not files.is_empty():
 			_open_project(files[0]))
 	_make_world()
+	add_child(presentation)
+	presentation.build(ui,view)
+	presentation.exited.connect(func():
+		if world != null:
+			world.visible = mode != "Floor cuts"
+			floor_study.visible = mode == "Floor cuts")
+	_load_project_session()
 	add_child(floor_study)
 	floor_study.hide()
 	get_viewport().size_changed.connect(func():
@@ -164,14 +183,17 @@ func _ready() -> void:
 	if args.size() == 3 and args[0] == "--resume-update" and args[1].get_base_dir() == OS.get_user_data_dir():
 		resume_snapshot = args[1]
 		source_file = args[2]
+		source_digest = FileAccess.get_sha256(source_file)
 		_open_project(resume_snapshot,true)
 		return
 	for arg in args:
 		if arg.to_lower().ends_with(".json"):
 			_open_project(arg)
-			break
+			return
+	_restore_project_session()
 
 func _exit_tree() -> void:
+	_remember_project_session()
 	if visitor_preferences_dirty:
 		_save_visitor_preferences()
 	if editor_process >= 0:
@@ -284,6 +306,9 @@ func _save_dialog() -> void:
 			return
 		file.store_string(JSON.stringify(authored, "\t"))
 		file.close()
+		source_file = path
+		source_digest = FileAccess.get_sha256(path)
+		_remember_project_session()
 		ui.set_status("Saved " + path.get_file()), true)
 
 func _video_dialog(speed: int) -> void:
@@ -493,6 +518,58 @@ func _weather_changed(id: String) -> void:
 	authored.site.weather = id if id in Weather.ORDER else "clear"
 	_apply_sun()
 
+func _load_project_session() -> void:
+	if session.load(PROJECT_SESSION) != OK:
+		return
+	for path in session.get_value("session","recent",[]):
+		if path is String and FileAccess.file_exists(path):
+			recent.append(path)
+	ui.set_recent_projects(recent)
+
+func _restore_project_session() -> void:
+	var snapshot: Variant = session.get_value("session","project",{})
+	if not snapshot is Dictionary or not snapshot.get("state") is Dictionary:
+		return
+	source_file = str(session.get_value("session","source",""))
+	source_digest = str(session.get_value("session","source_digest",""))
+	# An externally updated JSON takes priority over the locally remembered copy.
+	if FileAccess.file_exists(source_file) and FileAccess.get_sha256(source_file) != source_digest:
+		_open_project(source_file)
+		return
+	var key := str(session.get_value("session","scene",""))
+	var safe_key := RegEx.create_from_string("^[0-9a-f]{64}(-summer|-winter)?$")
+	var same_epoch: bool = session.get_value("session","epoch","") == SCENE_CACHE_EPOCH
+	if same_epoch and safe_key.search(key) != null:
+		cache = ProjectSettings.globalize_path("user://scenes/"+SCENE_CACHE_EPOCH+"-"+key)
+		if FileAccess.file_exists(cache.path_join("ready")):
+			pending_design_hash = key.left(64)
+			restoring = snapshot
+			working = true
+			_start_loading(cache)
+			return
+	_open_draft(snapshot)
+
+func _remember_project_session() -> void:
+	if smoke or authored.is_empty():
+		return
+	if FileAccess.file_exists(source_file):
+		recent.erase(source_file)
+		recent.push_front(source_file)
+		if recent.size() > 8:
+			recent.resize(8)
+	var key := active_cache.get_file().trim_prefix(SCENE_CACHE_EPOCH+"-")
+	session.set_value("session","epoch",SCENE_CACHE_EPOCH)
+	session.set_value("session","scene",key)
+	session.set_value("session","project",authored)
+	session.set_value("session","source",source_file)
+	session.set_value("session","source_digest",source_digest)
+	session.set_value("session","recent",recent)
+	var draft := PROJECT_SESSION + ".pending"
+	if session.save(draft) == OK:
+		DirAccess.rename_absolute(draft,PROJECT_SESSION)
+	if is_instance_valid(ui) and ui.is_inside_tree():
+		ui.set_recent_projects(recent)
+
 func _open_project(path: String, draft := false) -> void:
 	if working:
 		return
@@ -501,6 +578,7 @@ func _open_project(path: String, draft := false) -> void:
 		return
 	if requested_season.is_empty():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	presentation.close()
 	_finish_video()
 	var digest := FileAccess.get_sha256(path)
 	if digest.is_empty():
@@ -510,7 +588,7 @@ func _open_project(path: String, draft := false) -> void:
 	if requested_season.is_empty():
 		pending_design_hash = digest
 	var cache_key := pending_design_hash if requested_season.is_empty() else design_hash+"-"+requested_season
-	cache = ProjectSettings.globalize_path("user://scenes/" + desktop_version + "-" + cache_key)
+	cache = ProjectSettings.globalize_path("user://scenes/" + SCENE_CACHE_EPOCH + "-" + cache_key)
 	working = true
 	if FileAccess.file_exists(cache.path_join("ready")):
 		_start_loading(cache)
@@ -544,8 +622,18 @@ func _start_loading(path: String) -> void:
 	var result: Dictionary = thread.wait_to_finish()
 	thread = null
 	if not result.has("model"):
+		if not restoring.is_empty():
+			var snapshot := restoring
+			restoring = {}
+			working = false
+			DirAccess.remove_absolute(path.path_join("ready"))
+			_open_draft(snapshot)
+			return
 		_fail(str(result.get("error","The native scene could not be loaded.")))
 		return
+	if not restoring.is_empty():
+		result.project = restoring
+		restoring = {}
 	await _install_scene(result)
 	if smoke:
 		await _verify_native_scene()
@@ -1177,7 +1265,7 @@ func _read_scene(path: String) -> Dictionary:
 	var visual := gltf.generate_scene(parsed)
 	if visual == null:
 		return {"error":"The native geometry contains no scene."}
-	return {"model":visual, "metadata":info, "project":config}
+	return {"model":visual, "metadata":info, "project":config, "cache":path}
 
 func _install_scene(result: Dictionary) -> void:
 	# Prepare collision on the replacement scene while the current view remains usable.
@@ -1221,7 +1309,7 @@ func _install_scene(result: Dictionary) -> void:
 	if world != null:
 		remove_child(world)
 		if keep_view:
-			seasonal_scenes[str(old_site.season)] = {"model":world,"metadata":scene_meta,"project":authored}
+			seasonal_scenes[str(old_site.season)] = {"model":world,"metadata":scene_meta,"project":authored,"cache":active_cache}
 		else:
 			world.queue_free()
 	if keep_view:
@@ -1233,10 +1321,14 @@ func _install_scene(result: Dictionary) -> void:
 		design_hash = pending_design_hash
 	requested_season = ""
 	world = replacement
+	active_cache = str(result.get("cache",""))
 	scene_meta = result.metadata
 	authored = result.project
+	presentation.close()
+	presentation.configure(scene_meta.get("presentation",[]),str(authored.get("workspaces",{}).get("rationale",{}).get("slide","drTitle")))
 	if not pending_source_file.is_empty():
 		source_file = pending_source_file
+		source_digest = pending_design_hash
 		pending_source_file = ""
 	if keep_view:
 		authored.site.sunDate = old_site.sunDate
@@ -1301,6 +1393,7 @@ func _install_scene(result: Dictionary) -> void:
 		resume_snapshot = ""
 	_change_mode(mode)
 	ui.set_status("Project ready")
+	_remember_project_session()
 
 func _set_daylight_duration(duration: int) -> void:
 	daylight_duration = duration
@@ -1494,8 +1587,19 @@ func _set_walking_pov(eye: Vector3, forward: Vector3, up := Vector3.UP) -> void:
 	else:
 		view.global_transform = pov
 
+func _open_presentation() -> void:
+	if not working and not photo.active and not video.active():
+		presentation.open()
+		if presentation.active:
+			world.show()
+			floor_study.hide()
+
+func _input(event: InputEvent) -> void:
+	if presentation.active:
+		presentation.handle(event)
+
 func _unhandled_input(event: InputEvent) -> void:
-	if world == null or photo.capturing or editor_process >= 0:
+	if world == null or presentation.active or photo.capturing or editor_process >= 0:
 		return
 	if photo.review_image != null:
 		if event.is_action_pressed("ui_cancel"):
@@ -1648,16 +1752,19 @@ func _process(delta: float) -> void:
 				int(Input.is_physical_key_pressed(KEY_S))-int(Input.is_physical_key_pressed(KEY_W)))
 		photo.adjust(delta,flight,Input.is_physical_key_pressed(KEY_SHIFT))
 		_update_lights(view.position)
-	weather.follow(view.position)
+	var rendered_camera := presentation.camera if presentation.active else view
+	if presentation.active:
+		presentation.update()
+	weather.follow(rendered_camera.position)
 	if world == null or photo.active and not photo.playing:
 		return
 	_advance_daylight(delta)
 	water_seconds += delta
 	RenderingServer.global_shader_parameter_set("studio_seconds",water_seconds)
 	if rides_running or photo.active or not ride_access.ride.is_empty() or not ride_access.waiting.is_empty():
-		var walker_feet := walker.position if mode == "Explore" and ride_access.ride.is_empty() and swing.seat < 0 else Vector3.INF
+		var walker_feet := walker.position if mode == "Explore" and not presentation.active and ride_access.ride.is_empty() and swing.seat < 0 else Vector3.INF
 		site_motion.advance(delta,walker_feet)
-	population.advance(delta,view.position,show_people,show_wildlife)
+	population.advance(delta,rendered_camera.position,show_people,show_wildlife)
 
 func _physics_process(delta: float) -> void:
 	if world == null or photo.review_image != null:
@@ -1668,7 +1775,10 @@ func _physics_process(delta: float) -> void:
 		return
 	var on_swing := swing.seat >= 0
 	if rides_running or photo.active or on_swing or swing.queued or swing.active and smoke:
-		swing.advance(delta,walker.position,(rides_running or photo.active) and not smoke)
+		swing.advance(delta,Vector3.INF if presentation.active else walker.position,(rides_running or photo.active) and not smoke)
+	if presentation.active:
+		_update_lights(presentation.camera.position)
+		return
 	if mode != "Explore":
 		_update_lights(view.position if photo.active else focus)
 		return
@@ -2002,10 +2112,16 @@ func _update_lights(at: Vector3) -> void:
 				light.spot_range = float(fixture.reach)
 				light.spot_angle = 34.0
 
+func _update_storage() -> String:
+	var installed := OS.get_executable_path().get_base_dir().get_base_dir().get_base_dir()
+	if FileAccess.file_exists(installed.path_join("Poly-Nation-Studio-Setup.exe")):
+		return installed
+	return OS.get_user_data_dir()
+
 func _staged_update() -> String:
 	if OS.get_name() != "Windows":
 		return ""
-	var next := FileAccess.get_file_as_string("user://next-version.txt").strip_edges()
+	var next := FileAccess.get_file_as_string(_update_storage().path_join("next-version.txt")).strip_edges()
 	var expression := RegEx.create_from_string("^desktop-v[0-9]+\\.[0-9]+\\.[0-9]+$")
 	if expression.search(next) == null:
 		return ""
@@ -2015,7 +2131,7 @@ func _staged_update() -> String:
 		if int(candidate[i]) == int(installed[i]):
 			continue
 		if int(candidate[i]) > int(installed[i]):
-			var folder := ProjectSettings.globalize_path("user://versions/"+next)
+			var folder := _update_storage().path_join("versions").path_join(next)
 			for file in [STUDIO_EXE,"Poly Nation Studio.pck",BAKER_WINDOWS,"generator/index.html"]:
 				if not FileAccess.file_exists(folder.path_join(file)):
 					return ""
@@ -2044,24 +2160,8 @@ func _update_action() -> void:
 	if not ui.pending_values().is_empty():
 		ui.set_status("Apply and rebuild your pending edits before restarting.")
 		return
-	var args := PackedStringArray()
-	var snapshot := ""
-	if not authored.is_empty():
-		snapshot = OS.get_user_data_dir().path_join("update-project-%d.json" % OS.get_process_id())
-		var file := FileAccess.open(snapshot,FileAccess.WRITE)
-		if file == null:
-			ui.set_status("Studio could not save a temporary copy of the open project.")
-			return
-		file.store_string(JSON.stringify(authored))
-		file.flush()
-		if file.get_error() != OK:
-			ui.set_status("Studio could not save a temporary copy of the open project.")
-			return
-		file.close()
-		args = PackedStringArray(["--resume-update",snapshot,source_file])
-	if not _launch_update(next,args):
-		if not snapshot.is_empty():
-			DirAccess.remove_absolute(snapshot)
+	_remember_project_session()
+	if not _launch_update(next,PackedStringArray()):
 		ui.show_update(desktop_version,"The update could not start. Try again.",false,true)
 
 func _check_updates() -> void:
@@ -2077,7 +2177,7 @@ func _check_updates() -> void:
 	var progress := OS.get_user_data_dir().path_join("update-status-%d.txt" % OS.get_process_id())
 	DirAccess.remove_absolute(progress)
 	ui.show_update(desktop_version,"Checking for updates…",true)
-	var job := OS.create_process(_baker(),PackedStringArray(["--update",desktop_version,OS.get_user_data_dir(),progress]),false)
+	var job := OS.create_process(_baker(),PackedStringArray(["--update",desktop_version,_update_storage(),progress]),false)
 	while job >= 0 and OS.is_process_running(job):
 		var message := FileAccess.get_file_as_string(progress).strip_edges() if FileAccess.file_exists(progress) else ""
 		if not message.is_empty():
