@@ -270,6 +270,7 @@ const siteWorkspace = (() => {
       water: surface,
       muralCoaster: attractions.coasters[0]?.map(point => westVillageToGround(point, registration)),
       muralSwing: features?.swings.find(Boolean),
+      rinseParks: features?.rinseParks ?? [],
       freightHint: freightPin ? westVillageToGround(freightPin, registration) : null
     };
   }
@@ -585,7 +586,9 @@ const siteWorkspace = (() => {
 
   function districtNetwork(placed, features = null) {
     const study = districtWalkingStudy(placed, features);
-    if (study) study.network ??= sitePedestrianNetwork(study.plan, study.cuts, study.pathRooms);
+    if (study) study.network ??= sitePedestrianNetwork(study.plan, study.cuts, [...study.pathRooms,
+      ...(study.features.rinseParks ?? []).map(park=>({ ...park,origin:park.link.b,
+        center:siteLine(park.center,park.angle,-park.width/2+1.35)(0) }))]);
     return study;
   }
 
@@ -605,7 +608,6 @@ const siteWorkspace = (() => {
         model, supportPlan: plan, contextRadius, winter, attractionCuts, districtWalkCuts: walking?.cuts,
         iceOpening: winter ? siteIceOpening(features.wheel) : null
       });
-    if (assembly.nativeLights) mesh.nativeLights = assembly.nativeLights;
     prepareModuleLights(mesh);
     const { pathRooms = [], landscape: original = siteLandscapeFit(placed, plan, features, registration) } = study ?? {},
       landscape = { ...original, clear: (p,r) => original.clear(p,r) && !pathRooms.some(room=>
@@ -1097,6 +1099,16 @@ const siteWorkspace = (() => {
         const points = room.bounds.map(p=>westVillageToPage(p,registration));
         element('polygon',{points:points.map(p=>p.join(',')).join(' '), fill:'#92a48695',stroke:'#596b55',
           'stroke-width':0.85,'vector-effect':'non-scaling-stroke','pointer-events':'none'});
+      }
+      for (const park of fit.rinseParks ?? []) {
+        const winter = renderConditions().winter, towers = siteRinseTowerFootprints(park);
+        label(towers.length ? 'Infinite Rinse water towers and seasonal court' : winter ? 'Infinite Rinse snow play' : 'Infinite Rinse splash park',
+          outline(park.bounds.map(p=>westVillageToPage(p,registration)),'#796281',winter ? '#b9cfd5b5' : '#87abb295',null));
+        for (const {point,radius} of towers) {
+          const [cx,cy] = westVillageToPage(point,registration);
+          element('circle',{cx,cy,r:radius/westVillageScale(registration),fill:'#85688f',
+            'pointer-events':'none','data-rinse-tower':''});
+        }
       }
     }
     // Draw areas first and markers last, so overlapping areas never swallow a point selection.
@@ -1979,7 +1991,7 @@ const siteWorkspace = (() => {
     // Reuse the current registration and fitted site objects on the Phase 3 site sheet.
     phase3Plan(model) {
       const { position, bearing } = sceneOptions(), plan = supportPlan(model);
-      return { registration, position, bearing, condition: condition.value, hasTerrain: Boolean(plan), plan,
+      return { registration, position, bearing, condition: condition.value, winter:renderConditions().winter, hasTerrain: Boolean(plan), plan,
         model: plan ? supportCache.get(model).placed : model, attractions,
         fitted: plan ? fittedSiteAttractions(plan) : null };
     },
@@ -2058,21 +2070,22 @@ const siteWorkspace = (() => {
       if (!linked()) return mesh;
       const support = supportPlan(model),
         contextRadius = includeTerrain ? Math.max(support.gradeReach, support.contextReach) + 25 : support.radius + 8,
-        features = canalGraffiti !== false && (includeTerrain || includeCanalBanks) ? fittedSiteAttractions(support) : null;
+        features = includeTerrain || (canalGraffiti !== false && includeCanalBanks) ? fittedSiteAttractions(support) : null;
       return siteAssemblyMesh(mesh, terrain, { ...sceneOptions(features), model, supportPlan: support,
         buildingCoordinates: true, includeTerrain, includeDistrictPaths: false, includeCanalBanks,
-        canalWallDetail, canalGraffiti, contextRadius,
+        canalWallDetail, canalGraffiti, contextRadius, winter:renderConditions().winter,
         attractionCuts: features ? siteBankAccessCuts(features) : [] });
     },
     composeDrawing(mesh, model, includeTerrain = true, extent = 'building') {
       if (!terrain) return mesh;
       const support = supportPlan(model), features = includeTerrain ? fittedSiteAttractions(support) : null,
+        { winter } = renderConditions(),
         pathRooms = features ? districtWalkingStudy(placedModel(model),features)?.pathRooms ?? [] : [],
         closeRadius = Math.max(support.gradeReach,support.contextReach)+25;
       const wider = features && extent !== 'building', context = wider ? meshBuilder() : null;
       let contextBounds = null;
       if (context) {
-        const {winter} = renderConditions(), placed = placedModel(model), [a,b,c,d] = limits,
+        const placed = placedModel(model), [a,b,c,d] = limits,
           limitsOnPage = extent === 'district' ? [[a,b],[c,b],[c,d],[a,d]] : parcel,
           landscape = siteLandscapeFit(placed,support,features,registration);
         drawSiteAttractions(context,features,support.terrain,0,false,null,winter);
@@ -2093,7 +2106,7 @@ const siteWorkspace = (() => {
         contextBounds = siteDistrictRegion([[minX,minZ],[maxX,minZ],[maxX,maxZ],[minX,maxZ]]);
       }
       const drawing = siteAssemblyMesh(mesh, terrain, { ...sceneOptions(features), relativeToBuilding: true, includeTerrain,
-        model, supportPlan: support, contextBounds,
+        model, supportPlan: support, contextBounds, winter,
         contextRadius: wider ? null : closeRadius, pathRooms,
         attractionCuts: features ? siteBankAccessCuts(features) : [] });
       if (context) {
@@ -2142,6 +2155,7 @@ const siteWorkspace = (() => {
         drawSitePumphouse(districtContext, plan.terrain, registration);
         drawSiteGroves(districtContext, plan, registration, attractions.forests, landscape, winter);
         drawSitePublicRealm(districtContext, plan, winter, features.plazas.filter(Boolean));
+        drawSiteRinseParks(districtContext,plan,features.rinseParks ?? [],winter);
         drawSiteParcelPathRooms(districtContext,plan,districtWalkingStudy(placed,features)?.pathRooms ?? [],winter);
         drawSiteAttractions(districtContext, features, terrain, 0, false, null, winter);
         drawSiteAttractions(districtContext, features, terrain, 0, true, wheelOBJ, winter);

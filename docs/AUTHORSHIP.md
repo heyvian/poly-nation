@@ -34,6 +34,7 @@
 | Interface | Prioritize topology and strength, canvas and score below it; favor early visual style, single column, grouped lesser controls; title | CSS/HTML organization, responsive tabs, data dashboards, exports and validation |
 | Studio floor cuts and shared lobbies | Northeast axonometric per floor, detailed modules carried into Studio, stocked shelves, cozy fabric seating and a warm lattice pendant | Section geometry and camera framing, seeded cabinet objects, upholstery surfaces and light placement from the fitted pendant |
 | Studio character appearance | Long-exposure architectural figures with adjustable blur intensity, trail length and opacity | Shader coverage on the animated visitor surface and local appearance preferences |
+| Infinite Rinse water towers and splash parks | Staggered tower vessels in the concept section, seasonal splash parks and winter warming from process heat | Dry path-connected court fit, modeled vessel dimensions, skating and snow-play layouts, and a separate schematic bench-heating loop |
 | Physical study model | Generate print kits at different scales and detail levels for an X1 Carbon, with the core, modules, mast, swings and a gantry that can travel around its rails. Use cut clear sheet for glazing. | Printable segmentation and model-space joints, schematic thickening, STL checks, rail fit samples, cut outlines and assembly guides |
 
 ## Evidence trail

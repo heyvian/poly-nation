@@ -1,5 +1,10 @@
 # Changelog
 
+## Infinite Rinse monuments and seasonal play courts
+
+- Fit four staggered water towers and two path-connected splash courts on Parcel 4. Show the tower court as practice ice and the smaller court as snow play in winter.
+- Add a sheltered warming stop with a schematic secondary heat-recovery loop beside the towers. Show the same layouts in Site, Render, Drawings and Studio 0.3.56.
+
 ## Character appearance labels in Studio 0.3.55
 
 - Keep slider values on one line in the Site life sidebar, including at 200% trail length.

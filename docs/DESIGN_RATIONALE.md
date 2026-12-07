@@ -46,6 +46,8 @@ Putting care, recreation and a working remediation landscape in close proximity 
 
 The studio proposal distinguishes three water systems. The public canal network is part of ordinary movement and recreation. Contained groundwater treatment and controlled flood storage use separate routes and operating boundaries. The building model studies visibility, circulation and occupation. Contaminant containment, flood behaviour, treatment capacity and water quality require their own site-specific evidence. [Phase 3 technical sequence](../references/Poly_Nation_Phase3_Complete_Design_Package.pdf#page=37)
 
+Four staggered water towers from the concept section identify Infinite Rinse from the public paths on Parcel 4. The pavilion below shelters timber seating. In summer, a clean-water circuit serves ground jets and spray hoops at the tower court and a smaller park along another path. In winter, the tower court becomes a small practice-skating area, and snow mounds and blocks occupy the smaller court. A separate closed heating loop represents the transfer of process heat to the sheltered benches on dry ground. The positions, vessel heights and winter occupations are spatial design studies.
+
 ## Atrium and roofline
 
 The centre joins public circulation, a visible water landscape and a taller roof silhouette.

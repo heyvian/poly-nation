@@ -176,10 +176,10 @@ function siteCoasterOccupied(fit) {
 }
 
 function planSiteAttractions(options, terrain, surface, registration, project = null, coasterDraft = null) {
-  const empty = { swings: [], docks: [], bumpers: [], coasters: [], plazas: [] };
+  const empty = { swings: [], docks: [], bumpers: [], coasters: [], plazas: [], rinseParks: [] };
   if (!terrain || !surface || !options) return empty;
   const outlines = options.coasters ?? (options.coaster ? [options.coaster] : []);
-  if (!options.wheel && !outlines.length && !options.swings?.length && !options.docks?.length && !options.bumpers?.length && !options.plazas?.length) return empty;
+  if (!project && !options.wheel && !outlines.length && !options.swings?.length && !options.docks?.length && !options.bumpers?.length && !options.plazas?.length) return empty;
   const water = siteFoundationWater(surface, [0, 0], terrain.size * Math.SQRT1_2),
     waterLevel = surface.level - terrain.datum,
     convert = p => westVillageToGround(p, registration),
@@ -344,7 +344,14 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
       dockObstacles.push(region);
     }
   }
-  return { wheel, swings, docks, bumpers, coaster: coasters.find(Boolean) ?? null, coasters, plazas };
+  const rinseParks = fitSiteRinseParks(project,registration,siteDistrictReroutedVectors(network,project?.reroute),plazas,
+    (foot,low,high,walking) => {
+      const region = siteDistrictRegion(foot), face = foot.map(([x,z])=>[x,0,z]);
+      return context(foot,low,high,walking) || matchesCoaster(region,low,high).length > 0 ||
+        waterfrontCuts(region).some(({planes})=>trimDrawingFace(face,planes).length >= 3) ||
+        rideZones.some(({point,radius,top})=>top>low && overlapsDockRegion(region,point,radius));
+    });
+  return { wheel, swings, docks, bumpers, coaster: coasters.find(Boolean) ?? null, coasters, plazas, rinseParks };
 }
 
 function readSiteWheelOBJ(source) {

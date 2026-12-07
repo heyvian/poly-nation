@@ -272,6 +272,7 @@ function siteAssemblyMesh(
     muralCoaster = null,
     muralSwing = null,
     attractionCuts = [],
+    rinseParks = [],
     pathRooms = []
   } = {}
 ) {
@@ -283,6 +284,7 @@ function siteAssemblyMesh(
     graffitiSite = canalWallDetail && canalGraffiti && registration
       ? { registration, position, radius: model?.R ?? 35, coaster: muralCoaster, swing: muralSwing } : null;
   mesh.moduleLightingEnabled = assembly.moduleLightingEnabled;
+  if (assembly.nativeLights) mesh.nativeLights = [...assembly.nativeLights];
   let districtPaths = null;
   // Clip water to the view extent and leave openings in the bank where recessed access cuts meet it.
   function clipWater(study) {
@@ -423,6 +425,9 @@ function siteAssemblyMesh(
     atriumOpening = supportPlan?.anchor && !supportPlan.canalSpan.raised ? siteCanalOpening(supportPlan, true) : null;
   if (supportPlan && includeFoundations)
     drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth, dryGeometry, winter, assembly.atriumPalette, Boolean(assembly.craneExchange));
+  if (supportPlan && includeTerrain && rinseParks.length)
+    drawSiteRinseParks(mesh,supportPlan,rinseParks.filter(park=>!bounds || park.bounds.every(([x,z])=>
+      bounds.every(plane=>drawingDistance([x,0,z],plane)<=0))),winter);
   if (supportPlan && pathRooms.length) drawSiteParcelPathRooms(mesh,supportPlan,pathRooms,winter);
   const relative = relativeToBuilding || buildingCoordinates;
   function toLocal([x, y, z, nx, ny, nz, r, g, b, alpha]) {

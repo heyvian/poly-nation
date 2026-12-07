@@ -133,7 +133,7 @@ function phase3Index(model, site, photos) {
 }
 
 // Keep the 1:500 plan registered in metres, including the current building rotation and the fitted public approaches.
-function phase3SitePlan(model, { registration, position, bearing, condition, plan, attractions, fitted }, view = 'sheet') {
+function phase3SitePlan(model, { registration, position, bearing, condition, winter, plan, attractions, fitted }, view = 'sheet') {
   const sheet = view === 'sheet',
     page = sheet ? phase3Sheet('2A', 'Parcel 4 · Orthographic site plan',
       'Bow River and West Village public routes · 1:500 at A0 · Parcel 4, the civic ring and adjacent district connections.')
@@ -195,6 +195,17 @@ function phase3SitePlan(model, { registration, position, bearing, condition, pla
     if (tie?.a) route([tie.a,tie.b],tie.width*2,'#b49b74');
   for (const zone of [...(plan?.publicZones ?? []), ...[plan?.climbingPlaza].filter(Boolean)])
     polygon(zone.bounds, '#c8c3a5');
+  for (const park of fitted?.rinseParks ?? []) {
+    const towers = siteRinseTowerFootprints(park), { link } = park;
+    route([link.a,link.b],link.width*2,'#b49b74');
+    polygon(park.bounds,winter ? '#c7d9dc' : '#9cbcbe',{stroke:'#715c7c','stroke-width':1.05,'data-rinse-park':park.kind});
+    for (const {point,radius} of towers) {
+      const [cx,cy] = project(point);
+      studyMark(layer,'circle',{cx,cy,r:radius*2,fill:'#8c7395',stroke:'#5c4668','stroke-width':0.8});
+    }
+    mapLabel(park.center,towers.length ? (winter ? 'Infinite Rinse towers and warming stop' : 'Infinite Rinse towers and splash park')
+      : winter ? 'Snow play court' : 'Neighbourhood splash park',5,'#55425e');
+  }
   for (const forest of attractions.forests ?? [])
     polygon(forest.map(ground), '#c2d6b9', { stroke: '#6d8f66', 'stroke-width': 0.7, 'stroke-dasharray': '3 2' });
   polygon(westVillagePumphouse(registration), '#ad9b84', { stroke: '#746c58', 'stroke-width': 0.8 });

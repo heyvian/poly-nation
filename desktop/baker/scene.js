@@ -45,6 +45,8 @@ function desktopFinishResolver(placed, assignments) {
     const layerProfile = /Graffiti/.test(layer) ? 0 : /(?:^|[^a-z])ice(?:$|[^a-z])|frozen/i.test(layer) && !/Deflector/.test(layer) ? F.ice :
       /^Site Bow River (?:water|wheel opening)$/i.test(layer) ? F.river :
       /^Assembly_Dock_Stay_Fittings_L/.test(layer) ? F.brushed :
+      /^Site_Infinite_Rinse_Monument_Towers$/.test(layer) ? F.enamel :
+      /^Site_Infinite_Rinse_(?:Hydronic_Supply_and_Return|Buried_Heat_Loop)$/.test(layer) ? F.brushed :
       /^(Assembly_Module_Private_Door|Assembly_Core_Room_Door)$/.test(layer) ? S.timber :
       /^Atrium_(?:Ceramic_Wainscot|Bathing_Pool_Ceramic|Filter_Bed_Ceramic)$/.test(layer) ? F.ceramic :
       /^Atrium_Earth_Plaster$/.test(layer) ? F.stucco :

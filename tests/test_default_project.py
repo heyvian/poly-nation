@@ -37,6 +37,23 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
 
     check_defaults()
     assert page.evaluate('''() => {
+      const site = siteWorkspace.phase3Plan(model), parks = site.fitted.rinseParks,
+        [main, smaller] = parks;
+      if (parks.length !== 2 || main.kind !== 'towers' || smaller.kind !== 'play' ||
+          parks.some(park => !park.link.joined || site.plan.water.overlapsFootprint(park.bounds))) return false;
+      const towers = siteRinseTowerFootprints(main);
+      if (new Set(towers.map(tower => tower.height)).size !== 4 ||
+          phase3SitePlan(site.model, site).querySelectorAll('[data-rinse-park]').length !== 2) return false;
+      const layers = winter => {
+        const mesh = meshBuilder();
+        drawSiteRinseParks(mesh, site.plan, parks, winter);
+        return new Set(mesh.groups.map(group => group.layer));
+      };
+      const summer = layers(false), winter = layers(true), spray = 'Site_Infinite_Rinse_Clean_Water_Spray';
+      return summer.has(spray) && !winter.has(spray) && winter.has('Site_Infinite_Rinse_Winter_Practice_Ice') &&
+        winter.has('Site_Infinite_Rinse_Winter_Snow_Play') && winter.has('Site_Infinite_Rinse_Buried_Heat_Loop');
+    }'''), 'Both Infinite Rinse courts fit and switch season around the four towers'
+    assert page.evaluate('''() => {
       const { fitted, plan } = siteWorkspace.phase3Plan(model), mesh = meshBuilder();
       if (!fitted?.wheel) return false;
       drawSiteAttractions(mesh, fitted, plan.terrain, 0, false, null, false, true);

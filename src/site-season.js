@@ -101,7 +101,8 @@ function siteLandscapeFit(model, plan, features, registration) {
       ...[...features.docks,...features.swings,...(features.bumpers ?? [])].flatMap(ride => ride?.approach.cuts ?? []),
       ...(features.coasters ?? [features.coaster]).filter(Boolean).flatMap(ride => ride.structure.bents.flatMap(bent =>
         bent.feet.map(([x,,z]) => siteDistrictRegion(siteFootprintAt([x,z],1.8))))),
-      ...(features.plazas ?? []).filter(Boolean).map(zone => siteDistrictRegion(zone.bounds))],
+      ...(features.plazas ?? []).filter(Boolean).map(zone => siteDistrictRegion(zone.bounds)),
+      ...(features.rinseParks ?? []).flatMap(park=>[park.bounds,park.link.outline].map(siteDistrictRegion))],
     reserved = siteDistrictIndex(use),
     clear = (p,r) => {
       const near = network.nearest(p,Math.max(12,r+5)), foot = siteFootprintAt(p,r*2),
