@@ -147,7 +147,11 @@ void fragment() {
 	int tile = int(UV.x * 3.0) + 3 * int((1.0 - UV.y) * 3.0);
 	bool black_brow = dark_swing_hair && tile == 4;
 	if (black_brow) {
-		ALBEDO = vec3(0.009);
+		// Keep the black brow pigment neutral under the cyan sky reflections.
+		ALBEDO = vec3(0.0);
+		RADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
+		IRRADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
+		EMISSION = vec3(0.008);
 	} else if (!authored_companion) {
 		float value = dot(swatch.rgb, vec3(0.2126, 0.7152, 0.0722));
 		if (tile == 0) {
