@@ -21,7 +21,7 @@ function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
       const [x,z] = wheel.at(0,wheel.center), [u,v] = wheel.at(1,wheel.center), [s,t] = wheel.at(0,wheel.center+1);
       tracks.wheel = { type: 'wheel', pivot: [x,wheel.y,z], tangent: [u-x,0,v-z],
         depth: [s-x,0,t-z], radius: STUDIO_WHEEL_CABIN_RADIUS, drop: STUDIO_WHEEL_CABIN_DROP,
-        water: wheel.water, stepTravel: [0.86,1.73], custom: false,
+        water: wheel.water, stepTravel: SITE_WHEEL_STEP_TRAVEL, custom: false,
         spokes: siteWheelPose(0).spokes };
       board('wheel','Ferris wheel',at(wheel.at(0,wheel.center-STUDIO_WHEEL_LANDING),wheel.water+0.47),
         'wheel',[x,0,z],desktopYaw(wheel.normal+Math.PI),'wheel',{ range:2.25 });

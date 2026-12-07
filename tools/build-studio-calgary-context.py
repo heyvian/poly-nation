@@ -33,6 +33,60 @@ def rings(shape, tolerance):
             yield outline
 
 
+def master_plan_buildings(pdf, result):
+    """Fill holes in the archive with outlines from the registered studio drawing."""
+    import fitz
+
+    # Match the three control points in src/site-plan.js.
+    page = [(321.0699, 406.2604), (319.6578, 437.7654), (770.7353, 382.987)]
+    survey = [local(-114.10994351062043, 51.04657408143171),
+              local(-114.11000040885965, 51.0460840124423),
+              local(-114.09870863269303, 51.046849659262335)]
+    px, py = (sum(axis) / 3 for axis in zip(*page))
+    sx, sz = (sum(axis) / 3 for axis in zip(*survey))
+    centered = [(x-px, y-py, u-sx, v-sz) for (x, y), (u, v) in zip(page, survey)]
+    den = sum(x*x + y*y for x, y, _, _ in centered)
+    a = sum(x*u + y*v for x, y, u, v in centered) / den
+    b = sum(x*v - y*u for x, y, u, v in centered) / den
+
+    existing = [Polygon(outline) for _, _, outline in result]
+    index = STRtree(existing)
+    out = []
+    with fitz.open(pdf) as source:
+        for drawing in source[0].get_drawings():
+            if drawing['layer'] != 'CONTEXT BUILDINGS' or drawing['fill'] is None:
+                continue
+            shell = []
+            for command, start, *points in drawing['items']:
+                if command not in {'l', 'c'} or shell and dist(start, shell[-1]) > .02:
+                    break
+                if not shell:
+                    shell.append(start)
+                shell.append(points[-1])
+            else:
+                if len(shell) < 4 or dist(shell[0], shell[-1]) > .08:
+                    continue
+                # The archival boundary grounds the western infill. Leave the
+                # whole West Village design rectangle to the site model.
+                if max(p.x for p in shell) >= 373 or not all(
+                    p.x < 93 or p.y < 222 or p.y > 569 for p in shell
+                ):
+                    continue
+                polygon = Polygon([(sx + a*(p.x-px) - b*(p.y-py), sz + b*(p.x-px) + a*(p.y-py)) for p in shell])
+                for outline in rings(polygon, .3):
+                    candidate = Polygon(outline)
+                    if candidate.area < 15 or not candidate.is_valid:
+                        continue
+                    padded = candidate.buffer(2.0)
+                    if any(padded.intersection(existing[i]).area > min(candidate.area, existing[i].area) * .19
+                           for i in index.query(padded)):
+                        continue
+                    # The plan gives footprints only. Use quiet, low residential massing.
+                    height = 5.4 if candidate.area < 130 else 6.6 if candidate.area < 440 else 8.7
+                    out.append([height, None, outline])
+    return out
+
+
 def main():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument('map', type=Path, help='calgary.json from the pinned archive')
@@ -40,6 +94,7 @@ def main():
     args.add_argument('previous', type=Path, help='original Studio city dataset for the western survey remnants')
     args.add_argument('output', type=Path)
     args.add_argument('--west-survey', type=Path, help='City 3D Buildings GeoJSON or cached FeatureCollection')
+    args.add_argument('--master-plan', type=Path, help='The original registered Master Plan 1-5000.pdf')
     files = args.parse_args()
 
     archive = json.loads(files.map.read_text())
@@ -121,6 +176,11 @@ def main():
                     west_count += 1
         height_sources['supplemental City 3D Buildings survey'] = west_count
 
+    plan_buildings = master_plan_buildings(files.master_plan, result) if files.master_plan else []
+    if plan_buildings:
+        result.extend(plan_buildings)
+        height_sources['registered master plan footprint with estimated height'] = len(plan_buildings)
+
     rivers = [outline for water in archive['waters'] if water['kind'] == 'river'
               for outline in rings(Polygon([project(*point) for point in water['ring']]), 1.2)]
     metadata = {
@@ -137,6 +197,7 @@ def main():
         'heightSources': dict(height_sources),
         'rivers': rivers,
         'westSurvey': 'City of Calgary 3D Buildings, cchr-krqg' if west_count else None,
+        'westPlan': 'Master Plan 1-5000.pdf, CONTEXT BUILDINGS layer, with estimated heights' if plan_buildings else None,
     }
     result.sort(key=lambda building: building[2][0])
     with files.output.open('w', encoding='utf-8') as stream:

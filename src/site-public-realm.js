@@ -316,7 +316,7 @@ function siteParcelPathRooms(plan, registration, features, forests, layout, cuts
     groves = forests.map(boundary => ({points:boundary.map(p => westVillageToGround(p, registration))})),
     depot = groves.length ? siteBerryDepot(plan,registration,groves,layout) : null,
     wheel = features.wheel, berth = plan.moduleBerth,
-    rideAccess = [wheel,...features.docks,...features.swings,...features.bumpers].flatMap(ride => ride?.approach.cuts ?? []),
+    rideAccess = siteWaterRideAccessRegions(features),
     fixed = siteDistrictIndex([...rideAccess,...siteRinseVolumes(plan),...plan.publicZones.flatMap(zone=>[zone.bounds,zone.link?.outline].filter(Boolean).map(siteDistrictRegion)),
       ...(plan.climbingPlaza ? [siteDistrictRegion(plan.climbingPlaza.bounds)] : []),
       ...(berth ? [berth.point,berth.launch].map(p=>siteDistrictRegion(siteFootprintAt(p,MODULE_FLOAT.width+3,MODULE_FLOAT.length+3,berth.heading))) : []),

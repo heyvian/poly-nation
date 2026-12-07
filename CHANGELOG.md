@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio 0.3.61
+
+- Fill in missing western context with 325 footprints from the registered master plan and estimated building heights.
+- Fit approximately twice as many cattail in-pipes along the north bank.
+- Reserve entire stair approaches for waterfront access when fitting terraces and their paths. Set the Ferris wheel landing clear of the rotating rims and match the retractable threshold to the new gap.
+
 ## Studio 0.3.60
 
 - Fly the live camera in Presentation and save a view for each slide. Saved views open automatically for that project. Fitted views stay in the view menu, and **Reset** removes an override.

@@ -44,7 +44,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       const {towers,feed} = site.plan.rinseMonuments, plan = phase3SitePlan(site.model,site),
         points = towers.map(tower=>westVillageToPage(tower.point,site.registration)),
         shore = westVillageNorthBank().map(point=>westVillageToGround(point,site.registration));
-      if (towers.length < 32 || points.at(-1)[0]-points[0][0]<840 ||
+      if (towers.length < 80 || points.at(-1)[0]-points[0][0]<840 ||
           new Set(towers.map(tower=>tower.height)).size<12 ||
           Math.max(...towers.map(tower=>tower.height))<16 ||
           towers.length<new Set(towers.map(tower=>tower.group)).size*1.7 ||
@@ -77,6 +77,21 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         clear(siteWaterRideAccessFootprint(at(0),at(levels.at(-1)[0]),width)) &&
         (!path || clear(siteWaterRideAccessFootprint(...path,width))));
     }'''), 'Boat dock stairs, guards and their path connections clear the gantry footings'
+    assert page.evaluate('''() => {
+      const {plan,fitted} = siteWorkspace.phase3Plan(model), wheel = fitted.wheel;
+      if (!wheel) return false;
+      const {at,levels,width} = wheel.approach,
+        stair = siteWaterRideAccessFootprint(at(0),at(levels.at(-1)[0]),width),
+        landing = siteFootprintAt(wheel.at(0,wheel.center-STUDIO_WHEEL_LANDING),
+          2.70,2*SITE_WHEEL_LANDING_HALF_DEPTH,wheel.normal),
+        access = siteWaterRideAccessRegions(fitted),
+        terraces = [...plan.publicZones,...fitted.plazas,...fitted.rinseParks].filter(Boolean);
+      return siteWheelAccessClear(wheel,plan.originalTerrain,stair) &&
+        siteWheelAccessClear(wheel,plan.originalTerrain,landing) &&
+        STUDIO_WHEEL_LANDING-SITE_WHEEL_LANDING_HALF_DEPTH > 2.49+.65 &&
+        terraces.every(zone => [zone.bounds,zone.link?.outline].filter(Boolean).every(outline =>
+          !access.some(({planes}) => trimDrawingFace(outline.map(([x,z]) => [x,0,z]),planes).length >= 3)));
+    }'''), 'The wheel landing clears the rims and terraces stay clear of complete waterfront stair approaches'
     assert page.evaluate('''() => {
       const terrain = {size:100,count:2,datum:0,elevations:[2,2,2,2]},
         originalLine = [[0,0,0],[13,0,0]], bed = ([x,,z]) => [x,-8,z],

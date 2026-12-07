@@ -189,7 +189,7 @@ function fitSiteRinseMonuments(model, plan, registration, context) {
       {height:8.6,head:3.05,radius:.66,color:'#6f948b',band:'#bdc494'},
       {height:13.3,head:4.05,radius:.91,color:'#7a649d',band:'#c7a7cf'},
       {height:6.8,head:2.55,radius:.59,color:'#b28254',band:'#e7c491'}
-    ], towers = [], count = Math.max(3,Math.ceil(bank.length/79));
+    ], towers = [], count = Math.max(3,Math.ceil(bank.length/39.5));
   // Group the visible pipes at service intervals. Each pair leaves room for
   // access along the bank while connecting to the same buried collector.
   const pairs = Array.from({length:count},(_,group)=>[-4.2,4.2].map((spread,i)=>({
