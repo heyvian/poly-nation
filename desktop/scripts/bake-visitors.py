@@ -566,7 +566,7 @@ def bake(cast):
             height = brow_rest[mask, 2]
             arch = np.polyval(np.polyfit(lateral, height, 2), lateral)
             along = (lateral - lateral.min()) / np.ptp(lateral)
-            thickness = np.interp(along, [0, .5, 1], [1.8, 2.15, 3.3])
+            thickness = .75 * np.interp(along, [0, .5, 1], [1.8, 2.15, 3.3])
             brow_change[mask] = (thickness - 1.0) * (height - arch)
     for i, (kind, time) in enumerate(frame_list):
         pose(arm, kind, time, scale, soles)
