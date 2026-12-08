@@ -1,13 +1,13 @@
 'use strict';
 
 const exploreWorkspace = (() => {
-  const panel = $('explorePhase'), canvas = $('exploreCanvas'), status = $('exploreStatus'),
+  const panel = $('explorePhase'), canvas = $('exploreCanvas'), status = $('exploreStatus'), cityStatus = $('exploreCityStatus'),
     interact = $('exploreAction'), liftField = $('exploreLiftField'), liftLevel = $('exploreLiftLevel'), liftHint = $('exploreLiftHint'),
     lookButton = $('exploreLook'), recordButton = $('exploreRecord'), saveButton = $('exploreSave'),
     recordStatus = $('exploreRecordStatus'), recordSpeed = $('exploreRecordSpeed'), daylight = $('exploreDaylight'),
     clock = $('exploreClock'), eyeHeight = 1.64, keys = new Set(), touch = new Set();
   const camera = { eye: [0,eyeHeight,0], az: 0, el: 0, fov: 60 };
-  let context, renderer, scene, ground, graph, toWorld, start, feet, rides = [],
+  let context, renderer, scene, citySource, ground, graph, toWorld, start, feet, rides = [],
     source, signature, opening = 0, queued, passenger, nearby, displayedAction, requestedView, access, liftTrip,
     yaw = 0, pitch = 0, lastTick = 0, lastPaint = 0, viewDirty = false, drag, recording, lastClip, daylightMinutes, roofEnvelope;
 
@@ -437,6 +437,31 @@ const exploreWorkspace = (() => {
   $('exploreReset').onclick = returnToEntrance;
   $('exploreLoadTerrain').onclick = () => $('loadSite').click();
 
+  function syncCityContext(district, terrain, winter) {
+    if (!district) {
+      if (renderer.city) context.deleteBuffer(renderer.city.buffer);
+      renderer.city = citySource = null;
+      cityStatus.hidden = true;
+      return;
+    }
+    const registration = siteWorkspace.registration;
+    if (citySource?.terrain === terrain && citySource.registration === registration && citySource.winter === winter) return;
+    const pending = citySource = { terrain,registration,winter };
+    if (renderer.city) renderer.city.visible = false;
+    cityStatus.textContent = 'Loading Calgary context…';
+    cityStatus.hidden = false;
+    loadCalgaryMassing().then(stock=>{
+      if (citySource !== pending) return;
+      uploadWebGLCity(context,renderer,terrain,registration,winter,stock);
+      cityStatus.hidden = true;
+      present();
+    }).catch(()=>{
+      if (citySource !== pending) return;
+      citySource = null;
+      cityStatus.textContent = 'Calgary context could not load. Reopen Explore to try again.';
+    });
+  }
+
   function build(model, materials, next) {
     context = canvas.getContext('webgl',{ antialias: true, alpha: false, stencil: true, preserveDrawingBuffer: true });
     renderer ??= createWebGLRenderer(context);
@@ -453,7 +478,7 @@ const exploreWorkspace = (() => {
       scene = ground = graph = renderer.mesh = null;
       rides = [];
     }
-    scene = buildRenderScene(model,materials,{ moduleInteriors: true, walkthrough: true });
+    scene = buildRenderScene(model,materials,{ moduleInteriors: true, walkthrough: true, extent:'district' });
     scene.mesh.explorePeople ??= new Map();
     const { placed,district } = scene, plan = placed.sitePlan;
     toWorld = district ? ([x,y,z]) => {
@@ -498,6 +523,7 @@ const exploreWorkspace = (() => {
     syncCamera();
     updateAction();
     scene.mesh.perspectiveRanges = exploreDrawRanges(scene.mesh,scene.motion);
+    syncCityContext(district,plan?.terrain,scene.conditions.winter);
     present();
   }
 
@@ -548,7 +574,8 @@ const exploreWorkspace = (() => {
       lastTick = lastPaint = 0;
       releaseModelRenderer(canvas,context,renderer,null);
       scene = ground = graph = source = start = toWorld = context = renderer = queued = passenger = nearby = drag = null;
-      access = liftTrip = roofEnvelope = null;
+      access = liftTrip = roofEnvelope = citySource = null;
+      cityStatus.hidden = true;
       daylight.disabled = true;
       syncRecording();
       delete liftLevel.dataset.lift;

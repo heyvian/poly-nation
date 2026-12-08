@@ -1,5 +1,9 @@
 # Changelog
 
+## Web Explore
+
+- Load the full Calgary buildings, Bow River and canopy in first-person Explore when the site terrain is available. Pack the city vertices and draw only the batches the perspective camera can see.
+
 ## Studio 0.3.77
 
 - Join the drawn Bow River to the City’s mapped water across the West Village terrain edge. Add low-detail western tree crowns sampled from Calgary’s 2024 canopy survey and carry the site terrain finish across the tile boundary.

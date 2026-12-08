@@ -501,9 +501,7 @@ const siteWorkspace = (() => {
     cityButton.setAttribute('aria-busy','true');
     loadCalgaryMassing().then(stock=>{
       if (source !== citySource || source.renderer !== renderer) return;
-      const city = meshBuilder();
-      drawCalgaryContext(city,source.terrain,source.registration,winter,stock);
-      uploadWebGLCity(context,renderer,city);
+      uploadWebGLCity(context,renderer,source.terrain,source.registration,winter,stock);
       source.installed = true;
       renderer.city.visible = showCity && mode === 'terrain';
       cityButton.title = 'Mapped Calgary buildings · City of Calgary and OpenStreetMap';

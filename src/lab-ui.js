@@ -1213,14 +1213,52 @@ function draw() {
 
 // The static city uses its own packed buffer, so site edits and animated rides
 // can update the district without re-uploading the surrounding neighbourhoods.
-function uploadWebGLCity(gl, gpu, mesh) {
+function uploadWebGLCity(gl, gpu, terrain, registration, winter, stock) {
+  const mesh = meshBuilder(), chunks = [], cells = [];
+  let count = 0;
+  drawCalgaryContext(mesh,terrain,registration,winter,stock,() => {
+    const {solid,groups} = mesh;
+    for (const [i,group] of groups.entries()) {
+      const from = group.solid, to = groups[i+1]?.solid ?? solid.length, size = (to-from)/10;
+      if (!size) continue;
+      // Keep full-precision positions and pack the opaque city's normals, finish and RGB.
+      const bytes = new ArrayBuffer(size*20), floats = new Float32Array(bytes),
+        signed = new Int8Array(bytes), unsigned = new Uint8Array(bytes),
+        min = [Infinity,Infinity,Infinity], max = [-Infinity,-Infinity,-Infinity];
+      for (let at=from, vertex=0; at<to; at+=10, vertex++) {
+        const word = vertex*5, byte = vertex*20;
+        for (let axis=0; axis<3; axis++) {
+          const p = solid[at+axis];
+          floats[word+axis] = p;
+          if (p<min[axis]) min[axis] = p;
+          if (p>max[axis]) max[axis] = p;
+          signed[byte+12+axis] = Math.round(127*solid[at+3+axis]);
+          unsigned[byte+16+axis] = Math.round(255*clamp(solid[at+6+axis],0,1));
+        }
+        unsigned[byte+15] = group.cityFinish ?? 0;
+      }
+      chunks.push(bytes);
+      const center = group.cityCenter ? min.map((value,axis)=>(value+max[axis])/2) : null,
+        radius = center ? Math.hypot(...sub(max,center)) : Infinity;
+      cells.push({ start:count,count:size,center,radius,range:group.cityRange,name:group.name });
+      count += size;
+    }
+    solid.length = groups.length = 0;
+  });
   const buffer = gpu.city?.buffer ?? gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
-  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(mesh.solid),gl.STATIC_DRAW);
-  gpu.city = { buffer, visible:true, cells:mesh.groups.flatMap((group,i)=>{
-    const end = mesh.groups[i+1]?.solid ?? mesh.solid.length, count = (end-group.solid)/10;
-    return count ? [{ start:group.solid/10,count,center:group.cityCenter,range:group.cityRange }] : [];
-  }) };
+  gl.bufferData(gl.ARRAY_BUFFER,count*20,gl.STATIC_DRAW);
+  if (gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE) !== count*20) {
+    gl.deleteBuffer(buffer);
+    gpu.city = null;
+    throw new Error('The browser could not allocate the Calgary context.');
+  }
+  let offset = 0;
+  for (const chunk of chunks) {
+    gl.bufferSubData(gl.ARRAY_BUFFER,offset,new Uint8Array(chunk));
+    offset += chunk.byteLength;
+  }
+  gpu.city = { buffer, visible:true, cells };
 }
 
 function paintWebGL(
@@ -1377,16 +1415,28 @@ function paintWebGL(
   gl.enable(gl.POLYGON_OFFSET_FILL);
   gl.polygonOffset(1, 1);
   if (city) {
-    bindBatch('city',city.buffer);
+    gl.bindBuffer(gl.ARRAY_BUFFER,city.buffer);
+    for (const [name,size,type,normalized,offset] of [
+      ['aPosition',3,gl.FLOAT,false,0], ['aNormal',3,gl.BYTE,true,12],
+      ['aFinish',1,gl.UNSIGNED_BYTE,false,15], ['aColor',3,gl.UNSIGNED_BYTE,true,16]
+    ]) {
+      gl.enableVertexAttribArray(gpu.at[name]);
+      gl.vertexAttribPointer(gpu.at[name],size,type,normalized,20,offset);
+    }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    for (const {start,count,center,range} of city.cells) {
+    const sx = half*aspect, dx = Math.hypot(sx,1), dy = Math.hypot(half,1);
+    for (const {start,count,center,radius,range} of city.cells) {
       let opacity = 1;
       if (center) {
-        const dx = center[0]-target[0], dz = center[1]-target[2], margin = 280,
-          distance = Math.hypot(dx,dz);
+        const relative = sub(center,target), distance = Math.hypot(relative[0],relative[2]),
+          horizontal = Math.abs(dot(relative,right));
         if (distance >= range+400) continue;
-        if (!perspective && Math.abs(dx*right[0]+dz*right[2])>half*aspect+margin) continue;
+        if (perspective) {
+          const depth = -dot(relative,back);
+          if (depth+radius < near || horizontal > sx*depth+dx*radius ||
+              Math.abs(dot(relative,up)) > half*depth+dy*radius) continue;
+        } else if (horizontal > sx+radius) continue;
         opacity = 1-clamp((distance-range+400)/800,0,1);
       }
       gl.uniform4f(u.uCrowd,0,0,0,opacity);

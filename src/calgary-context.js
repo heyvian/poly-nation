@@ -168,7 +168,7 @@ function drawCalgaryRiver(mesh, rivers, { height, xs, zs, half }, registration, 
 
 // A survey sample describes canopy area. Shape several crown sizes within the
 // sampled cover while keeping the surveyed gaps between stands visible.
-function drawCalgaryCanopy(mesh, canopy, ground, registration, winter) {
+function drawCalgaryCanopy(mesh, canopy, ground, registration, winter, finishBatch = null) {
   if (!canopy?.cover) return;
   const tiles = new Map(), range = 5400, {step,origin:[x0,z0],columns} = canopy,
     samples = atob(canopy.cover);
@@ -203,6 +203,7 @@ function drawCalgaryCanopy(mesh, canopy, ground, registration, winter) {
         mesh.tri(base,p,q,color.map(channel=>channel*.85));
       }
     }
+    finishBatch?.();
   }
 }
 
@@ -290,8 +291,7 @@ function drawCalgaryContext(mesh, terrain, registration, winter, stock, finishBa
   finishBatch?.();
   drawCalgaryRiver(mesh,stock.rivers,terrainGrid,registration,winter);
   finishBatch?.();
-  drawCalgaryCanopy(mesh,stock.canopy,ground,registration,winter);
-  finishBatch?.();
+  drawCalgaryCanopy(mesh,stock.canopy,ground,registration,winter,finishBatch);
   for (const building of buildings) {
     const [x,z] = building.center,
       range = building.height >= 44 ? 8600 : building.height >= 17 ? 7100 : 5700,
