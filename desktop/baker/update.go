@@ -16,6 +16,7 @@ import (
 )
 
 const studioChannel = "https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/"
+const studioReleaseAssets = "https://github.com/heyvian/poly-nation/releases/download/"
 
 type releaseChannel struct {
 	manifest, prefix, archiveBase, archive, executable string
@@ -24,13 +25,13 @@ type releaseChannel struct {
 }
 
 var godotRelease = releaseChannel{
-	"windows-latest.json", "desktop-v", studioChannel,
+	"windows-release-latest.json", "desktop-v", studioReleaseAssets,
 	"Poly-Nation-Studio-Windows-x64.zip", "Poly Nation Studio.exe", 240 << 20, 800 << 20,
 }
 
 // Each engine has its own update channel so a Studio update never silently changes engines.
 var unrealRelease = releaseChannel{
-	"unreal-windows-latest.json", "unreal-v", "https://github.com/heyvian/poly-nation/releases/download/",
+	"unreal-windows-latest.json", "unreal-v", studioReleaseAssets,
 	"Poly-Nation-Studio-Unreal-Windows-x64.zip", "PolyNationUnreal.exe", 2 << 30, 12 << 30,
 }
 
