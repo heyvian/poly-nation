@@ -107,6 +107,8 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     ]));
   function material(layer, name) {
     if (layer === 'Reference' || /Graffiti|Lights|Lighting|Joints|Cracks|Ripples|Visitors|Downlights|Foundation_Grid/i.test(layer)) return 0;
+    if (layer.endsWith('_Bridge_Gathering_Tray')) return F.timber;
+    if (/_Bridge_Gathering_(?:Table|Hood)$/.test(layer)) return F.steel;
     if (layer === 'Site terrain') return winter ? F.snow : F.grass;
     if (/^Assembly_(?:Core|Module)_Interior_Process_/.test(layer))
       return layer.endsWith('_Floor') ? F.concrete : F.steel;

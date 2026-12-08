@@ -4,10 +4,10 @@ const SITE_LAMP_FRAME = [0.23,0.29,0.27];
 const SITE_LAMP_AMBER = [1.22,0.86,0.51];
 
 // Fit both renderers' footprint to the same hardscape and keep it back from the water.
-function siteLightFootprint(target, angle, surface, length, width, accepts = () => true) {
+function siteLightFootprint(target, angle, surface, length, width, accepts = () => true, lift = 0.033) {
   if (!accepts(target)) return null;
   const count = 14,
-    point = ([a,b]) => [a,surface(a,b)+0.033,b], center = point(target),
+    point = ([a,b]) => [a,surface(a,b)+lift,b], center = point(target),
     rings = Array.from({ length: count }, (_,i) => {
       const turn = i*TAU/count, a = Math.cos(turn)*length, b = Math.sin(turn)*width,
         along = siteLine(target,angle,b)(a);

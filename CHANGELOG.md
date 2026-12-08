@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.22
+
+- Fit a warm domed table to the bridge-landing seat groups. Perforations cast oval patches onto the mat, and a flared overhead light attaches to the available slab. Visitors approach their seats around the table.
+
 ## Studio 1.0.21
 
 - Draw the Programme and Area chart from the open project’s fitted core rooms and installed modules. Fade the ring enclosure to reveal the colour-coded room floors and partitions alongside the modules.

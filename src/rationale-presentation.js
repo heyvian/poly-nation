@@ -39,6 +39,18 @@ function rationaleSiteViews(scene, site, slide) {
     lobby = hub && shot('Furnished shared lobby',
       world(sharedLobbyPoint(hub,0,0,buildStorey(placed,hub.f).base+1.32)),3.15,hub.layout.heading+bearing+.46,.08,false),
     lobbyInterior = lobby && {...lobby,interior:true},
+    seating = slide === 'dr04' && bridgeLounges(placed).find(group =>
+      bridgeLoungeCeiling(placed,group) - buildStorey(placed,group.f).base >= 2.55),
+    bridgeLight = seating && (() => {
+      const floor = buildStorey(placed,seating.f).base,
+        anchor = seating.seats[0].route[0], offset = sub(anchor,seating.court),
+        reach = Math.hypot(...offset);
+      if (reach <= .5) return null;
+      const cameraGap = Math.min(3.6,reach+Math.min(.85,seating.passage*.30)),
+        fov = Math.max(68,2*Math.atan(2.19/cameraGap)*180/Math.PI),
+        eye = seating.court.map((value,i)=>value+offset[i]*cameraGap/reach);
+      return inside('Bridge landing · table light',at(eye,floor+1.53),at(seating.court,floor+1.43),fov);
+    })(),
     plaza = plan?.pumphousePlaza,
     forecourt = plaza && shot('Pumphouse forecourt',at(plaza.center,plaza.level+1.25),11,plaza.angle-1.0,.62),
     monuments = plan?.rinseMonuments?.towers ?? [],
@@ -95,7 +107,7 @@ function rationaleSiteViews(scene, site, slide) {
     groups = {
       drTitle:[whole,ring], drWaterCity:[towerDetail,plantedWalk], drSite:[towerDetail,towerRow,wells,plantedWalk],
       dr01:[ring,module,roof], dr02:[module,backRing],
-      dr03:[roof,ring,entry], dr04:[approaches,lobbyInterior,atrium,roofWalk], drAtrium:[atrium,plantedWalk,roof,mast],
+      dr03:[roof,ring,entry], dr04:[approaches,bridgeLight,lobbyInterior,atrium,roofWalk], drAtrium:[atrium,plantedWalk,roof,mast],
       dr05:[forecourt,entry,roofWalk], dr06:[transfer,mast,coaster,ferris], drParcel4:[splash,play,towerRow,ferris],
       dr07:[entry,firehall], dr08:[lobbyInterior,plantedWalk], dr09:[circulation,plantedWalk,whole], dr10:[firehall,backRing],
       drStructure:[cradle,transfer,backRing], dr11:[timber,module,towerDetail], dr12:[roofWalk,whole],

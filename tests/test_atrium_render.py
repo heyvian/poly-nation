@@ -275,7 +275,8 @@ with serve_lab(root) as url, sync_playwright() as p:
         const roundMatGroups = lounges.every(({ f, court, matRadius, seats, axis, passage }, i) => {
           const [x, z] = court;
           return matRadius > 0 && Math.abs(z * Math.cos(axis) - x * Math.sin(axis)) >= passage / 2 + matRadius &&
-            seats.every(({ p, heading, route }) => route.at(-2) === court &&
+            seats.every(({ p, heading, route }) => route.length > 2 &&
+              route.slice(1).every((point,j) => bridgeSeatDistance(court,route[j],point) >= bridgeTableRadius(matRadius)+0.24) &&
               angDist(heading, Math.atan2(court[1] - p[1], court[0] - p[0])) < 1e-6 &&
               Math.hypot(p[0] - x, p[1] - z) > matRadius) &&
             lounges.slice(i + 1).every(other => other.f !== f ||
@@ -305,7 +306,10 @@ with serve_lab(root) as url, sync_playwright() as p:
               vertices = mesh.solid.slice(mat.solid, furniture.solid),
               radii = vertices.flatMap((u, i) => i % 10 === 0 ? [Math.hypot(u - x, vertices[i + 2] - z)] : []),
               ys = mesh.solid.filter((_, i) => i % 10 === 1);
+            const projection = mesh.groups.find(group => group.layer.endsWith('_Bridge_Gathering_Light_Projection'));
             return mat.layer.endsWith('_Bridge_Seating_Rug') && furniture.layer.endsWith('_Bridge_Seating') &&
+              projection && mesh.glass.slice(projection.glass).every(Number.isFinite) &&
+              mesh.glass.length - projection.glass === 12 * 14 * 3 * 30 &&
               Math.abs(Math.max(...radii) - lounge.matRadius) < 1e-6 && Math.max(...ys) === 2.12 && mesh.solid.every(Number.isFinite);
           }),
           openLandings: [2, 4, 5].every(level => circulation.regions.some(region =>
@@ -332,8 +336,9 @@ with serve_lab(root) as url, sync_playwright() as p:
         routes = {nodes: [node], edges: [[{ to: 0, path }]], reachable: new Set([0])},
         courts = fitBridgeLounges(footprint, routes).filter(lounge => lounge.seats.length === 5);
       return courts.length === 2 && courts[0].court[1] * courts[1].court[1] < 0 &&
-        courts.every(({ court, seats }) => seats.every(({ p, heading, route }) =>
-          angDist(heading, Math.atan2(court[1] - p[1], court[0] - p[0])) < 1e-6 && route.at(-2) === court));
+        courts.every(({ court, seats, matRadius }) => seats.every(({ p, heading, route }) =>
+          angDist(heading, Math.atan2(court[1] - p[1], court[0] - p[0])) < 1e-6 &&
+          route.slice(1).every((point,j) => bridgeSeatDistance(court,route[j],point) >= bridgeTableRadius(matRadius)+0.24)));
     }''')
     assert circles
 

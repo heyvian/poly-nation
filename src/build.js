@@ -1285,7 +1285,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   }
   if (layers.slabs || layers.walls) for (const lounge of bridgeLounges(model)) {
     if (lounge.f < floors)
-      drawBridgeLounge(mesh, lounge, buildStorey(model, lounge.f, slabThickness).base + 0.006);
+      drawBridgeLounge(mesh,lounge,buildStorey(model,lounge.f,slabThickness).base+.006,
+        layers.slabs ? bridgeLoungeCeiling(model,lounge,floors,slabThickness) : null);
   }
   if (layers.facade) drawLobbyEntrances(mesh, model, slabThickness, cutY, preview.walkthrough);
   const roofLifts = liftFloors.filter(({ q }) => q.f === model.layers.length);

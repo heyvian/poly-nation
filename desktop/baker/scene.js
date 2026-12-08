@@ -3,7 +3,7 @@
 const DESKTOP_FINISH = {
   brushed:13, patina:14, weatheredWood:15, stucco:16, aggregate:17, textile:18, floor:19,
   soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27, rideLens:28, river:29,
-  privateWindow:30, moduleLens:31, siteLightPool:32, carriageLens:33, warmPaper:34, waterSpray:35
+  privateWindow:30, moduleLens:31, siteLightPool:32, carriageLens:33, warmPaper:34, waterSpray:35, interiorLightPool:36
 };
 
 // Use the actually fitted finish of each cassette, including generated reuse
@@ -66,6 +66,9 @@ function desktopFinishResolver(placed, assignments) {
       room = /Assembly_(Core|Module)_Interior_/.test(layer) ? (accent ? [[accent,F.textile],...furniture] : furniture) : null;
     return (style, blended, rideLens, red, green, blue, gloss) => {
       if (layer === 'Desktop_Site_Light_Pools') return [F.siteLightPool,0,false];
+      if (layer.endsWith('_Bridge_Gathering_Light_Projection')) return [F.interiorLightPool,0,false];
+      if (layer.endsWith('_Bridge_Gathering_Lights')) return [F.warmPaper,0,false];
+      if (/_Bridge_Gathering_(?:Table|Hood)$/.test(layer)) return [F.brushed,0,false];
       if (window.polyNationNativeLife && layer === 'Site_Infinite_Rinse_Clean_Water_Spray') return [F.waterSpray,0,false];
       if (rideLens) return [carriage ? F.carriageLens : F.rideLens,0,false];
       if (layer.endsWith('_Shared_Paper_Pendant') && red > 0.89) return [F.warmPaper,0,false];
@@ -150,6 +153,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
   const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
   const under = (layer, kind, vertices, i) => {
+    if (kind === 'solid' && /_Bridge_Gathering_(?:Table|Tray)$/.test(layer)) return true;
     if (/^(?:Site canal ice|Site_Public_Canal_Ice_Access|Site_Infinite_Rinse_Winter_Practice_Ice)$/.test(layer))
       return vertices[i+4] > 0.55;
     if (ornament.test(layer)) return false;
@@ -497,8 +501,11 @@ async function bakeDesktopProject() {
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36 && (!live || light.fixture !== 'paper')).map(light=>({
         position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),
         reach:light.reach, intensity:light.intensity
-      }))).concat(fixtureLights,exteriorLights,mesh.groups.flatMap(({pick})=>pick?.lobbyPendant
-        ? [{position:point(pick.lobbyPendant),reach:4.5,intensity:1.26,pendant:true}] : []))
+      }))).concat(fixtureLights,exteriorLights,mesh.groups.flatMap(({pick}) => {
+        if (pick?.bridgePendant) return [{position:point(pick.bridgePendant),reach:3.3,intensity:0.85,pendant:true}];
+        if (pick?.lobbyPendant) return [{position:point(pick.lobbyPendant),reach:4.5,intensity:1.26,pendant:true}];
+        return [];
+      }))
     };
     const notes = await fetch(endpoint('__metadata'),{method:'POST',body:JSON.stringify(metadata)});
     if (!notes.ok) throw new Error('Could not write the native scene description.');

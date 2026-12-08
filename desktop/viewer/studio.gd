@@ -21,7 +21,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-08-programme-allocation"
+const SCENE_CACHE_EPOCH = "2026-12-08-bridge-lounge-light"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -1419,7 +1419,7 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 				var material := finishes.for_surface(original, detail)
 				if material != original:
 					mesh.set_surface_override_material(surface,material)
-				if material != null and material == finishes.site_light_pool:
+				if material != null and (material == finishes.site_light_pool or material == finishes.interior_light_pool):
 					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 				if not detail.is_empty() and int(detail[0]) == 35:

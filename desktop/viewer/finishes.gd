@@ -59,6 +59,7 @@ var _water_spray: ShaderMaterial
 var _water_frame := RiverRegistration.ground_to_page([])
 var _water_level := -9999.0
 var site_light_pool: ShaderMaterial
+var interior_light_pool: ShaderMaterial
 
 func has_profiles() -> bool:
 	return not _materials.is_empty()
@@ -80,6 +81,12 @@ func for_surface(original: Material, detail: Array) -> Material:
 			site_light_pool = ShaderMaterial.new()
 			site_light_pool.shader = SiteLightPools
 		return site_light_pool
+	if authored == 36:
+		if interior_light_pool == null:
+			interior_light_pool = ShaderMaterial.new()
+			interior_light_pool.shader = SiteLightPools
+			interior_light_pool.set_shader_parameter("interior",true)
+		return interior_light_pool
 	var profile := clampi(authored, 0, PROFILES.size()-1)
 	var sheen := float(detail[1]) if detail.size() > 1 else 0.0
 	var cross_grain := detail.size() > 2 and bool(detail[2])

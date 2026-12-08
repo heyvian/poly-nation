@@ -4,6 +4,7 @@
 // Each group has an opening toward a public route and inward-facing seats around a shared mat.
 const BRIDGE_SEAT_RADIUS = 1.06;
 const BRIDGE_COMPACT_SCALE = 0.92;
+const bridgeTableRadius = (matRadius) => Math.min(0.38, matRadius * 0.45);
 const bridgeMatOutline = Array.from({ length: 48 }, (_, i) => {
   const angle = i * TAU / 48;
   return [Math.cos(angle), Math.sin(angle)];
@@ -15,6 +16,19 @@ function bridgeSeatDistance(point, from, to) {
   const x = to[0] - from[0], z = to[1] - from[1],
     t = clamp(((point[0] - from[0]) * x + (point[1] - from[1]) * z) / (x * x + z * z || 1), 0, 1);
   return Math.hypot(point[0] - from[0] - t * x, point[1] - from[1] - t * z);
+}
+
+// Stay on the mat while rounding the low table between the corridor and the chair.
+function bridgeSeatRoute(court, matRadius, anchor, entry) {
+  const sweepRadius = bridgeTableRadius(matRadius) + 0.28,
+    heading = ([x,z]) => Math.atan2(z-court[1],x-court[0]),
+    from = heading(anchor), to = heading(entry),
+    turn = mod(to-from+Math.PI,TAU)-Math.PI,
+    steps = Math.max(1,Math.ceil(Math.abs(turn)/0.32)),
+    at = (angle,r) => [court[0]+Math.cos(angle)*r,court[1]+Math.sin(angle)*r],
+    approach = Array.from({length:steps+1},(_,i) => at(from+turn*i/steps,sweepRadius)),
+    stand = Math.hypot(entry[0]-court[0],entry[1]-court[1]);
+  return [anchor,...approach,at(to,Math.max(sweepRadius+0.025,stand))];
 }
 
 function bridgeLounges(model, navigation = null) {
@@ -160,9 +174,10 @@ function fitBridgeLounges(model, { nodes, edges, reachable }) {
         ...seats.map(({ p, scale }) => distance(p, court) - 0.48 * scale));
       while (matRadius >= 0.68 && !bridgeMatOutline.every(([u, v]) => inFloor([x + u * matRadius, z + v * matRadius])))
         matRadius -= 0.08;
-      if (matRadius < 0.68 || selected.some((group) => distance(group.court, court) < group.matRadius + matRadius)) return null;
-      // Record the route from the corridor to the mat and each seat for simulated visitors.
-      return { court, matRadius, seats: seats.map(({ entry, ...seat }) => ({ ...seat, route: [anchor, court, entry] })) };
+      if (matRadius < 0.68 || selected.some((group) => distance(group.court, court) < group.matRadius + matRadius) ||
+          walking.some(([a,b]) => bridgeSeatDistance(court,a,b) < bridgeTableRadius(matRadius)+0.24)) return null;
+      return { court, matRadius, seats: seats.map(({ entry, ...seat }) =>
+        ({ ...seat, route: bridgeSeatRoute(court,matRadius,anchor,entry) })) };
     }
     function findCircle({ count, opening, radii }, scale) {
       for (const { p } of courts) {
@@ -221,7 +236,7 @@ function fitBridgeLounges(model, { nodes, edges, reachable }) {
   return lounges;
 }
 
-function drawBridgeLounge(mesh, lounge, base) {
+function drawBridgeLounge(mesh, lounge, base, ceiling = null) {
   const { quad, box, line, tri } = mesh,
     palette = ['#6e9290', '#957e9e', '#a58160', '#73897a'],
     walnut = rgb('#927058'), plinth = rgb('#526963');
@@ -299,4 +314,91 @@ function drawBridgeLounge(mesh, lounge, base) {
       quad(point(a, 0.71), point(b, 0.71), point(b, 0.75), point(a, 0.75), walnut);
     }
   }
+  drawBridgeTableLight(mesh,lounge,base,ceiling);
+}
+
+// Locate a slab or roof over the centre, leaving lobby voids and lift openings clear.
+function bridgeLoungeCeiling(model, lounge, floors = model.layers.length, thickness = model.slabThickness) {
+  const [x,z] = lounge.court, radius = Math.hypot(x,z), heading = Math.atan2(z,x),
+    collar = 0.18 / radius;
+  for (let level = lounge.f + 1; level <= floors; level++) {
+    if (level === model.layers.length)
+      return buildStorey(model,level-1,thickness).soffit;
+    if (level === floors) break;
+    const voidAbove = lobbyHoles(model.lobby,level).some(([axis,half]) => angDist(axis,heading) < half + collar),
+      gallery = level === 1 && model.lobby.gallery && radius > model.lobby.gallery + 0.18,
+      liftAbove = model.circulation.regions.some(q => q.f === level && q.kind === 'elevator' &&
+        radius < q.R + 0.18 && angDist((q.start+q.end)/2,heading) < (q.end-q.start)/2 + collar);
+    if ((!voidAbove || gallery) && !liftAbove) return buildStorey(model,level-1,thickness).soffit;
+  }
+  return null;
+}
+
+function drawBridgeTableLight(mesh, lounge, base, ceiling) {
+  const [x,z] = lounge.court, radius = bridgeTableRadius(lounge.matRadius), scale = radius / 0.38,
+    layer = `Circulation_L${lounge.f+1}_Bridge_Gathering`, shade = rgb('#60534a'),
+    trim = rgb('#a78057'), rim = rgb('#654a36'), inner = rgb('#8d6141'),
+    opal = rgb('#ffdb9a'), ports = 12, turn = TAU / ports,
+    at = (angle,r,y) => [x+Math.cos(angle)*r,base+y,z+Math.sin(angle)*r];
+  function skin(profile, colour) {
+    for (let i = 0; i < 36; i++) {
+      const a = i * TAU / 36, b = (i+1) * TAU / 36;
+      for (let j = 1; j < profile.length; j++) {
+        const [r,y] = profile[j-1], [R,Y] = profile[j];
+        mesh.quad(at(a,r,y),at(a,R,Y),at(b,R,Y),at(b,r,y),colour);
+      }
+    }
+  }
+  mesh.mark(layer+'_Table','Perforated bronze drum');
+  const wall = radius * .91, aperture = .043 * scale, mid = .355, band = .102, halfWidth = wall * turn / 2;
+  skin([[.75*radius,.016],[.88*radius,.030],[wall,.063],[wall,mid-band+.007]],shade);
+  // Each sector contains an open circular port with a recessed, downward-aimed reveal.
+  const corner = Math.atan2(band,halfWidth),
+    angles = [...Array.from({length:12},(_,i) => (i+.5)*TAU/12),corner,Math.PI-corner,
+      Math.PI+corner,TAU-corner].sort((a,b)=>a-b),
+    section = angles.map(a => {
+      const u = Math.cos(a), v = Math.sin(a),
+        edge = Math.min(halfWidth/Math.abs(u),band/Math.abs(v));
+      return {outer:[u*edge,v*edge],inner:[u*aperture,v*aperture]};
+    }),
+    phase = lounge.axis + turn*.5,
+    panel = (angle,[u,v],recessed=false) => at(angle+u/wall,wall-(recessed ? .031 : 0),mid+v+(recessed ? .016 : 0));
+  for (let i=0;i<ports;i++) {
+    const a = phase+i*turn;
+    for (const [j,p] of section.entries()) {
+      const q = section[(j+1)%section.length];
+      mesh.quad(panel(a,p.outer),panel(a,p.inner),panel(a,q.inner),panel(a,q.outer),shade);
+      mesh.quad(panel(a,p.inner),panel(a,p.inner,true),panel(a,q.inner,true),panel(a,q.inner),inner);
+    }
+  }
+  mesh.mark(layer+'_Tray','Timber tray with a brass lip');
+  skin([[wall,mid+band-.007],[wall,.512],[radius,.546],[radius,.578],[.96*radius,.598],[.66*radius,.598]],rim);
+  skin([[.92*radius,.537],[.99*radius,.549],[.99*radius,.557]],trim);
+  mesh.mark(layer+'_Lights','Frosted amber dome and recessed apertures');
+  const dome = Array.from({length:13},(_,i) => {
+    const angle = i*Math.PI/24;
+    return [.66*radius*Math.cos(angle),.599+.125*Math.sin(angle)];
+  });
+  skin(dome,opal);
+  for (let i=0;i<ports;i++) {
+    const a = phase+i*turn, centre = panel(a,[0,0],true);
+    for (const [j,p] of section.entries())
+      mesh.tri(centre,panel(a,section[(j+1)%section.length].inner,true),panel(a,p.inner,true),opal);
+  }
+  mesh.mark(layer+'_Light_Projection','Warm oval light spots on the mat');
+  const reach = Math.min(radius+.39, lounge.matRadius*.77),
+    length = Math.min(.205,lounge.matRadius-reach-.027), width = Math.min(.083,reach*turn*.27);
+  for (let i=0;i<ports;i++) {
+    const a = phase+i*turn, [u,,v] = at(a,reach,.017),
+      spot = siteLightFootprint([u,v],a,()=>base,length,width,()=>true,.017);
+    drawSiteLightFootprint(mesh,spot,.53);
+  }
+  if (ceiling === null || ceiling < base+2.54) return;
+  const mouth = Math.min(2.49,ceiling-base-.32), soffit = ceiling-base, hood = radius*.70;
+  mesh.mark(layer+'_Hood','Flared ceiling light and mounting collar');
+  skin([[hood,mouth],[hood,mouth+.046],[.128,mouth+.21],[.114,mouth+.27],
+    [.114,soffit-.046],[.164,soffit-.046],[.164,soffit+.008]],shade);
+  skin([[.83*hood,mouth-.005],[hood,mouth],[hood,mouth+.026]],trim);
+  mesh.mark(layer+'_Lights','Warm diffuser beneath the hood',{bridgePendant:[x,base+mouth-.035,z]});
+  skin([[0,mouth+.008],[.81*hood,mouth+.008],[.85*hood,mouth+.031]],opal);
 }
