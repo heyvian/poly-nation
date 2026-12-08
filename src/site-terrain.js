@@ -171,6 +171,16 @@ function siteTerrainHeight(terrain, x, z) {
   return terrain.groundProfile ? terrain.groundProfile(x, z, level) : level;
 }
 
+function siteTerrainColor(a, b, c, datum, low, high, winter) {
+  const mean = (a[1] + b[1] + c[1]) / 3 + datum,
+    t = clamp((mean - low) / Math.max(1, high - low), 0, 1),
+    x = (a[0] + b[0] + c[0]) / 3, z = (a[2] + b[2] + c[2]) / 3,
+    meadow = 0.023 * Math.sin(x * 0.032 + z * 0.017) * Math.cos(z * 0.043 - x * 0.008),
+    grain = 0.009 * Math.sin(x * 0.81 + z * 0.64) * Math.sin(z * 0.57 - x * 0.33);
+  return winter ? [0.89 + t * 0.08, 0.93 + t * 0.04, 0.94 + t * 0.04] :
+    [0.678 + t * 0.065 + meadow * 0.62 + grain, 0.756 + t * 0.048 + meadow + grain, 0.626 + t * 0.059 + meadow * 0.53 + grain];
+}
+
 function siteMoatFootprint(moat, [x, z]) {
   const triangles = [], at = (radius, i) => {
     const angle = i * TAU / MOAT_SEGMENTS;
@@ -329,14 +339,7 @@ function siteAssemblyMesh(
     }) : [];
     if (includeTerrain) mesh.mark('Site terrain');
     function patch(a, b, c) {
-      const mean = (a[1] + b[1] + c[1]) / 3 + datum,
-        t = (mean - low) / Math.max(1, high - low),
-        x = (a[0] + b[0] + c[0]) / 3, z = (a[2] + b[2] + c[2]) / 3,
-        meadow = 0.023 * Math.sin(x * 0.032 + z * 0.017) * Math.cos(z * 0.043 - x * 0.008),
-        grain = 0.009 * Math.sin(x * 0.81 + z * 0.64) * Math.sin(z * 0.57 - x * 0.33);
-      const color = winter ? [0.89 + t * 0.08, 0.93 + t * 0.04, 0.94 + t * 0.04] :
-        [0.678 + t * 0.065 + meadow * 0.62 + grain, 0.756 + t * 0.048 + meadow + grain, 0.626 + t * 0.059 + meadow * 0.53 + grain];
-      mesh.tri(a, b, c, color);
+      mesh.tri(a, b, c, siteTerrainColor(a,b,c,datum,low,high,winter));
       if (!showContours) return;
       const triangle = [a, b, c],
         min = Math.min(a[1], b[1], c[1]),

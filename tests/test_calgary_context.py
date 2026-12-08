@@ -30,17 +30,38 @@ with serve_lab(root, published_defaults=True) as url, sync_playwright() as playw
         const [x,z] = outline[0];
         return {x,z,height,grade};
       });
+      const registration = westVillageLandmarkRegistration(WEST_VILLAGE_LANDMARKS.map(({gps})=>gps));
+      const xz = Array.from({length:81},(_,i)=>i*35-1400), river = meshBuilder();
+      drawCalgaryRiver(river,stock.rivers,{height:()=>0,xs:xz,zs:xz,half:1400},registration,false);
+      const continuation = [1020,1110,1220,1350].map(x => {
+        let crossings = 0;
+        for (let i=0; i<river.solid.length; i+=30) {
+          const p = [i,i+10,i+20].map(j=>[river.solid[j],river.solid[j+2]]);
+          if (Math.min(...p.map(([u])=>u))<x && Math.max(...p.map(([u])=>u))>x) crossings++;
+        }
+        return crossings;
+      });
+      const canopy = meshBuilder();
+      drawCalgaryCanopy(canopy,stock.canopy,()=>0,registration,false);
+      let clearOfDesign = true;
+      for (let i=0; i<canopy.solid.length; i+=30) {
+        const face = [i,i+10,i+20].map(j=>[canopy.solid[j],canopy.solid[j+2]]);
+        if (!outsideWestVillage(face,registration)) { clearOfDesign = false; break; }
+      }
       return {
         count: buildings.length,
         western: stock.westernContext.featureCount,
         areas: Object.fromEntries(areas.map(([name,x,z,u,v]) => [name,
           buildings.filter(b => b.x>=x && b.x<=u && b.z>=z && b.z<=v && b.height>2 && b.grade>990).length
         ])),
-        river: Math.max(...stock.rivers.flat().map(([x])=>x))
+        river: Math.max(...stock.rivers.flat().map(([x])=>x)),
+        continuation, canopy: canopy.solid.length/300, clearOfDesign
       };
     }''')
     assert result['count'] > 80000 and result['western'] > 65000, result
     assert min(result['areas'].values()) >= 110, result
     assert result['river'] > 8000, result
+    assert min(result['continuation']) > 0 and result['canopy'] > 20000, result
+    assert result['clearOfDesign'], result
     browser.close()
     print('Western survey and mapped Bow River loaded:', result)

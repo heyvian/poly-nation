@@ -193,7 +193,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
         fixtureLights.push({position,circuit,part,reach:4,intensity:.61});
       }
       const keyFor = (i, isolated = -1) => {
-        const style = finishes[i/10] || (layer === 'Desktop_Swing_Chain' ? RENDER_SURFACE.steel : 0);
+        const style = group.cityFinish ?? (finishes[i/10] || (layer === 'Desktop_Swing_Chain' ? RENDER_SURFACE.steel : 0));
         const blend = kind === 'glass' && (circuit !== undefined || a[i+9] < 0.99);
         const tile = city ? `city/${group.cityCell ?? Math.floor(a[i]/480) + '/' + Math.floor(a[i+2]/480)}` :
           layer === 'Desktop_Site_Light_Pools' ? layer : binding ? label : presentationPart || bounds(a[i],a[i+1],a[i+2]);

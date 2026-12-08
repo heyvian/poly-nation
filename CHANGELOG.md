@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 0.3.77
+
+- Join the drawn Bow River to the City’s mapped water across the West Village terrain edge. Add low-detail western tree crowns sampled from Calgary’s 2024 canopy survey and carry the site terrain finish across the tile boundary.
+
 ## Studio 0.3.76
 
 - Extend the shared Calgary context west of West Village using the City’s surveyed roof outlines and elevations. The municipal hydrology continues the Bow River through the western neighborhoods. City batches use consistent distance limits and fade at their outer ranges. Studio refreshes the fitted scene once for existing projects.
