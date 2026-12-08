@@ -25,7 +25,7 @@ type releaseChannel struct {
 }
 
 var godotRelease = releaseChannel{
-	"windows-release-latest.json", "desktop-v", studioReleaseAssets,
+	"windows-package-latest.json", "desktop-v", studioChannel,
 	"Poly-Nation-Studio-Windows-x64.zip", "Poly Nation Studio.exe", 240 << 20, 800 << 20,
 }
 
@@ -41,6 +41,7 @@ var releaseDigest = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
 type releaseInfo struct {
 	Tag    string `json:"tag"`
 	Digest string `json:"digest"`
+	Parts  int    `json:"parts,omitempty"`
 }
 
 func version(s string) [3]int {
@@ -109,6 +110,9 @@ func fetchUpdate(installed, storage string, channel releaseChannel, manifestClie
 	if !releaseDigest.MatchString(release.Digest) {
 		return fmt.Errorf("the release feed did not contain a SHA-256 digest")
 	}
+	if release.Parts < 0 || release.Parts > 8 || (release.Parts != 0 && channel.archiveBase != studioChannel) {
+		return fmt.Errorf("the release feed contained an invalid archive part count")
+	}
 	target := filepath.Join(storage, "versions", release.Tag)
 	activate := func() error {
 		return receive(filepath.Join(storage, "next-version.txt"), strings.NewReader(release.Tag))
@@ -127,18 +131,8 @@ func fetchUpdate(installed, storage string, channel releaseChannel, manifestClie
 	if report != nil {
 		report("Downloading Studio " + releaseNumber + "…")
 	}
-	download, err := archiveClient.Get(channel.archiveBase + release.Tag + "/" + channel.archive)
-	if err != nil {
-		return err
-	}
-	defer download.Body.Close()
-	host := download.Request.URL.Hostname()
-	if download.StatusCode != 200 || download.Request.URL.Scheme != "https" ||
-		(host != "raw.githubusercontent.com" && host != "github.com" && host != "release-assets.githubusercontent.com" && host != "objects.githubusercontent.com") {
-		return fmt.Errorf("the release archive could not be retrieved securely")
-	}
 	archive := filepath.Join(draft, "release.zip")
-	if err := receive(archive, io.LimitReader(download.Body, channel.compressedLimit)); err != nil {
+	if err := downloadRelease(archiveClient, archive, channel, release); err != nil {
 		return err
 	}
 	if digest, err := sha256File(archive); err != nil || digest != release.Digest {
@@ -158,6 +152,42 @@ func fetchUpdate(installed, storage string, channel releaseChannel, manifestClie
 		return err
 	}
 	return activate()
+}
+
+func downloadRelease(client *http.Client, path string, channel releaseChannel, release releaseInfo) error {
+	file, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	base := channel.archiveBase + release.Tag + "/" + channel.archive
+	remaining := channel.compressedLimit
+	for part := 1; part <= max(1, release.Parts); part++ {
+		url := base
+		if release.Parts > 0 {
+			url = fmt.Sprintf("%s.part-%02d", base, part)
+		}
+		download, err := client.Get(url)
+		if err != nil {
+			return err
+		}
+		host := download.Request.URL.Hostname()
+		if download.StatusCode != http.StatusOK || download.Request.URL.Scheme != "https" ||
+			(host != "raw.githubusercontent.com" && host != "github.com" && host != "release-assets.githubusercontent.com" && host != "objects.githubusercontent.com") {
+			download.Body.Close()
+			return fmt.Errorf("the release archive could not be retrieved securely (HTTP %d)", download.StatusCode)
+		}
+		count, err := io.Copy(file, io.LimitReader(download.Body, remaining+1))
+		download.Body.Close()
+		if err != nil {
+			return err
+		}
+		if count == 0 || count > remaining {
+			return fmt.Errorf("the release archive contained an invalid part size")
+		}
+		remaining -= count
+	}
+	return file.Close()
 }
 
 func readyRelease(root string, channel releaseChannel) bool {
