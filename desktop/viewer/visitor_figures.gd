@@ -24,7 +24,7 @@ const BENCH := 38.0
 const BENCH_KISS := 39.0
 const HOLD_LEFT := 42
 const HOLD_RIGHT := 43
-const KISS := 40.0
+const BENCH_LEAN := 40.0
 const NECK := 41.0
 const PICNIC := 44.0
 const CATCH := 45.0
@@ -183,6 +183,16 @@ func _load_figure(name: String) -> Dictionary:
 			hand_centres.append(Vector3(position_data.decode_half(anchor),position_data.decode_half(anchor+2),
 				position_data.decode_half(anchor+4)))
 		figure.hand_centres = hand_centres
+	if frames > POLE_FRONT and vertices+1 < width*rows:
+		var lip_texel := vertices+1
+		var first_marker := (int(POLE_BACK)*width*rows+lip_texel)*8
+		if position_data.decode_half(first_marker+6) > .5:
+			var lips := PackedVector3Array()
+			for frame in frames:
+				var at := (frame*width*rows+lip_texel)*8
+				lips.append(Vector3(position_data.decode_half(at),position_data.decode_half(at+2),
+					position_data.decode_half(at+4)))
+			figure.lips = lips
 	if frames > ACTIVITY_START and vertices < width*rows:
 		var marker := (ACTIVITY_START*width*rows+vertices)*8
 		if position_data.decode_half(marker+6) > .5:
@@ -225,6 +235,14 @@ func activity_prop(cast: String, phase: float) -> Vector3:
 func holding_centre(cast: String, right_hand: bool) -> Vector3:
 	var centres: PackedVector3Array = assets.get(cast,{}).get("hand_centres",PackedVector3Array())
 	return centres[int(right_hand)] if centres.size() == 2 else Vector3.ZERO
+
+
+func lip_centre(cast: String, frame: float) -> Vector3:
+	var points: PackedVector3Array = assets.get(cast,{}).get("lips",PackedVector3Array())
+	var lower := floori(frame)
+	if lower < 0 or lower+1 >= points.size():
+		return Vector3.ZERO
+	return points[lower].lerp(points[lower+1],frame-lower)
 
 
 static func _restore_cycles(data: PackedByteArray, stride: int) -> void:

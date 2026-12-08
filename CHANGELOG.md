@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.11
+
+- Use the captured ankle motion during each walking step and the CMU walk’s knee flex after heel strike while keeping the shoe fitted to the ground.
+- Fit standing kisses to each pair’s faces, ease their approach and release together, and add a seated shoulder lean at benches.
+
 ## Studio 1.0.10
 
 - Fit walking motion from the twelve supplied FBX takes to the Studio cast. Adapt two paired kisses and a blown kiss for standing encounters. Stage an older couple on the widened footing of an in-pipe visible in the **Site and water** presentation shot.

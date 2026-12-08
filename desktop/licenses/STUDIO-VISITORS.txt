@@ -31,7 +31,9 @@ https://github.com/cyun9601/CMU-MOCAP-Data/blob/2bedcd3b002488f7053d2b8c42690bed
 
 Studio also samples walking sections from the designer's supplied
 MotionLibrary_WalkCycles FBX archive. The fitted motion adapts the timing and
-upper-body movement to the cast and keeps feet planted along their routes.
+upper-body movement to the cast, adds captured motion of the ankle as each
+foot swings forward, and keeps feet planted along their routes. The CMU
+trial also supplies a reference for knee flex after heel strike.
 
 The standing exchanges adapt Kiss, Kiss(1), Kiss(2), Kiss(3) and Blow A Kiss,
 uploaded by rodgercarr13601 on Sketchfab under CC BY 4.0. Poly Nation aligns
@@ -43,6 +45,10 @@ https://sketchfab.com/3d-models/kiss2-9f72270456f14d73a0776c62c7a7f15a
 https://sketchfab.com/3d-models/kiss3-b1db770e2477447e9bbd07d129579f85
 https://sketchfab.com/3d-models/blow-a-kiss-bbba7fc1b2ba4159afcd8623a29c7b5a
 https://creativecommons.org/licenses/by/4.0/
+
+The standing embrace and seated shoulder lean use Pose Reference studies
+as posing references. Studio uses its own rigged figures and geometry.
+https://posereference.org/poses/couples/
 
 Studio adapts the designer's supplied Sitting Clap, Cheering While
 Sitting, Sitting Drinking, Female Crouch Pose, and Stall Soccerball FBX
@@ -58,3 +64,5 @@ supplied walk FBX directory, sample-visitor-kiss.py with the supplied kiss
 FBX directory, and sample-visitor-activities.py with the supplied activity
 FBX directory. Pass their output through --walk-profiles, --kiss-profiles
 and --activity-profiles when running bake-visitors.py.
+To include the CMU heel-strike loading curve, append --cmu 02_01.amc to the
+sample-visitor-walks.py arguments using the trial linked above.

@@ -35,10 +35,14 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 	var placements := entries.duplicate()
 	if not poles.is_empty():
 		placements.append({"kind":"cattail","style":0,"point":poles[0].point,"bearing":poles[0].bearing})
+	var shoulder_lean_added := false
 	for entry in placements:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([seed, int(entry.style), entry.kind])
 		var kind: String = entry.kind
+		if kind == "bench" and not shoulder_lean_added:
+			kind = "bench-lean"
+			shoulder_lean_added = true
 		var frame := Transform3D(Basis(Vector3.UP, -float(entry.bearing)), SiteMotion.point(entry.point))
 		var roster := [rng.randf() > .4, rng.randf() > .4]
 		match kind:
@@ -55,7 +59,7 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 			"soccer-stall": activity_cast = ["wavy"]
 		var looks: Array[Dictionary] = []
 		var height := rng.randf_range(1.60, 1.83)
-		var social := kind in ["bench", "wall", "trio-bench", "trio-wall", "handhold", "cattail"]
+		var social := kind in ["bench", "bench-lean", "wall", "trio-bench", "trio-wall", "handhold", "cattail"]
 		for i in roster.size():
 			var choices := WOMEN if roster[i] else MEN
 			var cast: String = choices[(int(entry.style) + i) % choices.size()]
@@ -223,6 +227,9 @@ func advance(figures: Figures, time: float, observer: Vector3, people: bool) -> 
 		var phase := time+float(group.phase)
 		match group.kind:
 			"bench", "trio-bench", "wall", "trio-wall": _meet(figures, group, phase, observer)
+			"bench-lean":
+				_person(figures,group,0,Vector3(.025,0,-.22),.10,Figures.BENCH_LEAN,observer)
+				_person(figures,group,1,Vector3(-.015,0,.22),-.20+.10*sin(phase*.39),Figures.BENCH,observer)
 			"bench-spectators":
 				for i in group.looks.size():
 					var gesture := fposmod(phase+i*2.4,12.0)
@@ -261,10 +268,39 @@ func _kiss_against_pole(figures: Figures, time: float, observer: Vector3) -> voi
 	var phase := fposmod(time,KISS_CYCLE)/KISS_CYCLE
 	var partner: Vector3 = group.partner
 	partner.z -= .008
-	var frame := phase*Figures.POLE_FRAMES
+	if not group.has("kiss_offset"):
+		group.kiss_offset = _fit_kiss(figures,group,Figures.POLE_BACK,Figures.POLE_FRONT,Figures.POLE_FRAMES,
+			partner,0.0,PI)
+	partner += group.kiss_offset
+	var frame := _kiss_phase(phase)*Figures.POLE_FRAMES
 	var release := 1.0 - smoothstep(.16,.31,phase)*(1.0-smoothstep(.70,.87,phase))
 	_person(figures,group,0,Vector3.ZERO,.035*release*sin(time*.88),Figures.POLE_BACK+frame,observer)
 	_person(figures,group,1,partner,PI-.045*release*sin(time*.77+.8),Figures.POLE_FRONT+frame,observer)
+
+
+func _kiss_phase(clock: float) -> float:
+	# Let the pair meet, stay close for a breath, then part together.
+	return .44*smoothstep(.04,.34,clock)+.14*smoothstep(.34,.67,clock)+.42*smoothstep(.67,.97,clock)
+
+
+func _fit_kiss(figures: Figures, group: Dictionary, first_pose: float, second_pose: float, span: float,
+		spacing: Vector3, first_heading: float, second_heading: float) -> Vector3:
+	var first: Dictionary = group.looks[0]
+	var second: Dictionary = group.looks[1]
+	var first_lips := figures.lip_centre(first.cast,first_pose+.51*span)
+	var second_lips := figures.lip_centre(second.cast,second_pose+.51*span)
+	if first_lips == Vector3.ZERO or second_lips == Vector3.ZERO:
+		return Vector3.ZERO
+	var first_basis := Basis(Vector3.UP,-first_heading)
+	var second_basis := Basis(Vector3.UP,-second_heading)
+	var first_size: Vector3 = first.size
+	var second_size: Vector3 = second.size
+	var contact := first_basis*(first_lips*first_size)+first_basis.x*.008
+	second_size.y = clampf((contact.y-spacing.y)/second_lips.y,second_size.y*.972,second_size.y*1.028)
+	second.size = second_size
+	var correction := contact-second_basis*(second_lips*second_size)-spacing
+	# Fit once for the whole exchange, keeping the actors' feet in their fitted stance.
+	return Vector3(clampf(correction.x,-.085,.085),0,clampf(correction.z,-.055,.055))
 
 
 func _person(figures: Figures, group: Dictionary, index: int, offset: Vector3, heading: float,
@@ -300,10 +336,16 @@ func _meet(figures: Figures, group: Dictionary, time: float, observer: Vector3) 
 			lerpf(Figures.BENCH,Figures.BENCH_KISS,contact),
 			lerpf(Figures.BENCH,Figures.BENCH_KISS,maxf(right,.58*left))]
 	elif not bench:
-		var frame := fposmod(time,KISS_CYCLE)/KISS_CYCLE*Figures.POLE_FRAMES
+		var frame := _kiss_phase(fposmod(time,KISS_CYCLE)/KISS_CYCLE)*Figures.POLE_FRAMES
 		slots = [Vector3(-.05,0,0),Vector3(.51,0,-.018)]
 		looks = [.065,PI-.065]
 		movements = [Figures.POLE_BACK+frame,Figures.POLE_FRONT+frame]
+		if not group.has("kiss_offset"):
+			var back := Figures.POLE_BACK if trio else Figures.QUICK_KISS_BACK
+			var front := Figures.POLE_FRONT if trio else Figures.QUICK_KISS_FRONT
+			var span := Figures.POLE_FRAMES if trio else Figures.QUICK_KISS_FRAMES
+			group.kiss_offset = _fit_kiss(figures,group,back,front,span,slots[1]-slots[0],looks[0],looks[1])
+		slots[1] += group.kiss_offset
 		if trio:
 			slots.append(Vector3(.08,0,.39))
 			looks.append(-1.86)
@@ -311,7 +353,7 @@ func _meet(figures: Figures, group: Dictionary, time: float, observer: Vector3) 
 		else:
 			var clock := fposmod(time,16.0)
 			if clock < 5.7:
-				var quick := clock/5.7*Figures.QUICK_KISS_FRAMES
+				var quick := _kiss_phase(clock/5.7)*Figures.QUICK_KISS_FRAMES
 				movements = [Figures.QUICK_KISS_BACK+quick,Figures.QUICK_KISS_FRONT+quick]
 			elif clock < 10.8:
 				var gesture := (clock-5.7)/5.1*Figures.BLOW_KISS_FRAMES

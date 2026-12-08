@@ -1,8 +1,9 @@
 """Sample the walking portions of Xsens FBX takes for bake-visitors.py.
 
-Run with blender -b -t 2 -P desktop/scripts/sample-visitor-walks.py -- FBX_FOLDER walk-profiles.json
+Run with blender -b -t 2 -P desktop/scripts/sample-visitor-walks.py -- FBX_FOLDER walk-profiles.json [--cmu 02_01.amc]
 The output contains body motion curves and excludes scene placement and meshes.
 """
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -96,17 +97,53 @@ def profile(joints, start, end, opposite):
     yaw = lambda axis: np.arctan2(axis[:,:2]@front, np.maximum(axis[:,:2]@lateral, .1))
     columns = [hips[:,2]-np.median(hips[:,2]), centre@lateral, yaw(hip_axis),
                yaw(chest_axis)-yaw(hip_axis), chest_axis[:,2], lean[:,:2]@front]
+    shoe_pitch = []
     for side in ("Left","Right"):
         shoulder, elbow, wrist = (sample[side+name] for name in ("Arm","ForeArm","Hand"))
         flex = np.degrees(np.arccos(np.clip(np.sum(unit(elbow-shoulder)*unit(wrist-elbow),axis=1),-1,1)))
         swing = (wrist[:,:2]-shoulder[:,:2])@front
         columns.extend([swing-np.median(swing), flex, sample[side+"Foot"][:,2]-np.min(sample[side+"Foot"][:,2])])
+        foot = sample[side+"ToeBase"]-sample[side+"Foot"]
+        pitch = np.arctan2(foot[:,2],foot[:,:2]@front)
+        support = np.roll(pitch,0 if side == "Left" else POSES//2)[4:9]
+        shoe_pitch.append(np.clip(pitch-np.median(support),-.54,.54))
+    columns.extend(shoe_pitch)
     data = np.column_stack(columns)
     # Ease tiny closures where two measured strikes do not match exactly.
     return np.round(.16*np.roll(data,1,axis=0)+.68*data+.16*np.roll(data,-1,axis=0),5).tolist()
 
 
-folder, output = map(Path, sys.argv[sys.argv.index("--")+1:])
+def cmu_loading_response(path):
+    # The same annotated heel strikes used by the original CMU pelvis curve.
+    frame = 0
+    knees = {"ltibia":{},"rtibia":{}}
+    for row in path.read_text().splitlines():
+        fields = row.split()
+        if not fields:
+            continue
+        if fields[0].isdigit():
+            frame = int(fields[0])
+        elif fields[0] in knees:
+            knees[fields[0]][frame] = float(fields[1])
+    phase = np.arange(POSES)/POSES
+    clock = phase * 132
+    def cycle(side, strike):
+        angles = [knees[side][i] for i in range(strike,strike+133)]
+        return np.interp(clock,np.arange(133),angles)
+    flexion = (cycle("ltibia",134)+cycle("rtibia",68))*.5
+    # Isolate the loading response after the heel touches. The foot solve
+    # supplies the hard ground constraint and the rest of the knee motion.
+    weight = np.sin(np.pi*np.clip(phase/.30,0,1))**2
+    cushion = np.clip(flexion-flexion[0],0,24)/24*weight
+    return np.round(cushion,5).tolist()
+
+
+args = argparse.ArgumentParser(description=__doc__)
+args.add_argument("folder",type=Path)
+args.add_argument("output",type=Path)
+args.add_argument("--cmu",type=Path)
+options = args.parse_args(sys.argv[sys.argv.index("--")+1:])
+folder, output = options.folder, options.output
 profiles = {}
 for path in sorted(folder.glob("*.fbx")):
     take = path.stem.rsplit("-",1)[-1]
@@ -122,4 +159,6 @@ for path in sorted(folder.glob("*.fbx")):
     print(f"{path.name}: {start/FPS:.2f} to {end/FPS:.2f} s",flush=True)
 if not profiles:
     raise SystemExit("No usable walk profiles were found.")
+if options.cmu:
+    profiles["cmu_loading"] = cmu_loading_response(options.cmu)
 output.write_text(json.dumps(profiles, separators=(",", ":"))+"\n")
