@@ -92,6 +92,19 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       const depth = x => sheet.depth[Math.floor(sheet.originY)*sheet.width+Math.floor(sheet.originX+x*sheet.scale)];
       check(Number.isFinite(depth(-3)) && depth(0)===-Infinity && Number.isFinite(depth(3)) && sheet.groundFills.length>0,
         'The plan cut did not keep only the boats below it, or lost the ride or soil fill');
+      const slide = {points:[[0,0,0],[8,0,0]],tubeRadius:1.15}, shell = meshBuilder();
+      drawWaterSlide(shell,slide,null,Infinity,0,slideTubeRings(slide,BUILD_SLIDE_SIDES,true));
+      const tube = drawingGeometry(shell), context = document.createElement('canvas').getContext('2d'),
+        section = (az, normal, offset, scale) => renderDrawing(tube,{az,el:0},[{normal,offset}],
+          {width:11,height:8.5},scale,false,{x:0,y:0},false,drawingPens(),{cutFill:true}),
+        filled = ({cutFills,originX,originY,scale}, x,y) =>
+          cutFills.some(d=>context.isPointInPath(new Path2D(d),originX+x*scale,originY-y*scale));
+      const across = section(0,[1,0,0],1.7,15),
+        atJoint = section(0,[1,0,0],2.77,15),
+        along = section(Math.PI/2,[0,0,1],0,50);
+      check([across,atJoint,along].every(frame=>!filled(frame,0,0) && filled(frame,0,1.144)) &&
+        !filled(across,0,1.135) && !filled(across,0,1.154) && filled(atJoint,0,1.22),
+        'The slide cuts must leave the bore clear and retain the tube wall and thicker joint flange');
       pageAppOpening();
       function pageAppOpening() {
         openDrawingWorkspace.restoreDesign({settings:{...openDrawingWorkspace.exportDesign().settings,

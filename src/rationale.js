@@ -162,7 +162,7 @@ function initRationaleSlides(root, onSlide) {
 
 // Give plan and section lettering enough room on a phone while keeping the slide in place.
 function addRationaleDrawingViewer(root) {
-  const diagrams = [...root.querySelectorAll('.dr-model-figure img[data-project-image]')]
+  const diagrams = [...root.querySelectorAll('.dr-model-figure img:is([data-project-image],[data-rationale-drawing])')]
     .filter(({ dataset }) => !['site','boarding','summer','winter'].includes(dataset.projectImage));
   if (!diagrams.length) return;
   const viewer = document.createElement('dialog');

@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.20
+
+- Show variation 609’s four saved programme relationships and Marine Firehall clustering on a full-width Topology diagram. Explain how the settings guide room, module and lobby placement.
+- Model the waterslide as an open tube with a nominal 12 mm shell. Section cuts show the wall and joint thickness around the open interior.
+
 ## Studio 1.0.19
 
 - Use continuous slide numbering after the cover and remove the older numbers from slide headers and menus.

@@ -2259,6 +2259,7 @@ function drawSwingAboveRoof(b, m, assembly = false) {
 }
 
 const BUILD_SLIDE_SIDES = 36;
+const SLIDE_WALL_THICKNESS = 0.012; // Nominal shell thickness for the construction study, in metres.
 
 // Extend the terminal tube stubs behind the interior face so the wall sleeves meet the route.
 function slideTubeRings(slide, sides, extend = false) {
@@ -2299,7 +2300,12 @@ function drawWaterSlide(
     surface = preview ? slideSurface(preview.assignments) : { hex: '#287fa7', gloss: 0 },
     color = rgb(surface.hex),
     alpha = 1 + surface.gloss,
-    rings = tube ?? slideTubeRings(slide, 12);
+    rings = tube ?? slideTubeRings(slide, 12),
+    inset = SLIDE_WALL_THICKNESS / (2 * slide.tubeRadius),
+    bore = rings.map((ring) => ring.map((point, j) => {
+      const opposite = ring[(j + ring.length / 2) % ring.length];
+      return point.map((value, k) => value + inset * (opposite[k] - value));
+    }));
   mark('Infinite_Rinse_Water_Slide');
   function clippedQuad(vertices) {
     if (vertices.every((p) => p[1] <= maxY)) {
@@ -2321,12 +2327,22 @@ function drawWaterSlide(
     for (let j = 1; j + 1 < out.length; j++) tri(out[0], out[j], out[j + 1], color, solid, alpha);
   }
   for (let i = 1; i < rings.length; i++) {
-    const previous = rings[i - 1],
-      ring = rings[i];
+    const previous = rings[i - 1], ring = rings[i],
+      insidePrevious = bore[i - 1], inside = bore[i];
     for (let j = 0; j < ring.length; j++) {
       const next = (j + 1) % ring.length;
       clippedQuad([previous[j], previous[next], ring[next], ring[j]]);
+      clippedQuad([insidePrevious[next], insidePrevious[j], inside[j], inside[next]]);
     }
+  }
+  // Close the wall at each mouth with an annular rim. Opposite windings on
+  // the inner and outer faces leave the bore open in a filled section.
+  const start = rings[0], startBore = bore[0],
+    end = rings.at(-1), endBore = bore.at(-1);
+  for (let j = 0; j < start.length; j++) {
+    const next = (j + 1) % start.length;
+    clippedQuad([start[j], startBore[j], startBore[next], start[next]]);
+    clippedQuad([end[j], end[next], endBore[next], endBore[j]]);
   }
   if (slide.brackets?.length) {
     const steel = rgb('#56706b'), shoe = rgb('#3d5c57');
@@ -2686,6 +2702,7 @@ function drawSlideLandings(mesh, model, rings, floors, slabThickness) {
 function drawSlideJoints({ mark, quad, tri }, points, radius, color, maxY, minRadius) {
   const spacing = 2.8,
     rim = radius + 0.17,
+    neck = radius - SLIDE_WALL_THICKNESS * 0.5,
     flange = materialTint(color, 0.81),
     bolt = rgb('#c2c6bf');
   let distance = 0,
@@ -2725,19 +2742,20 @@ function drawSlideJoints({ mark, quad, tri }, points, radius, color, maxY, minRa
               flange
             );
             quad(
-              at(first, radius, front),
-              at(last, radius, front),
+              at(first, neck, front),
+              at(last, neck, front),
               edge(last, front),
               edge(first, front),
               flange
             );
             quad(
-              at(last, radius, back),
-              at(first, radius, back),
+              at(last, neck, back),
+              at(first, neck, back),
               edge(first, back),
               edge(last, back),
               flange
             );
+            quad(at(last, neck, front), at(first, neck, front), at(first, neck, back), at(last, neck, back), flange);
           }
         }
         mark('Infinite_Rinse_Slide_Bolts');

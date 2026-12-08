@@ -35,15 +35,10 @@
 <div class="dr-figure-notes"><div><h3>Targets and built area</h3><p>The 20,000 m² baseline includes Infinite Rinse, Love Hotel, Marine Firehall, Daycare and Senior Care. The targets guide the distribution. The actual areas depend on whole modules, usable room sizes and space reserved for access.</p><h3>What enters the budget</h3><p>The greenhouse floor counts once beneath the full-height void. Enclosed retail, rooftop shop storeys, lift and service rooms, lobbies and circulation take up area. The plaza, outdoor gardens and open balconies sit outside the enclosed total. The 80 m² default minimum describes schematic programme zones.</p></div></div>
 </article>
 <article id="dr03" class="dr-section">
-<div class="dr-section-heading"><span>TOPOLOGY</span><h2>Relationships are the design input.</h2><p>The Topology Designer lets the designer specify which programmes should draw together, keep apart or share the building without a preference.</p></div>
-<div class="dr-pair"><figure class="dr-diagram-card">
-  <dl class="dr-relationship-key">
-    <div><dt><i class="dr-relation-swatch attract"></i>Attract</dt><dd><strong>Daycare and Senior care</strong><br>Prefer neighbouring rooms. Where they fit, the rooms can share a lobby.</dd></div>
-    <div><dt><i class="dr-relation-swatch repel"></i>Repel</dt><dd><strong>Love hotel and Daycare</strong><br>Prefer separate thresholds on the same floor.</dd></div>
-    <div><dt><i class="dr-relation-swatch cluster"></i>Cluster</dt><dd><strong>Marine firehall</strong><br>Group rooms and docks of the same programme.</dd></div>
-  </dl>
-  <figcaption>These examples show how a rule can change the plan. Each pair starts neutral. Clustering is off by default.</figcaption>
-</figure><div><h3>Attract, repel and neutral</h3><p>Node distance sets the strength of a pair’s relationship. Attraction favours nearby rooms and docks and can generate shared gathering space. Repulsion prioritizes separation on the same floor, while vertical neighbours and shared public routes are still possible. A neutral pair has no proximity preference.</p><h3>Clustering and priority</h3><p>The designer can cluster any programme. A selected programme groups even at minimum clustering strength, and raising the strength reinforces its tendency to group. Pair relationships still inform the layout at every clustering setting.</p><h3>Marine Firehall</h3><p>Firehall modules fill eligible ground-floor bays first. Each successive floor can carry at most as many as the level immediately below. Clustering can then concentrate them around one part of the ring.</p></div></div>
+<div class="dr-section-heading"><span>TOPOLOGY</span><h2>Relationships are the design input.</h2><p>In Topology Designer, click a link to choose Attract, Repel or Neutral. Drag the programme nodes closer to strengthen a link. The layout uses these preferences to place permanent rooms and removable modules.</p></div>
+<figure class="dr-model-figure"><img src="assets/rationale/programme-topology.webp" data-rationale-drawing width="1440" height="720" alt="Variation 609. Infinite Rinse attracts Marine Firehall at 82%. Senior Care attracts Daycare at 73% and Love Hotel at 79%. Daycare and Love Hotel repel at 62%. Marine Firehall clusters. All other pairs are neutral.">
+<figcaption>Saved Topology Designer settings for variation 609.</figcaption></figure>
+<p class="dr-figure-notes">Attract favours neighbouring rooms and docks and can create a shared lobby where space allows. Repel favours separation on the same floor. Select a programme node to cluster its rooms in one part of the ring and favour stacking its modules nearby.</p>
 </article>
 <article id="dr04" class="dr-section">
 <div class="dr-section-heading"><span>CIRCULATION</span><h2>Attraction becomes a place to gather.</h2><p>The corridor, lobbies and shortcuts shape who passes through, who stops and who can see into another part of the building.</p></div>
@@ -406,6 +401,6 @@
 </div>
 </section>
 <script defer src="src/rationale-origins.js"></script>
-<script defer src="src/rationale.js?v=presentation-cover"></script>
+<script defer src="src/rationale.js?v=topology-drawing"></script>
 <script defer src="src/rationale-page.js"></script>
 </body></html>

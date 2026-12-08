@@ -140,7 +140,7 @@ The designer can cluster any programme. A selected programme groups even at mini
 
 Firehall modules fill eligible ground-floor bays first. Each successive floor can carry at most as many as the level immediately below. Clustering can then concentrate them around one part of the ring.
 
-*Figure. Example topology relationships and clustering settings.*
+*Figure. Saved Topology Designer settings for variation 609. Infinite Rinse attracts Marine Firehall. Senior Care attracts Daycare and Love Hotel. Daycare and Love Hotel repel. The other pairs are neutral, and only Marine Firehall clusters.* [Topology diagram](../assets/rationale/programme-topology.webp)
 
 ## Attraction becomes a place to gather.
 
@@ -224,7 +224,7 @@ The swing ship hangs from a truss between dry-bank frames. People board from a f
 
 ### A slide with two rooms
 
-The slide leaves an upper Infinite Rinse room from a stepped boarding platform. The tube has bolted sections and fitted sleeves at both façade crossings. The lower room receives the tube into a longer pool aligned to its direction of travel. The basin is drawn to fit the room.
+The slide leaves an upper Infinite Rinse room from a stepped boarding platform. The tube has bolted sections and fitted sleeves at both façade crossings. Sections distinguish the open interior, the nominal 12 mm shell and the thicker joint flanges. The lower room receives the tube into a longer pool aligned to its direction of travel. The basin is drawn to fit the room.
 
 ### Climb and return
 
