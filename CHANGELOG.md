@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.16
+
+- Seat two visitors on a warming bench beside the practice rink to chat on **Seasons and comfort**.
+
 ## Studio 1.0.15
 
 - Give Studio walkers and wheelchair users destinations across the building and site. Spread pedestrians across the usable path width, yield to visitors and the walking camera, and open doors as visitors approach.

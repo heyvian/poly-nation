@@ -10,6 +10,8 @@ const LEATHER := Color("#353130")
 const STEEL := Color("#91a3a5")
 const YELLOW := Color("#cb9250")
 const KISS_CYCLE := 8.4
+# Relative to the baked centre of the practice ice. See drawSiteRinseParks.
+const RINK_BENCHES := [Vector3(-1.79,.437,5.26), Vector3(1.79,.437,5.26)]
 
 var groups: Array[Dictionary] = []
 var person_count := 0
@@ -122,10 +124,15 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 	for court in courts:
 		var looks: Array = [Figures.generated_look(seed,"winter-court/%d/0" % winter_courts.size(),"walk"),
 			Figures.generated_look(seed,"winter-court/%d/1" % winter_courts.size(),"walk")]
+		if court.rink:
+			for i in looks.size():
+				# Both meshes have the seated poses. Keep shoe height close to the paving.
+				looks[i].cast = ["short","curly"][i]
+				looks[i].size.y = .96
 		for look in looks:
 			capacities[look.cast] = int(capacities.get(look.cast,0))+1
 		winter_courts.append({"kind":"winter-court","rink":court.rink,"looks":looks,"styled":true,
-			"frame":Transform3D(Basis(Vector3.UP,-float(court.bearing)),SiteMotion.point(court.point))})
+			"frame":Transform3D(Basis(Vector3.UP,-float(court.bearing)),SiteMotion.point(court.point)), "bench":0})
 
 func focus_winter_court(camera: Camera3D) -> void:
 	active_court = -1
@@ -144,6 +151,19 @@ func focus_winter_court(camera: Camera3D) -> void:
 		if rank < best:
 			best = rank
 			active_court = i
+	if active_court < 0 or not winter_courts[active_court].rink:
+		return
+	var court := winter_courts[active_court]
+	var frame: Transform3D = court.frame
+	best = INF
+	for i in RINK_BENCHES.size():
+		var seat: Vector3 = frame*(RINK_BENCHES[i]+Vector3.UP*.56)
+		if not camera.is_position_in_frustum(seat):
+			continue
+		var rank := camera.unproject_position(seat).distance_to(center)
+		if rank < best:
+			best = rank
+			court.bench = i
 
 func focus_cattail(camera: Camera3D) -> void:
 	if cattail_couple.is_empty():
@@ -292,18 +312,19 @@ func advance(figures: Figures, time: float, observer: Vector3, people: bool) -> 
 					_person(figures, group, i, offset, angle+PI+.08*sin(phase*.39+i), pose, observer)
 
 func _use_winter_court(figures: Figures, court: Dictionary, time: float, observer: Vector3) -> void:
+	if court.rink:
+		var bench: Vector3 = RINK_BENCHES[court.bench]
+		for i in 2:
+			var side := float(i*2-1)
+			var turn := .43+.063*sin(time*.62+i*2.1)
+			var pose := Figures.BENCH if i == 0 else Figures.BENCH_LEAN
+			_person(figures,court,i,bench+Vector3(side*.43,0,-.04),-PI*.5-side*turn,pose,observer)
+		return
 	for i in 2:
 		var phase := time*.56+float(i)*PI
-		if court.rink:
-			var radius := Vector2(5.5,2.46) if i == 0 else Vector2(4.15,1.57)
-			var offset := Vector3(cos(phase)*radius.x,0,sin(phase)*radius.y)
-			var tangent := Vector3(-sin(phase)*radius.x,0,cos(phase)*radius.y)
-			var heading := atan2(tangent.z,tangent.x)
-			_person(figures,court,i,offset,heading,Figures.GLIDE,observer)
-		else:
-			var offset := Vector3(-1.58+float(i)*2.35,0,-1.25+.15*sin(phase))
-			var pose := Figures.PICNIC if i == 0 else Figures.BENCH_LEAN
-			_person(figures,court,i,offset,.53-float(i)*1.25,pose,observer)
+		var offset := Vector3(-1.58+float(i)*2.35,0,-1.25+.15*sin(phase))
+		var pose := Figures.PICNIC if i == 0 else Figures.BENCH_LEAN
+		_person(figures,court,i,offset,.53-float(i)*1.25,pose,observer)
 
 func _captured_prop(figures: Figures, group: Dictionary, time: float, duration: float, offset: Vector3,
 		fallback: float, observer: Vector3, prop: MeshInstance3D) -> void:
