@@ -1,15 +1,21 @@
 'use strict';
 
 const exploreWorkspace = (() => {
-  const panel = $('explorePhase'), canvas = $('exploreCanvas'), status = $('exploreStatus'), cityStatus = $('exploreCityStatus'),
+  const panel = $('explorePhase'), world = $('worldPhase'), cutPanel = $('renderPhase'), canvas = $('exploreCanvas'),
+    status = $('exploreStatus'), cityStatus = $('exploreCityStatus'), sceneStatus = $('exploreSceneStatus'),
     interact = $('exploreAction'), liftField = $('exploreLiftField'), liftLevel = $('exploreLiftLevel'), liftHint = $('exploreLiftHint'),
     lookButton = $('exploreLook'), recordButton = $('exploreRecord'), saveButton = $('exploreSave'),
     recordStatus = $('exploreRecordStatus'), recordSpeed = $('exploreRecordSpeed'), daylight = $('exploreDaylight'),
-    clock = $('exploreClock'), eyeHeight = 1.64, keys = new Set(), touch = new Set();
+    clock = $('exploreClock'), cityToggle = $('worldCityContext'), resolution = $('exploreResolution'),
+    frame = $('worldExtent'), eyeHeight = 1.64, keys = new Set(), touch = new Set();
   const camera = { eye: [0,eyeHeight,0], az: 0, el: 0, fov: 60 };
-  let context, renderer, scene, citySource, ground, graph, toWorld, start, feet, rides = [],
+  const orbit = { az: -0.84, el: 0.57, zoom: 1, pan: 0, panX: 0 },
+    drone = { eye: null, az: 0, el: 0, fov: 60 }, coarsePointer = matchMedia('(pointer: coarse)');
+  let navigation = 'orbit', orbitFitted = false, previousWalk, fallback, lightStamp, transmission, movingUntil = 0,
+    context, renderer, scene, citySource, ground, graph, toWorld, start, feet, rides = [],
     source, signature, opening = 0, queued, passenger, nearby, displayedAction, requestedView, access, liftTrip,
-    yaw = 0, pitch = 0, lastTick = 0, lastPaint = 0, viewDirty = false, drag, recording, lastClip, daylightMinutes, roofEnvelope;
+    yaw = 0, pitch = 0, lastTick = 0, lastPaint = 0, lastCanvasPaint = 0,
+    viewDirty = false, drag, recording, lastClip, daylightMinutes, roofEnvelope;
 
   const heading = (a, e = 0) => [Math.cos(a)*Math.cos(e), Math.sin(e), Math.sin(a)*Math.cos(e)];
   const azimuth = ([x,,z]) => Math.atan2(z,x);
@@ -17,15 +23,22 @@ const exploreWorkspace = (() => {
     Math.hypot(p[0]-q[0],p[2]-q[2]) <= range;
 
   function present() {
-    if (!scene || !renderer || panel.hidden) return;
+    if (!scene || world.hidden || panel.hidden) return;
+    lastCanvasPaint = performance.now();
     const settings = openRenderWorkspace.exportDesign();
     const cycling = Number(daylight.value) > 0;
     if (daylightMinutes !== undefined) scene.conditions = siteWorkspace.renderConditions(daylightMinutes);
     if (clock.textContent !== scene.conditions.clock) clock.textContent = scene.conditions.clock;
-    scene.mesh.renderLighting.roofTransmission = renderRoofTransmission(roofEnvelope,scene.conditions.light);
+    const stamp = `${scene.conditions.date}/${Math.floor(scene.conditions.minutes/5)}`;
+    if (lightStamp !== stamp) {
+      lightStamp = stamp;
+      transmission = renderRoofTransmission(roofEnvelope,scene.conditions.light);
+    }
+    scene.mesh.renderLighting.roofTransmission = transmission;
     lightRenderScene(scene.mesh, scene.conditions, settings.daylight / 100, settings.interior / 100, cycling);
+    if (!renderer) return paintSoftware(scene.mesh,fallback,orbit,canvas,1);
     renderer.lengths.swing_companions = 0;
-    if (passenger?.ride.drawCompanions) {
+    if (navigation === 'walk' && passenger?.ride.drawCompanions) {
       const people = meshBuilder();
       passenger.ride.drawCompanions(people,passenger.seat);
       if (scene.mesh.motionPlacement) placeMotionVertices(people.solid,0,people.solid.length,scene.mesh.motionPlacement);
@@ -34,8 +47,37 @@ const exploreWorkspace = (() => {
       context.bufferData(context.ARRAY_BUFFER,new Float32Array(people.solid),context.DYNAMIC_DRAW);
       renderer.lengths.swing_companions = people.solid.length / 10;
     }
-    paintWebGL(canvas, context, renderer, camera, canvas, Math.min(1.4, devicePixelRatio || 1));
+    const active = navigation === 'orbit' ? orbit : navigation === 'drone' ? drone : camera,
+      moving = performance.now() < movingUntil,
+      cap = resolution.value === 'full' ? 1.8 : resolution.value === 'reduced' ? .8 :
+        moving && !recording ? .8 : coarsePointer.matches ? 1 : 1.25,
+      dpi = Math.min(cap,devicePixelRatio || 1);
+    paintWebGL(canvas, context, renderer, active, canvas, dpi);
     recording?.capture?.(performance.now());
+  }
+
+  function markMotion() {
+    if (resolution.value === 'auto' && !recording) movingUntil = performance.now() + 170;
+    viewDirty = true;
+  }
+
+  function fitOrbit() {
+    if (!scene) return;
+    if (scene.district) siteWorkspace.fitParcel(scene.mesh,source,orbit,canvas,scene.motion,frame.value==='building',frame.value==='district');
+    else fitModel(scene.mesh,orbit,canvas);
+    orbitFitted = true;
+    present();
+  }
+
+  function resetDrone() {
+    if (!scene) return;
+    const aspect = canvas.clientWidth/Math.max(1,canvas.clientHeight),
+      {target,back,half} = modelProjection(scene.mesh,orbit,aspect), distance = clamp(half*1.7,45,750);
+    drone.eye = target.map((value,i)=>value+back[i]*distance);
+    drone.az = orbit.az;
+    drone.el = clamp(orbit.el,0,.98);
+    drone.eye[1] = Math.max(drone.eye[1],(scene.placed.sitePlan?.foundation ?? 0)+12);
+    present();
   }
 
   function syncCamera() {
@@ -211,7 +253,7 @@ const exploreWorkspace = (() => {
   }
 
   function action() {
-    if (!scene) return;
+    if (!scene || navigation !== 'walk' || !access) return;
     updateAction();
     if (interact.disabled) return;
     if (liftTrip?.selecting) useLift();
@@ -264,21 +306,37 @@ const exploreWorkspace = (() => {
     const has = (...ids) => ids.some(id => keys.has(id) || touch.has(id));
     const turn = Number(has('ArrowRight','KeyL'))-Number(has('ArrowLeft','KeyJ')),
       tilt = Number(has('KeyI'))-Number(has('KeyK'));
-    yaw += turn*dt*1.72;
-    pitch = clamp(pitch+tilt*dt*1.38,-1.39,1.39);
+    if (navigation === 'drone') {
+      drone.az += turn*dt*1.72;
+      drone.el = clamp(drone.el-tilt*dt*1.38,-1.48,1.48);
+      const forward = Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown')),
+        sideways = Number(has('KeyD'))-Number(has('KeyA')), climb = Number(has('KeyE'))-Number(has('KeyQ'));
+      if (forward || sideways || climb || turn || tilt) {
+        const {back,right} = orbitBasis(drone), speed = (has('ShiftLeft','ShiftRight') ? 82 : 20)*dt,
+          terrain = scene.placed.sitePlan?.terrain;
+        drone.eye = drone.eye.map((p,i)=>p+speed*(-back[i]*forward+right[i]*sideways+(i===1 ? climb : 0)));
+        const [x,,z] = drone.eye, floor = terrain ? siteTerrainHeight(terrain,x,z) : 0;
+        drone.eye[1] = clamp(drone.eye[1],floor+1.15,1800);
+        markMotion();
+      }
+    } else if (navigation === 'walk') {
+      yaw += turn*dt*1.72;
+      pitch = clamp(pitch+tilt*dt*1.38,-1.39,1.39);
+    }
     const lifting = Boolean(liftTrip);
     if (liftTrip) advanceLift(dt);
     else if (passenger) {
       passenger.elapsed += dt;
       if (passenger.ride.duration ? passenger.elapsed >= passenger.ride.duration :
           passenger.ride.unloading?.() || passenger.exiting && passenger.ride.docked(passenger.seat)) leaveRide();
-    } else {
+    } else if (navigation === 'walk' && ground) {
       const u = Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown')),
         v = Number(has('KeyD'))-Number(has('KeyA')), stride = (has('ShiftLeft','ShiftRight') ? 5.1 : 2.65)*dt;
       if ((u || v) && stride) {
         const dx = Math.cos(yaw)*u-Math.sin(yaw)*v, dz = Math.sin(yaw)*u+Math.cos(yaw)*v,
           run = stride/Math.hypot(u,v), steps = Math.ceil(stride/0.14);
         for (let i = 0; i < steps; i++) feet = ground.step(feet,dx*run/steps,dz*run/steps);
+        markMotion();
       }
       if (queued) {
         if (!around(feet,queued.anchor,queued.range)) {
@@ -287,32 +345,48 @@ const exploreWorkspace = (() => {
         } else if (queued.docked()) board(queued);
       }
     }
-    const doorsMoving = access.updateEntryDoors(feet, dt);
-    syncCamera();
-    updateAction();
+    const doorsMoving = access && feet && access.updateEntryDoors(feet, dt);
+    if (navigation === 'walk' && access) {
+      if (turn || tilt) markMotion();
+      syncCamera();
+      updateAction();
+    }
     if (now-lastPaint < 32) return false;
     lastPaint = now;
-    const changed = duration > 0 || viewDirty || animated || doorsMoving || lifting || Boolean(passenger || keys.size || touch.size || recording);
+    const settled = movingUntil > 0 && now >= movingUntil;
+    if (settled) movingUntil = 0;
+    const changed = settled || duration > 0 || viewDirty || animated || doorsMoving || lifting || Boolean(passenger || recording);
     viewDirty = false;
     return changed;
   }
 
-  registerModelMotion(panel, () => scene ? { mesh: scene.mesh, context, renderer, cut: Infinity, present, tick } : null);
+  function paintMotion() {
+    if (performance.now()-lastCanvasPaint >= (coarsePointer.matches && !recording ? 44 : 24)) present();
+    else viewDirty = true;
+  }
+
+  registerModelMotion(world, () => scene && !panel.hidden ?
+    { mesh:scene.mesh,context,renderer,cut:Infinity,present:paintMotion,tick } : null);
 
   function look(dx,dy) {
-    yaw = mod(yaw+dx*0.0026,TAU);
-    pitch = clamp(pitch-dy*0.0026,-1.39,1.39);
-    viewDirty = true;
+    if (navigation === 'drone') {
+      drone.az = mod(drone.az+dx*.0026,TAU);
+      drone.el = clamp(drone.el+dy*.0026,-1.48,1.48);
+    } else {
+      yaw = mod(yaw+dx*.0026,TAU);
+      pitch = clamp(pitch-dy*.0026,-1.39,1.39);
+    }
+    markMotion();
   }
 
   const moveKeys = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight',
-    'KeyI','KeyJ','KeyK','KeyL','ShiftLeft','ShiftRight']);
+    'KeyI','KeyJ','KeyK','KeyL','KeyQ','KeyE','ShiftLeft','ShiftRight']);
   document.addEventListener('keydown', event => {
-    if (!scene || panel.hidden || event.ctrlKey || event.altKey || event.metaKey ||
+    if (!scene || !renderer || panel.hidden || world.hidden || navigation === 'orbit' || event.ctrlKey || event.altKey || event.metaKey ||
         event.target.closest?.('select,input,textarea,[contenteditable],dialog')) return;
-    if (event.code === 'KeyE' && !event.repeat) {
+    if (event.code === 'KeyE' && navigation === 'walk') {
       event.preventDefault();
-      action();
+      if (!event.repeat) action();
     } else if (moveKeys.has(event.code)) {
       keys.add(event.code);
       event.preventDefault();
@@ -329,7 +403,7 @@ const exploreWorkspace = (() => {
     if (scene && document.pointerLockElement === canvas) look(event.movementX,event.movementY);
   });
   lookButton.onclick = async () => {
-    if (!scene) return;
+    if (!scene || navigation === 'orbit') return;
     if (document.pointerLockElement === canvas) return document.exitPointerLock();
     canvas.focus();
     try {
@@ -343,7 +417,7 @@ const exploreWorkspace = (() => {
     if (!panel.hidden) status.textContent = 'Drag the view to look around.';
   });
   canvas.addEventListener('pointerdown', event => {
-    if (!scene || event.button !== 0 || document.pointerLockElement === canvas) return;
+    if (!scene || navigation === 'orbit' || event.button !== 0 || document.pointerLockElement === canvas) return;
     canvas.focus();
     canvas.setPointerCapture(event.pointerId);
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
@@ -368,7 +442,7 @@ const exploreWorkspace = (() => {
   function syncRecording() {
     const speed = Number(recordSpeed.value), hyperlapse = speed > 1;
     recordSpeed.disabled = !scene || Boolean(recording);
-    recordButton.textContent = recording ? 'Stop recording' : hyperlapse ? 'Record hyperlapse' : 'Record walk';
+    recordButton.textContent = recording ? 'Stop recording' : hyperlapse ? 'Record hyperlapse' : 'Record view';
     recordButton.setAttribute('aria-pressed',String(Boolean(recording)));
     recordButton.disabled = !scene || (hyperlapse ? !canvas.toBlob : !canvas.captureStream || !window.MediaRecorder);
     saveButton.disabled = Boolean(recording) || !lastClip;
@@ -397,6 +471,7 @@ const exploreWorkspace = (() => {
       syncRecording();
     }
     try {
+      movingUntil = 0;
       present();
       if (speed > 1) {
         recording = recordExploreHyperlapse(canvas,speed,finished);
@@ -436,8 +511,25 @@ const exploreWorkspace = (() => {
   interact.onclick = action;
   $('exploreReset').onclick = returnToEntrance;
   $('exploreLoadTerrain').onclick = () => $('loadSite').click();
+  $('exploreDroneReset').onclick = resetDrone;
+  $('worldFit').onclick = frame.onchange = () => { fitOrbit(); queueSave(); };
+  resolution.onchange = () => { present(); queueSave(); };
+  cityToggle.onchange = () => {
+    if (scene?.district) syncCityContext(true,scene.placed.sitePlan.terrain,scene.conditions.winter);
+    present();
+    queueSave();
+  };
+
+  bindModelCamera({
+    canvas, getCamera: () => orbit, getMesh: () => scene?.mesh,
+    enabled: () => navigation === 'orbit' && Boolean(scene) && !panel.hidden && !world.hidden,
+    onChange: () => { markMotion(); present(); queueSave(); },
+    panLimit: WEST_VILLAGE_PLAN.terrainSize, minimumFrameHeight: 0.85, zoomToPointer: true,
+    buttons: { axo:'worldAxo', plan:'worldPlan', side:'worldSide' }
+  });
 
   function syncCityContext(district, terrain, winter) {
+    if (!renderer) return;
     if (!district) {
       if (renderer.city) context.deleteBuffer(renderer.city.buffer);
       renderer.city = citySource = null;
@@ -445,7 +537,15 @@ const exploreWorkspace = (() => {
       return;
     }
     const registration = siteWorkspace.registration;
-    if (citySource?.terrain === terrain && citySource.registration === registration && citySource.winter === winter) return;
+    if (!cityToggle.checked) {
+      cityStatus.hidden = true;
+      if (renderer.city) renderer.city.visible = false;
+      return;
+    }
+    if (citySource?.terrain === terrain && citySource.registration === registration && citySource.winter === winter) {
+      if (citySource.installed) renderer.city.visible = true;
+      return;
+    }
     const pending = citySource = { terrain,registration,winter };
     if (renderer.city) renderer.city.visible = false;
     cityStatus.textContent = 'Loading Calgary context…';
@@ -453,32 +553,63 @@ const exploreWorkspace = (() => {
     loadCalgaryMassing().then(stock=>{
       if (citySource !== pending) return;
       uploadWebGLCity(context,renderer,terrain,registration,winter,stock);
+      pending.installed = true;
+      renderer.city.visible = cityToggle.checked;
       cityStatus.hidden = true;
       present();
     }).catch(()=>{
       if (citySource !== pending) return;
       citySource = null;
-      cityStatus.textContent = 'Calgary context could not load. Reopen Explore to try again.';
+      cityStatus.textContent = 'Calgary context could not load. Toggle it in Display to try again.';
+      cityStatus.hidden = !cityToggle.checked;
     });
   }
 
+  function prepareWalk() {
+    if (!scene || !renderer) return;
+    if (!ground) {
+      const { placed } = scene;
+      ground = exploreGround(scene.mesh);
+      graph = buildNavigation(placed);
+      access = prepareExploreAccess(scene,graph,toWorld,ground,context,renderer);
+      const entry = graph.nodes[graph.entry] ?? graph.nodes.find(node=>node.kind==='lobby' && node.f===0),
+        landing = toWorld(entry?.p ?? [placed.R+4,0,0]), toward = entry && graph.edges[entry.id][0]?.path.at(-1);
+      landing[1] = ground.surface(landing[0],landing[2],landing[1],.75,1.4) ?? landing[1];
+      start = {feet:landing,yaw:azimuth(sub(toward ? toWorld(toward) : toWorld([0,0,0]),landing))};
+      rides = exploreRides(scene,graph,toWorld);
+    }
+    const previous = requestedView ?? previousWalk;
+    if (previous || !feet) {
+      const level = previous && ground.surface(previous.feet[0],previous.feet[2],previous.feet[1],.40,.65);
+      feet = level == null ? [...start.feet] : [previous.feet[0],level,previous.feet[2]];
+      yaw = level == null ? start.yaw : previous.yaw;
+      pitch = level == null ? 0 : previous.pitch;
+      requestedView = previousWalk = null;
+    }
+    status.textContent = scene.district ? 'Walk to a loading platform to board.' : 'Load site terrain to explore West Village.';
+    access.updateEntryDoors(feet,1);
+    syncCamera();
+    updateAction();
+    $('exploreReset').disabled = false;
+  }
+
   function build(model, materials, next) {
-    context = canvas.getContext('webgl',{ antialias: true, alpha: false, stencil: true, preserveDrawingBuffer: true });
-    renderer ??= createWebGLRenderer(context);
-    if (!renderer) {
-      status.textContent = 'Explore needs WebGL for the first-person Render view.';
-      return;
+    if (!renderer && !fallback) {
+      context = canvas.getContext('webgl',{antialias:true,alpha:false,stencil:true,preserveDrawingBuffer:true});
+      renderer = createWebGLRenderer(context);
+      if (!renderer) fallback = createSoftwareRenderer(canvas);
     }
     source = model;
     signature = next;
-    const previous = requestedView ?? (feet && !passenger ? { feet: liftTrip?.from.landing ?? feet,yaw,pitch } : null);
-    requestedView = null;
     if (scene) {
       stopRecording();
-      scene = ground = graph = renderer.mesh = null;
+      if (feet) previousWalk = {feet:liftTrip?.from.landing ?? passenger?.landing ?? feet,yaw,pitch};
+      scene = null;
+      if (renderer) renderer.mesh = null;
+      ground = access = graph = feet = start = passenger = queued = liftTrip = null;
       rides = [];
     }
-    scene = buildRenderScene(model,materials,{ moduleInteriors: true, walkthrough: true, extent:'district' });
+    scene = buildRenderScene(model,materials,{moduleInteriors:true,walkthrough:true,extent:'district',gpu:Boolean(renderer)});
     scene.mesh.explorePeople ??= new Map();
     const { placed,district } = scene, plan = placed.sitePlan;
     toWorld = district ? ([x,y,z]) => {
@@ -493,52 +624,111 @@ const exploreWorkspace = (() => {
         return cycle.frame?.unload && !passenger && feet && craneCycleWithinDock(dock, craneCycleLocalFeet(scene.mesh,feet));
       };
     }
-    ground = exploreGround(scene.mesh);
-    graph = buildNavigation(placed);
-    access = prepareExploreAccess(scene,graph,toWorld,ground,context,renderer);
-    const entry = graph.nodes[graph.entry] ?? graph.nodes.find(node => node.kind === 'lobby' && node.f === 0),
-      landing = toWorld(entry?.p ?? [placed.R+4,0,0]), toward = entry && graph.edges[entry.id][0]?.path.at(-1);
-    landing[1] = ground.surface(landing[0],landing[2],landing[1],0.75,1.4) ?? landing[1];
-    start = { feet: landing, yaw: azimuth(sub(toward ? toWorld(toward) : toWorld([0,0,0]),landing)) };
-    rides = exploreRides(scene,graph,toWorld);
-    passenger = queued = liftTrip = null;
-    const level = previous && ground.surface(previous.feet[0],previous.feet[2],previous.feet[1],0.40,0.65);
-    if (level != null) {
-      feet = [previous.feet[0],level,previous.feet[2]];
-      yaw = previous.yaw;
-      pitch = previous.pitch;
-    } else {
-      feet = [...start.feet];
-      yaw = start.yaw;
-      pitch = 0;
-    }
-    status.textContent = district ? 'Walk to a loading platform to board.' : 'Load site terrain to explore West Village.';
     $('exploreLoadTerrain').hidden = district;
-    lookButton.disabled = $('exploreReset').disabled = false;
+    sceneStatus.hidden = Boolean(renderer);
+    sceneStatus.textContent = renderer ? '' : 'Walk and Drone need WebGL. Orbit is available.';
+    for (const id of ['exploreWalk','exploreDrone']) $(id).disabled = !renderer;
+    lookButton.disabled = !renderer;
     daylight.disabled = false;
     syncRecording();
     roofEnvelope = climateEnvelope(placed,scene.conditions.winter);
+    lightStamp = null;
     prepareCompanionMotion(scene.mesh,placed,context,renderer,Infinity,district);
-    access.updateEntryDoors(feet,1);
-    syncCamera();
-    updateAction();
-    scene.mesh.perspectiveRanges = exploreDrawRanges(scene.mesh,scene.motion);
+    if (renderer) scene.mesh.perspectiveRanges = exploreDrawRanges(scene.mesh,scene.motion);
     syncCityContext(district,plan?.terrain,scene.conditions.winter);
+    if (!orbitFitted) fitOrbit();
+    setNavigation(renderer ? navigation : 'orbit',false);
     present();
   }
 
+  const modes = [...panel.querySelectorAll('[data-explore-navigation]')],
+    sharedLightControls = [['exploreSeason','siteSeason'],['exploreSunDate','siteSunDate'],['exploreSunTime','siteSunTime']];
+  for (const [id,siteId] of sharedLightControls) {
+    const control = $(id), original = $(siteId);
+    for (const event of siteId === 'siteSunTime' ? ['input','change'] : ['change'])
+      control.addEventListener(event,() => {
+        original.value = control.value;
+        original.dispatchEvent(new Event(event));
+      });
+  }
+  function syncLightingControls() {
+    for (const [id,siteId] of sharedLightControls) $(id).value = $(siteId).value;
+  }
+
+  function syncNavigation() {
+    const section = navigation === 'section';
+    world.hidden = section;
+    cutPanel.hidden = !section;
+    panel.dataset.navigation = navigation;
+    for (const button of modes) button.setAttribute('aria-pressed',String(button.dataset.exploreNavigation===navigation));
+    $('openRender').setAttribute('aria-pressed',String(section));
+    $('exploreNavigation').hidden = $('exploreDisplay').hidden = section;
+    $('exploreSectionControls').hidden = !section;
+    $('exploreLoadTerrain').hidden = section || siteWorkspace.hasTerrain;
+    $('exploreOrbitControls').hidden = $('exploreOrbitActions').hidden = navigation !== 'orbit';
+    $('exploreWalkControls').hidden = navigation !== 'walk';
+    $('exploreDroneControls').hidden = navigation !== 'drone';
+    lookButton.hidden = section || navigation === 'orbit';
+    for (const control of [daylight,recordSpeed,recordButton,saveButton])
+      (control.closest('label') ?? control).hidden = section;
+    if (section) {
+      cityStatus.hidden = true;
+      sceneStatus.hidden = true;
+    }
+  }
+
+  function setNavigation(next, user = true) {
+    if (next !== navigation) {
+      if (document.pointerLockElement === canvas) document.exitPointerLock();
+      keys.clear();
+      touch.clear();
+      drag = null;
+      stopRecording();
+      navigation = next;
+    }
+    syncNavigation();
+    if (panel.hidden) return;
+    if (navigation === 'section') {
+      closeWorld();
+      if (model) openRenderWorkspace(model,materialWorkspace.assignments());
+    } else {
+      openRenderWorkspace.close();
+      if (!scene && user && model) open(model,materialWorkspace.assignments());
+      else if (scene) {
+        if (navigation === 'walk') prepareWalk();
+        if (navigation === 'drone' && !drone.eye) resetDrone();
+        startModelMotion();
+        present();
+      }
+    }
+    if (user) queueSave();
+  }
+  for (const button of modes) button.onclick = () => setNavigation(button.dataset.exploreNavigation);
+  $('openRender').onclick = () => setNavigation('section');
+  for (const id of ['renderDaylight','renderInterior']) $(id).addEventListener('input',present);
+  $('renderSnapshot').onclick = () => {
+    if (navigation === 'section') return openRenderWorkspace.snapshot();
+    if (!scene) return;
+    present();
+    captureRenderImage(fallback?.canvas ?? canvas,scene.conditions);
+  };
+
   function open(model, materials) {
     if (panel.hidden) return;
+    syncLightingControls();
+    syncNavigation();
+    if (navigation === 'section') return openRenderWorkspace(model,materials);
     const next = JSON.stringify([materials,buildViewLayers(),siteWorkspace.revision,siteWorkspace.renderRevision,
       state.craneStage,state.craneBearing,state.craneFloor]);
-    if (scene && source === model && signature === next && !requestedView) {
+    if (scene && source === model && signature === next) {
       scene.conditions = siteWorkspace.renderConditions();
+      if (requestedView && navigation === 'walk') prepareWalk();
       present();
       return;
     }
     const serial = ++opening;
     return appWork.run('Preparing Explore…', () => {
-      if (serial === opening && !panel.hidden) build(model,materials,next);
+      if (serial === opening && !panel.hidden && !world.hidden) build(model,materials,next);
     });
   }
 
@@ -555,32 +745,59 @@ const exploreWorkspace = (() => {
   });
   new ResizeObserver(present).observe(canvas);
 
+  function closeWorld() {
+    opening++;
+    stopRecording();
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    keys.clear();
+    touch.clear();
+    lastTick = lastPaint = lastCanvasPaint = movingUntil = 0;
+    if (renderer || fallback) releaseModelRenderer(canvas,context,renderer,fallback);
+    if (feet) previousWalk = {feet:[...(liftTrip?.from.landing ?? passenger?.landing ?? feet)],yaw,pitch};
+    scene = ground = graph = source = start = feet = toWorld = context = renderer = fallback = queued = passenger = nearby = drag = null;
+    access = liftTrip = roofEnvelope = citySource = null;
+    cityStatus.hidden = true;
+    daylight.disabled = true;
+    syncRecording();
+    delete liftLevel.dataset.lift;
+    rides = [];
+    lookButton.disabled = $('exploreReset').disabled = recordButton.disabled = interact.disabled = true;
+  }
+
   return { open,
-    exportDesign: () => requestedView ?? (feet ? { feet: [...(liftTrip?.from.landing ?? feet)],yaw,pitch } : null),
+    restoreRenderView() {
+      const {level,extent,camera} = openRenderWorkspace.exportDesign();
+      navigation = level ? 'section' : 'orbit';
+      frame.value = extent;
+      orbitFitted = restoreProjectCamera(orbit,camera);
+    },
+    exportDesign() {
+      const walk = requestedView ?? (feet ? {feet:[...(liftTrip?.from.landing ?? feet)],yaw,pitch} : previousWalk);
+      return { ...walk,navigation,orbit:{...orbit},drone:drone.eye ? {...drone,eye:[...drone.eye]} : null,
+        frame:frame.value,resolution:resolution.value,city:cityToggle.checked };
+    },
     restoreDesign(saved) {
+      if (['orbit','walk','drone','section'].includes(saved?.navigation)) navigation = saved.navigation;
       if (Array.isArray(saved?.feet) && saved.feet.length === 3 && saved.feet.every(Number.isFinite) &&
           Number.isFinite(saved.yaw) && Number.isFinite(saved.pitch)) {
         requestedView = { feet: saved.feet, yaw: mod(saved.yaw,TAU), pitch: clamp(saved.pitch,-1.39,1.39) };
+        if (!saved.navigation && !scene) navigation = 'walk';
       } else if (saved === null) {
-        requestedView = feet = null;
+        requestedView = previousWalk = null;
       }
+      if (saved?.orbit) orbitFitted = restoreProjectCamera(orbit,saved.orbit);
+      if (Array.isArray(saved?.drone?.eye) && saved.drone.eye.length === 3 && saved.drone.eye.every(Number.isFinite) &&
+          Number.isFinite(saved.drone.az) && Number.isFinite(saved.drone.el))
+        Object.assign(drone,{eye:[...saved.drone.eye],az:saved.drone.az,el:clamp(saved.drone.el,-1.48,1.48)});
+      else if (saved && Object.hasOwn(saved,'drone')) drone.eye = null;
+      restoreProjectSelect(frame,saved?.frame);
+      restoreProjectSelect(resolution,saved?.resolution);
+      if (typeof saved?.city === 'boolean') cityToggle.checked = saved.city;
     },
     close() {
-      opening++;
-      stopRecording();
-      if (document.pointerLockElement === canvas) document.exitPointerLock();
-      keys.clear();
-      touch.clear();
-      lastTick = lastPaint = 0;
-      releaseModelRenderer(canvas,context,renderer,null);
-      scene = ground = graph = source = start = toWorld = context = renderer = queued = passenger = nearby = drag = null;
-      access = liftTrip = roofEnvelope = citySource = null;
-      cityStatus.hidden = true;
-      daylight.disabled = true;
-      syncRecording();
-      delete liftLevel.dataset.lift;
-      rides = [];
-      lookButton.disabled = $('exploreReset').disabled = recordButton.disabled = interact.disabled = true;
+      closeWorld();
+      openRenderWorkspace.close();
+      world.hidden = cutPanel.hidden = true;
     }
   };
 })();

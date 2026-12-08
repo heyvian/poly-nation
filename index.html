@@ -6,7 +6,7 @@
 /* Keep inactive views out of the layout, including with a cached app stylesheet. */
 .drawing-workspace[hidden], .live-project-views > [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="assets/styles/laboratory.css?v=20261204-sheet-formats">
+<link rel="stylesheet" href="assets/styles/laboratory.css?v=explore-cameras">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=20261207-deck">
 <link rel="stylesheet" href="assets/styles/climate.css"><link rel="stylesheet" href="assets/styles/print-kit.css"></head><body>
 <div id="appWorking" class="app-working" hidden>
@@ -40,16 +40,15 @@
  </div><div class="header-actions">
 <!-- Read the project from massing and assembly to siting, seasonal rendering and drawing. -->
 <nav class="workspace-nav" aria-label="Project views">
- <button id="openMassing" type="button" aria-controls="massingPhase" aria-current="page">Massing</button>
- <button id="openMaterials" type="button" aria-controls="materialsPhase">Materials</button>
- <button id="openBuild" type="button" aria-controls="buildPhase">Build</button>
- <button id="openSite" type="button" aria-controls="sitePhase">Site</button>
- <button id="openRender" type="button" aria-controls="renderPhase">Render</button>
- <button id="openExplore" type="button" aria-controls="explorePhase">Explore</button>
- <button id="openDrawings" type="button" aria-controls="drawingsPhase">Drawings</button>
- <button id="openClimate" type="button" aria-controls="climatePhase">Heat &amp; daylight</button>
- <button id="openPrint" type="button" aria-controls="printPhase">3D Print</button>
- <button id="openRationale" type="button" aria-controls="designRationale">Design rationale</button>
+ <button id="openMassing" type="button" aria-controls="massingPhase" aria-current="page" aria-label="Massing" aria-describedby="navMassingDescription"><span>Massing</span><small id="navMassingDescription">Shape the building layout</small></button>
+ <button id="openMaterials" type="button" aria-controls="materialsPhase" aria-label="Materials" aria-describedby="navMaterialsDescription"><span>Materials</span><small id="navMaterialsDescription">Choose finishes and assemblies</small></button>
+ <button id="openBuild" type="button" aria-controls="buildPhase" aria-label="Build" aria-describedby="navBuildDescription"><span>Build</span><small id="navBuildDescription">Inspect structure and connections</small></button>
+ <button id="openSite" type="button" aria-controls="sitePhase" aria-label="Site" aria-describedby="navSiteDescription"><span>Site</span><small id="navSiteDescription">Edit terrain and placement</small></button>
+ <button id="openExplore" type="button" aria-controls="explorePhase" aria-label="Explore" aria-describedby="navExploreDescription"><span>Explore</span><small id="navExploreDescription">Orbit, walk and fly</small></button>
+ <button id="openDrawings" type="button" aria-controls="drawingsPhase" aria-label="Drawings" aria-describedby="navDrawingsDescription"><span>Drawings</span><small id="navDrawingsDescription">Generate plans and sections</small></button>
+ <button id="openClimate" type="button" aria-controls="climatePhase" aria-label="Heat &amp; daylight" aria-describedby="navClimateDescription"><span>Heat &amp; daylight</span><small id="navClimateDescription">Compare heat and sunlight</small></button>
+ <button id="openPrint" type="button" aria-controls="printPhase" aria-label="3D Print" aria-describedby="navPrintDescription"><span>3D Print</span><small id="navPrintDescription">Prepare printable model parts</small></button>
+ <button id="openRationale" type="button" aria-controls="designRationale" aria-label="Design rationale" aria-describedby="navRationaleDescription"><span>Design rationale</span><small id="navRationaleDescription">Read the design argument</small></button>
 </nav>
 <button id="openSettingsSearch" type="button" aria-haspopup="dialog" aria-controls="settingsSearchDialog" aria-keyshortcuts="Control+K Meta+K" title="Find settings (Ctrl+K or ⌘K)">
  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.25"/><path d="m12.5 12.5 4 4"/></svg>
@@ -1268,39 +1267,151 @@
  </div>
 </section>
 <!-- Frame the occupied building and site under the seasonal light set in Site. -->
-<section id="renderPhase" class="drawing-workspace" hidden aria-labelledby="renderTitle">
- <aside class="drawing-controls">
-  <h2 id="renderTitle" tabindex="-1">Render</h2>
-  <p id="renderConditions" class="hint"></p>
-  <label class="drawing-view-field">Weather <select id="renderWeather"></select></label>
-  <button id="renderLoadTerrain" type="button">Load site terrain</button>
-  <label class="drawing-view-field">Frame
-   <select id="renderExtent">
-    <option value="parcel">Parcel 4</option>
-    <option value="district">West Village district</option>
-    <option value="building">Building</option>
-   </select>
-  </label>
-  <label class="drawing-view-field">View
-   <select id="renderLevel"></select>
-  </label>
-  <label class="check"><input id="renderModuleCutPlans" type="checkbox"> Module cut plans</label>
-  <label class="drawing-view-field" id="renderSubgradeField" hidden>
-   <span class="render-light-label">Cut relative to ground floor <output id="renderSubgradeValue" for="renderSubgradeHeight"></output></span>
-   <input id="renderSubgradeHeight" type="range" step="0.1">
-  </label>
-  <label class="drawing-view-field">
-   <span class="render-light-label">Atrium daylight exposure <output id="renderDaylightValue" for="renderDaylight">100%</output></span>
-   <input id="renderDaylight" type="range" min="0" max="100" value="100">
-  </label>
-  <label class="drawing-view-field">
-   <span class="render-light-label">Interior lights <output id="renderInteriorValue" for="renderInterior">65%</output></span>
-   <input id="renderInterior" type="range" min="0" max="100" value="65">
-  </label>
-  <label class="check"><input id="renderModules" type="checkbox" checked> Show modules and docks</label>
-  <button id="renderSnapshot" type="button">Download PNG</button>
-  <p id="renderSnapshotStatus" role="status" class="hint"></p>
+<!-- The full-quality scene supports three cameras. Site editing opens its own lighter preview. -->
+<section id="explorePhase" class="drawing-workspace explore-workspace" data-navigation="orbit" hidden aria-labelledby="exploreTitle">
+ <div class="explore-heading">
+  <h2 id="exploreTitle" tabindex="-1">Explore</h2>
+  <div class="explore-modes" role="group" aria-label="Explore view">
+   <button type="button" id="exploreOrbit" data-explore-navigation="orbit" aria-pressed="true">Orbit</button>
+   <button type="button" id="exploreWalk" data-explore-navigation="walk" aria-pressed="false">Walk</button>
+   <button type="button" id="exploreDrone" data-explore-navigation="drone" aria-pressed="false">Drone</button>
+   <button type="button" id="openRender" aria-pressed="false">Floor cuts</button>
+  </div>
+ </div>
+ <aside class="drawing-controls explore-controls" aria-label="Explore settings">
+  <p id="exploreCityStatus" class="hint" role="status" hidden></p>
+  <p id="exploreSceneStatus" class="hint" role="status" hidden></p>
+  <button id="exploreLoadTerrain" type="button">Load site terrain</button>
+  <details class="explore-group" id="exploreNavigation" open>
+   <summary>Navigation</summary>
+   <div class="explore-group-content">
+    <div id="exploreOrbitControls">
+     <label class="drawing-view-field">Fit view <select id="worldExtent"><option value="parcel">Parcel 4</option><option value="district">West Village district</option><option value="building">Building</option></select></label>
+     <p class="hint model-mouse-hint">Drag to orbit. Right-drag to pan. Scroll to zoom.</p>
+     <p class="hint model-touch-hint">Drag to orbit. Pinch to zoom.</p>
+    </div>
+    <div id="exploreWalkControls" hidden>
+     <p class="hint explore-key-help">WASD to walk · Shift to move faster. Drag or capture the mouse to look. Press E to interact.</p>
+     <p class="hint explore-touch-help">Hold an arrow to walk. Drag the view to look around. Tap the action at lifts and ride platforms.</p>
+     <div class="explore-view-actions">
+      <button id="exploreReset" type="button" disabled>Return to entrance</button>
+     </div>
+     <p id="exploreStatus" class="hint" role="status"></p>
+     <p id="exploreLiftHint" class="hint" hidden></p>
+     <label id="exploreLiftField" class="drawing-view-field" hidden>Lift destination
+      <select id="exploreLiftLevel"></select>
+     </label>
+    </div>
+    <div id="exploreDroneControls" hidden>
+     <p class="hint explore-key-help">WASD to fly. Q descends, E climbs, and Shift flies faster. Drag to look.</p>
+     <p class="hint explore-touch-help">Hold an arrow to fly. Use − or + to change height. Drag to look.</p>
+     <button id="exploreDroneReset" type="button">Reset drone view</button>
+    </div>
+    <button id="exploreLook" type="button" disabled hidden>Capture mouse</button>
+   </div>
+  </details>
+  <details class="explore-group" id="exploreSectionControls" open hidden>
+   <summary>Section view</summary><div class="explore-group-content">
+     <p id="renderConditions" class="hint"></p>
+     <select id="renderWeather" hidden aria-label="Cutaway weather"></select>
+     <button id="renderLoadTerrain" type="button">Load site terrain</button>
+     <label class="drawing-view-field">Frame
+      <select id="renderExtent">
+       <option value="parcel">Parcel 4</option>
+       <option value="district">West Village district</option>
+       <option value="building">Building</option>
+      </select>
+     </label>
+     <label class="drawing-view-field">View
+      <select id="renderLevel"></select>
+     </label>
+     <label class="check"><input id="renderModuleCutPlans" type="checkbox"> Module cut plans</label>
+     <label class="drawing-view-field" id="renderSubgradeField" hidden>
+      <span class="render-light-label">Cut relative to ground floor <output id="renderSubgradeValue" for="renderSubgradeHeight"></output></span>
+      <input id="renderSubgradeHeight" type="range" step="0.1">
+     </label>
+     <label class="check"><input id="renderModules" type="checkbox" checked> Show modules and docks</label>
+   </div>
+  </details>
+  <details class="explore-group" id="exploreLighting" open>
+   <summary>Lighting and weather</summary>
+   <div class="explore-group-content">
+    <label class="drawing-view-field">Season <select id="exploreSeason"><option value="summer">Summer</option><option value="winter">Winter · snow and ice</option></select></label>
+    <label class="drawing-view-field">Date <input id="exploreSunDate" type="date"></label>
+    <label class="drawing-view-field">Calgary time<input id="exploreSunTime" type="range" min="0" max="1435" step="5" value="780"></label>
+     <label class="drawing-view-field">Daylight cycle
+      <select id="exploreDaylight" disabled>
+       <option value="0">Paused</option>
+       <option value="300">24 hours in 5 min</option>
+       <option value="120">24 hours in 2 min</option>
+       <option value="60">24 hours in 1 min</option>
+       <option value="30">24 hours in 30 sec</option>
+      </select>
+     </label>
+     <p id="exploreClock" class="hint"></p>
+     <label class="drawing-view-field">Weather <select id="exploreWeather"></select></label>
+     <label class="drawing-view-field">
+      <span class="render-light-label">Atrium daylight exposure <output id="renderDaylightValue" for="renderDaylight">100%</output></span>
+      <input id="renderDaylight" type="range" min="0" max="100" value="100">
+     </label>
+     <label class="drawing-view-field">
+      <span class="render-light-label">Interior lights <output id="renderInteriorValue" for="renderInterior">65%</output></span>
+      <input id="renderInterior" type="range" min="0" max="100" value="65">
+     </label>
+   </div>
+  </details>
+  <details class="explore-group" id="exploreDisplay">
+   <summary>Display</summary><div class="explore-group-content">
+    <label class="check"><input id="worldCityContext" type="checkbox" checked> Calgary context</label>
+    <label class="drawing-view-field">Resolution <select id="exploreResolution"><option value="auto">Automatic</option><option value="full">High</option><option value="reduced">Reduced</option></select></label>
+   </div>
+  </details>
+  <details class="explore-group" id="exploreCapture">
+   <summary>Photo and video</summary><div class="explore-group-content">
+    <button id="renderSnapshot" type="button">Download PNG</button>
+    <p id="renderSnapshotStatus" role="status" class="hint"></p>
+     <div class="explore-recording">
+      <label class="drawing-view-field">Recording speed
+       <select id="exploreRecordSpeed">
+        <option value="1">Normal</option>
+        <option value="2">2× hyperlapse</option>
+        <option value="4">4× hyperlapse</option>
+        <option value="8">8× hyperlapse</option>
+        <option value="16">16× hyperlapse</option>
+       </select>
+      </label>
+      <button id="exploreRecord" type="button" aria-pressed="false" disabled>Record view</button>
+      <button id="exploreSave" type="button" disabled>Save video</button>
+      <p id="exploreRecordStatus" class="hint" role="status"></p>
+     </div>
+   </div>
+  </details>
  </aside>
+ <section id="worldPhase" class="explore-stage" aria-label="3D world" hidden>
+ <div class="drawing-stage">
+  <div class="viewport build-viewport explore-viewport">
+   <canvas id="exploreCanvas" tabindex="0" aria-label="3D view of Poly Nation and West Village"></canvas>
+   <div class="view-top" id="exploreOrbitActions"><div class="actions">
+    <button type="button" id="worldAxo">3D</button><button type="button" id="worldPlan">Plan · N ↑</button>
+    <button type="button" id="worldSide">Side</button><button type="button" id="worldFit">Fit view</button>
+   </div></div>
+   <div class="explore-crosshair" aria-hidden="true">+</div>
+   <div class="explore-interaction">
+    <button id="exploreAction" type="button" aria-keyshortcuts="E" disabled>No action nearby</button>
+   </div>
+   <div class="explore-touch" aria-label="Movement controls">
+    <button type="button" data-explore-key="KeyW" aria-label="Walk forward">↑</button>
+    <div>
+     <button type="button" data-explore-key="KeyA" aria-label="Step left">←</button>
+     <button type="button" data-explore-key="KeyS" aria-label="Walk backward">↓</button>
+     <button type="button" data-explore-key="KeyD" aria-label="Step right">→</button>
+    </div>
+    <div class="drone-touch"><button type="button" data-explore-key="KeyQ" aria-label="Descend">−</button><button type="button" data-explore-key="KeyE" aria-label="Ascend">+</button></div>
+   </div>
+  </div>
+ </div>
+ </section>
+ <section id="renderPhase" class="explore-stage" hidden aria-label="Floor cuts">
  <div class="drawing-stage">
   <div class="viewport build-viewport">
    <canvas id="renderCanvas" aria-label="Rendered view of Poly Nation and West Village"></canvas>
@@ -1313,67 +1424,7 @@
    <div class="view-bottom"><span class="model-mouse-hint">Orbit: left drag · Pan: right drag · Zoom: scroll</span><span class="model-touch-hint">One finger to orbit · Two fingers to pan or zoom</span></div>
   </div>
  </div>
-</section>
-<!-- Explore the built routes at eye height and board at the fitted public platforms. -->
-<section id="explorePhase" class="drawing-workspace explore-workspace" hidden aria-labelledby="exploreTitle">
- <aside class="drawing-controls explore-controls">
-  <h2 id="exploreTitle" tabindex="-1">Explore</h2>
-  <p class="hint explore-key-help">WASD to walk · Shift to move faster. Drag or capture the mouse to look. Press E to interact.</p>
-  <p class="hint explore-touch-help">Hold an arrow to walk. Drag the view to look around. Tap the action at lifts and ride platforms.</p>
-  <div class="explore-view-actions">
-   <button id="exploreLook" type="button" disabled>Capture mouse</button>
-   <button id="exploreReset" type="button" disabled>Return to entrance</button>
-   <button id="exploreLoadTerrain" type="button">Load site terrain</button>
-  </div>
-  <p id="exploreStatus" class="hint" role="status"></p>
-  <p id="exploreCityStatus" class="hint" role="status" hidden></p>
-  <p id="exploreLiftHint" class="hint" hidden></p>
-  <label id="exploreLiftField" class="drawing-view-field" hidden>Lift destination
-   <select id="exploreLiftLevel"></select>
-  </label>
-  <label class="drawing-view-field">Daylight cycle
-   <select id="exploreDaylight" disabled>
-    <option value="0">Paused</option>
-    <option value="300">24 hours in 5 min</option>
-    <option value="120">24 hours in 2 min</option>
-    <option value="60">24 hours in 1 min</option>
-    <option value="30">24 hours in 30 sec</option>
-   </select>
-  </label>
-  <p id="exploreClock" class="hint"></p>
-  <label class="drawing-view-field">Weather <select id="exploreWeather"></select></label>
-  <div class="explore-recording">
-   <label class="drawing-view-field">Recording speed
-    <select id="exploreRecordSpeed">
-     <option value="1">Normal</option>
-     <option value="2">2× hyperlapse</option>
-     <option value="4">4× hyperlapse</option>
-     <option value="8">8× hyperlapse</option>
-     <option value="16">16× hyperlapse</option>
-    </select>
-   </label>
-   <button id="exploreRecord" type="button" aria-pressed="false" disabled>Record walk</button>
-   <button id="exploreSave" type="button" disabled>Save video</button>
-   <p id="exploreRecordStatus" class="hint" role="status"></p>
-  </div>
- </aside>
- <div class="drawing-stage">
-  <div class="viewport build-viewport explore-viewport">
-   <canvas id="exploreCanvas" tabindex="0" aria-label="First-person view of Poly Nation"></canvas>
-   <div class="explore-crosshair" aria-hidden="true">+</div>
-   <div class="explore-interaction">
-    <button id="exploreAction" type="button" aria-keyshortcuts="E" disabled>No action nearby</button>
-   </div>
-   <div class="explore-touch" aria-label="Walk controls">
-    <button type="button" data-explore-key="KeyW" aria-label="Walk forward">↑</button>
-    <div>
-     <button type="button" data-explore-key="KeyA" aria-label="Step left">←</button>
-     <button type="button" data-explore-key="KeyS" aria-label="Walk backward">↓</button>
-     <button type="button" data-explore-key="KeyD" aria-label="Step right">→</button>
-    </div>
-   </div>
-  </div>
- </div>
+ </section>
 </section>
 <!-- Place the core and public amenities on the registered parcel plan and preview their terrain connections. -->
 <section id="sitePhase" class="drawing-workspace site-workspace" hidden aria-labelledby="siteTitle">
@@ -1401,7 +1452,7 @@
     </select>
    </label>
    <label class="check"><input id="siteLinkDesign" type="checkbox" checked aria-describedby="siteLinkNote"> Link placement to design views</label>
-   <p id="siteLinkNote" class="hint">Load terrain to carry this placement into Massing, Materials, Build, Render and Drawings.</p>
+   <p id="siteLinkNote" class="hint">Load terrain to share this placement across the design views.</p>
    <p id="sitePlacementStatus" role="status" class="hint"></p>
    <p id="siteSupportStatus" class="hint" hidden></p>
   </section>
@@ -1799,10 +1850,10 @@
 <script defer src="src/module-mesh.js?v=20261204-geometry-review"></script>
 <script defer src="src/module-hangings.js?v=20261204-garment-seams"></script>
 <script defer src="src/simulation.js"></script>
-<script defer src="src/render-surfaces.js"></script>
+<script defer src="src/render-surfaces.js?v=explore-cameras"></script>
 <script defer src="src/render-shadows.js"></script>
 <script defer src="src/site-weather.js"></script>
-<script defer src="src/lab-ui.js?v=calgary-explore"></script>
+<script defer src="src/lab-ui.js?v=explore-cameras"></script>
 <script defer src="src/materials-catalog.js"></script>
 <script defer src="src/drawing-geometry.js?v=20261204-material-intensity"></script>
 <script defer src="src/connection-details.js"></script>
@@ -1816,7 +1867,7 @@
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/data/west-village-circulation.js"></script>
 <script defer src="src/site-plan.js"></script>
-<script defer src="src/render.js?v=20261204-solar-fins"></script>
+<script defer src="src/render.js?v=explore-cameras"></script>
 <script defer src="src/site-canal-graffiti.js"></script>
 <script defer src="src/site-canal-murals.js"></script>
 <script defer src="src/site-canal-street-art.js"></script>
@@ -1856,11 +1907,11 @@
 <script defer src="src/print-package.js"></script>
 <script defer src="src/print-workspace.js"></script>
 <script defer src="src/settings-search.js?v=20261204-sheet-formats"></script>
-<script defer src="src/explore-ground.js?v=20261204-core-room-openings"></script>
+<script defer src="src/explore-ground.js?v=explore-cameras"></script>
 <script defer src="src/explore-access.js?v=20261204-core-room-openings"></script>
 <script defer src="src/explore-rides.js?v=20261204-swings"></script>
 <script defer src="src/explore-video.js?v=20261204-hyperlapse-review"></script>
-<script defer src="src/explore.js?v=calgary-explore"></script>
+<script defer src="src/explore.js?v=explore-cameras"></script>
 <script defer src="assets/data/default-project.js"></script>
-<script defer src="src/workspaces.js?v=20261204-studio-editor"></script>
+<script defer src="src/workspaces.js?v=explore-cameras"></script>
 </body></html>

@@ -29,14 +29,13 @@ initCraneControls();
       materials: { panel: $('materialsPhase'), button: $('openMaterials'), title: $('materialsTitle'), close: materialWorkspace.close },
       drawings: { panel: $('drawingsPhase'), button: $('openDrawings'), title: $('drawingsTitle'), close: openDrawingWorkspace.close },
       build: { panel: $('buildPhase'), button: $('openBuild'), title: $('buildTitle'), close: openBuildWorkspace.close },
-      render: { panel: $('renderPhase'), button: $('openRender'), title: $('renderTitle'), close: openRenderWorkspace.close },
       explore: { panel: $('explorePhase'), button: $('openExplore'), title: $('exploreTitle'), close: exploreWorkspace.close },
       site: { panel: $('sitePhase'), button: $('openSite'), title: $('siteTitle'), close: siteWorkspace.close },
       climate: { panel: $('climatePhase'), button: $('openClimate'), title: $('climateTitle'), close: climateWorkspace.close },
       print: { panel: $('printPhase'), button: $('openPrint'), title: $('printTitle'), close: printWorkspace.close },
       rationale: { panel: rationale, button: $('openRationale'), close: closeRationale }
     },
-    pageScroll = { massing: 0, materials: 0, drawings: 0, build: 0, render: 0, explore: 0, site: 0, climate: 0, print: 0, rationale: 0 };
+    pageScroll = { massing: 0, materials: 0, drawings: 0, build: 0, explore: 0, site: 0, climate: 0, print: 0, rationale: 0 };
   // A single settings rail keeps the authored project shared across the architectural studies.
   const project = document.createElement('div'), views = document.createElement('div'),
     settings = $('design-panel'), toggle = $('projectSettingsToggle');
@@ -88,7 +87,6 @@ initCraneControls();
     document.body.classList.toggle('dr-open', workspace === 'rationale');
     document.body.classList.toggle('drawings-open', workspace === 'drawings');
     document.body.classList.toggle('build-open', workspace === 'build');
-    document.body.classList.toggle('render-open', workspace === 'render');
     document.body.classList.toggle('explore-open', workspace === 'explore');
     document.body.classList.toggle('site-open', workspace === 'site');
     document.body.classList.toggle('climate-open', workspace === 'climate');
@@ -131,6 +129,7 @@ initCraneControls();
         else if (control.closest('#siteTerrainPanel[hidden]')) $('siteTerrainMode').click();
       }
       if (workspace === 'drawings') openDrawingWorkspace.revealSetting(control);
+      if (workspace === 'explore' && control.closest('#exploreSectionControls')) $('openRender').click();
       return;
     }
     if (activeWorkspace === 'explore') showWorkspace('massing', false);
@@ -156,7 +155,6 @@ initCraneControls();
     if (activeWorkspace === 'materials') materialWorkspace.open();
     if (activeWorkspace === 'build') openBuildWorkspace(model, materials(), fit);
     if (activeWorkspace === 'explore') exploreWorkspace.open(model, materials());
-    if (activeWorkspace === 'render') openRenderWorkspace(model, materials(), fit);
     if (activeWorkspace === 'drawings') openDrawingWorkspace(model, materials());
     if (activeWorkspace === 'climate') climateWorkspace.open(model);
     if (activeWorkspace === 'print') printWorkspace.open(model);
@@ -215,9 +213,15 @@ initCraneControls();
         settingsVisible = saved.settingsVisible !== false;
         syncSettings();
         if (typeof saved.topologyOpen === 'boolean') setTopologyOpen(saved.topologyOpen);
-        if (Object.hasOwn(workspaces, saved.lastStudyWorkspace) && saved.lastStudyWorkspace !== 'rationale')
+        if (saved.lastStudyWorkspace === 'render') lastStudyWorkspace = 'explore';
+        else if (Object.hasOwn(workspaces, saved.lastStudyWorkspace) && saved.lastStudyWorkspace !== 'rationale')
           lastStudyWorkspace = saved.lastStudyWorkspace;
         presentation.restoreDesign(saved.presentation);
+        if (saved.workspace === 'render') {
+          exploreWorkspace.restoreRenderView();
+          showWorkspace('explore', false);
+          return;
+        }
         if (Object.hasOwn(workspaces, saved.workspace) && saved.workspace !== activeWorkspace) {
           showWorkspace(saved.workspace, false);
           return;
@@ -237,7 +241,8 @@ initCraneControls();
     if (!rationale.hidden) window.print();
   });
   const openPresentation = new URLSearchParams(location.search).has('presentation');
-  const startupWorkspace = openPresentation ? 'rationale' : Object.hasOwn(workspaces, initialWorkspace) ? initialWorkspace : 'massing';
+  const startupWorkspace = openPresentation ? 'rationale' : initialWorkspace === 'render' ? 'explore' :
+    Object.hasOwn(workspaces, initialWorkspace) ? initialWorkspace : 'massing';
   if (window.polyNationSceneBake || window.polyNationProjectEditor) {
     // Desktop supplies its project after loading these scripts.
     project.hidden = true;
@@ -245,6 +250,7 @@ initCraneControls();
   } else if (restoreSaved()) {
     initCrossUI();
     wheelRender();
+    if (initialWorkspace === 'render') exploreWorkspace.restoreRenderView();
     showWorkspace(startupWorkspace, startupWorkspace !== 'massing');
     if (openPresentation) livePresentation.open();
   } else {

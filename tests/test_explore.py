@@ -31,6 +31,7 @@ def setup(page, url):
       update();
     }""")
     page.locator('#openExplore').click()
+    page.locator('#exploreWalk').click()
     expect(page.locator('#exploreReset')).to_be_enabled(timeout=60000)
 
 
@@ -195,6 +196,7 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     page.evaluate('liveSwingClock = 93')
     expect(page.locator('#exploreStatus')).to_have_text('Back on the walking route.')
 
+    page.locator('#exploreCapture summary').click()
     page.locator('#exploreRecord').click()
     page.wait_for_timeout(1600)
     page.locator('#openMassing').click()

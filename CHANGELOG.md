@@ -2,6 +2,8 @@
 
 ## Web Explore
 
+- Bring Orbit, Walk, Drone and the architectural cutaways into Explore. Site retains its placement, terrain and amenity editing workflow. Add short descriptions to the main navigation and group Explore controls by task.
+- Use the same lit scene across cameras with less repetitive material sampling and without the fine-grain shading layer. Delay walk collision setup until Walk is selected, cull geometry in Orbit and reduce rendering resolution during camera movement in Automatic mode.
 - Load the full Calgary buildings, Bow River and canopy in first-person Explore when the site terrain is available. Pack the city vertices and draw only the batches the perspective camera can see.
 
 ## Studio 0.3.77

@@ -67,12 +67,23 @@ with serve_lab(root, published_defaults=True) as url, sync_playwright() as playw
     page.close()
 
     phone = browser.new_page(**playwright.devices['iPhone 13'])
+    phone.set_default_timeout(90000)
     phone.goto(url)
     phone.evaluate('''() => {
       state.simRunning = state.animateSwing = false;
+      $('siteAnimateAttractions').checked = false;
       const paint = paintWebGL;
+      let lastMode;
       paintWebGL = (canvas, gl, gpu, camera, ...options) => {
-        if (canvas.id !== 'exploreCanvas' || !gpu.city?.visible || window.exploreCity) {
+        if (canvas.id !== 'exploreCanvas') return paint(canvas,gl,gpu,camera,...options);
+        const mode = $('explorePhase').dataset.navigation;
+        window.exploreFrame = {mesh:gpu.mesh,eye:camera.eye?.slice()};
+        if (!gpu.city?.visible) return paint(canvas,gl,gpu,camera,...options);
+        if (window.exploreCity) {
+          // Exercise each camera's GPU path once. Continuous software rendering
+          // would compete with the pointer and keyboard probes in the test.
+          if (lastMode === mode) return;
+          lastMode = mode;
           return paint(canvas,gl,gpu,camera,...options);
         }
         const cells = new Map(gpu.city.cells.map(cell=>[cell.start,cell.name]));
@@ -95,12 +106,26 @@ with serve_lab(root, published_defaults=True) as url, sync_playwright() as playw
         }
         window.exploreCity = { drawn:[...drawn], error:gl.getError(),
           mobile:matchMedia('(pointer: coarse)').matches };
+        lastMode = mode;
       };
     }''')
-    phone.locator('#openExplore').click()
+    if phone.locator('#openExplore').get_attribute('aria-current') != 'page':
+        phone.locator('#openExplore').click()
     phone.wait_for_function('window.exploreCity', timeout=90000)
     rendered = phone.evaluate('window.exploreCity')
     assert {'Calgary building massing', 'Calgary river beyond the study terrain', 'Calgary tree canopy'} <= set(rendered['drawn']), rendered
     assert rendered['error'] == 0 and rendered['mobile'], rendered
+    phone.evaluate('() => { window.sharedExploreMesh = window.exploreFrame.mesh; }')
+    phone.locator('#exploreOrbit').click()
+    phone.wait_for_function('window.exploreFrame.mesh === window.sharedExploreMesh && !window.exploreFrame.eye')
+    phone.locator('#exploreDrone').click()
+    phone.wait_for_function('window.exploreFrame.mesh === window.sharedExploreMesh && window.exploreFrame.eye')
+    start_height = phone.evaluate('window.exploreFrame.eye[1]')
+    phone.keyboard.down('e')
+    phone.wait_for_function('(start) => window.exploreFrame.eye[1] > start + .3', arg=start_height, timeout=30000)
+    phone.keyboard.up('e')
+    phone.locator('#exploreWalk').click()
+    phone.wait_for_function('window.exploreFrame.mesh === window.sharedExploreMesh && window.exploreFrame.eye')
+    assert phone.locator('#exploreReset').is_enabled()
     browser.close()
     print('Phone-sized Explore drew the buildings, river and canopy:', rendered)

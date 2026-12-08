@@ -26,6 +26,8 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       update();
     }""")
     page.locator('#openExplore').click()
+    page.locator('#exploreWalk').click()
+    page.locator('#exploreCapture summary').click()
     cycle = page.get_by_label('Daylight cycle')
     expect(cycle).to_be_enabled(timeout=60000)
     clock = page.locator('#exploreClock')

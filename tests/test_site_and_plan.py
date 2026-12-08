@@ -611,6 +611,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.locator('#siteVisitors').fill('12')
     expect(page.locator('#siteVisitorValue')).to_have_text('12')
     page.locator('[data-sun="night"]').click()
+    page.locator('#openExplore').click()
     page.locator('#openRender').click()
     page.wait_for_function("""designScenes.renderCanvas?.lit &&
       designScenes.renderCanvas.layers.includes('Site_Snow_Bank_Drifts') &&

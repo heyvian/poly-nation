@@ -162,19 +162,23 @@ function renderSurfaceDetail(style, vertices, offset, normal, scale) {
   const points = [0,10,20].map(d => renderSurfaceUV(
     vertices[offset+d],vertices[offset+d+1],vertices[offset+d+2],...normal)),
     [[x,y], [bx,by], [cx,cy]] = points, tile = RENDER_SURFACE_TILES[style],
-    nearby = clamp((scale*tile - 8) / 49,0,1), close = nearby*nearby*(3-2*nearby),
-    strength = style === RENDER_SURFACE.grass ? 0.33 : style === RENDER_SURFACE.water ? 0.16 : 0.25;
+    nearby = clamp((scale*tile - 14) / 46,0,1), close = nearby*nearby*(3-2*nearby),
+    strength = style === RENDER_SURFACE.grass ? 0.26 : style === RENDER_SURFACE.water ? 0.15 : 0.20;
   return { data: getRenderSurfaceAtlas(), row: style * RENDER_SURFACE_SIZE, x, y,
     bx: bx-x, by: by-y, cx: cx-x, cy: cy-y, tile, detail: close, strength };
 }
 
 function renderSurfaceTone({ data, row, x, y, bx, by, cx, cy, tile, detail, strength }, u, v) {
   const a = (x + bx*u + cx*v) / tile, b = (y + by*u + cy*v) / tile,
-    broad = renderSurfaceTexel(row,a/12,b/12),
-    mottling = renderSurfaceTexel(row,(a*0.80+b*0.60)/4.7+0.37,(b*0.80-a*0.60)/4.7+0.13),
-    close = detail > 0 ? renderSurfaceTexel(row,a,b) : broad;
-  return 1 + strength*((data[broad]-128)*0.71 + (data[mottling]-128)*0.48 +
-    detail*(data[close]-128)*0.50)/255 + (data[close+1]-128)*detail*0.29/255;
+    broad = (data[renderSurfaceTexel(row,a/17.3,b/17.3)]-128)/255,
+    mottle = (data[renderSurfaceTexel(row,(a*.8+b*.6)/6.1+.37,(b*.8-a*.6)/6.1+.13)]-128)/255;
+  let close = 0;
+  if (detail > 0) {
+    const first = data[renderSurfaceTexel(row,a+mottle*.62,b+broad*.62)],
+      second = data[renderSurfaceTexel(row,a*1.37+.59-mottle*.62,b*1.19+.23-broad*.62)];
+    close = (first+(second-first)*(.52+mottle*.4)-128)/255;
+  }
+  return 1+strength*(broad*.89+mottle*.51+close*.87*detail);
 }
 
 function renderSurfaceTexel(row,x,y) {

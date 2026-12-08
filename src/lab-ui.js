@@ -504,13 +504,22 @@ function createWebGLRenderer(gl) {
           ? vec2(.86*vWorld.x+.51*vWorld.z,.86*vWorld.z-.51*vWorld.x)
           : vec2(abs(vNormal.x) > abs(vNormal.z) ? vWorld.z : vWorld.x,vWorld.y);
         if (id == 8. && uWeather.y > .65) p += vec2(uWeather.z,uWeather.z*.44);
-        float detailed = smoothstep(8.,57.,uSurfaceScale*tile/vDistance);
-        vec2 close = detailed > 0. ? finishSample(p/tile,id)-.502 : vec2(0.);
-        float broad = finishSample(p/(tile*12.),id).r-.502,
-          mottle = finishSample(vec2(.8*p.x+.6*p.y,.8*p.y-.6*p.x)/(tile*4.7)+vec2(.37,.13),id).r-.502;
-        float strength = id == 1. ? .33 : id == 8. ? .16 : .25;
-        ink *= 1. + strength*(broad*.71+mottle*.48+close.r*.50*detailed)+close.g*.29*detailed;
-        if (id == 1.) ink *= vec3(.80,.90,.73);
+        float detailed = smoothstep(14.,60.,uSurfaceScale*tile/vDistance);
+        ${coordinatePrecision} vec2 surface = p/tile;
+        float broad = finishSample(surface/17.3,id).r-.502,
+          mottle = finishSample(vec2(.8*surface.x+.6*surface.y,.8*surface.y-.6*surface.x)/6.1+vec2(.37,.13),id).r-.502;
+        float detail = 0.;
+        if (detailed > 0.) {
+          // Different repeat lengths and a slow world-space offset hide the tile grid.
+          // Keep the vertical direction for the timber, steel and sheet finishes.
+          vec2 offset = vec2(mottle,broad)*.62;
+          float first = finishSample(surface+offset,id).r;
+          float second = finishSample(surface*vec2(1.37,1.19)+vec2(.59,.23)-offset,id).r;
+          detail = mix(first,second,.52+mottle*.4)-.502;
+        }
+        float strength = id == 1. ? .26 : id == 8. ? .15 : .20;
+        ink *= 1. + strength*(broad*.89+mottle*.51+detail*.87*detailed);
+        if (id == 1.) ink *= vec3(.86,.94,.81);
       }
       if (uLightControls.x > 0.) {
         vec3 translated = vWorld - uLightOrigin;
@@ -1329,7 +1338,8 @@ function paintWebGL(
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D,gpu.finishAtlas ?? null);
   gl.uniform1i(u.uFinishAtlas,1);
-  const shadow = gpu.preciseCoordinates && gpu.mesh.renderSunMap;
+  const shadow = gpu.preciseCoordinates && gpu.mesh.renderSunMap,
+    shadowControls = shadow ? [shadow.scale/shadow.size,1/shadow.size,1/(2*shadow.range),0] : [0,0,0,0];
   gl.activeTexture(gl.TEXTURE2);
   if (shadow && gpu.sunMap !== shadow) {
     gpu.sunMap = shadow;
@@ -1347,15 +1357,15 @@ function paintWebGL(
     gl.uniform3fv(u.uShadowRight,shadow.right);
     gl.uniform3fv(u.uShadowUp,shadow.up);
     gl.uniform3fv(u.uShadowSun,shadow.sun);
-    gl.uniform4f(u.uShadowData,shadow.scale/shadow.size,1/shadow.size,1/(2*shadow.range),0);
-  } else gl.uniform4f(u.uShadowData,0,0,0,0);
+  }
+  gl.uniform4fv(u.uShadowData,shadowControls);
   gl.activeTexture(gl.TEXTURE0);
   gl.uniform4f(u.uSiteSun, ...(district?.direction ?? [0, 1, 0]), district ? 1 : 0);
   gl.uniform4f(u.uSiteLight, district?.ambient ?? 1, district?.direct ?? 0, district?.darkness ?? 0, 0);
   gl.uniform3fv(u.uSiteColor, district?.color ?? [1, 1, 1]);
-  if (!light) gl.uniform4f(u.uLightControls, 0, 0, 0, 1);
+  const lightingControls = light ? [1,light.daylight,light.interior,light.roofTransmission ?? 1] : [0,0,0,1];
+  gl.uniform4fv(u.uLightControls,lightingControls);
   if (light) {
-    gl.uniform4f(u.uLightControls, 1, light.daylight, light.interior, light.roofTransmission ?? 1);
     gl.uniform4f(u.uLightGeometry, light.radius, light.outer, light.base, light.top);
     gl.uniform4f(u.uLightData, light.extent, light.pitch, light.levels, light.size);
     gl.uniform3fv(u.uLightOrigin, light.placement?.origin ?? [0, 0, 0]);
@@ -1407,14 +1417,16 @@ function paintWebGL(
     gl.drawArrays(mode, offset, count);
   }
   function drawScene(kind, mode) {
-    const ranges = perspective && gpu.mesh.perspectiveRanges?.[kind];
+    const ranges = gpu.mesh.perspectiveRanges?.[kind];
     if (!ranges) return batch(kind, mode);
-    for (const { start,count } of exploreVisibleRanges(ranges,target,{ back,right,up },aspect,half))
+    for (const { start,count } of exploreVisibleRanges(ranges,target,{ back,right,up },aspect,half,Boolean(perspective)))
       batch(kind,mode,start,count);
   }
   gl.enable(gl.POLYGON_OFFSET_FILL);
   gl.polygonOffset(1, 1);
   if (city) {
+    gl.uniform4f(u.uLightControls,0,0,0,1);
+    gl.uniform4f(u.uShadowData,0,0,0,0);
     gl.bindBuffer(gl.ARRAY_BUFFER,city.buffer);
     for (const [name,size,type,normalized,offset] of [
       ['aPosition',3,gl.FLOAT,false,0], ['aNormal',3,gl.BYTE,true,12],
@@ -1436,13 +1448,15 @@ function paintWebGL(
           const depth = -dot(relative,back);
           if (depth+radius < near || horizontal > sx*depth+dx*radius ||
               Math.abs(dot(relative,up)) > half*depth+dy*radius) continue;
-        } else if (horizontal > sx+radius) continue;
+        } else if (horizontal > sx+radius || Math.abs(dot(relative,up)) > half+radius) continue;
         opacity = 1-clamp((distance-range+400)/800,0,1);
       }
       gl.uniform4f(u.uCrowd,0,0,0,opacity);
       gl.drawArrays(gl.TRIANGLES,start,count);
     }
     gl.uniform4f(u.uCrowd,0,0,0,1);
+    gl.uniform4fv(u.uLightControls,lightingControls);
+    gl.uniform4fv(u.uShadowData,shadowControls);
     gl.disable(gl.BLEND);
   }
   const preview = gpu.mesh.programPreview;
@@ -1499,7 +1513,7 @@ const DETAIL_CAMERA_ZOOM = 0.012;
 // Model canvases share pointer gestures and camera presets across workspaces.
 function bindModelCamera({
   canvas, getCamera, getMesh, onChange, buttons, panLimit = 180,
-  minimumZoom = 0.06, minimumFrameHeight = 0, zoomToPointer = false
+  minimumZoom = 0.06, minimumFrameHeight = 0, zoomToPointer = false, enabled = () => true
 }) {
   const pointers = new Map();
   const topView = Math.PI / 2;
@@ -1529,13 +1543,13 @@ function bindModelCamera({
   }
 
   canvas.addEventListener('pointerdown', (event) => {
-    if (pointers.size === 2 || (event.button !== 0 && event.button !== 2)) return;
+    if (!enabled() || pointers.size === 2 || (event.button !== 0 && event.button !== 2)) return;
     canvas.setPointerCapture(event.pointerId);
     pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, pan: event.button === 2 });
   });
   canvas.addEventListener('pointermove', (event) => {
     const old = pointers.get(event.pointerId);
-    if (!old) return;
+    if (!old || !enabled()) return;
     const next = { x: event.clientX, y: event.clientY, pan: old.pan },
       dx = next.x - old.x,
       dy = next.y - old.y,
@@ -1562,6 +1576,7 @@ function bindModelCamera({
   canvas.addEventListener(
     'wheel',
     (event) => {
+      if (!enabled()) return;
       event.preventDefault();
       const camera = getCamera();
       setZoom(camera, camera.zoom * Math.exp(event.deltaY * 0.001), event.clientX, event.clientY);
@@ -1580,6 +1595,7 @@ function bindModelCamera({
   };
   for (const [view, id] of Object.entries(buttons))
     $(id).onclick = () => {
+      if (!enabled()) return;
       views[view](getCamera());
       onChange();
     };

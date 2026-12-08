@@ -380,7 +380,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     seating.check()
     page.wait_for_function('!pending && model.circulation.bridgeLoungeSeed === state.seed')
 
-    expect(page.get_by_role('navigation', name='Project views').get_by_role('button', name='Render')).to_be_visible()
+    expect(page.get_by_role('navigation', name='Project views').get_by_role('button', name='Explore')).to_be_visible()
     page.evaluate('window.designBeforeRender = model')
     page.evaluate('''() => {
       window.zoomSamples = {};
@@ -405,6 +405,7 @@ with serve_lab(root) as url, sync_playwright() as p:
         })
         camera = page.evaluate('id => window.zoomSamples[id]', target)
         assert camera['zoom'] < 0.02 and camera['panX'] > 0
+    page.locator('#openExplore').click()
     page.locator('#openRender').click()
     expect(page.locator('#renderPhase')).to_be_visible()
     expect(page.locator('#buildPhase')).to_be_hidden()
@@ -441,7 +442,8 @@ with serve_lab(root) as url, sync_playwright() as p:
     assert day != lights_off and lights_on != lights_off
     assert page.evaluate('model === window.designBeforeRender'), 'Render must preserve the working design'
     page.reload()
-    expect(page.locator('#openRender')).to_have_attribute('aria-current', 'page')
+    expect(page.locator('#openExplore')).to_have_attribute('aria-current', 'page')
+    expect(page.locator('#openRender')).to_have_attribute('aria-pressed', 'true')
     expect(canvas).to_be_visible()
     assert not errors, errors
     browser.close()

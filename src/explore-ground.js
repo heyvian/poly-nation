@@ -195,15 +195,17 @@ function exploreDrawRanges(mesh, motion) {
   return ranges;
 }
 
-function exploreVisibleRanges(ranges, eye, basis, aspect, half) {
+function exploreVisibleRanges(ranges, eye, basis, aspect, half, perspective = true) {
   const sx = aspect*half, dx = Math.hypot(sx,1), dy = Math.hypot(half,1),
     { back,right,up } = basis, visible = [];
   for (const range of ranges) {
     const { count, start, center, radius } = range;
     if (center) {
       const relative = sub(center,eye), depth = -dot(relative,back);
-      if (depth+radius < 0.065 || Math.abs(dot(relative,right)) > sx*depth+dx*radius ||
-          Math.abs(dot(relative,up)) > half*depth+dy*radius) continue;
+      const width = Math.abs(dot(relative,right)), height = Math.abs(dot(relative,up));
+      if (perspective) {
+        if (depth+radius < 0.065 || width > sx*depth+dx*radius || height > half*depth+dy*radius) continue;
+      } else if (width > sx+radius || height > half+radius) continue;
     }
     const previous = visible.at(-1);
     if (previous && previous.start+previous.count === start) previous.count += count;

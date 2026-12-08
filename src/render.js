@@ -168,6 +168,18 @@ function renderRoofTransmission(envelope, light) {
   return reference > 0 ? climateRoofSun(envelope, light, glazing).daylight / reference : 1 - envelope.opaqueFraction;
 }
 
+function captureRenderImage(canvas, {winter,date}, belowGrade = false) {
+  const status = $('renderSnapshotStatus'), subject = belowGrade ? 'below-grade' : winter ? 'winter' : 'summer';
+  canvas.toBlob(image => {
+    if (!image) {
+      status.textContent = 'The browser could not capture this view.';
+      return;
+    }
+    downloadBlob(image,`poly-nation-${subject}-${date}.png`);
+    status.textContent = 'Snapshot downloaded.';
+  });
+}
+
 const openRenderWorkspace = (() => {
   const panel = $('renderPhase'),
     modules = $('renderModules'),
@@ -207,7 +219,7 @@ const openRenderWorkspace = (() => {
       `${winter ? 'Winter' : 'Summer'} · ${date} · ${clock} · ${Math.round(light.altitude * 180 / Math.PI)}° sun altitude`;
     $('renderLoadTerrain').hidden = siteWorkspace.hasTerrain;
     extent.disabled = !siteWorkspace.hasTerrain;
-    for (const control of [extent, modules, daylight, interior,$('renderWeather')]) control.closest('label').hidden = belowGrade();
+    for (const control of [extent, modules]) control.closest('label').hidden = belowGrade();
   }
 
   function fitView() {
@@ -272,24 +284,11 @@ const openRenderWorkspace = (() => {
   });
   $('renderFit').onclick = () => { fitView(); present(); };
   $('renderLoadTerrain').onclick = () => { $('loadSite').click(); };
-  $('renderSnapshot').onclick = () => {
+  function snapshot() {
     if (!assembly) return;
     present();
-    const { winter, date } = conditions, status = $('renderSnapshotStatus'),
-      subject = belowGrade() ? 'below-grade' : winter ? 'winter' : 'summer';
-    (fallback?.canvas ?? canvas).toBlob((image) => {
-      if (!image) {
-        status.textContent = 'The browser could not capture this view.';
-        return;
-      }
-      const url = URL.createObjectURL(image), download = document.createElement('a');
-      download.href = url;
-      download.download = `poly-nation-${subject}-${date}.png`;
-      download.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      status.textContent = 'Snapshot downloaded.';
-    });
-  };
+    captureRenderImage(fallback?.canvas ?? canvas,conditions,belowGrade());
+  }
   extent.onchange = () => rebuild(true);
   for (const control of [daylight, interior]) control.oninput = present;
   level.onchange = () => {
@@ -358,8 +357,9 @@ const openRenderWorkspace = (() => {
     importedCamera = restoreProjectCamera(camera, saved.camera);
   };
   open.close = () => {
-    releaseModelRenderer(canvas, context, renderer, fallback);
+    if (renderer || fallback) releaseModelRenderer(canvas, context, renderer, fallback);
     assembly = motion = lighting = envelope = cutStudy = cutStudySource = context = renderer = fallback = null;
   };
+  open.snapshot = snapshot;
   return open;
 })();
