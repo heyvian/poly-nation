@@ -1,10 +1,11 @@
 # Changelog
 
-## Studio 1.0.8
+## Studio 1.0.10
 
 - Fit walking motion from the twelve supplied FBX takes to the Studio cast. Adapt two paired kisses and a blown kiss for standing encounters. Stage an older couple on the widened footing of an in-pipe visible in the **Site and water** presentation shot.
 - Add seated clapping, cheering and drinking, a crouching picnic visitor and a soccer ball stall from the supplied FBX motions.
 - Give slower and faster walkers different stride lengths. Fit riders' shoes to the pedals and their hands to the grips. Align joined hands as couples walk and let seated trios take turns leaning in.
+- Download large Windows updates in parts and verify the complete archive before installation.
 - Keep Arrival, Departure and lens labels legible in the presentation editor at narrow window widths.
 
 ## Studio 1.0.5

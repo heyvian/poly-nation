@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Keep the update manifest in the distribution branch. GitHub Releases holds
-# the binary archives, which can exceed the Git repository's file size limit.
+# Keep Windows packages in the distribution branch. Split each archive below
+# the Git file size limit and verify the joined ZIP against one checksum.
 if [[ $# != 1 ]]; then
   printf '%s\n' 'Usage: publish-windows.sh Poly-Nation-Studio-Windows-x64.zip' >&2
   exit 2
@@ -15,7 +15,6 @@ version=$(tr -d '\r\n' < "$source_root/desktop/viewer/version.txt")
 tag="desktop-v$version"
 commit=$(git -C "$source_root" rev-parse HEAD)
 remote=$(git -C "$source_root" remote get-url origin)
-repository=heyvian/poly-nation
 published=$(git -C "$source_root" ls-remote --exit-code origin refs/heads/main | cut -f1)
 if [[ "$published" != "$commit" ]]; then
   printf '%s\n' 'Publish the source commit to main before distributing its Windows build.' >&2
@@ -35,30 +34,30 @@ setup=Poly-Nation-Studio-Setup.exe
 install=$(dirname "$archive")/$setup
 test -s "$install"
 digest=$(sha256sum "$archive" | cut -d ' ' -f1)
-previous_manifest=windows-release-latest.json
-release_download="https://github.com/$repository/releases/download/$tag"
-if ! gh release view "$tag" --repo "$repository" >/dev/null 2>&1; then
-  gh release create "$tag" --repo "$repository" --target "$commit" --title "Poly Nation Studio $version" \
-    --notes "Windows x64 update for Poly Nation Studio. See CHANGELOG.md for changes." "$archive" "$install"
+manifest=windows-package-latest.json
+download="https://raw.githubusercontent.com/heyvian/poly-nation/$branch/$tag"
+if git -C "$area" cat-file -e "$parent:$tag" 2>/dev/null; then
+  printf 'Version %s was already published. Use a new version.\n' "$version" >&2
+  exit 1
 fi
-actual=$(curl -fLsS --retry 2 --max-time 300 "$release_download/$name" | sha256sum | cut -d ' ' -f1)
-[[ "$actual" == "$digest" ]]
-setup_digest=$(sha256sum "$install" | cut -d ' ' -f1)
-actual=$(curl -fLsS --retry 2 --max-time 120 "$release_download/$setup" | sha256sum | cut -d ' ' -f1)
-[[ "$actual" == "$setup_digest" ]]
-printf '{"tag":"%s","digest":"sha256:%s","source":"%s","installer":"%s"}\n' "$tag" "$digest" "$commit" "$setup" > "$area/$previous_manifest"
+test "$(wc -c < "$archive")" -le $((240*1024*1024))
+mkdir -p "$area/$tag"
+split -b 75M -a 2 --numeric-suffixes=1 "$archive" "$area/$tag/$name.part-"
+files=("$area/$tag/$name.part-"*)
+test "$(cat "${files[@]}" | sha256sum | cut -d ' ' -f1)" = "$digest"
+cp "$install" "$area/$tag/$setup"
+printf '{"tag":"%s","digest":"sha256:%s","source":"%s","installer":"%s","parts":%d}\n' \
+  "$tag" "$digest" "$commit" "$setup" "${#files[@]}" > "$area/$manifest"
 cat > "$area/README.md" <<NOTICE
 # Poly Nation Studio for Windows 11
 
 Run Setup to add Studio to the Windows Start menu. Studio remembers the last opened project and can reopen it from the local cache.
 
-[Install Studio for Windows x64]($release_download/$setup)
-
-[Download the portable Studio $version ZIP]($release_download/$name)
+[Install Studio $version for Windows x64]($download/$setup)
 
 [Release coverage and source](https://github.com/heyvian/poly-nation/blob/main/desktop/README.md)
 NOTICE
-git -C "$area" add README.md "$previous_manifest"
+git -C "$area" add README.md "$manifest" "$tag"
 tree=$(git -C "$area" write-tree --missing-ok)
 if [[ "$tree" == "$(git -C "$area" rev-parse "$parent^{tree}")" ]]; then
   exit 0
@@ -68,7 +67,7 @@ name=${author%% <*}
 email=$(printf '%s' "$author" | sed -n 's/.*<\([^>]*\)>.*/\1/p')
 release=$(git -C "$area" -c user.name="$name" -c user.email="$email" \
   commit-tree "$tree" -p "$parent" -m "Publish Poly Nation Studio $version for Windows")
-for file in README.md "$previous_manifest"; do
+for file in README.md "$manifest"; do
   if git -C "$area" rev-parse --verify "$parent:$file" >/dev/null 2>&1; then
     git -C "$area" cat-file blob "$parent:$file" >/dev/null
   fi

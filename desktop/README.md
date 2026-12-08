@@ -81,7 +81,7 @@ Use the Godot 4.6.3 editor and its matching Windows x64 release template, Go 1.2
 desktop/scripts/package-windows.sh /path/to/windows_release_x86_64.exe /path/to/output
 ```
 
-The release tag follows `desktop-vX.Y.Z` and matches `desktop/viewer/version.txt`. Run `desktop/scripts/publish-windows.sh` with `Poly-Nation-Studio-Windows-x64.zip` after pushing the source to main. The script uploads the archive and installer to GitHub Releases, verifies both downloads, then updates `windows-release-latest.json` on `desktop-distribution`. Older installations use `windows-latest.json` to reach 1.0.7, which reads the current feed.
+The release tag follows `desktop-vX.Y.Z` and matches `desktop/viewer/version.txt`. Run `desktop/scripts/publish-windows.sh` with `Poly-Nation-Studio-Windows-x64.zip` after pushing the source to main. The script splits the archive into 75 MiB parts and publishes them, the installer, and `windows-package-latest.json` together on `desktop-distribution`. Studio rejoins the parts and verifies the full archive checksum. Older installations through 1.0.6 use `windows-latest.json` to reach the 1.0.9 updater.
 
 For a local Linux verification pass, compile the baker from `desktop/baker`, run it with `POLY_NATION_GENERATOR` set to the repository root, pass `--live` after the project and cache paths, and use the resulting cache folder with Godot.
 
