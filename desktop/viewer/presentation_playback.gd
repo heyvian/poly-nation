@@ -11,10 +11,12 @@ const EXCHANGE_CAMERA_DISTANCE := 150.0
 var deck: CanvasLayer
 var primary: Dictionary = {}
 var alternate: Dictionary = {}
+var exchange_preview: Dictionary = {}
 var visible_scene: Dictionary = {}
 var saved: Dictionary = {}
 var look: Dictionary = {}
 var alternate_failed := false
+var exchange_preview_failed := false
 var elapsed := 0.0
 var sample_index := -1
 var cycle: Dictionary = {}
@@ -32,8 +34,8 @@ func close() -> void:
 	if primary.is_empty():
 		return
 	visible_scene.modules.stop()
-	if not alternate.is_empty():
-		alternate.model.hide()
+	if visible_scene != primary:
+		visible_scene.model.hide()
 	_restore_primary()
 	primary = {}
 	visible_scene = {}
@@ -42,6 +44,10 @@ func close() -> void:
 func set_alternate(context: Dictionary, failed := false) -> void:
 	alternate = context
 	alternate_failed = failed
+
+func needs_exchange_preview() -> bool:
+	return look.get("kind") == "gantry" and primary.get("prepare_exchange",false) \
+		and exchange_preview.is_empty() and not exchange_preview_failed
 
 func select(conditions: Dictionary) -> bool:
 	if primary.is_empty():
@@ -52,6 +58,10 @@ func select(conditions: Dictionary) -> bool:
 	var requested := str(look.get("season",primary.season))
 	var available: bool = requested == primary.season or not alternate.is_empty() and requested == alternate.season
 	visible_scene = alternate if available and requested != primary.season else primary
+	var use_preview: bool = look.get("kind") == "gantry" and primary.get("prepare_exchange",false)
+	if use_preview and not exchange_preview.is_empty():
+		visible_scene = exchange_preview
+		available = true
 	previous.model.visible = false
 	visible_scene.model.visible = true
 	if previous == primary:
@@ -68,6 +78,9 @@ func select(conditions: Dictionary) -> bool:
 	elif look.get("kind") == "framework":
 		visible_scene.modules.start(true,visible_scene.motion.parts)
 		deck.set_playback_status("Schematic module removal · 60 m travel",not visible_scene.modules.moving.is_empty())
+		return previous != visible_scene
+	if use_preview and exchange_preview.is_empty():
+		deck.set_playback_status("Module exchange unavailable in this project" if exchange_preview_failed else "Preparing the module timelapse…")
 		return previous != visible_scene
 	if not available:
 		deck.set_playback_status("%s site unavailable" % requested.capitalize() if alternate_failed else "Preparing the %s site…" % requested)
@@ -138,7 +151,7 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 	var refresh_sun := false
 	var shader_time := base_time+elapsed
 	if not cycle.is_empty():
-		if not deck.editing_view and not deck.flying:
+		if not deck.editing_view and not deck.flying and not look.get("saved_camera",false):
 			_frame_exchange()
 		var sample := mini(floori(elapsed*TIMELAPSE_HZ),roundi(TIMELAPSE_SECONDS*TIMELAPSE_HZ))
 		shader_time = base_time+float(sample)/(TIMELAPSE_SECONDS*TIMELAPSE_HZ)*EXCHANGE_SECONDS

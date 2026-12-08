@@ -554,9 +554,13 @@ func _saved_view() -> Dictionary:
 		return {}
 	var views: Array = slides[current].views
 	var conditions: Dictionary = {} if views.is_empty() else views[0].get("look",{}).duplicate()
-	if conditions.get("kind") != "framework":
+	var label := "Saved view"
+	if conditions.get("kind") == "gantry":
+		conditions["saved_camera"] = true
+		label = "Saved view · module timelapse"
+	elif conditions.get("kind") != "framework":
 		conditions.erase("kind")
-	return {"transform":view.transform,"fov":fov,"label":"Saved view","look":conditions}
+	return {"transform":view.transform,"fov":fov,"label":label,"look":conditions}
 
 func _save_views() -> Error:
 	var pending := VIEW_FILE + ".%d.pending" % OS.get_process_id()

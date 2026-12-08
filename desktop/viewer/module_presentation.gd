@@ -3,6 +3,7 @@ extends RefCounted
 const SiteMotion = preload("res://site_motion.gd")
 const PROGRAMME := preload("res://module_programme.gdshader")
 const CYCLE_SECONDS := 24.0
+const HALF_CYCLE_SECONDS := CYCLE_SECONDS * 0.5
 const TRAVEL := 60.0
 const EXCHANGE_MODULE_PREFIX := "Crane_Cycle_Module_"
 
@@ -80,6 +81,8 @@ func start(animate: bool, parts: Dictionary) -> void:
 		return
 	eligible.sort_custom(func(a,b): return a.floor < b.floor if a.bay == b.bay else a.bay < b.bay)
 	var count := maxi(1,roundi(eligible.size()/3.0))
+	var pair_count := ceili(count * 0.5)
+	var late_start := ceili(pair_count * 0.5)
 	shutters = Node3D.new()
 	shutters.name = "PresentationBayDoors"
 	root.add_child(shutters)
@@ -89,7 +92,11 @@ func start(animate: bool, parts: Dictionary) -> void:
 	for i in count:
 		var entry: Dictionary = eligible[floori((i+.5)*eligible.size()/count)].duplicate()
 		entry.axis = SiteMotion.point(entry.axis)
-		entry.offset = CYCLE_SECONDS*float(i)/count
+		# Neighbouring modules travel in opposite directions. Alternate early
+		# and late starts between pairs so the movement is spread around the ring.
+		var pair := floori(i * 0.5)
+		var phase_order := floori(pair * 0.5) + (pair % 2) * late_start
+		entry.offset = HALF_CYCLE_SECONDS * (float(phase_order) / pair_count + i % 2)
 		var closure: Dictionary = entry.closure
 		var leaf := BoxMesh.new()
 		leaf.size = Vector3(closure.width,closure.leaf-.004,.075)
@@ -107,7 +114,9 @@ func start(animate: bool, parts: Dictionary) -> void:
 func step(elapsed: float) -> void:
 	for item in moving:
 		var phase := fposmod(elapsed+float(item.offset),CYCLE_SECONDS)
-		var distance := TRAVEL*smoothstep(1.0,7.0,phase)*(1.0-smoothstep(12.0,19.0,phase))
+		var outward := smoothstep(1.0,7.0,phase)
+		var inward := smoothstep(1.0,7.0,phase-HALF_CYCLE_SECONDS)
+		var distance := TRAVEL * (outward - inward)
 		for mesh: MeshInstance3D in item.nodes:
 			mesh.position = item.axis*distance
 		_shutter_pose(item,smoothstep(1.2,5.5,distance))

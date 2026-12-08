@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.1
+
+- Stagger the Framework slide’s module cycles around the ring so nearby modules slide into and out of their bays at the same time.
+- Keep the Dock structure timelapse running from a saved camera. For elevated gantries in a manual pose, prepare the summer exchange as a presentation view using the fitted dock and barge.
+
 ## Studio 1.0.0
 
 - Mark the first stable Windows release of Poly Nation Studio. It includes the native model and floor studies, first-person exploration and rides, photography, and the live architectural presentation.
