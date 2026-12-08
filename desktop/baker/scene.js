@@ -121,6 +121,13 @@ function desktopCalgaryMeshes(terrain, registration, winter, stock) {
   return { meshes, count };
 }
 
+function desktopFrameworkBuilding(group) {
+  if (group.studioSection || group.presentationCassette || group.presentationShutter !== undefined) return true;
+  const { layer } = group;
+  if (/^Site_Firehall_/.test(layer)) return !/^Site_Firehall_(?:Rescue_Boat|Winter_)/.test(layer);
+  return /^(?:Roof_|Dock_Closure_|Desktop_Swing_|Crane_(?:Roof_|Dock_Guides_|Core_Piers$|Cantilever_Core_Frames$|Lobby_Transfer_Jambs$)|Site_(?:Core_|Atrium_|Lower_Programme|Mast_|Transfer_Girders$|Canal_Atrium_|Canal_Lookout_|Roof_Promenade_Snow$|Snow_On_Top_Modules$|Foundation_(?!Access_|Runway_)))/.test(layer);
+}
+
 function desktopScene(meshes, center, finishResolver, live = false, floorSections = []) {
   const bins = new Map(), bounds = (x,y,z) => {
     const u = x-center[0], v = z-center[2], distance = Math.max(Math.abs(u),Math.abs(v)),
@@ -178,6 +185,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
         shell = cassette && kind === 'solid' && /^(?:Assembly_Module_(?:Roof|Skin|Chassis|Frame|Terrace)|Site_Snow_On_Top_Modules)$/.test(localLayer),
         presentationPart = cassette ? `${cassette.id}/${shell ? 'shell' : 'fittings'}` :
           group.presentationShutter !== undefined ? `${group.presentationShutter}/shutter` : '';
+      const frameworkContext = live && !desktopFrameworkBuilding(group);
       const inspect = floorSections.length && group.studioSection && !/^Render_Downlights$/.test(layer),
         spans = i => [Math.min(a[i+1],a[i+11],a[i+21]),Math.max(a[i+1],a[i+11],a[i+21])],
         whollyInside = (low,high) => {
@@ -204,7 +212,8 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
           [lens ? DESKTOP_FINISH.moduleLens : moduleLightOpacity(a[i+9]) >= .99 ? DESKTOP_FINISH.privateWindow : RENDER_SURFACE.glass,0,false];
         if (isolated >= 0) return ['cut',style,blend,false,'',...finish,'','','',isolated].join('|');
         const section = inspect ? whollyInside(...spans(i)) : -1;
-        return [tile, style, blend, collides, binding, ...finish, occupied, cycleDoor, circuit, section, presentationPart].join('|');
+        return [tile, style, blend, collides, binding, ...finish, occupied, cycleDoor, circuit, section, presentationPart,
+          frameworkContext ? 'context' : ''].join('|');
       };
       sources.push({ a, kind, from, end, keyFor, layer, name });
       for (let i = from; i+29 < end; i += 30) {
@@ -282,9 +291,9 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       bin.write += 28;
     }
   }
-  const moving = {}, finishes = {}, occupied = [], litNodes = {}, cityNodes = [], cityRanges = {}, cassetteNodes = {};
+  const moving = {}, finishes = {}, occupied = [], litNodes = {}, cityNodes = [], cityRanges = {}, cassetteNodes = {}, frameworkContext = [];
   for (const bin of bins.values()) {
-    const [, profile, alpha, solid, binding, detailed, sheen, crossGrain,,,circuit,section,presentationPart] = bin.key.split('|'),
+    const [, profile, alpha, solid, binding, detailed, sheen, crossGrain,,,circuit,section,presentationPart,context] = bin.key.split('|'),
       material = profile + '/' + alpha;
     if (!materialIds.has(material)) {
       materialIds.set(material,doc.materials.length);
@@ -313,6 +322,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       if (bin.programme) cassette.programme = bin.programme;
     }
     if (bin.occupied) occupied.push(name);
+    if (context === 'context') frameworkContext.push(name);
     if (bin.city) {
       cityNodes.push(name);
       cityRanges[name] = bin.cityRange;
@@ -322,7 +332,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
   doc.buffers[0].byteLength = size;
   const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
     chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
-  return { moving, finishes, occupied, litNodes, fixtureLights, cityNodes, cityRanges, cassetteNodes, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
+  return { moving, finishes, occupied, litNodes, fixtureLights, cityNodes, cityRanges, cassetteNodes, frameworkContext, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
@@ -408,7 +418,7 @@ async function bakeDesktopProject() {
       city = live && district ? desktopCalgaryMeshes(plan.terrain,siteWorkspace.registration,conditions.winter,
         await loadCalgaryMassing().catch(()=>({buildings:[],rivers:[]}))) : {meshes:[],count:0},
       exteriorLights = desktopLightFields(mesh,live),
-      {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,cassetteNodes,geometry} =
+      {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,cassetteNodes,frameworkContext,geometry} =
         desktopScene([mesh,...city.meshes],point([0,0,0]),desktopFinishResolver(placed,assignments),live,floorSections),
       lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,ground);
@@ -439,7 +449,7 @@ async function bakeDesktopProject() {
     const metadata = {
       version:1, seed:placed.seed, floors:placed.layers.length, district, modules:placed.count,
       floorSections, ...(live && {presentation:studioRationaleDeck(scene,siteWorkspace.phase3Plan(model))}),
-      ...(live && { cassettes:desktopCassettePresentation(cassetteNodes,placed,point,angle) }),
+      ...(live && { cassettes:desktopCassettePresentation(cassetteNodes,placed,point,angle), frameworkContext }),
       start:point(entry), forward:point(toward), focus:point([0,placed.roofPlan.y*0.48,0]), extent:placed.R+24,
       sunlight:conditions.light.direction, sunBearing:mesh.renderBearing ?? 0,
       winter:conditions.winter, day:conditions.date, time:conditions.clock,

@@ -821,5 +821,9 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.locator('#drNext').press('ArrowRight')
     expect(page.locator('#drSite')).to_be_visible()
     expect(page.locator('#drSlideStatus')).to_have_text('2 / 18')
+    page.locator('#drNext').press('ArrowRight')
+    expect(page.locator('#dr01 .dr-section-heading > span')).to_have_text('ARCHITECTURAL FRAMEWORK')
+    expect(page.locator('.dr-nav a[href="#dr01"]')).to_have_text('Framework')
+    expect(page.locator('#drSlideStatus')).to_have_text('3 / 18')
     assert not errors, errors
     print('PDF placement, district bounds, terrain providers, canal excavation, drawing toggle and overhead views passed.')

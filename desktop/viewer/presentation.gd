@@ -393,6 +393,8 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 	topic.clear()
 	current = 0
 	for index in slides.size():
+		slides[index].topic = _unnumbered_label(str(slides[index].topic))
+		slides[index].eyebrow = _unnumbered_label(str(slides[index].get("eyebrow",slides[index].topic)))
 		if slides[index].id == "drSite":
 			# Geographic north is +Z. Project it into the river diagram's PDF page axes.
 			var page := preload("res://river_registration.gd").ground_to_page(landmarks)
@@ -401,6 +403,11 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == initial:
 			current = index
+
+func _unnumbered_label(value: String) -> String:
+	if value.length()>3 and value.left(2).is_valid_int() and value[2] == " ":
+		return value.substr(3).trim_prefix("/ ")
+	return value
 
 func _add_water_city_origin() -> void:
 	# Existing projects keep their fitted views and load this new chapter from the installed deck.

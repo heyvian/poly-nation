@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.19
+
+- Use continuous slide numbering after the cover and remove the older numbers from slide headers and menus.
+- Fade the surrounding site on **Framework** while the building, moving modules and folding bay doors stay opaque.
+
 ## Studio 1.0.18
 
 - Count Water City as slide 1 and Site and water as slide 2 after the cover. Fit both water graphics into the opening screen area and mark geographic north on each.

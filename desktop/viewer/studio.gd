@@ -21,7 +21,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-08-visitor-navigation"
+const SCENE_CACHE_EPOCH = "2026-12-08-framework-context"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -1522,7 +1522,7 @@ func _install_scene(result: Dictionary) -> void:
 	ride_access.configure(life.get("rides",[]),site_motion)
 	population.configure(world,life.get("actors",[]),people,site_motion,swing,bool(scene_meta.winter),keep_view,scene_meta)
 	population.set_human_count(visitor_count)
-	module_presentation.configure(world,scene_meta.get("cassettes",{}),baked_nodes)
+	module_presentation.configure(world,scene_meta.get("cassettes",{}),baked_nodes,scene_meta.get("frameworkContext",[]))
 	for door in scene_meta.get("move", []):
 		door["amount"] = 0.0
 		door["open"] = false
@@ -1642,8 +1642,11 @@ func _apply_sun() -> void:
 	sky.fog_density = .00068+haze*.0044
 	sky.fog_light_color = weather.sky_material.get_shader_parameter("horizon")
 	var cut := mode == "Floor cuts" and not presentation.active
-	sky.background_mode = Environment.BG_COLOR if cut else Environment.BG_SKY
+	var framework: bool = not live.is_empty() and presentation_playback.look.get("kind") == "framework"
+	sky.background_mode = Environment.BG_COLOR if cut or framework else Environment.BG_SKY
 	sky.background_color = Color("#e9eee6")
+	if weather.drops != null:
+		weather.drops.transparency = .78 if framework else 0.0
 	# Keep the seated night view readable through the exposure change from the close rider to the site.
 	var seated_night := presentation.active and presentation.seated and darkness > .95
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if cut or seated_night else Environment.AMBIENT_SOURCE_SKY
@@ -1937,7 +1940,7 @@ func _install_presentation_scene(result: Dictionary, nodes: Dictionary, exchange
 	var alternate_lighting := ModuleLighting.new()
 	alternate_lighting.configure(meta.get("moduleLighting",{}),nodes)
 	var alternate_modules := ModulePresentation.new()
-	alternate_modules.configure(model,meta.get("cassettes",{}),nodes)
+	alternate_modules.configure(model,meta.get("cassettes",{}),nodes,meta.get("frameworkContext",[]))
 	for id in meta.get("cityContext",{}).get("nodes",[]):
 		nodes[id].visible = show_city_context
 	for id in meta.get("occupied",[]):

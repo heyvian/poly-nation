@@ -2,6 +2,7 @@ extends RefCounted
 
 const SiteMotion = preload("res://site_motion.gd")
 const PROGRAMME := preload("res://module_programme.gdshader")
+const GHOST := preload("res://framework_context.gdshader")
 const CYCLE_SECONDS := 24.0
 const HALF_CYCLE_SECONDS := CYCLE_SECONDS * 0.5
 const TRAVEL := 60.0
@@ -17,10 +18,14 @@ var _transforms: Dictionary = {}
 var _visibility: Dictionary = {}
 var _original_materials: Dictionary = {}
 var _programme_materials: Dictionary = {}
+var _context_meshes: Array[MeshInstance3D] = []
+var _context_appearance: Dictionary = {}
+var _visitor_appearance: Dictionary = {}
 
-func configure(model: Node3D, data: Dictionary, nodes: Dictionary) -> void:
+func configure(model: Node3D, data: Dictionary, nodes: Dictionary, context: Array = []) -> void:
 	stop()
 	root = model
+	_context_meshes = _meshes(context,nodes)
 	modules.clear()
 	legend.clear()
 	_programme_materials.clear()
@@ -51,6 +56,8 @@ func _meshes(ids: Array, nodes: Dictionary) -> Array[MeshInstance3D]:
 	return meshes
 
 func start(animate: bool, parts: Dictionary) -> void:
+	if animate:
+		_ghost_context()
 	active = not modules.is_empty()
 	if not active:
 		return
@@ -139,7 +146,36 @@ func _place_leaf(mesh: MeshInstance3D, across: Vector3, down: Vector3, centre: V
 	mesh.transform = Transform3D(Basis(across,-down,across.cross(-down)),centre)
 	mesh.visible = closed > 0.0
 
+func _ghost_context() -> void:
+	var material := ShaderMaterial.new()
+	material.shader = GHOST
+	material.render_priority = -2
+	for mesh in _context_meshes:
+		_context_appearance[mesh] = [mesh.material_override,mesh.cast_shadow,mesh.gi_mode]
+		mesh.material_override = material
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	var population := root.get_node_or_null("StudioPopulation")
+	if population != null:
+		for visitor: GeometryInstance3D in population.find_children("*","GeometryInstance3D",true,false):
+			_visitor_appearance[visitor] = [visitor.transparency,visitor.cast_shadow]
+			visitor.transparency = .78
+			visitor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
 func stop() -> void:
+	for mesh: MeshInstance3D in _context_appearance:
+		if is_instance_valid(mesh):
+			var previous: Array = _context_appearance[mesh]
+			mesh.material_override = previous[0]
+			mesh.cast_shadow = previous[1]
+			mesh.gi_mode = previous[2]
+	for visitor: GeometryInstance3D in _visitor_appearance:
+		if is_instance_valid(visitor):
+			var previous: Array = _visitor_appearance[visitor]
+			visitor.transparency = previous[0]
+			visitor.cast_shadow = previous[1]
+	_context_appearance.clear()
+	_visitor_appearance.clear()
 	if not active:
 		return
 	for mesh: MeshInstance3D in _original_materials:
