@@ -68,7 +68,7 @@ Calgary. Source: https://data.calgary.ca/d/cchr-krqg
 
 Studio checks the official release channel. It verifies the published checksum
 and stages any newer package for the next launch. Project files stay wherever
-you saved them. This preview download has no Windows publisher certificate.
+you saved them. Studio's Windows binaries are unsigned.
 
 This release focuses on the native studio and its Explore renderer. It can
 display and animate fitted site assets and render authored module materials. The full drawing and

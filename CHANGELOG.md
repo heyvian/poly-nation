@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.0
+
+- Mark the first stable Windows release of Poly Nation Studio. It includes the native model and floor studies, first-person exploration and rides, photography, and the live architectural presentation.
+- Existing project files and saved views open in 1.0.0 through the regular Windows update channel.
+
 ## Studio 0.3.79
 
 - Colour the entire installed module by programme on Allocation, including windows, fittings and snow-covered roofs. The overlay appears immediately with fitted or saved cameras and clears when leaving the slide.
