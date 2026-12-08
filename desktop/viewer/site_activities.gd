@@ -52,7 +52,8 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 		var roster := [rng.randf() > .4, rng.randf() > .4]
 		match kind:
 			"trio-bench": roster = [false, true, false]
-			"trio-wall": roster = [true, false, true]
+			"trio-wall", "canal-trio": roster = [true, false, true]
+			"volleyball": roster = [true, false, false, true]
 			"cattail": roster = [true,false]
 			"picnic": roster.append(rng.randf() > .4)
 			"slackline", "soccer-stall": roster.resize(1)
@@ -64,7 +65,7 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 			"soccer-stall": activity_cast = ["wavy"]
 		var looks: Array[Dictionary] = []
 		var height := rng.randf_range(1.60, 1.83)
-		var social := kind in ["bench", "bench-lean", "wall", "trio-bench", "trio-wall", "handhold", "cattail"]
+		var social := kind in ["bench", "bench-lean", "wall", "trio-bench", "trio-wall", "handhold", "cattail", "canal-pair", "canal-trio"]
 		for i in roster.size():
 			var choices := WOMEN if roster[i] else MEN
 			var cast: String = choices[(int(entry.style) + i) % choices.size()]
@@ -102,9 +103,11 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 			if total < 2.0:
 				continue
 			group.merge({"path":path, "lengths":lengths, "total":total})
-		elif entry.has("ends") or kind == "bench-break":
+		elif entry.has("ends") or kind in ["bench-break", "volleyball"]:
 			if entry.has("ends"):
 				group.merge({"a":SiteMotion.point(entry.ends[0]), "b":SiteMotion.point(entry.ends[1])})
+			if kind == "volleyball":
+				group.width = float(entry.width)
 			var first_prop := props.get_child_count()
 			_add_lawn_props(group)
 			group.props = props.get_children().slice(first_prop)
@@ -216,6 +219,8 @@ func _add_lawn_props(group: Dictionary) -> void:
 			group.ball = _shape(CylinderMesh.new(), a, Vector3(.265,.009,.265), Color("#d36945"))
 		"football":
 			group.ball = _shape(SphereMesh.new(), a, Vector3(.27,.156,.156), Color("#7c4432"))
+		"volleyball":
+			group.ball = _shape(SphereMesh.new(), a, Vector3.ONE*.215, Color("#f2eddb"))
 		"soccer-stall":
 			group.ball = _shape(SphereMesh.new(), frame.origin, Vector3.ONE*.218, Color("#e4dbb5"))
 		"bench-break":
@@ -259,6 +264,8 @@ func advance(figures: Figures, time: float, observer: Vector3, people: bool) -> 
 		var phase := time+float(group.phase)
 		match group.kind:
 			"bench", "trio-bench", "wall", "trio-wall": _meet(figures, group, phase, observer)
+			"canal-pair", "canal-trio": _canal_group(figures,group,phase,observer)
+			"volleyball": _volleyball(figures,group,phase,observer)
 			"bench-lean":
 				_person(figures,group,0,Vector3(.025,0,-.22),.10,Figures.BENCH_LEAN,observer)
 				_person(figures,group,1,Vector3(-.015,0,.22),-.20+.10*sin(phase*.39),Figures.BENCH,observer)
@@ -411,6 +418,46 @@ func _meet(figures: Figures, group: Dictionary, time: float, observer: Vector3) 
 		var closeness := (1.0-contact)*.12 if bench or i==2 else 0.0
 		at -= Vector3(cos(angle),0,sin(angle))*closeness
 		_person(figures,group,i,at,angle,movements[i],observer)
+
+
+func _canal_group(figures: Figures, group: Dictionary, time: float, observer: Vector3) -> void:
+	var attention := sin(time*.39)
+	var left := smoothstep(.12,.82,-attention)
+	var right := smoothstep(.12,.82,attention)
+	var offsets := [-.23,.23]
+	var contact := smoothstep(-.16,.69,sin(time*.57))
+	var turns := [.30+.68*contact,-.30-.68*contact]
+	var poses := [contact,contact]
+	if group.kind == "canal-trio":
+		offsets = [-.43,.018*(right-left),.43]
+		turns = [.36+.58*left,.98*(right-left),-.36-.58*right]
+		poses = [left,maxf(left,right),right]
+	for i in group.looks.size():
+		_person(figures,group,i,Vector3(.016*poses[i],-.042,offsets[i]),turns[i],
+			lerpf(Figures.BENCH,Figures.BENCH_KISS,poses[i]),observer)
+
+
+func _volleyball(figures: Figures, group: Dictionary, time: float, observer: Vector3) -> void:
+	var slots := [Vector3(-.24*group.width,0,-1.2),Vector3(.24*group.width,0,1.2),
+		Vector3(-.21*group.width,0,1.43),Vector3(.21*group.width,0,-1.43)]
+	var frame: Transform3D = group.frame
+	var rally := fposmod(time,8.8)/2.2
+	var from := int(rally)
+	var to := (from+1)%4
+	var flight := fposmod(rally,1.0)
+	var a: Vector3 = slots[from]*Vector3(.85,1.0,.93)+Vector3.UP*1.57
+	var b: Vector3 = slots[to]*Vector3(.85,1.0,.93)+Vector3.UP*1.57
+	var ball := a.lerp(b,flight)+Vector3.UP*(6.25*flight*(1.0-flight))
+	group.ball.position = frame*ball
+	for i in 4:
+		var offset: Vector3 = slots[i]
+		var contact := 1.0-smoothstep(.02,.28,flight) if i == from else (smoothstep(.65,1.0,flight) if i == to else 0.0)
+		offset.x *= 1.0-.15*contact
+		offset.z *= 1.0-.14*contact
+		var target := ball-offset
+		var heading := atan2(target.z,target.x) if Vector2(target.x,target.z).length_squared() > .11 else (PI if offset.x > 0.0 else 0.0)
+		var pose := lerpf(Figures.CATCH,Figures.FOOTBALL,contact)
+		_person(figures,group,i,offset,heading,pose,observer)
 
 
 func _hands(figures: Figures, group: Dictionary, time: float, observer: Vector3) -> void:

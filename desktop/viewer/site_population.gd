@@ -6,6 +6,7 @@ const Figures = preload("res://visitor_figures.gd")
 const EQUIPMENT_EXPOSURE := preload("res://visitor_equipment.gdshader")
 const SiteMotion = preload("res://site_motion.gd")
 const TowerSwing = preload("res://tower_swing.gd")
+const VisitorNavigation = preload("res://visitor_navigation.gd")
 const COATS := [Color("#a46150"),Color("#617798"),Color("#9c8757"),Color("#527963"),Color("#88697c"),Color("#c5ae80")]
 const SHADE := Color("#414846")
 const BLACK := Color("#252e33")
@@ -31,6 +32,10 @@ var public_activities := preload("res://site_activities.gd").new()
 var motion: SiteMotion
 var swing: TowerSwing
 var route_root: Node3D
+var navigation := VisitorNavigation.new()
+var player_position := Vector3.INF
+var nearby_people: Dictionary = {}
+var ride_stops: Dictionary = {}
 var equipment_exposure: ShaderMaterial
 var motion_sample := Vector3.ZERO
 var exposure_centre := Vector3.ZERO
@@ -84,12 +89,15 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 		var companion := str(authored_walkers.get(index,""))
 		var look := Figures.companion_look(companion) if not companion.is_empty() else (
 			Figures.generated_look(project_seed,"visitor/%s/%d" % [entry.kind,index],entry.kind) if human else {})
+		var aid: Variant = appearance.get("aid")
+		if human and aid != null and entry.kind == "walk" and not look.cast in Figures.CANE_CAST:
+			look.cast = Figures.CANE_CAST[posmod(index+project_seed,Figures.CANE_CAST.size())]
 		equipment_count += int(entry.kind != "walk" or appearance.get("aid") != null)
 		if human:
 			capacities[look.cast] = int(capacities.get(look.cast,0)) + 1
 		actors.append({ "points": points, "lengths": distance, "total": total, "loop": entry.loop,
-			"kind": entry.kind, "style": style, "speed": float(entry.speed), "origin": total*style/257.0,
-			"heading": NAN, "aid": appearance.get("aid"), "human": human, "look": look,
+			"kind": entry.kind, "style": style, "speed": minf(float(entry.speed),.98) if aid != null else float(entry.speed),
+			"origin": total*style/257.0, "heading": NAN, "aid": aid, "human": human, "look": look,
 			"companion": not companion.is_empty(), "outdoors":entry.get("outdoors",false),
 			"stride_distance": total*style/257.0 })
 	_order_walkers()
@@ -114,6 +122,22 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 	root_node.name = "StudioPopulation"
 	root.add_child(root_node)
 	var life: Dictionary = metadata.get("life",{})
+	navigation.configure(life.get("navigation",{}))
+	if not swing.data.is_empty() and swing.data.get("anchor") != null:
+		navigation.add_ride("tower-swings",swing.anchor,2.0)
+	ride_stops.clear()
+	for stop: Dictionary in life.get("rides",[]):
+		if stop.id in navigation.ride_stops.values():
+			ride_stops[stop.id] = stop
+	for record in passengers:
+		var binding: String = record.binding
+		for id: String in ride_stops:
+			if binding == id or binding.begins_with(id+"-"):
+				if id != "wheel" or binding == "wheel-cabin-0":
+					record.stop = id
+				else:
+					record.stop = "unused"
+				break
 	var poles: Array = life.get("cattailPairs",[])
 	public_activities.configure(root_node,life.get("activities",[]),capacities,project_seed,poles,life.get("winterCourts",[]))
 	for pole in poles:
@@ -191,14 +215,15 @@ func set_human_count(value: int) -> void:
 	public_activities.cattail_allowed = human_limit >= 2
 	public_activities.winter_court_allowed = human_limit >= 2
 	var ride_target := maxi(roundi(human_limit*.16),human_limit-walking_roster.size())
-	passenger_count = mini(passengers.size(),ride_target)
+	var static_seats := passengers.filter(func(record: Dictionary): return not record.has("stop"))
+	passenger_count = mini(static_seats.size(),ride_target)
 	activity_count = public_activities.set_human_limit(maxi(roundi(human_limit*.15),
 		human_limit-passenger_count-walking_roster.size()))
 	walking_count = mini(walking_roster.size(),human_limit-activity_count-passenger_count)
 	for record in passengers:
 		record.active = false
 	for i in passenger_count:
-		passengers[floori((i+.5)*passengers.size()/passenger_count)].active = true
+		static_seats[floori((i+.5)*static_seats.size()/passenger_count)].active = true
 	swing_roster.clear()
 	for i in walking_roster.size():
 		var id := walking_roster[i]
@@ -207,12 +232,14 @@ func set_human_count(value: int) -> void:
 		if actor.active and actor.kind == "walk" and actor.aid == null and not actor.companion:
 			swing_roster.append(id)
 
-func _advance_swing_visitors(delta: float, observer: Vector3, people: bool) -> Dictionary:
+func _advance_swing_visitors(delta: float, observer: Vector3, people: bool, authored: bool) -> Dictionary:
 	# Borrow existing visitors for one cycle so riders never count as a second crowd.
 	var riding := {}
 	riding_count = 0
 	if not people or swing.public_seat_frames.is_empty():
 		return riding
+	if not authored and "tower-swings" in navigation.ride_stops.values():
+		return _board_tower_swings(delta,observer)
 	var seats := swing.public_seat_frames.size()
 	var ahead := posmod(swing.seat+swing.direction,swing.gondolas)
 	var capacity := seats-4 if swing.seat >= 0 else seats
@@ -243,6 +270,68 @@ func _advance_swing_visitors(delta: float, observer: Vector3, people: bool) -> D
 		actor.last_swing_position = frame.origin
 		actor.swing_slot = slot
 		riding[id] = true
+		figures.draw(actor.look.cast,frame,Figures.SEAT,Figures.motion_trail(frame.origin-previous,delta),
+			actor.look.colour,frame.origin.distance_squared_to(observer) > pow(Figures.DETAIL_DISTANCE,2))
+	riding_count = riding.size()
+	return riding
+
+func _ride_queue(name: String) -> Array[int]:
+	var waiting: Array[int] = []
+	for id in swing_roster:
+		var actor := actors[id]
+		if not actor.has("boarded") and float(actor.get("nav_wait",0.0)) > 2.0 \
+				and navigation.ride_stops.get(actor.get("nav_node",-1)) == name:
+			waiting.append(id)
+	return waiting
+
+func _disembark(actor: Dictionary) -> void:
+	actor.erase("boarded")
+	actor.erase("swing_slot")
+	actor.nav_wait = .6+float(int(actor.style)%5)*.22
+
+func _board_tower_swings(delta: float, observer: Vector3) -> Dictionary:
+	const STOP := "tower-swings"
+	var boarding := swing.clock < float(swing.data.boarding)-.35
+	var unloading := swing.clock >= float(swing.data.duration)-float(swing.data.unload)+.3
+	var riding := {}
+	var reserved := {}
+	if swing.seat >= 0:
+		var ahead := posmod(swing.seat+swing.direction,swing.gondolas)
+		for chair in [swing.seat,ahead]:
+			reserved[chair*2] = true
+			reserved[chair*2+1] = true
+	for id in swing_roster:
+		var actor := actors[id]
+		if actor.get("boarded") != STOP:
+			continue
+		var slot: int = actor.swing_slot
+		if unloading or actor.swing_cycle != swing.completed_cycles or reserved.has(slot):
+			_disembark(actor)
+		else:
+			riding[id] = slot
+			reserved[slot] = true
+	if boarding:
+		var waiting := _ride_queue(STOP)
+		var index := 0
+		for slot in swing.public_seat_frames.size():
+			if index == waiting.size():
+				break
+			if reserved.has(slot):
+				continue
+			var id := waiting[index]
+			var actor := actors[id]
+			riding[id] = slot
+			actor.boarded = STOP
+			actor.swing_slot = slot
+			actor.swing_cycle = swing.completed_cycles
+			actor.erase("last_swing_position")
+			index += 1
+	for id: int in riding:
+		var actor := actors[id]
+		var frame := swing.public_seat_frames[riding[id]]
+		frame.basis = frame.basis.scaled_local(actor.look.size)
+		var previous: Vector3 = actor.get("last_swing_position",frame.origin)
+		actor.last_swing_position = frame.origin
 		figures.draw(actor.look.cast,frame,Figures.SEAT,Figures.motion_trail(frame.origin-previous,delta),
 			actor.look.colour,frame.origin.distance_squared_to(observer) > pow(Figures.DETAIL_DISTANCE,2))
 	riding_count = riding.size()
@@ -306,13 +395,14 @@ func _limb(frame: Transform3D, a: Vector3, b: Vector3, width: float, color: Colo
 func _body(frame: Transform3D, at: Vector3, size: Vector3, color: Color, angle := 0.0) -> void:
 	_part("body",frame,at,size,color,Basis(Vector3.BACK,angle))
 
-func _mobility_aid(frame: Transform3D, aid: String, pose: float) -> void:
-	var hand := Vector3(cos(pose/Figures.WALK_END*TAU)*0.17-0.062,0.81,-0.215)
-	var foot := Vector3(hand.x+0.12,0.023,hand.z-0.085)
+func _mobility_aid(frame: Transform3D, aid: String, contact: PackedVector3Array) -> void:
+	var hand := contact[0]
+	var foot := contact[1]
 	var top := hand if aid == "cane" else Vector3(hand.x-0.15,1.24,hand.z)
 	var paint := HAZEL.darkened(0.27) if aid == "cane" else Color("#91a4a6")
 	_limb(frame,foot,top,0.027,paint)
 	_limb(frame,hand-Vector3(0.048,0,0),hand+Vector3(0.062,0,0),0.034,SHADE)
+	_body(frame,foot+Vector3.UP*.013,Vector3(.038,.032,.038),SHADE)
 	if aid == "crutch":
 		_limb(frame,top-Vector3(0.073,0,0),top+Vector3(0.081,0,0),0.039,SHADE)
 
@@ -463,6 +553,10 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 			var eased := turn*t*t*(2.0-t)
 			position = eased if position < total*.5 else total-eased
 	var p := SiteMotion.route_position(points,lengths,position)
+	if not sampled and actor.kind in ["walk","chair"] and (actor.has("nav_node") or p.distance_squared_to(observer) < 280.0*280.0):
+		var live := navigation.place(actor,delta,p)
+		if live.origin.is_finite():
+			return live if live.origin.distance_squared_to(observer)<280.0*280.0 else Transform3D(Basis.IDENTITY,Vector3.INF)
 	if p.distance_squared_to(observer)>280.0*280.0:
 		return Transform3D(Basis.IDENTITY,Vector3.INF)
 	var before := maxf(0.0,position-.25)
@@ -492,13 +586,50 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 	var size: Vector3 = actor.look.size if actor.human else Vector3.ONE
 	return Transform3D(Basis(Vector3.UP,-heading).scaled_local(size),p)
 
-func _advance_passengers(delta: float, observer: Vector3, people: bool, show_companions := false) -> void:
+func _advance_passengers(delta: float, observer: Vector3, people: bool, show_companions: bool, sampled: bool) -> Dictionary:
+	var riding := {}
+	var queues := {}
 	for record in passengers:
-		if not people or not record.active:
+		var binding: String = record.binding
+		var look: Dictionary = record.look
+		var rest: Transform3D = record.rest
+		var active: bool = record.active
+		if people and not sampled and ride_stops.has(record.get("stop")):
+			var stop_id: String = record.stop
+			var stop: Dictionary = ride_stops[stop_id]
+			var wheel: bool = stop.rule == "wheel"
+			var period := 31.0 if wheel else float(stop.period)
+			var phase := fposmod(motion.clock,period)
+			var docked := phase < (4.45 if wheel else float(stop.end)-.25)
+			var id := int(record.get("visitor",-1))
+			if id >= 0 and (not actors[id].active or (docked and motion.clock >= float(record.return_at))):
+				_disembark(actors[id])
+				id = -1
+				record.erase("visitor")
+			if id < 0 and docked:
+				if not queues.has(stop_id):
+					queues[stop_id] = _ride_queue(stop_id)
+				if not queues[stop_id].is_empty():
+					id = queues[stop_id].pop_front()
+					actors[id].boarded = stop_id
+					record.visitor = id
+					record.return_at = (motion.clock-phase)+period*(int(motion.wheel.spokes) if wheel else 1)
+					record.ride_cabin = posmod(-floori(motion.clock/period),int(motion.wheel.spokes)) if wheel else 0
+					record.previous = Vector3.INF
+			if id >= 0:
+				riding[id] = true
+				active = true
+				look = actors[id].look
+				rest.basis = rest.basis.orthonormalized().scaled_local(look.size)
+				if wheel:
+					binding = "wheel-cabin-%d" % int(record.ride_cabin)
+					var angle := TAU*float(record.ride_cabin)/float(motion.wheel.spokes)-PI*.5
+					rest.origin += motion._wheel_cabin(angle)-motion._wheel_cabin(-PI*.5)
+		if not people or not active:
 			record.previous = Vector3.INF
 			record.trail = Vector3.ZERO
 			continue
-		var frame: Transform3D = motion.transform_for(record.binding)*record.rest
+		var frame: Transform3D = motion.transform_for(binding)*rest
 		var previous: Vector3 = record.previous
 		var step := frame.origin-previous if previous.is_finite() else Vector3.ZERO
 		var trail := Figures.motion_trail(step,delta)
@@ -511,7 +642,7 @@ func _advance_passengers(delta: float, observer: Vector3, people: bool, show_com
 			if previous.is_finite() and step.length() < delta*4.0:
 				record.distance += step.length()
 			pose = Figures.walking_pose(record.distance,frame.basis.x.length())
-		figures.draw(record.look.cast,frame,pose,trail,record.look.colour,
+		figures.draw(look.cast,frame,pose,trail,look.colour,
 			frame.origin.distance_squared_to(observer) > Figures.DETAIL_DISTANCE*Figures.DETAIL_DISTANCE)
 	for i in companions.size():
 		var record := companions[i]
@@ -523,9 +654,21 @@ func _advance_passengers(delta: float, observer: Vector3, people: bool, show_com
 		var trail := Figures.motion_trail(frame.origin-previous,delta) if previous.is_finite() else Vector3.ZERO
 		record.previous = frame.origin
 		figures.draw(record.cast,frame,Figures.swing_pose(swing.clock, swing.companion_wind, i),trail,Color.WHITE)
+	return riding
 
 func _walker_cell(point: Vector3) -> Vector2i:
 	return Vector2i(floori(point.x/WALKER_CELL),floori(point.z/WALKER_CELL))
+
+func visitors_near(point: Vector3, forward: Vector3, reach: float) -> bool:
+	var cell := _walker_cell(point)
+	var across := Vector3(-forward.z,0,forward.x)
+	for x in range(-1,2):
+		for z in range(-1,2):
+			for feet: Vector3 in nearby_people.get(cell+Vector2i(x,z),[]):
+				var gap := feet-point
+				if absf(gap.y) < .65 and absf(gap.dot(forward)) < 1.95 and absf(gap.dot(across)) < reach:
+					return true
+	return false
 
 func _crossing_adjustment(frame: Transform3D, id: int, neighbours: Dictionary, positions: Array[Vector3]) -> Vector2:
 	var cell := _walker_cell(frame.origin)
@@ -548,9 +691,30 @@ func _crossing_adjustment(frame: Transform3D, id: int, neighbours: Dictionary, p
 				var strength := (1.0-smoothstep(.58,1.88,ahead))*(1.0-smoothstep(.30,.78,absf(across)))
 				if strength*.69 > absf(pass_offset):
 					pass_offset = strength*.69*(-1.0 if across > .24 else 1.0)
-				if ahead > .0:
-					slowdown = maxf(slowdown,.72*(1.0-smoothstep(.40,1.22,ahead))*strength)
+				if ahead >= -.03:
+					slowdown = maxf(slowdown,(1.0-smoothstep(.47,1.63,ahead))*strength)
 	return Vector2(slowdown,pass_offset)
+
+func _lane_position(frame: Transform3D, actor: Dictionary, wanted: float, delta: float) -> Vector3:
+	var last := float(actor.get("pass_offset",0.0))
+	var offset := lerpf(last,wanted,1.0-exp(-delta*4.5))
+	var side := frame.basis.z.normalized()
+	var check_at: Vector3 = actor.get("lane_check",Vector3.INF)
+	var check_side: Vector3 = actor.get("lane_side",Vector3.ZERO)
+	if not check_at.is_finite() or frame.origin.distance_squared_to(check_at) > .55*.55 \
+			or absf(offset-float(actor.get("lane_offset",0.0))) > .18 or side.dot(check_side) < .965:
+		var valid := _pass_position(frame.origin,side,offset)
+		if valid == frame.origin and absf(offset)>.15:
+			valid = _pass_position(frame.origin,side,offset*.48)
+		actor.lane_check = frame.origin
+		actor.lane_side = side
+		actor.lane_offset = offset
+		actor.lane_floor = valid.y-frame.origin.y
+		actor.lane_checked = (valid-frame.origin).dot(side)
+	var fitted := float(actor.get("lane_checked",0.0))
+	offset = clampf(offset,minf(0.0,fitted),maxf(0.0,fitted))
+	actor.pass_offset = offset
+	return frame.origin+side*offset+Vector3.UP*float(actor.get("lane_floor",0.0))
 
 func _pass_position(origin: Vector3, side: Vector3, offset: float) -> Vector3:
 	if absf(offset) < .025 or not is_instance_valid(route_root) or not route_root.is_inside_tree():
@@ -572,12 +736,14 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 	time = sample_time if sampled else time+delta
 	figures.begin_frame()
 	public_activities.advance(figures,time,observer,people)
-	_advance_passengers(delta,observer,people,show_companions)
-	var riding := _advance_swing_visitors(delta,observer,people)
+	var riding := _advance_passengers(delta,observer,people,show_companions,sampled)
+	riding.merge(_advance_swing_visitors(delta,observer,people,sampled or show_companions))
+	riding_count = riding.size()
 	var companions_seated := swing.seat >= 0 and swing.companion_frames.size() == companions.size() and not companions.is_empty()
 	written.clear()
 	var positions: Array[Vector3] = []
 	var neighbours := {}
+	nearby_people.clear()
 	for id in actors.size():
 		var actor := actors[id]
 		var position: Vector3 = actor.get("last_position",Vector3.INF)
@@ -587,12 +753,19 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 			if not neighbours.has(cell):
 				neighbours[cell] = []
 			neighbours[cell].append(id)
+	if player_position.is_finite() and not sampled:
+		var cell := _walker_cell(player_position)
+		if not neighbours.has(cell):
+			neighbours[cell] = []
+		neighbours[cell].append(positions.size())
+		positions.append(player_position)
 	for id in actors.size():
 		var actor := actors[id]
 		if not (people and actor.active if actor.human else wildlife) or (companions_seated and actor.companion) or riding.has(id):
 			actor.erase("last_position")
 			actor.erase("trail")
 			actor.erase("pass_offset")
+			actor.erase("lane_check")
 			continue
 		actor.erase("swing_slot")
 		var frame := _place(actor,delta,observer,sampled)
@@ -600,24 +773,32 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 			actor.erase("last_position")
 			actor.erase("trail")
 			actor.erase("pass_offset")
+			actor.erase("lane_check")
 			continue
 		detailed = frame.origin.distance_squared_to(observer) < FIGURE_DETAIL_DISTANCE*FIGURE_DETAIL_DISTANCE
 		if actor.human and not sampled:
-			var adjustment := _crossing_adjustment(frame,id,neighbours,positions)
-			if actor.kind == "walk" and actor.aid == null:
-				var previous_offset := float(actor.get("pass_offset",0.0))
-				var offset := lerpf(previous_offset,adjustment.y,1.0-exp(-delta*4.5))
-				var position := _pass_position(frame.origin,frame.basis.z.normalized(),offset)
-				if position != frame.origin:
-					frame.origin = position
-					frame.basis = frame.basis.rotated(Vector3.UP,-clampf((offset-previous_offset)/maxf(delta,.015),-.25,.25))
-					adjustment.x *= .38
-				elif absf(offset) >= .025:
-					offset = 0.0
-				actor.pass_offset = offset
-			actor.spacing_delay = float(actor.get("spacing_delay",0.0))+delta*float(actor.speed)*adjustment.x
+			var passing_frame := frame
+			passing_frame.origin = positions[id] if positions[id].is_finite() else frame.origin
+			var adjustment := _crossing_adjustment(passing_frame,id,neighbours,positions)
+			if actor.kind in ["walk","chair"] and actor.aid != "crutch":
+				var limit := minf(1.8,float(actor.get("lane_limit",.7)))
+				var fraction := float(posmod(int(actor.style)*73,257))/256.0
+				var lane := limit*lerpf(-.63 if limit > .92 else .15,.92,fraction)
+				var desired := clampf(lane+adjustment.y,-limit,limit)
+				var old_offset := float(actor.get("pass_offset",0.0))
+				frame.origin = _lane_position(frame,actor,desired,delta)
+				var step_side := float(actor.pass_offset)-old_offset
+				frame.basis = frame.basis.rotated(Vector3.UP,-clampf(step_side/maxf(delta,.015),-.25,.25))
+			actor.nav_speed = 1.0-adjustment.x
+			if not actor.has("nav_node"):
+				actor.spacing_delay = float(actor.get("spacing_delay",0.0))+delta*float(actor.speed)*adjustment.x
 			if positions[id].is_finite() and absf(frame.origin.y-positions[id].y) < .075:
 				frame.origin.y = lerpf(positions[id].y,frame.origin.y,1.0-exp(-delta*15.0))
+		if actor.human:
+			var cell := _walker_cell(frame.origin)
+			if not nearby_people.has(cell):
+				nearby_people[cell] = []
+			nearby_people[cell].append(frame.origin)
 		var step := frame.origin-positions[id] if positions[id].is_finite() else Vector3.ZERO
 		actor.last_position = frame.origin
 		var trail := Figures.motion_trail(step,delta)
@@ -642,7 +823,11 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 			if actor.kind == "walk":
 				var aid: Variant = actor.aid
 				if aid != null:
-					_mobility_aid(frame,aid,pose)
+					var cycle := fposmod(float(actor.stride_distance)/(Figures.CANE_STRIDE*frame.basis.x.length()),1.0)*Figures.WALK_END
+					var contact := figures.walking_aid_fit(actor.look.cast,cycle,motion_sample)
+					if contact.size() == 2:
+						_mobility_aid(frame,aid,contact)
+						pose = Figures.CANE_POSE+cycle
 				else:
 					pose = Figures.paced_walk(actor.stride_distance,frame.basis.x.length(),actor.speed)
 			else:

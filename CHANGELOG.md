@@ -1,5 +1,14 @@
 # Changelog
 
+## Studio 1.0.15
+
+- Give Studio walkers and wheelchair users destinations across the building and site. Spread pedestrians across the usable path width, yield to visitors and the walking camera, and open doors as visitors approach.
+- Fit a cane gait with a tracked hand grip and a planted tip. Let visitors queue for the tower swings and fitted Ferris wheel landing.
+- Seat adult pairs and trios on clear summer canal edges. Add animated players and a ball to fitted summer volleyball courts.
+- Show when a presentation is building a seasonal site, loading saved geometry or preparing its materials.
+- Hold the first swing glance longer, look toward the blonde friend ahead, then ease down toward the site.
+- Keep the web project tabs visible in Explore and wrap their descriptions across two lines.
+
 ## Studio 1.0.14
 
 - Follow the Bow River's traced downstream bends. Connected canals share that downstream flow, with quieter water in blind branches and basins.

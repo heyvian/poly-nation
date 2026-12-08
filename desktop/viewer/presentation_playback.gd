@@ -240,24 +240,30 @@ func _frame_swing(ride) -> void:
 	var heading: float = ride.view_heading()
 	var along := Vector3(cos(heading),0,sin(heading))
 	var right := along.cross(up).normalized()
-	var companion := _swing_companion_look(ride,eye,along,up)
+	var companion := _swing_companion_look(ride,0,eye,along,up)
+	var friend_ahead := _swing_companion_look(ride,1,eye,along,up)
 	var site_turn := deg_to_rad(51.0)
-	if not deck.manual_look:
-		var time := fposmod(elapsed,16.3)
-		# Hold the outward view through a revolution so the skyline also passes through the shot.
-		var outward := smoothstep(0.35,2.75,time)*(1.0-smoothstep(14.0,16.3,time))
-		deck.head = Vector2(lerpf(companion.x,site_turn,outward),0.0)
-	var yaw: float = deck.head.x
-	var site_weight := clampf(inverse_lerp(companion.x,site_turn,yaw),0.0,1.0)
 	# The bank lifts the outward edge of the chair. Aim below the world
 	# horizon on this side so the site stays in view through that tilt.
-	var ahead := along.rotated(up,-maxf(yaw,site_turn))
+	var site_yaw := maxf(deck.head.x,site_turn) if deck.manual_look else site_turn
+	var ahead := along.rotated(up,-site_yaw)
 	var bearing := Vector3(ahead.x,0.0,ahead.z).normalized()
 	var descent := deg_to_rad(23.0)
 	var site_view := bearing*cos(descent)+Vector3.DOWN*sin(descent)
 	var site := Vector2(atan2(site_view.dot(right),site_view.dot(along)),asin(clampf(site_view.dot(up),-1.0,1.0)))
-	# Pan and dip together in the chair's frame, using the same easing in both axes.
-	var swivel := Vector2(minf(yaw,companion.x),companion.y).lerp(site,site_weight)
+	var swivel: Vector2
+	var site_weight: float
+	if deck.manual_look:
+		var yaw: float = deck.head.x
+		var across := clampf(inverse_lerp(companion.x,friend_ahead.x,yaw),0.0,1.0)
+		site_weight = clampf(inverse_lerp(friend_ahead.x,site.x,yaw),0.0,1.0)
+		var pitch := lerpf(lerpf(companion.y,friend_ahead.y,across),site.y,site_weight)
+		swivel = Vector2(yaw,pitch)
+	else:
+		var sequence := _swing_look_sequence(elapsed,companion,friend_ahead,site)
+		swivel = Vector2(sequence.x,sequence.y)
+		site_weight = sequence.z
+		deck.head = Vector2(swivel.x,0.0)
 	var aim := along.rotated(up,-swivel.x)
 	aim = aim.rotated(aim.cross(up).normalized(),swivel.y)
 	var view := Basis.looking_at(aim,up.slerp(Vector3.UP,site_weight*.58))
@@ -266,11 +272,19 @@ func _frame_swing(ride) -> void:
 	deck.camera.fov = clampf(72.0*maxf(1.0,.75/maxf(.25,float(deck.viewport.size.x)/deck.viewport.size.y)),72,105)
 	deck.camera.global_transform = Transform3D(view.rotated(view.x,deck.head.y),eye)
 
-func _swing_companion_look(ride, eye: Vector3, along: Vector3, up: Vector3) -> Vector2:
+static func _swing_look_sequence(elapsed_time: float, companion: Vector2, friend_ahead: Vector2, site: Vector2) -> Vector3:
+	var phase := fposmod(elapsed_time,18.4)
+	var across := smoothstep(1.10,2.23,phase)
+	var outward := smoothstep(3.16,5.24,phase)
+	var restart := smoothstep(16.14,18.4,phase)
+	var aim := companion.lerp(friend_ahead,across).lerp(site,outward).lerp(companion,restart)
+	return Vector3(aim.x,aim.y,outward*(1.0-restart))
+
+func _swing_companion_look(ride, index: int, eye: Vector3, along: Vector3, up: Vector3) -> Vector2:
 	var companions: Array = visible_scene.population.companions
-	if companions.is_empty() or ride.companion_frames.is_empty():
-		return Vector2(deg_to_rad(-83.0),-.19)
-	var frame: Transform3D = ride.companion_frames[0]*companions[0].rest
+	if companions.size() <= index or ride.companion_frames.size() <= index:
+		return Vector2(deg_to_rad(-83.0),-.19) if index == 0 else Vector2(0.0,-.10)
+	var frame: Transform3D = ride.companion_frames[index]*companions[index].rest
 	var face := (frame*Vector3(.045,.775,0.0)-eye).normalized()
 	var right := along.cross(up).normalized()
 	return Vector2(atan2(face.dot(right),face.dot(along)),asin(clampf(face.dot(up),-1.0,1.0)))

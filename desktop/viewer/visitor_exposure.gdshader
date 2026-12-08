@@ -49,6 +49,8 @@ ivec2 visit_texel(int vertex, int frame) {
 void vertex() {
 	float phase = INSTANCE_CUSTOM.w;
 	float pace = 1.0;
+	bool cane = phase >= 2048.0;
+	if (cane) { phase -= 2048.0; }
 	if (phase >= 1024.0) {
 		pace = 1.14;
 		phase -= 1024.0;
@@ -69,6 +71,7 @@ void vertex() {
 	float seat_sample = max(0.0, phase - 50.0);
 	float frame = on_swing ? mix(22.0, float(pose_count - 1), floor(seat_sample) / 120.0)
 		: clamp(phase, 0.0, float(pose_count - 1));
+	if (cane) { frame = float(pose_count - 22) + phase; }
 	ivec2 current = visit_texel(VERTEX_ID, int(frame));
 	ivec2 next = current + ivec2(0, frame < float(pose_count - 1) ? rows_per_pose : 0);
 	vec4 animated_vertex = mix(texelFetch(positions, current, 0), texelFetch(positions, next, 0), fract(frame));
@@ -99,12 +102,12 @@ void vertex() {
 	if (walking) {
 		// Blend the walk toward the planted idle pose as the visitor slows.
 		float stride = smoothstep(0.013, 0.068, length(INSTANCE_CUSTOM.xyz));
-		ivec2 rest = visit_texel(VERTEX_ID, authored_companion ? 21 : 37);
+		ivec2 rest = visit_texel(VERTEX_ID, cane ? pose_count - 1 : (authored_companion ? 21 : 37));
 		vec3 neutral = texelFetch(positions, rest, 0).xyz;
 		point.x = neutral.x + (point.x - neutral.x) * pace;
 		// Absorb vertical motion through the knees and hips while preserving the sole contacts.
 		float upper_body = smoothstep(0.15,0.92,neutral.y);
-		point.y = mix(point.y,neutral.y,upper_body*0.58);
+		if (!cane) { point.y = mix(point.y,neutral.y,upper_body*0.58); }
 		point = mix(neutral, point, stride);
 		normal = mix(decode_normal(texelFetch(normals, rest, 0).rg), normal, stride);
 	}

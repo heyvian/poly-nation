@@ -11,6 +11,9 @@ const SHUTTER_SECONDS := 0.25
 const TRAIL_LIMIT := 0.55
 const STRIDE := 1.24
 const WALK_END := 20.0
+const CANE_STRIDE := .86
+const CANE_POSE := 2048.0
+const CANE_CAST := ["short","curly","bald","senior-bob"]
 const SHORT_STRIDE := .87
 const LONG_STRIDE := 1.14
 const PEDAL_START := 21.0
@@ -97,7 +100,7 @@ func _load_figure(name: String) -> Dictionary:
 	var path := "res://visitors/" + name
 	var packed_file := FileAccess.get_file_as_bytes(path + ".vat.zst")
 	var size := packed_file.decode_u32(0) if packed_file.size() >= 4 else 0
-	if size < 24 or size > 24 * 1024 * 1024:
+	if size < 24 or size > 32 * 1024 * 1024:
 		push_error("Studio visitor animation could not be loaded: " + name)
 		return {}
 	var bytes := packed_file.slice(4).decompress(size,FileAccess.COMPRESSION_ZSTD)
@@ -176,28 +179,43 @@ func _load_figure(name: String) -> Dictionary:
 	depth.render_priority = -1
 	depth.next_pass = material
 	var figure := {"mesh":mesh,"material":depth,"frames":frames}
-	if frames > HOLD_RIGHT and vertices < width*rows:
+	var content_frames := frames
+	if vertices+1 < width*rows and frames >= 38+22:
+		var cane_start := frames-22
+		var first_grip := (cane_start*width*rows+vertices)*8
+		if position_data.decode_half(first_grip+6) > 1.5:
+			content_frames = cane_start
+			var grip := PackedVector3Array()
+			var tip := PackedVector3Array()
+			for frame in range(cane_start,frames):
+				var at := (frame*width*rows+vertices)*8
+				grip.append(Vector3(position_data.decode_half(at),position_data.decode_half(at+2),position_data.decode_half(at+4)))
+				tip.append(Vector3(position_data.decode_half(at+8),position_data.decode_half(at+10),position_data.decode_half(at+12)))
+			figure.cane_grip = grip
+			figure.cane_tip = tip
+	figure.content_frames = content_frames
+	if content_frames > HOLD_RIGHT and vertices < width*rows:
 		var hand_centres := PackedVector3Array()
 		for hold: int in [HOLD_LEFT,HOLD_RIGHT]:
 			var anchor := (hold*width*rows+vertices)*8
 			hand_centres.append(Vector3(position_data.decode_half(anchor),position_data.decode_half(anchor+2),
 				position_data.decode_half(anchor+4)))
 		figure.hand_centres = hand_centres
-	if frames > POLE_FRONT and vertices+1 < width*rows:
+	if content_frames > POLE_FRONT and vertices+1 < width*rows:
 		var lip_texel := vertices+1
 		var first_marker := (int(POLE_BACK)*width*rows+lip_texel)*8
 		if position_data.decode_half(first_marker+6) > .5:
 			var lips := PackedVector3Array()
-			for frame in frames:
+			for frame in content_frames:
 				var at := (frame*width*rows+lip_texel)*8
 				lips.append(Vector3(position_data.decode_half(at),position_data.decode_half(at+2),
 					position_data.decode_half(at+4)))
 			figure.lips = lips
-	if frames > ACTIVITY_START and vertices < width*rows:
+	if content_frames > ACTIVITY_START and vertices < width*rows:
 		var marker := (ACTIVITY_START*width*rows+vertices)*8
 		if position_data.decode_half(marker+6) > .5:
 			var prop_points := PackedVector3Array()
-			for frame in range(ACTIVITY_START,frames):
+			for frame in range(ACTIVITY_START,content_frames):
 				var at := (frame*width*rows+vertices)*8
 				prop_points.append(Vector3(position_data.decode_half(at),position_data.decode_half(at+2),
 					position_data.decode_half(at+4)))
@@ -219,8 +237,22 @@ func _load_figure(name: String) -> Dictionary:
 
 
 func activity_pose(cast: String, phase: float, fallback: float) -> float:
-	var frames := int(assets.get(cast,{}).get("frames",0))
+	var frames := int(assets.get(cast,{}).get("content_frames",0))
 	return ACTIVITY_START+phase if frames > ACTIVITY_START else fallback
+
+func walking_aid_fit(cast: String, phase: float, trail: Vector3) -> PackedVector3Array:
+	var figure: Dictionary = assets.get(cast,{})
+	if not figure.has("cane_grip"):
+		return PackedVector3Array()
+	var grip: PackedVector3Array = figure.cane_grip
+	var tip: PackedVector3Array = figure.cane_tip
+	var frame := clampf(phase,0.0,WALK_END)
+	var first := floori(frame)
+	var second := mini(first+1,int(WALK_END))
+	var weight := smoothstep(.013,.068,trail.length())
+	return PackedVector3Array([
+		grip[-1].lerp(grip[first].lerp(grip[second],frame-first),weight),
+		tip[-1].lerp(tip[first].lerp(tip[second],frame-first),weight)])
 
 
 func activity_prop(cast: String, phase: float) -> Vector3:

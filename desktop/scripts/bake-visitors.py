@@ -54,6 +54,8 @@ WALK = 20
 PEDAL = 6
 PUSH = 6
 STRIDE = 1.24
+CANE_STRIDE = .86
+CANE_CAST = {"short", "curly", "bald", "senior-bob"}
 STANCE = 0.62
 HEEL_ROLL = 0.19
 TOE_ROLL = -0.37
@@ -207,19 +209,20 @@ def shoe_soles(coords):
     return soles
 
 
-def walking_foot(foot, side, phase, scale, sole, walking, lift_sample=None, swing_pitch=0.0, heel_lift=0.0):
+def walking_foot(foot, side, phase, scale, sole, walking, lift_sample=None, swing_pitch=0.0, heel_lift=0.0,
+                 stride=STRIDE):
     rest = foot.bone.head_local
     support = phase <= STANCE
-    reach = STRIDE * STANCE / 2
+    reach = stride * STANCE / 2
     advance = lift = 0.0
     roll = -heel_lift
     if walking and support:
-        advance = reach - STRIDE * phase
+        advance = reach - stride * phase
         roll = HEEL_ROLL * (1.0 - smooth(phase / .105)) + TOE_ROLL * smooth((phase - .46) / (STANCE - .46))
     elif walking:
         t = (phase - STANCE) / (1 - STANCE)
         # The same backward velocity at liftoff and contact prevents a world-space snap.
-        advance = (2 * smooth(t) - 1) * reach - STRIDE * (1 - STANCE) * t * (1 - t) * (1 - 2 * t)
+        advance = (2 * smooth(t) - 1) * reach - stride * (1 - STANCE) * t * (1 - t) * (1 - 2 * t)
         lift = 0.070 * math.sin(math.pi * t)**1.75
         if lift_sample is not None:
             measured, weight = lift_sample
@@ -283,6 +286,16 @@ def activity_wrist(kind, shoulder, side, scale, contact, kiss):
     return shoulder + (FRONT * forward + UP * height + RIGHT * side * across) / scale
 
 
+def cane_tip(kind, t):
+    if kind == "cane_idle":
+        return FRONT*.13 + RIGHT*.29 + UP*.012
+    phase = t % 1.0
+    transfer = max(0., (phase-.60)/.40)
+    advance = .31 - CANE_STRIDE*phase + CANE_STRIDE*smooth(transfer)
+    lift = .074*math.sin(math.pi*transfer)**2
+    return FRONT*advance + RIGHT*.29 + UP*(.012+lift)
+
+
 def pose(arm, kind, t, scale, soles, walk_curve, walk_amount):
     bones = arm.pose.bones
     for bone in bones:
@@ -292,7 +305,8 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount):
     root = bones["Root"]
     pelvis = bones["pelvis"].head.copy()
     cycle = math.tau * t
-    walking = kind == "walk"
+    with_cane = kind in ("cane", "cane_idle")
+    walking = kind in ("walk", "cane")
     # A relaxed glance towards the seatmate, out across the park, then ahead.
     glance = math.cos(cycle)
     breath = math.sin(cycle)
@@ -304,7 +318,7 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount):
     activity = ACTIVITY_PROFILES[kind][round(t*(len(ACTIVITY_PROFILES[kind])-1))] if kind in ACTIVITY_PROFILES else None
     social = kind in ACTIVITY_POSES or kind in KISS_FRAMES or activity is not None
     social_seat = kind in ("bench", "bench_kiss", "bench_lean", "picnic", "sitting_drinking", "sitting_clap", "sitting_cheer")
-    standing = walking or kind == "idle" or (social and not social_seat)
+    standing = walking or kind in ("idle", "cane_idle") or (social and not social_seat)
     capture = sample_cycle(walk_curve,t) if walking and walk_curve is not None else None
     hip_turn = sway = chest_yaw = chest_roll = chest_pitch = 0.0
     rise = -0.015
@@ -325,6 +339,9 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount):
         loading = WALK_PROFILES.get("cmu_loading")
         if loading is not None:
             rise -= .031 * max(sample_cycle(np.asarray(loading),t),sample_cycle(np.asarray(loading),t+.5))/scale
+        if with_cane:
+            rise *= .58
+            chest_roll *= .44
     forward = 0.0
     seat = social_seat or kind in ("seat", "chair", "pedal", "swing")
     if seat:
@@ -422,7 +439,7 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount):
                 swing_pitch = np.clip(capture[12 if side < 0 else 13],-.36,.36)*walk_amount*.63
             heel_lift = .20*contact if kind == "quick_back" and side > 0 else 0.0
             ankle, turn = walking_foot(bones["foot" + suffix], side, step, scale, soles[side], walking,
-                                       lift_sample,swing_pitch,heel_lift)
+                                       lift_sample,swing_pitch,heel_lift,CANE_STRIDE if with_cane else STRIDE)
             if pair:
                 ankle += FRONT * ((.07 if backed else .10) * side / scale)
             elif kind == "crouch":
@@ -480,7 +497,10 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount):
         shoulder = bones["upperarm" + suffix]
         forearm = bones["lowerarm" + suffix]
         hand = bones["hand" + suffix]
-        if activity is not None:
+        if with_cane and side > 0:
+            tip = cane_tip(kind,t)
+            wrist = (tip - FRONT*.098 - RIGHT*.061 + UP*.84) / scale
+        elif activity is not None:
             u,v,w = activity[9:12] if side < 0 else activity[12:15]
             wrist = shoulder.head + (FRONT*np.clip(u,-.15,.57) + UP*np.clip(v,-.55,.59) + RIGHT*np.clip(w,-.31,.31))/scale
         elif social:
@@ -517,7 +537,9 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount):
             elbow = -UP - .56 * FRONT + RIGHT * (side * .095)
         solve_chain(shoulder, forearm, wrist, elbow)
         hand_direction = (forearm.tail - forearm.head).normalized()
-        if kind == "swing":
+        if with_cane and side > 0:
+            hand_direction = (FRONT-.18*UP).normalized()
+        elif kind == "swing":
             hand_direction = (FRONT - UP * (.19 if side < 0 else .16) - RIGHT * side * .26).normalized()
         elif kind == "sitting_drinking" and side > 0:
             hand_direction = (FRONT+.30*UP-.13*RIGHT).normalized()
@@ -532,7 +554,10 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount):
         elif seat:
             hand_direction = (FRONT + 0.28 * hand_direction - UP * 0.24).normalized()
         aim(hand, hand_direction)
-        if kind == "swing":
+        if with_cane and side > 0:
+            curl_fingers(bones,suffix,-UP,1.70)
+            prop = hand.head*scale + hand_direction*.075-UP*.016
+        elif kind == "swing":
             curl_fingers(bones,suffix,-UP,1.68 if side < 0 else .68)
             # Bring the thumb in toward the palm so it reads as a grip and not a gesture.
             thumb = bones["thumb_01" + suffix]
@@ -873,7 +898,7 @@ def bake(cast):
         attributes[hair_vertices, 1] = np.clip((scalp_drop - 0.23) / 0.32, 0, 1)
     activity_kind = CAPTURED_ACTIVITIES.get(name)
     activity_samples = len(ACTIVITY_PROFILES.get(activity_kind, []))
-    rows = math.ceil((start + (2 if name in ACTIVITY_CAST else 0)) / WIDTH)
+    rows = math.ceil((start + (2 if name in ACTIVITY_CAST or name in CANE_CAST else 0)) / WIDTH)
     lip_samples = [parts[0].vertices.index(vertex) for vertex in LIP_CENTRE] if name in ACTIVITY_CAST else []
     frame_list = [("walk", i / WALK) for i in range(WALK + 1)]
     if dress:
@@ -885,6 +910,8 @@ def bake(cast):
         frame_list += [(kind,0) for kind in ACTIVITY_POSES]
         frame_list += [(kind,i/(count-1)) for kind,count in KISS_FRAMES.items() for i in range(count)]
         frame_list += [(activity_kind,i/max(1,activity_samples-1)) for i in range(activity_samples)]
+    if name in CANE_CAST:
+        frame_list += [("cane", i/WALK) for i in range(WALK+1)] + [("cane_idle",0)]
     positions = np.zeros((len(frame_list), rows * WIDTH, 4), dtype="<f2")
     normals = np.zeros((len(frame_list), rows * WIDTH, 2), dtype=np.uint8)
     if name in ACTIVITY_CAST:
@@ -927,7 +954,9 @@ def bake(cast):
         prop = pose(arm, kind, time, scale, soles, walk_curve, walk_amount)
         if prop is not None:
             positions[i,start,:3] = scene_coordinates(np.array([prop]))[0]
-            positions[i,start,3] = 1.0
+            positions[i,start,3] = 2.0 if kind in ("cane","cane_idle") else 1.0
+        if kind in ("cane","cane_idle"):
+            positions[i,start+1,:3] = scene_coordinates(np.array([cane_tip(kind,time)]))[0]
         skin_surface = BVHTree.FromObject(body, graph) if name == "knit" else None
         cursor = 0
         for part in parts:

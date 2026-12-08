@@ -21,7 +21,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-08-firehall-routes"
+const SCENE_CACHE_EPOCH = "2026-12-08-visitor-navigation"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -82,6 +82,7 @@ var presentation := Presentation.new()
 var presentation_playback := PresentationPlayback.new()
 var presentation_loading := false
 var presentation_loading_status := ""
+var presentation_site_loading := ""
 var presentation_baker := -1
 var presentation_thread: Thread
 var presentation_preview: Dictionary = {}
@@ -1773,7 +1774,7 @@ func _open_presentation() -> void:
 	presentation_playback.open(presentation,{"model":world,"metadata":scene_meta,
 		"season":"winter" if scene_meta.winter else "summer","swing":swing,
 		"motion":site_motion,"population":population,"fins":atrium_fins,"lighting":module_lighting,
-		"modules":module_presentation})
+		"modules":module_presentation,"doors":move_doors,"meshes":baked_nodes})
 	world.show()
 	floor_study.hide()
 	presentation.open()
@@ -1846,6 +1847,7 @@ func _prepare_presentation_scene() -> void:
 	presentation.season_preparing = true
 	var source_world := world.get_instance_id()
 	var season := exchange_season if exchange else ("summer" if primary_season == "winter" else "winter")
+	presentation_site_loading = "" if exchange else season
 	var view_name := season + (" module exchange" if exchange else " site")
 	var base := ProjectSettings.globalize_path("user://scenes/"+SCENE_CACHE_EPOCH+"-"+design_hash)
 	var saved_scene := base+"-"+season
@@ -1896,6 +1898,7 @@ func _prepare_presentation_scene() -> void:
 			presentation_playback.set_alternate({},true)
 	presentation_loading = false
 	presentation_loading_status = ""
+	presentation_site_loading = ""
 	presentation.season_preparing = false
 	if presentation.active:
 		if source_world != world.get_instance_id():
@@ -1908,6 +1911,8 @@ func _prepare_presentation_scene() -> void:
 		elif not exchange and presentation_playback.look.get("season",presentation_playback.primary.season) != presentation_playback.primary.season:
 			var resume_time := presentation_playback.elapsed if presentation_playback.look.get("kind") == "framework" else 0.0
 			_presentation_shot(presentation_playback.look,resume_time)
+		elif exchange:
+			_prepare_presentation_scene.call_deferred()
 		elif exchange and presentation_preview.is_empty() and not presentation_playback.alternate_failed:
 			_prepare_presentation_scene.call_deferred()
 
@@ -1940,7 +1945,8 @@ func _install_presentation_scene(result: Dictionary, nodes: Dictionary, exchange
 	add_child(model)
 	var preview := {"model":model,"metadata":meta,"season":"winter" if meta.winter else "summer",
 		"swing":alternate_swing,"motion":alternate_motion,"population":alternate_population,
-		"fins":alternate_fins,"lighting":alternate_lighting,"modules":alternate_modules}
+		"fins":alternate_fins,"lighting":alternate_lighting,"modules":alternate_modules,
+		"doors":meta.get("move",[]).duplicate(true),"meshes":nodes}
 	if exchange:
 		if not presentation_playback.add_exchange_preview(preview):
 			presentation_playback.exchange_failures[preview.season] = true
@@ -2142,8 +2148,11 @@ func _process(delta: float) -> void:
 	if presentation.active:
 		var waiting_for_exchange: bool = presentation_loading and presentation_playback.look.get("kind") == "gantry" \
 			and presentation_playback.cycle.is_empty()
+		var waiting_for_site: bool = not presentation_site_loading.is_empty() \
+			and presentation_playback.look.get("kind") != "gantry" \
+			and presentation_playback.look.get("season") == presentation_site_loading
 		presentation.hold_view_while_loading(waiting_for_exchange)
-		if waiting_for_exchange and not presentation_loading_status.is_empty():
+		if (waiting_for_exchange or waiting_for_site) and not presentation_loading_status.is_empty():
 			presentation.set_playback_status(presentation_loading_status)
 		if presentation.holding_view:
 			return
@@ -2165,6 +2174,8 @@ func _process(delta: float) -> void:
 	if rides_running or photo.active or not ride_access.ride.is_empty() or not ride_access.waiting.is_empty():
 		var walker_feet := walker.position if mode == "Explore" and ride_access.ride.is_empty() and swing.seat < 0 else Vector3.INF
 		site_motion.advance(delta,walker_feet)
+	population.player_position = walker.position if mode == "Explore" and not photo.active and swing.seat < 0 \
+		and ride_access.ride.is_empty() else Vector3.INF
 	population.advance(delta,view.position,show_people,show_wildlife)
 
 func _physics_process(delta: float) -> void:
@@ -2177,11 +2188,15 @@ func _physics_process(delta: float) -> void:
 	if presentation.active:
 		if not presentation.holding_view:
 			_update_lights(presentation.camera.position)
+			var scene := presentation_playback.visible_scene
+			if not scene.is_empty():
+				_animate_doors(delta,scene.get("doors",[]),scene.get("meshes",{}),scene.motion,scene.population,Vector3.INF)
 		return
 	var on_swing := swing.seat >= 0
 	if rides_running or photo.active or on_swing or swing.queued or swing.active and smoke:
 		swing.advance(delta,walker.position,(rides_running or photo.active) and not smoke)
 	if mode != "Explore":
+		_animate_doors(delta,move_doors,baked_nodes,site_motion,population,Vector3.INF)
 		_update_lights(view.position if photo.active else focus)
 		return
 	if swing.landed:
@@ -2408,39 +2423,46 @@ func _shift(binding: String, offset: Vector3) -> void:
 
 func _update_doors(delta: float) -> void:
 	door_target = {}
+	_animate_doors(delta,move_doors,baked_nodes,site_motion,population,walker.position)
+
+func _animate_doors(delta: float, doors: Array, meshes: Dictionary, motion, occupants, player: Vector3) -> void:
 	var closest := 1.85
-	for door in move_doors:
+	for door in doors:
 		var part := str(door.get("cyclePart",""))
-		if not part.is_empty() and not site_motion.transform_for(part).is_equal_approx(Transform3D.IDENTITY):
+		if not part.is_empty() and not motion.transform_for(part).is_equal_approx(Transform3D.IDENTITY):
 			door.open = false
 			door.amount = 0.0
 			continue
-		var offset := walker.position - vec(door.sill)
+		var sill := vec(door.sill)
+		var offset := player - sill
 		var along := Vector3(cos(door.yaw),0,sin(door.yaw))
 		var across := Vector3(-along.z,0,along.x)
-		var near := absf(offset.y) < 0.7 and absf(offset.dot(along)) < 1.95 and absf(offset.dot(across)) < float(door.get("reach",1.1))
-		var opening := near
+		var reach := float(door.get("reach",1.1))
+		var near := player.is_finite() and absf(offset.y) < 0.7 and absf(offset.dot(along)) < 1.95 and absf(offset.dot(across)) < reach
+		var visitor: bool = occupants.visitors_near(sill,along,reach)
+		var opening := near or visitor
 		var private_entry := bool(door.get("private",false))
 		if private_entry:
-			var gap := offset.length()
-			if gap > 2.50:
+			var gap := offset.length() if player.is_finite() else INF
+			if player.is_finite() and gap > 2.50:
 				door.open = false
 			if near and gap < closest and swing.seat < 0 and ride_access.ride.is_empty():
 				closest = gap
 				door_target = door
-			opening = door.open
-		var amount := move_toward(float(door.amount),1.0 if opening else 0.0,delta*(1.65 if private_entry else 3.5))
-		if float(door.amount) == amount:
+			opening = bool(door.get("open",false)) or visitor
+		var previous := float(door.get("amount",0.0))
+		var amount := move_toward(previous,1.0 if opening else 0.0,delta*(1.65 if private_entry else 3.5))
+		if previous == amount:
 			continue
 		door.amount = amount
 		for id in door.nodes:
-			if baked_nodes.has(id):
+			if meshes.has(id):
 				if private_entry:
 					var hinge := vec(door.hinge)
 					var rotation := Basis(Vector3.UP,amount*1.56)
-					baked_nodes[id].transform = Transform3D(rotation,hinge-rotation*hinge)
+					meshes[id].transform = Transform3D(rotation,hinge-rotation*hinge)
 				else:
-					baked_nodes[id].position = across * float(door.get("travel",0.744)) * float(door.side) * amount
+					meshes[id].position = across * float(door.get("travel",0.744)) * float(door.side) * amount
 
 func _update_lights(at: Vector3) -> void:
 	if mode == "Floor cuts" and not presentation.active:

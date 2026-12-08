@@ -383,6 +383,89 @@ function desktopVisitorRoute(graph, start, rng, place, legal, distance, kind, gr
   return points;
 }
 
+// Export one shared set of floor-checked links so pedestrians can choose new
+// destinations in Studio. The scored browser simulation uses its own graph.
+function desktopCrowdNavigation(scene, indoor, place, ground, rides = []) {
+  const outdoor = scene.mesh.siteVisitorMotion?.walking?.network,
+    totalIndoor = indoor.nodes.length, nodes = [], links = [],
+    fit = desktopVisitorFloor(ground,"walk"), fitWheels = desktopVisitorFloor(ground,"chair"),
+    omit = /lift|slide|swing|climb/i, pause = /^(room|module|retail|garden|bridgeSeat|lobby|path-room|plaza|gazebo)$/;
+  function append(network, world, outside) {
+    if (!network) return;
+    const base = nodes.length;
+    for (const node of network.nodes) {
+      const destination = (pause.test(node.kind) && (!outside || node.pause)) ? 2
+        : node.kind === 'entry' || node.kind === 'platform' || (outside && node.id%11 === 0) ? 1 : 0;
+      nodes.push([...desktopCoordinates(world(node.p)),destination,outside ? 1 : 0]);
+    }
+    for (const from of network.nodes) for (const edge of network.edges[from.id]) {
+      if (edge.to <= from.id || omit.test(edge.kind)) continue;
+      const to = network.nodes[edge.to];
+      const width = Math.min(from.width ?? 2.3,to.width ?? 2.3);
+      addLink(base+from.id,base+to.id,edge.path.map(world),width,!/stair/i.test(edge.kind));
+    }
+  }
+  function addLink(a,b,path,width,canRoll) {
+    const fitted = fit(path);
+    if (!fitted || fitted.length < 2) return false;
+    const simplified = fitted.filter((p,i) => {
+      if (i===0 || i===fitted.length-1) return true;
+      const before = sub(p,fitted[i-1]), after = sub(fitted[i+1],p);
+      return Math.hypot(...cross(before,after)) > .003;
+    });
+    const roll = canRoll && width >= 1.25 && !!fitWheels(path);
+    links.push([a,b,roll ? 1 : 0,Math.round(width*100),simplified.map(desktopCoordinates).flat()]);
+    return true;
+  }
+  append(indoor,place,false);
+  append(outdoor,p=>p,true);
+  if (outdoor?.nodes.length) for (const id of indoor.siteEntries ?? []) {
+    const entry = place(indoor.nodes[id].p);
+    const candidates = outdoor.nodes.map(node=>({node,distance:Math.hypot(...sub(node.p,entry))}))
+      .filter(({distance})=>distance<1.9).sort((a,b)=>a.distance-b.distance);
+    for (const {node} of candidates) {
+      if (addLink(id,totalIndoor+node.id,[entry,node.p],1.65,true)) break;
+    }
+  }
+  const rideNodes = {}, features = scene.motion?.features;
+  if (outdoor && features) {
+    const connected = new Set(links.flatMap(link=>link.slice(0,2))), plan = scene.placed.sitePlan,
+      groundPoint = ([x,z])=>[x,siteTerrainHeight(plan.terrain,x,z),z];
+    const approaches = new Map([
+      ['wheel', features.wheel?.approach],
+      ...(features.coasters ?? []).filter(Boolean).map((ride,i)=>[`coaster-${i}`,ride.approach]),
+      ...(features.swings ?? []).filter(Boolean).map((ride,i)=>[`boat-${i}`,ride.approach])
+    ]);
+    for (const {id, anchor, range} of rides) {
+      const approach = approaches.get(id);
+      if (!approach) continue;
+      const ramp = approach.levels.map(([station,y])=>{
+        const [x,z] = approach.at(station);
+        return [x,y,z];
+      });
+      if (Math.hypot(...sub(ramp.at(-1),anchor)) > range) continue;
+      const pathEnd = approach.path ? groundPoint(approach.path[1]) : ramp[0], target = nodes.length,
+        candidates = outdoor.nodes.filter(node=>connected.has(totalIndoor+node.id))
+          .map(node=>({node, gap:Math.hypot(...sub(node.p,pathEnd))}))
+          .filter(({gap})=>gap<=29).sort((a,b)=>a.gap-b.gap).slice(0,24);
+      for (const {node,gap} of candidates) {
+        const steps = Math.max(1,Math.ceil(gap/.6));
+        const tie = Array.from({length:steps},(_,i)=>{
+          const [x,,z] = drawingMix(node.p,pathEnd,(i+1)/steps);
+          return groundPoint([x,z]);
+        });
+        if (tie.some(([x,,z])=>plan.water.overlaps([x,z],.30))) continue;
+        const path = [node.p,...tie,...ramp];
+        if (!addLink(totalIndoor+node.id,target,path,approach.width,false)) continue;
+        nodes.push([...desktopCoordinates(ramp.at(-1)),0,1]);
+        rideNodes[id] = target;
+        break;
+      }
+    }
+  }
+  return {nodes,links,rideNodes};
+}
+
 function desktopPeople(scene, graph, point, ground) {
   const actors = [], { placed, mesh, conditions } = scene, winter = conditions.winter,
     rng = random((placed.seed ^ 0x52c7ef51) >>> 0), position = placed.sitePlan?.position,
@@ -474,8 +557,10 @@ function desktopLife(scene, graph, point, authored, ground) {
     const rink = park.kind === 'splash', [x,z] = siteLine(park.center,park.angle,rink ? -3.2 : .55)(0);
     return { rink, point:[x,park.level+(rink ? .045 : .072),z], bearing:park.angle };
   });
-  return { ...desktopRideMotion(scene,graph,point,authored), actors: desktopPeople(scene,graph,point,ground),
+  const transport = desktopRideMotion(scene,graph,point,authored);
+  return { ...transport, actors: desktopPeople(scene,graph,point,ground),
     activities:desktopPublicActivities(scene,ground), cattailPairs:desktopCattailPairs(scene,ground),
+    navigation:desktopCrowdNavigation(scene,graph,point,ground,transport.rides),
     ...(scene.conditions.winter && {winterCourts:courts}) };
 }
 
@@ -509,6 +594,39 @@ function desktopPublicActivities({mesh, placed, conditions}, ground) {
     };
   const benches = (mesh.nativeBenches ?? []).filter(({ point:[x,,z] })=>nearRing([x,z]))
     .map(bench=>({ ...bench,key:rng()})).sort((a,b)=>a.key-b.key);
+  if (!conditions.winter) {
+    for (const {center:[x,z], height, bearing, width} of mesh.nativeVolleyballCourts ?? []) {
+      place('volleyball',[x,height+.006,z],bearing,Math.hypot(width*.5,4),{width});
+    }
+    const waterLevel = plan.surface.level-plan.terrain.datum,
+      banks = (siteWaterStudy(plan.terrain,plan.surface,1)?.banks ?? [])
+        .filter(bank=>bank.kind === 'proposed' && bank.source !== 'garage'),
+      edges = banks.flatMap(({line:[a,b],inward}) => {
+        const length = Math.hypot(b[0]-a[0],b[2]-a[2]), samples = [];
+        if (length < 2.1) return samples;
+        for (let run=1.05;run<length-.9;run+=3.3) {
+          const point = drawingMix(a,b,run/length);
+          if (nearRing([point[0],point[2]])) samples.push({point,inward,rank:distance([point[0],point[2]],plan.position)+rng()*12});
+        }
+        return samples;
+      }).sort((a,b)=>a.rank-b.rank);
+    for (const kind of ['canal-pair','canal-trio','canal-pair']) for (const {point,inward} of edges) {
+      const [x,,z] = point, bearing = Math.atan2(inward[1],inward[0]),
+        near = siteLine([x,z],bearing), dry = near(-.33), wet = near(.47),
+        level = ground.surface(...dry,siteTerrainHeight(plan.terrain,...dry),.32,.43);
+      if (level === null || level < waterLevel+.32 || !plan.water.overlaps(wet) || !free([x,z],5.5)) continue;
+      const reach = kind === 'canal-trio' ? .69 : .39,
+        littleEdge = [-reach,0,reach].every(side => {
+          const at = siteLine([x,z],bearing,side), dry = at(-.30), wet = at(.42);
+          return ground.surface(...dry,level,.09,.13) !== null && plan.water.overlaps(wet)
+            && !ground.blocked(...dry,level,.25) && !ground.blocked(...wet,level,.18);
+        });
+      if (!littleEdge) continue;
+      const seat = near(-.12);
+      place(kind,[seat[0],level+.012,seat[1]],bearing,5.5);
+      break;
+    }
+  }
   for (const kind of ['bench','bench','trio-bench','bench','bench-spectators','bench-break']) {
     const seat = benches.find(({point:[x,,z]})=>free([x,z],15));
     if (!seat) break;

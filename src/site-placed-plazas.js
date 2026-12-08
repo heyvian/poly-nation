@@ -50,6 +50,10 @@ function sitePlacedPlazas(requests, plan, terrain, registration, network, contex
 function drawSeasonalPlazaZone(mesh, zone, top, index, winter) {
   if (!zone.small && !['patio', 'picnic'].includes(zone.kind)) {
     drawPlazaZone(mesh, zone, ...zone.center, top - 0.18, index, 'Site_Public_Realm_', winter);
+    if (!winter && zone.kind === 'volleyball') {
+      (mesh.nativeVolleyballCourts ??= []).push({ center: zone.center, height: top + 0.065,
+        bearing: zone.angle + Math.PI / 2, width: Math.min(16, zone.width - 0.5) });
+    }
   } else if (zone.kind === 'lounge') {
     mesh.mark('Site_Public_Realm_Deck_Chairs', winter ? 'Winter seating and shelter' : 'Summer deck chairs and beach seating');
     for (const offset of [-1.28, 0, 1.28]) {
