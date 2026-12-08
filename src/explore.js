@@ -405,7 +405,7 @@ const exploreWorkspace = (() => {
   lookButton.onclick = async () => {
     if (!scene || navigation === 'orbit') return;
     if (document.pointerLockElement === canvas) return document.exitPointerLock();
-    canvas.focus();
+    canvas.focus({ preventScroll: true });
     try {
       if (!canvas.requestPointerLock) throw Error();
       await canvas.requestPointerLock();
@@ -418,7 +418,8 @@ const exploreWorkspace = (() => {
   });
   canvas.addEventListener('pointerdown', event => {
     if (!scene || navigation === 'orbit' || event.button !== 0 || document.pointerLockElement === canvas) return;
-    canvas.focus();
+    event.preventDefault();
+    canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(event.pointerId);
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
   });

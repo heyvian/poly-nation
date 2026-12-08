@@ -38,9 +38,10 @@
 :root{--bg:#f2f3ef;--paper:#fcfcf9;--ink:#26322f;--muted:#6b7771;--line:#d9ddd6;--accent:#314e43}
 .app-header{min-height:60px;padding:11px 18px}.app-header h1{font-size:clamp(18px,2vw,23px);letter-spacing:-.65px}.header-actions{gap:6px}
 .workspace-nav { display: flex; flex-wrap: wrap; gap: 4px; align-items: stretch; }
-.workspace-nav button { display: grid; justify-items: start; gap: 2px; align-content: center; padding: 6px 8px;
+.workspace-nav button { display: grid; justify-items: start; gap: 3px; align-content: start; padding: 6px 8px;
   background: transparent; border-color: transparent; color: var(--accent); line-height: 1.15; text-align: left; }
-.workspace-nav button small { color: var(--muted); font-size: 10px; font-weight: 450; }
+.workspace-nav button small { display: block; max-width: 17ch; white-space: normal; text-wrap: balance;
+  color: var(--muted); font-size: 10px; font-weight: 450; line-height: 1.2; }
 .workspace-nav button:hover { background: #edf2ec; }
 .workspace-nav button[aria-current="page"] { background: #294e3e; color: #fffefa; font-weight: 650; }
 .workspace-nav button[aria-current="page"] small { color: #e5efe7; }
@@ -1352,6 +1353,14 @@ body.explore-open #design-panel { display: none; }
 #exploreDroneControls { display: grid; gap: 8px; }
 .explore-stage { grid-column: 2; grid-row: 2; min-width: 0; }
 .explore-stage .viewport { height: clamp(400px, 76dvh, 960px); }
+@media (min-width: 900px) {
+ body.explore-open .live-project { align-items: stretch; grid-template-rows: minmax(0, 1fr); }
+ body.explore-open .live-project-views { overflow: hidden; }
+ .explore-workspace { grid-template-rows: auto minmax(0, 1fr); align-items: stretch; }
+ .live-project .explore-controls { max-height: none; min-height: 0; }
+ .explore-stage > .drawing-stage { height: 100%; }
+ .explore-stage .viewport { flex: 1; height: auto; min-height: 0; }
+}
 .explore-controls [role="status"]:empty { display: none; }
 #exploreRecord[aria-pressed="true"] { color: #8b3030; border-color: #be7772; }
 .explore-viewport { position: relative; background: #cbd9d6; }
