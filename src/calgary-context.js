@@ -134,11 +134,67 @@ function drawCalgaryRiver(mesh, rivers, { height, xs, zs, valid }, winter) {
 }
 
 let calgaryMassingData;
+
+// Heights and surveyed grades are in decimetres. Outlines in each section
+// share one resolution and store steps from the previous surveyed point.
+function decodeCalgarySurvey(bytes, sections) {
+  const view = new DataView(bytes), buildings = [];
+  let start = 0;
+  function read(column) {
+    let value = 0;
+    for (let shift=0; shift<35 && column.offset<column.end; shift+=7) {
+      const byte = view.getUint8(column.offset++);
+      value += (byte & 127)*2**shift;
+      if (byte < 128) return value;
+    }
+    throw new Error('The Calgary building survey is incomplete.');
+  }
+  function delta(column) {
+    const value = read(column);
+    return value%2 ? -(value+1)/2 : value/2;
+  }
+  for (const { featureCount, outlineStepMetres } of sections) {
+    let end = start+20;
+    const columns = Array.from({length:5},(_,i)=>{
+      const offset = end;
+      end += view.getUint32(start+4*i,true);
+      return {offset,end};
+    });
+    const [counts, heights, grades, origins, edges] = columns;
+    let x=0, z=0, grade=0;
+    for (let i=0; i<featureCount; i++) {
+      const vertices = read(counts), height = read(heights)/10;
+      grade += delta(grades);
+      x += delta(origins);
+      z += delta(origins);
+      let u=x, v=z;
+      const outline = [[u*outlineStepMetres,v*outlineStepMetres]];
+      for (let j=1; j<vertices; j++) {
+        u += delta(edges);
+        v += delta(edges);
+        outline.push([u*outlineStepMetres,v*outlineStepMetres]);
+      }
+      buildings.push([height,grade ? grade/10 : null,outline]);
+    }
+    if (columns.some(column=>column.offset !== column.end))
+      throw new Error('The Calgary building survey does not match its manifest.');
+    start = end;
+  }
+  if (start !== view.byteLength) throw new Error('The Calgary building survey does not match its manifest.');
+  return buildings;
+}
+
 async function loadCalgaryMassing() {
-  calgaryMassingData ??= fetch('assets/site/calgary-massing.json').then(async response=>{
+  calgaryMassingData ??= fetch('assets/site/calgary-massing.json?v=western-survey').then(async response=>{
     if (!response.ok) throw new Error('Calgary context is unavailable.');
     const data = await response.json();
-    if (data.version !== 2) throw new Error('The Calgary context format is unavailable.');
+    if (data.version === 3) {
+      const response = await fetch('assets/site/'+data.buildingArchive.file+'?v=western-survey');
+      if (!response.ok) throw new Error('The Calgary city survey is unavailable.');
+      data.buildings = decodeCalgarySurvey(await response.arrayBuffer(),data.buildingArchive.sections);
+    } else if (data.version !== 2) {
+      throw new Error('The Calgary context format is unavailable.');
+    }
     return data;
   }).catch(error=>{
     calgaryMassingData = null;
@@ -147,7 +203,7 @@ async function loadCalgaryMassing() {
   return calgaryMassingData;
 }
 
-function drawCalgaryContext(mesh, terrain, registration, winter, stock) {
+function drawCalgaryContext(mesh, terrain, registration, winter, stock, finishBatch = null) {
   const buildings = stock.buildings.flatMap(([height,grade,outline]) => {
     if (!outsideWestVillage(outline,registration)) return [];
     const center = outline.reduce(([x,z],[u,v])=>[x+u/outline.length,z+v/outline.length],[0,0]);
@@ -156,19 +212,23 @@ function drawCalgaryContext(mesh, terrain, registration, winter, stock) {
   if (!buildings.length) return 0;
   const terrainGrid = drawCalgaryGround(mesh,terrain,buildings,registration,winter), ground = terrainGrid.height,
     cells = new Map();
+  finishBatch?.();
   drawCalgaryRiver(mesh,stock.rivers,terrainGrid,winter);
+  finishBatch?.();
   for (const building of buildings) {
-    const [x,z] = building.center, range = x>2000 ? (building.height>=17 ? 7200 : 5450) :
-      building.height >= 44 ? 5700 : building.height >= 17 ? 4100 : 2450,
-      cell = `buildings/${Math.floor(x / CALGARY_CITY_CELL)}/${Math.floor(z / CALGARY_CITY_CELL)}/${range}`;
-    if (!cells.has(cell)) cells.set(cell,{ range, buildings:[] });
+    const [x,z] = building.center,
+      range = building.height >= 44 ? 8600 : building.height >= 17 ? 7100 : 5700,
+      column = Math.floor(x/CALGARY_CITY_CELL), row = Math.floor(z/CALGARY_CITY_CELL),
+      cell = `buildings/${column}/${row}/${range}`;
+    if (!cells.has(cell)) cells.set(cell,{ range, buildings:[],
+      center:[(column+.5)*CALGARY_CITY_CELL,(row+.5)*CALGARY_CITY_CELL] });
     cells.get(cell).buildings.push(building);
   }
   let count = 0;
   for (const [cell, batch] of cells) {
     mesh.mark(CALGARY_MASSING_LAYER,'Calgary building massing');
     Object.assign(mesh.groups.at(-1), { cityCell:cell, cityRange:batch.range,
-      cityCenter:batch.buildings[0].center });
+      cityCenter:batch.center });
     for (const {height, outline, center:[x,z]} of batch.buildings) {
       const grades = outline.map(point=>ground(...point)).sort((a,b)=>a-b),
         base = grades[0]-0.45, roof = grades[Math.floor(grades.length/2)]+height;
@@ -188,6 +248,7 @@ function drawCalgaryContext(mesh, terrain, registration, winter, stock) {
       }
       count++;
     }
+    finishBatch?.();
   }
   return count;
 }

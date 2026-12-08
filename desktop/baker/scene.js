@@ -108,7 +108,19 @@ function desktopSectionCaps(segments, height, target) {
 
 // Package the solved architectural mesh as GLB. Vertex colors are retained as
 // the basis of the native renderer's physical materials.
-function desktopScene(mesh, center, finishResolver, live = false, floorSections = []) {
+function desktopCalgaryMeshes(terrain, registration, winter, stock) {
+  const mesh = meshBuilder(), meshes = [];
+  // Keep each tile in a typed buffer so the city cannot outgrow the renderer's JS heap.
+  const count = drawCalgaryContext(mesh,terrain,registration,winter,stock,() => {
+    const groups = mesh.groups.splice(0);
+    if (mesh.solid.length) meshes.push({ solid:Float32Array.from(mesh.solid), glass:[], groups,
+      renderSurfaces:{solid:[],glass:[]} });
+    mesh.solid.length = 0;
+  });
+  return { meshes, count };
+}
+
+function desktopScene(meshes, center, finishResolver, live = false, floorSections = []) {
   const bins = new Map(), bounds = (x,y,z) => {
     const u = x-center[0], v = z-center[2], distance = Math.max(Math.abs(u),Math.abs(v)),
       size = distance < 140 ? 30 : distance < 400 ? 105 : 230;
@@ -143,7 +155,7 @@ function desktopScene(mesh, center, finishResolver, live = false, floorSections 
     if (!cutSources.has(key)) cutSources.set(key,{a:[], kind, floor});
     return cutSources.get(key).a;
   };
-  for (const kind of ['solid','glass']) {
+  for (const [mesh,kind] of meshes.flatMap(mesh=>[[mesh,'solid'],[mesh,'glass']])) {
     const a = mesh[kind], finishes = mesh.renderSurfaces[kind];
     for (const [index, group] of mesh.groups.entries()) {
       const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length,
@@ -392,10 +404,11 @@ async function bakeDesktopProject() {
       ground = exploreGround(mesh,live),
       life = live ? desktopLife(scene,graph,point,authored,ground) : null,
       floorSections = live ? desktopFloorSections(placed,point) : [],
-      cityCount = live && district ? drawCalgaryContext(mesh,plan.terrain,siteWorkspace.registration,conditions.winter,await loadCalgaryMassing().catch(()=>({buildings:[],rivers:[]}))) : 0,
+      city = live && district ? desktopCalgaryMeshes(plan.terrain,siteWorkspace.registration,conditions.winter,
+        await loadCalgaryMassing().catch(()=>({buildings:[],rivers:[]}))) : {meshes:[],count:0},
       exteriorLights = desktopLightFields(mesh,live),
       {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,cassetteNodes,geometry} =
-        desktopScene(mesh,point([0,0,0]),desktopFinishResolver(placed,assignments),live,floorSections),
+        desktopScene([mesh,...city.meshes],point([0,0,0]),desktopFinishResolver(placed,assignments),live,floorSections),
       lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,ground);
     const lobbyFronts = lobbyEntranceFronts(placed),
@@ -439,7 +452,7 @@ async function bakeDesktopProject() {
       ...(live && mesh.atriumFins && { atriumFins: {
         mode:mesh.atriumFins.mode, chord:ATRIUM_FIN.chord, blades:mesh.atriumFins.blades
       } }),
-      ...(cityCount && {cityContext:{ count:cityCount,nodes:cityNodes,ranges:cityRanges }}),
+      ...(city.count && {cityContext:{ count:city.count,nodes:cityNodes,ranges:cityRanges }}),
       moduleLighting: { circuits:[...(mesh.moduleLights?.circuits.values() ?? [])], nodes:litNodes },
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36 && (!live || light.fixture !== 'paper')).map(light=>({
         position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),

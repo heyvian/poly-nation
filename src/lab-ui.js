@@ -1378,14 +1378,22 @@ function paintWebGL(
   gl.polygonOffset(1, 1);
   if (city) {
     bindBatch('city',city.buffer);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     for (const {start,count,center,range} of city.cells) {
+      let opacity = 1;
       if (center) {
-        const dx = center[0]-target[0], dz = center[1]-target[2], margin = 280;
-        if (Math.hypot(dx,dz)>range+margin) continue;
+        const dx = center[0]-target[0], dz = center[1]-target[2], margin = 280,
+          distance = Math.hypot(dx,dz);
+        if (distance >= range+400) continue;
         if (!perspective && Math.abs(dx*right[0]+dz*right[2])>half*aspect+margin) continue;
+        opacity = 1-clamp((distance-range+400)/800,0,1);
       }
+      gl.uniform4f(u.uCrowd,0,0,0,opacity);
       gl.drawArrays(gl.TRIANGLES,start,count);
     }
+    gl.uniform4f(u.uCrowd,0,0,0,1);
+    gl.disable(gl.BLEND);
   }
   const preview = gpu.mesh.programPreview;
   if (preview) {

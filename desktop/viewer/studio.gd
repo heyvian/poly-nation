@@ -21,7 +21,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-07-presentation-cassettes"
+const SCENE_CACHE_EPOCH = "2026-12-07-west-calgary-survey"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const EYE = 1.64
@@ -1329,7 +1329,9 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 				mesh.hide()
 			if city_ranges.has(String(mesh.name)):
 				mesh.visibility_range_end = float(city_ranges[String(mesh.name)])
-				mesh.visibility_range_end_margin = 150.0
+				if mesh.visibility_range_end < 10000.0:
+					mesh.visibility_range_end_margin = 430.0
+					mesh.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 			for surface in range(mesh.mesh.get_surface_count()):

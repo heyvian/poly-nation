@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 0.3.76
+
+- Extend the shared Calgary context west of West Village using the City’s surveyed roof outlines and elevations. The municipal hydrology continues the Bow River through the western neighborhoods. City batches use consistent distance limits and fade at their outer ranges. Studio refreshes the fitted scene once for existing projects.
+
 ## Studio 0.3.75
 
 - Keep the population value on one line beside the People on site slider.
