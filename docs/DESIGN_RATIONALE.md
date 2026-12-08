@@ -208,6 +208,8 @@ Both lifts reach the annular roof park. Paths, gardens and places to sit share t
 
 The designer’s early sketches treat pleasure as a reason to share a district. Play now connects the interior section, the perimeter and the waterfront. A ride can bring someone to a different entrance, give a group a place to wait together, or provide a view of the building from the water or air.
 
+The Play slide shows the gantry, river wheel, Ocean Motion, coaster, waterslide and tower swings together. The freight rails carry passengers between exchanges, the wheel uses paddles in the Bow River, and the swing boat spans the canal. The coaster clears public paths, the slide connects two Infinite Rinse rooms, and the tower swings board at the glazed roof ridge. [Play slide](../Design_Rationale.html#dr06)
+
 ### The public gantry between transfers
 
 Modules arrive by canal on a float. Between transfers, cars on both sides of the gantry carry passengers for two laps along the level elevated runway. The gantry sets the incoming and outgoing cassettes on separate dry cribs. Four outboard ropes lift through retractable chassis pins in the open zone beyond the docks. A telescoping guide aligns with the selected dock’s fixed rails so the cassette can roll under the occupied stack. The gantry installs the replacement and returns the outgoing cassette to the float. A station linked to the district path by stairs and a lift where feasible provides public boarding. [Fitted berth and boarding plan from variation 609](../assets/rationale/gantry-plan.webp)

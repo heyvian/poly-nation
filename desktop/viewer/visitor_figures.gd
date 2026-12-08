@@ -3,6 +3,7 @@ extends RefCounted
 # One textured, articulated surface per person. Poses live in GPU textures so
 # a crowd can share instanced draws without updating many individual skeletons.
 const SHADER := preload("res://visitor_exposure.gdshader")
+const RIDER_SHADER := preload("res://visitor_rider.gdshader")
 const ADULT_MESHES := ["short","long","curly","cropped","bald","tied","braided","senior-bob","wavy"]
 const YOUTH_MESHES := ["youth","youth-bob"]
 const COMPANION_HEIGHTS := {"knit":1.753,"halter":1.67}
@@ -56,6 +57,8 @@ var batches: Dictionary = {}
 var distant_batches: Dictionary = {}
 var distant_counts: Dictionary = {}
 var counts: Dictionary = {}
+var companion_nodes: Dictionary = {}
+var use_rider_material := false
 var root: Node3D
 
 
@@ -64,6 +67,8 @@ func configure(parent: Node3D, capacities: Dictionary, bounds: AABB) -> void:
 	distant_batches.clear()
 	counts.clear()
 	distant_counts.clear()
+	companion_nodes.clear()
+	use_rider_material = false
 	root = Node3D.new()
 	root.name = "VisitorFigures"
 	parent.add_child(root)
@@ -74,6 +79,8 @@ func configure(parent: Node3D, capacities: Dictionary, bounds: AABB) -> void:
 		if figure.is_empty():
 			continue
 		batches[name] = _batch(name,figure.mesh,figure.material,capacities[name],bounds)
+		if figure.has("rider_material"):
+			companion_nodes[name] = root.get_child(-1)
 		if figure.has("distant"):
 			distant_batches[name] = _batch(name+"Distant",figure.distant,figure.material,capacities[name],bounds)
 
@@ -179,6 +186,10 @@ func _load_figure(name: String) -> Dictionary:
 	depth.render_priority = -1
 	depth.next_pass = material
 	var figure := {"mesh":mesh,"material":depth,"frames":frames}
+	if COMPANION_HEIGHTS.has(name):
+		var rider_material := material.duplicate() as ShaderMaterial
+		rider_material.shader = RIDER_SHADER
+		figure.rider_material = rider_material
 	var content_frames := frames
 	if vertices+1 < width*rows and frames >= 38+22:
 		var cane_start := frames-22
@@ -344,9 +355,14 @@ static func motion_trail(step: Vector3, delta: float) -> Vector3:
 	return (step*SHUTTER_SECONDS/delta).limit_length(TRAIL_LIMIT)
 
 
-func begin_frame() -> void:
+func begin_frame(presentation_riders := false) -> void:
 	counts.clear()
 	distant_counts.clear()
+	if presentation_riders != use_rider_material:
+		use_rider_material = presentation_riders
+		for name in companion_nodes:
+			var figure: Dictionary = assets[name]
+			companion_nodes[name].material_override = figure.rider_material if use_rider_material else figure.material
 
 
 func draw(name: String, frame: Transform3D, pose: float, trail: Vector3, colour: Color, distant := false) -> void:

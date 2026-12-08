@@ -29,6 +29,8 @@ var dock_focus := []
 var dock_passages: Array[Vector2] = []
 var load_ids := PackedStringArray()
 var swing_start := 0.0
+var swing_head := Vector2.ZERO
+var swing_lens := CameraAttributesPractical.new()
 
 func open(presentation: CanvasLayer, context: Dictionary) -> void:
 	deck = presentation
@@ -117,6 +119,13 @@ func select(conditions: Dictionary) -> bool:
 				deck.seated = true
 				deck.dynamic_camera = true
 				deck.head = Vector2(deg_to_rad(-83.0),0.0)
+				# Use the single-sample depth buffer for the native focus pulls.
+				deck.viewport.msaa_3d = Viewport.MSAA_DISABLED
+				deck.viewport.use_taa = false
+				deck.viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+				swing_lens.exposure_multiplier = 1.23
+				swing_lens.dof_blur_near_enabled = true
+				deck.camera.attributes = swing_lens
 				deck.set_playback_status("Drag to look around · A / D to turn",true)
 		"gantry":
 			_start_exchange(0)
@@ -198,7 +207,7 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 		if deck.seated:
 			_sample_swing(ride,swing_start+elapsed,true)
 			if not deck.editing_view and not deck.flying:
-				_frame_swing(ride)
+				_frame_swing(ride,delta)
 		elif rides:
 			ride.advance(delta,Vector3.INF,true)
 		var response: bool = look.get("firehall_response",false) and motion.has_firehall_response
@@ -234,60 +243,96 @@ static func _timelapse_swing_clock(seconds: float, ride_duration: float) -> floa
 	var loading := (cycle_length-ride_duration)*.70
 	return floorf(seconds/cycle_length)*ride_duration+clampf(fposmod(seconds,cycle_length)-loading,0.0,ride_duration-.001)
 
-func _frame_swing(ride) -> void:
+func _frame_swing(ride, delta: float) -> void:
 	var eye: Vector3 = ride.eye()
 	var up: Vector3 = ride.view_up()
 	var heading: float = ride.view_heading()
 	var along := Vector3(cos(heading),0,sin(heading))
 	var right := along.cross(up).normalized()
-	var companion := _swing_companion_look(ride,0,eye,along,up)
-	var friend_ahead := _swing_companion_look(ride,1,eye,along,up)
-	var site_turn := deg_to_rad(51.0)
-	# The bank lifts the outward edge of the chair. Aim below the world
-	# horizon on this side so the site stays in view through that tilt.
-	var site_yaw := maxf(deck.head.x,site_turn) if deck.manual_look else site_turn
-	var ahead := along.rotated(up,-site_yaw)
-	var bearing := Vector3(ahead.x,0.0,ahead.z).normalized()
-	var descent := deg_to_rad(23.0)
-	var site_view := bearing*cos(descent)+Vector3.DOWN*sin(descent)
-	var site := Vector2(atan2(site_view.dot(right),site_view.dot(along)),asin(clampf(site_view.dot(up),-1.0,1.0)))
-	var swivel: Vector2
-	var site_weight: float
+	var companion_face := _swing_face(ride,0,eye-right)
+	var friend_face := _swing_face(ride,1,eye+along*10.0)
+	var companion := _swing_angles(companion_face-eye,along,up,right)
+	var friend := _swing_angles(friend_face-eye,along,up,right)
+	var ring: Vector3 = ride.pivot+Vector3.UP*minf(35.0,ride.pose().x*.42)
+	var ring_angle := _swing_angles(ring-eye,along,up,right)
+	var aspect := float(deck.viewport.size.x)/maxf(1.0,deck.viewport.size.y)
+	var fov := clampf(72.0*maxf(1.0,.75/maxf(.25,aspect)),72,105)
+	var horizontal_half := atan(tan(deg_to_rad(fov*.5))*aspect)
+	# Stay close enough to the partner's sightline that their profile remains on the left.
+	var to_ring := minf(deg_to_rad(20.0),horizontal_half*.55)
+	var ring_glance := Vector2(companion.x+to_ring,maxf(ring_angle.y,companion.y-deg_to_rad(29.0)))
+	var site_glance := friend+Vector2(deg_to_rad(12.0),deg_to_rad(-22.0))
+	var phase := fposmod(elapsed,22.4)
+	var glance := _swing_glance(phase)
+	var rack := _swing_glance(fposmod(maxf(0.0,elapsed-.16),22.4))
+	var site_weight := rack.y+rack.w
+	var lean := glance.y+glance.w
 	if deck.manual_look:
-		var yaw: float = deck.head.x
-		var across := clampf(inverse_lerp(companion.x,friend_ahead.x,yaw),0.0,1.0)
-		site_weight = clampf(inverse_lerp(friend_ahead.x,site.x,yaw),0.0,1.0)
-		var pitch := lerpf(lerpf(companion.y,friend_ahead.y,across),site.y,site_weight)
-		swivel = Vector2(yaw,pitch)
+		swing_head = swing_head.lerp(deck.head,1.0-exp(-13.0*delta))
+		var near := 1.0-smoothstep(.15,.42,swing_head.distance_to(companion))
+		var ahead := 1.0-smoothstep(.12,.32,swing_head.distance_to(friend))
+		rack = Vector4(near,0.0,ahead,1.0-maxf(near,ahead))
+		site_weight = rack.w
+		lean = rack.w*.45
 	else:
-		var sequence := _swing_look_sequence(elapsed,companion,friend_ahead,site)
-		swivel = Vector2(sequence.x,sequence.y)
-		site_weight = sequence.z
-		deck.head = Vector2(swivel.x,0.0)
-	var aim := along.rotated(up,-swivel.x)
-	aim = aim.rotated(aim.cross(up).normalized(),swivel.y)
-	var view := Basis.looking_at(aim,up.slerp(Vector3.UP,site_weight*.58))
-	# Lean forward and outward to look over the chair's front corner.
-	eye += (along*.27+right*.13+up*.09)*site_weight
-	deck.camera.fov = clampf(72.0*maxf(1.0,.75/maxf(.25,float(deck.viewport.size.x)/deck.viewport.size.y)),72,105)
-	deck.camera.global_transform = Transform3D(view.rotated(view.x,deck.head.y),eye)
+		swing_head = companion*glance.x+ring_glance*glance.y+friend*glance.z+site_glance*glance.w
+		deck.head = swing_head
+	# A quiet head bob and a little roll during turns, independent of frame rate.
+	var stillness := lerpf(1.0,.64,glance.x)
+	var yaw_bob := .0027*sin(elapsed*3.7+.6)+.0015*sin(elapsed*7.1)
+	var pitch_bob := .0029*sin(elapsed*4.55)+.0013*sin(elapsed*8.3+.21)
+	var roll := .0037*sin(elapsed*3.15)+.020*(glance.x*glance.y-glance.y*glance.z+glance.z*glance.w)
+	var aim := along.rotated(up,-(swing_head.x+yaw_bob*stillness))
+	aim = aim.rotated(aim.cross(up).normalized(),swing_head.y+pitch_bob*stillness)
+	var view := Basis.looking_at(aim,up.slerp(Vector3.UP,lean*.30)).rotated(aim,roll)
+	eye += along*(.041*lean+.006*sin(elapsed*3.86))+right*(.026*lean+.005*sin(elapsed*5.28))
+	eye += up*(.026*lean+.008*sin(elapsed*4.55))
+	deck.camera.fov = fov
+	deck.camera.global_transform = Transform3D(view,eye)
+	var subject_weight := rack.x+rack.z
+	var fill_target := companion_face.lerp(friend_face,rack.z/maxf(.01,subject_weight))
+	deck.set_swing_light(fill_target,.13*rack.x+1.52*rack.z)
+	var surface_y: float = ride.pivot.y
+	var ground_depth := clampf((eye.y-surface_y)/maxf(.13,-aim.y),45.0,560.0)
+	var companion_depth := maxf(.35,(companion_face-eye).dot(aim))
+	var friend_depth := maxf(2.0,(friend_face-eye).dot(aim))
+	var ring_depth := maxf(35.0,(ring-eye).dot(aim))
+	# Interpolate the focus in log distance so the rack moves smoothly at both ends.
+	var focus := exp(rack.dot(Vector4(log(companion_depth),log(ring_depth),log(friend_depth),log(ground_depth))))
+	var near := minf(focus*lerpf(.72,.46,rack.x),28.0)
+	var far := maxf(focus*1.48,1.25*rack.x)
+	var near_falloff := clampf(focus*.44,.15,16.0)
+	var far_falloff := lerpf(maxf(3.2,focus*.66),maxf(75.0,focus),site_weight)
+	swing_lens.dof_blur_near_distance = near
+	swing_lens.dof_blur_near_transition = near_falloff
+	swing_lens.dof_blur_far_distance = far
+	swing_lens.dof_blur_far_transition = far_falloff
+	swing_lens.dof_blur_far_enabled = site_weight < .985
+	swing_lens.dof_blur_amount = lerpf(.090,.073,site_weight)
 
-static func _swing_look_sequence(elapsed_time: float, companion: Vector2, friend_ahead: Vector2, site: Vector2) -> Vector3:
-	var phase := fposmod(elapsed_time,18.4)
-	var across := smoothstep(1.10,2.23,phase)
-	var outward := smoothstep(3.16,5.24,phase)
-	var restart := smoothstep(16.14,18.4,phase)
-	var aim := companion.lerp(friend_ahead,across).lerp(site,outward).lerp(companion,restart)
-	return Vector3(aim.x,aim.y,outward*(1.0-restart))
 
-func _swing_companion_look(ride, index: int, eye: Vector3, along: Vector3, up: Vector3) -> Vector2:
+static func _swing_glance(phase: float) -> Vector4:
+	# Let the close look at the seatmate settle before the first rack to the site.
+	var ring := _head_ease(4.75,6.70,phase)
+	var ahead := _head_ease(7.75,9.55,phase)
+	var site := _head_ease(12.90,14.90,phase)
+	var back := _head_ease(18.85,22.40,phase)
+	return Vector4(1.0-ring+back,ring-ahead,ahead-site,site-back)
+
+static func _head_ease(start: float, end: float, time: float) -> float:
+	var t := clampf(inverse_lerp(start,end,time),0.0,1.0)
+	return t*t*t*(t*(t*6.0-15.0)+10.0)
+
+static func _swing_angles(direction: Vector3, along: Vector3, up: Vector3, right: Vector3) -> Vector2:
+	var aim := direction.normalized()
+	return Vector2(atan2(aim.dot(right),aim.dot(along)),asin(clampf(aim.dot(up),-1.0,1.0)))
+
+func _swing_face(ride, index: int, fallback: Vector3) -> Vector3:
 	var companions: Array = visible_scene.population.companions
 	if companions.size() <= index or ride.companion_frames.size() <= index:
-		return Vector2(deg_to_rad(-83.0),-.19) if index == 0 else Vector2(0.0,-.10)
+		return fallback
 	var frame: Transform3D = ride.companion_frames[index]*companions[index].rest
-	var face := (frame*Vector3(.045,.775,0.0)-eye).normalized()
-	var right := along.cross(up).normalized()
-	return Vector2(atan2(face.dot(right),face.dot(along)),asin(clampf(face.dot(up),-1.0,1.0)))
+	return frame*Vector3(.045,.775,0.0)
 
 func add_exchange_preview(context: Dictionary) -> bool:
 	var data: Dictionary = context.motion.exchange.data

@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SiteMotion = preload("res://site_motion.gd")
+const RIDE_WAIT_LIMIT := 5
 
 var walking := AStar3D.new()
 var rolling := AStar3D.new()
@@ -12,12 +13,24 @@ var rolling_destinations: Dictionary = {}
 var walking_component: Dictionary = {}
 var rolling_component: Dictionary = {}
 var ride_stops: Dictionary = {}
+var ride_waiting: Dictionary = {}
+
+func begin_frame(actors: Array, riding: Dictionary) -> void:
+	ride_waiting.clear()
+	for id in actors.size():
+		var actor: Dictionary = actors[id]
+		if not actor.get("active",false) or riding.has(id) or actor.get("nav_wait",0.0) <= 2.0:
+			continue
+		var stop: String = ride_stops.get(actor.get("nav_node",-1),"")
+		if not stop.is_empty():
+			ride_waiting[stop] = int(ride_waiting.get(stop,0))+1
 
 func configure(data: Dictionary) -> void:
 	walking.clear()
 	rolling.clear()
 	links.clear()
 	ride_stops.clear()
+	ride_waiting.clear()
 	destination_kinds.clear()
 	worlds.clear()
 	for item in data.get("nodes",[]):
@@ -100,6 +113,10 @@ func place(actor: Dictionary, delta: float, initial: Vector3) -> Transform3D:
 		actor.nav_goal = -1
 		actor.nav_serial = 0
 		_choose_route(actor,graph,destinations[component[current]])
+		if actor.has("nav_lengths"):
+			# Spread arrivals along the first fitted approach instead of snapping everyone to its node.
+			var spread := float(posmod(int(actor.style)*61,257))/256.0
+			actor.nav_progress = minf(.30+2.4*spread,float(actor.nav_lengths[-1])*.32)
 	var points: PackedVector3Array = actor.get("nav_points",PackedVector3Array())
 	if points.is_empty():
 		return Transform3D(Basis.IDENTITY,Vector3.INF)
@@ -122,8 +139,13 @@ func place(actor: Dictionary, delta: float, initial: Vector3) -> Transform3D:
 			var destination: int = actor.nav_goal
 			actor.nav_wait = (.7+float((int(actor.style)+int(actor.nav_serial))%9)*.73
 				if destination_kinds[destination] == 2 else .22)
-			if not chair and actor.aid == null and ride_stops.has(destination):
-				actor.nav_wait = 31.0+float(int(actor.style)%11)*4.0
+			var stop_name: String = ride_stops.get(destination,"")
+			if not stop_name.is_empty():
+				var waiting := int(ride_waiting.get(stop_name,0))
+				actor.nav_wait = .22
+				if not chair and actor.aid == null and waiting < RIDE_WAIT_LIMIT:
+					ride_waiting[stop_name] = waiting+1
+					actor.nav_wait = 23.0+float(int(actor.style)%11)*3.0
 	var p := SiteMotion.route_position(points,lengths,progress)
 	var before := SiteMotion.route_position(points,lengths,maxf(0.0,progress-.35))
 	var after := SiteMotion.route_position(points,lengths,minf(lengths[-1],progress+.75))
@@ -162,10 +184,12 @@ func _choose_route(actor: Dictionary, graph: AStar3D, goals: PackedInt64Array) -
 		if value > score:
 			target = id
 			score = value
-	if graph == walking and actor.aid == null and not actor.companion and rng.randf() < .28:
+	if graph == walking and actor.aid == null and not actor.companion and rng.randf() < .18:
 		var nearest := 105.0
 		for landing: int in ride_stops:
 			if landing == here or landing == previous or walking_component[landing] != walking_component[here]:
+				continue
+			if int(ride_waiting.get(ride_stops[landing],0)) >= RIDE_WAIT_LIMIT:
 				continue
 			var gap := walking.get_point_position(landing).distance_to(start)*rng.randf_range(.85,1.14)
 			if gap < nearest:

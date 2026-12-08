@@ -299,7 +299,7 @@ def cane_tip(kind, t):
     return FRONT*advance + RIGHT*.29 + UP*(.012+lift)
 
 
-def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=False):
+def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=False, seatmate=False):
     bones = arm.pose.bones
     for bone in bones:
         bone.matrix_basis.identity()
@@ -383,11 +383,11 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
     if kind == "swing":
         set_rotation(bones["spine_01"], FRONT, .08 + .032 * breath)
         set_rotation(bones["spine_02"], RIGHT, .17 + .035 * breath)
-        set_rotation(bones["spine_03"], UP, -.072 - .055 * glance)
+        set_rotation(bones["spine_03"], UP, -.15 - .055 * glance if seatmate else -.072 - .055 * glance)
         set_rotation(bones["neck_01"], RIGHT, -.045 + .09 * breath)
         head = bones["head"]
         local = head.bone.matrix_local.to_quaternion()
-        turn = Quaternion(UP, -.24 - .23 * glance)
+        turn = Quaternion(UP, -.76 - .16 * glance if seatmate else -.24 - .23 * glance)
         tilt = Quaternion(FRONT, -.055 + .062 * breath)
         head.rotation_quaternion = local.inverted() @ turn @ tilt @ local
     if pair:
@@ -814,6 +814,14 @@ def bake(cast):
                                 ("eye-left-slit", .27), ("eye-right-slit", .25)):
             TargetService.load_target(body, str(face / f"{gesture}.target.gz"), weight=weight, name=gesture)
         fit_knit_face(body)
+    smile = None
+    if name in COMPANION_MUSCLE:
+        if name == "knit":
+            smile = body.data.shape_keys.key_blocks["mouth-corner-puller"]
+        else:
+            face = MPFB / "mpfb/data/targets/expression/units/caucasian"
+            smile = TargetService.load_target(body, str(face / "mouth-corner-puller.target.gz"), weight=.07)
+        resting_smile = smile.value
     arm = HumanService.add_builtin_rig(body, "game_engine")
 
     def garment(path, kind):
@@ -963,7 +971,12 @@ def bake(cast):
             thickness = np.interp(along, [0, .48, 1], [1.00, 1.16, .86])
             brow_change[mask, 2] += (thickness - 1.0) * (brow_rest[mask, 2] - arch)
     for i, (kind, time) in enumerate(frame_list):
-        prop = pose(arm, kind, time, scale, soles, walk_curve, walk_amount, name in ELDER_PORTRAITS)
+        if smile is not None and kind == "swing":
+            # A small closed-mouth smile settles and releases within the seated loop.
+            emphasis = (1.0-math.cos(math.tau*time))*.5
+            smile.value = resting_smile + (.13 if name == "knit" else .16)*emphasis
+        prop = pose(arm, kind, time, scale, soles, walk_curve, walk_amount,
+                    elder_portrait=name in ELDER_PORTRAITS, seatmate=name == "knit")
         if prop is not None:
             positions[i,start,:3] = scene_coordinates(np.array([prop]))[0]
             positions[i,start,3] = 2.0 if kind in ("cane","cane_idle") else 1.0

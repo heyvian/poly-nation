@@ -36,6 +36,7 @@ const SLIDE_CONDITIONS := {
 
 var active := false
 var camera: Camera3D
+var swing_fill: SpotLight3D
 var viewport: SubViewport
 var stage: SubViewportContainer
 var slides: Array = []
@@ -192,6 +193,17 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	camera = Camera3D.new()
 	camera.current = true
 	viewport.add_child(camera)
+	swing_fill = SpotLight3D.new()
+	swing_fill.position = Vector3(.035,.18,-.03)
+	swing_fill.light_color = Color("#ffe2c1")
+	swing_fill.light_specular = .18
+	swing_fill.light_indirect_energy = 0.0
+	swing_fill.light_volumetric_fog_energy = 0.0
+	swing_fill.spot_range = 7.4
+	swing_fill.spot_angle = 28.0
+	swing_fill.spot_attenuation = .86
+	swing_fill.hide()
+	camera.add_child(swing_fill)
 	viewport.size_changed.connect(func():
 		_apply_pose()
 		if holding_view:
@@ -403,6 +415,8 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 			_refresh_atrium_sections(slides[index])
 		elif slides[index].id == "dr05":
 			_refresh_public_route(slides[index])
+		elif slides[index].id == "dr06":
+			_refresh_play_figure(slides[index])
 		_add_live_views(slides[index],has_swing,district,has_exchange,winter)
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == initial:
@@ -446,6 +460,21 @@ func _refresh_public_route(slide: Dictionary) -> void:
 		{"kind":"body", "text":"The path takes people through the sheltered atrium on their way across the site. The same doors also welcome people coming to spend time in the building."},
 		{"kind":"heading", "text":"Reasons to stop"},
 		{"kind":"body", "text":"People can pause beside the planted filters. Public washrooms are planned within ground-floor Infinite Rinse, off the public route."}
+	]
+
+func _refresh_play_figure(slide: Dictionary) -> void:
+	if slide.blocks.is_empty() or slide.blocks[0].kind != "comparison":
+		return
+	slide.lead = "At Parcel 4, the structures that carry freight, water and people also make room for play."
+	slide.blocks = [
+		{"kind":"figure", "image":"assets/rationale/parcel-4-play.webp",
+			"description":"Axonometric drawing connecting six rides to the site’s infrastructure.",
+			"text":"Six rides fit into the working landscape of Parcel 4.",
+			"credit":"Variation 609 · Fitted rides and schematic water power."},
+		{"kind":"heading", "text":"Freight rails, river current and canal banks"},
+		{"kind":"body", "text":"The gantry carries passengers between module exchanges. The Ferris wheel takes its motion from paddles in the Bow River. Ocean Motion hangs over a canal, with its supports on opposite banks."},
+		{"kind":"heading", "text":"Paths, rooms and roof"},
+		{"kind":"body", "text":"The roller coaster crosses above the public paths. The waterslide joins two Infinite Rinse rooms, and the tower swings board at the greenhouse ridge."}
 	]
 
 func _add_water_city_origin() -> void:
@@ -621,16 +650,25 @@ func reset_playback_camera() -> void:
 	seat_drag = false
 	manual_look = false
 	dynamic_camera = false
+	camera.attributes = null
+	swing_fill.hide()
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	camera.near = main_view.near
 	camera.far = main_view.far
 	viewport.use_taa = main_view.get_viewport().use_taa
 	viewport.msaa_3d = main_view.get_viewport().msaa_3d
+	viewport.screen_space_aa = main_view.get_viewport().screen_space_aa
 	viewport.scaling_3d_scale = main_view.get_viewport().scaling_3d_scale
 	set_programme_legend([])
 	for tag in exchange_tags:
 		tag.hide()
 		tag.remove_meta("target")
+
+func set_swing_light(target: Vector3, energy: float) -> void:
+	swing_fill.visible = energy > .005
+	if swing_fill.visible:
+		swing_fill.light_energy = energy
+		swing_fill.look_at(target,camera.global_basis.y)
 
 func set_programme_legend(entries: Array) -> void:
 	for child in programme_legend.get_children():

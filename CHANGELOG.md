@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio 1.0.25
+
+- Show how six rides share Parcel 4’s rails, water and public circulation in one axonometric Play drawing.
+- Give the seated night scene a slightly brighter exposure, small head movements and selective focus. Hold longest on the seatmate and keep both featured riders opaque.
+- Spread arriving walkers along their paths, smooth passing turns and limit long waits at each ride landing.
+
 ## Studio 1.0.24
 
 - Update **Public realm** with a ground-floor plan tracing the fitted district path through both lobbies and the atrium. Mark the proposed public washrooms in Infinite Rinse.

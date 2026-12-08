@@ -651,7 +651,7 @@ func _advance_passengers(delta: float, observer: Vector3, people: bool, show_com
 			continue
 		var frame: Transform3D = swing.companion_frames[i]*record.rest
 		var previous: Vector3 = record.previous
-		var trail := Figures.motion_trail(frame.origin-previous,delta) if previous.is_finite() else Vector3.ZERO
+		var trail := Figures.motion_trail(frame.origin-previous,delta) if previous.is_finite() and not show_companions else Vector3.ZERO
 		record.previous = frame.origin
 		figures.draw(record.cast,frame,Figures.swing_pose(swing.clock, swing.companion_wind, i),trail,Color.WHITE)
 	return riding
@@ -689,11 +689,12 @@ func _crossing_adjustment(frame: Transform3D, id: int, neighbours: Dictionary, p
 				if ahead < -.24 or absf(across) > .78:
 					continue
 				var strength := (1.0-smoothstep(.58,1.88,ahead))*(1.0-smoothstep(.30,.78,absf(across)))
-				if strength*.69 > absf(pass_offset):
-					pass_offset = strength*.69*(-1.0 if across > .24 else 1.0)
+				if strength*.88 > absf(pass_offset):
+					pass_offset = strength*.88*(-1.0 if across > .12 else 1.0)
 				if ahead >= -.03:
 					slowdown = maxf(slowdown,(1.0-smoothstep(.47,1.63,ahead))*strength)
-	return Vector2(slowdown,pass_offset)
+	# A complete stop around a shared node leaves both walkers waiting on one another.
+	return Vector2(slowdown*.70,pass_offset)
 
 func _lane_position(frame: Transform3D, actor: Dictionary, wanted: float, delta: float) -> Vector3:
 	var last := float(actor.get("pass_offset",0.0))
@@ -734,11 +735,13 @@ func _pass_position(origin: Vector3, side: Vector3, offset: float) -> Vector3:
 func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, sample_time := -1.0, show_companions := false) -> void:
 	var sampled := sample_time >= 0.0
 	time = sample_time if sampled else time+delta
-	figures.begin_frame()
+	figures.begin_frame(show_companions)
 	public_activities.advance(figures,time,observer,people)
 	var riding := _advance_passengers(delta,observer,people,show_companions,sampled)
 	riding.merge(_advance_swing_visitors(delta,observer,people,sampled or show_companions))
 	riding_count = riding.size()
+	if not sampled and people:
+		navigation.begin_frame(actors,riding)
 	var companions_seated := swing.seat >= 0 and swing.companion_frames.size() == companions.size() and not companions.is_empty()
 	written.clear()
 	var positions: Array[Vector3] = []
@@ -788,7 +791,9 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 				var old_offset := float(actor.get("pass_offset",0.0))
 				frame.origin = _lane_position(frame,actor,desired,delta)
 				var step_side := float(actor.pass_offset)-old_offset
-				frame.basis = frame.basis.rotated(Vector3.UP,-clampf(step_side/maxf(delta,.015),-.25,.25))
+				var turn := clampf(step_side/maxf(delta,.015),-.25,.25)
+				actor.pass_turn = lerpf(float(actor.get("pass_turn",0.0)),turn,1.0-exp(-delta*6.0))
+				frame.basis = frame.basis.rotated(Vector3.UP,-float(actor.pass_turn))
 			actor.nav_speed = 1.0-adjustment.x
 			if not actor.has("nav_node"):
 				actor.spacing_delay = float(actor.get("spacing_delay",0.0))+delta*float(actor.speed)*adjustment.x
