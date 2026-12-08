@@ -6,6 +6,7 @@ const TIMELAPSE_SECONDS := 24.0
 const TIMELAPSE_HZ := 8.0
 const TIMELAPSE_SWING_CYCLE := 240.0
 const DUSK_SECONDS := 19.0
+const EXCHANGE_CAMERA_DISTANCE := 150.0
 
 var deck: CanvasLayer
 var primary: Dictionary = {}
@@ -30,7 +31,7 @@ func open(presentation: CanvasLayer, context: Dictionary) -> void:
 func close() -> void:
 	if primary.is_empty():
 		return
-	visible_scene.cassettes.stop()
+	visible_scene.modules.stop()
 	if not alternate.is_empty():
 		alternate.model.hide()
 	_restore_primary()
@@ -47,7 +48,7 @@ func select(conditions: Dictionary) -> bool:
 		return false
 	look = conditions.duplicate()
 	var previous: Dictionary = visible_scene
-	previous.cassettes.stop()
+	previous.modules.stop()
 	var requested := str(look.get("season",primary.season))
 	var available: bool = requested == primary.season or not alternate.is_empty() and requested == alternate.season
 	visible_scene = alternate if available and requested != primary.season else primary
@@ -60,10 +61,14 @@ func select(conditions: Dictionary) -> bool:
 	cycle = {}
 	swing_start = 0.0
 	deck.reset_playback_camera()
-	# Allocation is a diagram of the fitted project and can use either seasonal model.
-	if look.get("cassette_colours",false):
-		visible_scene.cassettes.start(false,visible_scene.motion.parts)
-		deck.set_programme_legend(visible_scene.cassettes.legend)
+	# Both architectural diagrams can use the fitted project in either season.
+	if look.get("module_colours",false):
+		visible_scene.modules.start(false,visible_scene.motion.parts)
+		deck.set_programme_legend(visible_scene.modules.legend)
+	elif look.get("kind") == "framework":
+		visible_scene.modules.start(true,visible_scene.motion.parts)
+		deck.set_playback_status("Schematic module removal · 60 m travel",not visible_scene.modules.moving.is_empty())
+		return previous != visible_scene
 	if not available:
 		deck.set_playback_status("%s site unavailable" % requested.capitalize() if alternate_failed else "Preparing the %s site…" % requested)
 		return previous != visible_scene
@@ -81,19 +86,16 @@ func select(conditions: Dictionary) -> bool:
 			var exchange = visible_scene.motion.exchange
 			cycle = exchange_window(exchange.data)
 			if cycle.is_empty():
-				deck.set_playback_status("Cassette exchange unavailable in this project")
+				deck.set_playback_status("Module exchange unavailable in this project")
 			else:
 				view_bounds = _axonometric_bounds(exchange,cycle)
 				deck.dynamic_camera = true
-				deck.viewport.use_taa = false
-				deck.viewport.msaa_3d = Viewport.MSAA_2X
+				deck.viewport.use_taa = true
+				deck.viewport.msaa_3d = Viewport.MSAA_DISABLED
 				deck.viewport.scaling_3d_scale = 1.0
-				deck.set_playback_status("09:00 · 0 / 150 min · Cassette exchange",true)
+				deck.set_playback_status("09:00 · 0 / 150 min · Module exchange",true)
 		"dusk":
 			deck.set_playback_status("Day into night",true)
-		"framework":
-			visible_scene.cassettes.start(true,visible_scene.motion.parts)
-			deck.set_playback_status("Schematic cassette removal · 60 m travel",visible_scene.cassettes.active)
 		_:
 			deck.set_playback_status(_condition_label())
 	return previous != visible_scene
@@ -162,8 +164,8 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 		elif rides:
 			ride.advance(delta,Vector3.INF,true)
 		if rides:
-			motion.advance(delta,Vector3.INF,not scene.cassettes.active)
-		scene.cassettes.step(elapsed)
+			motion.advance(delta,Vector3.INF,not scene.modules.active)
+		scene.modules.step(elapsed)
 		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated)
 		if look.get("kind") == "dusk":
 			var sample := mini(floori(elapsed*8),roundi(DUSK_SECONDS*8))
@@ -281,10 +283,10 @@ func _exchange_points(exchange, window: Dictionary) -> Array[Vector3]:
 	load_ids.clear()
 	for phase in phases:
 		for part in phase.changed:
-			var cassette := str(part).begins_with("Crane_Cycle_Module_")
-			if part != "barge" and not cassette:
+			var module := str(part).begins_with("Crane_Cycle_Module_")
+			if part != "barge" and not module:
 				continue
-			if cassette and not part in load_ids:
+			if module and not part in load_ids:
 				load_ids.append(part)
 			for key in ["from","to"]:
 				var p: Array = phase[key][part]
@@ -314,8 +316,15 @@ func _frame_exchange() -> void:
 	var centre: Vector3 = view_bounds[0]
 	var eye: Vector3 = view_bounds[1]
 	var aspect := float(deck.viewport.size.x)/maxf(float(deck.viewport.size.y),1.0)
-	deck.camera.set_orthogonal(maxf(view_bounds[3],view_bounds[2]/maxf(.25,aspect)),.10,deck.main_view.far)
-	deck.camera.global_transform = Transform3D(Basis.looking_at(-eye),centre+eye*150.0)
+	var height := maxf(view_bounds[3],view_bounds[2]/maxf(.25,aspect))
+	var camera_position := centre+eye*EXCHANGE_CAMERA_DISTANCE
+	var orientation := Basis.looking_at(-eye)
+	var dock_height: float = visible_scene.motion.exchange.pivot.y
+	# Orthographic shadows use the whole camera depth. End the frustum below
+	# the terrain at the top of the view, with room for the lower canal bed.
+	var depth := (camera_position.y-dock_height+orientation.y.y*height*.5+25.0)/eye.y
+	deck.camera.set_orthogonal(height,.10,minf(depth,deck.main_view.far))
+	deck.camera.global_transform = Transform3D(orientation,camera_position)
 
 func _mark_loads(motion) -> void:
 	var exchange = motion.exchange
@@ -331,13 +340,13 @@ func _exchange_stage(progress: float) -> String:
 	if phase.has("action"):
 		return str(phase.action)
 	if progress < 0.19:
-		return "Incoming cassette to crib"
+		return "Incoming module to crib"
 	if progress < 0.43:
-		return "Remove outgoing cassette"
+		return "Remove outgoing module"
 	if progress < 0.69:
 		return "Install replacement"
 	if progress < 1.0:
-		return "Return outgoing cassette to barge"
+		return "Return outgoing module to barge"
 	return "Exchange complete"
 
 static func format_minutes(minute: float) -> String:

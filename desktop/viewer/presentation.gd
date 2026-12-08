@@ -15,7 +15,7 @@ const SLIDE_CONDITIONS := {
 	"drTitle":{"season":"summer","weather":"clear","minute":780},
 	"drSite":{"season":"summer","weather":"windy","minute":960},
 	"dr01":{"kind":"framework","season":"summer","weather":"clear","minute":575},
-	"dr02":{"cassette_colours":true,"season":"summer","weather":"overcast","minute":650},
+	"dr02":{"module_colours":true,"season":"summer","weather":"overcast","minute":650},
 	"dr03":{"season":"summer","weather":"partly","minute":860},
 	"dr04":{"season":"winter","weather":"clear","minute":910},
 	"drAtrium":{"season":"winter","weather":"overcast","minute":735},
@@ -304,10 +304,10 @@ func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exc
 		"dr01":
 			base.half = float(base.half)*1.45
 		"dr02":
-			# Lead with the full ring to show the programme distribution across the cassettes.
+			# Lead with the full ring to show the programme distribution across the modules.
 			if views.size() > 1:
 				var overview: Dictionary = views[1]
-				overview.label = "Cassette programmes · ring overview"
+				overview.label = "Module programmes · ring overview"
 				overview.half = float(overview.half)*1.22
 				overview.el = .68
 				views.push_front(views.pop_at(1))
@@ -320,7 +320,7 @@ func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exc
 				_add_look(views,base,"Winter play · snowfall",{"season":"winter","weather":"precipitation","minute":740},true)
 		"drStructure":
 			if has_exchange:
-				_add_look(views,base,"Cassette exchange · axonometric timelapse",{"kind":"gantry","season":"summer","weather":"clear","minute":540},true)
+				_add_look(views,base,"Module exchange · axonometric timelapse",{"kind":"gantry","season":"summer","weather":"clear","minute":540},true)
 				slide.blocks.push_front({"kind":"body","text":"Indicative exchange window of about 2–3 hours with the barge in place and the bay prepared. The live sequence compresses 2½ hours into 24 seconds."})
 
 func _add_look(views: Array, base: Dictionary, label: String, conditions: Dictionary, primary := false) -> void:
@@ -446,6 +446,8 @@ func reset_playback_camera() -> void:
 	manual_look = false
 	dynamic_camera = false
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	camera.near = main_view.near
+	camera.far = main_view.far
 	viewport.use_taa = main_view.get_viewport().use_taa
 	viewport.msaa_3d = main_view.get_viewport().msaa_3d
 	viewport.scaling_3d_scale = main_view.get_viewport().scaling_3d_scale
@@ -474,7 +476,7 @@ func set_programme_legend(entries: Array) -> void:
 func mark_exchange(loads: Array[Vector3]) -> void:
 	for i in loads.size():
 		if i == exchange_tags.size():
-			var tag := _label("Incoming cassette" if i == 0 else "Outgoing cassette",13,Color.WHITE)
+			var tag := _label("Incoming module" if i == 0 else "Outgoing module",13,Color.WHITE)
 			tag.autowrap_mode = TextServer.AUTOWRAP_OFF
 			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			tag.add_theme_stylebox_override("normal",Graphics.panel(Color("#254035e8") if i==0 else Color("#763d21eb"),5.0))
@@ -598,6 +600,8 @@ func _begin_drone() -> void:
 	editing_view = true
 	seat_drag = false
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	camera.near = main_view.near
+	camera.far = main_view.far
 	playback_row.hide()
 	flight.start(camera)
 	marker.hide()
@@ -709,7 +713,7 @@ func _flight_frame() -> Dictionary:
 		# Match the projected scale at the timelapse's 150 m focal distance.
 		fov = rad_to_deg(2.0*atan(camera.size/300.0))
 	return {"frame":frame,"fov":fov,"orthogonal":camera.projection == Camera3D.PROJECTION_ORTHOGONAL,
-		"size":camera.size}
+		"size":camera.size,"near":camera.near,"far":camera.far}
 
 func _fly_to(destination: Dictionary) -> void:
 	var start := _flight_frame()
@@ -719,6 +723,8 @@ func _fly_to(destination: Dictionary) -> void:
 	flying = true
 	marker.hide()
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+	camera.near = main_view.near
+	camera.far = main_view.far
 	_sample_flight(0.0,null,start,finish)
 	motion = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	var distance: float = start.frame.origin.distance_to(finish.frame.origin)
@@ -733,7 +739,7 @@ func _fly_to(destination: Dictionary) -> void:
 func _finish_flight(finish: Dictionary) -> void:
 	flying = false
 	if finish.orthogonal:
-		camera.set_orthogonal(finish.size,camera.near,camera.far)
+		camera.set_orthogonal(finish.size,finish.near,finish.far)
 	_apply_pose()
 
 func _bridge_blocked_route(start: Dictionary, finish: Dictionary) -> void:
@@ -804,7 +810,9 @@ func _commit_pose(destination: Dictionary) -> void:
 	_set_pose(destination)
 	var look: Dictionary = destination.get("look",{}).duplicate()
 	if slides[current].id == "dr02":
-		look["cassette_colours"] = true
+		look["module_colours"] = true
+	elif slides[current].id == "dr01":
+		look["kind"] = "framework"
 	shot_selected.emit(look)
 
 func _eye(frame: Dictionary) -> Vector3:

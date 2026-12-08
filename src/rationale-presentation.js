@@ -73,7 +73,7 @@ function rationaleSiteViews(scene, site, slide) {
     timber = inside('Laminated mast and timber bridge soffits',
       [placed.r*.32*Math.cos(climbAngle+1),firstFloor+1.64,placed.r*.32*Math.sin(climbAngle+1)],
       [0,firstFloor+(placed.roofPlan.y-firstFloor)*.41,0],78),
-    backRing = shot('Rear elevation and cassette stacks',world([0,placed.roofPlan.y*.48,0]),
+    backRing = shot('Rear elevation and module stacks',world([0,placed.roofPlan.y*.48,0]),
       placed.R+13,placed.lobby.angle+bearing+2.78,.38,false),
     berth = plan?.moduleBerth,
     transfer = berth && shot('Gantry and barge transfer',at(berth.point,berth.deck+4.4),26,berth.heading+1.23,.85),
@@ -83,7 +83,7 @@ function rationaleSiteViews(scene, site, slide) {
     firehallPoint = boat?.at((boat.rim+boat.back)/2),
     firehall = firehallPoint && shot('Marine Firehall and launch',at(firehallPoint,boat.roofLevel+.30),19,boat.angle-1.85,.57),
     slot = placed.slots.find(slot=>slot.f===Math.min(3,placed.layers.length-1) && !slot.blocked && dockInUse(slot)),
-    cassette = slot && shot('Removable cassette and dock',world([(placed.R+MODULE.depth*.38)*Math.cos(slot.angle),
+    module = slot && shot('Removable module and dock',world([(placed.R+MODULE.depth*.38)*Math.cos(slot.angle),
       buildStorey(placed,slot.f).base+1.4,(placed.R+MODULE.depth*.38)*Math.sin(slot.angle)]),12,slot.angle+bearing+.73,.34),
     cradle = slot && shot('Dock jamb, module frame and support',world([(placed.R+3.6)*Math.cos(slot.angle),
       buildStorey(placed,slot.f).base-.40,(placed.R+3.6)*Math.sin(slot.angle)]),10.3,slot.angle+bearing+.74,.45),
@@ -93,11 +93,11 @@ function rationaleSiteViews(scene, site, slide) {
       placed.R+43,Math.atan2(wheel.at(0,wheel.center)[1]-plan.position[1],
         wheel.at(0,wheel.center)[0]-plan.position[0])+.27,.38,false),
     groups = {
-      drTitle:[whole,ring], drSite:[towerDetail,towerRow,wells,plantedWalk], dr01:[ring,cassette,roof], dr02:[cassette,backRing],
+      drTitle:[whole,ring], drSite:[towerDetail,towerRow,wells,plantedWalk], dr01:[ring,module,roof], dr02:[module,backRing],
       dr03:[roof,ring,entry], dr04:[approaches,lobbyInterior,atrium,roofWalk], drAtrium:[atrium,plantedWalk,roof,mast],
       dr05:[forecourt,entry,roofWalk], dr06:[transfer,mast,coaster,ferris], drParcel4:[splash,play,towerRow,ferris],
       dr07:[entry,firehall], dr08:[lobbyInterior,plantedWalk], dr09:[circulation,plantedWalk,whole], dr10:[firehall,backRing],
-      drStructure:[cradle,transfer,backRing], dr11:[timber,cassette,towerDetail], dr12:[roofWalk,whole],
+      drStructure:[cradle,transfer,backRing], dr11:[timber,module,towerDetail], dr12:[roofWalk,whole],
       drEvolution:[riverSide,whole,backRing,ferris]
     };
   const result = (groups[slide] ?? [whole]).filter(view=>view && (scene.districtWide || view!==towerRow));

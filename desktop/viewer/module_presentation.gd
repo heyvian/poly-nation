@@ -1,14 +1,14 @@
 extends RefCounted
 
 const SiteMotion = preload("res://site_motion.gd")
-const PROGRAMME := preload("res://cassette_programme.gdshader")
+const PROGRAMME := preload("res://module_programme.gdshader")
 const CYCLE_SECONDS := 24.0
 const TRAVEL := 60.0
-const EXCHANGE_CASSETTE_PREFIX := "Crane_Cycle_Module_"
+const EXCHANGE_MODULE_PREFIX := "Crane_Cycle_Module_"
 
 var active := false
 var legend: Array = []
-var cassettes: Array[Dictionary] = []
+var modules: Array[Dictionary] = []
 var moving: Array[Dictionary] = []
 var root: Node3D
 var shutters: Node3D
@@ -20,24 +20,23 @@ var _programme_materials: Dictionary = {}
 func configure(model: Node3D, data: Dictionary, nodes: Dictionary) -> void:
 	stop()
 	root = model
-	cassettes.clear()
+	modules.clear()
 	legend.clear()
 	_programme_materials.clear()
 	var palette := {}
 	var occupied := {}
 	for programme in data.get("palette",[]):
 		palette[programme.id] = Color(programme.color)
-	for cassette in data.get("slots",[]):
-		var shell := _meshes(cassette.shell,nodes)
-		var programme := str(cassette.get("programme",""))
+	for module in data.get("slots",[]):
+		var shell := _meshes(module.shell,nodes)
+		var programme := str(module.get("programme",""))
 		if shell.is_empty() or not palette.has(programme):
 			continue
-		var entry: Dictionary = cassette.duplicate()
-		entry.shell = shell
-		entry.nodes = shell + _meshes(cassette.fittings,nodes)
-		entry.shutter = _meshes(cassette.shutter,nodes)
+		var entry: Dictionary = module.duplicate()
+		entry.nodes = shell + _meshes(module.fittings,nodes)
+		entry.shutter = _meshes(module.shutter,nodes)
 		entry.colour = palette[programme]
-		cassettes.append(entry)
+		modules.append(entry)
 		occupied[programme] = true
 	for programme in data.get("palette",[]):
 		if occupied.has(programme.id):
@@ -51,11 +50,11 @@ func _meshes(ids: Array, nodes: Dictionary) -> Array[MeshInstance3D]:
 	return meshes
 
 func start(animate: bool, parts: Dictionary) -> void:
-	active = not cassettes.is_empty()
+	active = not modules.is_empty()
 	if not active:
 		return
 	# Show the installed originals while the freight sequence is paused.
-	for item in cassettes:
+	for item in modules:
 		for mesh: MeshInstance3D in item.nodes:
 			_transforms[mesh] = mesh.transform
 			mesh.transform = Transform3D.IDENTITY
@@ -66,17 +65,17 @@ func start(animate: bool, parts: Dictionary) -> void:
 				material.shader = PROGRAMME
 				material.set_shader_parameter("programme_colour",colour)
 				_programme_materials[colour] = material
-			for mesh: MeshInstance3D in item.shell:
+			for mesh: MeshInstance3D in item.nodes:
 				_original_materials[mesh] = mesh.material_override
 				mesh.material_override = _programme_materials[colour]
 	for name in parts:
-		if (name.begins_with(EXCHANGE_CASSETTE_PREFIX) and name.ends_with("_1")) or name.begins_with("Crane_Cycle_Gate_"):
+		if (name.begins_with(EXCHANGE_MODULE_PREFIX) and name.ends_with("_1")) or name.begins_with("Crane_Cycle_Gate_"):
 			for mesh: MeshInstance3D in parts[name]:
 				_visibility[mesh] = mesh.visible
 				mesh.hide()
 	if not animate:
 		return
-	var eligible := cassettes.filter(func(item): return item.has("axis"))
+	var eligible := modules.filter(func(item): return item.has("closure") and not item.shutter.is_empty())
 	if eligible.is_empty():
 		return
 	eligible.sort_custom(func(a,b): return a.floor < b.floor if a.bay == b.bay else a.bay < b.bay)
@@ -91,19 +90,18 @@ func start(animate: bool, parts: Dictionary) -> void:
 		var entry: Dictionary = eligible[floori((i+.5)*eligible.size()/count)].duplicate()
 		entry.axis = SiteMotion.point(entry.axis)
 		entry.offset = CYCLE_SECONDS*float(i)/count
-		if entry.has("closure") and not entry.shutter.is_empty():
-			var closure: Dictionary = entry.closure
-			var leaf := BoxMesh.new()
-			leaf.size = Vector3(closure.width,closure.leaf-.004,.075)
-			leaf.material = finish
-			entry.leaves = []
-			for j in 2:
-				var panel := MeshInstance3D.new()
-				panel.mesh = leaf
-				shutters.add_child(panel)
-				entry.leaves.append(panel)
-			for mesh: MeshInstance3D in entry.shutter:
-				_visibility[mesh] = mesh.visible
+		var closure: Dictionary = entry.closure
+		var leaf := BoxMesh.new()
+		leaf.size = Vector3(closure.width,closure.leaf-.004,.075)
+		leaf.material = finish
+		entry.leaves = []
+		for j in 2:
+			var panel := MeshInstance3D.new()
+			panel.mesh = leaf
+			shutters.add_child(panel)
+			entry.leaves.append(panel)
+		for mesh: MeshInstance3D in entry.shutter:
+			_visibility[mesh] = mesh.visible
 		moving.append(entry)
 
 func step(elapsed: float) -> void:
@@ -112,8 +110,7 @@ func step(elapsed: float) -> void:
 		var distance := TRAVEL*smoothstep(1.0,7.0,phase)*(1.0-smoothstep(12.0,19.0,phase))
 		for mesh: MeshInstance3D in item.nodes:
 			mesh.position = item.axis*distance
-		if item.has("leaves"):
-			_shutter_pose(item,smoothstep(1.2,5.5,distance))
+		_shutter_pose(item,smoothstep(1.2,5.5,distance))
 
 func _shutter_pose(item: Dictionary, closed: float) -> void:
 	var axis: Vector3 = item.axis

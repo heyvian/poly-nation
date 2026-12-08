@@ -1,8 +1,10 @@
 # Changelog
 
-## Studio 0.3.78
+## Studio 0.3.79
 
-- Show luminous cassette programme colours immediately on Allocation, including saved views and snow-covered roofs. The overlay stays legible in overcast and fog and restores the ordinary finishes when leaving the slide.
+- Colour the entire installed module by programme on Allocation, including windows, fittings and snow-covered roofs. The overlay appears immediately with fitted or saved cameras and clears when leaving the slide.
+- Start the staggered 60 m module movement and bay doors on Framework in either season. Keep the animation running while the preferred season loads.
+- Smooth the Dock structure timelapse shadows with a focused shadow map, fixed-width filtering and temporal antialiasing at native viewport resolution. Use “module” consistently in the presentation.
 
 ## Web Explore
 

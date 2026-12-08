@@ -7,7 +7,7 @@ uniform bool luminaire = false;
 instance uniform vec4 room_light : source_color = vec4(0.0);
 
 void fragment() {
-	// Railings, roof glazing and cassette windows retain their tint and authored
+	// Railings, roof glazing and module windows retain their tint and authored
 	// opacity. Looking along a pane brings up the reflected highlights; looking
 	// through it gives a clearer view into the fitted rooms.
 	float edge = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 4.0);

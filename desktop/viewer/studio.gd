@@ -6,7 +6,7 @@ const Daylight = preload("res://daylight.gd")
 const Swing = preload("res://tower_swing.gd")
 const SiteMotion = preload("res://site_motion.gd")
 const Population = preload("res://site_population.gd")
-const CassettePresentation = preload("res://cassette_presentation.gd")
+const ModulePresentation = preload("res://module_presentation.gd")
 const Presentation = preload("res://presentation.gd")
 const PresentationPlayback = preload("res://presentation_playback.gd")
 const Photos = preload("res://photo_mode.gd")
@@ -21,7 +21,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-08-allocation-colours"
+const SCENE_CACHE_EPOCH = "2026-12-08-module-presentation"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const EYE = 1.64
@@ -91,7 +91,7 @@ var sprint := 0
 var water_seconds := 0.0
 var door_target: Dictionary = {}
 var population := Population.new()
-var cassette_presentation := CassettePresentation.new()
+var module_presentation := ModulePresentation.new()
 var visitor_preferences := ConfigFile.new()
 var visitor_save_timer := Timer.new()
 var visitor_preferences_dirty := false
@@ -1078,7 +1078,7 @@ func _verify_gantry_exchange() -> bool:
 	exchange.clock = 0.0
 	site_motion.advance(0.0)
 	if not site_motion.transform_for(original).is_equal_approx(Transform3D.IDENTITY):
-		_fail("The original cassette did not start in its dock.")
+		_fail("The original module did not start in its dock.")
 		return false
 	var installed := false
 	var transfer_clear := not fitted
@@ -1099,10 +1099,10 @@ func _verify_gantry_exchange() -> bool:
 	exchange.clock = time
 	site_motion.advance(0.0)
 	if not installed:
-		_fail("The gantry did not install the replacement cassette.")
+		_fail("The gantry did not install the replacement module.")
 		return false
 	if not transfer_clear:
-		_fail("The loaded cassette did not roll with guides extended and chassis pins retracted.")
+		_fail("The loaded module did not roll with guides extended and chassis pins retracted.")
 		return false
 	print("NATIVE_GANTRY automatic module exchange verified")
 	return true
@@ -1436,7 +1436,7 @@ func _install_scene(result: Dictionary) -> void:
 	ride_access.configure(life.get("rides",[]),site_motion)
 	population.configure(world,life.get("actors",[]),people,site_motion,swing,bool(scene_meta.winter),keep_view,scene_meta)
 	population.set_human_count(visitor_count)
-	cassette_presentation.configure(world,scene_meta.get("cassettes",{}),baked_nodes)
+	module_presentation.configure(world,scene_meta.get("cassettes",{}),baked_nodes)
 	for door in scene_meta.get("move", []):
 		door["amount"] = 0.0
 		door["open"] = false
@@ -1546,10 +1546,10 @@ func _apply_sun() -> void:
 	var haze := float(weather.preset.get("haze",0.0))
 	sun.light_color = Color("#fff3e3").lerp(Color("#ffc28a"),warm)
 	sun.light_energy = 1.74*pow(maxf(direction.y,0),0.47)*float(weather.preset.get("sun",1.0))
-	# A narrow penumbra and the higher sample count retain the distant cast shadows
-	# without spreading the shadow edge over a large, noisy area on each time step.
-	sun.light_angular_distance = .21 if exchange_shadows else lerpf(.70,3.60,cloud)
-	sun.directional_shadow_max_distance = 254.0 if exchange_shadows else (350.0 if current_quality == 2 else 185.0)
+	# Use a fixed-width shadow filter for the timelapse. A varying contact
+	# penumbra can leave visible sampling patterns on the distant terrain.
+	sun.light_angular_distance = 0.0 if exchange_shadows else lerpf(.70,3.60,cloud)
+	sun.directional_shadow_max_distance = 350.0 if current_quality == 2 else 185.0
 	sky.ambient_light_energy = lerpf(0.16,0.72,twilight)*float(weather.preset.get("diffuse",1.0))
 	_light_atrium_bounce(direction,cloud)
 	sky.fog_enabled = current_quality>0 or haze>.20
@@ -1680,7 +1680,7 @@ func _open_presentation() -> void:
 		return
 	presentation_playback.open(presentation,{"model":world,"metadata":scene_meta,
 		"season":"winter" if scene_meta.winter else "summer","swing":swing,
-		"motion":site_motion,"population":population,"fins":atrium_fins,"lighting":module_lighting,"cassettes":cassette_presentation})
+		"motion":site_motion,"population":population,"fins":atrium_fins,"lighting":module_lighting,"modules":module_presentation})
 	world.show()
 	floor_study.hide()
 	presentation.open()
@@ -1700,11 +1700,12 @@ func _close_presentation() -> void:
 	_apply_sun()
 	population.advance(0.0,view.position,show_people,show_wildlife)
 
-func _presentation_shot(look: Dictionary) -> void:
+func _presentation_shot(look: Dictionary, resume_time := 0.0) -> void:
 	if presentation_playback.primary.is_empty():
 		return
 	if presentation_playback.select(look):
 		weather.configure(presentation_playback.visible_scene.metadata.get("weather",{}))
+	presentation_playback.elapsed = resume_time
 	_set_exchange_shadows(not presentation_playback.cycle.is_empty())
 	var sample := presentation_playback.step(0.0,rides_running,show_people,show_wildlife,water_seconds)
 	presentation.update()
@@ -1727,6 +1728,7 @@ func _set_exchange_shadows(enabled: bool) -> void:
 	# The camera holds one orthographic work area, so the full atlas can cover it.
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if enabled else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.shadow_normal_bias = .75 if enabled else 2.0
+	sun.shadow_blur = 5.0 if enabled else 1.0
 
 func _prepare_presentation_season() -> void:
 	if not presentation.active or presentation_loading or not presentation_preview.is_empty() or design_hash.is_empty():
@@ -1776,7 +1778,8 @@ func _prepare_presentation_season() -> void:
 		if source_world != world.get_instance_id():
 			_prepare_presentation_season.call_deferred()
 		elif presentation_playback.look.has("season") and presentation_playback.look.season != presentation_playback.primary.season:
-			_presentation_shot(presentation_playback.look)
+			var resume_time := presentation_playback.elapsed if presentation_playback.look.get("kind") == "framework" else 0.0
+			_presentation_shot(presentation_playback.look,resume_time)
 
 func _install_presentation_season(result: Dictionary, nodes: Dictionary) -> void:
 	var model: Node3D = result.model
@@ -1797,8 +1800,8 @@ func _install_presentation_season(result: Dictionary, nodes: Dictionary) -> void
 	alternate_fins.configure(model,meta.get("atriumFins",{}))
 	var alternate_lighting := ModuleLighting.new()
 	alternate_lighting.configure(meta.get("moduleLighting",{}),nodes)
-	var alternate_cassettes := CassettePresentation.new()
-	alternate_cassettes.configure(model,meta.get("cassettes",{}),nodes)
+	var alternate_modules := ModulePresentation.new()
+	alternate_modules.configure(model,meta.get("cassettes",{}),nodes)
 	for id in meta.get("cityContext",{}).get("nodes",[]):
 		nodes[id].visible = show_city_context
 	for id in meta.get("occupied",[]):
@@ -1807,7 +1810,7 @@ func _install_presentation_season(result: Dictionary, nodes: Dictionary) -> void
 	add_child(model)
 	presentation_preview = {"model":model,"metadata":meta,"season":"winter" if meta.winter else "summer",
 		"swing":alternate_swing,"motion":alternate_motion,"population":alternate_population,
-		"fins":alternate_fins,"lighting":alternate_lighting,"cassettes":alternate_cassettes}
+		"fins":alternate_fins,"lighting":alternate_lighting,"modules":alternate_modules}
 	presentation_playback.set_alternate(presentation_preview)
 
 func _toggle_fullscreen() -> void:
