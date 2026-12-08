@@ -413,13 +413,12 @@ function drawingExportFills(
     columns = width * resolution,
     rows = height * resolution,
     pixels = new Uint8ClampedArray(columns * rows * 4),
-    depth = new Float32Array(columns * rows).fill(-Infinity),
-    dockClips = clips.filter(plane => !plane.retainDocks);
+    depth = new Float32Array(columns * rows).fill(-Infinity);
   for (const face of geometry.faces) {
     if (face.glazing && seeThrough) continue;
     const polygon = trimDrawingFace(
       face.vertices.map((index) => projected[index]),
-      face.component === 'docks' ? dockClips : clips
+      clips
     );
     if (polygon.length >= 3) {
       const atResolution = polygon
@@ -810,7 +809,13 @@ function renderDrawing(
     z,
     level: level + (x * originX + y * originY) / scale,
     retainDocks
-  })), dockClips = clips.filter(plane => !plane.retainDocks);
+  }));
+  const dockPlane = clips.find(plane => plane.retainDocks),
+    foregroundClips = dockPlane && [...clips.filter(plane => plane !== dockPlane),
+      { x:-dockPlane.x, y:-dockPlane.y, z:-dockPlane.z, level:-dockPlane.level }],
+    foregroundPaint = paint && foregroundClips && new ImageData(width,height),
+    foregroundDepth = foregroundPaint && new Float32Array(depth.length).fill(-Infinity),
+    foregroundInk = [];
   const capSegments = cutFill ? clips.map(() => new Map()) : [];
   const hiddenEntourage = new Set();
   if (modelClips.length) for (const [group,points] of geometry.entourage ?? []) {
@@ -834,12 +839,17 @@ function renderDrawing(
   for (const face of geometry.faces) {
     if (hiddenEntourage.has(face.entourage) || drawDoorSymbol(face.planDoor)) continue;
     const triangle = face.vertices.map((index) => projected[index]);
-    const faceClips = face.component === 'docks' ? dockClips : clips;
+    if (foregroundPaint && face.component === 'docks' && (!face.glazing || !seeThrough)) {
+      const exposed = trimDrawingFace(triangle,foregroundClips);
+      if (exposed.length >= 3)
+        rasterDrawingPolygon(foregroundDepth,width,height,exposed.map(projectView),
+          foregroundPaint.data,drawingFaceColor(face,sun,washLightness));
+    }
     if (capSegments.length && face.cutGroup != null)
       for (const [i, groups] of capSegments.entries())
         if (face.component !== 'docks' || !clips[i].retainDocks)
           collectDrawingCut(triangle, clips[i], groups, face.cutGroup);
-    const polygon = trimDrawingFace(triangle, faceClips);
+    const polygon = trimDrawingFace(triangle, clips);
     if (polygon.length < 3) continue;
     if (!face.glazing || !seeThrough) {
       const color = paint && drawingFaceColor(face, sun, washLightness);
@@ -857,7 +867,8 @@ function renderDrawing(
     }
     // The section cuts the wall or deck substrate beneath the finish.
     if (face.surfaceFinish || face.texture) continue;
-    for (const plane of faceClips) {
+    for (const plane of clips) {
+      if (plane.retainDocks && face.component === 'docks') continue;
       if (
         !triangle.some((p) => drawingDistance(p, plane) > 1e-7) ||
         !triangle.some((p) => drawingDistance(p, plane) < -1e-7)
@@ -963,7 +974,7 @@ function renderDrawing(
     );
   }
   function strokeModelEdge(a, b, component, detail, texture = false, bodies = null) {
-    const clipped = clipDrawingLine(projected[a], projected[b], component === 'docks' ? dockClips : clips);
+    const clipped = clipDrawingLine(projected[a], projected[b], clips);
     if (clipped)
       strokeVisible(clipped[0], clipped[1], (command, from, to) => {
         const boundary = bodies?.length
@@ -980,6 +991,10 @@ function renderDrawing(
           boundary
         });
       });
+    if (foregroundClips && component === 'docks' && !texture) {
+      const exposed = clipDrawingLine(projected[a],projected[b],foregroundClips);
+      if (exposed) strokeVisible(exposed[0],exposed[1],command => foregroundInk.push(command));
+    }
   }
   for (const [a,b] of windowCuts) strokeVisible(a,b,(command,from,to) => marks.push({
     command,from,to,depth:(from[2]+to[2])/2,component:'core',detail:1
@@ -1102,7 +1117,7 @@ function renderDrawing(
         coordinate
       )
     : '';
-  let wash = '';
+  let wash = '', foregroundWash = '';
   if (paint) {
     const image = document.createElement('canvas');
     image.width = width;
@@ -1110,6 +1125,10 @@ function renderDrawing(
     const ctx = image.getContext('2d');
     ctx.putImageData(paint, 0, 0);
     wash = image.toDataURL('image/png');
+    if (foregroundPaint) {
+      ctx.putImageData(foregroundPaint,0,0);
+      foregroundWash = image.toDataURL('image/png');
+    }
   }
   function joinPaths({ ink, texture, ...lines }) {
     const paths = Object.fromEntries(
@@ -1142,6 +1161,8 @@ function renderDrawing(
     depth,
     optics,
     wash,
+    foregroundWash,
+    foregroundInk:foregroundInk.join(''),
     exportFills: hybrid
       ? () =>
           drawingExportFills(

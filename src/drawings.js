@@ -853,6 +853,10 @@ const openDrawingWorkspace = (() => {
       colorLayer.append(
         svgElement('image', { width: frame.width, height: frame.height, href: frame.wash })
       );
+    if (frame.foregroundWash)
+      colorLayer.append(svgElement('image', {
+        width:frame.width, height:frame.height, href:frame.foregroundWash, opacity:0.28
+      }));
     if (colourOnly) {
       target.replaceChildren(colorLayer);
       return;
@@ -908,6 +912,14 @@ const openDrawingWorkspace = (() => {
       for (const d of frame.groundFills) ground.append(svgElement('path',{d,fill,'fill-rule':'nonzero'}));
     }
     const layers = [colorLayer, ...(ground.hasChildNodes() ? [ground] : []), layout, guide, textureLayer];
+    if (frame.foregroundInk) {
+      const foreground = markSvgLayer(svgElement('g', {}), 'Dock members in front of the cut'),
+        dashed = path(frame.foregroundInk,0.22,'#526a62');
+      dashed.setAttribute('stroke-dasharray','5 3');
+      dashed.setAttribute('opacity','0.63');
+      foreground.append(dashed);
+      layers.push(foreground);
+    }
     const firstInk = ink.findIndex(
       (pen, i) => pen.some(Boolean) || perspective?.ink[i].some(Boolean)
     );

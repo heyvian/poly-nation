@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.3
+
+- Draw dock members in front of the section plane with a translucent wash and dashed outlines.
+
 ## Studio 1.0.2
 
 - Loop the Dock structure timelapse through summer barge and blimp exchanges and winter blimp exchanges. Vary the fitted dock, daylight and weather across the sequence. Preserve saved camera framing.
