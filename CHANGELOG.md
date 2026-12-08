@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.24
+
+- Update **Public realm** with a ground-floor plan tracing the fitted district path through both lobbies and the atrium. Mark the proposed public washrooms in Infinite Rinse.
+
 ## Studio 1.0.23
 
 - Pair an architectural section along the atrium stair and dock with a perpendicular cut across the canal. Show the enclosed semi-conditioned atrium, exposed galleries and dock route using the fitted variation 609 study.

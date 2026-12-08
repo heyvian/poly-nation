@@ -166,7 +166,7 @@ The slide needs direct connections into two Infinite Rinse rooms. The designer m
 
 ## The public route wraps the building.
 
-The public realm follows site paths through the greenhouse and to outdoor destinations. A separate promenade circles the roof.
+One of West Village’s main paths continues through both public lobbies and across the atrium. Poly Nation serves as a destination and as part of the daily commute. The ground-floor walk gives people access to the planted filters and planned public washrooms within Infinite Rinse. A separate promenade circles the roof. [Public realm slide](../Design_Rationale.html#dr05)
 
 ### A connected ground crossing
 

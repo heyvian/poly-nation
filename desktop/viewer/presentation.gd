@@ -401,6 +401,8 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 			slides[index].river_north = rad_to_deg(atan2(page.y,-page.x))
 		elif slides[index].id == "drAtrium":
 			_refresh_atrium_sections(slides[index])
+		elif slides[index].id == "dr05":
+			_refresh_public_route(slides[index])
 		_add_live_views(slides[index],has_swing,district,has_exchange,winter)
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == initial:
@@ -428,6 +430,22 @@ func _refresh_atrium_sections(slide: Dictionary) -> void:
 		{"kind":"body", "text":"The glazed canopy brings daylight into the full-height atrium. Background heat tempers the walks and exposed galleries, while the rooms off those galleries have their own indoor conditions."},
 		{"kind":"heading", "text":"Down to the canal"},
 		{"kind":"body", "text":"The dock stair extends the public route from the sheltered atrium to the water’s edge."}
+	]
+
+func _refresh_public_route(slide: Dictionary) -> void:
+	if not slide.blocks.any(func(block: Dictionary): return block.get("image") == "assets/rationale/walk-plan.webp"):
+		return
+	slide.title = "A daily route through Poly Nation."
+	slide.lead = "One of West Village’s main paths passes through both public lobbies and the atrium. Poly Nation is a destination and part of the daily commute."
+	slide.blocks = [
+		{"kind":"figure", "image":"assets/rationale/atrium-public-route.webp",
+			"description":"Ground-floor plan tracing the district path through both lobbies and past the planned public washrooms.",
+			"text":"The highlighted path connects the district on both sides and passes the planted filters and ground-floor Infinite Rinse.",
+			"credit":"Variation 609 · Fitted district route and proposed washroom location."},
+		{"kind":"heading", "text":"Part of the commute"},
+		{"kind":"body", "text":"The path takes people through the sheltered atrium on their way across the site. The same doors also welcome people coming to spend time in the building."},
+		{"kind":"heading", "text":"Reasons to stop"},
+		{"kind":"body", "text":"People can pause beside the planted filters. Public washrooms are planned within ground-floor Infinite Rinse, off the public route."}
 	]
 
 func _add_water_city_origin() -> void:
