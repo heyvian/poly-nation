@@ -42,6 +42,7 @@ function initRationaleSlides(root, onSlide) {
     decisionToggle = root.querySelector('#drExpandDecisions'),
     decisions = [...root.querySelectorAll('.dr-decision-entry')];
   const slideId = (slide) => slide.id || slide.querySelector('h2').id;
+  const hasCover = slideId(slides[0]) === 'drTitle' && slides[1]?.id === 'drWaterCity';
   let current = 0;
   slides.forEach((slide) => slide.classList.add('dr-slide'));
   root.classList.add('dr-slide-deck');
@@ -73,7 +74,7 @@ function initRationaleSlides(root, onSlide) {
     previous.disabled = current === 0;
     next.disabled = current === slides.length - 1;
     topics.selectedIndex = current;
-    status.value = `${current + 1} / ${slides.length}`;
+    status.value = hasCover && current === 0 ? 'Cover' : `${current + 1 - hasCover} / ${slides.length - hasCover}`;
     onSlide?.(slides[current]);
     if (focus) {
       const heading = slides[current].querySelector('h2');

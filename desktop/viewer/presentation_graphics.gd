@@ -15,6 +15,7 @@ var textures: Dictionary = {}
 var figures: Array[TextureRect] = []
 var grids: Array[GridContainer] = []
 var measured_width := 0.0
+var reading_height := 650.0
 
 func set_width(available: float) -> void:
 	if is_equal_approx(measured_width,available):
@@ -25,6 +26,12 @@ func set_width(available: float) -> void:
 		grid.columns = columns
 	for art in figures:
 		_size_figure(art)
+
+func set_reading_height(available: float) -> void:
+	reading_height = available
+	for art in figures:
+		if art.has_meta("site_map"):
+			_size_figure(art)
 
 func show_slide(slide: Dictionary, available: float) -> void:
 	for child in get_children():
@@ -57,7 +64,13 @@ func show_slide(slide: Dictionary, available: float) -> void:
 				paragraph.add_child(label(block.text,18,INK,true))
 			_:
 				paragraph = null
-				_graphic(self,block)
+				var illustration: Dictionary = block
+				if slide.id == "drSite":
+					if block.kind == "diagram" and block.get("title","") == "The northern river edge":
+						illustration = block.merged({"site_map":"river","north":slide.river_north})
+					elif block.kind == "figure" and block.get("image","") == "assets/rationale/registered-site.webp":
+						illustration = block.merged({"site_map":"parcel","north":90.0})
+				_graphic(self,illustration)
 
 func _graphic(parent: VBoxContainer, block: Dictionary) -> void:
 	match block.kind:
@@ -198,6 +211,12 @@ func _figure(parent: VBoxContainer, block: Dictionary, paired := false) -> void:
 		texture = textures.get(svg)
 	else:
 		texture = _image(block.image)
+	var site_map := str(block.get("site_map",""))
+	var legend: AtlasTexture
+	if texture != null and site_map == "parcel":
+		# Keep the ring, parcel boundary and riverside destinations in the window.
+		legend = _map_strip(texture,.940,1.0)
+		texture = _map_strip(texture,.17,.82)
 	if texture != null:
 		var art := TextureRect.new()
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -206,10 +225,50 @@ func _figure(parent: VBoxContainer, block: Dictionary, paired := false) -> void:
 		art.texture = texture
 		art.tooltip_text = str(block.get("description",""))
 		art.set_meta("paired",paired)
+		if not site_map.is_empty():
+			art.set_meta("site_map",site_map)
 		box.add_child(art)
+		if block.has("north"):
+			_north_arrow(art,float(block.north))
 		figures.append(art)
 		_size_figure(art)
+	if legend != null:
+		var key := TextureRect.new()
+		key.texture = legend
+		key.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		key.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		key.custom_minimum_size.y = 25
+		box.add_child(key)
 	_note(box,block)
+
+func _map_strip(texture: Texture2D, top: float, bottom: float) -> AtlasTexture:
+	var strip := AtlasTexture.new()
+	strip.atlas = texture
+	var extent := texture.get_size()
+	strip.region = Rect2(0,roundf(extent.y*top),extent.x,roundf(extent.y*(bottom-top)))
+	strip.filter_clip = true
+	return strip
+
+func _north_arrow(art: TextureRect, angle: float) -> void:
+	var badge := PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_theme_stylebox_override("panel",panel(Color("#f9faf4ed"),4.0))
+	art.add_child(badge)
+	badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	badge.offset_left = -54
+	badge.offset_right = -4
+	badge.offset_top = 4
+	var row := HBoxContainer.new()
+	badge.add_child(row)
+	var arrow := TextureRect.new()
+	var image := Image.new()
+	image.load_svg_from_string(('<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26">'
+		+ '<path d="M13 23V4m-4 5 4-5 4 5" transform="rotate(%.2f 13 13)" fill="none" stroke="#172f29" stroke-width="2"/></svg>') % angle)
+	arrow.texture = ImageTexture.create_from_image(image)
+	row.add_child(arrow)
+	var north := label("N",13,INK,true)
+	north.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(north)
 
 func _note(box: VBoxContainer, block: Dictionary) -> void:
 	var note := str(block.get("text","")).trim_suffix(" Enlarge drawing")
@@ -223,7 +282,14 @@ func _size_figure(art: TextureRect) -> void:
 	var width := measured_width-30.0
 	if art.get_meta("paired") and measured_width>=440.0:
 		width = width*.5-20.0
-	art.custom_minimum_size.y = clampf(width*float(art.texture.get_height())/art.texture.get_width(),72.0,410.0)
+	var image_height := width*float(art.texture.get_height())/art.texture.get_width()
+	if art.has_meta("site_map"):
+		var available := maxf(188.0,reading_height-(280.0 if measured_width >= 520 else 332.0))
+		var river: bool = art.get_meta("site_map") == "river"
+		var limit := minf(116.0,available*.29) if river else minf(295.0,available*.71)
+		art.custom_minimum_size.y = clampf(image_height,46.0,limit)
+	else:
+		art.custom_minimum_size.y = clampf(image_height,72.0,410.0)
 
 func _grid(parent: VBoxContainer) -> GridContainer:
 	var grid := GridContainer.new()

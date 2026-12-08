@@ -814,9 +814,12 @@ with serve_lab(root) as url, sync_playwright() as p:
     assert mobile.evaluate('document.documentElement.scrollWidth <= innerWidth + 1')
     page.goto(url + '/Design_Rationale.html')
     expect(page.locator('.dr-slide:visible')).to_have_count(1)
+    expect(page.locator('#drSlideStatus')).to_have_text('Cover')
     page.locator('#drNext').press('ArrowRight')
     expect(page.locator('#drWaterCity')).to_be_visible()
+    expect(page.locator('#drSlideStatus')).to_have_text('1 / 18')
     page.locator('#drNext').press('ArrowRight')
     expect(page.locator('#drSite')).to_be_visible()
+    expect(page.locator('#drSlideStatus')).to_have_text('2 / 18')
     assert not errors, errors
     print('PDF placement, district bounds, terrain providers, canal excavation, drawing toggle and overhead views passed.')

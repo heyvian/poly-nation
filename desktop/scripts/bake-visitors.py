@@ -60,7 +60,8 @@ STANCE = 0.62
 HEEL_ROLL = 0.19
 TOE_ROLL = -0.37
 COMPANION_MUSCLE = {"knit": 0.42, "halter": 0.65}
-ACTIVITY_CAST = {"short", "long", "curly", "cropped", "bald", "braided", "senior-bob", "wavy"}
+ELDER_PORTRAITS = {"elder-woman", "elder-man"}
+ACTIVITY_CAST = {"short", "long", "curly", "cropped", "bald", "braided", "senior-bob", "wavy"} | ELDER_PORTRAITS
 ACTIVITY_POSES = ("bench", "bench_kiss", "bench_lean", "neck", "hold_left", "hold_right", "picnic",
                   "catch", "frisbee", "football", "balance", "balance_step")
 KISS_FRAMES = {"pole_back":13, "pole_front":13, "quick_back":9, "quick_front":9, "blow_kiss":13}
@@ -75,7 +76,7 @@ WALK_TAKES = {
     "cropped": ("mvn238", .53), "bald": ("mvn344", .40), "tied": ("mvn237", .52),
     "youth": ("mvn329", .47), "braided": ("mvn320", .58), "senior-bob": ("mvn357", .26),
     "wavy": ("mvn358", .27), "youth-bob": ("mvn332", .42), "knit": ("mvn325", .78),
-    "halter": ("mvn356", .29),
+    "halter": ("mvn356", .29), "elder-man": ("mvn344", .30), "elder-woman": ("mvn357", .24),
 }
 # CMU trial 02_01, left strike at frame 134 and right at frame 68 (one-based).
 # Average mirrored strides and sample their pelvis lift and sway (metres), hip
@@ -100,10 +101,12 @@ CAST = (
     ("curly", 0.17, 0.52, 0.62, "african", "young", "female_casualsuit02", "afro01"),
     ("cropped", 0.79, 0.53, 0.56, "african", "middleage", "male_casualsuit05", "short02"),
     ("bald", 0.81, 0.87, 0.60, "caucasian", "old", "male_casualsuit06", None),
+    ("elder-man", 0.87, 0.98, 0.56, "caucasian", "old", "male_casualsuit06", "short02"),
     ("tied", 0.19, 0.60, 0.51, "asian", "middleage", "male_casualsuit06", "ponytail01"),
     ("youth", 0.50, 0.20, 0.48, "african", "young", "male_casualsuit01", "short03"),
     ("braided", 0.22, 0.50, 0.58, "african", "middleage", "female_sportsuit01", "braid01"),
     ("senior-bob", 0.14, 0.84, 0.56, "asian", "old", "female_casualsuit02", "bob02"),
+    ("elder-woman", 0.12, 0.97, 0.51, "asian", "old", "female_casualsuit02", "bob02"),
     ("wavy", 0.78, 0.40, 0.35, "caucasian", "young", "male_elegantsuit01", "short04"),
     ("youth-bob", 0.15, 0.20, 0.44, "asian", "young", "female_casualsuit01", "bob01"),
     ("knit", 0.06, 0.40, 0.31, "caucasian", "young", "f_dress_11", "long01"),
@@ -296,7 +299,7 @@ def cane_tip(kind, t):
     return FRONT*advance + RIGHT*.29 + UP*(.012+lift)
 
 
-def pose(arm, kind, t, scale, soles, walk_curve, walk_amount):
+def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=False):
     bones = arm.pose.bones
     for bone in bones:
         bone.matrix_basis.identity()
@@ -395,6 +398,9 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount):
             torso -= np.clip(kiss[0]*1.35,-.13,.15)
             neck -= np.clip(kiss[3]*2.1,-.14,.18)
             roll += np.clip(kiss[5]*1.6,-.14,.14)
+        if elder_portrait:
+            torso -= .055
+            neck += .032
         set_rotation(bones["spine_01"], RIGHT, .14 if backed else -.055)
         set_rotation(bones["spine_02"], RIGHT, torso)
         set_rotation(bones["spine_03"], UP, -.095*contact if backed else .12*contact)
@@ -764,6 +770,12 @@ def bake(cast):
     macro.update(gender=gender, age=age, weight=weight, muscle=COMPANION_MUSCLE.get(name, 0.35))
     macro["race"] = {key: 0.82 if key == heritage else 0.09 for key in macro["race"]}
     body = HumanService.create_human(macro_detail_dict=macro)
+    if name in ELDER_PORTRAITS:
+        targets = MPFB / "mpfb/data/targets"
+        TargetService.load_target(body, str(targets / "head/head-age-incr.target.gz"), weight=.58)
+        for side in ("l", "r"):
+            for shape, weight in ((f"cheek/{side}-cheek-trans-down", .30), (f"eyes/{side}-eye-bag-incr", .33)):
+                TargetService.load_target(body, str(targets / f"{shape}.target.gz"), weight=weight)
     if name in COMPANION_MUSCLE:
         targets = MPFB / "mpfb/data/targets"
         if name == "knit":
@@ -820,7 +832,7 @@ def bake(cast):
     parts = [Part(body, 0), Part(clothes_obj, 1, 2 if name == "knit" else int(not dress)),
              Part(shoe_obj, 2), Part(eyes, 3), Part(eyebrows, 4)]
     atlas = np.ones((ATLAS, ATLAS, 4), dtype=np.float32)
-    eye_color = {"knit": "brownlight_eye.png", "halter": "blue_eye.png", "bald": "blue_eye.png"}
+    eye_color = {"knit": "brownlight_eye.png", "halter": "blue_eye.png", "bald": "blue_eye.png", "elder-man": "blue_eye.png"}
     tiles = [diffuse(source("skins", skin).with_suffix(".mhmat")),
              diffuse(clothes_path.with_suffix(".mhmat")), diffuse(shoes_path.with_suffix(".mhmat")),
              SYSTEM / "eyes" / "materials" / eye_color.get(name, "brown_eye.png"),
@@ -951,7 +963,7 @@ def bake(cast):
             thickness = np.interp(along, [0, .48, 1], [1.00, 1.16, .86])
             brow_change[mask, 2] += (thickness - 1.0) * (brow_rest[mask, 2] - arch)
     for i, (kind, time) in enumerate(frame_list):
-        prop = pose(arm, kind, time, scale, soles, walk_curve, walk_amount)
+        prop = pose(arm, kind, time, scale, soles, walk_curve, walk_amount, name in ELDER_PORTRAITS)
         if prop is not None:
             positions[i,start,:3] = scene_coordinates(np.array([prop]))[0]
             positions[i,start,3] = 2.0 if kind in ("cane","cane_idle") else 1.0

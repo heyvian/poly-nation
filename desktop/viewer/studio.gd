@@ -1481,7 +1481,8 @@ func _install_scene(result: Dictionary) -> void:
 		restored_draft_view_key = ""
 	presentation.configure(scene_meta.get("presentation",[]),
 		str(authored.get("workspaces",{}).get("rationale",{}).get("slide","drTitle")),_presentation_project_key(),
-		scene_meta.get("swing") is Dictionary,bool(scene_meta.get("district",false)),can_exchange,bool(scene_meta.winter))
+		scene_meta.get("swing") is Dictionary,bool(scene_meta.get("district",false)),can_exchange,bool(scene_meta.winter),
+		authored.get("site",{}).get("landmarks"))
 	if keep_view:
 		authored.site.sunDate = old_site.sunDate
 		authored.site.sunTime = old_site.sunTime

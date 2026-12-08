@@ -26,9 +26,10 @@ varying flat int street_clothes;
 varying flat float companion_detail;
 varying vec3 neutral_position;
 
-const vec3 HAIR_PIGMENT[6] = vec3[6](
+const vec3 HAIR_PIGMENT[8] = vec3[8](
 	vec3(0.017, 0.013, 0.012), vec3(0.046, 0.027, 0.019), vec3(0.112, 0.055, 0.031),
-	vec3(0.180, 0.078, 0.040), vec3(0.316, 0.219, 0.117), vec3(0.253, 0.237, 0.218));
+	vec3(0.180, 0.078, 0.040), vec3(0.316, 0.219, 0.117), vec3(0.253, 0.237, 0.218),
+	vec3(0.53, 0.51, 0.48), vec3(0.39, 0.41, 0.43));
 const vec3 TROUSER_DYE[4] = vec3[4](
 	vec3(0.092, 0.125, 0.177), vec3(0.085, 0.085, 0.083),
 	vec3(0.203, 0.169, 0.116), vec3(0.125, 0.143, 0.151));
@@ -197,7 +198,7 @@ void fragment() {
 				ALBEDO = mix(ALBEDO, mix(vec3(0.024, 0.020, 0.022), vec3(0.29, 0.29, 0.27), stud), collar);
 			}
 		} else if (tile == 4 || tile == 5) {
-			int hair = min((palette_code >> 3) & 7, 5);
+			int hair = (palette_code >> 3) & 7;
 			ALBEDO = mix(swatch.rgb, HAIR_PIGMENT[hair] * (0.68 + 1.9 * sqrt(value)), 0.88);
 		} else if (tile == 1) {
 			int trousers = (palette_code >> 6) & 3;

@@ -140,6 +140,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	deck.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	reading_margin.add_child(deck)
 	deck.resized.connect(func(): deck.set_width(deck.size.x))
+	scroll.resized.connect(func(): deck.set_reading_height(scroll.size.y))
 	deck.topic_requested.connect(func(id):
 		for index in slides.size():
 			if slides[index].id == id:
@@ -382,7 +383,8 @@ func _toggle_editing() -> void:
 	editing_presentation = not editing_presentation
 	_sync_edit_controls()
 
-func configure(content: Array, initial: String, key: String, has_swing := false, district := false, has_exchange := false, winter := false) -> void:
+func configure(content: Array, initial: String, key: String, has_swing := false, district := false, has_exchange := false,
+		winter := false, landmarks: Variant = null) -> void:
 	_stop_rehearsal()
 	project_key = key
 	slides = content.duplicate(true)
@@ -391,6 +393,10 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 	topic.clear()
 	current = 0
 	for index in slides.size():
+		if slides[index].id == "drSite":
+			# Geographic north is +Z. Project it into the river diagram's PDF page axes.
+			var page := preload("res://river_registration.gd").ground_to_page(landmarks)
+			slides[index].river_north = rad_to_deg(atan2(page.y,-page.x))
 		_add_live_views(slides[index],has_swing,district,has_exchange,winter)
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == initial:
@@ -644,7 +650,9 @@ func _show_slide(index: int, animate: bool) -> void:
 	topic.select(current)
 	previous.disabled = current == 0
 	next.disabled = current == slides.size()-1
-	position_label.text = "%d / %d" % [current+1,slides.size()]
+	var has_cover: bool = slides.size()>1 and slides[0].id=="drTitle" and slides[1].id=="drWaterCity"
+	position_label.text = "Cover" if has_cover and current==0 else "%d / %d" % [
+		current+int(not has_cover),slides.size()-int(has_cover)]
 	deck.show_slide(slide,deck.size.x)
 	scroll.set_deferred("scroll_vertical",0)
 	_refresh_views()

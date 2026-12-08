@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.18
+
+- Count Water City as slide 1 and Site and water as slide 2 after the cover. Fit both water graphics into the opening screen area and mark geographic north on each.
+- Give both visitors by the cattail silver or white hair and more pronounced elderly facial features, with the kiss fitted to the new meshes.
+
 ## Studio 1.0.17
 
 - Open the design presentation with the Water City manifesto and urine-filtration lingerie prototype, then connect them to the water systems at Parcel 4. The new chapter loads with existing project caches.

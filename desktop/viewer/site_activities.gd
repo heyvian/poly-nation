@@ -81,12 +81,12 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 			colour.a = float(complexion | (hair << 3) | (trousers << 6))/255.0
 			looks.append({"cast":cast, "size":Vector3(scale, scale, rng.randf_range(.89, 1.14)), "colour":colour})
 		if kind == "cattail":
-			looks[0] = {"cast":"senior-bob", "size":Vector3(1.0,.985,1.0),
+			looks[0] = {"cast":"elder-woman", "size":Vector3(1.0,.985,1.0),
 				"colour":Color("#6f475f").srgb_to_linear()}
-			looks[0].colour.a = 109.0/255.0 # Medium skin, silver hair and charcoal trousers.
-			looks[1] = {"cast":"bald", "size":Vector3(1.0,1.02,1.0),
+			looks[0].colour.a = float(5 | (6 << 3) | (1 << 6))/255.0
+			looks[1] = {"cast":"elder-man", "size":Vector3(1.0,1.02,1.0),
 				"colour":Color("#4b6163").srgb_to_linear()}
-			looks[1].colour.a = 149.0/255.0 # Medium skin and taupe trousers.
+			looks[1].colour.a = float(5 | (7 << 3) | (2 << 6))/255.0
 		var group := {"kind":kind, "frame":frame, "phase":rng.randf_range(0.0, 32.0), "looks":looks, "styled":social,
 			"active":true, "props":[]}
 		if kind == "handhold":
