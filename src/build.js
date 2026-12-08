@@ -1009,6 +1009,11 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     for (const [start,end] of openArcs(openings))
       sector(model.R-0.16,model.R+0.020,start,end,underside-0.002,level-underside+0.004,concrete,null,false,null,outline);
   }
+  function markProgrammeRoom(layer, room) {
+    mark(layer);
+    if (preview.nativeMotion && PROGRAMS[room.id])
+      mesh.groups.at(-1).presentationProgramme = PROGRAMS[room.id].id;
+  }
   function drawAtriumSlabEdge(level, underside, openings, shafts) {
     // Follow the actual inner slab edge. The lobby voids have their own deck
     // edges and the lift enclosure closes its own opening through the slab.
@@ -1158,7 +1163,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         point = outline?.point ?? ringPoint;
       for (const [index,room] of model.rooms.entries()) {
         if (room.f !== f || room.R - room.r < 0.16) continue;
-        mark(partitionLayer);
+        markProgrammeRoom(partitionLayer, room);
         const wall = Math.min(0.12,(room.R-room.r)/4), door = (room.start+room.end)/2,
           doorSide = room.facadeFacing ? room.r : room.R,
           doorway = Math.min(0.6/doorSide,(room.end-room.start)*0.28),
@@ -1205,7 +1210,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           drawCoreRoomDoor(mesh,index+'/corridor',...ends.map(a => point(radius,a,base)),doorHead,
             detail?.name ?? PROGRAMS[room.id]?.name,preview.planSymbols);
         }
-        mark(partitionLayer);
+        markProgrammeRoom(partitionLayer, room);
         for (const angle of [room.start,room.end]) {
           const portal = room.sharedLobby, half = wall/(room.r+room.R),
             sideWall = (a,b,bottom,top) => {
@@ -1229,7 +1234,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           sideWall(from,to,base+head,soffit);
           drawCoreRoomDoor(mesh,index+'/lobby',...ends.map(r => point(r,angle,base)),head,
             detail?.name ?? PROGRAMS[room.id]?.name,preview.planSymbols);
-          mark(partitionLayer);
+          markProgrammeRoom(partitionLayer, room);
         }
         if (window) {
           windows.set(room,window);
@@ -1256,9 +1261,11 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       drawSharedLobby(mesh, hub, base + 0.006, preview.view?.seed, true, undefined, preview.nativeMotion);
     }
     if (layers.slabs) {
-      mark(`Core_L${f + 1}_Room_Floor_Pattern`);
+      const floorLayer = `Core_L${f + 1}_Room_Floor_Pattern`;
+      if (!preview.nativeMotion) mark(floorLayer);
       for (const room of model.rooms) {
         if (room.f !== f) continue;
+        if (preview.nativeMotion) markProgrammeRoom(floorLayer, room);
         sector(room.r, room.R, room.start, room.end, base, 0.006, ROOM_FLOOR_FINISH, null, false, null, outline);
         drawInteriorFloorPattern(mesh, room, base + 0.006, ROOM_FLOOR_FINISH, false, room, outline);
       }

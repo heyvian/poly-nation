@@ -68,6 +68,7 @@ function programmeAreaFigure(model) {
     figure = studySVG(width, height, 'Studio area targets and allocated programme area'),
     x = 200, max = Math.ceil(Math.max(...rows.map(r => Math.max(r.goal, r.permanent + r.modules))) / 2000) * 2000,
     at = metres => x + metres * 580 / max;
+  figure.setAttribute('font-family', 'system-ui, sans-serif');
   studyFigureKey(figure, [['Permanent rooms', '#566c62'], ['Removable modules', '#abbab2']], { x: 28, y: 33, width: 585 });
   studyMark(figure, 'line', { x1: 421, x2: 421, y1: 19, y2: 33, stroke: '#374c42', 'stroke-width': 2 });
   studyMark(figure, 'text', { x: 432, y: 32, fill: STUDY_INK, 'font-size': 13 }, 'Studio brief target');
@@ -78,12 +79,12 @@ function programmeAreaFigure(model) {
   }
   rows.forEach(({ name, color, goal, permanent, modules, marine }, i) => {
     const y = 83 + i * 53;
-    studyMark(figure, 'text', { x: 28, y, fill: STUDY_INK, 'font-size': 15, 'font-weight': 650 }, name);
+    studyMark(figure, 'text', { x: 28, y, fill: STUDY_INK, 'font-size': 17, 'font-weight': 650 }, name);
     studyMark(figure, 'rect', { x, y: y - 14, width: at(permanent) - x, height: 16, fill: color });
     studyMark(figure, 'rect', { x: at(permanent), y: y - 14, width: at(modules) - x, height: 16, fill: color, opacity: 0.46 });
     studyMark(figure, 'line', { x1: at(goal), x2: at(goal), y1: y - 18, y2: y + 6,
       stroke: '#374c42', 'stroke-width': 2.2, 'stroke-dasharray': '4 2' });
-    studyMark(figure, 'text', { x, y: y + 19, fill: STUDY_INK, 'font-size': 11.5 },
+    studyMark(figure, 'text', { x, y: y + 19, fill: STUDY_INK, 'font-size': 15 },
       fmt(permanent) + ' m² permanent' + (marine ? ' incl. canal hall' : '') + ' + ' + fmt(modules) + ' m² modular · ' + fmt(goal) + ' m² target');
   });
   return figure;

@@ -128,6 +128,18 @@ function desktopFrameworkBuilding(group) {
   return /^(?:Roof_|Dock_Closure_|Desktop_Swing_|Crane_(?:Roof_|Dock_Guides_|Core_Piers$|Cantilever_Core_Frames$|Lobby_Transfer_Jambs$)|Site_(?:Core_|Atrium_|Lower_Programme|Mast_|Transfer_Girders$|Canal_Atrium_|Canal_Lookout_|Roof_Promenade_Snow$|Snow_On_Top_Modules$|Foundation_(?!Access_|Runway_)))/.test(layer);
 }
 
+function desktopAllocationPart({ layer, presentationProgramme, presentationCassette }) {
+  if (presentationCassette) return '';
+  if (presentationProgramme) return presentationProgramme;
+  if (/^(?:Assembly_(?:Exterior_Walls_|Exterior_Slab_Edge$|Lobby_Glazing$|Roof_Deck$|Greenhouse_Glazing$)|Site_Roof_Promenade_Snow$|Site_Firehall_(?:Boat_Floor_Plate|Mouth_Enclosure|Garage_Doors_(?:Open|Closed|Moving)|Workshop_Enclosure)$)/.test(layer))
+    return 'envelope';
+  if (/^(?:Assembly_Greenhouse_Ground$|Atrium_(?:Filter_Bed_Media|Bathing_Pool_Ceramic)$)/.test(layer))
+    return 'rinse';
+  if (/^Site_Firehall_(?:Boat_Garage_Deck_Surface|Workshop_Deck_Surface|Crew_Deck_Surface|Roof_Module_Assembly_)/.test(layer))
+    return 'fire';
+  return '';
+}
+
 function desktopScene(meshes, center, finishResolver, live = false, floorSections = []) {
   const bins = new Map(), bounds = (x,y,z) => {
     const u = x-center[0], v = z-center[2], distance = Math.max(Math.abs(u),Math.abs(v)),
@@ -185,7 +197,8 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
         shell = cassette && kind === 'solid' && /^(?:Assembly_Module_(?:Roof|Skin|Chassis|Frame|Terrace)|Site_Snow_On_Top_Modules)$/.test(localLayer),
         presentationPart = cassette ? `${cassette.id}/${shell ? 'shell' : 'fittings'}` :
           group.presentationShutter !== undefined ? `${group.presentationShutter}/shutter` : '';
-      const frameworkContext = live && !desktopFrameworkBuilding(group);
+      const frameworkContext = live && !desktopFrameworkBuilding(group),
+        allocationPart = live ? desktopAllocationPart(group) : '';
       const inspect = floorSections.length && group.studioSection && !/^Render_Downlights$/.test(layer),
         spans = i => [Math.min(a[i+1],a[i+11],a[i+21]),Math.max(a[i+1],a[i+11],a[i+21])],
         whollyInside = (low,high) => {
@@ -213,7 +226,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
         if (isolated >= 0) return ['cut',style,blend,false,'',...finish,'','','',isolated].join('|');
         const section = inspect ? whollyInside(...spans(i)) : -1;
         return [tile, style, blend, collides, binding, ...finish, occupied, cycleDoor, circuit, section, presentationPart,
-          frameworkContext ? 'context' : ''].join('|');
+          frameworkContext ? 'context' : '', allocationPart].join('|');
       };
       sources.push({ a, kind, from, end, keyFor, layer, name });
       for (let i = from; i+29 < end; i += 30) {
@@ -291,9 +304,10 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       bin.write += 28;
     }
   }
-  const moving = {}, finishes = {}, occupied = [], litNodes = {}, cityNodes = [], cityRanges = {}, cassetteNodes = {}, frameworkContext = [];
+  const moving = {}, finishes = {}, occupied = [], litNodes = {}, cityNodes = [], cityRanges = {},
+    cassetteNodes = {}, frameworkContext = [], allocationNodes = {};
   for (const bin of bins.values()) {
-    const [, profile, alpha, solid, binding, detailed, sheen, crossGrain,,,circuit,section,presentationPart,context] = bin.key.split('|'),
+    const [, profile, alpha, solid, binding, detailed, sheen, crossGrain,,,circuit,section,presentationPart,context,allocation] = bin.key.split('|'),
       material = profile + '/' + alpha;
     if (!materialIds.has(material)) {
       materialIds.set(material,doc.materials.length);
@@ -323,6 +337,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
     }
     if (bin.occupied) occupied.push(name);
     if (context === 'context') frameworkContext.push(name);
+    if (allocation) (allocationNodes[allocation] ??= []).push(name);
     if (bin.city) {
       cityNodes.push(name);
       cityRanges[name] = bin.cityRange;
@@ -332,11 +347,12 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
   doc.buffers[0].byteLength = size;
   const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
     chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
-  return { moving, finishes, occupied, litNodes, fixtureLights, cityNodes, cityRanges, cassetteNodes, frameworkContext, geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
+  return { moving, finishes, occupied, litNodes, fixtureLights, cityNodes, cityRanges, cassetteNodes, frameworkContext, allocationNodes,
+    geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
-function desktopCassettePresentation(cassetteNodes, model, point, angle) {
+function desktopCassettePresentation(cassetteNodes, model, point, angle, allocation) {
   const slots = new Map(model.slots.map(slot => [slot.i,slot])),
     palette = [...P,VACANCY.find(entry => entry.id === 'retail')].map(({id,name,color}) => ({id,name,color}));
   const fitted = Object.values(cassetteNodes).filter(cassette => cassette.shell.length).map(cassette => {
@@ -349,7 +365,20 @@ function desktopCassettePresentation(cassetteNodes, model, point, angle) {
     return {...cassette, axis, bay:slot.j,floor:slot.f,
       closure:{ point:point([hinge*Math.cos(slot.angle),top,hinge*Math.sin(slot.angle)]),width:bay.width,leaf } };
   });
-  return { palette, slots:fitted };
+  return { palette, slots:fitted, allocation };
+}
+
+async function desktopProgrammeChart(model) {
+  const figure = programmeAreaFigure(model), { width, height } = figure.viewBox.baseVal,
+    image = new Image(), canvas = document.createElement('canvas');
+  figure.setAttribute('width', width);
+  figure.setAttribute('height', height);
+  image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(figure));
+  await image.decode();
+  canvas.width = 1500;
+  canvas.height = Math.round(canvas.width * height / width);
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/png');
 }
 
 function desktopLightFields(mesh, live) {
@@ -418,7 +447,7 @@ async function bakeDesktopProject() {
       city = live && district ? desktopCalgaryMeshes(plan.terrain,siteWorkspace.registration,conditions.winter,
         await loadCalgaryMassing().catch(()=>({buildings:[],rivers:[]}))) : {meshes:[],count:0},
       exteriorLights = desktopLightFields(mesh,live),
-      {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,cassetteNodes,frameworkContext,geometry} =
+      {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,cassetteNodes,frameworkContext,allocationNodes,geometry} =
         desktopScene([mesh,...city.meshes],point([0,0,0]),desktopFinishResolver(placed,assignments),live,floorSections),
       lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,ground);
@@ -448,8 +477,8 @@ async function bakeDesktopProject() {
     });
     const metadata = {
       version:1, seed:placed.seed, floors:placed.layers.length, district, modules:placed.count,
-      floorSections, ...(live && {presentation:studioRationaleDeck(scene,siteWorkspace.phase3Plan(model))}),
-      ...(live && { cassettes:desktopCassettePresentation(cassetteNodes,placed,point,angle), frameworkContext }),
+      floorSections, ...(live && {presentation:studioRationaleDeck(scene,siteWorkspace.phase3Plan(model),await desktopProgrammeChart(placed))}),
+      ...(live && { cassettes:desktopCassettePresentation(cassetteNodes,placed,point,angle,allocationNodes), frameworkContext }),
       start:point(entry), forward:point(toward), focus:point([0,placed.roofPlan.y*0.48,0]), extent:placed.R+24,
       sunlight:conditions.light.direction, sunBearing:mesh.renderBearing ?? 0,
       winter:conditions.winter, day:conditions.date, time:conditions.clock,

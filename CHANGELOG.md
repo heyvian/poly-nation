@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.21
+
+- Draw the Programme and Area chart from the open project’s fitted core rooms and installed modules. Fade the ring enclosure to reveal the colour-coded room floors and partitions alongside the modules.
+
 ## Studio 1.0.20
 
 - Show variation 609’s four saved programme relationships and Marine Firehall clustering on a full-width Topology diagram. Explain how the settings guide room, module and lobby placement.

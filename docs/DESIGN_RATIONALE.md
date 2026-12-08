@@ -108,7 +108,7 @@ The 20,000 m² baseline includes Infinite Rinse, Love Hotel, Marine Firehall, Da
 
 The greenhouse floor counts once beneath the full-height void. Enclosed retail, rooftop shop storeys, lift and service rooms, lobbies and circulation take up area. The plaza, outdoor gardens and open balconies sit outside the enclosed total. The 80 m² default minimum describes schematic programme zones.
 
-*Figure. Starting targets and proposed shares of permanent core space. The generated area schedule records how much can be built within the budget.*
+*Figure. The Allocation slide compares the current fitted areas for permanent spaces and removable modules with the studio brief. In Studio, the ring enclosure fades so the programme colours can be read through the façade.*
 
 ### Give each room a job
 

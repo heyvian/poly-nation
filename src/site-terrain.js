@@ -470,6 +470,7 @@ function siteAssemblyMesh(
     if (siteMoat && /^(Crane_Moat|Crane_Moat_Water|Crane_Moat_Runway_Piers|Crane_Moat_Guards)$/.test(group.layer)) continue;
     mesh.mark(group.layer, group.name, group.pick);
     if (group.studioSection) mesh.groups.at(-1).studioSection = true;
+    if (group.presentationProgramme) mesh.groups.at(-1).presentationProgramme = group.presentationProgramme;
     if (group.presentationCassette) mesh.groups.at(-1).presentationCassette = group.presentationCassette;
     if (group.presentationShutter !== undefined) mesh.groups.at(-1).presentationShutter = group.presentationShutter;
     if (group.layer === 'Atrium_Solar_Fins' && assembly.atriumFins) {

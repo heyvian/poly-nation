@@ -443,10 +443,10 @@ func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exc
 		"dr01":
 			base.half = float(base.half)*1.45
 		"dr02":
-			# Lead with the full ring to show the programme distribution across the modules.
+			# Lead with the full ring so the core rooms and modules are visible together.
 			if views.size() > 1:
 				var overview: Dictionary = views[1]
-				overview.label = "Module programmes · ring overview"
+				overview.label = "Programme allocation · ring overview"
 				overview.half = float(overview.half)*1.22
 				overview.el = .68
 				views.push_front(views.pop_at(1))

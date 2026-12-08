@@ -107,7 +107,7 @@ function rationaleSiteViews(scene, site, slide) {
 
 // Represent the original graphics as typed blocks so the native deck can
 // draw values, group comparisons and retain headings and their descriptions.
-function studioRationaleDeck(scene, site) {
+function studioRationaleDeck(scene, site, allocationChart) {
   const root = document.querySelector('#designRationale'),
     links = new Map([...root.querySelectorAll('.dr-nav a')].map(link=>[link.hash.slice(1),link.textContent.trim()])),
     clean = value=>value.replace(/\s+/g,' ').trim(),
@@ -129,6 +129,8 @@ function studioRationaleDeck(scene, site) {
       example = node.querySelector('.dr-score-example'), key = node.querySelector('.dr-relationship-key');
     copy?.querySelectorAll('.dr-project-image-source,button').forEach(element=>element.remove());
     const note = {text:content(copy),credit:content(details)};
+    if (allocationChart && image?.dataset.projectImage === 'programme-area')
+      return {kind:'figure',image:allocationChart,description:image.alt,...note,credit:`Variation ${scene.placed.seed} · loaded project`};
     if (image?.getAttribute('src')?.startsWith('assets/'))
       return {kind:'figure',image:image.getAttribute('src'),description:image.alt,...note};
     if (weights) return {kind:'bars',title:'Encounter weights',rows:[...weights.querySelectorAll('.dr-weight')].map(row=>{

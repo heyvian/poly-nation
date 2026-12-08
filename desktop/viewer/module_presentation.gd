@@ -18,6 +18,8 @@ var _transforms: Dictionary = {}
 var _visibility: Dictionary = {}
 var _original_materials: Dictionary = {}
 var _programme_materials: Dictionary = {}
+var _core_programmes: Array[Dictionary] = []
+var _envelope: Array[MeshInstance3D] = []
 var _context_meshes: Array[MeshInstance3D] = []
 var _context_appearance: Dictionary = {}
 var _visitor_appearance: Dictionary = {}
@@ -29,10 +31,18 @@ func configure(model: Node3D, data: Dictionary, nodes: Dictionary, context: Arra
 	modules.clear()
 	legend.clear()
 	_programme_materials.clear()
+	_core_programmes.clear()
+	var allocation: Dictionary = data.get("allocation",{})
+	_envelope = _meshes(allocation.get("envelope",[]),nodes)
 	var palette := {}
 	var occupied := {}
 	for programme in data.get("palette",[]):
-		palette[programme.id] = Color(programme.color)
+		var colour := Color(programme.color)
+		palette[programme.id] = colour
+		var rooms := _meshes(allocation.get(programme.id,[]),nodes)
+		if not rooms.is_empty():
+			_core_programmes.append({"nodes":rooms,"colour":colour})
+			occupied[programme.id] = true
 	for module in data.get("slots",[]):
 		var shell := _meshes(module.shell,nodes)
 		var programme := str(module.get("programme",""))
@@ -58,7 +68,11 @@ func _meshes(ids: Array, nodes: Dictionary) -> Array[MeshInstance3D]:
 func start(animate: bool, parts: Dictionary) -> void:
 	if animate:
 		_ghost_context()
-	active = not modules.is_empty()
+	else:
+		_fade_meshes(_envelope,.10)
+		for programme in _core_programmes:
+			_colour_meshes(programme.nodes,programme.colour)
+	active = not modules.is_empty() or not animate and not _core_programmes.is_empty()
 	if not active:
 		return
 	# Show the installed originals while the freight sequence is paused.
@@ -67,15 +81,7 @@ func start(animate: bool, parts: Dictionary) -> void:
 			_transforms[mesh] = mesh.transform
 			mesh.transform = Transform3D.IDENTITY
 		if not animate:
-			var colour: Color = item.colour
-			if not _programme_materials.has(colour):
-				var material := ShaderMaterial.new()
-				material.shader = PROGRAMME
-				material.set_shader_parameter("programme_colour",colour)
-				_programme_materials[colour] = material
-			for mesh: MeshInstance3D in item.nodes:
-				_original_materials[mesh] = mesh.material_override
-				mesh.material_override = _programme_materials[colour]
+			_colour_meshes(item.nodes,item.colour)
 	for name in parts:
 		if (name.begins_with(EXCHANGE_MODULE_PREFIX) and name.ends_with("_1")) or name.begins_with("Crane_Cycle_Gate_"):
 			for mesh: MeshInstance3D in parts[name]:
@@ -146,15 +152,31 @@ func _place_leaf(mesh: MeshInstance3D, across: Vector3, down: Vector3, centre: V
 	mesh.transform = Transform3D(Basis(across,-down,across.cross(-down)),centre)
 	mesh.visible = closed > 0.0
 
-func _ghost_context() -> void:
+func _colour_meshes(meshes: Array, colour: Color) -> void:
+	if not _programme_materials.has(colour):
+		var material := ShaderMaterial.new()
+		material.shader = PROGRAMME
+		material.set_shader_parameter("programme_colour",colour)
+		_programme_materials[colour] = material
+	for mesh: MeshInstance3D in meshes:
+		_original_materials[mesh] = mesh.material_override
+		mesh.material_override = _programme_materials[colour]
+
+func _fade_meshes(meshes: Array[MeshInstance3D], opacity: float) -> void:
+	if meshes.is_empty():
+		return
 	var material := ShaderMaterial.new()
 	material.shader = GHOST
 	material.render_priority = -2
-	for mesh in _context_meshes:
+	material.set_shader_parameter("opacity",opacity)
+	for mesh in meshes:
 		_context_appearance[mesh] = [mesh.material_override,mesh.cast_shadow,mesh.gi_mode]
 		mesh.material_override = material
 		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+
+func _ghost_context() -> void:
+	_fade_meshes(_context_meshes,.22)
 	var population := root.get_node_or_null("StudioPopulation")
 	if population != null:
 		for visitor: GeometryInstance3D in population.find_children("*","GeometryInstance3D",true,false):

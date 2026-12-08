@@ -10,6 +10,7 @@ const LINE := Color("#d4ddd1")
 const PAPER := Color("#f5f5ed")
 const CARD := Color("#ffffff")
 const WASH := Color("#e8eee2")
+const BAKED_FIGURE := "data:image/png;base64,"
 
 var textures: Dictionary = {}
 var figures: Array[TextureRect] = []
@@ -353,10 +354,16 @@ func _image(path: String) -> Texture2D:
 		return null
 	if textures.has(path):
 		return textures[path]
-	var location := asset_file(path)
-	if not FileAccess.file_exists(location):
-		return null
-	var image := Image.load_from_file(location)
+	var image: Image
+	if path.begins_with(BAKED_FIGURE):
+		image = Image.new()
+		if image.load_png_from_buffer(Marshalls.base64_to_raw(path.trim_prefix(BAKED_FIGURE))) != OK:
+			return null
+	else:
+		var location := asset_file(path)
+		if not FileAccess.file_exists(location):
+			return null
+		image = Image.load_from_file(location)
 	if image == null or image.is_empty():
 		return null
 	if image.get_width()>1500:
