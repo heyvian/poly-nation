@@ -13,7 +13,7 @@ const OAT := Color("#e6dfcc")
 const HAZEL := Color("#8b7257")
 const FIGURE_DETAIL_DISTANCE := 36.0
 const MAX_HUMANS := 400
-const WALKER_CELL := 1.15
+const WALKER_CELL := 2.1
 var actors: Array[Dictionary] = []
 var walking_roster: Array[int] = []
 var swing_roster: Array[int] = []
@@ -30,6 +30,7 @@ var figures := Figures.new()
 var public_activities := preload("res://site_activities.gd").new()
 var motion: SiteMotion
 var swing: TowerSwing
+var route_root: Node3D
 var equipment_exposure: ShaderMaterial
 var motion_sample := Vector3.ZERO
 var exposure_centre := Vector3.ZERO
@@ -40,6 +41,7 @@ var winter := false
 
 func configure(root: Node3D, definitions: Array, seats: Array, site_motion: SiteMotion,
 		tower: TowerSwing, is_winter: bool, keep_time: bool, metadata: Dictionary) -> void:
+	route_root = root
 	if not keep_time:
 		time = 0.0
 	var old := root.get_node_or_null("StudioPopulation")
@@ -113,7 +115,7 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 	root.add_child(root_node)
 	var life: Dictionary = metadata.get("life",{})
 	var poles: Array = life.get("cattailPairs",[])
-	public_activities.configure(root_node,life.get("activities",[]),capacities,project_seed,poles)
+	public_activities.configure(root_node,life.get("activities",[]),capacities,project_seed,poles,life.get("winterCourts",[]))
 	for pole in poles:
 		bounds = bounds.expand(SiteMotion.point(pole.point))
 	set_human_count(human_limit)
@@ -187,6 +189,7 @@ func _order_walkers() -> void:
 func set_human_count(value: int) -> void:
 	human_limit = clampi(value,0,MAX_HUMANS)
 	public_activities.cattail_allowed = human_limit >= 2
+	public_activities.winter_court_allowed = human_limit >= 2
 	var ride_target := maxi(roundi(human_limit*.16),human_limit-walking_roster.size())
 	passenger_count = mini(passengers.size(),ride_target)
 	activity_count = public_activities.set_human_limit(maxi(roundi(human_limit*.15),
@@ -524,23 +527,45 @@ func _advance_passengers(delta: float, observer: Vector3, people: bool, show_com
 func _walker_cell(point: Vector3) -> Vector2i:
 	return Vector2i(floori(point.x/WALKER_CELL),floori(point.z/WALKER_CELL))
 
-func _crossing_slowdown(frame: Transform3D, id: int, neighbours: Dictionary, positions: Array[Vector3]) -> float:
+func _crossing_adjustment(frame: Transform3D, id: int, neighbours: Dictionary, positions: Array[Vector3]) -> Vector2:
 	var cell := _walker_cell(frame.origin)
 	var forward := frame.basis.x.normalized()
 	var side := frame.basis.z.normalized()
 	var slowdown := 0.0
+	var pass_offset := 0.0
 	for x in range(-1,2):
 		for z in range(-1,2):
 			for other in neighbours.get(cell+Vector2i(x,z),[]):
 				if other == id:
 					continue
 				var gap := positions[other]-frame.origin
-				if absf(gap.y) > .35 or gap.length_squared() > 1.08*1.08:
+				if absf(gap.y) > .35 or gap.length_squared() > WALKER_CELL*WALKER_CELL:
 					continue
 				var ahead := gap.dot(forward)
-				if ahead > .08 and absf(gap.dot(side)) < .41:
-					slowdown = maxf(slowdown,.74*(1.0-smoothstep(.36,1.08,ahead)))
-	return slowdown
+				var across := gap.dot(side)
+				if ahead < -.24 or absf(across) > .78:
+					continue
+				var strength := (1.0-smoothstep(.58,1.88,ahead))*(1.0-smoothstep(.30,.78,absf(across)))
+				if strength*.69 > absf(pass_offset):
+					pass_offset = strength*.69*(-1.0 if across > .24 else 1.0)
+				if ahead > .0:
+					slowdown = maxf(slowdown,.72*(1.0-smoothstep(.40,1.22,ahead))*strength)
+	return Vector2(slowdown,pass_offset)
+
+func _pass_position(origin: Vector3, side: Vector3, offset: float) -> Vector3:
+	if absf(offset) < .025 or not is_instance_valid(route_root) or not route_root.is_inside_tree():
+		return origin
+	var space := route_root.get_world_3d().direct_space_state
+	var target := origin+side*offset
+	var shoulder := target+side*signf(offset)*.23
+	for height: float in [.34,1.19]:
+		var lift := Vector3.UP*height
+		if not space.intersect_ray(PhysicsRayQueryParameters3D.create(origin+lift,shoulder+lift)).is_empty():
+			return origin
+	var support := space.intersect_ray(PhysicsRayQueryParameters3D.create(target+Vector3.UP*.19,target-Vector3.UP*.21))
+	if support.is_empty() or support.normal.y < .74:
+		return origin
+	return Vector3(target.x,support.position.y,target.z)
 
 func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, sample_time := -1.0, show_companions := false) -> void:
 	var sampled := sample_time >= 0.0
@@ -567,19 +592,32 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 		if not (people and actor.active if actor.human else wildlife) or (companions_seated and actor.companion) or riding.has(id):
 			actor.erase("last_position")
 			actor.erase("trail")
+			actor.erase("pass_offset")
 			continue
 		actor.erase("swing_slot")
 		var frame := _place(actor,delta,observer,sampled)
 		if not frame.origin.is_finite():
 			actor.erase("last_position")
 			actor.erase("trail")
+			actor.erase("pass_offset")
 			continue
 		detailed = frame.origin.distance_squared_to(observer) < FIGURE_DETAIL_DISTANCE*FIGURE_DETAIL_DISTANCE
 		if actor.human and not sampled:
-			# Slow at an occupied crossing. The fitted lane already has clearance
-			# for the body and props, so steering never pushes them sideways into a wall.
-			var slowdown := _crossing_slowdown(frame,id,neighbours,positions)
-			actor.spacing_delay = float(actor.get("spacing_delay",0.0))+delta*float(actor.speed)*slowdown
+			var adjustment := _crossing_adjustment(frame,id,neighbours,positions)
+			if actor.kind == "walk" and actor.aid == null:
+				var previous_offset := float(actor.get("pass_offset",0.0))
+				var offset := lerpf(previous_offset,adjustment.y,1.0-exp(-delta*4.5))
+				var position := _pass_position(frame.origin,frame.basis.z.normalized(),offset)
+				if position != frame.origin:
+					frame.origin = position
+					frame.basis = frame.basis.rotated(Vector3.UP,-clampf((offset-previous_offset)/maxf(delta,.015),-.25,.25))
+					adjustment.x *= .38
+				elif absf(offset) >= .025:
+					offset = 0.0
+				actor.pass_offset = offset
+			actor.spacing_delay = float(actor.get("spacing_delay",0.0))+delta*float(actor.speed)*adjustment.x
+			if positions[id].is_finite() and absf(frame.origin.y-positions[id].y) < .075:
+				frame.origin.y = lerpf(positions[id].y,frame.origin.y,1.0-exp(-delta*15.0))
 		var step := frame.origin-positions[id] if positions[id].is_finite() else Vector3.ZERO
 		actor.last_position = frame.origin
 		var trail := Figures.motion_trail(step,delta)

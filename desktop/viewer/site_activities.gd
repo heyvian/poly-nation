@@ -21,10 +21,15 @@ var cattail_view := Transform3D.IDENTITY
 var cattail_lens := 0.0
 var cattail_size := Vector2.ZERO
 var cattail_allowed := false
+var winter_courts: Array[Dictionary] = []
+var active_court := -1
+var winter_court_allowed := false
 
 
-func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int, poles: Array = []) -> void:
+func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int, poles: Array = [], courts: Array = []) -> void:
 	groups.clear()
+	winter_courts.clear()
+	active_court = -1
 	cattail_couple.clear()
 	cattail_sites = poles
 	cattail_lens = 0.0
@@ -111,6 +116,31 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 			continue
 		person_count += looks.size()
 		groups.append(group)
+	for court in courts:
+		var looks: Array = [Figures.generated_look(seed,"winter-court/%d/0" % winter_courts.size(),"walk"),
+			Figures.generated_look(seed,"winter-court/%d/1" % winter_courts.size(),"walk")]
+		for look in looks:
+			capacities[look.cast] = int(capacities.get(look.cast,0))+1
+		winter_courts.append({"kind":"winter-court","rink":court.rink,"looks":looks,"styled":true,
+			"frame":Transform3D(Basis(Vector3.UP,-float(court.bearing)),SiteMotion.point(court.point))})
+
+func focus_winter_court(camera: Camera3D) -> void:
+	active_court = -1
+	if camera == null:
+		return
+	var center := camera.get_viewport().get_visible_rect().get_center()
+	var best := INF
+	for i in winter_courts.size():
+		var target: Vector3 = winter_courts[i].frame.origin+Vector3.UP*.5
+		if not camera.is_position_in_frustum(target):
+			continue
+		var distance := camera.global_position.distance_to(target)
+		if distance > 110.0:
+			continue
+		var rank := camera.unproject_position(target).distance_to(center)+distance*.55
+		if rank < best:
+			best = rank
+			active_court = i
 
 func focus_cattail(camera: Camera3D) -> void:
 	if cattail_couple.is_empty():
@@ -220,6 +250,8 @@ func advance(figures: Figures, time: float, observer: Vector3, people: bool) -> 
 		return
 	if cattail_allowed and cattail_couple.get("active",false):
 		_kiss_against_pole(figures,time,observer)
+	if winter_court_allowed and active_court >= 0:
+		_use_winter_court(figures,winter_courts[active_court],time,observer)
 	for group in groups:
 		var frame: Transform3D = group.frame
 		if not group.active or frame.origin.distance_squared_to(observer) > 280.0*280.0:
@@ -252,6 +284,19 @@ func advance(figures: Figures, time: float, observer: Vector3, people: bool) -> 
 					var pose := figures.activity_pose(group.looks[i].cast,0,Figures.PICNIC) if i == 0 else Figures.PICNIC
 					_person(figures, group, i, offset, angle+PI+.08*sin(phase*.39+i), pose, observer)
 
+func _use_winter_court(figures: Figures, court: Dictionary, time: float, observer: Vector3) -> void:
+	for i in 2:
+		var phase := time*.56+float(i)*PI
+		if court.rink:
+			var radius := Vector2(5.5,2.46) if i == 0 else Vector2(4.15,1.57)
+			var offset := Vector3(cos(phase)*radius.x,0,sin(phase)*radius.y)
+			var tangent := Vector3(-sin(phase)*radius.x,0,cos(phase)*radius.y)
+			var heading := atan2(tangent.z,tangent.x)
+			_person(figures,court,i,offset,heading,Figures.GLIDE,observer)
+		else:
+			var offset := Vector3(-1.58+float(i)*2.35,0,-1.25+.15*sin(phase))
+			var pose := Figures.PICNIC if i == 0 else Figures.BENCH_LEAN
+			_person(figures,court,i,offset,.53-float(i)*1.25,pose,observer)
 
 func _captured_prop(figures: Figures, group: Dictionary, time: float, duration: float, offset: Vector3,
 		fallback: float, observer: Vector3, prop: MeshInstance3D) -> void:
@@ -309,7 +354,7 @@ func _person(figures: Figures, group: Dictionary, index: int, offset: Vector3, h
 	var root: Transform3D = group.frame
 	var person := root*Transform3D(Basis(Vector3.UP,-heading).scaled_local(look.size),offset)
 	var styled_pose := pose+128.0 if group.styled or pose >= Figures.ACTIVITY_START else pose
-	if group.kind == "cattail":
+	if group.kind in ["cattail","winter-court"]:
 		styled_pose += Figures.PRESENTATION_OPACITY
 	figures.draw(look.cast, person, styled_pose, trail, look.colour,
 		person.origin.distance_squared_to(observer) > Figures.DETAIL_DISTANCE*Figures.DETAIL_DISTANCE)

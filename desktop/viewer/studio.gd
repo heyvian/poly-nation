@@ -21,7 +21,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-08-social-motion"
+const SCENE_CACHE_EPOCH = "2026-12-08-firehall-routes"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -1413,12 +1413,16 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 			for surface in range(mesh.mesh.get_surface_count()):
 				var original: Material = mesh.mesh.surface_get_material(surface)
 				var detail: Array = finish_data.get(String(mesh.name), [])
+				if not replacement.has_meta("bow_water_level") and not detail.is_empty() and int(detail[0]) == 29:
+					replacement.set_meta("bow_water_level",mesh.get_aabb().position.y)
 				var material := finishes.for_surface(original, detail)
 				if material != original:
 					mesh.set_surface_override_material(surface,material)
 				if material != null and material == finishes.site_light_pool:
 					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+				if not detail.is_empty() and int(detail[0]) == 35:
+					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if collision and not prepared and String(mesh.name).begins_with("PN_Solid_"):
 			mesh.create_trimesh_collision()
 		if not prepared and (i % 35 == 34 if collision else Time.get_ticks_usec() >= deadline):
@@ -1462,6 +1466,8 @@ func _install_scene(result: Dictionary) -> void:
 	active_cache = str(result.get("cache",""))
 	scene_meta = result.metadata
 	authored = result.project
+	finishes.set_water_registration(authored.get("site",{}).get("landmarks",[]),
+		float(world.get_meta("bow_water_level",-9999.0)))
 	if not pending_source_file.is_empty():
 		source_file = pending_source_file
 		source_digest = pending_design_hash

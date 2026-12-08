@@ -9,6 +9,9 @@ uniform vec4 finish = vec4(2.6, 0.003, 0.85, 0.0); // Repeat in metres, relief, 
 uniform float sheen = 0.0;
 uniform bool horizontal_grain = false;
 uniform float lamp_output = 0.0;
+uniform sampler2D water_current : filter_linear, repeat_disable;
+uniform vec4 water_frame;
+uniform float water_level = -9999.0;
 global uniform float studio_seconds;
 global uniform float studio_wind;
 varying vec3 surface_point;
@@ -19,6 +22,26 @@ void vertex() {
 	// coordinates also lets paint and grain move with the lift and swing seats.
 	surface_point = VERTEX;
 	surface_normal = NORMAL;
+}
+
+vec2 current_at(vec3 point, bool river) {
+	vec2 page = vec2(dot(point.xz,water_frame.xy),dot(point.xz,vec2(-water_frame.y,water_frame.x))) + water_frame.zw;
+	vec3 sample_value = texture(water_current,page/vec2(textureSize(water_current,0))).rgb;
+	vec2 down = (sample_value.rg*255.0-128.0)/127.0;
+	if (!river && (sample_value.b < 0.32 || abs(point.y-water_level) > 0.35)) {
+		return vec2(-0.018,-0.01);
+	}
+	vec2 axis = normalize(water_frame.xy);
+	return vec2(axis.x*down.x-axis.y*down.y,axis.y*down.x+axis.x*down.y) * (river ? 1.85 : 0.43);
+}
+
+vec3 water_pattern(vec2 uv, vec2 velocity) {
+	// Restart two offset samples out of phase so a long shot does not stretch the grain.
+	float phase = fract(studio_seconds/7.0);
+	vec2 travel = velocity * (7.0/finish.x);
+	vec3 a = texture(finish_maps,vec3(uv-travel*phase,8.0)).rgb;
+	vec3 b = texture(finish_maps,vec3(uv-travel*fract(phase+0.5),8.0)).rgb;
+	return mix(a,b,abs(phase*2.0-1.0));
 }
 
 void fragment() {
@@ -40,7 +63,13 @@ void fragment() {
 		vec2 uv = horizontal ? surface_point.xz : vec2(abs(n.x) > abs(n.z) ? surface_point.z : surface_point.x, surface_point.y);
 		if (horizontal_grain) { uv = uv.yx; }
 		vec2 material_uv = (uv + vec2(0.31, 0.13)) / finish.x;
-		vec3 grain = texture(finish_maps, vec3(material_uv, family == 29 ? 8.0 : float(family))).rgb;
+		bool water = family == 8 || family == 29;
+		vec3 grain;
+		if (water) {
+			grain = water_pattern(material_uv,current_at(surface_point,family == 29));
+		} else {
+			grain = texture(finish_maps,vec3(material_uv,float(family))).rgb;
+		}
 		bool timber = family == 4 || family == 15 || family == 19;
 		bool coated = family == 5 || family == 24;
 		bool varied = timber || coated || family == 1 || family == 2 || family == 3 || family == 6 || family == 7 ||
@@ -77,15 +106,11 @@ void fragment() {
 				tint *= mix(vec3(0.89, 0.99, 0.89), vec3(1.19, 1.08, 0.83), dry);
 			}
 			highlight = highlight * (1.0-smoothstep(28.0,140.0,range)*0.78) + (patch-0.5)*0.62;
-		} else if (family == 8 || family == 29) {
-			// World X faces west and Z faces north. The texture moves southeast.
-			float speed = family == 29 ? 1.85 : 0.23;
-			vec2 travel = vec2(0.707107) * studio_seconds * speed / finish.x;
-			vec3 waves = texture(finish_maps, vec3(material_uv + travel, 8.0)).rgb;
+		} else if (water) {
 			vec2 gust = vec2(.84,.37)*max(0.,studio_wind-.24)*studio_seconds*.09/finish.x;
-			float cross_wave = texture(finish_maps, vec3((material_uv + travel + gust).yx * 0.63, 8.0)).g;
-			height = waves.g * 0.69 + cross_wave * 0.31;
-			highlight = (waves.r - 0.5) * 0.44;
+			float cross_wave = texture(finish_maps,vec3(material_uv.yx*0.63 + gust,8.0)).g;
+			height = grain.g * 0.83 + cross_wave * 0.17;
+			highlight = (grain.r - 0.5) * 0.44;
 			tint *= vec3(0.92, 1.04, 1.06);
 			close = max(0.45, close);
 		} else if (family == 7 || family == 22) {

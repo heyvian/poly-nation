@@ -26,7 +26,7 @@ const SLIDE_CONDITIONS := {
 	"dr07":{"season":"winter","weather":"clear","minute":1010},
 	"dr08":{"season":"summer","weather":"clear","minute":1260},
 	"dr09":{"season":"summer","weather":"clear","minute":720},
-	"dr10":{"season":"summer","weather":"overcast","minute":910},
+	"dr10":{"season":"summer","weather":"overcast","minute":910,"firehall_response":true},
 	"drStructure":{"season":"summer","weather":"clear","minute":540},
 	"dr11":{"season":"winter","weather":"overcast","minute":790},
 	"dr12":{"season":"summer","weather":"clear","minute":1240},
@@ -423,6 +423,9 @@ func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exc
 			if district:
 				base.label = "Summer splash courts"
 				_add_look(views,base,"Winter play · snowfall",{"season":"winter","weather":"precipitation","minute":740},true)
+			for view in views:
+				view.look = view.get("look",{}).duplicate()
+				view.look["winter_court"] = true
 		"drStructure":
 			if has_exchange:
 				_add_look(views,base,"Module exchange · seasonal timelapse",

@@ -167,18 +167,26 @@ function drawRinseSplashPlay(mesh, at, [u,v,hx,hz], main, tube, water, iron) {
   for (const x of hoops) for (const side of [-1,1])
     tube([at(x+.6,v+side*(hz-.55),.023),at(x+.6,v+side*(hz-.55),.055)],.23,iron);
   mesh.mark('Site_Infinite_Rinse_Clean_Water_Spray','Summer jets from the independent clean-water circuit');
+  const live = window.polyNationNativeLife === true, count = live ? 28 : 18,
+    ribbon = (a,b,c,d,start,end,alpha) => {
+      if (live) {
+        mesh.tri(a,b,c,water,mesh.glass,[start,start,end]);
+        mesh.tri(a,c,d,water,mesh.glass,[start,end,end]);
+      } else mesh.quad(a,b,c,d,water,mesh.glass,alpha);
+    };
   for (const x of hoops) for (const side of [-1,1]) {
     for (const offset of [-0.22,0.22]) {
-      const curve = Array.from({length:18},(_,i)=>{
-        const t=i/17;
+      const curve = Array.from({length:count},(_,i)=>{
+        const t=i/(count-1);
         return at(x+.6+offset*t,v+side*(hz-.55-1.9*t),.06+(1.46+offset)*4*t*(1-t));
       });
       for (let i=1;i<curve.length;i++) {
-        const a=curve[i-1], b=curve[i], d=.040*(1-i/22)+.01;
-        mesh.quad([a[0]-d,a[1],a[2]],a.map((value,k)=>k===0 ? value+d : value),
-          [b[0]+d,b[1],b[2]],[b[0]-d,b[1],b[2]],water,mesh.glass,.66);
-        mesh.quad([a[0],a[1],a[2]-d],[a[0],a[1],a[2]+d],
-          [b[0],b[1],b[2]+d],[b[0],b[1],b[2]-d],water,mesh.glass,.64);
+        const a=curve[i-1], b=curve[i], t=i/(count-1), d=live ? .024+t*.018 : .040*(1-i/22)+.01,
+          end=.08+.84*t, start=end-.84/(count-1);
+        ribbon([a[0]-d,a[1],a[2]],[a[0]+d,a[1],a[2]],
+          [b[0]+d,b[1],b[2]],[b[0]-d,b[1],b[2]],start,end,.66);
+        ribbon([a[0],a[1],a[2]-d],[a[0],a[1],a[2]+d],
+          [b[0],b[1],b[2]+d],[b[0],b[1],b[2]-d],start,end,.64);
       }
     }
   }

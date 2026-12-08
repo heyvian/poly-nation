@@ -99,6 +99,7 @@ function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
             return desktopPose(position(station,y,offset),[c*cos,sin,s*cos],[-c*sin,cos,-s*sin]);
           });
       }
+      desktopFirehallResponse(placed.sitePlan,features,dispatch,tracks);
     }
     if (!motion.exchange?.refs.has('blimp-hull')) {
       const duration = airship.duration;
@@ -160,6 +161,77 @@ function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
       ({ start,end,from,to,arc,boarding,unload,bay,changed,action,carrier,docking,cargo,attached }))
   } : null;
   return { tracks, rides, ...(cycle && { exchange:cycle }) };
+}
+
+function desktopFirehallResponse(plan, features, dispatch, tracks) {
+  const { bay, door } = dispatch, { length, beam } = bay.boat,
+    wet = siteFoundationWater(plan.surface,bay.at(bay.rim),185),
+    docks = (features.docks ?? []).filter(dock => dock?.float).map(dock => dock.float.footprint),
+    fits = (point, heading) => {
+      const corners = siteFootprintAt(point,beam+.28,length+.35,heading);
+      return [...corners,point,drawingMix(corners[0],corners[1],.5),drawingMix(corners[2],corners[3],.5)]
+        .every(p => (siteInsideOutline(p,bay.outline) || wet.overlaps(p)) &&
+          !docks.some(dock => siteInsideOutline(p,dock)));
+    };
+  let best = null;
+  for (const [i,offset] of bay.slipCenters.entries()) {
+    const parked = dispatch.state(i,0).center, rest = bay.point(parked,offset);
+    for (const station of [2.5,4,5.5,7,8.5,10].map(value => bay.rim+value)) {
+      const turnStart = bay.point(station,offset);
+      for (const degrees of [0,10,-10,20,-20,30,-30,40,-40]) {
+        const east = Math.PI + degrees*Math.PI/180, turn = Math.atan2(Math.sin(east-bay.angle),Math.cos(east-bay.angle));
+        for (const radius of [12,9,7,5]) {
+          const bank = Math.sign(turn)*radius, samples = [];
+          const add = (p,heading) => { samples.push({p,heading}); return fits(p,heading); };
+          const steps = Math.ceil(station-parked);
+          if (!Array.from({length:steps+1},(_,step) => parked+(station-parked)*step/steps)
+            .every(s => add(bay.point(s,offset),bay.angle))) continue;
+          for (let j=1;j<=16;j++) {
+            const heading = bay.angle+turn*j/16;
+            const p = [turnStart[0]+bank*(Math.sin(heading)-Math.sin(bay.angle)),
+              turnStart[1]+bank*(Math.cos(bay.angle)-Math.cos(heading))];
+            if (!add(p,heading)) break;
+          }
+          if (samples.length !== steps+17 || !fits(samples.at(-1).p,east)) continue;
+          const tangent = siteLine(samples.at(-1).p,east);
+          for (let distance=1; distance<=97 && fits(tangent(distance),east); distance++)
+            samples.push({p:tangent(distance),heading:east});
+          const eastward = rest[0]-samples.at(-1).p[0];
+          if (eastward >= 18 && eastward > (best?.eastward ?? 0))
+            best = {i,offset,samples,eastward};
+        }
+      }
+    }
+  }
+  if (!best) return;
+  const {i,offset,samples} = best, lengths = [0], {level} = bay;
+  for (let j=1;j<samples.length;j++) lengths.push(lengths.at(-1)+Math.hypot(...sub(samples[j].p,samples[j-1].p)));
+  const speed = 5.1, start = 2.85, duration = start+1.25+lengths.at(-1)/speed;
+  const response = {};
+  desktopTrack(response,`fireboat-${i}`,duration,.10,time => {
+    const drive = Math.max(0,time-start);
+    const distance = Math.min(lengths.at(-1),speed*(drive<1.25 ? drive*drive/2.5 : drive-.625));
+    const j = Math.max(1,lengths.findIndex(length => length>=distance)), a = samples[j-1], b = samples[j],
+      mix = (distance-lengths[j-1])/Math.max(1e-6,lengths[j]-lengths[j-1]),
+      [x,z] = drawingMix(a.p,b.p,mix);
+    return desktopPose([x,level,z],desktopYaw(a.heading+mix*Math.atan2(Math.sin(b.heading-a.heading),Math.cos(b.heading-a.heading))));
+  });
+  const opened = time => {
+    const t = clamp((time-.10)/2.8,0,1);
+    return t*t*(3-2*t);
+  };
+  for (let row=0; row<door.rows; row++) desktopTrack(response,`firehall-door-${i}-${row}`,duration,.12,time => {
+    const [station,y,tilt] = siteFirehallDoorPanel(door,row,opened(time)),
+      [x,z] = bay.point(station,offset), [c,,s] = desktopYaw(bay.angle),
+      cos = Math.cos(tilt), sin = Math.sin(tilt);
+    return desktopPose([x,y,z],[c*cos,sin,s*cos],[-c*sin,cos,-s*sin]);
+  });
+  desktopTrack(response,`firehall-beacon-${i}`,duration,.10,time => {
+    const [station,y,cross] = siteFirehallBeacon(bay,door,offset,time>0 && time<9 && time%.9<.46),
+      [x,z] = bay.point(station,cross);
+    return desktopPose([x,y,z]);
+  });
+  for (const [part,clip] of Object.entries(response)) tracks[part].response = clip;
 }
 
 // A rented craft starts and ends at its existing berth. Only connect a berth
@@ -257,8 +329,9 @@ function desktopVisitorRoute(graph, start, rng, place, legal, distance, kind, gr
     if (checked.has(edge)) return checked.get(edge);
     const next = graph.nodes[edge.to], width = Math.min(origin.width ?? 0,next.width ?? 0),
       line = edge.path.map((p,i,steps) => {
-        if (!width || !lane || i===0 || i===steps.length-1) return place(p);
-        const a = steps[i-1], b = steps[i+1], angle = Math.atan2(b[2]-a[2],b[0]-a[0]), offset = siteVisitorLane(width,lane);
+        if (!width || !lane) return place(p);
+        const a = steps[Math.max(0,i-1)], b = steps[Math.min(i+1,steps.length-1)],
+          angle = Math.atan2(b[2]-a[2],b[0]-a[0]), offset = siteVisitorLane(width,lane);
         return place([p[0]-Math.sin(angle)*offset,p[1],p[2]+Math.cos(angle)*offset]);
       }),
       result = fit(line) ?? (width && lane ? fit(edge.path.map(place)) : null);
@@ -287,8 +360,15 @@ function desktopVisitorRoute(graph, start, rng, place, legal, distance, kind, gr
         if (safe) { line = safe; break; }
       }
     }
-    const connection = points.length && Math.hypot(...sub(points.at(-1),line[0]))>.002
+    let connection = points.length && Math.hypot(...sub(points.at(-1),line[0]))>.002
       ? fit([points.at(-1),line[0]]) : null;
+    if (points.length && !connection && Math.hypot(...sub(points.at(-1),line[0]))>.002) {
+      const centered = fit(edge.path.map(place));
+      if (centered) {
+        const link = fit([points.at(-1),centered[0]]);
+        if (link) { line = centered; connection = link; }
+      }
+    }
     if (points.length && Math.hypot(...sub(points.at(-1),line[0]))>.002 && !connection) {
       failed++;
       break;
@@ -344,13 +424,14 @@ function desktopPeople(scene, graph, point, ground) {
       cyclists = pool.filter(node => outdoor.edges[node.id].some(edge => bicycle(node,outdoor.nodes[edge.to],edge))),
       dogWalk = pool.filter(node => outdoor.edges[node.id].some(edge => publicRoute(node,outdoor.nodes[edge.to],edge))),
       identity = p => p, count = occupied.length ? routeLimit-indoorLimit : routeLimit;
-    const outdoorWander = (a,b,edge) => !winter && a.kind==='path' && b.kind==='path' &&
-      edge.kind==='walk' && edge.len>2.8 && rng()<.17 ? 2.3+rng()*2.8 : 0;
+    const outdoorWander = (a,b,edge) => a.kind==='path' && b.kind==='path' &&
+      edge.kind==='walk' && edge.len>3.2 && rng()<.24 ? .65+rng()*1.45 : 0;
     for (let i=0; i<count; i++) {
       const bike = cyclists.length && i%6===2, wheelchair = !bike && i%17===7,
         kind = bike ? 'cycle' : wheelchair ? 'chair' : 'walk',
         legal = bike ? bicycle : wheelchair ? (a,b,edge)=>human(a,b,edge) && !/stair/i.test(edge.kind) : human,
-        options = {lane:.26+(i%4)*.18,...(!bike && !wheelchair && {wander:outdoorWander})};
+        options = {lane:bike || wheelchair ? .24+rng()*.60 : rng()*1.7-.84,
+          ...(!bike && !wheelchair && {wander:outdoorWander})};
       for (let attempt=0;attempt<6;attempt++) {
         const path = desktopVisitorRoute(outdoor,pick(bike ? cyclists : pool).id,rng,identity,legal,bike ? 340 : 140,kind,ground,options);
         if (path.length < 22) continue;
@@ -389,8 +470,13 @@ function desktopPeople(scene, graph, point, ground) {
 }
 
 function desktopLife(scene, graph, point, authored, ground) {
+  const courts = (scene.placed.sitePlan?.rinseParks ?? []).map(park => {
+    const rink = park.kind === 'splash', [x,z] = siteLine(park.center,park.angle,rink ? -3.2 : .55)(0);
+    return { rink, point:[x,park.level+(rink ? .045 : .072),z], bearing:park.angle };
+  });
   return { ...desktopRideMotion(scene,graph,point,authored), actors: desktopPeople(scene,graph,point,ground),
-    activities:desktopPublicActivities(scene,ground), cattailPairs:desktopCattailPairs(scene,ground) };
+    activities:desktopPublicActivities(scene,ground), cattailPairs:desktopCattailPairs(scene,ground),
+    ...(scene.conditions.winter && {winterCourts:courts}) };
 }
 
 function desktopCattailPairs({placed}, ground) {

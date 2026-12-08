@@ -41,6 +41,8 @@ func close() -> void:
 		return
 	visible_scene.population.public_activities.focus_cattail(null)
 	primary.population.public_activities.focus_cattail(null)
+	visible_scene.population.public_activities.focus_winter_court(null)
+	primary.population.public_activities.focus_winter_court(null)
 	visible_scene.modules.stop()
 	if visible_scene != primary:
 		visible_scene.model.hide()
@@ -69,6 +71,7 @@ func select(conditions: Dictionary) -> bool:
 	look = conditions.duplicate()
 	var previous: Dictionary = visible_scene
 	previous.population.public_activities.focus_cattail(null)
+	previous.population.public_activities.focus_winter_court(null)
 	previous.modules.stop()
 	var requested := str(look.get("season",primary.season))
 	var available: bool = requested == primary.season or not alternate.is_empty() and requested == alternate.season
@@ -123,7 +126,7 @@ func select(conditions: Dictionary) -> bool:
 		"dusk":
 			deck.set_playback_status("Day into night",true)
 		_:
-			deck.set_playback_status(_condition_label())
+			deck.set_playback_status(_condition_label(),look.get("firehall_response",false) and visible_scene.motion.has_firehall_response)
 	return previous != visible_scene
 
 func _condition_label() -> String:
@@ -159,7 +162,7 @@ func sunlight() -> Dictionary:
 func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: float) -> Dictionary:
 	if visible_scene.is_empty():
 		return {"time":base_time}
-	if not deck.flying or look.get("kind") not in ["swing","gantry"]:
+	if not deck.flying or (look.get("kind") not in ["swing","gantry"] and not look.get("firehall_response",false)):
 		elapsed += delta
 	var previous := visible_scene
 	if not cycle.is_empty():
@@ -198,11 +201,14 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 				_frame_swing(ride)
 		elif rides:
 			ride.advance(delta,Vector3.INF,true)
-		if rides:
-			motion.advance(delta,Vector3.INF,not scene.modules.active)
+		var response: bool = look.get("firehall_response",false) and motion.has_firehall_response
+		if rides or response:
+			motion.advance(delta if rides else 0.0,Vector3.INF,not scene.modules.active,elapsed if response else -1.0)
 		scene.modules.step(elapsed)
 		if not deck.flying:
 			scene.population.public_activities.focus_cattail(deck.camera if look.get("cattail_pair",false) else null)
+			if look.get("winter_court",false):
+				scene.population.public_activities.focus_winter_court(deck.camera)
 		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated)
 		if look.get("kind") == "dusk":
 			var sample := mini(floori(elapsed*8),roundi(DUSK_SECONDS*8))
@@ -239,7 +245,7 @@ func _frame_swing(ride) -> void:
 	if not deck.manual_look:
 		var time := fposmod(elapsed,16.3)
 		# Hold the outward view through a revolution so the skyline also passes through the shot.
-		var outward := smoothstep(1.4,4.6,time)*(1.0-smoothstep(13.3,16.3,time))
+		var outward := smoothstep(0.35,2.75,time)*(1.0-smoothstep(14.0,16.3,time))
 		deck.head = Vector2(lerpf(companion.x,site_turn,outward),0.0)
 	var yaw: float = deck.head.x
 	var site_weight := clampf(inverse_lerp(companion.x,site_turn,yaw),0.0,1.0)

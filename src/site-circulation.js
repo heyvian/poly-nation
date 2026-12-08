@@ -688,7 +688,7 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
         soil = rgb(winter ? '#c8cfce' : '#9ba98c'), curb = rgb(winter ? '#b9bdb4' : '#a7ad98');
       mesh.quad(a,b,c,d,soil);
       for (const [p,q] of [[a,b],[b,c],[c,d],[d,a]]) drawAssemblyMember(mesh,p,q,0.13,curb);
-      if (Math.round(s/7.5)%2) drawSiteJuniper(mesh,center,y+0.22,2.95+0.55*Math.sin(s*0.13),angle,winter);
+      if (Math.round(s/7.5)%2) drawSiteJuniper(mesh,center,y+0.22,2.95+0.55*Math.sin(s*0.13),angle,winter,true);
     }
   }
 
@@ -719,7 +719,7 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
       mesh.box(back[0], y + 0.55, back[1], 0.086, 0.34, 1.92, bearing, wood);
       if (window.polyNationNativeLife) (mesh.nativeBenches ??= []).push({point:[p[0],y+.532,p[1]],
         facing:Math.atan2(center[1]-p[1],center[0]-p[0])});
-      drawSiteJuniper(mesh, q, ground([q[0], 0, q[1]]), 2.8 + 0.4 * Math.sin(s), bearing, winter);
+      drawSiteJuniper(mesh, q, ground([q[0], 0, q[1]]), 2.8 + 0.4 * Math.sin(s), bearing, winter,true);
     }
   }
 

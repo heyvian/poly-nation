@@ -4,6 +4,9 @@ const Surface = preload("res://surface.gdshader")
 const Glazing = preload("res://glazing.gdshader")
 const SiteLightPools = preload("res://site_light_pools.gdshader")
 const Maps = preload("res://finish-maps.png")
+const WaterCurrent = preload("res://water-current.png")
+const RiverRegistration = preload("res://river_registration.gd")
+const WaterSpray = preload("res://water_spray.gdshader")
 
 # Use real scale and a different reflection response for each architectural finish.
 # Profiles 0–12 also accept scene caches baked before the detailed finishes existed.
@@ -51,6 +54,10 @@ var _ride_lens: ShaderMaterial
 var _carriage_lens: ShaderMaterial
 var _lamp_output := 0.08
 var _ride_output := 0.0
+var _water_surfaces: Array[ShaderMaterial] = []
+var _water_spray: ShaderMaterial
+var _water_frame := RiverRegistration.ground_to_page([])
+var _water_level := -9999.0
 var site_light_pool: ShaderMaterial
 
 func has_profiles() -> bool:
@@ -63,6 +70,11 @@ func for_surface(original: Material, detail: Array) -> Material:
 	if tags.size() != 3 or tags[0] != "Family":
 		return original
 	var authored := int(detail[0]) if not detail.is_empty() else int(tags[1])
+	if authored == 35:
+		if _water_spray == null:
+			_water_spray = ShaderMaterial.new()
+			_water_spray.shader = WaterSpray
+		return _water_spray
 	if authored == 32:
 		if site_light_pool == null:
 			site_light_pool = ShaderMaterial.new()
@@ -90,6 +102,11 @@ func for_surface(original: Material, detail: Array) -> Material:
 			mat.set_shader_parameter("finish", PROFILES[profile])
 			mat.set_shader_parameter("sheen", sheen)
 			mat.set_shader_parameter("horizontal_grain", cross_grain)
+			if profile in [8,29]:
+				mat.set_shader_parameter("water_current",WaterCurrent)
+				mat.set_shader_parameter("water_frame",_water_frame)
+				mat.set_shader_parameter("water_level",_water_level)
+				_water_surfaces.append(mat)
 		if profile == 26:
 			_lens = mat
 			_lens.set_shader_parameter("lamp_output", _lamp_output)
@@ -101,6 +118,13 @@ func for_surface(original: Material, detail: Array) -> Material:
 			_carriage_lens.set_shader_parameter("lamp_output", _ride_output*3.0)
 		_materials[key] = mat
 	return _materials[key]
+
+func set_water_registration(landmarks: Variant, water_level: float) -> void:
+	_water_frame = RiverRegistration.ground_to_page(landmarks)
+	_water_level = water_level
+	for material in _water_surfaces:
+		material.set_shader_parameter("water_frame",_water_frame)
+		material.set_shader_parameter("water_level",_water_level)
 
 func daylight(twilight: float) -> void:
 	_lamp_output = lerpf(1.9, 0.12, twilight)

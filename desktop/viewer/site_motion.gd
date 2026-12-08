@@ -12,6 +12,7 @@ var wheel: Dictionary = {}
 var gantry: Dictionary = {}
 var transforms: Dictionary = {}
 var departures: Dictionary = {}
+var has_firehall_response := false
 
 static func point(p: Array) -> Vector3:
 	return Vector3(float(p[0]),float(p[1]),float(p[2]))
@@ -44,6 +45,7 @@ func configure(data: Dictionary, bindings: Dictionary, meshes: Dictionary, keep_
 	gantry.clear()
 	transforms.clear()
 	departures.clear()
+	has_firehall_response = false
 	for key in bindings:
 		if not key.begins_with("Desktop_Motion/"):
 			continue
@@ -66,15 +68,22 @@ func configure(data: Dictionary, bindings: Dictionary, meshes: Dictionary, keep_
 			"orbit":
 				gantry = {"pivot": point(clip.pivot), "period": float(clip.period), "stop": float(clip.get("stop",0))}
 			"track":
-				var frames: Array[Transform3D] = []
-				for frame in clip.frames:
-					frames.append(pose(frame))
-				if frames.size() < 2 or float(clip.duration) <= 0.0:
-					continue
-				tracks[name] = {"frames": frames, "rest": frames[0].affine_inverse(), "duration": float(clip.duration),
-					"return_trip": clip.get("returnTrip",false), "stop": float(clip.get("stop",0)),
-					"dispatch": clip.get("dispatch",false)}
+				var track := _read_track(clip)
+				if not track.is_empty():
+					track.response = _read_track(clip.response) if clip.has("response") else {}
+					tracks[name] = track
+					if name.begins_with("fireboat-") and not track.response.is_empty():
+						has_firehall_response = true
 	advance(0.0)
+
+func _read_track(clip: Dictionary) -> Dictionary:
+	var frames: Array[Transform3D] = []
+	for frame in clip.frames:
+		frames.append(pose(frame))
+	if frames.size() < 2 or float(clip.duration) <= 0.0:
+		return {}
+	return {"frames":frames,"rest":frames[0].affine_inverse(),"duration":float(clip.duration),
+		"return_trip":clip.get("returnTrip",false),"stop":float(clip.get("stop",0)),"dispatch":clip.get("dispatch",false)}
 
 func _set_part(name: String, transform: Transform3D) -> void:
 	transforms[name] = transform
@@ -114,11 +123,16 @@ func launch(name: String) -> void:
 func dispatched(name: String) -> bool:
 	return departures.has(name)
 
-func _track_pose(name: String, track: Dictionary) -> Transform3D:
+func _track_pose(name: String, track: Dictionary, response_time: float) -> Transform3D:
+	var firehall := name.begins_with("fireboat-") or name.begins_with("firehall-")
+	if response_time >= 0.0 and firehall and not track.response.is_empty():
+		track = track.response
 	var duration: float = track.duration
 	var at := fposmod(clock,duration)
 	var turn := 0.0
-	if track.dispatch:
+	if response_time >= 0.0 and firehall:
+		at = 0.0 if track.has("response") else minf(duration,response_time)
+	elif track.dispatch:
 		at = minf(duration,float(departures.get(name,0)))
 	elif track.return_trip:
 		# Hovercraft return along the same open water, turning at either end of
@@ -148,7 +162,7 @@ func _track_pose(name: String, track: Dictionary) -> Transform3D:
 		current.basis = current.basis.rotated(Vector3.UP,turn)
 	return current * track.rest
 
-func advance(delta: float, feet := Vector3.INF, run_exchange := true) -> void:
+func advance(delta: float, feet := Vector3.INF, run_exchange := true, response_time := -1.0) -> void:
 	clock += delta
 	for name in departures.keys():
 		departures[name] = float(departures[name])+delta
@@ -162,7 +176,7 @@ func advance(delta: float, feet := Vector3.INF, run_exchange := true) -> void:
 		var spin := Basis(Vector3.UP,-phase*TAU/float(gantry.period))
 		_set_part("gantry",Transform3D(spin,pivot-spin*pivot))
 	for name in tracks:
-		_set_part(name,_track_pose(name,tracks[name]))
+		_set_part(name,_track_pose(name,tracks[name],response_time))
 	if not run_exchange:
 		return
 	var exchange_parts := exchange.advance(delta,feet)

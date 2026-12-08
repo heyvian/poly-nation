@@ -1,5 +1,13 @@
 # Changelog
 
+## Studio 1.0.14
+
+- Follow the Bow River's traced downstream bends. Connected canals share that downstream flow, with quieter water in blind branches and basins.
+- Reduce vertical bounce in the captured walks. Fit pedestrians along a wider range of path positions and let them slow or step around other walkers where the floor is clear.
+- Start an eastbound fireboat dispatch when the Programme placement slide opens. Add a striped hull, framed pilothouse, rails and working-deck equipment to the rescue boats.
+- Shorten the seated swing's opening glance. Put skaters or snow play in the framed winter court on Seasons and comfort.
+- Detail individual path trees and planters, and animate the summer splash-court spray.
+
 ## Studio 1.0.13
 
 - Hold the rendered presentation view while the first module timelapse scene loads, and show whether Studio is building the site, reading geometry or preparing materials.

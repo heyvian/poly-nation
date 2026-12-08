@@ -778,7 +778,8 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
 
 function drawSiteFireboat(mesh, bay, center, offset, hullLevel, winter = false) {
     const {boat, point, angle} = bay,
-      red = rgb('#a7483c'), white = rgb('#eadfca'), dark = rgb('#3c514f'), glass = rgb('#92b3b5'), steel = rgb('#546e65'),
+      red = rgb('#a7483c'), white = rgb('#eadfca'), dark = rgb('#344440'), glass = rgb('#678788'), steel = rgb('#8d9a92'),
+      rubber = rgb('#363934'), deck = rgb('#9caba2'), signal = rgb('#d9a85b'),
       hull = [[-0.5, -0.48], [-0.5, 0.48], [0.22, 0.5], [0.41, 0.31], [0.5, 0], [0.41, -0.31], [0.22, -0.5]],
       hullPoint = ([u, v], y, scale = 1) => {
         const [x,z] = point(center + u*boat.length*scale, offset + v*boat.beam*scale);
@@ -791,18 +792,60 @@ function drawSiteFireboat(mesh, bay, center, offset, hullLevel, winter = false) 
     for (let i = 0; i < hull.length; i++) {
       const a = hull[i], b = hull[(i + 1) % hull.length];
       mesh.quad(hullPoint(a, hullLevel - boat.draft + 0.1, 0.74), hullPoint(b, hullLevel - boat.draft + 0.1, 0.74),
-        hullPoint(b, hullLevel + 0.6), hullPoint(a, hullLevel + 0.6), red);
-      mesh.tri(hullPoint([0, 0], hullLevel + 0.6), hullPoint(b, hullLevel + 0.6), hullPoint(a, hullLevel + 0.6), white);
+        hullPoint(b, hullLevel + 0.22, .96), hullPoint(a, hullLevel + 0.22, .96), red);
+      mesh.quad(hullPoint(a,hullLevel+.22,.96),hullPoint(b,hullLevel+.22,.96),
+        hullPoint(b,hullLevel+.35,.978),hullPoint(a,hullLevel+.35,.978),white);
+      mesh.quad(hullPoint(a,hullLevel+.35,.978),hullPoint(b,hullLevel+.35,.978),
+        hullPoint(b,hullLevel+.60),hullPoint(a,hullLevel+.60),red);
+      mesh.tri(hullPoint([0, 0], hullLevel + 0.6), hullPoint(b, hullLevel + 0.6), hullPoint(a, hullLevel + 0.6), deck);
+      drawAssemblyMember(mesh,hullPoint(a,hullLevel+.49),hullPoint(b,hullLevel+.49),.075,rubber);
       const keel = hullLevel - boat.draft + 0.1;
       mesh.tri(hullPoint([0, 0], keel, 0.74), hullPoint(a, keel, 0.74), hullPoint(b, keel, 0.74), red);
     }
-    box(center + 0.58, offset, hullLevel + 0.6, 2.68, 1.43, 3.35, red);
-    box(center + 0.63, offset, hullLevel + 2.03, 2.72, 0.58, 3.19, glass);
-    box(center + 0.53, offset, hullLevel + 2.61, 2.80, 0.13, 3.48, white);
-    box(center - 0.28, offset, hullLevel + 2.72, 0.095, winter ? 0.13 : boat.airDraft - 2.72, 0.10, dark);
-    box(center + 3.08, offset, hullLevel + 0.58, 0.27, 0.51, 0.30, steel);
-    box(center + 3.21, offset, hullLevel + 1.03, 0.18, 0.15, 0.49, red);
-    for (const cross of [-0.72, 0.72]) box(center - 4.17, offset + cross, hullLevel + 0.19, 0.52, 0.74, 0.81, dark);
+    const part = (s,c,y,w,h,l,color) => box(center+s,offset+c,hullLevel+y,w,h,l,color),
+      at = (s,c,y) => { const [x,z] = point(center+s,offset+c); return [x,hullLevel+y,z]; },
+      tube = (a,b,r,color) => drawAssemblyMember(mesh,at(...a),at(...b),r,color);
+    part(.56,0,.60,2.68,1.37,3.34,red);
+    part(.52,0,1.97,2.72,.60,3.20,glass);
+    part(.46,0,2.57,2.80,.14,3.50,white);
+    for (const side of [-1,1]) {
+      for (const station of [-1.08,-.38,.57,1.45,2.12])
+        part(station,side*1.37,1.96,.048,.62,.065,dark);
+      part(.52,side*1.372,1.956,.047,.075,3.22,steel);
+      part(-.71,side*1.354,.78,.113,1.13,.64,dark);
+      part(-.71,side*1.415,1.47,.026,.32,.41,glass);
+      part(-.86,side*1.433,1.20,.036,.032,.16,steel);
+      part(1.51,side*1.47,2.48,.23,.10,.23,rubber);
+      part(1.51,side*1.47,2.58,.18,.085,.16,rgb(side>0?'#cb4740':'#3b8b68'));
+      for (const station of [-4.5,-3.05,-1.8,2.68,3.62,4.57]) {
+        const rail = s => side*(s>3.5 ? 1.34-(s-3.5)*.48 : 1.53);
+        tube([station,rail(station),.62],[station,rail(station),1.22],.034,steel);
+        if (station!==-1.8 && station!==4.57) {
+          const next = ({'-4.5':-3.05,'-3.05':-1.8,'2.68':3.62,'3.62':4.57})[station];
+          tube([station,rail(station),1.22],[next,rail(next),1.22],.035,steel);
+        }
+      }
+      part(-4.44,side*.76,.22,.54,.85,.94,dark);
+      part(-4.55,side*.76,1.07,.38,.09,.63,steel);
+      part(-3.26,side*1.04,.62,.65,.43,1.18,white);
+      part(-3.26,side*1.04,1.04,.63,.055,1.15,rubber);
+      part(-2.18,side*.74,.62,.31,.33,.39,signal);
+    }
+    for (const cross of [-1.12,-.36,.36,1.12])
+      part(2.126,cross,1.97,.071,.61,.074,dark);
+    part(.10,0,2.70,.10,winter ? .12 : .55,.10,steel);
+    part(.10,0,winter ? 2.82 : 3.23,.79,.085,.24,white);
+    if (!winter) {
+      tube([-.39,.31,2.70],[-.39,.31,boat.airDraft-.03],.025,dark);
+      tube([-.39,-.31,2.70],[-.31,-.31,3.34],.021,dark);
+    }
+    // Articulated foredeck water monitor, hose locker and recessed deck hatch.
+    part(3.11,0,.60,.37,.13,.41,dark);
+    tube([3.11,0,.69],[3.11,0,1.13],.11,steel);
+    tube([3.11,0,1.13],[3.59,0,1.27],.10,red);
+    tube([3.53,0,1.25],[3.75,0,1.32],.072,steel);
+    part(-2.78,0,.60,.87,.05,1.13,dark);
+    part(-2.78,0,.65,.76,.03,1.00,deck);
 }
 
 // Cut the roof plate around glazed lanterns. The sloping opaque half sheds

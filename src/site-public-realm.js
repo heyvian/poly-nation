@@ -445,7 +445,14 @@ function drawSiteParcelPathRooms(mesh, plan, rooms, winter) {
       const [x,z] = at(u,open+0.06);
       box(u,open+0.06,0,0.78,0.98,0.34,stone);
       box(u,open+0.06,0.34,0.67,0.86,0.05,rgb(winter ? '#e1e9ea' : '#7c8264'));
-      drawSiteJuniper(mesh,[x,z],level+0.39,kind === 'lookout' ? 0.62 : 0.97,angle+u,winter);
+      if (window.polyNationNativeLife) {
+        for (const edge of [-1,1]) {
+          box(u+edge*.465,open+.06,.332,.79,.078,.057,stone);
+          box(u,open+.06+edge*.36,.332,.056,.078,.88,stone);
+          box(u,open+.06+edge*.30,.012,.052,.054,.79,steel);
+        }
+      }
+      drawSiteJuniper(mesh,[x,z],level+0.39,kind === 'lookout' ? 0.62 : 0.97,angle+u,winter,true);
     }
     const lamp = at(depth/2-0.66,back+0.21);
     mesh.mark('Site_Parcel_Public_Downlights','Shielded lights at public path rooms');

@@ -102,6 +102,9 @@ void vertex() {
 		ivec2 rest = visit_texel(VERTEX_ID, authored_companion ? 21 : 37);
 		vec3 neutral = texelFetch(positions, rest, 0).xyz;
 		point.x = neutral.x + (point.x - neutral.x) * pace;
+		// Absorb vertical motion through the knees and hips while preserving the sole contacts.
+		float upper_body = smoothstep(0.15,0.92,neutral.y);
+		point.y = mix(point.y,neutral.y,upper_body*0.58);
 		point = mix(neutral, point, stride);
 		normal = mix(decode_normal(texelFetch(normals, rest, 0).rg), normal, stride);
 	}

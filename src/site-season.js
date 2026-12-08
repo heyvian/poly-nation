@@ -72,8 +72,12 @@ function drawSiteWheelIceProtection(mesh, wheel, terrain) {
   }
 }
 
-function drawSiteJuniper(mesh, [x,z], ground, height, phase, winter) {
+function drawSiteJuniper(mesh, [x,z], ground, height, phase, winter, detailed = false) {
   if (window.polyNationNativeLife) (mesh.nativeTrees ??= []).push({at:[x,z],radius:height*.23});
+  if (window.polyNationNativeLife && detailed) {
+    drawSiteJuniperBranches(mesh,[x,z],ground,height,phase,winter);
+    return;
+  }
   const bark = rgb('#77735e'), green = rgb('#526b54'), light = rgb('#717f5c'), snow = rgb('#e1eaed');
   mesh.box(x,ground,z,height*0.036,height*0.56,height*0.036,phase,bark);
   for (let tier = 0; tier < 4; tier++) {
@@ -90,6 +94,43 @@ function drawSiteJuniper(mesh, [x,z], ground, height, phase, winter) {
       }
     }
   }
+}
+
+function drawSiteJuniperBranches(mesh, [x,z], ground, height, phase, winter) {
+  const bark = rgb('#615445'), snow = rgb('#dbe5e5'),
+    foliage = ['#334f43','#4c6753','#63775a','#718260'].map(rgb),
+    rng = random(Math.floor(Math.abs(x*4559+z*149+phase*353))),
+    point = (azimuth,reach,lift) => [x+Math.cos(azimuth)*reach*height,ground+lift*height,z+Math.sin(azimuth)*reach*height];
+  drawAssemblyMember(mesh,point(0,0,0),point(phase,.012,.81),height*.031,bark);
+  for (let tier=0;tier<6;tier++) {
+    const base = .23+tier*.112, reach = .245-.034*tier, branches = tier < 4 ? 9 : 6;
+    for (let branch=0;branch<branches;branch++) {
+      const angle = phase+TAU*(branch+tier*.438+(rng()-.5)*.35)/branches,
+        span = reach*(.72+.34*rng()), droop = .013+rng()*.042,
+        lower = point(angle,span,base-droop), stem = point(angle,span*.24,base+.026),
+        crest = point(angle-.06,span*.63,base+.086+rng()*.034),
+        left = point(angle-.42,span*.68,base+.014), right = point(angle+.44,span*.72,base+.018);
+      mesh.tri(stem,left,crest,foliage[0]);
+      mesh.tri(crest,left,lower,foliage[(branch+tier)%3+1]);
+      mesh.tri(crest,lower,right,foliage[2]);
+      mesh.tri(crest,right,stem,foliage[1]);
+      mesh.tri(left,right,lower,foliage[0]);
+      for (const side of [-1,1]) {
+        const fan = point(angle+side*(.65+rng()*.24),span*.83,base+.013),
+          tip = point(angle+side*.28,span*(.92+rng()*.12),base-droop*.62);
+        mesh.tri(side<0 ? left : right,fan,tip,foliage[(branch+tier+1)%3+1]);
+        mesh.tri(crest,side<0 ? left : right,tip,foliage[1]);
+      }
+      if (winter && rng()>.27) {
+        const cap = [crest[0],crest[1]+height*.018,crest[2]],
+          a = drawingMix(cap,left,.58), b = drawingMix(cap,right,.62), c = drawingMix(cap,lower,.71);
+        mesh.tri(cap,a,c,snow);
+        mesh.tri(cap,c,b,snow);
+      }
+    }
+  }
+  const tip = point(phase,.024,1);
+  for (let i=0;i<6;i++) mesh.tri(point(i*TAU/6,.045,.85),tip,point((i+1)*TAU/6,.042,.84),foliage[2]);
 }
 
 // Share an exclusion check for trees, snow banks, and site fixtures near mapped routes and built work.

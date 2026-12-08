@@ -3,7 +3,7 @@
 const DESKTOP_FINISH = {
   brushed:13, patina:14, weatheredWood:15, stucco:16, aggregate:17, textile:18, floor:19,
   soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27, rideLens:28, river:29,
-  privateWindow:30, moduleLens:31, siteLightPool:32, carriageLens:33, warmPaper:34
+  privateWindow:30, moduleLens:31, siteLightPool:32, carriageLens:33, warmPaper:34, waterSpray:35
 };
 
 // Use the actually fitted finish of each cassette, including generated reuse
@@ -66,6 +66,7 @@ function desktopFinishResolver(placed, assignments) {
       room = /Assembly_(Core|Module)_Interior_/.test(layer) ? (accent ? [[accent,F.textile],...furniture] : furniture) : null;
     return (style, blended, rideLens, red, green, blue, gloss) => {
       if (layer === 'Desktop_Site_Light_Pools') return [F.siteLightPool,0,false];
+      if (window.polyNationNativeLife && layer === 'Site_Infinite_Rinse_Clean_Water_Spray') return [F.waterSpray,0,false];
       if (rideLens) return [carriage ? F.carriageLens : F.rideLens,0,false];
       if (layer.endsWith('_Shared_Paper_Pendant') && red > 0.89) return [F.warmPaper,0,false];
       if (blended) return [glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];
