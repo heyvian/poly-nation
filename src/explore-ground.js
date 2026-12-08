@@ -8,7 +8,7 @@ function exploreGround(mesh, visitors = false) {
     walkable = [
       /^(Reference|Site terrain|.*(?:Promenade|_Plaza|Walkable|_Bridge_Deck|_Deck_Surface))/i,
       /^Site_(?:District_Paths|District_Pedestrian_Bridge_(?:Decks|Approaches)|Foundation_Platform|Canal_Lookout_Deck)/,
-      /^Site_(?:Access_(?:Lobby_Walks|Stairs|Ramps|Moat_Approaches)|Gantry_Ride_Boarding|Firehall_(?:Quay_Stair|Roof_Stair|Roof_Module_Assembly_Module_Chassis)|Canal_Atrium_Water_Stair)/,
+      /^Site_(?:Access_(?:Lobby_Walks|Stairs|Ramps|Moat_Approaches)|Gantry_Ride_Boarding|Firehall_(?:Quay_Stair|Roof_Stair|Roof_Module_Assembly_Module_Chassis)|Canal_Atrium_(?:Water_Stair|Dock$|Public_Landing|Walk_Connector|Ground_Bridge))/,
       /^Site_Firehall_Boat_Core_Joint$/,
       /^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/,
       /^Site_Attraction_.*(?:Stairs|Gangway|Bank_Path|Boarding|Station|Dock)/,
@@ -24,7 +24,7 @@ function exploreGround(mesh, visitors = false) {
       /^Site_Firehall_Roof_(?:Guard|Module_Assembly_Module_(?:Skin|Windows|Interior_Partitions)|Stair)/,
       /^(?:Assembly_|Infinite_Rinse_|Swing_(?:Tower|Boarding)|Roof_(?:Railings|Lift_Service)|Crane_.*(?:Columns|Piers|Barrier))/,
       /^Site_(?:District_Pumphouse|District_Path_Furniture|District_Pedestrian_Bridge_Rails|Canal_Concrete_Walls|Canal_Lookout_Guards)/,
-      /^Site_(?:Foundation_Stem_Walls|Gantry_Ride_Lift|Moat_Guards|Access_Handrails|.*(?:Boarding|Retaining_Walls|Stairs|Dock|Parklet|Plaza|Patio_Enclosure))/
+      /^Site_(?:Foundation_(?:Stem_Walls|Runway_Piers|Access_Piers|Bank_Bents)|Gantry_Ride_Lift|Moat_Guards|Access_Handrails|Canal_Atrium_(?:Water_Stair|Public_Landing|Ground_Bridge)|Attraction_(?:Canal_Swing_Structure|Swing_Boat_Control)|.*(?:Boarding|Retaining_Walls|Stairs|Dock|Parklet|Plaza|Patio_Enclosure))/
     ],
     decoration = /(?:^|_)Ice(?:_|$)|Snow|Graffiti|Paving_Joint|Grain|Shadows|Light|Gondolas|Boarding_Step|_Planting|_Grass|_Rooftop_Panels/i;
   for (const [index, group] of mesh.groups.entries()) {

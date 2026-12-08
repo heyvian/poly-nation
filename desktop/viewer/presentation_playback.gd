@@ -53,7 +53,10 @@ func set_alternate(context: Dictionary, failed := false) -> void:
 
 func exchange_season_to_prepare() -> String:
 	if look.get("kind") == "gantry":
-		for season in [look.season,"winter" if look.season == "summer" else "summer"]:
+		var seasons := [look.season]
+		if not look.get("slide_overrides",{}).has("season"):
+			seasons.append("winter" if look.season == "summer" else "summer")
+		for season in seasons:
 			if not exchange_previews.has(season) and not exchange_failures.has(season):
 				return season
 	return ""
@@ -144,8 +147,9 @@ func sunlight() -> Dictionary:
 	var minute := float(look.minute)
 	var weather: String = look.weather
 	if not cycle.is_empty():
-		minute = exchange_minute+EXCHANGE_SECONDS/60.0*_exchange_progress()
-		weather = exchange_weather
+		var overrides: Dictionary = look.get("slide_overrides",{})
+		minute = float(overrides.get("minute",exchange_minute+EXCHANGE_SECONDS/60.0*_exchange_progress()))
+		weather = str(overrides.get("weather",exchange_weather))
 	elif look.get("kind") == "dusk":
 		minute = lerpf(minute,float(look.end),minf(elapsed/DUSK_SECONDS,1.0))
 	return {"date":"2026-12-21" if winter else "2026-07-21", "minute":minute,"weather":weather}
@@ -292,7 +296,8 @@ func _start_exchange(turn: int) -> void:
 	var slot := turn + (2 if look.season == "winter" else 0)
 	var lap := floori(slot/3.0)
 	var leg := slot % 3
-	var season := "winter" if leg == 2 else "summer"
+	var fixed_season := str(look.get("slide_overrides",{}).get("season",""))
+	var season := fixed_season if not fixed_season.is_empty() else ("winter" if leg == 2 else "summer")
 	if not exchange_previews.has(season):
 		season = visible_scene.season
 	var scene: Dictionary = exchange_previews[season]
@@ -302,7 +307,7 @@ func _start_exchange(turn: int) -> void:
 		visible_scene = scene
 	var windows: Array = scene.windows
 	var ordinal := lap if leg == 2 else lap*2+leg
-	if (leg == 2) != (season == "winter"):
+	if not fixed_season.is_empty() or (leg == 2) != (season == "winter"):
 		ordinal = turn
 	cycle = windows[posmod(ordinal,windows.size())]
 	var exchange = scene.motion.exchange

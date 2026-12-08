@@ -40,7 +40,7 @@ function drawSiteLightPool(mesh, target, angle, surface, length, width, opacity,
 // Full-cutoff caps recess the LED under four opaque sides. Poles and wall brackets aim into the walking zone.
 function drawSiteCutoffLight(mesh, base, target, {
   height = 2.45, angle = 0, width = 1.28, length = 1.93, opacity = 0.28, mounted = false,
-  surface = () => base[1], accepts, pool = true
+  surface = () => base[1], accepts, pool = true, inside = false
 } = {}) {
   const [x,y,z] = base, top = y + height, frame = SITE_LAMP_FRAME,
     d = Math.hypot(target[0]-x,target[1]-z),
@@ -73,8 +73,70 @@ function drawSiteCutoffLight(mesh, base, target, {
     const level = Math.min(top-0.22,surface(...target)),
       footprint = pool ? siteLightFootprint(target,angle,surface,length,width,accepts) : null;
     mesh.nativeLights.push({ position:[hx,top-0.092,hz], target:[target[0],level,target[1]],
-      reach:Math.max(top-level,length*1.2)+0.9, intensity:opacity, outside:true, footprint });
+      reach:Math.max(top-level,length*1.2)+0.9, intensity:opacity, outside:!inside, footprint });
   } else if (pool) drawSiteLightPool(mesh,target,angle,surface,length,width,opacity,accepts);
+}
+
+function drawSiteFirehallLights(mesh, bay) {
+  const { point, angle, back, quayBack, serviceBack, rim, halfWidth, ceiling, deck, serviceFloor, slipCenters,
+    berthWidth, quayWidth } = bay,
+    walks = [slipCenters[0] - (berthWidth + quayWidth)/2,
+      ...slipCenters.slice(1).map((center, i) => (center + slipCenters[i])/2),
+      slipCenters.at(-1) + (berthWidth + quayWidth)/2],
+    station = ([x,z]) => (x-bay.origin[0])*Math.cos(angle) + (z-bay.origin[1])*Math.sin(angle),
+    across = ([x,z]) => (z-bay.origin[1])*Math.cos(angle) - (x-bay.origin[0])*Math.sin(angle),
+    workLight = (s,t,floor,width,length,accepts) => {
+      const [x,z] = point(s,t);
+      drawSiteCutoffLight(mesh,[x,ceiling-0.09,z],point(s+0.04,t),{ mounted:true,height:0,angle,width,length,
+        opacity:0.56, surface:() => floor, accepts, inside:true });
+    };
+  const head = siteFirehallDoor(bay).head;
+  mesh.mark('Site_Firehall_Overhang_Downlights', 'Shielded lights recessed beneath the harbor canopy');
+  for (const cross of walks) {
+    const [x,z] = point(rim+0.34,cross);
+    drawSiteCutoffLight(mesh,[x,head+0.21,z],point(rim-0.72,cross),{ mounted:true,height:0,
+      angle,width:quayWidth*0.55,length:1.32,opacity:0.41,surface:() => deck,
+      accepts:p => station(p) < rim+0.23 && Math.abs(across(p)-cross)<quayWidth/2-0.06 });
+  }
+  mesh.mark('Site_Firehall_Interior_Downlights', 'Shielded workshop, transfer quay and finger pier luminaires');
+  for (const cross of walks) {
+    for (const s of [back + 2.5, rim - 2.45]) {
+      const lit = p => Math.abs(across(p)-cross) < quayWidth/2 - 0.07 && station(p) > back && station(p) < rim;
+      workLight(s,cross,deck,quayWidth*0.48,3.4,lit);
+    }
+    workLight((back+quayBack)/2,cross,deck,1.28,1.90,p =>
+      station(p)>quayBack && station(p)<back && Math.abs(across(p))<halfWidth-0.3);
+  }
+  for (let cross = -halfWidth+2.6; cross < halfWidth-1.5; cross += 5.3)
+    workLight((serviceBack+quayBack)/2,cross,serviceFloor,2.25,2.38,p =>
+      station(p)>serviceBack+0.22 && station(p)<quayBack-0.18 && Math.abs(across(p))<halfWidth-0.3);
+}
+
+function drawSiteCanalDockLights(mesh, plan, portal, otherPortal) {
+  const { point, dockLength, near, stair: { side, dockLevel } } = portal;
+  mesh.mark('Site_Canal_Atrium_Dock_Downlights', 'Shielded light on the mooring dock and stair approaches');
+  for (const entrance of [portal, otherPortal].filter(Boolean)) {
+    const { stair: { side, run, drop }, point } = entrance,
+      [x,,z] = point(0,0.80), [a,,b] = point(side,0.80), angle = Math.atan2(b-z,a-x),
+      along = ([u,v]) => (u-x)*Math.cos(angle)+(v-z)*Math.sin(angle),
+      cross = ([u,v]) => (v-z)*Math.cos(angle)-(u-x)*Math.sin(angle),
+      stairHeight = s => plan.floor - drop * clamp((s-1.31)/Math.max(0.29,run),0,1);
+    for (let t = 0.22; t < 1.31+run; t += 2.65) {
+      const [lx,,lz] = point(side*t,1.53), [tx,,tz] = point(side*t,0.78);
+      drawSiteCutoffLight(mesh,[lx,stairHeight(t)-0.095,lz],[tx,tz],{
+        angle,height:0.76,width:0.59,length:1.50,opacity:0.45,inside:true,
+        surface:(u,v) => stairHeight(along([u,v])), accepts:p =>
+          Math.abs(cross(p)) < 0.60 && along(p) > -1.3 && along(p) < 1.31+run });
+    }
+  }
+  const [x,,z] = point(near*side,0.8), [a,,b] = point((near+1)*side,0.8), angle = Math.atan2(b-z,a-x),
+    along = ([u,v]) => (u-x)*Math.cos(angle)+(v-z)*Math.sin(angle),
+    cross = ([u,v]) => (v-z)*Math.cos(angle)-(u-x)*Math.sin(angle);
+  for (let t = 0.88; t < dockLength-0.55; t += 3.15) {
+    const s = (near+t)*side, [lx,,lz] = point(s,1.45), [tx,,tz] = point(s,0.80);
+    drawSiteCutoffLight(mesh,[lx,dockLevel,lz],[tx,tz],{ angle,height:0.80,width:0.62,length:1.76,opacity:0.47,inside:true,
+      accepts:p => Math.abs(cross(p)) < 0.70 && along(p) > 0 && along(p) < dockLength });
+  }
 }
 
 // Light the outer jambs of the two public entries. The hood stays outside the wall and throws down toward the threshold.
@@ -127,7 +189,7 @@ function drawSiteRideBoardingLights(mesh, plan, attractions) {
     }
   }
   for (const ride of [...attractions.docks,...attractions.swings,...(attractions.bumpers ?? [])].filter(Boolean)) {
-    const access = ride.approach, [station,y] = access.levels[0], side = access.width/2+0.14,
+    const access = ride.approach, [station,y] = access.levels[0], side = access.width/2+0.28,
       p = siteLine(access.at(station),access.axis,side)(0.65), target = access.at(station+0.62);
     if (!plan.water.overlaps(p,0.20))
       drawSiteCutoffLight(mesh,[p[0],y,p[1]],target,{ height:1.15,angle:access.axis,width:0.66,length:1.43,

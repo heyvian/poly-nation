@@ -127,11 +127,12 @@ function siteCrossingAngle(water, anchor, fallback, reach) {
 }
 
 // Find a dry bearing beyond each bank so the transfer row can carry the core over the canal.
-function siteGirderRow(position, angle, offset, radius, water, terrain, reach) {
+function siteGirderRow(position, angle, offset, radius, water, terrain, reach, bearingClearance) {
   const at = siteLine(position, angle, offset), half = Math.sqrt(radius ** 2 - offset ** 2),
     dry = (station) => {
       const point = at(station);
-      return point.every((value) => Math.abs(value) < terrain.size / 2 - 2) && !water.overlaps(point, 1.45);
+      return point.every((value) => Math.abs(value) < terrain.size / 2 - 2) && !water.overlaps(point, 1.45) &&
+        !bearingClearance?.overlaps(point, 1.45);
     },
     findBank = (edge, direction) => {
       for (let station = edge + direction * 1.55; Math.abs(station) < reach; station += direction * 0.5)
@@ -158,7 +159,7 @@ function siteGirderRow(position, angle, offset, radius, water, terrain, reach) {
   return { at, angle, offset, half, transfers, supports, unresolved };
 }
 
-function siteChannelStructure(position, radius, mast, water, terrain, bearing, anchor) {
+function siteChannelStructure(position, radius, mast, water, terrain, bearing, anchor, bearingClearance) {
   const reach = Math.max(110, radius * 2.6), angle = siteCrossingAngle(water, anchor, bearing + Math.PI / 2, reach),
     offsets = [-0.7, -0.35, 0, 0.35, 0.7].map(fraction => radius * fraction);
   let offset = 0;
@@ -172,7 +173,8 @@ function siteChannelStructure(position, radius, mast, water, terrain, bearing, a
   const mastCrossing = mast > 0 && water.overlaps(position, mast + 1.65);
   if (mastCrossing) for (const edge of [-mast, mast])
     if (!offsets.some(station => Math.abs(station - edge) < 0.5)) offsets.push(edge);
-  const rows = (anchor ? offsets : [0]).map(station => siteGirderRow(position, angle, station, radius, water, terrain, reach));
+  const rows = (anchor ? offsets : [0]).map(station =>
+    siteGirderRow(position, angle, station, radius, water, terrain, reach, bearingClearance));
   return { angle, offset, mastCrossing, rows, depth: Math.max(0.46, ...rows.flatMap(row => row.transfers.map(span => span.depth))) };
 }
 
@@ -667,7 +669,7 @@ function siteOutdoorCanalLookout(model, water, position, bearing) {
 }
 
 // Follow the core's column axes. Use bank-supported transfers where direct bearings would land in the canal.
-function siteCoreBearings(model, terrain, position, bearing, water, radius, rows, rowAngle, reach) {
+function siteCoreBearings(model, terrain, position, bearing, water, radius, rows, rowAngle, reach, bearingClearance) {
   const grid = buildSupportGrid(model), c = Math.cos(rowAngle), s = Math.sin(rowAngle),
     columns = grid.axes.flatMap((axis) => ['inner', 'outer'].flatMap((side) => {
       if (!axis.active[side]) return [];
@@ -693,7 +695,7 @@ function siteCoreBearings(model, terrain, position, bearing, water, radius, rows
     }
     let support = find();
     if (!support || support.distance > 5.5) {
-      const row = siteGirderRow(position, rowAngle, offset, radius, water, terrain, reach);
+      const row = siteGirderRow(position, rowAngle, offset, radius, water, terrain, reach, bearingClearance);
       if (row.transfers.length) rows.push(row);
       support = find();
     }
@@ -726,9 +728,11 @@ function siteFoundationPlan(model, terrain, {
     lookouts = districtAnchor && lookout !== 'outdoor' ? siteCanalLookouts(model, district, position, angle) : [],
     outdoor = lookout !== 'atrium' ? siteOutdoorCanalLookout(model, district, position, angle) : null,
     mastRadius = model.feature.ride?.towerRadius ?? 0,
-    channel = siteChannelStructure(position, radius, mastRadius, districtAnchor ? district : water, terrain, angle, anchor),
+    wingSupportClearance = boatBay ? siteFoundationWater({ proposed: [...siteFirehallFootprints(boatBay), boatBay.connection.outline, boatBay.clearance]
+      .filter(Boolean).flatMap(([a,b,c,d]) => [[a,b,c],[a,c,d]]) }, position, reach + radius) : null,
+    channel = siteChannelStructure(position, radius, mastRadius, districtAnchor ? district : water, terrain, angle, anchor, wingSupportClearance),
     { rows, angle: rowAngle, offset: crossingOffset, mastCrossing } = channel,
-    { grid, columns, lateralBays, transferredColumns } = siteCoreBearings(model, terrain, position, angle, water, radius, rows, rowAngle, reach),
+    { grid, columns, lateralBays, transferredColumns } = siteCoreBearings(model, terrain, position, angle, water, radius, rows, rowAngle, reach, wingSupportClearance),
     mastSeats = mastCrossing ? rows.filter((row) => Math.abs(row.offset) <= mastRadius + 0.5 &&
       row.transfers.some(({ from, to }) => from < 0 && to > 0)) : [],
     transfers = rows.flatMap(row => row.transfers.filter(span => span.coreBearing ||
@@ -736,8 +740,6 @@ function siteFoundationPlan(model, terrain, {
     crosses = Boolean(anchor),
     ground = water.overlaps(position, envelope) ? siteGroundStorey(model, terrain, position, angle, radius, water) : null,
     groundAtPin = siteTerrainHeight(terrain, ...position), crane = model.crane,
-    wingSupportClearance = boatBay ? siteFoundationWater({ proposed: [...siteFirehallFootprints(boatBay), boatBay.connection.outline, boatBay.clearance]
-      .filter(Boolean).flatMap(([a,b,c,d]) => [[a,b,c],[a,c,d]]) }, position, reach + radius) : null,
     context = registration && siteDistrictObstacles(registration, terrain, districtSurface),
     network = registration && siteDistrictVectors(registration, WEST_VILLAGE_CIRCULATION),
     moatBounds = craneMoatBounds(crane),
@@ -925,7 +927,8 @@ function drawSitePiledWall(mesh, at, tangent, run, terrain, top, concrete, cap, 
   }
 }
 
-function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = 2, dryGeometry = null, winter = false, atrium = null, movingBarge = false) {
+function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = 2, dryGeometry = null,
+  winter = false, atrium = null, movingBarge = false, liveHall = false) {
   const { floor, foundation, terrain, water, radius, position, columns, foundationRings } = plan,
     concrete = rgb('#b3b1a1'), stone = rgb('#a6a28f'), steel = rgb('#546e65'), paving = sitePavingColor(winter),
     rail = rgb('#475e57'), beamTop = floor - SITE_PLATFORM_BEAM_TOP;
@@ -1118,7 +1121,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
     const route = { ...room.route, width: 1.9 };
     slab(route, outer, level, route.nodes[0][0], level);
   }
-  drawFittedFirehall(mesh, model, plan, { winter });
+  drawFittedFirehall(mesh, model, plan, { winter, liveHall });
   for (const access of plan.accesses) {
     mesh.mark('Site_Access_Lobby_Walks', 'Graded approaches to the ground-floor lobbies');
     for (const route of access.innerWalk ? [access.innerWalk, access] : [access]) {

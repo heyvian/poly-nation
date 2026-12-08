@@ -650,6 +650,7 @@ const siteWorkspace = (() => {
     if (!terrain) return { mesh: assembly, motion: null };
     const plan = supportPlan(model), placed = placedModel(model),
       features = fittedSiteAttractions(plan),
+      dispatch = staticScene ? null : siteFirehallDispatch(plan.boatBay,winter),
       attractionCuts = siteBankAccessCuts(features),
       study = districtWalkingStudy(placed, features),
       walking = staticScene ? null : districtNetwork(placed, features),
@@ -658,7 +659,7 @@ const siteWorkspace = (() => {
       mesh = siteAssemblyMesh(assembly, terrain, {
         ...sceneOptions(features), ...(forRender ? { showContours: false, showWater: true, showParcel: false } : {}),
         model, supportPlan: plan, contextRadius, winter, attractionCuts, districtWalkCuts: walking?.cuts,
-        iceOpening: winter ? siteIceOpening(features.wheel) : null
+        iceOpening: winter ? siteIceOpening(features.wheel) : null, liveHall:Boolean(dispatch)
       });
     prepareModuleLights(mesh);
     const { pathRooms = [], landscape: original = siteLandscapeFit(placed, plan, features, registration) } = study ?? {},
@@ -684,8 +685,9 @@ const siteWorkspace = (() => {
     mesh.siteCargoFlight = airship;
     const motion = { features, airship, terrain, canal:canal.routes, crane:placed.crane, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
       time: 0, phase: staticScene || nativeMotion ? 0 : attractionTime, winter,
-      exchange: mesh.craneExchange };
+      exchange: mesh.craneExchange, dispatch };
     drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter, nativeMotion);
+    drawSiteFirehallDispatch(mesh,dispatch,motion.phase,nativeMotion);
     if (!motion.exchange?.refs.has('blimp-hull'))
       drawSiteCargoBlimp(mesh, airship, motion.phase, nativeMotion);
     if (staticScene) return { mesh, motion: null };
@@ -768,6 +770,7 @@ const siteWorkspace = (() => {
     attractionTime = (motion.phase += elapsed);
     const moving = meshBuilder();
     drawSiteAttractions(moving, features, terrain, motion.phase, true, wheelOBJ, motion.winter);
+    drawSiteFirehallDispatch(moving,motion.dispatch,motion.phase);
     drawSiteCargoBlimp(moving, airship, motion.phase);
     for (const kind of ['solid', 'glass', 'lines']) {
       const vertices = mesh[kind], start = starts[kind];

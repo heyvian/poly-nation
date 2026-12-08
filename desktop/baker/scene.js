@@ -126,7 +126,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       size = distance < 140 ? 30 : distance < 400 ? 105 : 230;
     return [size,Math.floor(u/size),Math.floor(y/35),Math.floor(v/size)].join('_');
   };
-  const solidBlock = /^(Assembly_|Crane_Cycle_Dock_Shutter|Crane_Cycle_Ground_Cribs|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|Canal_Concrete|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_.*(?:Dock|Stair)|Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure|Quay_Stair|Roof_)))/;
+  const solidBlock = /^(Assembly_|Crane_Cycle_Dock_Shutter|Crane_Cycle_Ground_Cribs|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|Canal_Concrete|Canal_Atrium_(?:Water_Stair|Dock$|Public_Landing|Walk_Connector|Ground_Bridge)|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_(?:Canal_Swing_Structure|Swing_Boat_Control|.*(?:Dock|Stair))|Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure|Quay_Stair|Roof_)))/;
   const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
   const under = (layer, kind, vertices, i) => {

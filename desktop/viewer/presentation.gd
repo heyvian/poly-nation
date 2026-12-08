@@ -7,6 +7,7 @@ signal replay_requested
 
 const Graphics = preload("res://presentation_graphics.gd")
 const Drone = preload("res://drone_camera.gd")
+const Weather = preload("res://weather.gd")
 const VIEW_FILE := "user://presentation-views.cfg"
 
 const INK := Color("#26322f")
@@ -23,7 +24,7 @@ const SLIDE_CONDITIONS := {
 	"dr06":{"season":"summer","weather":"clear","minute":995},
 	"drParcel4":{"season":"summer","weather":"clear","minute":835},
 	"dr07":{"season":"winter","weather":"clear","minute":1010},
-	"dr08":{"season":"summer","weather":"partly","minute":1015},
+	"dr08":{"season":"summer","weather":"clear","minute":1260},
 	"dr09":{"season":"summer","weather":"clear","minute":720},
 	"dr10":{"season":"summer","weather":"overcast","minute":910},
 	"drStructure":{"season":"summer","weather":"clear","minute":540},
@@ -45,6 +46,7 @@ var scroll: ScrollContainer
 var topic: OptionButton
 var viewpoint: OptionButton
 var transition: OptionButton
+var departure: OptionButton
 var previous: Button
 var next: Button
 var position_label: Label
@@ -62,10 +64,21 @@ var rehearsing := false
 var warmed := false
 var project_key := ""
 var saved_views := ConfigFile.new()
+var editing_presentation := false
 var editing_view := false
 var flight := Drone.new()
+var edit_button: Button
+var editor_panel: PanelContainer
 var view_controls: HBoxContainer
-var drone_controls: HBoxContainer
+var transition_controls: HFlowContainer
+var drone_controls: VBoxContainer
+var edit_lens: SpinBox
+var edit_season: OptionButton
+var edit_weather: OptionButton
+var edit_fixed_time: CheckBox
+var edit_time: HSlider
+var edit_clock: Label
+var season_status: Label
 var reset_view: Button
 var view_help: Label
 var view_hint: PanelContainer
@@ -151,6 +164,9 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	left.add_child(tools)
 	prep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tools.add_child(prep)
+	edit_button = ui.button("Edit presentation",_toggle_editing)
+	_style_control(edit_button)
+	tools.add_child(edit_button)
 	fullscreen_button = ui.button("Full screen",func(): fullscreen_requested.emit())
 	fullscreen_button.tooltip_text = "Toggle full-screen presentation · F11"
 	_style_control(fullscreen_button)
@@ -188,17 +204,22 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	stage.add_child(cover)
 	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	editor_panel = PanelContainer.new()
+	editor_panel.add_theme_stylebox_override("panel",Graphics.panel(Graphics.PAPER,10.0))
+	stage.add_child(editor_panel)
+	editor_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	editor_panel.offset_left = 10
+	editor_panel.offset_top = 10
+	editor_panel.offset_right = -10
+	var editor_rows := VBoxContainer.new()
+	editor_panel.add_child(editor_rows)
 	var lower := PanelContainer.new()
 	lower.add_theme_stylebox_override("panel",ui.panel_style(SIDE_TOP))
 	right.add_child(lower)
 	var lower_rows := VBoxContainer.new()
 	lower.add_child(lower_rows)
 	view_controls = HBoxContainer.new()
-	lower_rows.add_child(view_controls)
-	var live := _label("Live view",15,INK)
-	live.autowrap_mode = TextServer.AUTOWRAP_OFF
-	live.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	view_controls.add_child(live)
+	editor_rows.add_child(view_controls)
 	viewpoint = OptionButton.new()
 	_style_control(viewpoint)
 	viewpoint.custom_minimum_size.y = 39
@@ -209,22 +230,21 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 		_stop_rehearsal()
 		_frame(index))
 	view_controls.add_child(viewpoint)
-	transition = OptionButton.new()
-	_style_control(transition)
-	transition.custom_minimum_size.y = 39
-	transition.tooltip_text = "How to arrive at this slide from the previous view."
-	transition.add_item("Fly")
-	transition.add_item("Fade")
-	transition.item_selected.connect(_set_transition)
-	view_controls.add_child(transition)
 	var drone_button: Button = ui.button("Drone",_begin_drone)
-	drone_button.tooltip_text = "Fly the live camera to compose a view for this slide."
+	drone_button.tooltip_text = "Set a drone view, lens angle and lighting for this slide."
 	_style_control(drone_button)
 	view_controls.add_child(drone_button)
 	reset_view = ui.button("Reset",_reset_saved_view)
-	reset_view.tooltip_text = "Remove this slide’s saved view and return to its fitted view."
+	reset_view.tooltip_text = "Restore this slide’s fitted view and original lighting."
 	_style_control(reset_view)
 	view_controls.add_child(reset_view)
+	transition_controls = HFlowContainer.new()
+	transition_controls.add_theme_constant_override("h_separation",12)
+	editor_rows.add_child(transition_controls)
+	transition = _transition_choice("Arrival",["Fly","Fade"],false)
+	transition.tooltip_text = "Used when the slide you’re leaving follows this slide’s arrival setting."
+	departure = _transition_choice("Departure",["Use arrival","Fly","Fade"],true)
+	departure.tooltip_text = "Fly or fade from this slide, or follow the destination slide’s arrival setting."
 	programme_legend = HFlowContainer.new()
 	programme_legend.add_theme_constant_override("h_separation",12)
 	lower_rows.add_child(programme_legend)
@@ -242,19 +262,56 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	_style_control(replay)
 	playback_row.add_child(replay)
 	playback_row.hide()
-	drone_controls = HBoxContainer.new()
-	lower_rows.add_child(drone_controls)
-	var editing := _label("Frame this slide",15,INK)
+	drone_controls = VBoxContainer.new()
+	editor_rows.add_child(drone_controls)
+	var edit_actions := HBoxContainer.new()
+	drone_controls.add_child(edit_actions)
+	var editing := _label("Slide view",15,INK)
 	editing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	editing.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	drone_controls.add_child(editing)
-	var set_view: Button = ui.button("Set view",_save_drone_view)
+	edit_actions.add_child(editing)
+	var set_view: Button = ui.button("Save view",_save_drone_view)
 	_style_control(set_view)
-	drone_controls.add_child(set_view)
+	edit_actions.add_child(set_view)
 	var cancel: Button = ui.button("Cancel",_cancel_drone)
 	_style_control(cancel)
-	drone_controls.add_child(cancel)
-	drone_controls.hide()
+	edit_actions.add_child(cancel)
+	var settings := HFlowContainer.new()
+	drone_controls.add_child(settings)
+	var lens_row := HBoxContainer.new()
+	settings.add_child(lens_row)
+	var lens_label := _label("Lens angle",13,INK)
+	lens_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lens_row.add_child(lens_label)
+	edit_lens = SpinBox.new()
+	edit_lens.min_value = 1.0
+	edit_lens.max_value = 178.9
+	edit_lens.step = 0.1
+	edit_lens.suffix = "°"
+	edit_lens.tooltip_text = "Vertical field of view. A higher angle shows more of the scene."
+	edit_lens.value_changed.connect(func(angle): camera.fov = angle)
+	lens_row.add_child(edit_lens)
+	edit_season = _editor_choice(settings,["Slide season","Summer","Winter"])
+	edit_weather = _editor_choice(settings,["Slide weather"]+Weather.LABELS)
+	var clock_row := HBoxContainer.new()
+	drone_controls.add_child(clock_row)
+	edit_fixed_time = CheckBox.new()
+	edit_fixed_time.text = "Set time"
+	edit_fixed_time.toggled.connect(func(_on): _preview_drone_conditions())
+	clock_row.add_child(edit_fixed_time)
+	edit_time = HSlider.new()
+	edit_time.max_value = 1439
+	edit_time.tooltip_text = "Local time in Calgary"
+	edit_time.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit_time.value_changed.connect(func(_minute): _preview_drone_conditions())
+	clock_row.add_child(edit_time)
+	edit_clock = _label("",13,MUTED)
+	edit_clock.custom_minimum_size.x = 43
+	edit_clock.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	clock_row.add_child(edit_clock)
+	season_status = _label("",13,MUTED)
+	drone_controls.add_child(season_status)
+	_sync_edit_controls()
 	view_hint = PanelContainer.new()
 	view_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	view_hint.add_theme_stylebox_override("panel",Graphics.panel(Color("#f5f5edeb"),9.0))
@@ -275,6 +332,45 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 			_release_drone_mouse())
 	saved_views.load(VIEW_FILE)
 	hide()
+
+func _editor_choice(parent: Control, labels: Array) -> OptionButton:
+	var choice := OptionButton.new()
+	_style_control(choice)
+	for label in labels:
+		choice.add_item(label)
+	choice.item_selected.connect(func(_index): _preview_drone_conditions())
+	parent.add_child(choice)
+	return choice
+
+func _transition_choice(caption: String, labels: Array, leaving: bool) -> OptionButton:
+	var row := HBoxContainer.new()
+	transition_controls.add_child(row)
+	var label := _label(caption,13,INK)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(label)
+	var choice := OptionButton.new()
+	_style_control(choice)
+	for text in labels:
+		choice.add_item(text)
+	choice.item_selected.connect(func(index): _set_transition(index,leaving))
+	row.add_child(choice)
+	return choice
+
+func _sync_edit_controls() -> void:
+	edit_button.text = "Present" if editing_presentation else "Edit presentation"
+	prep.visible = editing_presentation
+	editor_panel.visible = editing_presentation
+	view_controls.visible = not editing_view
+	transition_controls.visible = not editing_view
+	drone_controls.visible = editing_view
+
+func _toggle_editing() -> void:
+	if editing_view:
+		_cancel_drone()
+	if rehearsing:
+		_stop_rehearsal()
+	editing_presentation = not editing_presentation
+	_sync_edit_controls()
 
 func configure(content: Array, initial: String, key: String, has_swing := false, district := false, has_exchange := false, winter := false) -> void:
 	_stop_rehearsal()
@@ -334,6 +430,9 @@ func _add_look(views: Array, base: Dictionary, label: String, conditions: Dictio
 
 func needs_alternate_season(season: String) -> bool:
 	for slide in slides:
+		var stored: Variant = saved_views.get_value(project_key,str(slide.id),{})
+		if stored is Dictionary and stored.get("conditions",{}).get("season",season) != season:
+			return true
 		for shot in slide.views:
 			if shot.get("look",{}).get("season",season) != season:
 				return true
@@ -343,6 +442,8 @@ func open() -> void:
 	if slides.is_empty() or active:
 		return
 	active = true
+	editing_presentation = false
+	_sync_edit_controls()
 	camera.far = main_view.far
 	camera.near = main_view.near
 	var main := main_view.get_viewport()
@@ -377,9 +478,7 @@ func handle(event: InputEvent) -> void:
 	if editing_view:
 		if _handle_drone(event):
 			get_viewport().set_input_as_handled()
-			return
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			return
+		return
 	elif seated and not flying and _handle_seated(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -488,8 +587,11 @@ func mark_exchange(loads: Array[Vector3]) -> void:
 
 func set_playback_status(text: String, can_replay := false) -> void:
 	playback_label.text = text
-	replay.visible = can_replay
-	playback_row.visible = not text.is_empty() and not editing_view
+	replay.visible = can_replay and not editing_view
+	playback_row.visible = not text.is_empty()
+	if editing_view:
+		season_status.text = text if text.begins_with("Preparing") or text.ends_with("unavailable") else ""
+		season_status.visible = not season_status.text.is_empty()
 
 func _style_control(control: Control) -> void:
 	control.add_theme_color_override("font_focus_color",INK)
@@ -505,6 +607,7 @@ func _navigate(index: int) -> void:
 
 func _show_slide(index: int, animate: bool) -> void:
 	_end_drone()
+	var from := current
 	current = clampi(index,0,slides.size()-1)
 	var slide: Dictionary = slides[current]
 	topic.select(current)
@@ -515,7 +618,8 @@ func _show_slide(index: int, animate: bool) -> void:
 	scroll.set_deferred("scroll_vertical",0)
 	_refresh_views()
 	transition.select(_transition())
-	_frame(0,animate)
+	departure.select(_departure(current))
+	_frame(0,animate,_move_transition(from,current))
 
 func _views() -> Array:
 	var slide: Dictionary = slides[current]
@@ -555,6 +659,18 @@ func _saved_view() -> Dictionary:
 		return {}
 	var views: Array = slides[current].views
 	var conditions: Dictionary = {} if views.is_empty() else views[0].get("look",{}).duplicate()
+	var saved: Variant = view.get("conditions",{})
+	var overrides := {}
+	if saved is Dictionary:
+		if saved.get("season","") in ["summer","winter"]:
+			overrides.season = saved.season
+		if saved.get("weather","") in Weather.ORDER:
+			overrides.weather = saved.weather
+		if (saved.get("minute") is int or saved.get("minute") is float) and float(saved.minute) >= 0 and float(saved.minute) < 1440:
+			overrides.minute = int(saved.minute)
+	if not overrides.is_empty():
+		conditions.merge(overrides,true)
+		conditions["slide_overrides"] = overrides
 	var label := "Saved view"
 	if conditions.get("kind") == "gantry":
 		conditions["saved_camera"] = true
@@ -572,16 +688,29 @@ func _save_views() -> Error:
 		DirAccess.remove_absolute(pending)
 	return status
 
-func _transition() -> int:
-	return int(saved_views.get_value(project_key,"transition/"+str(slides[current].id),"fly") == "fade")
+func _transition(index := -1) -> int:
+	var slide: Dictionary = slides[current if index == -1 else index]
+	return int(saved_views.get_value(project_key,"transition/"+str(slide.id),"fly") == "fade")
 
-func _set_transition(index: int) -> void:
-	var key := "transition/"+str(slides[current].id)
-	var previous: Variant = saved_views.get_value(project_key,key,"fly")
-	saved_views.set_value(project_key,key,"fade" if index == 1 else "fly")
+func _departure(index: int) -> int:
+	var choice: Variant = saved_views.get_value(project_key,"departure/"+str(slides[index].id),"arrival")
+	return maxi(0,["arrival","fly","fade"].find(choice))
+
+func _move_transition(from: int, to: int) -> int:
+	var leaving := _departure(from) if from != to else 0
+	return leaving-1 if leaving > 0 else _transition(to)
+
+func _set_transition(index: int, leaving: bool) -> void:
+	var key := ("departure/" if leaving else "transition/")+str(slides[current].id)
+	var options := ["arrival","fly","fade"] if leaving else ["fly","fade"]
+	var previous: Variant = saved_views.get_value(project_key,key,options[0])
+	saved_views.set_value(project_key,key,options[index])
 	if _save_views() != OK:
 		saved_views.set_value(project_key,key,previous)
-		transition.select(_transition())
+		if leaving:
+			departure.select(_departure(current))
+		else:
+			transition.select(_transition())
 		view_help.text = "Studio couldn’t save the transition. Try again."
 		view_hint.show()
 
@@ -604,16 +733,50 @@ func _begin_drone() -> void:
 	_stop_motion()
 	editing_view = true
 	seat_drag = false
+	var lens := float(_flight_frame().fov)
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	camera.near = main_view.near
 	camera.far = main_view.far
-	playback_row.hide()
+	camera.fov = lens
+	edit_lens.set_value_no_signal(lens)
+	var shot: Dictionary = _views()[shot_index]
+	var edit_conditions: Dictionary = shot.get("look",{})
+	var overrides: Dictionary = edit_conditions.get("slide_overrides",{})
+	edit_season.select(["","summer","winter"].find(overrides.get("season","")))
+	edit_weather.select(Weather.ORDER.find(overrides.get("weather",""))+1)
+	edit_fixed_time.set_pressed_no_signal(overrides.has("minute"))
+	edit_time.set_value_no_signal(float(edit_conditions.get("minute",720)))
+	_show_edit_clock()
+	season_status.hide()
+	replay.hide()
 	flight.start(camera)
 	marker.hide()
 	_clear_pins()
-	view_controls.hide()
-	drone_controls.show()
+	_sync_edit_controls()
 	_release_drone_mouse()
+
+func _show_edit_clock() -> void:
+	var minute := int(edit_time.value)
+	edit_clock.text = "%02d:%02d" % [floori(minute/60.0), minute%60]
+	edit_time.editable = edit_fixed_time.button_pressed
+
+func _edited_conditions() -> Dictionary:
+	var values := {}
+	if edit_season.selected > 0:
+		values.season = "summer" if edit_season.selected == 1 else "winter"
+	if edit_weather.selected > 0:
+		values.weather = Weather.ORDER[edit_weather.selected-1]
+	if edit_fixed_time.button_pressed:
+		values.minute = int(edit_time.value)
+	return values
+
+func _preview_drone_conditions() -> void:
+	_show_edit_clock()
+	var options: Dictionary = slides[current].views[0].get("look",{}).duplicate()
+	options.merge(_edited_conditions(),true)
+	options.erase("kind")
+	options["drone_preview"] = true
+	shot_selected.emit(options)
 
 func _release_drone_mouse() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -626,8 +789,7 @@ func _end_drone() -> void:
 	if editing_view:
 		editing_view = false
 		_release_drone_mouse()
-		drone_controls.hide()
-		view_controls.show()
+		_sync_edit_controls()
 	view_hint.hide()
 
 func _cancel_drone() -> void:
@@ -635,7 +797,7 @@ func _cancel_drone() -> void:
 	_frame(shot_index,false)
 
 func _save_drone_view() -> void:
-	if not _store_view({"transform":camera.global_transform,"fov":camera.fov}):
+	if not _store_view({"transform":camera.global_transform,"fov":camera.fov,"conditions":_edited_conditions()}):
 		return
 	_end_drone()
 	_refresh_views()
@@ -654,9 +816,9 @@ func _handle_drone(event: InputEvent) -> bool:
 		flight.look(camera,event.relative)
 		return true
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and \
-			stage.get_global_rect().has_point(event.position):
+			stage.get_global_rect().has_point(event.position) and not editor_panel.get_global_rect().has_point(event.position):
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		view_help.text = "WASD to move · Q/E for height · Shift to speed up · Enter to set · Esc to release"
+		view_help.text = "WASD to move · Q/E for height · Shift to speed up · Enter to save · Esc to release"
 		return true
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE:
@@ -678,7 +840,7 @@ func _label(text: String, size: int, color: Color) -> Label:
 	item.add_theme_color_override("font_color",color)
 	return item
 
-func _frame(index: int, animate := true) -> void:
+func _frame(index: int, animate := true, transition_mode := -1) -> void:
 	var views := _views()
 	if index < 0 or index >= views.size():
 		return
@@ -697,7 +859,7 @@ func _frame(index: int, animate := true) -> void:
 		return
 	marker.hide()
 	_clear_pins()
-	if _transition() == 0:
+	if (transition_mode if transition_mode >= 0 else _transition()) == 0:
 		_fly_to(destination)
 	else:
 		_fade_to(destination)

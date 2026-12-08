@@ -443,15 +443,16 @@ function drawSiteFirehallQuayAccess(mesh, bay, access, concrete, steel, paving) 
 }
 
 // Model sheets use the same hall and deck as the site views, in the core's local datum.
-function drawFittedFirehall(mesh, model, plan, { winter = false, local = false } = {}) {
+function drawFittedFirehall(mesh, model, plan, { winter = false, local = false, liveHall = false } = {}) {
   const bay = plan?.boatBay;
   if (!bay) return mesh;
   const target = mesh.mark ? mesh : meshBuilder(), kinds = ['solid', 'glass', 'lines'],
     concrete = rgb('#b3b1a1'), steel = rgb('#546e65'), paving = sitePavingColor(winter),
     starts = local ? Object.fromEntries(kinds.map(kind => [kind, target[kind].length])) : null;
-  drawSiteFirehallBoatHall(target, bay, plan.terrain, concrete, steel, paving, winter);
+  drawSiteFirehallBoatHall(target, bay, plan.terrain, concrete, steel, paving, winter, liveHall);
   drawSiteFirehallJoint(target, bay, model, plan, concrete, steel, paving);
   drawFirehallUpperRooms(target,bay,model,steel,paving);
+  if (!local) drawSiteFirehallLights(target, bay);
   if (starts) for (const kind of kinds)
     placeMotionVertices(target[kind], starts[kind], target[kind].length - starts[kind], plan, true);
   // A Massing mesh already closed its builder. Preserve its group offsets when appending the annex.
@@ -463,12 +464,97 @@ function drawFittedFirehall(mesh, model, plan, { winter = false, local = false }
   return mesh;
 }
 
-function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, winter = false) {
+function siteFirehallDoor(bay) {
+  const { connection, serviceFloor, ceiling, deck, level, boat, rim, berthWidth } = bay,
+    head = Math.min(connection.side === 2 ? serviceFloor - 0.44 : ceiling - 0.38,
+      Math.max(level + boat.airDraft + 0.43, deck + 3.91)),
+    sill = level - 0.062, height = head - sill, rows = Math.ceil(height / 0.36);
+  return { head, sill, height, rows, spacing: height / rows, width: berthWidth + 0.025, face: rim - 0.34 };
+}
+
+function siteFirehallPanelPose(door, distance) {
+  const radius = 0.42, bend = door.height - radius, arc = radius * Math.PI / 2;
+  if (distance <= bend) return [door.face, door.sill + distance, 0];
+  if (distance >= bend + arc) return [door.face - radius - (distance - bend - arc), door.head, Math.PI / 2];
+  const turn = (distance - bend) / radius;
+  return [door.face - radius*(1-Math.cos(turn)), door.head-radius+radius*Math.sin(turn), turn];
+}
+
+function siteFirehallDoorPanel(door, row, opening) {
+  return siteFirehallPanelPose(door,(row+0.5)*door.spacing+(door.height+0.28)*opening);
+}
+
+function drawSiteFirehallPanel(mesh, bay, door, row, offset, opening) {
+  const [s,y,tilt] = siteFirehallDoorPanel(door,row,opening),
+    c = Math.cos(tilt), t = Math.sin(tilt), panel = row % 2 ? rgb('#b36959') : rgb('#a65c4f'),
+    at = (u,v,w) => {
+      const [x,z] = bay.point(s+u*c-v*t,offset+w);
+      return [x,y+u*t+v*c,z];
+    }, thick = 0.052, h = (door.spacing-0.018)/2, w = door.width/2,
+    faces = [-thick, thick].map(u => [at(u,-h,-w),at(u,h,-w),at(u,h,w),at(u,-h,w)]);
+  mesh.quad(...faces[0].slice().reverse(),panel);
+  mesh.quad(...faces[1],panel);
+  for (let i=0; i<4; i++) {
+    const j = (i+1)%4;
+    mesh.quad(faces[0][i],faces[0][j],faces[1][j],faces[1][i],panel);
+  }
+  if (row === door.rows-3) for (const cross of [-1.45,0,1.45]) {
+    const u = thick+0.003, v = h*0.63, a = cross-0.48, b = cross+0.48;
+    mesh.quad(at(u,-v,a),at(u,v,a),at(u,v,b),at(u,-v,b),rgb('#92b3b5'));
+  }
+}
+
+function siteFirehallDispatch(bay, winter) {
+  if (winter || !bay?.clearance) return null;
+  const [x,z] = bay.clearance[1], [a,b] = bay.origin, half = bay.boat.length/2,
+    limit = (x-a)*Math.cos(bay.angle)+(z-b)*Math.sin(bay.angle),
+    lead = bay.rim-half-1.2, out = limit-half-0.40;
+  if (out < bay.rim+half+0.55) return null;
+  const period = 12+bay.slipCenters.length*34, door = siteFirehallDoor(bay),
+    ease = (time,start,stop) => {
+      const t = clamp((time-start)/(stop-start),0,1);
+      return t*t*(3-2*t);
+    };
+  return { bay, door, period, state(index,time) {
+    const phase = mod(time,period)-6-index*34;
+    return {
+      opening: ease(phase,0.7,5.7)-ease(phase,28.2,32.4),
+      center: lead+(out-lead)*(ease(phase,6.2,15.6)-ease(phase,17.1,27.6)),
+      warning: phase >= 0 && phase < 15.6 && mod(phase,1.05) < 0.55
+    };
+  } };
+}
+
+function siteFirehallBeacon(bay, door, offset, lit) {
+  return [bay.rim+(lit ? 0.375 : 0.235),door.head+0.487,offset+0.56];
+}
+
+function drawSiteFirehallDispatch(mesh, dispatch, time, nativeMotion = false) {
+  if (!dispatch) return;
+  const { bay, door } = dispatch, amber = rgb('#ffc259');
+  for (const [i, offset] of bay.slipCenters.entries()) {
+    const { opening, center, warning } = dispatch.state(i,time);
+    mesh.mark('Site_Firehall_Rescue_Boat',`Slip ${i+1}`);
+    markSiteMotionPart(mesh,'Site_Firehall_Rescue_Boat',`fireboat-${i}`,nativeMotion);
+    drawSiteFireboat(mesh,bay,center,offset,bay.level);
+    mesh.mark('Site_Firehall_Bay_Alarm_Lights',`Slip ${i+1}`);
+    markSiteMotionPart(mesh,'Site_Firehall_Bay_Alarm_Lights',`firehall-beacon-${i}`,nativeMotion);
+    const [s,y,cross] = siteFirehallBeacon(bay,door,offset,warning),
+      lens = (u,v) => { const [x,z] = bay.point(s,cross+u); return [x,y+v,z]; };
+    mesh.quad(lens(-.107,-.056),lens(-.107,.056),lens(.107,.056),lens(.107,-.056),amber,mesh.solid,RIDE_LENS);
+    mesh.mark('Site_Firehall_Garage_Doors_Moving',`Slip ${i+1} sectional door`);
+    for (let row=0; row<door.rows; row++) {
+      markSiteMotionPart(mesh,'Site_Firehall_Garage_Doors_Moving',`firehall-door-${i}-${row}`,nativeMotion);
+      drawSiteFirehallPanel(mesh,bay,door,row,offset,opening);
+    }
+  }
+}
+
+function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, winter = false, liveHall = false) {
   if (!bay) return;
   const { back, quayBack, serviceBack, rim, halfWidth, angle, point, level, deck, serviceFloor, ceiling, roofLevel,
     plateDepth, wallThickness, slipCenters, boat, berthWidth, quayWidth, sideLane, connection: joint } = bay,
     walls = rgb('#b7b9af'), siding = rgb('#6c534a'), trim = rgb('#ddba8e'), roof = rgb('#667a73'), glass = rgb('#92b3b5'),
-    red = rgb('#a7483c'), white = rgb('#eadfca'), dark = rgb('#3c514f'),
     box = (along, across, y, width, height, length, color) => {
       const [x, z] = point(along, across);
       mesh.box(x, y, z, width, height, length, angle, color, true);
@@ -481,8 +567,7 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
     fingers = [outerQuays[0], ...slipCenters.slice(1).map((right, i) => (slipCenters[i] + right) / 2), outerQuays[1]],
     frames = [serviceBack + 0.25, quayBack, (back + rim) / 2, rim - 0.30],
     frontEntry = joint.side === 2, roofFace = rim - 0.16,
-    doorHead = Math.min(frontEntry ? serviceFloor - 0.44 : ceiling - 0.38,
-      Math.max(level + boat.airDraft + 0.43, deck + 3.91));
+    door = siteFirehallDoor(bay), doorHead = door.head;
   mesh.mark('Site_Firehall_Boat_Garage_Deck_Surface', 'Service quay and parallel finger piers');
   transverse((back + quayBack) / 2, -halfWidth, halfWidth, deck - 0.26, back - quayBack, 0.26, paving);
   for (const cross of fingers) {
@@ -637,50 +722,72 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
       box(roofFace+.235,side,doorHead+.10,.17,Math.max(.10,ceiling-doorHead-.10),.19,steel);
   }
   // The service basin stays wet under the doors. Tracks and raised panels leave the boat openings unobstructed.
-  const sill = level - 0.062, doorHeight = doorHead - sill, rows = Math.ceil(doorHeight / 0.48),
-    spacing = doorHeight / rows, width = berthWidth + 0.025, track = rgb('#63736f'),
-    enamel = [rgb('#a65c4f'), rgb('#b36959')], gasket = rgb('#6f4842');
+  const { sill, height: doorHeight, width } = door, track = rgb('#63736f'), hood = rgb('#5a655c'), amber = rgb('#7c4a2c');
   mesh.mark('Site_Firehall_Garage_Door_Tracks', 'Galvanized jamb guides and overhead tracks at each slip');
   for (const offset of slipCenters) for (const side of [-1, 1]) {
     const cross = offset + side * (width / 2 + 0.055);
-    box(rim - 0.37, cross, sill, 0.105, doorHeight + 0.08, 0.14, track);
-    longitudinal(rim - doorHeight - 0.6, rim - 0.31, cross, doorHead + 0.055, 0.105, 0.12, track);
+    const bend = doorHeight - 0.42;
+    const guide = d => {
+      const [s,y] = siteFirehallPanelPose(door,d);
+      return vertex(s,cross,y);
+    };
+    let start = vertex(door.face,cross,sill);
+    for (const d of [bend, bend+0.22, bend+0.44, bend+0.66, doorHeight*2+0.51]) {
+      const end = guide(d);
+      drawAssemblyMember(mesh,start,end,0.074,track);
+      start = end;
+    }
   }
-  for (const [index, offset] of slipCenters.entries()) {
-    const open = siteFirehallDoorRaised(bay,index);
-    mesh.mark(open ? 'Site_Firehall_Garage_Doors_Open' : 'Site_Firehall_Garage_Doors_Closed',
-      `Slip ${index + 1} sectional door · ${open ? 'raised' : 'closed'}`);
-    for (let row = 0; row < rows; row++) {
-      const color = enamel[row % 2], windowBand = row === rows - 3;
-      if (open) {
-        box(rim - 0.53 - (row + 0.5) * spacing, offset, doorHead + 0.06, width, 0.09, spacing - 0.017, color);
-        continue;
-      }
-      const y = sill + row * spacing;
-      box(rim - 0.34, offset, y, width, spacing + 0.006, 0.115, color);
-      if (row) box(rim - 0.275,offset,y,width,0.022,0.023,gasket);
-      if (windowBand) for (const across of [-1.45, 0, 1.45])
-        box(rim - 0.275, offset + across, y + 0.08, 0.96, spacing - 0.16, 0.033, glass);
-      if (!row) box(rim - 0.30, offset, y, width, 0.054, 0.17, gasket);
+  mesh.mark('Site_Firehall_Bay_Alarm_Housings', 'Small amber departure beacons above the slip doors');
+  for (const offset of slipCenters) {
+    box(rim+0.24,offset+0.56,doorHead+0.40,0.27,0.18,0.20,hood);
+    box(rim+0.348,offset+0.56,doorHead+0.427,0.22,0.12,0.026,amber);
+  }
+  if (!liveHall) {
+    for (const [index, offset] of slipCenters.entries()) {
+      const open = siteFirehallDoorRaised(bay,index);
+      mesh.mark(open ? 'Site_Firehall_Garage_Doors_Open' : 'Site_Firehall_Garage_Doors_Closed',
+        `Slip ${index + 1} sectional door · ${open ? 'raised' : 'closed'}`);
+      for (let row = 0; row < door.rows; row++)
+        drawSiteFirehallPanel(mesh,bay,door,row,offset,open ? 1 : 0);
     }
   }
   drawSiteFirehallRoof(mesh, bay, vertex, longitudinal, transverse, roof, siding);
 
   // The same slips show boats afloat in summer and on cradles in winter.
-  const lead = rim - boat.length / 2 - 1.2, hull = [[-0.5, -0.48], [-0.5, 0.48], [0.22, 0.5], [0.41, 0.31], [0.5, 0], [0.41, -0.31], [0.22, -0.5]];
-  const stowed = winter ? Math.max(0, Math.min(boat.draft + 0.06, ceiling - level - 2.91)) : 0,
+  const lead = rim - boat.length / 2 - 1.2,
+    stowed = winter ? Math.max(0, Math.min(boat.draft + 0.06, ceiling - level - 2.91)) : 0,
     hullLevel = level + stowed;
-  const vessels = slipCenters.flatMap((offset,i) => i < bay.tandem ?
-    [[offset,lead],[offset,lead-boat.length-0.75]] : [[offset,lead]]);
-  for (const [index,[offset,center]] of vessels.entries()) {
-    const hullPoint = ([u, v], y, scale = 1) => vertex(center + u * boat.length * scale, offset + v * boat.beam * scale, y);
-    if (winter) mesh.mark('Site_Firehall_Boat_Storage_Hoist',`Hoist ${index + 1}`);
-    if (winter) for (const station of [center - 2.7, center + 2.7]) {
-      transverse(station, offset - boat.beam / 2, offset + boat.beam / 2, hullLevel - boat.draft - 0.08, 0.32, 0.16, steel);
-      for (const side of [-1, 1]) longitudinal(station - 0.08, station + 0.08, offset + side * (boat.beam / 2 + 0.09),
-        hullLevel - boat.draft, 0.07, ceiling - 0.14 - hullLevel + boat.draft, steel);
+  for (const [index, offset] of slipCenters.entries()) {
+    for (const rear of index < bay.tandem ? [false,true] : [false]) {
+      if (liveHall && !rear) continue;
+      const center = rear ? lead-boat.length-0.75 : lead, name = `Slip ${index+1}${rear ? ' reserve' : ''}`;
+      if (winter) {
+        mesh.mark('Site_Firehall_Boat_Storage_Hoist',name);
+        for (const station of [center - 2.7, center + 2.7]) {
+          transverse(station, offset - boat.beam / 2, offset + boat.beam / 2, hullLevel - boat.draft - 0.08, 0.32, 0.16, steel);
+          for (const side of [-1, 1]) longitudinal(station - 0.08, station + 0.08, offset + side * (boat.beam / 2 + 0.09),
+            hullLevel - boat.draft, 0.07, ceiling - 0.14 - hullLevel + boat.draft, steel);
+        }
+      }
+      mesh.mark(winter ? 'Site_Firehall_Winter_Boat_Storage' : 'Site_Firehall_Rescue_Boat',name);
+      drawSiteFireboat(mesh,bay,center,offset,hullLevel,winter);
     }
-    mesh.mark(winter ? 'Site_Firehall_Winter_Boat_Storage' : 'Site_Firehall_Rescue_Boat',`Fireboat ${index + 1}`);
+  }
+}
+
+function drawSiteFireboat(mesh, bay, center, offset, hullLevel, winter = false) {
+    const {boat, point, angle} = bay,
+      red = rgb('#a7483c'), white = rgb('#eadfca'), dark = rgb('#3c514f'), glass = rgb('#92b3b5'), steel = rgb('#546e65'),
+      hull = [[-0.5, -0.48], [-0.5, 0.48], [0.22, 0.5], [0.41, 0.31], [0.5, 0], [0.41, -0.31], [0.22, -0.5]],
+      hullPoint = ([u, v], y, scale = 1) => {
+        const [x,z] = point(center + u*boat.length*scale, offset + v*boat.beam*scale);
+        return [x,y,z];
+      },
+      box = (station, cross, y, width, height, length, color) => {
+        const [x,z] = point(station,cross);
+        mesh.box(x,y,z,width,height,length,angle,color,true);
+      };
     for (let i = 0; i < hull.length; i++) {
       const a = hull[i], b = hull[(i + 1) % hull.length];
       mesh.quad(hullPoint(a, hullLevel - boat.draft + 0.1, 0.74), hullPoint(b, hullLevel - boat.draft + 0.1, 0.74),
@@ -696,7 +803,6 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
     box(center + 3.08, offset, hullLevel + 0.58, 0.27, 0.51, 0.30, steel);
     box(center + 3.21, offset, hullLevel + 1.03, 0.18, 0.15, 0.49, red);
     for (const cross of [-0.72, 0.72]) box(center - 4.17, offset + cross, hullLevel + 0.19, 0.52, 0.74, 0.81, dark);
-  }
 }
 
 // Cut the roof plate around glazed lanterns. The sloping opaque half sheds

@@ -276,6 +276,7 @@ function siteAssemblyMesh(
     showParcel = true,
     districtWalkCuts = null,
     winter = false,
+    liveHall = false,
     iceOpening = null,
     canalWallDetail = true,
     canalGraffiti = true,
@@ -289,7 +290,7 @@ function siteAssemblyMesh(
   // Use the finished grade for the site mesh while keeping the assembly and water on their placement datum.
   const mesh = meshBuilder(), siteMoat = supportPlan?.moat, finishedTerrain = supportPlan?.terrain ?? terrain,
     bounds = contextBounds?.planes ?? (contextRadius ? siteDiskPlanes(position, contextRadius) : null),
-    bankCutsFor = siteDistrictIndex(attractionCuts),
+    bankCutsFor = siteDistrictIndex(attractionCuts.map(cut => cut.wallOpening ?? cut)),
     cleanBanks = supportPlan?.boatBay ? siteFirehallFootprints(supportPlan.boatBay).map(points=>siteDistrictRegion(points).planes) : [],
     graffitiSite = canalWallDetail && canalGraffiti && registration
       ? { registration, position, radius: model?.R ?? 35, coaster: muralCoaster, swing: muralSwing } : null;
@@ -427,7 +428,8 @@ function siteAssemblyMesh(
   const dryGeometry = siteCanalOpening(supportPlan),
     atriumOpening = supportPlan?.anchor && !supportPlan.canalSpan.raised ? siteCanalOpening(supportPlan, true) : null;
   if (supportPlan && includeFoundations)
-    drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth, dryGeometry, winter, assembly.atriumPalette, Boolean(assembly.craneExchange));
+    drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth,
+      dryGeometry, winter, assembly.atriumPalette, Boolean(assembly.craneExchange), liveHall);
   if (supportPlan && includeTerrain) drawSiteRinseMonuments(mesh,supportPlan.rinseMonuments,
     ({bounds:foot})=>!bounds || foot.every(([x,z])=>bounds.every(plane=>drawingDistance([x,0,z],plane)<=0)));
   if (supportPlan && includeTerrain && rinseParks.length)

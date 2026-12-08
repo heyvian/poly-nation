@@ -83,6 +83,23 @@ function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
       return desktopPose(p,desktopYaw(angle));
     });
     desktopDockTrips(motion, placed.sitePlan, tracks, board);
+    const dispatch = motion.dispatch;
+    if (dispatch) {
+      const { bay, door, period } = dispatch, c = Math.cos(bay.angle), s = Math.sin(bay.angle),
+        position = (station,y,cross) => at(bay.point(station,cross),y);
+      for (const [i,offset] of bay.slipCenters.entries()) {
+        desktopTrack(tracks,`fireboat-${i}`,period,0.2,time =>
+          desktopPose(position(dispatch.state(i,time).center,bay.level,offset)));
+        desktopTrack(tracks,`firehall-beacon-${i}`,period,0.105,time =>
+          desktopPose(position(...siteFirehallBeacon(bay,door,offset,dispatch.state(i,time).warning))));
+        for (let row=0; row<door.rows; row++)
+          desktopTrack(tracks,`firehall-door-${i}-${row}`,period,0.28,time => {
+            const [station,y,tilt] = siteFirehallDoorPanel(door,row,dispatch.state(i,time).opening),
+              cos = Math.cos(tilt), sin = Math.sin(tilt);
+            return desktopPose(position(station,y,offset),[c*cos,sin,s*cos],[-c*sin,cos,-s*sin]);
+          });
+      }
+    }
     if (!motion.exchange?.refs.has('blimp-hull')) {
       const duration = airship.duration;
       desktopTrack(tracks,'blimp',duration,0.20,time => {

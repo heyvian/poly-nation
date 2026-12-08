@@ -426,7 +426,10 @@ function drawCanalAtriumEnclosure(mesh, plan, winter = false) {
     drawCanalDockLanding(mesh, plan, portal, sealed);
     if (sealed) drawCanalDockVestibule(mesh, plan, portal);
   }
-  if (canal.portal) drawCanalMooringDock(mesh, plan, canal.portal, canal.otherPortal, winter);
+  if (canal.portal) {
+    drawCanalMooringDock(mesh, plan, canal.portal, canal.otherPortal, winter);
+    drawSiteCanalDockLights(mesh, plan, canal.portal, canal.otherPortal);
+  }
 }
 
 function drawCanalDockVestibule(mesh, plan, portal) {

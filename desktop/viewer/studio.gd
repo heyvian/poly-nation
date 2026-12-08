@@ -21,7 +21,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-08-module-presentation"
+const SCENE_CACHE_EPOCH = "2026-12-08-waterfront-lighting"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const EYE = 1.64
@@ -992,22 +992,32 @@ func _verify_weather() -> bool:
 func _verify_site_life() -> bool:
 	var initial: Dictionary = {}
 	var first := site_motion.clock
+	var longest := 38.0
+	var passenger_routes: Array = scene_meta.get("people",[]).map(func(person): return person.binding)
 	site_motion.clock = 0.0
 	site_motion.advance(0.0)
 	for name in scene_meta.life.tracks:
 		var nodes: Array = site_motion.parts.get(name,[])
-		if nodes.is_empty():
+		if nodes.is_empty() and name not in passenger_routes:
 			_fail("A moving site feature has no bound geometry: " + name)
 			return false
-		initial[name] = nodes[0].transform
-		if scene_meta.life.tracks[name].get("dispatch",false):
+		initial[name] = site_motion.transform_for(name) if nodes.is_empty() else nodes[0].transform
+		var track: Dictionary = scene_meta.life.tracks[name]
+		longest = maxf(longest,float(track.get("duration",0.0)))
+		if track.get("dispatch",false):
 			site_motion.launch(name)
 	var stationary := initial.duplicate()
-	for sample in [9.0,15.0,24.0,38.0]:
+	var samples := [9.0,15.0,24.0,38.0]
+	for second in range(40,ceili(longest),3):
+		samples.append(float(second))
+	for sample in samples:
+		if stationary.is_empty():
+			break
 		site_motion.clock = sample
 		site_motion.advance(1.0)
 		for name in stationary.keys():
-			var current: Transform3D = site_motion.parts[name][0].transform
+			var nodes: Array = site_motion.parts.get(name,[])
+			var current: Transform3D = site_motion.transform_for(name) if nodes.is_empty() else nodes[0].transform
 			if not current.is_equal_approx(initial[name]):
 				stationary.erase(name)
 	if not stationary.is_empty():
@@ -1716,7 +1726,7 @@ func _presentation_shot(look: Dictionary, resume_time := 0.0) -> void:
 		return
 	if presentation_playback.select(look):
 		weather.configure(presentation_playback.visible_scene.metadata.get("weather",{}))
-	if look.get("kind") != "gantry":
+	if look.get("kind") != "gantry" and not look.get("drone_preview",false):
 		_release_exchange_previews()
 	presentation_playback.elapsed = resume_time
 	_set_exchange_shadows(not presentation_playback.cycle.is_empty())
@@ -2396,7 +2406,7 @@ func _update_lights(at: Vector3) -> void:
 			light.position = nearby[i][1]
 			var fixture: Dictionary = nearby[i][2]
 			var outside := bool(fixture.get("outside",false))
-			var target := vec(fixture.target) if outside else light.position + Vector3.DOWN
+			var target := vec(fixture.target) if fixture.has("target") else light.position + Vector3.DOWN
 			light.look_at(target,Vector3.FORWARD)
 			light.light_color = Color("#ffd49a") if outside else Color("#ffead1")
 			light.light_energy = float(fixture.intensity) * (5.5*darkness if outside else 1.82)

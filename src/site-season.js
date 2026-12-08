@@ -483,10 +483,11 @@ function drawSiteSeasonFixtures(mesh, model, plan, attractions, layout, winter, 
     const [x, z] = bay.point(along, across);
     mesh.box(x, y, z, width, height, depth, bay.angle, color, true);
   }, red = rgb('#a64f42');
-  mesh.mark('Site_Firehall_Winter_Sled_Deployment', 'Sled-mounted response equipment at the canal apron');
-  for (const offset of bay.slipCenters.slice(0, 2)) {
-    for (const runner of [-0.39, 0.39]) box(bay.rim + 0.65, offset + runner, bay.level + 0.05, 0.13, 0.13, 2.05, steel);
-    box(bay.rim + 0.65, offset, bay.level + 0.18, 0.95, 0.52, 1.64, red);
+  mesh.mark('Site_Firehall_Winter_Sled_Deployment', 'Sled-mounted response equipment stored by the outer wall');
+  const offset = (bay.connection.side === 1 ? -1 : 1) * (bay.halfWidth - bay.wallThickness - 0.56);
+  for (const station of [bay.rim - 2.85, bay.rim - 5.45]) {
+    for (const runner of [-0.39, 0.39]) box(station, offset + runner, bay.deck + 0.025, 0.13, 0.13, 2.05, steel);
+    box(station, offset, bay.deck + 0.155, 0.95, 0.52, 1.64, red);
   }
   const along = bay.rim - 1.9, across = bay.halfWidth - 2.0, top = bay.roofLevel;
   mesh.mark('Site_Firehall_Winter_Drone_and_Hose', 'Concept hose-carrying drone, reel and building connection cabinet');

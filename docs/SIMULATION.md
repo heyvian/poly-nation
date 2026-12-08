@@ -58,3 +58,5 @@ Heuristic topology and room connectivity, schematic ride loading and elevator us
 ## Connected Firehall
 
 At a linked site, the marine workshop opens directly onto the ground-floor ring corridor. Staff can reach Firehall modules through the same dock and lift network used elsewhere in the core. The workshop is outside the simulated public destination pool.
+
+On open water, a schematic manoeuvre cycles through the fitted slips. An amber beacon flashes about six seconds before the fireboat moves. The sectional door rolls up its tracks and stays raised while the craft leaves and returns along the same launch lane. The boats remain on cradles in winter, and the beacons stay idle. The manoeuvre follows the site's motion setting and leaves the visitor simulation and its scoring alone.

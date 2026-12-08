@@ -1,5 +1,13 @@
 # Changelog
 
+## Studio 1.0.5
+
+- Light the under-core mooring dock, stairs, firehall canopy, and interior work areas with shielded warm fixtures. In summer, each bay's amber beacon flashes before its door opens for a short fireboat departure and return manoeuvre.
+- Move the canal transfer bearings out of the firehall openings and keep winter equipment beside the hall wall. Widen retaining-wall openings at waterfront stairs, keep ride fixtures clear of the walking routes, and make the under-core stairs and dock walkable in Explore.
+- Set presentation slide 12, Cross-pollination, to clear summer evening light at 9:00 p.m. Calgary time and retain its saved camera.
+- Separate Present from Edit presentation. Save each slide's lens angle, season, weather and time with its drone framing, or leave individual conditions on their slide presets.
+- Set Fly or Fade independently on arrival and departure. A departure override takes precedence during the move between slides.
+
 ## Studio 1.0.4
 
 - Attach the gantry and blimp to the module chassis with visible retracting pins. Keep the gantry attached during the dock slide and use a wider sling in the presentation exchange.
