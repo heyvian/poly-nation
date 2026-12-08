@@ -14,7 +14,7 @@ const INK := Color("#26322f")
 const MUTED := Color("#53685f")
 const SLIDE_CONDITIONS := {
 	"drTitle":{"season":"summer","weather":"clear","minute":780},
-	"drSite":{"season":"summer","weather":"windy","minute":960},
+	"drSite":{"season":"summer","weather":"windy","minute":960,"cattail_pair":true},
 	"dr01":{"kind":"framework","season":"summer","weather":"clear","minute":575},
 	"dr02":{"module_colours":true,"season":"summer","weather":"overcast","minute":650},
 	"dr03":{"season":"summer","weather":"partly","minute":860},
@@ -267,6 +267,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	var edit_actions := HBoxContainer.new()
 	drone_controls.add_child(edit_actions)
 	var editing := _label("Slide view",15,INK)
+	editing.autowrap_mode = TextServer.AUTOWRAP_OFF
 	editing.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	editing.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	edit_actions.add_child(editing)
@@ -281,6 +282,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	var lens_row := HBoxContainer.new()
 	settings.add_child(lens_row)
 	var lens_label := _label("Lens angle",13,INK)
+	lens_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	lens_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lens_row.add_child(lens_label)
 	edit_lens = SpinBox.new()
@@ -346,10 +348,13 @@ func _transition_choice(caption: String, labels: Array, leaving: bool) -> Option
 	var row := HBoxContainer.new()
 	transition_controls.add_child(row)
 	var label := _label(caption,13,INK)
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(label)
 	var choice := OptionButton.new()
 	_style_control(choice)
+	choice.custom_minimum_size.y = 39
+	choice.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for text in labels:
 		choice.add_item(text)
 	choice.item_selected.connect(func(index): _set_transition(index,leaving))

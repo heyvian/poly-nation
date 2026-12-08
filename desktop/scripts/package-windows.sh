@@ -22,6 +22,7 @@ cp "$template" "$stage/windows-template.exe"
 printf '\ncustom_template/release="%s"\napplication/file_version="%s.0"\napplication/product_version="%s.0"\n' \
   "$stage/windows-template.exe" "$version" "$version" >> "$stage/viewer/export_presets.cfg"
 ${GODOT_BIN:-godot} --headless --path "$stage/viewer" --editor --import
+${GODOT_BIN:-godot} --headless --path "$stage/viewer" --check-only --script res://studio.gd
 ${GODOT_BIN:-godot} --headless --path "$stage/viewer" --export-release "Windows Desktop" "$stage/Poly Nation Studio.exe"
 (
   cd "$app_root/desktop/baker"

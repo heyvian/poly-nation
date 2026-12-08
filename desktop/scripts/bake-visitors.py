@@ -4,6 +4,7 @@ Run with blender -b -t 2 -P desktop/scripts/bake-visitors.py -- MPFB_SRC SYSTEM_
 See desktop/licenses/STUDIO-VISITORS.txt for the source archives.
 """
 
+import argparse
 import json
 import math
 import struct
@@ -16,9 +17,21 @@ import numpy as np
 from mathutils import Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
-bake_args = sys.argv[sys.argv.index("--") + 1:]
-MPFB, SYSTEM, DRESSES, OUT = map(Path, bake_args[:4])
-requested_cast = set(bake_args[4:])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("mpfb", type=Path)
+parser.add_argument("system", type=Path)
+parser.add_argument("dresses", type=Path)
+parser.add_argument("out", type=Path)
+parser.add_argument("cast", nargs="*")
+parser.add_argument("--walk-profiles", type=Path)
+parser.add_argument("--kiss-profiles", type=Path)
+parser.add_argument("--activity-profiles", type=Path)
+options = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
+MPFB, SYSTEM, DRESSES, OUT = options.mpfb, options.system, options.dresses, options.out
+requested_cast = set(options.cast)
+WALK_PROFILES = json.loads(options.walk_profiles.read_text()) if options.walk_profiles else {}
+KISS_PROFILES = json.loads(options.kiss_profiles.read_text()) if options.kiss_profiles else {}
+ACTIVITY_PROFILES = json.loads(options.activity_profiles.read_text()) if options.activity_profiles else {}
 sys.path.insert(0, str(MPFB))
 # A source checkout uses Blender's ordinary add-on loader.
 extension_path = bpy.utils.extension_path_user
@@ -48,6 +61,18 @@ COMPANION_MUSCLE = {"knit": 0.42, "halter": 0.65}
 ACTIVITY_CAST = {"short", "long", "curly", "cropped", "bald", "braided", "senior-bob", "wavy"}
 ACTIVITY_POSES = ("bench", "bench_kiss", "kiss", "neck", "hold_left", "hold_right", "picnic",
                   "catch", "frisbee", "football", "balance", "balance_step")
+KISS_FRAMES = {"pole_back":13, "pole_front":13, "quick_back":9, "quick_front":9, "blow_kiss":13}
+PAIR_POSES = ("pole_back", "pole_front", "quick_back", "quick_front")
+CAPTURED_ACTIVITIES = {"short":"sitting_drinking", "curly":"sitting_clap", "long":"sitting_cheer",
+                       "cropped":"crouch", "wavy":"soccer_stall"}
+HAND_POSES = ("hold_left", "hold_right")
+WALK_TAKES = {
+    "short": ("mvn325", .86), "long": ("mvn333", .80), "curly": ("mvn334", .78),
+    "cropped": ("mvn238", .53), "bald": ("mvn344", .40), "tied": ("mvn237", .52),
+    "youth": ("mvn329", .47), "braided": ("mvn320", .58), "senior-bob": ("mvn357", .26),
+    "wavy": ("mvn358", .27), "youth-bob": ("mvn332", .42), "knit": ("mvn325", .78),
+    "halter": ("mvn356", .29),
+}
 # CMU trial 02_01, left strike at frame 134 and right at frame 68 (one-based).
 # Average mirrored strides and sample their pelvis lift and sway (metres), hip
 # yaw, relative chest yaw, chest roll and pitch (radians), wrist travel (m),
@@ -148,11 +173,26 @@ def smooth(value):
     return t * t * (3.0 - 2.0 * t)
 
 
-def walk_reference(phase):
-    index = (phase % 1.0) * len(WALK_REFERENCE)
+def sample_cycle(curve, phase):
+    index = (phase % 1.0) * len(curve)
     i, t = math.floor(index), index % 1.0
-    a, b, c, d = WALK_REFERENCE[np.arange(i - 1, i + 3) % len(WALK_REFERENCE)]
+    a, b, c, d = curve[np.arange(i - 1, i + 3) % len(curve)]
     return b + .5*t*(c-a + t*(2*a-5*b+4*c-d + t*(3*(b-c)+d-a)))
+
+def walk_reference(phase):
+    return sample_cycle(WALK_REFERENCE,phase)
+
+def captured_walk(name):
+    take, amount = WALK_TAKES[name]
+    if take not in WALK_PROFILES:
+        return None, 0.0
+    data = np.array(WALK_PROFILES[take], dtype=float)
+    if data.shape != (20,12) or not np.isfinite(data).all():
+        raise ValueError(f"Invalid walking profile {take}")
+    # Long changes of heading and arm elevation belong to the original action.
+    # Keep the gait rhythm within the clearances of the fitted public routes.
+    data[:,1:6] -= np.median(data[:,1:6],axis=0)
+    return data, amount
 
 
 def shoe_soles(coords):
@@ -165,7 +205,7 @@ def shoe_soles(coords):
     return soles
 
 
-def walking_foot(foot, side, phase, scale, sole, walking):
+def walking_foot(foot, side, phase, scale, sole, walking, lift_sample=None):
     rest = foot.bone.head_local
     support = phase <= STANCE
     reach = STRIDE * STANCE / 2
@@ -178,6 +218,10 @@ def walking_foot(foot, side, phase, scale, sole, walking):
         # The same backward velocity at liftoff and contact prevents a world-space snap.
         advance = (2 * smooth(t) - 1) * reach - STRIDE * (1 - STANCE) * t * (1 - t) * (1 - 2 * t)
         lift = 0.070 * math.sin(math.pi * t)**1.75
+        if lift_sample is not None:
+            measured, weight = lift_sample
+            measured = np.clip(measured, 0.0, .13) * math.sin(math.pi*t)**.60
+            lift += (measured-lift)*weight
         roll = TOE_ROLL + (HEEL_ROLL - TOE_ROLL) * smooth(t)
     turn = Quaternion(UP, -side * 0.063) @ Quaternion(RIGHT, roll)
     relative = sole - np.asarray(rest)
@@ -204,10 +248,25 @@ def curl_fingers(bones, suffix, palm, strength):
             aim(bone, direction + inward.normalized() * bend * weight * strength)
 
 
-def activity_wrist(kind, shoulder, side, scale):
+def activity_wrist(kind, shoulder, side, scale, contact, kiss):
+    if kind in PAIR_POSES or kind == "blow_kiss":
+        near = kind.endswith("_back")
+        if near:
+            forward, height, across = (.24, -.15, .12) if side < 0 else (.30, -.39, .045)
+        else:
+            forward, height, across = (.38, -.42, .11) if side < 0 else (.28, -.14, .07)
+        wrist = FRONT * (forward*contact+.045*(1.0-contact)) + UP * (height*contact-.50*(1.0-contact))
+        wrist += RIGHT * (across*side)
+        if kind == "blow_kiss":
+            wrist = FRONT*.03-UP*.51+RIGHT*side*.03
+        if kiss is not None:
+            u,v,w = kiss[6:9] if side < 0 else kiss[9:12]
+            weight = .91 if kind == "blow_kiss" else .63
+            wrist = wrist.lerp(FRONT*np.clip(u,0,.49)+UP*np.clip(v,-.52,.28)+RIGHT*np.clip(w,-.25,.25),weight)
+        return shoulder + wrist/scale
     if kind in ("bench", "bench_kiss", "picnic"):
         return (FRONT * (.28 + side * .034) + UP * (.246 if kind != "picnic" else .41) + RIGHT * side * .122) / scale
-    if kind in ("hold_left", "hold_right"):
+    if kind in HAND_POSES:
         joining = side == (-1 if kind == "hold_left" else 1)
         return shoulder + (FRONT * .063 - UP * (.51 if joining else .55) + RIGHT * side * (.205 if joining else .055)) / scale
     if kind in ("kiss", "neck"):
@@ -220,7 +279,7 @@ def activity_wrist(kind, shoulder, side, scale):
     return shoulder + (FRONT * forward + UP * height + RIGHT * side * across) / scale
 
 
-def pose(arm, kind, t, scale, soles):
+def pose(arm, kind, t, scale, soles, walk_curve, walk_amount):
     bones = arm.pose.bones
     for bone in bones:
         bone.matrix_basis.identity()
@@ -233,9 +292,16 @@ def pose(arm, kind, t, scale, soles):
     # A relaxed glance towards the seatmate, out across the park, then ahead.
     glance = math.cos(cycle)
     breath = math.sin(cycle)
-    social = kind in ACTIVITY_POSES
-    social_seat = kind in ("bench", "bench_kiss", "picnic")
+    pair = kind in PAIR_POSES
+    backed = pair and kind.endswith("_back")
+    contact = smooth((t-.10)/.21)*(1.0-smooth((t-.73)/.24)) if pair else 0.0
+    profile = KISS_PROFILES.get(kind)
+    kiss = np.asarray(profile[round(t*(len(profile)-1))]) if profile is not None else None
+    activity = ACTIVITY_PROFILES[kind][round(t*(len(ACTIVITY_PROFILES[kind])-1))] if kind in ACTIVITY_PROFILES else None
+    social = kind in ACTIVITY_POSES or kind in KISS_FRAMES or activity is not None
+    social_seat = kind in ("bench", "bench_kiss", "picnic", "sitting_drinking", "sitting_clap", "sitting_cheer")
     standing = walking or kind == "idle" or (social and not social_seat)
+    capture = sample_cycle(walk_curve,t) if walking and walk_curve is not None else None
     hip_turn = sway = chest_yaw = chest_roll = chest_pitch = 0.0
     rise = -0.015
     if walking:
@@ -244,17 +310,33 @@ def pose(arm, kind, t, scale, soles):
         rise = (-.033 + (lead[0] + opposite[0]) * .5) / scale
         chest_pitch = (lead[5] + opposite[5]) * .5
         sway /= scale
+        if capture is not None:
+            correction = np.array([np.clip(capture[0],-.034,.045)-.024,np.clip(capture[1],-.042,.042),
+                                   np.clip(capture[2],-.16,.16),np.clip(capture[3],-.20,.20),
+                                   np.clip(capture[4],-.12,.12),np.clip(capture[5],-.15,.15)])
+            base = (rise*scale,sway*scale,hip_turn,chest_yaw,chest_roll,chest_pitch)
+            rise,sway,hip_turn,chest_yaw,chest_roll,chest_pitch = np.asarray(base)*(1-walk_amount)+correction*walk_amount
+            rise /= scale
+            sway /= scale
     forward = 0.0
     seat = social_seat or kind in ("seat", "chair", "pedal", "swing")
     if seat:
         forward, rise = {
             "seat": (0, 0.105), "chair": (-0.13, 0.745), "pedal": (-0.18, 1.045), "swing": (-0.052, 0.109),
-            "bench": (-.014,.125),"bench_kiss": (.014,.125),"picnic": (0,.145)
+            "bench": (-.014,.125),"bench_kiss": (.014,.125),"picnic": (0,.145),
+            "sitting_drinking": (-.014,.125),"sitting_clap": (-.014,.125),"sitting_cheer": (-.014,.125)
         }[kind]
         rise = rise / scale - pelvis.z
         sway = hip_turn = 0
     elif kind == "glide":
         rise = -0.105
+    elif pair:
+        forward = (-.033+.014*contact) if backed else (.015+.035*contact)
+    elif kind == "crouch":
+        forward, rise = -.095, .445/scale-pelvis.z
+    if activity is not None:
+        rise += np.clip(activity[1],-.04,.05)/scale
+        sway = np.clip(activity[2],-.08,.08)/scale
 
     offset = FRONT * (forward / scale) + UP * rise + RIGHT * sway
     root.location = root.bone.matrix_local.to_3x3().inverted() @ offset
@@ -265,7 +347,10 @@ def pose(arm, kind, t, scale, soles):
         set_rotation(bones["spine_03"], FRONT, -chest_roll)
         set_rotation(bones["neck_01"], UP, -(hip_turn + chest_yaw) * .62)
     if kind in ("pedal", "glide", "swing"):
-        set_rotation(bones["spine_02"], RIGHT, {"pedal": 0.53, "glide": 0.19, "swing": 0.13}[kind])
+        set_rotation(bones["spine_02"], RIGHT, {"pedal": -.36+.025*math.cos(2*cycle), "glide": 0.19, "swing": 0.13}[kind])
+    if kind == "pedal":
+        set_rotation(bones["spine_03"], FRONT, .030*breath)
+        set_rotation(bones["neck_01"], RIGHT, .16)
     if kind == "swing":
         set_rotation(bones["spine_01"], FRONT, .08 + .032 * breath)
         set_rotation(bones["spine_02"], RIGHT, .17 + .035 * breath)
@@ -276,7 +361,31 @@ def pose(arm, kind, t, scale, soles):
         turn = Quaternion(UP, -.24 - .23 * glance)
         tilt = Quaternion(FRONT, -.055 + .062 * breath)
         head.rotation_quaternion = local.inverted() @ turn @ tilt @ local
-    if social:
+    if pair:
+        torso = (.07-.18*contact) if backed else (-.11-.14*contact)
+        neck = (-.13*contact) if backed else (.11*contact)
+        roll = (.16 if backed else -.19)*(.30+.70*contact)
+        if kiss is not None:
+            torso -= np.clip(kiss[0]*1.35,-.13,.15)
+            neck -= np.clip(kiss[3]*2.1,-.14,.18)
+            roll += np.clip(kiss[5]*1.6,-.14,.14)
+        set_rotation(bones["spine_01"], RIGHT, .14 if backed else -.055)
+        set_rotation(bones["spine_02"], RIGHT, torso)
+        set_rotation(bones["spine_03"], UP, -.095*contact if backed else .12*contact)
+        set_rotation(bones["neck_01"], RIGHT, neck)
+        head = bones["head"]
+        local = head.bone.matrix_local.to_quaternion()
+        tilt = Quaternion(FRONT, roll)
+        head.rotation_quaternion = local.inverted() @ tilt @ local
+    elif kind == "blow_kiss" and kiss is not None:
+        set_rotation(bones["spine_02"], RIGHT, -np.clip(kiss[0]*1.5,-.12,.22))
+        set_rotation(bones["neck_01"], RIGHT, -np.clip(kiss[3]*1.8,-.16,.20))
+    elif activity is not None:
+        set_rotation(bones["spine_02"], RIGHT, -np.clip(activity[3]*1.8,-.21,.48))
+        set_rotation(bones["neck_01"], RIGHT, -np.clip(activity[6]*1.7,-.19,.23))
+        if kind == "soccer_stall":
+            set_rotation(bones["head"], RIGHT,-.26-.40*np.clip(activity[16],0,.48))
+    elif social:
         lean = {"bench":.02,"bench_kiss":-.30,"kiss":-.21,"neck":-.25,"picnic":-.12,
                 "catch":-.09,"frisbee":-.13,"football":-.18,"balance":.02,"balance_step":-.04}.get(kind,0.0)
         set_rotation(bones["spine_02"], RIGHT, lean)
@@ -294,7 +403,16 @@ def pose(arm, kind, t, scale, soles):
         lower_by = 0.0
         for side, suffix in ((-1, "_l"), (1, "_r")):
             step = (t + (0.5 if side == 1 else 0)) % 1
-            ankle, turn = walking_foot(bones["foot" + suffix], side, step, scale, soles[side], walking)
+            lift_sample = (capture[8 if side < 0 else 11],walk_amount*.72) if capture is not None else None
+            ankle, turn = walking_foot(bones["foot" + suffix], side, step, scale, soles[side], walking,lift_sample)
+            if pair:
+                ankle += FRONT * ((.07 if backed else .10) * side / scale)
+            elif kind == "crouch":
+                ankle += (FRONT * (.12+.065*side) + RIGHT * (.045*side)) / scale
+            elif kind == "soccer_stall" and side < 0:
+                u,v,w = activity[15:18]
+                lift = np.clip(v,0,.50)
+                ankle += (FRONT * (.46*lift+np.clip(u,-.065,.15)) + UP * lift + RIGHT * np.clip(w,-.065,.065)) / scale
             if kind in ("balance", "balance_step"):
                 ankle = Vector((0,0,ankle.z)) + FRONT*((side*.15+(.23 if kind=="balance_step" and side>0 else 0))/scale)
                 ankle += UP * (.10 / scale if kind=="balance_step" and side>0 else 0)
@@ -306,6 +424,7 @@ def pose(arm, kind, t, scale, soles):
         root.location -= root.bone.matrix_local.to_3x3().inverted() @ (UP * lower_by)
         bpy.context.view_layer.update()
 
+    prop = None
     for side, suffix in ((-1, "_l"), (1, "_r")):
         upper = bones["thigh" + suffix]
         lower = bones["calf" + suffix]
@@ -317,8 +436,11 @@ def pose(arm, kind, t, scale, soles):
             ankle = ankle * scale
         elif kind == "pedal":
             pedal = step * math.tau
-            ankle = FRONT * (-0.12 + 0.153 * math.cos(pedal)) + UP * (0.45 + 0.153 * math.sin(pedal)) + RIGHT * (side * 0.15)
-            pitch = 0.13 * math.sin(pedal)
+            surface = FRONT * (-.03+.153*math.cos(pedal)) + UP * (.385+.153*math.sin(pedal)) + RIGHT * (side*.15)
+            pitch = .15*math.cos(pedal+.35)+.06*math.sin(pedal)
+            sole = soles[side]
+            ball = Vector(sole[-sole[:,1] > np.quantile(-sole[:,1],.60)].mean(axis=0))
+            ankle = surface - (Quaternion(RIGHT,pitch) @ (ball-foot.bone.head_local))*scale
         elif kind == "chair":
             ankle = FRONT * 0.32 + UP * 0.265 + RIGHT * (side * 0.117)
         elif kind == "glide":
@@ -340,18 +462,25 @@ def pose(arm, kind, t, scale, soles):
         shoulder = bones["upperarm" + suffix]
         forearm = bones["lowerarm" + suffix]
         hand = bones["hand" + suffix]
-        if social:
-            wrist = activity_wrist(kind,shoulder.head,side,scale)
+        if activity is not None:
+            u,v,w = activity[9:12] if side < 0 else activity[12:15]
+            wrist = shoulder.head + (FRONT*np.clip(u,-.15,.57) + UP*np.clip(v,-.55,.59) + RIGHT*np.clip(w,-.31,.31))/scale
+        elif social:
+            wrist = activity_wrist(kind,shoulder.head,side,scale,contact,kiss)
         elif standing:
             # The arm opposes the leg on its side, with an easy bend on the forward swing.
             travel, flex = walk_reference(step)[6:] if walking else (.044, 17.0)
+            if capture is not None:
+                column = 6 if side < 0 else 9
+                travel += (.044+np.clip(capture[column],-.17,.19)-travel)*walk_amount
+                flex += (np.clip(capture[column+1],9.0,50.0)-flex)*walk_amount
             upper, lower = shoulder.length, forearm.length
             reach = math.sqrt(upper**2 + lower**2 + 2*upper*lower*math.cos(math.radians(flex*.62)))
             fore = (.024 + .86*(travel-.044)) / scale
             drop = math.sqrt(max(0.0, reach * reach - fore * fore - (.034 / scale)**2))
             wrist = shoulder.head + FRONT * fore - UP * drop + RIGHT * (side * .034 / scale)
         elif kind == "pedal":
-            wrist = (FRONT * 0.39 + UP * 1.045 + RIGHT * (side * 0.215)) / scale
+            wrist = (FRONT*.356 + UP*1.066 + RIGHT*(side*.220)) / scale
         elif kind == "chair":
             wrist = (FRONT * (-0.115 + 0.145 * math.sin(cycle))
                      + UP * (0.545 + 0.092 * math.cos(cycle)) + RIGHT * (side * 0.255)) / scale
@@ -372,7 +501,15 @@ def pose(arm, kind, t, scale, soles):
         hand_direction = (forearm.tail - forearm.head).normalized()
         if kind == "swing":
             hand_direction = (FRONT - UP * (.19 if side < 0 else .16) - RIGHT * side * .26).normalized()
-        elif social_seat:
+        elif kind == "sitting_drinking" and side > 0:
+            hand_direction = (FRONT+.30*UP-.13*RIGHT).normalized()
+        elif kind == "sitting_clap":
+            hand_direction = (FRONT+.38*UP-.42*side*RIGHT).normalized()
+        elif kind == "pedal":
+            hand_direction = (FRONT-.34*UP+RIGHT*side*.25).normalized()
+        elif kind in HAND_POSES and side == (-1 if kind == "hold_left" else 1):
+            hand_direction = (-UP*.80+RIGHT*side*.54+FRONT*.21).normalized()
+        elif social_seat and activity is None:
             hand_direction = (FRONT-.32*UP-.19*RIGHT*side).normalized()
         elif seat:
             hand_direction = (FRONT + 0.28 * hand_direction - UP * 0.24).normalized()
@@ -383,8 +520,21 @@ def pose(arm, kind, t, scale, soles):
             thumb = bones["thumb_01" + suffix]
             direction = (thumb.tail - thumb.head).normalized()
             aim(thumb, direction + .40 * FRONT - .26 * UP + RIGHT * side * .18)
-        elif standing or social_seat:
+        elif kind == "sitting_drinking" and side > 0:
+            curl_fingers(bones,suffix,-RIGHT,1.30)
+            prop = hand.head*scale + FRONT*.08 - RIGHT*.038 + UP*.049
+        elif kind == "pedal":
+            curl_fingers(bones,suffix,-UP,1.38)
+        elif kind in HAND_POSES and side == (-1 if kind == "hold_left" else 1):
+            curl_fingers(bones,suffix,RIGHT*side,1.12)
+            prop = hand.head*scale + hand_direction*.053 + RIGHT*side*.015
+        elif kind == "soccer_stall" and side < 0:
+            resting = FRONT*.28 + RIGHT*(-.12) + UP*.109
+            shoe = foot.head*scale + FRONT*.118 + UP*.131
+            prop = resting.lerp(shoe,smooth(activity[16]/.11))
+        elif standing or (social_seat and kind != "sitting_clap"):
             curl_fingers(bones,suffix,-RIGHT*side,.40)
+    return prop
 
 
 
@@ -563,6 +713,7 @@ class Part:
 
 def bake(cast):
     name, gender, age, weight, heritage, skin_age, clothes, hair = cast
+    walk_curve, walk_amount = captured_walk(name)
     print(f"Baking {name}", flush=True)
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=True)
@@ -702,7 +853,9 @@ def bake(cast):
         hair_vertices = attributes[:, 0] == 3
         scalp_drop = (attributes[hair_vertices, 1].max() - attributes[hair_vertices, 1]) * scale
         attributes[hair_vertices, 1] = np.clip((scalp_drop - 0.23) / 0.32, 0, 1)
-    rows = math.ceil(start / WIDTH)
+    activity_kind = CAPTURED_ACTIVITIES.get(name)
+    activity_samples = len(ACTIVITY_PROFILES.get(activity_kind, []))
+    rows = math.ceil((start + int(name in ACTIVITY_CAST)) / WIDTH)
     frame_list = [("walk", i / WALK) for i in range(WALK + 1)]
     if dress:
         frame_list += [("idle", 0)] + [("swing", i / 6) for i in range(7)]
@@ -711,6 +864,8 @@ def bake(cast):
             + [("chair", i / PUSH) for i in range(PUSH + 1)] + [("glide", 0), ("idle", 0)])
     if name in ACTIVITY_CAST:
         frame_list += [(kind,0) for kind in ACTIVITY_POSES]
+        frame_list += [(kind,i/(count-1)) for kind,count in KISS_FRAMES.items() for i in range(count)]
+        frame_list += [(activity_kind,i/max(1,activity_samples-1)) for i in range(activity_samples)]
     positions = np.zeros((len(frame_list), rows * WIDTH, 4), dtype="<f2")
     normals = np.zeros((len(frame_list), rows * WIDTH, 2), dtype=np.uint8)
     if name in ACTIVITY_CAST:
@@ -750,7 +905,10 @@ def bake(cast):
             thickness = np.interp(along, [0, .48, 1], [1.00, 1.16, .86])
             brow_change[mask, 2] += (thickness - 1.0) * (brow_rest[mask, 2] - arch)
     for i, (kind, time) in enumerate(frame_list):
-        pose(arm, kind, time, scale, soles)
+        prop = pose(arm, kind, time, scale, soles, walk_curve, walk_amount)
+        if prop is not None:
+            positions[i,start,:3] = scene_coordinates(np.array([prop]))[0]
+            positions[i,start,3] = 1.0
         skin_surface = BVHTree.FromObject(body, graph) if name == "knit" else None
         cursor = 0
         for part in parts:

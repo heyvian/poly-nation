@@ -39,6 +39,8 @@ func open(presentation: CanvasLayer, context: Dictionary) -> void:
 func close() -> void:
 	if primary.is_empty():
 		return
+	visible_scene.population.public_activities.focus_cattail(null)
+	primary.population.public_activities.focus_cattail(null)
 	visible_scene.modules.stop()
 	if visible_scene != primary:
 		visible_scene.model.hide()
@@ -66,6 +68,7 @@ func select(conditions: Dictionary) -> bool:
 		return false
 	look = conditions.duplicate()
 	var previous: Dictionary = visible_scene
+	previous.population.public_activities.focus_cattail(null)
 	previous.modules.stop()
 	var requested := str(look.get("season",primary.season))
 	var available: bool = requested == primary.season or not alternate.is_empty() and requested == alternate.season
@@ -199,6 +202,8 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 		if rides:
 			motion.advance(delta,Vector3.INF,not scene.modules.active)
 		scene.modules.step(elapsed)
+		if not deck.flying:
+			scene.population.public_activities.focus_cattail(deck.camera if look.get("cattail_pair",false) else null)
 		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated)
 		if look.get("kind") == "dusk":
 			var sample := mini(floori(elapsed*8),roundi(DUSK_SECONDS*8))

@@ -238,22 +238,27 @@ function siteRinseMonumentVolumes(monuments) {
   }));
 }
 
+function siteRinseMonumentFooting({level,radius}) {
+  return { top:level+.035, radius:radius*.255+1.085 };
+}
+
 function drawSiteRinseMonuments(mesh, monuments, includes = () => true) {
   if (!monuments) return;
   const sleeve = rgb('#566e6c'), steel = rgb('#657d74'), concrete = rgb('#b5b3a5'), count = 24;
   for (const [index,tower] of monuments.towers.entries()) {
     if (!includes(tower)) continue;
     const {point:[x,z],base,level,height,head,radius,color,band} = tower,
-      top = level+height, bottom = top-head, tint = rgb(color), accent = rgb(band),
+      top = level+height, bottom = top-head, footing = siteRinseMonumentFooting(tower),
+      tint = rgb(color), accent = rgb(band),
       tube = (a,b,d,paint)=>drawAtriumServiceTube(mesh,[[x,a,z],[x,b,z]],d,paint,16),
       profile = [[0,.20],[.045,.55],[.12,.87],[.20,.98],[.37,1],[.44,.997],[.47,.997],
         [.63,.985],[.66,.98],[.80,.94],[.90,.81],[.966,.58],[1,.20]],
       ring = ([fraction,ratio],i)=>[x+ratio*radius*Math.cos(i*TAU/count),bottom+fraction*head,
         z+ratio*radius*Math.sin(i*TAU/count)];
     mesh.mark('Site_Infinite_Rinse_Monument_Towers',`North-bank cattail in-pipe ${index+1}`);
-    tube(base,level+.13,radius*1.56,concrete);
-    tube(level+.08,bottom+.06,radius*.51,steel);
-    tube(level+.10,level+.25,radius*.77,sleeve);
+    tube(base,footing.top,footing.radius*2,concrete);
+    tube(footing.top-.02,bottom+.06,radius*.51,steel);
+    tube(footing.top-.02,footing.top+.115,radius*.77,sleeve);
     tube(bottom-.17,bottom+.035,radius*.64,sleeve);
     tube(top-.015,top+.59,radius*.24,sleeve);
     tube(top+.52,top+.62,radius*.30,steel);

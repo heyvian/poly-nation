@@ -111,7 +111,11 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 	var root_node := Node3D.new()
 	root_node.name = "StudioPopulation"
 	root.add_child(root_node)
-	public_activities.configure(root_node,metadata.get("life",{}).get("activities",[]),capacities,project_seed)
+	var life: Dictionary = metadata.get("life",{})
+	var poles: Array = life.get("cattailPairs",[])
+	public_activities.configure(root_node,life.get("activities",[]),capacities,project_seed,poles)
+	for pole in poles:
+		bounds = bounds.expand(SiteMotion.point(pole.point))
 	set_human_count(human_limit)
 	# The ride frames move well outside their rest bounds.
 	figures.configure(root_node,capacities,bounds.grow(200.0))
@@ -182,6 +186,7 @@ func _order_walkers() -> void:
 
 func set_human_count(value: int) -> void:
 	human_limit = clampi(value,0,MAX_HUMANS)
+	public_activities.cattail_allowed = human_limit >= 2
 	var ride_target := maxi(roundi(human_limit*.16),human_limit-walking_roster.size())
 	passenger_count = mini(passengers.size(),ride_target)
 	activity_count = public_activities.set_human_limit(maxi(roundi(human_limit*.15),
@@ -600,6 +605,8 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 				var aid: Variant = actor.aid
 				if aid != null:
 					_mobility_aid(frame,aid,pose)
+				else:
+					pose = Figures.paced_walk(actor.stride_distance,frame.basis.x.length(),actor.speed)
 			else:
 				var chair: bool = actor.kind == "chair"
 				var crank := fposmod(float(actor.stride_distance)/2.35,1.0)

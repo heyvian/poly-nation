@@ -48,6 +48,16 @@ ivec2 visit_texel(int vertex, int frame) {
 
 void vertex() {
 	float phase = INSTANCE_CUSTOM.w;
+	float pace = 1.0;
+	if (phase >= 1024.0) {
+		pace = 1.14;
+		phase -= 1024.0;
+	} else if (phase >= 512.0) {
+		pace = 0.87;
+		phase -= 512.0;
+	}
+	bool presentation_actor = !authored_companion && phase >= 256.0;
+	if (presentation_actor) { phase -= 256.0; }
 	street_clothes = !authored_companion && phase >= 80.0 ? 1 : 0;
 	if (street_clothes == 1) { phase -= 128.0; }
 	float holding = phase < -22.0 ? 1.0 : (phase < 0.0 ? -1.0 : 0.0);
@@ -90,13 +100,17 @@ void vertex() {
 		// Blend the walk toward the planted idle pose as the visitor slows.
 		float stride = smoothstep(0.013, 0.068, length(INSTANCE_CUSTOM.xyz));
 		ivec2 rest = visit_texel(VERTEX_ID, authored_companion ? 21 : 37);
-		point = mix(texelFetch(positions, rest, 0).xyz, point, stride);
+		vec3 neutral = texelFetch(positions, rest, 0).xyz;
+		point.x = neutral.x + (point.x - neutral.x) * pace;
+		point = mix(neutral, point, stride);
 		normal = mix(decode_normal(texelFetch(normals, rest, 0).rg), normal, stride);
 	}
 	if (holding != 0.0 && pose_count > 43) {
 		ivec2 joined = visit_texel(VERTEX_ID, holding < 0.0 ? 42 : 43);
 		float hand = clamp(texelFetch(positions, visit_texel(VERTEX_ID, 0), 0).w * holding, 0.0, 1.0);
 		point = mix(point, texelFetch(positions, joined, 0).xyz, hand);
+		point.x += hand * 0.033 * sin(studio_seconds * 2.2);
+		point.y += hand * 0.012 * sin(studio_seconds * 2.2 + 0.5);
 		normal = mix(normal, decode_normal(texelFetch(normals, joined, 0).rg), hand);
 	}
 	vec3 offset = (MODEL_MATRIX * vec4(point, 0.0)).xyz;
@@ -111,7 +125,8 @@ void vertex() {
 	// Keep the close ride companions readable at the default fade, with the
 	// same full range on the opacity slider and the shared exposure at a distance.
 	float companion_opacity = 1.0 - pow(1.0 - visitor_opacity, 4.3);
-	shutter_coverage = mix(amount, amount * companion_opacity / max(0.001, visitor_opacity), near_companion);
+	float detail_opacity = presentation_actor ? 1.0 : near_companion;
+	shutter_coverage = mix(amount, amount * companion_opacity / max(0.001, visitor_opacity), detail_opacity);
 	blur_softness = softness;
 	VERTEX = root + offset;
 	NORMAL = normalize(MODEL_NORMAL_MATRIX * normal);

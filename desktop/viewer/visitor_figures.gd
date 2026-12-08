@@ -11,6 +11,8 @@ const SHUTTER_SECONDS := 0.25
 const TRAIL_LIMIT := 0.55
 const STRIDE := 1.24
 const WALK_END := 20.0
+const SHORT_STRIDE := .87
+const LONG_STRIDE := 1.14
 const PEDAL_START := 21.0
 const PEDAL_FRAMES := 6.0
 const SEAT := 28.0
@@ -20,6 +22,8 @@ const GLIDE := 36.0
 const SWING := 50.0
 const BENCH := 38.0
 const BENCH_KISS := 39.0
+const HOLD_LEFT := 42
+const HOLD_RIGHT := 43
 const KISS := 40.0
 const NECK := 41.0
 const PICNIC := 44.0
@@ -27,6 +31,17 @@ const CATCH := 45.0
 const FRISBEE := 46.0
 const FOOTBALL := 47.0
 const BALANCE := 48.0
+const POLE_BACK := 50.0
+const POLE_FRONT := 63.0
+const POLE_FRAMES := 12.0
+const QUICK_KISS_BACK := 76.0
+const QUICK_KISS_FRONT := 85.0
+const QUICK_KISS_FRAMES := 8.0
+const BLOW_KISS := 94.0
+const BLOW_KISS_FRAMES := 12.0
+const ACTIVITY_START := 107
+const ACTIVITY_SPAN := 10.0
+const PRESENTATION_OPACITY := 256.0
 const CLOTHING := [
 	Color("#ac7968"), Color("#607e9f"), Color("#647b68"), Color("#a38f66"),
 	Color("#8e7788"), Color("#c2c4bb"), Color("#58616d"), Color("#a69785"),
@@ -160,7 +175,23 @@ func _load_figure(name: String) -> Dictionary:
 	depth.set_shader_parameter("depth_only",true)
 	depth.render_priority = -1
 	depth.next_pass = material
-	var figure := {"mesh":mesh,"material":depth}
+	var figure := {"mesh":mesh,"material":depth,"frames":frames}
+	if frames > HOLD_RIGHT and vertices < width*rows:
+		var hand_centres := PackedVector3Array()
+		for hold: int in [HOLD_LEFT,HOLD_RIGHT]:
+			var anchor := (hold*width*rows+vertices)*8
+			hand_centres.append(Vector3(position_data.decode_half(anchor),position_data.decode_half(anchor+2),
+				position_data.decode_half(anchor+4)))
+		figure.hand_centres = hand_centres
+	if frames > ACTIVITY_START and vertices < width*rows:
+		var marker := (ACTIVITY_START*width*rows+vertices)*8
+		if position_data.decode_half(marker+6) > .5:
+			var prop_points := PackedVector3Array()
+			for frame in range(ACTIVITY_START,frames):
+				var at := (frame*width*rows+vertices)*8
+				prop_points.append(Vector3(position_data.decode_half(at),position_data.decode_half(at+2),
+					position_data.decode_half(at+4)))
+			figure.prop_points = prop_points
 	if frames > 1:
 		var importer := ImporterMesh.new()
 		importer.add_surface(Mesh.PRIMITIVE_TRIANGLES,arrays)
@@ -175,6 +206,25 @@ func _load_figure(name: String) -> Dictionary:
 			figure.distant = distant
 			break
 	return figure
+
+
+func activity_pose(cast: String, phase: float, fallback: float) -> float:
+	var frames := int(assets.get(cast,{}).get("frames",0))
+	return ACTIVITY_START+phase if frames > ACTIVITY_START else fallback
+
+
+func activity_prop(cast: String, phase: float) -> Vector3:
+	var points: PackedVector3Array = assets.get(cast,{}).get("prop_points",PackedVector3Array())
+	if points.is_empty():
+		return Vector3.ZERO
+	var frame := clampf(phase,0,points.size()-1)
+	var lower := floori(frame)
+	return points[lower].lerp(points[mini(lower+1,points.size()-1)],frame-lower)
+
+
+func holding_centre(cast: String, right_hand: bool) -> Vector3:
+	var centres: PackedVector3Array = assets.get(cast,{}).get("hand_centres",PackedVector3Array())
+	return centres[int(right_hand)] if centres.size() == 2 else Vector3.ZERO
 
 
 static func _restore_cycles(data: PackedByteArray, stride: int) -> void:
@@ -218,6 +268,14 @@ static func companion_look(cast: String) -> Dictionary:
 
 static func walking_pose(distance: float, scale: float) -> float:
 	return fposmod(distance/(STRIDE*maxf(scale,0.15)),1.0)*WALK_END
+
+
+static func paced_walk(distance: float, scale: float, speed: float) -> float:
+	if speed < .94:
+		return 512.0 + walking_pose(distance,scale*SHORT_STRIDE)
+	if speed > 1.42:
+		return 1024.0 + walking_pose(distance,scale*LONG_STRIDE)
+	return walking_pose(distance,scale)
 
 
 static func holding_hands_pose(walk: float, side: int) -> float:

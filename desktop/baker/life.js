@@ -333,7 +333,7 @@ function desktopPeople(scene, graph, point, ground) {
     for (let attempt=0;attempt<6;attempt++) {
       const path = desktopVisitorRoute(graph,pick(occupied).id,rng,point,legal,105,kind,ground,options);
       if (path.length < 19) continue;
-      stride(kind,chair ? .92+rng()*.38 : .91+rng()*.51,path);
+      stride(kind,chair ? .92+rng()*.38 : .79+rng()*.80,path);
       break;
     }
   }
@@ -354,7 +354,7 @@ function desktopPeople(scene, graph, point, ground) {
       for (let attempt=0;attempt<6;attempt++) {
         const path = desktopVisitorRoute(outdoor,pick(bike ? cyclists : pool).id,rng,identity,legal,bike ? 340 : 140,kind,ground,options);
         if (path.length < 22) continue;
-        stride(kind,(bike ? 3.1+rng()*1.35 : .96+rng()*.54)*(winter ? .83 : 1),path,false,true);
+        stride(kind,(bike ? 3.1+rng()*1.35 : .80+rng()*1.07)*(winter ? .83 : 1),path,false,true);
         break;
       }
     }
@@ -390,7 +390,23 @@ function desktopPeople(scene, graph, point, ground) {
 
 function desktopLife(scene, graph, point, authored, ground) {
   return { ...desktopRideMotion(scene,graph,point,authored), actors: desktopPeople(scene,graph,point,ground),
-    activities:desktopPublicActivities(scene,ground) };
+    activities:desktopPublicActivities(scene,ground), cattailPairs:desktopCattailPairs(scene,ground) };
+}
+
+function desktopCattailPairs({placed}, ground) {
+  const plan = placed.sitePlan;
+  if (!plan?.rinseMonuments) return [];
+  return plan.rinseMonuments.towers.flatMap((tower,index) => {
+    const {point,angle,radius} = tower, footing = siteRinseMonumentFooting(tower), y = footing.top+.006;
+    return Array.from({length:8},(_,side) => {
+      const bearing = angle+TAU*side/8, at = siteLine(point,bearing),
+        near = at(radius*.255+.285), far = at(radius*.255+.843);
+      if (plan.water.overlaps(near,.27) || plan.water.overlaps(far,.27) ||
+          ground.blocked(...near,y,.17) || ground.blocked(...far,y,.24)) return null;
+      return { tower:index, point:desktopCoordinates([near[0],y,near[1]]),
+        far:desktopCoordinates([far[0],y,far[1]]), bearing };
+    }).filter(Boolean);
+  });
 }
 
 function desktopPublicActivities({mesh, placed, conditions}, ground) {
@@ -407,7 +423,7 @@ function desktopPublicActivities({mesh, placed, conditions}, ground) {
     };
   const benches = (mesh.nativeBenches ?? []).filter(({ point:[x,,z] })=>nearRing([x,z]))
     .map(bench=>({ ...bench,key:rng()})).sort((a,b)=>a.key-b.key);
-  for (const kind of ['bench','bench','trio-bench','bench']) {
+  for (const kind of ['bench','bench','trio-bench','bench','bench-spectators','bench-break']) {
     const seat = benches.find(({point:[x,,z]})=>free([x,z],15));
     if (!seat) break;
     place(kind,seat.point,seat.facing,15);
@@ -450,7 +466,7 @@ function desktopPublicActivities({mesh, placed, conditions}, ground) {
       return spots;
     }).sort((a,b)=>a.key-b.key);
     const registration = siteWorkspace.registration, trees = mesh.nativeTrees ?? [];
-    for (const [kind,radius,span] of [['slackline',5,6.6],['frisbee',8.5,13],['football',7.5,10.5],['picnic',3.4,3],['picnic',3.4,3]]) {
+    for (const [kind,radius,span] of [['slackline',5,6.6],['frisbee',8.5,13],['football',7.5,10.5],['picnic',3.4,3],['picnic',3.4,3],['soccer-stall',3.4,2]]) {
       let found = false;
       for (const {route,s,width,angle} of lawns) {
         for (const side of [-1,1]) {
@@ -459,7 +475,7 @@ function desktopPublicActivities({mesh, placed, conditions}, ground) {
             heights = samples.map(p=>siteTerrainHeight(plan.terrain,...p));
           if (!free(point,radius+3) || !landscape.clear(point,radius) ||
               trees.some(({at, radius:crown})=>distance(at,point)<radius+crown) ||
-              Math.max(...heights)-Math.min(...heights) > (kind==='picnic' ? .46 : .72) ||
+              Math.max(...heights)-Math.min(...heights) > (kind==='soccer-stall' ? .18 : kind==='picnic' ? .46 : .72) ||
               foot.some(p=>!westVillageInside(westVillageToPage(p,registration))) ||
               pathRooms.some(room=>samples.some(p=>siteInsideOutline(p,room.bounds)) || distance(room.center,point)<radius+4)) continue;
           const axis = siteLine(point,angle), ends = [-span/2,span/2].map(dx=>{

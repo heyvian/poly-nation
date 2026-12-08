@@ -9,20 +9,33 @@ const COATS := [Color("#383638"), Color("#783642"), Color("#444d45"), Color("#49
 const LEATHER := Color("#353130")
 const STEEL := Color("#91a3a5")
 const YELLOW := Color("#cb9250")
+const KISS_CYCLE := 8.4
 
 var groups: Array[Dictionary] = []
 var person_count := 0
 var props: Node3D
 var materials: Dictionary = {}
+var cattail_sites: Array = []
+var cattail_couple := {}
+var cattail_view := Transform3D.IDENTITY
+var cattail_lens := 0.0
+var cattail_size := Vector2.ZERO
+var cattail_allowed := false
 
 
-func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int) -> void:
+func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int, poles: Array = []) -> void:
 	groups.clear()
+	cattail_couple.clear()
+	cattail_sites = poles
+	cattail_lens = 0.0
 	person_count = 0
 	props = Node3D.new()
 	props.name = "PublicActivities"
 	parent.add_child(props)
-	for entry in entries:
+	var placements := entries.duplicate()
+	if not poles.is_empty():
+		placements.append({"kind":"cattail","style":0,"point":poles[0].point,"bearing":poles[0].bearing})
+	for entry in placements:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = hash([seed, int(entry.style), entry.kind])
 		var kind: String = entry.kind
@@ -31,14 +44,23 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 		match kind:
 			"trio-bench": roster = [false, true, false]
 			"trio-wall": roster = [true, false, true]
+			"cattail": roster = [true,false]
 			"picnic": roster.append(rng.randf() > .4)
-			"slackline": roster.resize(1)
+			"slackline", "soccer-stall": roster.resize(1)
+		var activity_cast: Array = []
+		match kind:
+			"bench-spectators": activity_cast = ["curly","long"]
+			"bench-break": activity_cast = ["short"]
+			"picnic": activity_cast = ["cropped"]
+			"soccer-stall": activity_cast = ["wavy"]
 		var looks: Array[Dictionary] = []
 		var height := rng.randf_range(1.60, 1.83)
-		var social := kind in ["bench", "wall", "trio-bench", "trio-wall", "handhold"]
+		var social := kind in ["bench", "wall", "trio-bench", "trio-wall", "handhold", "cattail"]
 		for i in roster.size():
 			var choices := WOMEN if roster[i] else MEN
 			var cast: String = choices[(int(entry.style) + i) % choices.size()]
+			if i < activity_cast.size():
+				cast = activity_cast[i]
 			var scale := (height + rng.randf_range(-.034, .034))/1.70
 			var colour: Color = COATS[(int(entry.style)+i*2) % (5 if social else COATS.size())].srgb_to_linear()
 			var complexion := rng.randi_range(0,7)
@@ -46,6 +68,13 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 			var trousers := 1 if social else rng.randi_range(0,3)
 			colour.a = float(complexion | (hair << 3) | (trousers << 6))/255.0
 			looks.append({"cast":cast, "size":Vector3(scale, scale, rng.randf_range(.89, 1.14)), "colour":colour})
+		if kind == "cattail":
+			looks[0] = {"cast":"senior-bob", "size":Vector3(1.0,.985,1.0),
+				"colour":Color("#6f475f").srgb_to_linear()}
+			looks[0].colour.a = 109.0/255.0 # Medium skin, silver hair and charcoal trousers.
+			looks[1] = {"cast":"bald", "size":Vector3(1.0,1.02,1.0),
+				"colour":Color("#4b6163").srgb_to_linear()}
+			looks[1].colour.a = 149.0/255.0 # Medium skin and taupe trousers.
 		var group := {"kind":kind, "frame":frame, "phase":rng.randf_range(0.0, 32.0), "looks":looks, "styled":social,
 			"active":true, "props":[]}
 		if kind == "handhold":
@@ -64,15 +93,61 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 			if total < 2.0:
 				continue
 			group.merge({"path":path, "lengths":lengths, "total":total})
-		elif entry.has("ends"):
-			group.merge({"a":SiteMotion.point(entry.ends[0]), "b":SiteMotion.point(entry.ends[1])})
+		elif entry.has("ends") or kind == "bench-break":
+			if entry.has("ends"):
+				group.merge({"a":SiteMotion.point(entry.ends[0]), "b":SiteMotion.point(entry.ends[1])})
 			var first_prop := props.get_child_count()
 			_add_lawn_props(group)
 			group.props = props.get_children().slice(first_prop)
 		for look in looks:
 			capacities[look.cast] = int(capacities.get(look.cast, 0)) + 1
+		if kind == "cattail":
+			group.active = false
+			cattail_couple = group
+			continue
 		person_count += looks.size()
 		groups.append(group)
+
+func focus_cattail(camera: Camera3D) -> void:
+	if cattail_couple.is_empty():
+		return
+	if camera == null:
+		cattail_couple.active = false
+		cattail_lens = 0.0
+		return
+	var size := camera.get_viewport().get_visible_rect().size
+	if size.x < 1.0 or size.y < 1.0:
+		return
+	if cattail_view.is_equal_approx(camera.global_transform) and cattail_size == size and is_equal_approx(cattail_lens,camera.fov):
+		return
+	cattail_view = camera.global_transform
+	cattail_size = size
+	cattail_lens = camera.fov
+	cattail_couple.active = false
+	var score := INF
+	for site in cattail_sites:
+		var near := SiteMotion.point(site.point)
+		var far := SiteMotion.point(site.far)
+		var centre := (near+far)*.5+Vector3.UP*.90
+		var to_eye := camera.global_position-centre
+		var distance := to_eye.length()
+		if distance < 2.8 or distance > 58.0 or camera.is_position_behind(centre):
+			continue
+		var lower := camera.unproject_position(centre-Vector3.UP*.81)/size
+		var upper := camera.unproject_position(centre+Vector3.UP*.82)/size
+		if lower.y > .93 or upper.y < .12 or upper.x < .07 or upper.x > .93:
+			continue
+		var facing := (far-near).normalized()
+		var view_side := facing.dot(to_eye/distance)
+		if view_side < .18 or view_side > .90:
+			continue
+		var rank := distance*.026+absf(upper.x-.57)*2.0+absf(view_side-.62)*.85
+		if rank >= score:
+			continue
+		score = rank
+		cattail_couple.active = true
+		cattail_couple.frame = Transform3D(Basis(Vector3.UP,-float(site.bearing)),near)
+		cattail_couple.partner = cattail_couple.frame.affine_inverse()*far
 
 
 func _shape(mesh: PrimitiveMesh, at: Vector3, size: Vector3, colour: Color) -> MeshInstance3D:
@@ -93,8 +168,8 @@ func _shape(mesh: PrimitiveMesh, at: Vector3, size: Vector3, colour: Color) -> M
 
 func _add_lawn_props(group: Dictionary) -> void:
 	var frame: Transform3D = group.frame
-	var a: Vector3 = group.a
-	var b: Vector3 = group.b
+	var a: Vector3 = group.get("a", frame.origin)
+	var b: Vector3 = group.get("b", frame.origin)
 	match group.kind:
 		"slackline":
 			for end in [a,b]:
@@ -107,6 +182,10 @@ func _add_lawn_props(group: Dictionary) -> void:
 			group.ball = _shape(CylinderMesh.new(), a, Vector3(.265,.009,.265), Color("#d36945"))
 		"football":
 			group.ball = _shape(SphereMesh.new(), a, Vector3(.27,.156,.156), Color("#7c4432"))
+		"soccer-stall":
+			group.ball = _shape(SphereMesh.new(), frame.origin, Vector3.ONE*.218, Color("#e4dbb5"))
+		"bench-break":
+			group.cup = _shape(CylinderMesh.new(), frame.origin, Vector3(.078,.047,.078), Color("#a76850"))
 		"picnic":
 			var textile := _shape(BoxMesh.new(), frame.origin+Vector3.UP*.018, Vector3(2.10,.025,1.66), Color("#765464"))
 			textile.rotation.y = frame.basis.get_euler().y
@@ -135,6 +214,8 @@ func advance(figures: Figures, time: float, observer: Vector3, people: bool) -> 
 	props.visible = people
 	if not people:
 		return
+	if cattail_allowed and cattail_couple.get("active",false):
+		_kiss_against_pole(figures,time,observer)
 	for group in groups:
 		var frame: Transform3D = group.frame
 		if not group.active or frame.origin.distance_squared_to(observer) > 280.0*280.0:
@@ -142,24 +223,61 @@ func advance(figures: Figures, time: float, observer: Vector3, people: bool) -> 
 		var phase := time+float(group.phase)
 		match group.kind:
 			"bench", "trio-bench", "wall", "trio-wall": _meet(figures, group, phase, observer)
+			"bench-spectators":
+				for i in group.looks.size():
+					var gesture := fposmod(phase+i*2.4,12.0)
+					var sample := minf(1,gesture/4.7)*Figures.ACTIVITY_SPAN
+					var cast: String = group.looks[i].cast
+					var pose := figures.activity_pose(cast,sample,Figures.BENCH) if gesture < 4.7 else Figures.BENCH
+					_person(figures,group,i,Vector3(0,0,-.30+.60*i),-.12+.24*i,pose,observer)
+			"bench-break":
+				_captured_prop(figures,group,phase,14.5,Vector3(0,0,-.30),Figures.BENCH,observer,group.cup)
+				_person(figures,group,1,Vector3(0,0,.30),-.18,Figures.BENCH,observer)
 			"handhold": _hands(figures, group, phase, observer)
 			"frisbee", "football": _toss(figures, group, phase, observer)
 			"slackline": _balance(figures, group, phase, observer)
+			"soccer-stall":
+				_captured_prop(figures,group,phase,5.7,Vector3(0,.01,0),37.0,observer,group.ball)
 			"picnic":
 				for i in group.looks.size():
 					var angle := TAU*float(i)/3.0+.27
 					var offset := Vector3(cos(angle)*.76,.02,sin(angle)*.64)
-					_person(figures, group, i, offset, angle+PI+.08*sin(phase*.39+i), Figures.PICNIC, observer)
+					var pose := figures.activity_pose(group.looks[i].cast,0,Figures.PICNIC) if i == 0 else Figures.PICNIC
+					_person(figures, group, i, offset, angle+PI+.08*sin(phase*.39+i), pose, observer)
+
+
+func _captured_prop(figures: Figures, group: Dictionary, time: float, duration: float, offset: Vector3,
+		fallback: float, observer: Vector3, prop: MeshInstance3D) -> void:
+	var sample := fposmod(time,duration)/duration*Figures.ACTIVITY_SPAN
+	var cast: String = group.looks[0].cast
+	var pose := figures.activity_pose(cast,sample,fallback)
+	var actor := _person(figures,group,0,offset,.06,pose,observer)
+	var anchor := figures.activity_prop(cast,sample)
+	prop.visible = anchor != Vector3.ZERO
+	prop.position = actor*anchor
+
+func _kiss_against_pole(figures: Figures, time: float, observer: Vector3) -> void:
+	var group := cattail_couple
+	var phase := fposmod(time,KISS_CYCLE)/KISS_CYCLE
+	var partner: Vector3 = group.partner
+	partner.z -= .008
+	var frame := phase*Figures.POLE_FRAMES
+	var release := 1.0 - smoothstep(.16,.31,phase)*(1.0-smoothstep(.70,.87,phase))
+	_person(figures,group,0,Vector3.ZERO,.035*release*sin(time*.88),Figures.POLE_BACK+frame,observer)
+	_person(figures,group,1,partner,PI-.045*release*sin(time*.77+.8),Figures.POLE_FRONT+frame,observer)
 
 
 func _person(figures: Figures, group: Dictionary, index: int, offset: Vector3, heading: float,
-		pose: float, observer: Vector3, trail := Vector3.ZERO) -> void:
+		pose: float, observer: Vector3, trail := Vector3.ZERO) -> Transform3D:
 	var look: Dictionary = group.looks[index]
 	var root: Transform3D = group.frame
 	var person := root*Transform3D(Basis(Vector3.UP,-heading).scaled_local(look.size),offset)
-	var styled_pose := pose+128.0 if group.styled else pose
+	var styled_pose := pose+128.0 if group.styled or pose >= Figures.ACTIVITY_START else pose
+	if group.kind == "cattail":
+		styled_pose += Figures.PRESENTATION_OPACITY
 	figures.draw(look.cast, person, styled_pose, trail, look.colour,
 		person.origin.distance_squared_to(observer) > Figures.DETAIL_DISTANCE*Figures.DETAIL_DISTANCE)
+	return person
 
 
 func _meet(figures: Figures, group: Dictionary, time: float, observer: Vector3) -> void:
@@ -171,21 +289,39 @@ func _meet(figures: Figures, group: Dictionary, time: float, observer: Vector3) 
 	var looks := [1.22,-1.22]
 	var movements := [lerpf(Figures.BENCH,Figures.BENCH_KISS,contact),lerpf(Figures.BENCH,Figures.BENCH_KISS,contact)]
 	if kind == "trio-bench":
-		slots = [Vector3(.01,0,-.46), Vector3(-.025,0,0), Vector3(.04,0,.46)]
-		looks = [1.30,.14*sin(time*.59),-1.33]
-		movements = [movements[0],Figures.BENCH,movements[1]]
+		var attention := sin(time*.41)
+		var left := smoothstep(.18,.77,-attention)
+		var right := smoothstep(.18,.77,attention)
+		contact = maxf(left,right)
+		# Give the centre partner time to turn before the next approach.
+		slots = [Vector3(.05+.09*right,0,-.43), Vector3(.02,0,.03*(right-left)), Vector3(.05+.09*left,0,.43)]
+		looks = [1.33-.19*right,1.40*clampf(attention*1.42,-1.0,1.0),-1.33+.19*left]
+		movements = [lerpf(Figures.BENCH,Figures.BENCH_KISS,maxf(left,.58*right)),
+			lerpf(Figures.BENCH,Figures.BENCH_KISS,contact),
+			lerpf(Figures.BENCH,Figures.BENCH_KISS,maxf(right,.58*left))]
 	elif not bench:
-		slots = [Vector3(-.05,0,0),Vector3(.39,0,-.055)]
-		looks = [.19,PI-.17]
-		movements = [Figures.KISS,Figures.KISS]
+		var frame := fposmod(time,KISS_CYCLE)/KISS_CYCLE*Figures.POLE_FRAMES
+		slots = [Vector3(-.05,0,0),Vector3(.51,0,-.018)]
+		looks = [.065,PI-.065]
+		movements = [Figures.POLE_BACK+frame,Figures.POLE_FRONT+frame]
 		if trio:
 			slots.append(Vector3(.08,0,.39))
 			looks.append(-1.86)
 			movements.append(Figures.NECK)
+		else:
+			var clock := fposmod(time,16.0)
+			if clock < 5.7:
+				var quick := clock/5.7*Figures.QUICK_KISS_FRAMES
+				movements = [Figures.QUICK_KISS_BACK+quick,Figures.QUICK_KISS_FRONT+quick]
+			elif clock < 10.8:
+				var gesture := (clock-5.7)/5.1*Figures.BLOW_KISS_FRAMES
+				movements = [Figures.BLOW_KISS+gesture,37.0]
+			else:
+				movements = [37.0,37.0]
 	for i in group.looks.size():
 		var at: Vector3 = slots[i]
-		var angle: float = looks[i]+.16*sin(time*.61+i)
-		var closeness := (1.0-contact)*.12
+		var angle: float = looks[i]+(.16 if bench or i==2 else .04)*sin(time*.61+i)
+		var closeness := (1.0-contact)*.12 if bench or i==2 else 0.0
 		at -= Vector3(cos(angle),0,sin(angle))*closeness
 		_person(figures,group,i,at,angle,movements[i],observer)
 
@@ -216,11 +352,29 @@ func _hands(figures: Figures, group: Dictionary, time: float, observer: Vector3)
 	var moving := group.duplicate()
 	var frame := Transform3D(Basis(Vector3.UP,-angle),p)
 	moving.frame = frame
+	if not group.has("hand_offsets"):
+		_fit_joined_hands(figures,group)
+	var walked := distance-cycle+(at if cycle <= total else 2.0*total-at)
 	for i in 2:
 		var scale: Vector3 = group.looks[i].size
-		var pose := Figures.holding_hands_pose(Figures.walking_pose(distance,scale.x),1 if i == 0 else -1)
-		var side := -.345 if i == 0 else .345
-		_person(figures,moving,i,Vector3(0, .008, side),0.0,pose,observer,frame.basis.x*.14*smoothstep(0.0,.52,edge))
+		var pose := Figures.holding_hands_pose(Figures.walking_pose(walked,scale.x),1 if i == 0 else -1)
+		_person(figures,moving,i,group.hand_offsets[i],0.0,pose,observer,frame.basis.x*.14*smoothstep(0.0,.52,edge))
+
+
+func _fit_joined_hands(figures: Figures, group: Dictionary) -> void:
+	var left: Dictionary = group.looks[0]
+	var right: Dictionary = group.looks[1]
+	var first := figures.holding_centre(left.cast,true)
+	var second := figures.holding_centre(right.cast,false)
+	if first.y <= .1 or second.y <= .1:
+		group.hand_offsets = [Vector3(0,.008,-.345),Vector3(0,.008,.345)]
+		return
+	var height: float = (first.y*left.size.y+second.y*right.size.y)*.5
+	left.size.y = clampf(height/first.y,left.size.y*.94,left.size.y*1.06)
+	right.size.y = clampf(height/second.y,right.size.y*.94,right.size.y*1.06)
+	var reach: float = (first.x*left.size.x+second.x*right.size.x)*.5
+	group.hand_offsets = [Vector3(reach-first.x*left.size.x,.008,-first.z*left.size.z-.007),
+		Vector3(reach-second.x*right.size.x,.008,-second.z*right.size.z+.007)]
 
 
 func _toss(figures: Figures, group: Dictionary, time: float, observer: Vector3) -> void:

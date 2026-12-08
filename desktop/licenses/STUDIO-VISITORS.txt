@@ -29,7 +29,32 @@ NSF EIA-0196217. Studio includes the adapted poses.
 http://mocap.cs.cmu.edu/
 https://github.com/cyun9601/CMU-MOCAP-Data/blob/2bedcd3b002488f7053d2b8c42690beddbf6620a/data/CMU/asfamc/subjects/02/02_01.amc
 
+Studio also samples walking sections from the designer's supplied
+MotionLibrary_WalkCycles FBX archive. The fitted motion adapts the timing and
+upper-body movement to the cast and keeps feet planted along their routes.
+
+The standing exchanges adapt Kiss, Kiss(1), Kiss(2), Kiss(3) and Blow A Kiss,
+uploaded by rodgercarr13601 on Sketchfab under CC BY 4.0. Poly Nation aligns
+the paired takes and fits the motions to its adult visitor rigs. The copied
+Kiss(4) track has the same motion as Kiss(3).
+https://sketchfab.com/3d-models/kiss-eab39262fef141aeaa72c9b093c11683
+https://sketchfab.com/3d-models/kiss1-fee6888b48784ba18535410af056d1ff
+https://sketchfab.com/3d-models/kiss2-9f72270456f14d73a0776c62c7a7f15a
+https://sketchfab.com/3d-models/kiss3-b1db770e2477447e9bbd07d129579f85
+https://sketchfab.com/3d-models/blow-a-kiss-bbba7fc1b2ba4159afcd8623a29c7b5a
+https://creativecommons.org/licenses/by/4.0/
+
+Studio adapts the designer's supplied Sitting Clap, Cheering While
+Sitting, Sitting Drinking, Female Crouch Pose, and Stall Soccerball FBX
+motions. The source rigs and meshes are excluded. Studio fits its own human
+rigs and tracks the cup and ball from the baked hand and foot positions.
+
 To regenerate them, extract the legacy-mh_system_CC0.zip and
 legacy-Mindfront_dress_pk1_cc-by.zip releases above. Use Blender 4.3 or later
 and zstd with the MPFB 2.0.18 source checkout.
 blender -b -t 2 -P desktop/scripts/bake-visitors.py -- MPFB/src SYSTEM_ASSETS DRESSES desktop/viewer/visitors
+For the capture bake, first run sample-visitor-walks.py with the
+supplied walk FBX directory, sample-visitor-kiss.py with the supplied kiss
+FBX directory, and sample-visitor-activities.py with the supplied activity
+FBX directory. Pass their output through --walk-profiles, --kiss-profiles
+and --activity-profiles when running bake-visitors.py.
