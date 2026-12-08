@@ -93,6 +93,7 @@ var seat_drag := false
 var manual_look := false
 var head := Vector2.ZERO
 var season_preparing := false
+var holding_view := false
 
 func build(ui: Node, scene_camera: Camera3D) -> void:
 	main_view = scene_camera
@@ -189,7 +190,10 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	camera = Camera3D.new()
 	camera.current = true
 	viewport.add_child(camera)
-	viewport.size_changed.connect(_apply_pose)
+	viewport.size_changed.connect(func():
+		_apply_pose()
+		if holding_view:
+			viewport.render_target_update_mode = SubViewport.UPDATE_ONCE)
 	marker = _label("○",23,Color("#fff5d9"))
 	marker.add_theme_color_override("font_shadow_color",Color("#152921"))
 	marker.add_theme_constant_override("shadow_offset_x",1)
@@ -433,16 +437,6 @@ func _add_look(views: Array, base: Dictionary, label: String, conditions: Dictio
 	shot.look = conditions
 	views.insert(0 if primary else views.size(),shot)
 
-func needs_alternate_season(season: String) -> bool:
-	for slide in slides:
-		var stored: Variant = saved_views.get_value(project_key,str(slide.id),{})
-		if stored is Dictionary and stored.get("conditions",{}).get("season",season) != season:
-			return true
-		for shot in slide.views:
-			if shot.get("look",{}).get("season",season) != season:
-				return true
-	return false
-
 func open() -> void:
 	if slides.is_empty() or active:
 		return
@@ -473,6 +467,7 @@ func close() -> void:
 	reset_playback_camera()
 	set_playback_status("")
 	active = false
+	holding_view = false
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	hide()
 	main_view.get_viewport().disable_3d = false
@@ -597,6 +592,13 @@ func set_playback_status(text: String, can_replay := false) -> void:
 	if editing_view:
 		season_status.text = text if text.begins_with("Preparing") or text.ends_with("unavailable") else ""
 		season_status.visible = not season_status.text.is_empty()
+
+func hold_view_while_loading(waiting: bool) -> void:
+	var hold := waiting and not editing_view and not flying and (motion == null or not motion.is_running())
+	if holding_view == hold:
+		return
+	holding_view = hold
+	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if hold else SubViewport.UPDATE_ALWAYS
 
 func _style_control(control: Control) -> void:
 	control.add_theme_color_override("font_focus_color",INK)
@@ -858,6 +860,7 @@ func _frame(index: int, animate := true, transition_mode := -1) -> void:
 		destination = {"target":target,"heading":Vector2(shot.az,shot.el),"half":float(shot.half),
 			"fov":float(shot.get("fov",52)),"mark":shot.mark,"interior":shot.get("interior",false),
 			"label":shot.label,"pins":shot.get("pins",[]),"look":shot.get("look",{})}
+	hold_view_while_loading(false)
 	_stop_motion()
 	if not animate or pose.is_empty() or pose == destination:
 		_commit_pose(destination)
@@ -1070,6 +1073,8 @@ func _rehearse() -> void:
 		for view in _views().size():
 			_frame(view,false)
 			await get_tree().create_timer(.16).timeout
+			while ticket == run and active and season_preparing:
+				await get_tree().create_timer(.16).timeout
 			if ticket != run or not active:
 				return
 	_show_slide(resume_slide,false)

@@ -1,5 +1,12 @@
 # Changelog
 
+## Studio 1.0.13
+
+- Hold the rendered presentation view while the first module timelapse scene loads, and show whether Studio is building the site, reading geometry or preparing materials.
+- Keep loaded timelapse scenes available through the presentation. Rehearsal waits for them to load before moving on.
+- Prepare presentation materials in short, time-budgeted batches so cached scenes load faster at lower frame rates.
+- Load the opposite seasonal site when a view requests it.
+
 ## Studio 1.0.12
 
 - Start in Smooth quality at 30 fps. Save graphics quality and the frame rate limit separately from each project.

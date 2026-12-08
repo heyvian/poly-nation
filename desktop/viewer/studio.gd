@@ -27,6 +27,7 @@ const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
 const BACKGROUND_FPS := 12
 const SMOOTH_PIXELS := 1100000.0
+const PRESENTATION_PREP_SLICE_USEC := 4000
 const EYE = 1.64
 const WALK_SPEEDS := [1,2,3,5]
 
@@ -80,6 +81,8 @@ var ride_access := RideAccess.new()
 var presentation := Presentation.new()
 var presentation_playback := PresentationPlayback.new()
 var presentation_loading := false
+var presentation_loading_status := ""
+var presentation_baker := -1
 var presentation_thread: Thread
 var presentation_preview: Dictionary = {}
 var exchange_shadows := false
@@ -243,6 +246,8 @@ func _exit_tree() -> void:
 	_clear_editor_files()
 	if video.active():
 		video.finish()
+	if presentation_baker > 0 and OS.is_process_running(presentation_baker):
+		OS.kill(presentation_baker)
 	if presentation_thread != null:
 		var result: Dictionary = presentation_thread.wait_to_finish()
 		if result.has("model"):
@@ -1391,6 +1396,7 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 	var finish_data: Dictionary = result.metadata.get("finishes", {})
 	var city_ranges: Dictionary = result.metadata.get("cityContext",{}).get("ranges",{})
 	var meshes := replacement.find_children("*", "MeshInstance3D", true, false)
+	var deadline := Time.get_ticks_usec() + PRESENTATION_PREP_SLICE_USEC
 	for i in range(meshes.size()):
 		var mesh: MeshInstance3D = meshes[i]
 		nodes[String(mesh.name)] = mesh
@@ -1415,8 +1421,9 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 					mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		if collision and not prepared and String(mesh.name).begins_with("PN_Solid_"):
 			mesh.create_trimesh_collision()
-		if not prepared and i % 35 == 34:
+		if not prepared and (i % 35 == 34 if collision else Time.get_ticks_usec() >= deadline):
 			await get_tree().process_frame
+			deadline = Time.get_ticks_usec() + PRESENTATION_PREP_SLICE_USEC
 	replacement.set_meta("studio_prepared",true)
 	return nodes
 
@@ -1764,9 +1771,6 @@ func _open_presentation() -> void:
 	world.show()
 	floor_study.hide()
 	presentation.open()
-	if presentation.needs_alternate_season(presentation_playback.primary.season):
-		presentation.season_preparing = not design_hash.is_empty() and presentation_preview.is_empty()
-		_prepare_presentation_scene.call_deferred()
 
 func _close_presentation() -> void:
 	presentation_playback.close()
@@ -1786,8 +1790,6 @@ func _presentation_shot(look: Dictionary, resume_time := 0.0) -> void:
 		return
 	if presentation_playback.select(look):
 		weather.configure(presentation_playback.visible_scene.metadata.get("weather",{}))
-	if look.get("kind") != "gantry" and not look.get("drone_preview",false):
-		_release_exchange_previews()
 	presentation_playback.elapsed = resume_time
 	_set_exchange_shadows(not presentation_playback.cycle.is_empty())
 	var sample := presentation_playback.step(0.0,rides_running,show_people,show_wildlife,water_seconds)
@@ -1829,19 +1831,23 @@ func _prepare_presentation_scene() -> void:
 		return
 	var exchange_season := presentation_playback.exchange_season_to_prepare()
 	var exchange := not exchange_season.is_empty()
-	if not exchange and (presentation_playback.look.get("kind") == "gantry" or not presentation_preview.is_empty()
-		or not presentation.needs_alternate_season(presentation_playback.primary.season)):
+	var primary_season: String = presentation_playback.primary.season
+	var look: Dictionary = presentation_playback.look
+	if not exchange and (look.get("kind") == "gantry" or not presentation_preview.is_empty()
+		or look.get("season",primary_season) == primary_season or presentation_playback.alternate_failed):
 		return
 	presentation_loading = true
 	presentation.season_preparing = true
 	var source_world := world.get_instance_id()
-	var season := exchange_season if exchange else ("summer" if scene_meta.winter else "winter")
+	var season := exchange_season if exchange else ("summer" if primary_season == "winter" else "winter")
+	var view_name := season + (" module exchange" if exchange else " site")
 	var base := ProjectSettings.globalize_path("user://scenes/"+SCENE_CACHE_EPOCH+"-"+design_hash)
 	var saved_scene := base+"-"+season
 	var preview_path := base+"-presentation-"+("freight-rig-" if exchange else "")+season
 	if not exchange and FileAccess.file_exists(saved_scene.path_join("ready")):
 		preview_path = saved_scene
 	elif not FileAccess.file_exists(preview_path.path_join("ready")):
+		presentation_loading_status = "Building the %s for the first time…" % view_name
 		var generator := _baker()
 		var path := ProjectSettings.globalize_path("user://presentation-season-%d.json" % OS.get_process_id())
 		var draft := authored.duplicate(true)
@@ -1853,12 +1859,14 @@ func _prepare_presentation_scene() -> void:
 			file.store_string(JSON.stringify(draft))
 			file.close()
 			DirAccess.make_dir_recursive_absolute(preview_path)
-			var process := OS.create_process(generator,PackedStringArray([path,preview_path,"--exchange" if exchange else "--live"]),false)
-			while process > 0 and OS.is_process_running(process) and not FileAccess.file_exists(preview_path.path_join("ready")):
+			presentation_baker = OS.create_process(generator,PackedStringArray([path,preview_path,"--exchange" if exchange else "--live"]),false)
+			while presentation_baker > 0 and OS.is_process_running(presentation_baker):
 				await get_tree().create_timer(.30).timeout
+			presentation_baker = -1
 			DirAccess.remove_absolute(path)
 	var result := {}
-	if FileAccess.file_exists(preview_path.path_join("ready")) and source_world == world.get_instance_id():
+	if presentation.active and FileAccess.file_exists(preview_path.path_join("ready")) and source_world == world.get_instance_id():
+		presentation_loading_status = "Loading the saved %s geometry…" % view_name
 		presentation_thread = Thread.new()
 		if presentation_thread.start(_read_scene.bind(preview_path)) == OK:
 			while presentation_thread.is_alive():
@@ -1869,17 +1877,19 @@ func _prepare_presentation_scene() -> void:
 		result.model.queue_free()
 		result = {}
 	if result.has("model"):
+		presentation_loading_status = "Preparing materials for the %s…" % view_name
 		var nodes := await _prepare_scene(result,false)
-		if source_world == world.get_instance_id() and (not exchange or presentation_playback.look.get("kind") == "gantry"):
+		if presentation.active and source_world == world.get_instance_id():
 			_install_presentation_scene(result,nodes,exchange)
 		else:
 			result.model.queue_free()
-	elif source_world == world.get_instance_id():
+	elif presentation.active and source_world == world.get_instance_id():
 		if exchange:
 			presentation_playback.exchange_failures[season] = true
 		else:
 			presentation_playback.set_alternate({},true)
 	presentation_loading = false
+	presentation_loading_status = ""
 	presentation.season_preparing = false
 	if presentation.active:
 		if source_world != world.get_instance_id():
@@ -2124,6 +2134,13 @@ func _process(delta: float) -> void:
 		photo.adjust(delta,flight,Input.is_physical_key_pressed(KEY_SHIFT))
 		_update_lights(view.position)
 	if presentation.active:
+		var waiting_for_exchange: bool = presentation_loading and presentation_playback.look.get("kind") == "gantry" \
+			and presentation_playback.cycle.is_empty()
+		presentation.hold_view_while_loading(waiting_for_exchange)
+		if waiting_for_exchange and not presentation_loading_status.is_empty():
+			presentation.set_playback_status(presentation_loading_status)
+		if presentation.holding_view:
+			return
 		var sample := presentation_playback.step(delta,rides_running,show_people,show_wildlife,water_seconds)
 		if sample.get("scene_changed",false):
 			weather.configure(presentation_playback.visible_scene.metadata.get("weather",{}))
@@ -2152,7 +2169,8 @@ func _physics_process(delta: float) -> void:
 			_walk_view()
 		return
 	if presentation.active:
-		_update_lights(presentation.camera.position)
+		if not presentation.holding_view:
+			_update_lights(presentation.camera.position)
 		return
 	var on_swing := swing.seat >= 0
 	if rides_running or photo.active or on_swing or swing.queued or swing.active and smoke:
