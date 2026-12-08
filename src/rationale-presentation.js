@@ -93,7 +93,8 @@ function rationaleSiteViews(scene, site, slide) {
       placed.R+43,Math.atan2(wheel.at(0,wheel.center)[1]-plan.position[1],
         wheel.at(0,wheel.center)[0]-plan.position[0])+.27,.38,false),
     groups = {
-      drTitle:[whole,ring], drSite:[towerDetail,towerRow,wells,plantedWalk], dr01:[ring,module,roof], dr02:[module,backRing],
+      drTitle:[whole,ring], drWaterCity:[towerDetail,plantedWalk], drSite:[towerDetail,towerRow,wells,plantedWalk],
+      dr01:[ring,module,roof], dr02:[module,backRing],
       dr03:[roof,ring,entry], dr04:[approaches,lobbyInterior,atrium,roofWalk], drAtrium:[atrium,plantedWalk,roof,mast],
       dr05:[forecourt,entry,roofWalk], dr06:[transfer,mast,coaster,ferris], drParcel4:[splash,play,towerRow,ferris],
       dr07:[entry,firehall], dr08:[lobbyInterior,plantedWalk], dr09:[circulation,plantedWalk,whole], dr10:[firehall,backRing],

@@ -276,14 +276,18 @@ static func label(text: String, size: int, color: Color, strong := false) -> Lab
 		item.add_theme_font_override("font",font)
 	return item
 
+static func asset_file(path: String) -> String:
+	var location := OS.get_executable_path().get_base_dir().path_join("generator").path_join(path)
+	if not FileAccess.file_exists(location):
+		location = ProjectSettings.globalize_path("res://").path_join("../../").path_join(path).simplify_path()
+	return location
+
 func _image(path: String) -> Texture2D:
 	if path.is_empty():
 		return null
 	if textures.has(path):
 		return textures[path]
-	var location := OS.get_executable_path().get_base_dir().path_join("generator").path_join(path)
-	if not FileAccess.file_exists(location):
-		location = ProjectSettings.globalize_path("res://").path_join("../../").path_join(path).simplify_path()
+	var location := asset_file(path)
 	if not FileAccess.file_exists(location):
 		return null
 	var image := Image.load_from_file(location)

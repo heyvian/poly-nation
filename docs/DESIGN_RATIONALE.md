@@ -2,6 +2,12 @@
 
 ARCH 606 · SAPL · University of Calgary · November 2026
 
+## Water City origins
+
+In the Phase 1 group study *Water City*, Vian Esterhuizen, Rosario Molina Araiza and Hsu Hnin Htike Kyaw asked what a city might look like if it took pride in the water infrastructure it usually hides. “Water infrastructure is sexy. Wear it!” paired water pipes with lingerie. The group built a wearable urine-filtration concept with exposed tubing and vials and photographed it on a mannequin. The opening presentation uses the September 25, 2026 manifesto collage and prototype photographs from pages 6 and 18. [Water City origins slide](../Design_Rationale.html#drWaterCity)
+
+Poly Nation takes the same question to the riverbank. Its in-pipes mark the water system in public space, the greenhouse walk gives a view into the treatment landscape, and a separate loop brings recovered heat to the warming benches.
+
 ## Architecture as a cross-pollination system.
 
 The designer’s original sketches bring together sex, support, safety and sanctuary. They ask what the city can make possible when it gives care, pleasure, refuge, and more-than-human life a shared address. At the former Canada Creosote site in West Village, a permanent civic ring and removable rooms link that question to changing occupancies and long-term care for the land. The route through the atrium, furnished thresholds, quiet places and rides give people different ways to encounter one another. [Phase 2 sketchbook](../references/arch606-esterhuizen-vian-phase-2.pdf#page=2) · [Phase 3 programme diagram](../references/Poly_Nation_Phase3_Complete_Design_Package.pdf#page=20)

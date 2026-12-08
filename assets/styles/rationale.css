@@ -55,6 +55,7 @@
 .dr-visual-notes p { margin: 0 0 8px; }
 .dr-media-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(14px, 2.7vw, 28px); }
 .dr-media-pair img { aspect-ratio: 16 / 10; object-fit: cover; object-position: center 34%; }
+.dr-origin-figures img { aspect-ratio: auto; object-fit: contain; }
 .dr-gantry-diagram { margin-bottom: 20px; }
 .dr-gantry-stacked { display: none; }
 .dr-three-views { grid-template-columns: repeat(3, minmax(0, 1fr)); }

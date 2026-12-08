@@ -1,7 +1,39 @@
 'use strict';
 
+function addWaterCityOrigin(root) {
+  const origin = WATER_CITY_ORIGIN, article = document.createElement('article'),
+    [illustrations, heading, body] = origin.blocks;
+  article.id = origin.id;
+  article.className = 'dr-section';
+  article.innerHTML = `<div class="dr-section-heading"><span></span><h2></h2><p></p></div>
+    <div class="dr-media-pair dr-origin-figures"></div><h3></h3><p></p>`;
+  article.querySelector('span').textContent = origin.eyebrow;
+  article.querySelector('h2').textContent = origin.title;
+  article.querySelector('p').textContent = origin.lead;
+  article.querySelector('h3').textContent = heading.text;
+  article.lastElementChild.textContent = body.text;
+  const pair = article.querySelector('.dr-origin-figures');
+  for (const visual of illustrations.items) {
+    const figure = document.createElement('figure'), image = document.createElement('img'),
+      caption = document.createElement('figcaption'), credit = document.createElement('span');
+    figure.className = 'dr-model-figure';
+    Object.assign(image,{src:visual.image,alt:visual.description,width:visual.width,height:visual.height});
+    credit.className = 'dr-project-image-source';
+    credit.textContent = visual.credit;
+    caption.append(visual.text,' ',credit);
+    figure.append(image,caption);
+    pair.append(figure);
+  }
+  const link = document.createElement('a');
+  link.href = `#${origin.id}`;
+  link.textContent = origin.topic;
+  root.querySelector('.dr-nav a[href="#drSite"]').before(link);
+  root.querySelector('#drSite').before(article);
+}
+
 // Keep the jury deck's navigation independent of the lab. Print CSS reveals every topic.
 function initRationaleSlides(root, onSlide) {
+  addWaterCityOrigin(root);
   const slides = [...root.querySelectorAll('.dr-hero, article.dr-section')],
     previous = root.querySelector('#drPrevious'),
     next = root.querySelector('#drNext'),

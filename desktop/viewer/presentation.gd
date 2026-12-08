@@ -14,6 +14,7 @@ const INK := Color("#26322f")
 const MUTED := Color("#53685f")
 const SLIDE_CONDITIONS := {
 	"drTitle":{"season":"summer","weather":"clear","minute":780},
+	"drWaterCity":{"season":"summer","weather":"clear","minute":960},
 	"drSite":{"season":"summer","weather":"windy","minute":960,"cattail_pair":true},
 	"dr01":{"kind":"framework","season":"summer","weather":"clear","minute":575},
 	"dr02":{"module_colours":true,"season":"summer","weather":"overcast","minute":650},
@@ -385,6 +386,7 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 	_stop_rehearsal()
 	project_key = key
 	slides = content.duplicate(true)
+	_add_water_city_origin()
 	warmed = false
 	topic.clear()
 	current = 0
@@ -393,6 +395,25 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == initial:
 			current = index
+
+func _add_water_city_origin() -> void:
+	# Existing projects keep their fitted views and load this new chapter from the installed deck.
+	if slides.any(func(slide: Dictionary): return slide.id == "drWaterCity"):
+		return
+	var site := slides.find_custom(func(slide: Dictionary): return slide.id == "drSite")
+	if site < 0:
+		return
+	var source := FileAccess.get_file_as_string(Graphics.asset_file("src/rationale-origins.js")).strip_edges()
+	if source.is_empty():
+		return
+	var origin: Variant = JSON.parse_string(source.trim_prefix("const WATER_CITY_ORIGIN = ").trim_suffix(";"))
+	if not origin is Dictionary:
+		return
+	var site_views: Array = slides[site].views
+	var related := site_views.filter(func(shot: Dictionary): return shot.label in [
+		"Paired cattail in-pipes and river edge", "Filtration beds and public walk"])
+	origin.views = (site_views if related.is_empty() else related).duplicate(true)
+	slides.insert(site,origin)
 
 func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exchange: bool, winter: bool) -> void:
 	var views: Array = slide.views

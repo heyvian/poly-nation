@@ -815,6 +815,8 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.goto(url + '/Design_Rationale.html')
     expect(page.locator('.dr-slide:visible')).to_have_count(1)
     page.locator('#drNext').press('ArrowRight')
+    expect(page.locator('#drWaterCity')).to_be_visible()
+    page.locator('#drNext').press('ArrowRight')
     expect(page.locator('#drSite')).to_be_visible()
     assert not errors, errors
     print('PDF placement, district bounds, terrain providers, canal excavation, drawing toggle and overhead views passed.')

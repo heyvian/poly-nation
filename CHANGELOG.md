@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.17
+
+- Open the design presentation with the Water City manifesto and urine-filtration lingerie prototype, then connect them to the water systems at Parcel 4. The new chapter loads with existing project caches.
+
 ## Studio 1.0.16
 
 - Seat two visitors on a warming bench beside the practice rink to chat on **Seasons and comfort**.
