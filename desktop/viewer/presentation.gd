@@ -399,6 +399,8 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 			# Geographic north is +Z. Project it into the river diagram's PDF page axes.
 			var page := preload("res://river_registration.gd").ground_to_page(landmarks)
 			slides[index].river_north = rad_to_deg(atan2(page.y,-page.x))
+		elif slides[index].id == "drAtrium":
+			_refresh_atrium_sections(slides[index])
 		_add_live_views(slides[index],has_swing,district,has_exchange,winter)
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == initial:
@@ -408,6 +410,25 @@ func _unnumbered_label(value: String) -> String:
 	if value.length()>3 and value.left(2).is_valid_int() and value[2] == " ":
 		return value.substr(3).trim_prefix("/ ")
 	return value
+
+func _refresh_atrium_sections(slide: Dictionary) -> void:
+	# Replace the old illustration and narration in cached decks while keeping their fitted shots.
+	if not slide.blocks.any(func(block: Dictionary): return block.get("image") == "assets/rationale/atrium-section.webp"):
+		return
+	slide.lead = "The glazed atrium is an enclosed, semi-conditioned public room. The exposed galleries around the programme rooms share its air."
+	slide.blocks = [
+		{"kind":"figure", "image":"assets/rationale/atrium-canal-section.webp",
+			"description":"Section A–A along the canal, from the glazed atrium to the mooring dock.",
+			"text":"The public walk passes through a glazed threshold and down to the open-air mooring dock."},
+		{"kind":"figure", "image":"assets/rationale/atrium-canal-cross-section.webp",
+			"description":"Section B–B, perpendicular to A–A, through the dock and canal bank.",
+			"text":"The perpendicular cut shows the canal banks and the dock below the exposed galleries.",
+			"credit":"Variation 609 · Enclosed atrium study in Parcel 4."},
+		{"kind":"heading", "text":"A shared climate"},
+		{"kind":"body", "text":"The glazed canopy brings daylight into the full-height atrium. Background heat tempers the walks and exposed galleries, while the rooms off those galleries have their own indoor conditions."},
+		{"kind":"heading", "text":"Down to the canal"},
+		{"kind":"body", "text":"The dock stair extends the public route from the sheltered atrium to the water’s edge."}
+	]
 
 func _add_water_city_origin() -> void:
 	# Existing projects keep their fitted views and load this new chapter from the installed deck.

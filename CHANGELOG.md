@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.23
+
+- Pair an architectural section along the atrium stair and dock with a perpendicular cut across the canal. Show the enclosed semi-conditioned atrium, exposed galleries and dock route using the fitted variation 609 study.
+
 ## Studio 1.0.22
 
 - Fit a warm domed table to the bridge-landing seat groups. Perforations cast oval patches onto the mat, and a flared overhead light attaches to the available slab. Visitors approach their seats around the table.

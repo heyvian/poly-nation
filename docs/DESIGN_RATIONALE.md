@@ -56,7 +56,9 @@ Pairs of staggered, coloured cattail vessels follow the north river edge across 
 
 ## Atrium and roofline
 
-The centre joins public circulation, a visible water landscape and a taller roof silhouette.
+The glazed atrium is an enclosed, semi-conditioned public room. The exposed galleries around the programme rooms share its air, with background heat tempering the public walks. The programme rooms have their own indoor conditions.
+
+The two presentation sections use the enclosed variation 609 study in Parcel 4. The first follows the public stair from the glazed atrium threshold down to the open-air mooring dock. The second cuts at 90° through the dock to show the banks and canal beneath the galleries.
 
 ### Opposing lobby atriums
 
