@@ -65,21 +65,22 @@ func main() {
 		}
 		return
 	}
-	live := len(os.Args) == 4 && os.Args[3] == "--live"
+	exchange := len(os.Args) == 4 && os.Args[3] == "--exchange"
+	live := exchange || len(os.Args) == 4 && os.Args[3] == "--live"
 	if len(os.Args) != 3 && !live {
-		log.Fatal("usage: poly-nation-baker project.json scene-folder [--live]")
+		log.Fatal("usage: poly-nation-baker project.json scene-folder [--live|--exchange]")
 	}
 	out := os.Args[2]
 	if err := os.MkdirAll(out, 0700); err != nil {
 		log.Fatal(err)
 	}
-	if err := bake(os.Args[1], out, live); err != nil {
+	if err := bake(os.Args[1], out, live, exchange); err != nil {
 		_ = os.WriteFile(filepath.Join(out, "error.txt"), []byte(err.Error()), 0600)
 		log.Fatal(err)
 	}
 }
 
-func bake(project, out string, live bool) error {
+func bake(project, out string, live, exchange bool) error {
 	project, err := filepath.Abs(project)
 	if err != nil {
 		return err
@@ -99,6 +100,9 @@ func bake(project, out string, live bool) error {
 	index = bytes.Replace(index, []byte("<title>"), []byte("<script>window.polyNationSceneBake=true;</script><title>"), 1)
 	if live {
 		index = bytes.Replace(index, []byte("</body>"), []byte("<script>window.polyNationNativeLife=true;</script><script defer src=\"desktop/baker/life.js\"></script></body>"), 1)
+	}
+	if exchange {
+		index = bytes.Replace(index, []byte("</body>"), []byte("<script>window.polyNationPresentationExchange=true;</script></body>"), 1)
 	}
 	index = bytes.Replace(index, []byte("</body>"), []byte("<script defer src=\"desktop/baker/scene.js\"></script></body>"), 1)
 	secret := make([]byte, 24)

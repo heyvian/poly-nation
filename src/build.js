@@ -954,7 +954,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       layers.docks && dockStructure === 'cable-stayed' ? stayCollectorAxes(model, dockSlots) : null,
     crane = layers.crane ? model.crane : null,
     cranePose = full && crane ? moduleCranePose(model, crane, preview.craneSettings) : null,
-    exchange = full && layers.modules && preview.liveMotion && preview.craneCycle !== false && cranePose ? craneExchangePlan(model, cranePose.stage) : null,
+    exchange = full && layers.modules && preview.liveMotion && preview.craneCycle !== false && cranePose
+      ? craneExchangePlan(model, cranePose.stage, preview.presentationExchange) : null,
     extent = Math.max(model.plaza.outer + 2, ...(model.plaza.arrivals ?? []).map(({ end }) => end + 3), crane?.extent ?? 0);
   mark('Reference');
   drawCraneGround(mesh, extent * 3, rgb('#e4e8df'), -0.18, crane);

@@ -52,9 +52,8 @@ function siteCargoFlightPose({ center,bearing,radius:[rx,rz],width,course,level,
     cargo:cargoLevel+rise };
 }
 
-function drawSiteCargoBlimp(mesh, flight, time, nativeMotion = false) {
-  const { position, heading, cargo } = siteCargoFlightPose(flight, time), y = cargo + 22.8,
-    teal = rgb('#427e78'), dark = rgb('#435b59'), warm = rgb('#d9af73'), glass = rgb('#84a4af'),
+function drawSiteCargoBlimpBody(mesh, position, heading, y, time, nativeMotion = false) {
+  const teal = rgb('#427e78'), dark = rgb('#435b59'), warm = rgb('#d9af73'), glass = rgb('#84a4af'),
     at = (u, v, h) => { const [x,z] = siteLine(position, heading, v)(u); return [x, y + h, z]; },
     box = (u,v,h,w,high,d,color) => siteRideBox(mesh, siteLine(position, heading, v)(u), y+h, w, high, d, heading, color),
     member = (a,b,w,color) => drawAssemblyMember(mesh,at(...a),at(...b),w,color),
@@ -90,7 +89,14 @@ function drawSiteCargoBlimp(mesh, flight, time, nativeMotion = false) {
   box(15.7,0,-9.62,3.43,0.80,0.73,glass);
   member([10,0,-8.5],[10,0,-7.2],0.54,dark);
   member([15,0,-8.5],[15,0,-6.9],0.54,dark);
+}
 
+function drawSiteCargoBlimp(mesh, flight, time, nativeMotion = false) {
+  const { position, heading, cargo } = siteCargoFlightPose(flight, time), y = cargo + 22.8,
+    teal = rgb('#427e78'), dark = rgb('#435b59'), warm = rgb('#d9af73'),
+    at = (u, v, h) => { const [x,z] = siteLine(position, heading, v)(u); return [x, y + h, z]; },
+    member = (a,b,w,color) => drawAssemblyMember(mesh,at(...a),at(...b),w,color);
+  drawSiteCargoBlimpBody(mesh,position,heading,y,time,nativeMotion);
   mesh.mark('Site_Cargo_Blimp_Sling', 'Spreader frame and four cassette pickup lines');
   const { pickupOffset, pinHeight } = craneCassetteRig(), below = cargo + pinHeight - y;
   for (const u of [-pickupOffset,pickupOffset]) {

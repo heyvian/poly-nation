@@ -11,16 +11,20 @@ const EXCHANGE_CAMERA_DISTANCE := 150.0
 var deck: CanvasLayer
 var primary: Dictionary = {}
 var alternate: Dictionary = {}
-var exchange_preview: Dictionary = {}
+var exchange_previews: Dictionary = {}
 var visible_scene: Dictionary = {}
 var saved: Dictionary = {}
 var look: Dictionary = {}
 var alternate_failed := false
-var exchange_preview_failed := false
+var exchange_failures: Dictionary = {}
 var elapsed := 0.0
 var sample_index := -1
 var cycle: Dictionary = {}
+var exchange_turn := -1
+var exchange_weather := "clear"
+var exchange_minute := 540.0
 var view_bounds := []
+var previous_bounds := []
 var load_ids := PackedStringArray()
 var swing_start := 0.0
 
@@ -45,9 +49,12 @@ func set_alternate(context: Dictionary, failed := false) -> void:
 	alternate = context
 	alternate_failed = failed
 
-func needs_exchange_preview() -> bool:
-	return look.get("kind") == "gantry" and primary.get("prepare_exchange",false) \
-		and exchange_preview.is_empty() and not exchange_preview_failed
+func exchange_season_to_prepare() -> String:
+	if look.get("kind") == "gantry":
+		for season in [look.season,"winter" if look.season == "summer" else "summer"]:
+			if not exchange_previews.has(season) and not exchange_failures.has(season):
+				return season
+	return ""
 
 func select(conditions: Dictionary) -> bool:
 	if primary.is_empty():
@@ -58,9 +65,9 @@ func select(conditions: Dictionary) -> bool:
 	var requested := str(look.get("season",primary.season))
 	var available: bool = requested == primary.season or not alternate.is_empty() and requested == alternate.season
 	visible_scene = alternate if available and requested != primary.season else primary
-	var use_preview: bool = look.get("kind") == "gantry" and primary.get("prepare_exchange",false)
-	if use_preview and not exchange_preview.is_empty():
-		visible_scene = exchange_preview
+	var exchange_view: bool = look.get("kind") == "gantry"
+	if exchange_view and not exchange_previews.is_empty():
+		visible_scene = exchange_previews.get(requested,exchange_previews.values()[0])
 		available = true
 	previous.model.visible = false
 	visible_scene.model.visible = true
@@ -69,6 +76,9 @@ func select(conditions: Dictionary) -> bool:
 	elapsed = 0.0
 	sample_index = -1
 	cycle = {}
+	exchange_turn = -1
+	view_bounds = []
+	previous_bounds = []
 	swing_start = 0.0
 	deck.reset_playback_camera()
 	# Both architectural diagrams can use the fitted project in either season.
@@ -79,8 +89,8 @@ func select(conditions: Dictionary) -> bool:
 		visible_scene.modules.start(true,visible_scene.motion.parts)
 		deck.set_playback_status("Schematic module removal · 60 m travel",not visible_scene.modules.moving.is_empty())
 		return previous != visible_scene
-	if use_preview and exchange_preview.is_empty():
-		deck.set_playback_status("Module exchange unavailable in this project" if exchange_preview_failed else "Preparing the module timelapse…")
+	if exchange_view and exchange_previews.is_empty():
+		deck.set_playback_status("Module exchange unavailable in this project" if exchange_season_to_prepare().is_empty() else "Preparing the module timelapse…")
 		return previous != visible_scene
 	if not available:
 		deck.set_playback_status("%s site unavailable" % requested.capitalize() if alternate_failed else "Preparing the %s site…" % requested)
@@ -96,17 +106,11 @@ func select(conditions: Dictionary) -> bool:
 				deck.head = Vector2(deg_to_rad(-83.0),0.0)
 				deck.set_playback_status("Drag to look around · A / D to turn",true)
 		"gantry":
-			var exchange = visible_scene.motion.exchange
-			cycle = exchange_window(exchange.data)
-			if cycle.is_empty():
-				deck.set_playback_status("Module exchange unavailable in this project")
-			else:
-				view_bounds = _axonometric_bounds(exchange,cycle)
-				deck.dynamic_camera = true
-				deck.viewport.use_taa = true
-				deck.viewport.msaa_3d = Viewport.MSAA_DISABLED
-				deck.viewport.scaling_3d_scale = 1.0
-				deck.set_playback_status("09:00 · 0 / 150 min · Module exchange",true)
+			_start_exchange(0)
+			deck.dynamic_camera = true
+			deck.viewport.use_taa = true
+			deck.viewport.msaa_3d = Viewport.MSAA_DISABLED
+			deck.viewport.scaling_3d_scale = 1.0
 		"dusk":
 			deck.set_playback_status("Day into night",true)
 		_:
@@ -127,24 +131,31 @@ func _condition_label() -> String:
 	return " · ".join(conditions)
 
 func _conditions_ready() -> bool:
-	return look.get("season",visible_scene.get("season")) == visible_scene.get("season")
+	return not cycle.is_empty() or look.get("season",visible_scene.get("season")) == visible_scene.get("season")
 
 func sunlight() -> Dictionary:
 	if not _conditions_ready() or not look.has("minute"):
 		return {}
 	var winter: bool = visible_scene.season == "winter"
 	var minute := float(look.minute)
+	var weather: String = look.weather
 	if not cycle.is_empty():
-		minute += EXCHANGE_SECONDS/60.0*clampf(float(sample_index)/(TIMELAPSE_SECONDS*TIMELAPSE_HZ),0,1)
+		minute = exchange_minute+EXCHANGE_SECONDS/60.0*_exchange_progress()
+		weather = exchange_weather
 	elif look.get("kind") == "dusk":
 		minute = lerpf(minute,float(look.end),minf(elapsed/DUSK_SECONDS,1.0))
-	return {"date":"2026-12-21" if winter else "2026-07-21", "minute":minute,"weather":look.weather}
+	return {"date":"2026-12-21" if winter else "2026-07-21", "minute":minute,"weather":weather}
 
 func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: float) -> Dictionary:
 	if visible_scene.is_empty():
 		return {"time":base_time}
 	if not deck.flying or look.get("kind") not in ["swing","gantry"]:
 		elapsed += delta
+	var previous := visible_scene
+	if not cycle.is_empty():
+		var turn := floori(elapsed/TIMELAPSE_SECONDS)
+		if exchange_turn != turn:
+			_start_exchange(turn)
 	var scene := visible_scene
 	var ride = scene.swing
 	var motion = scene.motion
@@ -153,11 +164,11 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 	if not cycle.is_empty():
 		if not deck.editing_view and not deck.flying and not look.get("saved_camera",false):
 			_frame_exchange()
-		var sample := mini(floori(elapsed*TIMELAPSE_HZ),roundi(TIMELAPSE_SECONDS*TIMELAPSE_HZ))
+		var sample := floori(elapsed*TIMELAPSE_HZ)
 		shader_time = base_time+float(sample)/(TIMELAPSE_SECONDS*TIMELAPSE_HZ)*EXCHANGE_SECONDS
 		if sample != sample_index:
 			sample_index = sample
-			var progress := float(sample)/(TIMELAPSE_SECONDS*TIMELAPSE_HZ)
+			var progress := _exchange_progress()
 			motion.exchange.clock = lerpf(cycle.start,cycle.end,progress)
 			if rides:
 				motion.clock = shader_time
@@ -166,8 +177,9 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 			motion.advance(0.0)
 			_mark_loads(motion)
 			scene.population.advance(0.0,deck.camera.position,people,wildlife,shader_time)
-			var minutes := progress*EXCHANGE_SECONDS/60.0
-			deck.set_playback_status("%s · %d / 150 min · %s" % [format_minutes(float(look.minute)+minutes),roundi(minutes),_exchange_stage(progress)],true)
+			var status := "%s · %s · %d / 150 min · %s" % [str(scene.season).capitalize(),format_minutes(sunlight().minute),
+				roundi(progress*EXCHANGE_SECONDS/60.0),str(motion.exchange.phase.get("action","Module exchange"))]
+			deck.set_playback_status(status,true)
 			refresh_sun = true
 	else:
 		if deck.seated:
@@ -186,7 +198,7 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 				sample_index = sample
 				deck.set_playback_status("%s · Day into night" % format_minutes(sunlight().minute),true)
 				refresh_sun = true
-	return {"time":shader_time,"sun":refresh_sun}
+	return {"time":shader_time,"sun":refresh_sun,"scene_changed":scene != previous}
 
 func _sample_swing(ride, seconds: float, occupied: bool) -> void:
 	if ride.data.is_empty():
@@ -245,15 +257,15 @@ func _swing_companion_look(ride, eye: Vector3, along: Vector3, up: Vector3) -> V
 	var right := along.cross(up).normalized()
 	return Vector2(atan2(face.dot(right),face.dot(along)),asin(clampf(face.dot(up),-1.0,1.0)))
 
-func exchange_window(data: Dictionary) -> Dictionary:
+func add_exchange_preview(context: Dictionary) -> bool:
+	var data: Dictionary = context.motion.exchange.data
 	var phases: Array = data.get("phases",[])
 	var windows: Array[Dictionary] = []
-	var bays := {}
 	for i in phases.size()-1:
 		if not phases[i].get("unload",false):
 			continue
 		var bay := str(int(phases[i].bay))
-		if bays.has(bay) or not data.docks.has(bay):
+		if not data.docks.has(bay):
 			continue
 		var last := i+1
 		while last+1 < phases.size() and not phases[last+1].get("boarding",false):
@@ -261,34 +273,48 @@ func exchange_window(data: Dictionary) -> Dictionary:
 		var start := float(phases[i+1].start)
 		var end := float(phases[last].end)-.015
 		if end > start:
-			bays[bay] = true
-			windows.append({"first":i+1,"last":last,"start":start,"end":end,"bay":bay})
+			var azimuth := float(data.docks[bay].angle)+float(data.bearing)+deg_to_rad(72.0)
+			windows.append({"first":i+1,"last":last,"start":start,"end":end,"azimuth":azimuth,
+				"carrier":phases[i].get("carrier","barge")})
 	if windows.is_empty():
-		return {}
-	var exchange = visible_scene.motion.exchange
-	var points := _exchange_points(exchange,windows[0])
-	var centre := Vector3.ZERO
-	for p in points:
-		centre += p-exchange.pivot
-	var original := atan2(centre.z,centre.x)+.36
-	var selected: Dictionary = windows[0]
-	var close_to_broadside := INF
-	for window in windows:
-		var dock_yaw: float = data.docks[window.bay].angle+data.bearing
-		var near_side := 1.0 if wrapf(original-dock_yaw,-PI,PI) >= 0.0 else -1.0
-		# Show the side of the transfer while keeping a small view into the
-		# dock face. Limit the adjustment to preserve the original axonometric.
-		var preferred := dock_yaw+near_side*deg_to_rad(72.0)
-		var shift := clampf(wrapf(preferred-original,-PI,PI),-.58,.58)
-		var facing := cos(dock_yaw-original-shift)
-		var score := absf(facing-.31)*2.0+absf(shift)*.28
-		if facing < .13:
-			score += 4.0
-		if score < close_to_broadside:
-			close_to_broadside = score
-			selected = window
-			selected.azimuth = original+shift
-	return selected
+		return false
+	context.windows = windows
+	exchange_previews[context.season] = context
+	return true
+
+func _start_exchange(turn: int) -> void:
+	exchange_turn = turn
+	# Two summer deliveries and one winter delivery make one seasonal lap.
+	var slot := turn + (2 if look.season == "winter" else 0)
+	var lap := floori(slot/3.0)
+	var leg := slot % 3
+	var season := "winter" if leg == 2 else "summer"
+	if not exchange_previews.has(season):
+		season = visible_scene.season
+	var scene: Dictionary = exchange_previews[season]
+	if scene != visible_scene:
+		visible_scene.model.hide()
+		scene.model.show()
+		visible_scene = scene
+	var windows: Array = scene.windows
+	var ordinal := lap if leg == 2 else lap*2+leg
+	if (leg == 2) != (season == "winter"):
+		ordinal = turn
+	cycle = windows[posmod(ordinal,windows.size())]
+	var exchange = scene.motion.exchange
+	previous_bounds = view_bounds
+	view_bounds = _axonometric_bounds(exchange,cycle)
+	exchange_minute = 615.0 if season == "winter" else 540.0+150.0*float(leg % 2)
+	if season == "winter":
+		exchange_weather = "precipitation" if lap % 2 == 0 else "clear"
+	elif leg % 2 == 0:
+		exchange_weather = "clear"
+	else:
+		exchange_weather = "partly" if lap % 2 == 0 else "precipitation"
+
+func _exchange_progress() -> float:
+	var samples := roundi(TIMELAPSE_SECONDS*TIMELAPSE_HZ)
+	return float(maxi(sample_index,0)%samples)/samples
 
 func _exchange_points(exchange, window: Dictionary) -> Array[Vector3]:
 	var phases: Array = exchange.data.phases.slice(window.first,window.last+1)
@@ -297,15 +323,26 @@ func _exchange_points(exchange, window: Dictionary) -> Array[Vector3]:
 	for phase in phases:
 		for part in phase.changed:
 			var module := str(part).begins_with("Crane_Cycle_Module_")
-			if part != "barge" and not module:
+			if part not in ["barge","blimp-hull"] and not module:
 				continue
 			if module and not part in load_ids:
 				load_ids.append(part)
 			for key in ["from","to"]:
 				var p: Array = phase[key][part]
-				points.append(exchange.pivot+exchange.orientation*Vector3(p[0],p[1]+1.7,p[2]))
-				if part != "barge":
-					points.append(points.back()+Vector3.UP*5.0)
+				if p[1] < -100.0:
+					continue
+				if window.carrier == "blimp" and Vector2(p[0],p[2]).length() > float(exchange.data.rig.tower)+24.0:
+					continue
+				var point: Vector3 = exchange.pivot+exchange.orientation*Vector3(p[0],p[1]+1.7,p[2])
+				if part == "blimp-hull":
+					var length: Vector3 = exchange.orientation*Vector3(cos(p[3]),0.0,sin(p[3]))*35.0
+					points.append(point+length)
+					points.append(point-length)
+					points.append(point+Vector3.UP*8.0)
+				else:
+					points.append(point)
+					if module:
+						points.append(point+Vector3.UP*5.0)
 	return points
 
 func _axonometric_bounds(exchange, window: Dictionary) -> Array:
@@ -330,6 +367,11 @@ func _frame_exchange() -> void:
 	var eye: Vector3 = view_bounds[1]
 	var aspect := float(deck.viewport.size.x)/maxf(float(deck.viewport.size.y),1.0)
 	var height := maxf(view_bounds[3],view_bounds[2]/maxf(.25,aspect))
+	if not previous_bounds.is_empty():
+		var blend := smoothstep(0.0,1.4,fposmod(elapsed,TIMELAPSE_SECONDS))
+		centre = previous_bounds[0].lerp(centre,blend)
+		eye = previous_bounds[1].slerp(eye,blend)
+		height = lerpf(maxf(previous_bounds[3],previous_bounds[2]/maxf(.25,aspect)),height,blend)
 	var camera_position := centre+eye*EXCHANGE_CAMERA_DISTANCE
 	var orientation := Basis.looking_at(-eye)
 	var dock_height: float = visible_scene.motion.exchange.pivot.y
@@ -347,20 +389,6 @@ func _mark_loads(motion) -> void:
 		var local := Vector3(rest[0],float(rest[1])+3.6,rest[2])
 		anchors.append(motion.transform_for(id)*(exchange.pivot+exchange.orientation*local))
 	deck.mark_exchange(anchors)
-
-func _exchange_stage(progress: float) -> String:
-	var phase: Dictionary = visible_scene.motion.exchange.phase
-	if phase.has("action"):
-		return str(phase.action)
-	if progress < 0.19:
-		return "Incoming module to crib"
-	if progress < 0.43:
-		return "Remove outgoing module"
-	if progress < 0.69:
-		return "Install replacement"
-	if progress < 1.0:
-		return "Return outgoing module to barge"
-	return "Exchange complete"
 
 static func format_minutes(minute: float) -> String:
 	var clock := posmod(floori(minute),1440)

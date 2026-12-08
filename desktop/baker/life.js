@@ -83,19 +83,21 @@ function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
       return desktopPose(p,desktopYaw(angle));
     });
     desktopDockTrips(motion, placed.sitePlan, tracks, board);
-    const duration = airship.duration;
-    desktopTrack(tracks,'blimp',duration,0.20,time => {
-      const { position:[x,z], cargo, heading } = siteCargoFlightPose(airship,time);
-      return desktopPose([x,cargo,z],desktopYaw(heading));
-    });
-    for (const side of [-1,1]) desktopTrack(tracks,`blimp-propeller-${side}`,duration,0.045,time => {
-      const { position, cargo, heading } = siteCargoFlightPose(airship,time),
-        [x,z] = siteLine(position,heading,side*7.2)(-5.2), direction = desktopYaw(heading),
-        theta = Math.round(duration*16/TAU)*TAU*time/duration, sin = Math.sin(theta);
-      return desktopPose([x,cargo+22.8-8.92,z],direction,[-direction[2]*sin,Math.cos(theta),direction[0]*sin]);
-    });
-    for (const group of mesh.groups)
-      if (group.layer.startsWith('Site_Cargo_Blimp_') && !group.nativeMotion) group.nativeMotion = 'blimp';
+    if (!motion.exchange?.refs.has('blimp-hull')) {
+      const duration = airship.duration;
+      desktopTrack(tracks,'blimp',duration,0.20,time => {
+        const { position:[x,z], cargo, heading } = siteCargoFlightPose(airship,time);
+        return desktopPose([x,cargo,z],desktopYaw(heading));
+      });
+      for (const side of [-1,1]) desktopTrack(tracks,`blimp-propeller-${side}`,duration,0.045,time => {
+        const { position, cargo, heading } = siteCargoFlightPose(airship,time),
+          [x,z] = siteLine(position,heading,side*7.2)(-5.2), direction = desktopYaw(heading),
+          theta = Math.round(duration*16/TAU)*TAU*time/duration, sin = Math.sin(theta);
+        return desktopPose([x,cargo+22.8-8.92,z],direction,[-direction[2]*sin,Math.cos(theta),direction[0]*sin]);
+      });
+      for (const group of mesh.groups)
+        if (group.layer.startsWith('Site_Cargo_Blimp_') && !group.nativeMotion) group.nativeMotion = 'blimp';
+    }
   }
   const crane = placed.crane;
   const exchange = mesh.craneExchange;
@@ -137,8 +139,8 @@ function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
   const cycle = exchange ? { duration:exchange.duration, pivot:point([0,0,0]), bearing:placed.sitePlan.angle,
     refs:Object.fromEntries(exchange.refs), docks:Object.fromEntries(exchange.docks), rig:exchange.rig,
     time:authored.workspaces?.craneMotion?.exchangeTime ?? 0,
-    phases:exchange.phases.map(({ start,end,from,to,arc,boarding,unload,bay,changed,action }) =>
-      ({ start,end,from,to,arc,boarding,unload,bay,changed,action }))
+    phases:exchange.phases.map(({ start,end,from,to,arc,boarding,unload,bay,changed,action,carrier }) =>
+      ({ start,end,from,to,arc,boarding,unload,bay,changed,action,carrier }))
   } : null;
   return { tracks, rides, ...(cycle && { exchange:cycle }) };
 }

@@ -1359,10 +1359,8 @@ func _install_scene(result: Dictionary) -> void:
 		presentation_preview.model.queue_free()
 		presentation_preview = {}
 	presentation_playback.set_alternate({})
-	if not presentation_playback.exchange_preview.is_empty():
-		presentation_playback.exchange_preview.model.queue_free()
-		presentation_playback.exchange_preview = {}
-	presentation_playback.exchange_preview_failed = false
+	_release_exchange_previews()
+	presentation_playback.exchange_failures.clear()
 	var keep_view := not requested_season.is_empty()
 	var edited := editor_rebuild
 	var saved_people_count: bool = authored.get("workspaces",{}).get("studio",{}).has("people")
@@ -1399,7 +1397,7 @@ func _install_scene(result: Dictionary) -> void:
 		restored_draft_view_key = ""
 	presentation.configure(scene_meta.get("presentation",[]),
 		str(authored.get("workspaces",{}).get("rationale",{}).get("slide","drTitle")),_presentation_project_key(),
-		scene_meta.get("swing") is Dictionary,bool(scene_meta.get("district",false)),can_exchange)
+		scene_meta.get("swing") is Dictionary,bool(scene_meta.get("district",false)),can_exchange,bool(scene_meta.winter))
 	if keep_view:
 		authored.site.sunDate = old_site.sunDate
 		authored.site.sunTime = old_site.sunTime
@@ -1681,15 +1679,18 @@ func _set_walking_pov(eye: Vector3, forward: Vector3, up := Vector3.UP) -> void:
 func _can_preview_exchange() -> bool:
 	return scene_meta.district and authored.state.get("craneRunway") == "elevated"
 
+func _release_exchange_previews() -> void:
+	for preview in presentation_playback.exchange_previews.values():
+		preview.model.queue_free()
+	presentation_playback.exchange_previews.clear()
+
 func _open_presentation() -> void:
 	if working or world == null or presentation.slides.is_empty() or presentation.active or photo.active or video.active():
 		return
-	var prepare_exchange: bool = _can_preview_exchange() and site_motion.exchange.data.is_empty() \
-		and authored.state.get("craneStage","idle") != "idle"
 	presentation_playback.open(presentation,{"model":world,"metadata":scene_meta,
 		"season":"winter" if scene_meta.winter else "summer","swing":swing,
 		"motion":site_motion,"population":population,"fins":atrium_fins,"lighting":module_lighting,
-		"modules":module_presentation,"prepare_exchange":prepare_exchange})
+		"modules":module_presentation})
 	world.show()
 	floor_study.hide()
 	presentation.open()
@@ -1699,6 +1700,7 @@ func _open_presentation() -> void:
 
 func _close_presentation() -> void:
 	presentation_playback.close()
+	_release_exchange_previews()
 	_set_exchange_shadows(false)
 	if world == null:
 		return
@@ -1714,13 +1716,17 @@ func _presentation_shot(look: Dictionary, resume_time := 0.0) -> void:
 		return
 	if presentation_playback.select(look):
 		weather.configure(presentation_playback.visible_scene.metadata.get("weather",{}))
+	if look.get("kind") != "gantry":
+		_release_exchange_previews()
 	presentation_playback.elapsed = resume_time
 	_set_exchange_shadows(not presentation_playback.cycle.is_empty())
 	var sample := presentation_playback.step(0.0,rides_running,show_people,show_wildlife,water_seconds)
 	presentation.update()
 	RenderingServer.global_shader_parameter_set("studio_seconds",sample.time)
 	_apply_sun()
-	if presentation_playback.needs_exchange_preview():
+	if not presentation_playback.exchange_season_to_prepare().is_empty() or (look.get("kind") != "gantry"
+		and look.get("season",presentation_playback.primary.season) != presentation_playback.primary.season
+		and presentation_preview.is_empty() and not presentation_playback.alternate_failed):
 		_prepare_presentation_scene.call_deferred()
 
 func _set_exchange_shadows(enabled: bool) -> void:
@@ -1744,16 +1750,18 @@ func _set_exchange_shadows(enabled: bool) -> void:
 func _prepare_presentation_scene() -> void:
 	if not presentation.active or presentation_loading or design_hash.is_empty():
 		return
-	var exchange := presentation_playback.needs_exchange_preview()
-	if not exchange and (not presentation_preview.is_empty() or not presentation.needs_alternate_season(presentation_playback.primary.season)):
+	var exchange_season := presentation_playback.exchange_season_to_prepare()
+	var exchange := not exchange_season.is_empty()
+	if not exchange and (presentation_playback.look.get("kind") == "gantry" or not presentation_preview.is_empty()
+		or not presentation.needs_alternate_season(presentation_playback.primary.season)):
 		return
 	presentation_loading = true
 	presentation.season_preparing = true
 	var source_world := world.get_instance_id()
-	var season := "summer" if exchange or scene_meta.winter else "winter"
+	var season := exchange_season if exchange else ("summer" if scene_meta.winter else "winter")
 	var base := ProjectSettings.globalize_path("user://scenes/"+SCENE_CACHE_EPOCH+"-"+design_hash)
 	var saved_scene := base+"-"+season
-	var preview_path := base+"-presentation-"+("exchange" if exchange else season)
+	var preview_path := base+"-presentation-"+("freight-" if exchange else "")+season
 	if not exchange and FileAccess.file_exists(saved_scene.path_join("ready")):
 		preview_path = saved_scene
 	elif not FileAccess.file_exists(preview_path.path_join("ready")):
@@ -1768,7 +1776,7 @@ func _prepare_presentation_scene() -> void:
 			file.store_string(JSON.stringify(draft))
 			file.close()
 			DirAccess.make_dir_recursive_absolute(preview_path)
-			var process := OS.create_process(generator,PackedStringArray([path,preview_path,"--live"]),false)
+			var process := OS.create_process(generator,PackedStringArray([path,preview_path,"--exchange" if exchange else "--live"]),false)
 			while process > 0 and OS.is_process_running(process) and not FileAccess.file_exists(preview_path.path_join("ready")):
 				await get_tree().create_timer(.30).timeout
 			DirAccess.remove_absolute(path)
@@ -1785,13 +1793,13 @@ func _prepare_presentation_scene() -> void:
 		result = {}
 	if result.has("model"):
 		var nodes := await _prepare_scene(result,false)
-		if source_world == world.get_instance_id():
+		if source_world == world.get_instance_id() and (not exchange or presentation_playback.look.get("kind") == "gantry"):
 			_install_presentation_scene(result,nodes,exchange)
 		else:
 			result.model.queue_free()
 	elif source_world == world.get_instance_id():
 		if exchange:
-			presentation_playback.exchange_preview_failed = true
+			presentation_playback.exchange_failures[season] = true
 		else:
 			presentation_playback.set_alternate({},true)
 	presentation_loading = false
@@ -1799,12 +1807,15 @@ func _prepare_presentation_scene() -> void:
 	if presentation.active:
 		if source_world != world.get_instance_id():
 			_prepare_presentation_scene.call_deferred()
-		elif (exchange and presentation_playback.look.get("kind") == "gantry") \
-			or presentation_playback.needs_exchange_preview() \
-			or presentation_playback.look.get("season",presentation_playback.primary.season) != presentation_playback.primary.season:
+		elif presentation_playback.look.get("kind") == "gantry":
+			if presentation_playback.cycle.is_empty():
+				_presentation_shot(presentation_playback.look)
+			if not presentation_playback.exchange_season_to_prepare().is_empty():
+				_prepare_presentation_scene.call_deferred()
+		elif not exchange and presentation_playback.look.get("season",presentation_playback.primary.season) != presentation_playback.primary.season:
 			var resume_time := presentation_playback.elapsed if presentation_playback.look.get("kind") == "framework" else 0.0
 			_presentation_shot(presentation_playback.look,resume_time)
-		if exchange and presentation_preview.is_empty():
+		elif exchange and presentation_preview.is_empty() and not presentation_playback.alternate_failed:
 			_prepare_presentation_scene.call_deferred()
 
 func _install_presentation_scene(result: Dictionary, nodes: Dictionary, exchange := false) -> void:
@@ -1838,7 +1849,9 @@ func _install_presentation_scene(result: Dictionary, nodes: Dictionary, exchange
 		"swing":alternate_swing,"motion":alternate_motion,"population":alternate_population,
 		"fins":alternate_fins,"lighting":alternate_lighting,"modules":alternate_modules}
 	if exchange:
-		presentation_playback.exchange_preview = preview
+		if not presentation_playback.add_exchange_preview(preview):
+			presentation_playback.exchange_failures[preview.season] = true
+			model.queue_free()
 	else:
 		presentation_preview = preview
 		presentation_playback.set_alternate(preview)
@@ -2034,6 +2047,8 @@ func _process(delta: float) -> void:
 		_update_lights(view.position)
 	if presentation.active:
 		var sample := presentation_playback.step(delta,rides_running,show_people,show_wildlife,water_seconds)
+		if sample.get("scene_changed",false):
+			weather.configure(presentation_playback.visible_scene.metadata.get("weather",{}))
 		presentation.update(delta)
 		RenderingServer.global_shader_parameter_set("studio_seconds",sample.time)
 		if sample.get("sun",false):

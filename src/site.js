@@ -686,7 +686,8 @@ const siteWorkspace = (() => {
       time: 0, phase: staticScene || nativeMotion ? 0 : attractionTime, winter,
       exchange: mesh.craneExchange };
     drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter, nativeMotion);
-    drawSiteCargoBlimp(mesh, airship, motion.phase, nativeMotion);
+    if (!motion.exchange?.refs.has('blimp-hull'))
+      drawSiteCargoBlimp(mesh, airship, motion.phase, nativeMotion);
     if (staticScene) return { mesh, motion: null };
     if (nativeMotion) {
       motion.nativeCanal = districtCanalTravel(motion,160);

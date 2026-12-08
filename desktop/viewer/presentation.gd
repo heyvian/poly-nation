@@ -276,7 +276,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	saved_views.load(VIEW_FILE)
 	hide()
 
-func configure(content: Array, initial: String, key: String, has_swing := false, district := false, has_exchange := false) -> void:
+func configure(content: Array, initial: String, key: String, has_swing := false, district := false, has_exchange := false, winter := false) -> void:
 	_stop_rehearsal()
 	project_key = key
 	slides = content.duplicate(true)
@@ -284,12 +284,12 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 	topic.clear()
 	current = 0
 	for index in slides.size():
-		_add_live_views(slides[index],has_swing,district,has_exchange)
+		_add_live_views(slides[index],has_swing,district,has_exchange,winter)
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == initial:
 			current = index
 
-func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exchange: bool) -> void:
+func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exchange: bool, winter: bool) -> void:
 	var views: Array = slide.views
 	if views.is_empty():
 		return
@@ -320,8 +320,9 @@ func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exc
 				_add_look(views,base,"Winter play · snowfall",{"season":"winter","weather":"precipitation","minute":740},true)
 		"drStructure":
 			if has_exchange:
-				_add_look(views,base,"Module exchange · axonometric timelapse",{"kind":"gantry","season":"summer","weather":"clear","minute":540},true)
-				slide.blocks.push_front({"kind":"body","text":"Indicative exchange window of about 2–3 hours with the barge in place and the bay prepared. The live sequence compresses 2½ hours into 24 seconds."})
+				_add_look(views,base,"Module exchange · seasonal timelapse",
+					{"kind":"gantry","season":"winter" if winter else "summer","weather":"clear","minute":540},true)
+				slide.blocks.push_front({"kind":"body","text":"Two summer deliveries alternate between barge and blimp, followed by a winter blimp exchange. Each exchange represents 2½ modeled hours in 24 seconds. The season and weather change as the sequence repeats."})
 
 func _add_look(views: Array, base: Dictionary, label: String, conditions: Dictionary, primary := false) -> void:
 	var shot := base.duplicate()

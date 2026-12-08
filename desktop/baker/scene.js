@@ -394,7 +394,7 @@ async function bakeDesktopProject() {
     restoreProjectInputs(authored);
     const assignments = materialWorkspace.assignments(), live = window.polyNationNativeLife === true,
       scene = buildRenderScene(model,assignments,{walkthrough:true,moduleInteriors:true,gpu:true,nativeLighting:true,
-        nativeMotion:live,extent:live ? 'district' : 'parcel'}),
+        nativeMotion:live,presentationExchange:window.polyNationPresentationExchange === true,extent:live ? 'district' : 'parcel'}),
       {placed,district,conditions,mesh} = scene, plan = placed.sitePlan, graph = buildNavigation(placed),
       angle = district ? plan.angle : 0, c = Math.cos(angle), s = Math.sin(angle),
       point = ([x,y,z]) => district ? [plan.position[0]+c*x-s*z,y+plan.foundation,plan.position[1]+s*x+c*z] : [x,y,z],

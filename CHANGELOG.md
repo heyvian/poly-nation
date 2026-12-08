@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.2
+
+- Loop the Dock structure timelapse through summer barge and blimp exchanges and winter blimp exchanges. Vary the fitted dock, daylight and weather across the sequence. Preserve saved camera framing.
+- Keep the permanent receiving rails, dock frame and cable stays visible in the Dock structure section cut.
+
 ## Studio 1.0.1
 
 - Stagger the Framework slide’s module cycles around the ring so nearby modules slide into and out of their bays at the same time.

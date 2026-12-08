@@ -413,12 +413,13 @@ function drawingExportFills(
     columns = width * resolution,
     rows = height * resolution,
     pixels = new Uint8ClampedArray(columns * rows * 4),
-    depth = new Float32Array(columns * rows).fill(-Infinity);
+    depth = new Float32Array(columns * rows).fill(-Infinity),
+    dockClips = clips.filter(plane => !plane.retainDocks);
   for (const face of geometry.faces) {
     if (face.glazing && seeThrough) continue;
     const polygon = trimDrawingFace(
       face.vertices.map((index) => projected[index]),
-      clips
+      face.component === 'docks' ? dockClips : clips
     );
     if (polygon.length >= 3) {
       const atResolution = polygon
@@ -684,7 +685,12 @@ function drawingFrameBounds(geometry, points, clips) {
     points.forEach((point, i) => {
       if (inside[i]) include(point);
     });
-    for (const { vertices } of geometry.faces) {
+    const dockClips = clips.filter(plane => !plane.retainDocks);
+    for (const { vertices, component } of geometry.faces) {
+      if (component === 'docks' && dockClips.length < clips.length) {
+        trimDrawingFace(vertices.map(i => points[i]),dockClips).forEach(include);
+        continue;
+      }
       if (vertices.every((i) => inside[i])) continue;
       const polygon = trimDrawingFace(
         vertices.map((i) => points[i]),
@@ -725,13 +731,14 @@ function renderDrawing(
     { right, up, back } = basis,
     projectToView = (point) => [dot(point, right), -dot(point, up), dot(point, back)],
     raw = geometry.points.map(projectToView),
-    modelClips = planes.map(({ normal, offset, flip }) => {
+    modelClips = planes.map(({ normal, offset, flip, retainDocks }) => {
       const sign = flip ? -1 : 1;
       return {
         x: sign * dot(normal, right),
         y: -sign * dot(normal, up),
         z: sign * dot(normal, back),
-        level: sign * offset
+        level: sign * offset,
+        retainDocks
       };
     }),
     bounds = drawingFrameBounds(geometry, raw, modelClips),
@@ -797,12 +804,13 @@ function renderDrawing(
         }
       : null;
   // Transform model-space planes into the same pixel and depth coordinates as the mesh.
-  const clips = modelClips.map(({ x, y, z, level }) => ({
+  const clips = modelClips.map(({ x, y, z, level, retainDocks }) => ({
     x: x / scale,
     y: y / scale,
     z,
-    level: level + (x * originX + y * originY) / scale
-  }));
+    level: level + (x * originX + y * originY) / scale,
+    retainDocks
+  })), dockClips = clips.filter(plane => !plane.retainDocks);
   const capSegments = cutFill ? clips.map(() => new Map()) : [];
   const hiddenEntourage = new Set();
   if (modelClips.length) for (const [group,points] of geometry.entourage ?? []) {
@@ -826,10 +834,12 @@ function renderDrawing(
   for (const face of geometry.faces) {
     if (hiddenEntourage.has(face.entourage) || drawDoorSymbol(face.planDoor)) continue;
     const triangle = face.vertices.map((index) => projected[index]);
+    const faceClips = face.component === 'docks' ? dockClips : clips;
     if (capSegments.length && face.cutGroup != null)
       for (const [i, groups] of capSegments.entries())
-        collectDrawingCut(triangle, clips[i], groups, face.cutGroup);
-    const polygon = trimDrawingFace(triangle, clips);
+        if (face.component !== 'docks' || !clips[i].retainDocks)
+          collectDrawingCut(triangle, clips[i], groups, face.cutGroup);
+    const polygon = trimDrawingFace(triangle, faceClips);
     if (polygon.length < 3) continue;
     if (!face.glazing || !seeThrough) {
       const color = paint && drawingFaceColor(face, sun, washLightness);
@@ -847,7 +857,7 @@ function renderDrawing(
     }
     // The section cuts the wall or deck substrate beneath the finish.
     if (face.surfaceFinish || face.texture) continue;
-    for (const plane of clips) {
+    for (const plane of faceClips) {
       if (
         !triangle.some((p) => drawingDistance(p, plane) > 1e-7) ||
         !triangle.some((p) => drawingDistance(p, plane) < -1e-7)
@@ -953,7 +963,7 @@ function renderDrawing(
     );
   }
   function strokeModelEdge(a, b, component, detail, texture = false, bodies = null) {
-    const clipped = clipDrawingLine(projected[a], projected[b], clips);
+    const clipped = clipDrawingLine(projected[a], projected[b], component === 'docks' ? dockClips : clips);
     if (clipped)
       strokeVisible(clipped[0], clipped[1], (command, from, to) => {
         const boundary = bodies?.length

@@ -433,7 +433,8 @@ function phase3DrawingKeys(graphic, frame, keys) {
 
 // All scaled projections use the same metric sheet frame. The lighter preview raster affects colour only.
 function phase3Projection(code, title, note, geometry, renderPens, { az, el = 0, planes = [],
-  denominator, color = false, perspective = false, north = false, focus, rect = PHASE3_FRAME, page, sectionLines, keys } = {}) {
+  denominator, color = false, perspective = false, north = false, focus, rect = PHASE3_FRAME, page, sectionLines, keys,
+  exactFit = false } = {}) {
   page ??= phase3Sheet(code, title, note);
   const pixelsPerMillimetre = 1.5, width = Math.round(rect.width * pixelsPerMillimetre),
     height = Math.round(rect.height * pixelsPerMillimetre), camera = { az, el }, placement = { x: 0, y: 0 },
@@ -443,7 +444,8 @@ function phase3Projection(code, title, note, geometry, renderPens, { az, el = 0,
       cutDepth: geometry.points.reduce((front, point) => Math.max(front, dot(point, back)), 0) }
       : perspective || null;
   const frame = renderDrawing(geometry, camera, planes, PHASE3_PAPER, denominator ?? 'auto', false, placement, color, pens,
-    { region: { width, height }, pixelsPerMillimetre, focus, sectionLens: lens, cutFill: planes.length > 0 && !perspective });
+    { region: { width, height }, pixelsPerMillimetre, focus, sectionLens: lens, cutFill: planes.length > 0 && !perspective,
+      scales: exactFit ? [] : DRAWING_SCALES });
   const graphic = studySVG(width, height, title);
   phase3Inset(page, graphic, rect);
   const ink = studyMark(graphic, 'g', {});

@@ -46,10 +46,10 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
   }
 
   function drawingSection(kind) {
-    const dock = kind === 'dock-section' || kind === 'module-frame', frame = kind === 'structure-axo',
+    const infrastructure = kind === 'dock-section', dock = infrastructure || kind === 'module-frame', frame = kind === 'structure-axo',
       assembled = kind === 'assembly-axo', atrium = kind === 'atrium-section',
       layers = { slabs: true, frame: true, facade: !frame, docks: true, modules: !frame,
-      greenhouse: atrium, walls: atrium, swings: atrium, crane: false, dockStructure, slabThickness,
+      greenhouse: atrium, walls: atrium, swings: atrium, crane: infrastructure, dockStructure, slabThickness,
         moduleInteriors: kind === 'module-frame' },
       view = { ...state, craneStage: 'parked', floors: selected.layers.length },
       assembly = buildAssemblyMesh(selected, layers, 0, { assignments, view, craneSettings: view }),
@@ -68,20 +68,22 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
       sectionNormal = dock ? [-Math.sin(bay.angle), 0, Math.cos(bay.angle)] : basis.back,
       along = dock ? [Math.cos(bay.angle), 0, Math.sin(bay.angle)] : basis.right,
       storey = dock ? buildStorey(selected, bay.f).base : 0,
-      clip = frame || assembled ? [] : [{ normal: sectionNormal, offset: 0.45 }],
+      clip = frame || assembled ? [] : [{ normal: sectionNormal, offset: 0.45, retainDocks: infrastructure }],
       extent = Math.max(selected.R + (dock ? 0 : MODULE.depth + 5), ...(frame || assembled
         ? studyFloor(selected, 0, 'program').filter(shape => shape.siteAnnex)
           .flatMap(shape => shape.points.map(point => Math.hypot(...point) + 3)) : [])),
       side = (station, y) => [along[0] * station, y, along[2] * station];
     if (dock) clip.push({ normal: along, offset: extent - 4, flip: true },
-      { normal: along, offset: extent + MODULE.depth + 1 }, { normal: [0, 1, 0], offset: storey - 0.9, flip: true },
+      { normal: along, offset: extent + MODULE.depth + 1 }, { normal: [0, 1, 0], offset: storey - (infrastructure ? 1.5 : 0.9), flip: true },
       { normal: [0, 1, 0], offset: storey + MODULE.height + 0.48 },
-      { normal: sectionNormal, offset: -MODULE.width / 2 - 0.34, flip: true });
+      { normal: sectionNormal, offset: -MODULE.width / 2 - (infrastructure ? 0.85 : 0.34), flip: true });
+    if (infrastructure) clip.push({ normal: sectionNormal, offset: MODULE.width / 2 + 0.85 });
     const ridge = selected.feature.ride.roofPitch?.canopyRidgeY ?? modelFloorPitch(selected) * selected.layers.length + 5,
       focus = atrium ? [side(-extent, -6), side(extent, ridge + 3)] : frame || assembled
         ? [side(-extent, -selected.R * 0.36), side(extent, selected.roofPlan.y + selected.R * 0.36)] : undefined,
       geometry = drawingGeometry(mesh, selected, { include: ({ layer }) =>
-        !/^Reference|^Crane_|^Site_(Canal_Graffiti|District_Path_Grain)/.test(layer) }),
+        !/^Reference|^Crane_(?!Dock_Guides_)|^Site_(Canal_Graffiti|District_Path_Grain)/.test(layer) &&
+        (!layer.startsWith('Crane_Dock_Guides_') || infrastructure) }),
       title = frame ? 'Permanent ring, columns and dock supports' : assembled ? 'Ring, enclosure and removable modules'
         : dock ? 'Section through a fitted dock and its permanent supports' : 'Section through the opposed lobby entries and greenhouse',
       rect = { x: 0, y: 0, width: 1080, height: atrium ? 420 : 480 },
@@ -93,8 +95,16 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
       ['Permanent ring', side(extent - 2, storey + 1.4)], ['Dock threshold', side(extent + 0.85, storey + 0.40)],
       [bay.p === EMPTY && bay.use === 'empty' ? 'Vacant dock' : 'Removable bay', side(extent + MODULE.depth * 0.60, storey + 1.15)]
     ] : [];
+    if (infrastructure) {
+      keys.push(['Receiving rails', side(dockFootRadius(selected)+MODULE.depth*0.75,storey-MODULE_CASSETTE_DEPTH-0.16)]);
+      if (dockStructure === 'cable-stayed') {
+        const stay = dockStayConnection(selected,buildStorey(selected,bay.f,slabThickness));
+        const tag = side(selected.R+(stay.tipReach+stay.pinReach)/2,storey+(stay.upper+stay.lower)/2);
+        keys.push(['Cable stay and ring anchor',tag.map((value,i) => value+sectionNormal[i]*stay.cableOffset)]);
+      }
+    }
     phase3Projection('', title, '', geometry, openDrawingWorkspace.renderPens, {
-      az, el, planes: clip, color: true, rect, focus, keys, page: figure });
+      az, el, planes: clip, color: true, rect, focus, keys, page: figure, exactFit:infrastructure });
     return diagram(figure, title + '.');
   }
 

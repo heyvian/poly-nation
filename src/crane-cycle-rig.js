@@ -65,8 +65,8 @@ function craneCycleFlightClear(cycle, plan, context) {
       const footprint = siteFootprintAt([lx,lz],MODULE.width+0.20,MODULE.depth+0.20,la);
       if (footprint.some(p=>Math.hypot(...p)<hoistInner || Math.hypot(...p)>hoistOuter) ||
           !clear(lx,ly,lz,la,MODULE.width+0.32,MODULE.depth+0.32,-MODULE_CASSETTE_DEPTH,MODULE.height+0.40)) return false;
-      const deck = moduleBerth.localPoint;
-      if (Math.hypot(lx-deck[0],lz-deck[1])>1 && footprint.some(([px,pz])=>
+      const deck = moduleBerth?.localPoint;
+      if ((!deck || Math.hypot(lx-deck[0],lz-deck[1])>1) && footprint.some(([px,pz])=>
         siteTerrainHeight(plan.terrain,position[0]+px*c-pz*s,position[1]+px*s+pz*c)>foundation+ly-MODULE_CASSETTE_DEPTH)) return false;
     }
   }

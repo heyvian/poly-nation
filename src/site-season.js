@@ -293,6 +293,7 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
   const snow = rgb('#e5eef2');
   if (options.modules) for (const slot of roofs.values()) {
     if (slot.f >= options.level || slot.f === options.cutModuleFloor) continue;
+    const roofStart = mesh.groups.length;
     if (options.presentationCassettes) {
       mesh.mark('Site_Snow_On_Top_Modules', `Slot_${slot.j}`);
       mesh.groups.at(-1).presentationCassette = { id:slot.i, programme:P[slot.p]?.id ?? slot.use };
@@ -338,6 +339,8 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
         }
       }
     }
+    if (options.presentationCassettes && mesh.craneExchange?.docks.has(slot.i))
+      tagCraneCycleModules(mesh,roofStart,slot);
   }
   if (!options.roof) return;
   mesh.mark('Site_Roof_Promenade_Snow', 'Continuous roof snow outside the shoveled walk and entrance routes');
