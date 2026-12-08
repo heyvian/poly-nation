@@ -92,15 +92,18 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
       ['Lobby approach', side(-selected.R + 3, 1.4)], ['Glazed atrium canopy', side(-selected.r * 0.56, ridge - 3.3)],
       ['Swing mast', [0, ridge * 0.57, 0]], ['Opposite lobby', side(selected.R - 3, 1.4)]
     ] : dock ? [
-      ['Permanent ring', side(extent - 2, storey + 1.4)], ['Dock threshold', side(extent + 0.85, storey + 0.40)],
+      ['Permanent ring', side(extent - 2.6, storey - 0.12)],
+      ['Dock threshold', side(dockFootRadius(selected)-0.26,storey+DOCK_ENTRY.finish)],
       [bay.p === EMPTY && bay.use === 'empty' ? 'Vacant dock' : 'Removable bay', side(extent + MODULE.depth * 0.60, storey + 1.15)]
     ] : [];
     if (infrastructure) {
-      keys.push(['Receiving rails', side(dockFootRadius(selected)+MODULE.depth*0.75,storey-MODULE_CASSETTE_DEPTH-0.16)]);
+      const farSide = (point, offset) => point.map((value,i) => value-sectionNormal[i]*offset);
+      const railEnd = side(dockFootRadius(selected)+MODULE.depth-0.2,storey-MODULE_CASSETTE_DEPTH-0.18);
+      keys.push(['Receiving rails',farSide(railEnd,1.74)]);
       if (dockStructure === 'cable-stayed') {
         const stay = dockStayConnection(selected,buildStorey(selected,bay.f,slabThickness));
-        const tag = side(selected.R+(stay.tipReach+stay.pinReach)/2,storey+(stay.upper+stay.lower)/2);
-        keys.push(['Cable stay and ring anchor',tag.map((value,i) => value+sectionNormal[i]*stay.cableOffset)]);
+        const tag = side(selected.R+stay.pinReach+stay.run*0.26,storey+stay.upper-stay.rise*0.26);
+        keys.push(['Cable stay and ring anchor',farSide(tag,stay.cableOffset)]);
       }
     }
     phase3Projection('', title, '', geometry, openDrawingWorkspace.renderPens, {

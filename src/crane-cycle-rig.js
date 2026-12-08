@@ -39,7 +39,7 @@ function craneCycleDockClear(model, crane, slot, y, runway) {
 function craneCycleFlightClear(cycle, plan, context) {
   const { crane, rig } = cycle, { angle, position, foundation, moduleBerth } = plan,
     innerRail = crane.tower - crane.groundGauge/2,
-    hoistInner = crane.dockTip + 0.32, hoistOuter = innerRail - 0.28,
+    hoistOuter = innerRail - 0.28,
     c = Math.cos(angle), s = Math.sin(angle);
   const clear = (x,y,z,heading,width,depth,bottom,top) => {
     const moved = [position[0]+x*c-z*s,position[1]+x*s+z*c],
@@ -48,7 +48,9 @@ function craneCycleFlightClear(cycle, plan, context) {
   };
   for (const phase of cycle.phases) {
     if (phase.ride || (!phase.changed.includes('hook') && !phase.attached)) continue;
-    const a = phase.from.hook, b = phase.to.hook,
+    const dock = phase.docking && cycle.docks.get(phase.bay),
+      hoistInner = dock ? dock.foot-0.21 : crane.dockTip+0.32,
+      a = phase.from.hook, b = phase.to.hook,
       movement = Math.hypot(...a.slice(0,3).map((v,i)=>v-b[i])), turn = angDist(a[3],b[3]),
       steps = Math.max(1,Math.ceil((movement+turn*crane.liftCenter)/2));
     for (let i=0;i<=steps;i++) {

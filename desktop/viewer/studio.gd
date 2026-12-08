@@ -1761,7 +1761,7 @@ func _prepare_presentation_scene() -> void:
 	var season := exchange_season if exchange else ("summer" if scene_meta.winter else "winter")
 	var base := ProjectSettings.globalize_path("user://scenes/"+SCENE_CACHE_EPOCH+"-"+design_hash)
 	var saved_scene := base+"-"+season
-	var preview_path := base+"-presentation-"+("freight-" if exchange else "")+season
+	var preview_path := base+"-presentation-"+("freight-rig-" if exchange else "")+season
 	if not exchange and FileAccess.file_exists(saved_scene.path_join("ready")):
 		preview_path = saved_scene
 	elif not FileAccess.file_exists(preview_path.path_join("ready")):

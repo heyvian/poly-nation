@@ -629,7 +629,7 @@ function drawCraneHoist(mesh, block, member, crane, pose, dark, steel, amber) {
   const { jawHalfWidth } = craneCassetteRig(), stations = craneHoistStations(crane, pose);
   mesh.mark('Crane_Hoist_Rails', 'Continuous radial trolley rails below the boom');
   for (const t of [-crane.width / 2, crane.width / 2]) {
-    const start = crane.dockTip - MODULE.depth * 0.43, end = crane.liftOuter - 1.6;
+    const start = crane.dockTip - MODULE.depth * (pose.suspendedDock ? 0.55 : 0.43), end = crane.liftOuter - 1.6;
     member([start, t, craneBoomUnderside(crane, start) - 0.34],
       [end, t, craneBoomUnderside(crane, end) - 0.34], 0.21, dark, 0.38);
   }

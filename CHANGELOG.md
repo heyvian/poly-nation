@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.4
+
+- Attach the gantry and blimp to the module chassis with visible retracting pins. Keep the gantry attached during the dock slide and use a wider sling in the presentation exchange.
+- Frame the first core transfer side-on and continue through a seeded selection of fitted bays. Point the dock-section leaders to structure on the retained side of the cut.
+
 ## Studio 1.0.3
 
 - Draw dock members in front of the section plane with a translucent wash and dashed outlines.

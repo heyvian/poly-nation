@@ -863,7 +863,7 @@ function siteFoundationPlan(model, terrain, {
   plan.publicZones = sitePublicRealm(model, plan, registration, publicNetwork, publicContext);
   plan.pumphousePlaza = fitPumphousePlaza(model, plan, registration, publicContext);
   if ((plan.moduleBerth || globalThis.polyNationPresentationExchange) && plan.gantryBoarding)
-    plan.craneExchange = fitCraneExchange(model,plan,publicContext);
+    plan.craneExchange = fitCraneExchange(model,plan,publicContext,Boolean(globalThis.polyNationPresentationExchange));
   plan.contextReach = Math.max(plan.contextReach, ...plan.publicZones.map(zone => zone.r + zone.depth));
   return plan;
 }

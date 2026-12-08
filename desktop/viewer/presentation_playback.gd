@@ -25,6 +25,8 @@ var exchange_weather := "clear"
 var exchange_minute := 540.0
 var view_bounds := []
 var previous_bounds := []
+var dock_focus := []
+var dock_passages: Array[Vector2] = []
 var load_ids := PackedStringArray()
 var swing_start := 0.0
 
@@ -79,6 +81,8 @@ func select(conditions: Dictionary) -> bool:
 	exchange_turn = -1
 	view_bounds = []
 	previous_bounds = []
+	dock_focus = []
+	dock_passages.clear()
 	swing_start = 0.0
 	deck.reset_playback_camera()
 	# Both architectural diagrams can use the fitted project in either season.
@@ -274,7 +278,7 @@ func add_exchange_preview(context: Dictionary) -> bool:
 		var end := float(phases[last].end)-.015
 		if end > start:
 			var azimuth := float(data.docks[bay].angle)+float(data.bearing)+deg_to_rad(72.0)
-			windows.append({"first":i+1,"last":last,"start":start,"end":end,"azimuth":azimuth,
+			windows.append({"first":i+1,"last":last,"start":start,"end":end,"azimuth":azimuth,"bay":bay,
 				"carrier":phases[i].get("carrier","barge")})
 	if windows.is_empty():
 		return false
@@ -304,6 +308,17 @@ func _start_exchange(turn: int) -> void:
 	var exchange = scene.motion.exchange
 	previous_bounds = view_bounds
 	view_bounds = _axonometric_bounds(exchange,cycle)
+	if turn == 0:
+		var dock: Dictionary = exchange.data.docks[cycle.bay]
+		var axis := Vector3(cos(dock.angle),0.0,sin(dock.angle))
+		var target: Vector3 = exchange.pivot+exchange.orientation*(axis*(float(dock.foot)+17.0)+Vector3.UP*(float(dock.y)+7.5))
+		var azimuth := float(cycle.azimuth)+deg_to_rad(10.0)
+		var eye := Vector3(cos(azimuth),.57,sin(azimuth)).normalized()
+		dock_focus = [target,eye]
+		for phase in exchange.data.phases.slice(cycle.first,cycle.last+1):
+			if phase.get("docking",false) and phase.get("attached",false):
+				dock_passages.append(Vector2(inverse_lerp(cycle.start,cycle.end,phase.start),
+					inverse_lerp(cycle.start,cycle.end,phase.end)))
 	exchange_minute = 615.0 if season == "winter" else 540.0+150.0*float(leg % 2)
 	if season == "winter":
 		exchange_weather = "precipitation" if lap % 2 == 0 else "clear"
@@ -372,6 +387,15 @@ func _frame_exchange() -> void:
 		centre = previous_bounds[0].lerp(centre,blend)
 		eye = previous_bounds[1].slerp(eye,blend)
 		height = lerpf(maxf(previous_bounds[3],previous_bounds[2]/maxf(.25,aspect)),height,blend)
+	if exchange_turn == 0 and not dock_passages.is_empty():
+		var progress := fposmod(elapsed,TIMELAPSE_SECONDS)/TIMELAPSE_SECONDS
+		var emphasis := 0.0
+		for passage in dock_passages:
+			emphasis = maxf(emphasis,smoothstep(passage.x-.12,passage.x-.025,progress)*
+				(1.0-smoothstep(passage.y+.025,passage.y+.12,progress)))
+		centre = centre.lerp(dock_focus[0],emphasis)
+		eye = eye.slerp(dock_focus[1],emphasis)
+		height = lerpf(height,maxf(32.0,49.0/maxf(.25,aspect)),emphasis)
 	var camera_position := centre+eye*EXCHANGE_CAMERA_DISTANCE
 	var orientation := Basis.looking_at(-eye)
 	var dock_height: float = visible_scene.motion.exchange.pivot.y

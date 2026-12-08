@@ -139,8 +139,8 @@ function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
   const cycle = exchange ? { duration:exchange.duration, pivot:point([0,0,0]), bearing:placed.sitePlan.angle,
     refs:Object.fromEntries(exchange.refs), docks:Object.fromEntries(exchange.docks), rig:exchange.rig,
     time:authored.workspaces?.craneMotion?.exchangeTime ?? 0,
-    phases:exchange.phases.map(({ start,end,from,to,arc,boarding,unload,bay,changed,action,carrier }) =>
-      ({ start,end,from,to,arc,boarding,unload,bay,changed,action,carrier }))
+    phases:exchange.phases.map(({ start,end,from,to,arc,boarding,unload,bay,changed,action,carrier,docking,cargo,attached }) =>
+      ({ start,end,from,to,arc,boarding,unload,bay,changed,action,carrier,docking,cargo,attached }))
   } : null;
   return { tracks, rides, ...(cycle && { exchange:cycle }) };
 }
