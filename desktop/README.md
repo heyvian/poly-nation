@@ -38,7 +38,8 @@ The directions below cover the current Godot download. The source for the Unreal
 - **Edit project** opens the project settings, the bundled editor with the full set of web authoring controls. **Apply and rebuild** fits the edited project in the native viewer. Model and Plan retain their framing around the building on rebuild. Explore starts again at the entry to use the new geometry. **Save project as** writes the edited project JSON for Studio and the web app.
 - Tracking atrium fins follow Calgary daylight when scrubbing the clock or running Explore’s daylight cycle. Choose whether they admit or block direct light under **Solar fins under glazing** in the editor.
 - Neighboring homes share fitted clotheslines with draped garments and bedding. Daycare lines also carry children's artwork, pennants and birthday banners. Some lines span neighboring terraces on deck-edge posts, leaving the gantry exchange bays clear.
-- **Ultra** adds indirect lighting and screen-space reflections to the dynamic shadows, lighting and physically based surface finishes. **Smooth** uses a lower internal resolution. Use **Save screenshot** to capture the 3D viewport.
+- Studio starts in **Smooth** at 30 fps. Smooth limits internal resolution and the directional shadow budget, including in presentations. **Ultra** adds indirect lighting and screen-space reflections. Choose 30, 45 or 60 fps under **View → Rendering**. Studio remembers the graphics quality and limit on this computer.
+- When Studio loses focus, it pauses scene motion and caps the view at 12 fps. Minimizing suspends rendering. An active photo, screenshot or video capture can finish at the selected frame rate. Use **Save screenshot** to capture the 3D viewport.
 - Press **E** at a core room door in Explore. Selected common and work rooms have tall or sill-height windows to the atrium.
 
 ## Realistic surfaces and site lighting

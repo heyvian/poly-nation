@@ -120,7 +120,6 @@ func select(conditions: Dictionary) -> bool:
 			deck.dynamic_camera = true
 			deck.viewport.use_taa = true
 			deck.viewport.msaa_3d = Viewport.MSAA_DISABLED
-			deck.viewport.scaling_3d_scale = 1.0
 		"dusk":
 			deck.set_playback_status("Day into night",true)
 		_:

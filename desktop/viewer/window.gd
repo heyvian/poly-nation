@@ -9,6 +9,7 @@ signal mode_selected(mode: String)
 signal section_selected(index: int)
 signal section_fit_requested
 signal quality_selected(quality: int)
+signal frame_limit_selected(limit: int)
 signal capture_requested
 signal video_requested(speed: int)
 signal daylight_cycle_changed(duration: int)
@@ -30,6 +31,7 @@ signal update_requested
 const PAPER := "#fcfcf9"
 const Weather = preload("res://weather.gd")
 const MAX_HUMANS: int = preload("res://site_population.gd").MAX_HUMANS
+const FRAME_LIMITS := [30, 45, 60]
 const LINE := "#d9ddd6"
 const INK := Color("#26322f")
 const GREEN := Color("#294e3e")
@@ -89,6 +91,8 @@ var update_button: Button
 var update_status: Label
 var update_version: Label
 var appearance_box: VBoxContainer
+var quality_picker: OptionButton
+var frame_limit_picker: OptionButton
 var mode: String = "Model"
 
 func button(text: String, action: Callable) -> Button:
@@ -197,13 +201,13 @@ func _ready() -> void:
 		item.button_pressed = view == mode
 		view_buttons[view] = item
 		top.add_child(item)
-	var quality := OptionButton.new()
-	quality.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	quality_picker = OptionButton.new()
+	quality_picker.accessibility_name = "Graphics quality"
+	quality_picker.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for choice in ["Smooth", "High", "Ultra"]:
-		quality.add_item(choice)
-	quality.select(1)
-	quality.item_selected.connect(func(index): quality_selected.emit(index))
-	top.add_child(quality)
+		quality_picker.add_item(choice)
+	quality_picker.item_selected.connect(func(index): quality_selected.emit(index))
+	top.add_child(quality_picker)
 	photo_button = button("Photo", func(): photo_requested.emit())
 	photo_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	photo_button.tooltip_text = "Photo mode  ·  P"
@@ -415,6 +419,16 @@ func _build_view_page(page: VBoxContainer) -> void:
 	controls.add_child(city_context)
 	city_context.hide()
 
+	var rendering := _tool_group(page,"Rendering")
+	rendering.add_child(label("Frame rate limit"))
+	frame_limit_picker = OptionButton.new()
+	frame_limit_picker.accessibility_name = "Frame rate limit"
+	frame_limit_picker.tooltip_text = "Lower frame rates reduce the work done by the graphics card."
+	for limit: int in FRAME_LIMITS:
+		frame_limit_picker.add_item("%d fps" % limit,limit)
+	frame_limit_picker.item_selected.connect(func(index): frame_limit_selected.emit(frame_limit_picker.get_item_id(index)))
+	rendering.add_child(frame_limit_picker)
+
 	var capture := _tool_group(page,"Capture")
 	capture_button = button("Save screenshot…",func(): capture_requested.emit())
 	capture_button.disabled = true
@@ -432,6 +446,10 @@ func _build_view_page(page: VBoxContainer) -> void:
 	recording_button.tooltip_text = "Record a walk or ride. Press F9 to finish recording."
 	explore_box.add_child(recording_button)
 	explore_box.hide()
+
+func set_render_preferences(quality: int, limit: int) -> void:
+	quality_picker.select(quality)
+	frame_limit_picker.select(frame_limit_picker.get_item_index(limit))
 
 func _build_environment_page(page: VBoxContainer) -> void:
 	var conditions := _tool_group(page,"Conditions")

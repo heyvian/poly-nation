@@ -24,6 +24,9 @@ const PROJECT_SESSION = "user://project-session.cfg"
 const SCENE_CACHE_EPOCH = "2026-12-08-social-motion"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
+const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
+const BACKGROUND_FPS := 12
+const SMOOTH_PIXELS := 1100000.0
 const EYE = 1.64
 const WALK_SPEEDS := [1,2,3,5]
 
@@ -116,7 +119,12 @@ var entry := Vector3.ZERO
 var spawn_yaw := 0.0
 var walking_saved := false
 var frame_layer: CanvasLayer
-var current_quality := 1
+var current_quality := 0
+var frame_limit := 30
+var display_preferences := ConfigFile.new()
+var background_idle := false
+var render_suspended := false
+var screenshot_capturing := false
 
 func _ready() -> void:
 	desktop_version = FileAccess.get_file_as_string("res://version.txt").strip_edges()
@@ -134,7 +142,14 @@ func _ready() -> void:
 		if mode == "Floor cuts":
 			floor_study.reset_frame()
 			_orbit_view())
-	ui.quality_selected.connect(_quality)
+	ui.quality_selected.connect(func(setting: int):
+		_quality(setting)
+		_save_display_preferences())
+	ui.frame_limit_selected.connect(func(limit: int):
+		frame_limit = limit
+		_refresh_window_budget()
+		_save_display_preferences())
+	_load_display_preferences()
 	ui.capture_requested.connect(_capture_dialog)
 	ui.photo_requested.connect(_toggle_photo)
 	ui.presentation_requested.connect(_open_presentation)
@@ -177,6 +192,7 @@ func _ready() -> void:
 	add_child(floor_study)
 	floor_study.hide()
 	get_viewport().size_changed.connect(func():
+		_update_render_scale()
 		if mode == "Floor cuts" and not photo.active:
 			_orbit_view())
 	add_child(photo)
@@ -184,6 +200,7 @@ func _ready() -> void:
 	photo.close_requested.connect(_toggle_photo)
 	photo.capture_requested.connect(_take_photo)
 	photo.save_requested.connect(_save_photo)
+	_refresh_window_budget()
 	var args := OS.get_cmdline_user_args()
 	if args.size() >= 2 and args[0] == "--smoke":
 		smoke = true
@@ -215,6 +232,8 @@ func _ready() -> void:
 	_restore_project_session()
 
 func _exit_tree() -> void:
+	if render_suspended:
+		RenderingServer.render_loop_enabled = true
 	if not restarting_update:
 		_remember_project_session()
 	if visitor_preferences_dirty:
@@ -280,7 +299,7 @@ func _make_world() -> void:
 	view.near = 0.048
 	add_child(view)
 	view.current = true
-	_quality(1)
+	_quality(current_quality)
 	_orbit_view()
 
 func _quality(setting: int) -> void:
@@ -293,9 +312,47 @@ func _quality(setting: int) -> void:
 	sky.glow_intensity = 0.19
 	sky.fog_enabled = setting > 0 or float(weather.preset.get("haze",0)) > .20
 	_camera_antialiasing()
-	get_viewport().scaling_3d_scale = 1.0 if setting > 0 else 0.82
-	sun.directional_shadow_max_distance = 350.0 if setting == 2 else 185.0
+	_update_render_scale()
+	_apply_shadow_profile()
 	last_light_center = Vector3.INF
+
+func _load_display_preferences() -> void:
+	display_preferences.load(DISPLAY_PREFERENCES)
+	var quality: Variant = display_preferences.get_value("rendering","quality",0)
+	var limit: Variant = display_preferences.get_value("rendering","frame_limit",30)
+	current_quality = clampi(quality,0,2) if quality is int else 0
+	frame_limit = limit if limit is int and limit in StudioWindow.FRAME_LIMITS else 30
+	ui.set_render_preferences(current_quality,frame_limit)
+
+func _save_display_preferences() -> void:
+	display_preferences.set_value("rendering","quality",current_quality)
+	display_preferences.set_value("rendering","frame_limit",frame_limit)
+	if display_preferences.save(DISPLAY_PREFERENCES) != OK:
+		push_warning("Studio could not save the rendering preferences.")
+
+func _update_render_scale() -> void:
+	var size := get_window().size
+	var pixels := maxf(float(size.x)*float(size.y),1.0)
+	var scale := clampf(sqrt(SMOOTH_PIXELS/pixels),.25,.82) if current_quality == 0 else 1.0
+	get_viewport().scaling_3d_scale = scale
+	if presentation.active:
+		presentation.viewport.scaling_3d_scale = scale
+
+func _refresh_window_budget() -> void:
+	var window := get_window()
+	var minimized := window.mode == Window.MODE_MINIMIZED
+	var capturing := video.active() or photo.capturing or screenshot_capturing
+	var idle := DisplayServer.get_name() != "headless" and not capturing and (minimized or not window.has_focus())
+	if idle and not background_idle:
+		dragged = false
+	background_idle = idle
+	var ceiling := mini(frame_limit,BACKGROUND_FPS) if idle else frame_limit
+	if Engine.max_fps != ceiling:
+		Engine.max_fps = ceiling
+	var suspend := idle and minimized
+	if render_suspended != suspend:
+		render_suspended = suspend
+		RenderingServer.render_loop_enabled = not suspend
 
 func _camera_antialiasing() -> void:
 	var temporal := current_quality > 0 or mode == "Explore"
@@ -396,10 +453,13 @@ func _capture_dialog() -> void:
 		_dialog("Save a studio screenshot", "png", _capture, true)
 
 func _capture(path: String) -> void:
+	screenshot_capturing = true
+	_refresh_window_budget()
 	frame_layer.hide()
 	await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
 	frame_layer.show()
+	screenshot_capturing = false
 	if image != null and image.save_png(path) == OK:
 		ui.set_status("Saved " + path.get_file())
 	else:
@@ -1743,19 +1803,26 @@ func _set_exchange_shadows(enabled: bool) -> void:
 	if exchange_shadows == enabled:
 		return
 	exchange_shadows = enabled
+	_apply_shadow_profile()
+
+func _apply_shadow_profile() -> void:
 	const settings := "rendering/lights_and_shadows/directional_shadow/"
 	var size := int(ProjectSettings.get_setting(settings+"size"))
 	var filter := int(ProjectSettings.get_setting(settings+"soft_shadow_filter_quality"))
 	var renderer := RenderingServer.get_rendering_device()
-	if enabled and renderer != null:
-		size = mini(8192,renderer.limit_get(RenderingDevice.LIMIT_MAX_TEXTURE_SIZE_2D))
-		filter = RenderingServer.SHADOW_QUALITY_SOFT_ULTRA
+	if current_quality == 0:
+		size = mini(size,2048)
+	if exchange_shadows and renderer != null:
+		var resolution := 4096 if current_quality == 0 else 8192
+		size = mini(resolution,renderer.limit_get(RenderingDevice.LIMIT_MAX_TEXTURE_SIZE_2D))
+		filter = RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM if current_quality == 0 else RenderingServer.SHADOW_QUALITY_SOFT_ULTRA
 	RenderingServer.directional_shadow_atlas_set_size(size,bool(ProjectSettings.get_setting(settings+"16_bits")))
 	RenderingServer.directional_soft_shadow_filter_set_quality(filter)
 	# The camera holds one orthographic work area, so the full atlas can cover it.
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if enabled else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.shadow_normal_bias = .75 if enabled else 2.0
-	sun.shadow_blur = 5.0 if enabled else 1.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if exchange_shadows else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = [125.0,185.0,350.0][current_quality]
+	sun.shadow_normal_bias = .75 if exchange_shadows else 2.0
+	sun.shadow_blur = 5.0 if exchange_shadows else 1.0
 
 func _prepare_presentation_scene() -> void:
 	if not presentation.active or presentation_loading or design_hash.is_empty():
@@ -2047,7 +2114,8 @@ func _show_city(enabled: bool) -> void:
 	ui.show_city_context(not context.is_empty(),enabled)
 
 func _process(delta: float) -> void:
-	if photo.review_image != null:
+	_refresh_window_budget()
+	if background_idle or photo.review_image != null:
 		return
 	if photo.active and not photo.capturing:
 		var flight := Vector3.ZERO
@@ -2077,7 +2145,7 @@ func _process(delta: float) -> void:
 	population.advance(delta,view.position,show_people,show_wildlife)
 
 func _physics_process(delta: float) -> void:
-	if world == null or photo.review_image != null:
+	if background_idle or world == null or photo.review_image != null:
 		return
 	if photo.active and not photo.playing:
 		if mode == "Explore":

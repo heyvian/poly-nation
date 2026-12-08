@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio 1.0.12
+
+- Start in Smooth quality at 30 fps. Save graphics quality and the frame rate limit separately from each project.
+- Pause scene motion and lower the frame rate when Studio loses focus. Suspend rendering when minimized between captures.
+- Limit Smooth rendering resolution on large displays and carry it into presentation mode, including the module exchange.
+
 ## Studio 1.0.11
 
 - Use the captured ankle motion during each walking step and the CMU walk’s knee flex after heel strike while keeping the shoe fitted to the ground.
