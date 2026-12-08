@@ -1,7 +1,7 @@
 extends RefCounted
 
 const SiteMotion = preload("res://site_motion.gd")
-const SURFACE := preload("res://surface.gdshader")
+const PROGRAMME := preload("res://cassette_programme.gdshader")
 const CYCLE_SECONDS := 24.0
 const TRAVEL := 60.0
 const EXCHANGE_CASSETTE_PREFIX := "Crane_Cycle_Module_"
@@ -14,15 +14,15 @@ var root: Node3D
 var shutters: Node3D
 var _transforms: Dictionary = {}
 var _visibility: Dictionary = {}
-var _original_surfaces: Array = []
-var _tinted_materials: Dictionary = {}
+var _original_materials: Dictionary = {}
+var _programme_materials: Dictionary = {}
 
 func configure(model: Node3D, data: Dictionary, nodes: Dictionary) -> void:
 	stop()
 	root = model
 	cassettes.clear()
 	legend.clear()
-	_tinted_materials.clear()
+	_programme_materials.clear()
 	var palette := {}
 	var occupied := {}
 	for programme in data.get("palette",[]):
@@ -60,10 +60,15 @@ func start(animate: bool, parts: Dictionary) -> void:
 			_transforms[mesh] = mesh.transform
 			mesh.transform = Transform3D.IDENTITY
 		if not animate:
-			var tint: Color = item.colour
-			tint.a = .74
+			var colour: Color = item.colour
+			if not _programme_materials.has(colour):
+				var material := ShaderMaterial.new()
+				material.shader = PROGRAMME
+				material.set_shader_parameter("programme_colour",colour)
+				_programme_materials[colour] = material
 			for mesh: MeshInstance3D in item.shell:
-				_tint_shell(mesh,tint)
+				_original_materials[mesh] = mesh.material_override
+				mesh.material_override = _programme_materials[colour]
 	for name in parts:
 		if (name.begins_with(EXCHANGE_CASSETTE_PREFIX) and name.ends_with("_1")) or name.begins_with("Crane_Cycle_Gate_"):
 			for mesh: MeshInstance3D in parts[name]:
@@ -101,19 +106,6 @@ func start(animate: bool, parts: Dictionary) -> void:
 				_visibility[mesh] = mesh.visible
 		moving.append(entry)
 
-func _tint_shell(mesh: MeshInstance3D, colour: Color) -> void:
-	for surface in mesh.mesh.get_surface_count():
-		var material := mesh.get_active_material(surface) as ShaderMaterial
-		if material == null or material.shader != SURFACE:
-			continue
-		var key := [material.get_instance_id(),colour]
-		if not _tinted_materials.has(key):
-			var tinted := material.duplicate() as ShaderMaterial
-			tinted.set_shader_parameter("cassette_programme",colour)
-			_tinted_materials[key] = tinted
-		_original_surfaces.append([mesh,surface,mesh.get_surface_override_material(surface)])
-		mesh.set_surface_override_material(surface,_tinted_materials[key])
-
 func step(elapsed: float) -> void:
 	for item in moving:
 		var phase := fposmod(elapsed+float(item.offset),CYCLE_SECONDS)
@@ -144,15 +136,15 @@ func _place_leaf(mesh: MeshInstance3D, across: Vector3, down: Vector3, centre: V
 func stop() -> void:
 	if not active:
 		return
-	for surface in _original_surfaces:
-		surface[0].set_surface_override_material(surface[1],surface[2])
+	for mesh: MeshInstance3D in _original_materials:
+		mesh.material_override = _original_materials[mesh]
 	for mesh: MeshInstance3D in _transforms:
 		mesh.transform = _transforms[mesh]
 	for mesh: MeshInstance3D in _visibility:
 		mesh.visible = _visibility[mesh]
 	_transforms.clear()
 	_visibility.clear()
-	_original_surfaces.clear()
+	_original_materials.clear()
 	moving.clear()
 	if is_instance_valid(shutters):
 		shutters.hide()

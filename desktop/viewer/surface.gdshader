@@ -9,7 +9,6 @@ uniform vec4 finish = vec4(2.6, 0.003, 0.85, 0.0); // Repeat in metres, relief, 
 uniform float sheen = 0.0;
 uniform bool horizontal_grain = false;
 uniform float lamp_output = 0.0;
-uniform vec4 cassette_programme : source_color = vec4(0.0);
 global uniform float studio_seconds;
 global uniform float studio_wind;
 varying vec3 surface_point;
@@ -108,11 +107,6 @@ void fragment() {
 		if (abs(det) > 1e-10) {
 			NORMAL = normalize(abs(det) * NORMAL - finish.y * close * bump);
 		}
-	}
-	if (cassette_programme.a > 0.0) {
-		tint = mix(tint, cassette_programme.rgb, cassette_programme.a);
-		metallic *= 1.0 - cassette_programme.a;
-		EMISSION += cassette_programme.rgb * (0.16 * cassette_programme.a);
 	}
 	ALBEDO = max(tint, vec3(0.001));
 	ROUGHNESS = clamp(roughness, 0.05, 0.99);

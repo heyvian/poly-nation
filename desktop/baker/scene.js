@@ -174,7 +174,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
           layer === 'Site_Canal_Public_Travel' ? 'travel' : '';
       const finishFor = finishResolver(layer,name), city = layer === 'Desktop_Calgary_Context';
       const cassette = group.presentationCassette,
-        shell = cassette && kind === 'solid' && /^Assembly_Module_(?:Roof|Skin|Chassis|Frame|Terrace)$/.test(localLayer),
+        shell = cassette && kind === 'solid' && /^(?:Assembly_Module_(?:Roof|Skin|Chassis|Frame|Terrace)|Site_Snow_On_Top_Modules)$/.test(localLayer),
         presentationPart = cassette ? `${cassette.id}/${shell ? 'shell' : 'fittings'}` :
           group.presentationShutter !== undefined ? `${group.presentationShutter}/shutter` : '';
       const inspect = floorSections.length && group.studioSection && !/^Render_Downlights$/.test(layer),

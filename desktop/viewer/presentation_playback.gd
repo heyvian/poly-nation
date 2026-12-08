@@ -60,6 +60,10 @@ func select(conditions: Dictionary) -> bool:
 	cycle = {}
 	swing_start = 0.0
 	deck.reset_playback_camera()
+	# Allocation is a diagram of the fitted project and can use either seasonal model.
+	if look.get("cassette_colours",false):
+		visible_scene.cassettes.start(false,visible_scene.motion.parts)
+		deck.set_programme_legend(visible_scene.cassettes.legend)
 	if not available:
 		deck.set_playback_status("%s site unavailable" % requested.capitalize() if alternate_failed else "Preparing the %s site…" % requested)
 		return previous != visible_scene
@@ -91,9 +95,6 @@ func select(conditions: Dictionary) -> bool:
 			visible_scene.cassettes.start(true,visible_scene.motion.parts)
 			deck.set_playback_status("Schematic cassette removal · 60 m travel",visible_scene.cassettes.active)
 		_:
-			if look.get("cassette_colours",false):
-				visible_scene.cassettes.start(false,visible_scene.motion.parts)
-				deck.set_programme_legend(visible_scene.cassettes.legend)
 			deck.set_playback_status(_condition_label())
 	return previous != visible_scene
 

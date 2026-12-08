@@ -127,7 +127,8 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
   const localCanal = placed.sitePlan?.anchor && placed.sitePlan.surface?.proposed?.length,
     result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, {
       extent, forRender: true, nativeMotion, explorePeople: walkthrough && !nativeMotion,
-      snowOptions: { modules, roof: !visible, level: visible || Infinity, cutModuleFloor: moduleCutPlans && visible ? visible - 1 : null }
+      snowOptions: { modules, roof: !visible, level: visible || Infinity,
+        cutModuleFloor: moduleCutPlans && visible ? visible - 1 : null, presentationCassettes:nativeMotion }
     }) : { mesh: localCanal ? siteWorkspace.composeDesign(mesh, source, { includeTerrain: false, includeCanalBanks: true }) : mesh,
       motion: null },
     plan = district ? placed.sitePlan : null,

@@ -288,10 +288,15 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
     if (slot.blocked || slot.p === EMPTY && slot.use !== 'retail') continue;
     if (!roofs.has(slot.j) || roofs.get(slot.j).f < slot.f) roofs.set(slot.j,slot);
   }
-  mesh.mark('Site_Snow_On_Top_Modules', 'Continuous roof snow with clear photovoltaic and skylight openings');
+  if (!options.presentationCassettes)
+    mesh.mark('Site_Snow_On_Top_Modules', 'Continuous roof snow with clear photovoltaic and skylight openings');
   const snow = rgb('#e5eef2');
   if (options.modules) for (const slot of roofs.values()) {
     if (slot.f >= options.level || slot.f === options.cutModuleFloor) continue;
+    if (options.presentationCassettes) {
+      mesh.mark('Site_Snow_On_Top_Modules', `Slot_${slot.j}`);
+      mesh.groups.at(-1).presentationCassette = { id:slot.i, programme:P[slot.p]?.id ?? slot.use };
+    }
     // Follow the exposed roof profile and leave openings over solar panels and skylights.
     const { form, solar, skylight } = moduleMaterialSelection(model, slot, assignments, seed),
       top = plan.foundation + buildStorey(model, slot.f).base,

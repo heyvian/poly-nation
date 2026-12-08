@@ -802,7 +802,10 @@ func _flight_route(start: Vector3, finish: Vector3) -> Curve3D:
 func _commit_pose(destination: Dictionary) -> void:
 	reset_playback_camera()
 	_set_pose(destination)
-	shot_selected.emit(destination.get("look",{}))
+	var look: Dictionary = destination.get("look",{}).duplicate()
+	if slides[current].id == "dr02":
+		look["cassette_colours"] = true
+	shot_selected.emit(look)
 
 func _eye(frame: Dictionary) -> Vector3:
 	var heading: Vector2 = frame.heading

@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 0.3.78
+
+- Show luminous cassette programme colours immediately on Allocation, including saved views and snow-covered roofs. The overlay stays legible in overcast and fog and restores the ordinary finishes when leaving the slide.
+
 ## Web Explore
 
 - Bring Orbit, Walk, Drone and the architectural cutaways into Explore. Site retains its placement, terrain and amenity editing workflow. Add short descriptions to the main navigation and group Explore controls by task.
