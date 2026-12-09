@@ -94,6 +94,15 @@ function rationaleSiteViews(scene, site, slide) {
     coaster = coast && shot('Coaster alignment',at(coast.station,siteTerrainHeight(plan.terrain,...coast.station)+7),44,-1.12,.72),
     firehallPoint = boat?.at((boat.rim+boat.back)/2),
     firehall = firehallPoint && shot('Marine Firehall and launch',at(firehallPoint,boat.roofLevel+.30),19,boat.angle-1.85,.57),
+    launch = slide === 'dr10' && boat && (() => {
+      const route = fitFirehallResponse(plan,rides), berth = route?.offset ?? boat.slipCenters[0],
+        cameraLane = clamp(berth-8.2,-boat.halfWidth+2.8,boat.halfWidth-2.8),
+        eye = at(boat.point(boat.rim+9,cameraLane),boat.level+1.93),
+        target = at(boat.point(boat.rim+1.65,berth+.75),boat.level+1.70),
+        [x,y,z] = sub(eye,target), fov = 76;
+      return {...shot('Canal level · emergency departure',target,Math.hypot(x,y,z)*Math.tan(fov*Math.PI/360),
+        Math.atan2(z,x),Math.atan2(y,Math.hypot(x,z)),false),fov};
+    })(),
     slot = placed.slots.find(slot=>slot.f===Math.min(3,placed.layers.length-1) && !slot.blocked && dockInUse(slot)),
     module = slot && shot('Removable module and dock',world([(placed.R+MODULE.depth*.38)*Math.cos(slot.angle),
       buildStorey(placed,slot.f).base+1.4,(placed.R+MODULE.depth*.38)*Math.sin(slot.angle)]),12,slot.angle+bearing+.73,.34),
@@ -111,7 +120,7 @@ function rationaleSiteViews(scene, site, slide) {
       dr01:[ring,module,roof], dr02:[module,backRing],
       dr03:[roof,ring,entry], dr04:[approaches,bridgeLight,lobbyInterior,atrium,roofWalk], drAtrium:[atrium,plantedWalk,roof,mast],
       dr05:[forecourt,entry,roofWalk], dr06:[transfer,mast,coaster,ferris], drParcel4:[splash,play,towerRow,ferris],
-      dr08:[lobbyInterior,plantedWalk], dr09:[experiments,circulation,backRing], dr10:[firehall,backRing],
+      dr08:[lobbyInterior,plantedWalk], dr09:[experiments,circulation,backRing], dr10:[launch,firehall,backRing],
       drStructure:[cradle,transfer,backRing], dr11:[timber,module,towerDetail], dr12:[roofWalk,whole],
       drEvolution:[riverSide,whole,backRing,ferris]
     };
@@ -121,7 +130,7 @@ function rationaleSiteViews(scene, site, slide) {
 
 // Represent the original graphics as typed blocks so the native deck can
 // draw values, group comparisons and retain headings and their descriptions.
-function studioRationaleDeck(scene, site, allocationChart) {
+function studioRationaleDeck(scene, site, allocationChart, firehallChart) {
   const root = document.querySelector('#designRationale'),
     links = new Map([...root.querySelectorAll('.dr-nav a')].map(link=>[link.hash.slice(1),link.textContent.trim()])),
     clean = value=>value.replace(/\s+/g,' ').trim(),
@@ -145,6 +154,8 @@ function studioRationaleDeck(scene, site, allocationChart) {
     const note = {text:content(copy),credit:content(details)};
     if (allocationChart && image?.dataset.projectImage === 'programme-area')
       return {kind:'figure',image:allocationChart,description:image.alt,...note,credit:`Variation ${scene.placed.seed} · loaded project`};
+    if (firehallChart && image?.dataset.projectImage === 'firehall-plan')
+      return {kind:'figure',image:firehallChart,description:image.alt,...note,credit:`Variation ${scene.placed.seed} · fitted site plan`};
     if (image?.getAttribute('src')?.startsWith('assets/'))
       return {kind:'figure',image:image.getAttribute('src'),description:image.alt,...note};
     if (weights) return {kind:'bars',title:'Encounter weights',rows:[...weights.querySelectorAll('.dr-weight')].map(row=>{
@@ -350,6 +361,11 @@ function initRationalePresentation(root, inputs) {
       ? `${conditions.winter ? 'Winter' : 'Summer'} · ${conditions.clock} · ${siteWeatherLabel(conditions.weather,conditions.winter)}`
       : 'Current building · site terrain unavailable';
     scene.mesh.dockStudy = null;
+    if (scene.motion) {
+      const route = look.firehall_response && scene.motion.dispatch && fitFirehallResponse(scene.placed.sitePlan,scene.motion.features);
+      if (route) scene.motion.firehallCue = {route,start:null};
+      else siteWorkspace.clearFirehallResponse(scene.mesh,scene.motion,context,renderer);
+    }
     if (look.kind === 'dock_study' && dockShapes) {
       const plan = scene.district ? scene.placed.sitePlan : null, angle = plan?.angle ?? 0,
         c = Math.cos(angle), s = Math.sin(angle),
@@ -580,8 +596,10 @@ function initRationalePresentation(root, inputs) {
   for (const name of ['west-village-change','west-village-light','west-village-weather'])
     document.addEventListener(name,schedule);
   registerModelMotion(panel,()=>scene && isVisible() ? {mesh:scene.mesh,context,renderer,cut:scene.cut,present,
+    focusedMotion:Boolean(scene.motion?.firehallCue),
     tick:now=>{
       if (scene.mesh.dockStudy) return showDockOption(now);
+      if (scene.motion?.firehallCue && !travel) scene.motion.firehallCue.start ??= now;
       if (winter && scene.motion && winter.scene.motion) {
         winter.scene.motion.time = scene.motion.time;
         winter.scene.motion.phase = scene.motion.phase;

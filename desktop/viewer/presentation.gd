@@ -425,6 +425,8 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 			_refresh_season_figure(slides[index])
 		elif slides[index].id == "dr09":
 			_refresh_experiment_figure(slides[index])
+		elif slides[index].id == "dr10":
+			_refresh_firehall_figure(slides[index])
 		_add_live_views(slides[index],has_swing,district,has_exchange,winter)
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == selected:
@@ -447,6 +449,24 @@ func _refresh_experiment_figure(slide: Dictionary) -> void:
 		{"kind":"body","text":"The new placement scored 6.9% lower in the 63-visitor pair and 0.9% lower in the 36-visitor pair. In the first pair, plaza and ride encounters contributed most of the lost points."},
 		{"kind":"heading","text":"How I compared layouts"},
 		{"kind":"body","text":"The search averages three matched seeds for each candidate. The allocation search instead trades modules against equivalent core area, keeping each programme’s total area fixed. The results drawn here are individual saved placement trials."}
+	]
+
+func _refresh_firehall_figure(slide: Dictionary) -> void:
+	if not slide.blocks.any(func(block: Dictionary): return block.get("image") == "assets/rationale/firehall-plan.webp"):
+		return
+	slide.topic = "Marine Firehall"
+	slide.eyebrow = "Marine Firehall"
+	slide.title = "From the ring to the canal."
+	slide.lead = "An enclosed crew link connects the ground-floor ring to a permanent workshop and covered rescue slips."
+	slide.blocks = [
+		{"kind":"figure","image":"assets/rationale/firehall-access-and-launch.webp",
+			"description":"North-up plan showing the Marine Firehall, the enclosed crew link, the maintenance quay, the covered slips and the eastbound departure.",
+			"text":"The crew approach meets the boats at the maintenance quay. The rescue craft clears the slip before turning east.",
+			"credit":"Variation 609 · fitted to the supplied project at 104° in Parcel 4."},
+		{"kind":"heading","text":"Crew access"},
+		{"kind":"body","text":"The enclosed link takes crews directly from the ring to the dry work area. The working quay runs along the slips at water level."},
+		{"kind":"heading","text":"Emergency departure"},
+		{"kind":"body","text":"An amber bay beacon warns the crew as the door rises. The boat’s light bar flashes as the boat pulls clear, banks into the canal and heads east toward downtown."}
 	]
 
 func _refresh_atrium_sections(slide: Dictionary) -> void:

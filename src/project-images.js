@@ -143,14 +143,10 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
         : 'Paths and landings at the current ground floor.');
     }
     if (kind === 'firehall-plan') {
-      const svg = studySVG(780, 590, 'Ground floor programme and canal');
-      const plan = studyModelFigure(selected, 'program', { floor: 0 });
-      plan.setAttribute('width', '780');
-      plan.setAttribute('height', '510');
-      svg.append(plan);
-      studyFigureKey(svg, [...PROGRAMME_LEGEND, ...(selected.sitePlan ? [['Canal water', '#c0dce2']] : [])]);
-      return diagram(svg, selected.sitePlan?.boatBay ? 'The fitted canal wing uses the Marine firehall colour.'
-        : 'Ground floor. This placement has no fitted Firehall canal wing.');
+      const route = fitFirehallResponse(site.plan,site.fitted);
+      return { ...diagram(firehallStudyFigure(selected,site.plan,route),'Current fitted site plan'),
+        alt:site.plan?.boatBay ? 'North-up plan of the current Marine Firehall, crew access, workshop and covered slips.'+
+          (route ? ' The rescue launch turns east toward downtown.' : '') : 'No Marine Firehall is fitted at the current placement.' };
     }
     if (['atrium-section', 'dock-section', 'structure-axo', 'assembly-axo', 'module-frame'].includes(kind)) return drawingSection(kind);
     if (!site.hasTerrain) return reference(kind);

@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.33
+
+- Give Marine Firehall its own presentation slide with a fitted crew-access and launch plan. The rescue boat waits for the bay door, clears the slip, then banks and accelerates east with a flashing light bar and a surface wake.
+
 ## Studio 1.0.32
 
 - Illustrate the cross-pollination method and two matched comparisons from the saved variation 609 trial log. The Experiments view cycles programme modules, open balconies, gardens and empty bays without rerunning the simulation or changing the project.

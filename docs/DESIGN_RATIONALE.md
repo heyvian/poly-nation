@@ -306,6 +306,12 @@ An available bay can stay ready for a future module or carry a public balcony, g
 
 *Figure. Generated ground-floor plan (seed 606) with Firehall clustering and Love Hotel–Daycare Repel. The five red Firehall modules occupy neighboring docks near the red Firehall room. The lower-left gap in the modules leaves room for the entry approach.*
 
+## From the ring to the canal.
+
+The Marine Firehall slide follows crew access and the rescue launch as two routes at different levels. In the fitted variation 609, the enclosed link meets the upper gallery over six covered slips. The gallery leads to the dry workshop, with maintenance access down to the quay. The boat clears the sectional door before turning into the canal beneath the ring and heading east toward downtown.
+
+*Figure. Current fitted plan of crew access, the boat hall and the illustrative eastbound launch.*
+
 ## What stays when a module leaves?
 
 The permanent ring and dock structure retain capacity for change. A module can leave while the core and neighbouring bays continue to have an enclosure and a load path.

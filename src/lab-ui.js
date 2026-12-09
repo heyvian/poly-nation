@@ -759,7 +759,7 @@ function animateSwingFrame(now) {
   swingLast = now;
   const target = showingModel && mesh ? { mesh, context: gl, renderer: gpu, present: draw, massing: true } :
     companion?.renderer || now >= companionDrawAfter ? companion : null;
-  if (companion?.mesh.dockStudy) {
+  if (companion?.mesh.dockStudy || companion?.focusedMotion) {
     if (target?.tick(now)) target.present();
     startModelMotion();
     return;

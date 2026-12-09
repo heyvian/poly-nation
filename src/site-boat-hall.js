@@ -525,18 +525,167 @@ function siteFirehallDispatch(bay, winter) {
   } };
 }
 
+const firehallRoutes = new WeakMap();
+
+function fitFirehallResponse(plan, features) {
+  const bay = plan?.boatBay;
+  if (!bay?.clearance) return null;
+  if (firehallRoutes.has(plan)) return firehallRoutes.get(plan);
+  const { length, beam } = bay.boat,
+    wet = siteFoundationWater(plan.surface,bay.at(bay.rim),185),
+    docks = (features?.docks ?? []).filter(dock=>dock?.float).map(dock=>dock.float.footprint),
+    fits = (point, heading) => {
+      const corners = siteFootprintAt(point,beam+.28,length+.35,heading);
+      return [...corners,point,drawingMix(corners[0],corners[1],.5),drawingMix(corners[2],corners[3],.5)]
+        .every(p=>(siteInsideOutline(p,bay.outline) || wet.overlaps(p)) &&
+          !docks.some(dock=>siteInsideOutline(p,dock)));
+    };
+  let best = null;
+  for (const [index,offset] of bay.slipCenters.entries()) {
+    const parked = bay.rim-length/2-1.2, rest = bay.point(parked,offset);
+    // The turn starts after the stern clears the sectional door.
+    for (const depth of [length/2+.45,7.4,8.6,10,11.5,13]) {
+      const station = bay.rim+depth, start = bay.point(station,offset), steps = Math.ceil(station-parked),
+        straight = Array.from({length:steps+1},(_,i)=>({p:bay.point(parked+(station-parked)*i/steps,offset),heading:bay.angle}));
+      if (!straight.every(({p,heading})=>fits(p,heading))) continue;
+      for (const degrees of [0,10,-10,20,-20,30,-30,40,-40]) {
+        // The West Village drawing coordinates increase toward geographic west.
+        const east = Math.PI+degrees*Math.PI/180, turn = fireboatTurn(bay.angle,east);
+        for (const radius of [12,9,7,5]) {
+          const bank = Math.sign(turn)*radius, arc = Array.from({length:Math.abs(turn) > .0001 ? 16 : 0},(_,j)=>{
+            const heading = bay.angle+turn*(j+1)/16;
+            return {p:[start[0]+bank*(Math.sin(heading)-Math.sin(bay.angle)),
+              start[1]+bank*(Math.cos(bay.angle)-Math.cos(heading))],heading};
+          });
+          if (!arc.every(({p,heading})=>fits(p,heading))) continue;
+          const samples = [...straight,...arc], tangent = siteLine(samples.at(-1).p,east);
+          for (let distance=1; distance<=97 && fits(tangent(distance),east); distance++)
+            samples.push({p:tangent(distance),heading:east});
+          const eastward = rest[0]-samples.at(-1).p[0];
+          if (eastward >= 18 && eastward > (best?.eastward ?? 0))
+            best = { index, offset, samples, eastward, turnStart:steps, turnEnd:steps+arc.length };
+        }
+      }
+    }
+  }
+  const route = best && timeFirehallResponse(bay,best);
+  firehallRoutes.set(plan,route);
+  return route;
+}
+
+function fireboatTurn(from,to) {
+  return Math.atan2(Math.sin(to-from),Math.cos(to-from));
+}
+
+function timeFirehallResponse(bay, route) {
+  const { samples, turnStart, turnEnd } = route, distances = [0], times = [0], castOff = 2.95;
+  for (let i=1;i<samples.length;i++) distances.push(distances.at(-1)+Math.hypot(...sub(samples[i].p,samples[i-1].p)));
+  const speeds = distances.map(distance=>Math.min(Math.sqrt(4.4*distance),
+    3.9+1.4*clamp((distance-distances[turnStart])/7,0,1)+3.1*clamp((distance-distances[turnEnd])/12,0,1)));
+  for (let i=1;i<samples.length;i++) times.push(times.at(-1)+2*(distances[i]-distances[i-1])/(speeds[i-1]+speeds[i]));
+  const duration = castOff+times.at(-1), span = (values,value)=>Math.max(1,values.findIndex(v=>v>=value)),
+    along = (distance)=>{
+      const i = span(distances,clamp(distance,0,distances.at(-1))), a = samples[i-1], b = samples[i],
+        t = clamp((distance-distances[i-1])/(distances[i]-distances[i-1]),0,1);
+      return { p:drawingMix(a.p,b.p,t), yaw:a.heading+fireboatTurn(a.heading,b.heading)*t };
+    };
+  return { ...route, duration, castOff, state(time) {
+    const drive = clamp(time-castOff,0,times.at(-1)), i = span(times,drive),
+      dt = times[i]-times[i-1], t = drive-times[i-1], acceleration = (speeds[i]-speeds[i-1])/dt,
+      speed = speeds[i-1]+acceleration*t,
+      distance = clamp(distances[i-1]+speeds[i-1]*t+.5*acceleration*t*t,0,distances.at(-1)),
+      {p,yaw} = along(distance), moving = drive>0 && time<duration-.02,
+      turning = fireboatTurn(along(distance-2.2).yaw,along(distance+2.2).yaw)/4.4,
+      lean = clamp(Math.atan(speed*speed*turning/9.81),-.16,.16),
+      trim = .049*clamp(speed/8.4,0,1)+.008*Math.sin(drive*3.6)*clamp(speed/4,0,1),
+      heave = .035*Math.sin(drive*5)*clamp(speed/5,0,1),
+      doorT = clamp((time-.10)/2.7,0,1);
+    return { opening:doorT*doorT*(3-2*doorT), warning:time>.06 && time<9 && mod(time,.93)<.44,
+      boat:{p,yaw,pitch:trim,roll:lean,level:bay.level+heave},
+      flash:time>.06 && time<duration-.02, wake:moving && distance>distances[turnStart]+2 && speed>4.5 };
+  }};
+}
+
+function fireboatBasis({yaw,pitch,roll}) {
+  const c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch),
+    cr = Math.cos(roll), sr = Math.sin(roll);
+  return {forward:[c*cp,sp,s*cp],up:[-c*sp*cr-s*sr,cp*cr,-s*sp*cr+c*sr]};
+}
+
 function siteFirehallBeacon(bay, door, offset, lit) {
   return [bay.rim+(lit ? 0.375 : 0.235),door.head+0.487,offset+0.56];
 }
 
-function drawSiteFirehallDispatch(mesh, dispatch, time, nativeMotion = false) {
-  if (!dispatch) return;
-  const { bay, door } = dispatch, amber = rgb('#ffc259');
+function fireboatFlash(time, side) {
+  const phase = mod(time, .84);
+  return side < 0 ? phase < .12 || phase >= .21 && phase < .34 : phase >= .43 && phase < .56 || phase >= .64 && phase < .77;
+}
+
+function drawFireboatFlash(mesh, bay, center, offset, side, flashing) {
+  const cross = offset+side*.32, top = bay.level+(flashing ? 2.933 : 2.74),
+    lens = (u,v) => {
+      const [x,z] = bay.point(center+.07+u,cross+v);
+      return [x,top,z];
+    }, color = rgb(side<0 ? '#ff443e' : '#f9e8e4'),
+    corners = [lens(-.126,-.294),lens(-.126,.294),lens(.126,.294),lens(.126,-.294)],
+    low = p=>[p[0],p[1]-.075,p[2]];
+  mesh.quad(...corners,color,mesh.solid,RIDE_LENS);
+  for (let i=0;i<corners.length;i++) {
+    const a = corners[i], b = corners[(i+1)%corners.length];
+    mesh.quad(b,a,low(a),low(b),color,mesh.solid,RIDE_LENS);
+  }
+}
+
+function poseFireboatMesh(mesh, starts, bay, center, offset, boat) {
+  const [x,z] = bay.point(center,offset), c = Math.cos(bay.angle), s = Math.sin(bay.angle),
+    {forward,up} = fireboatBasis(boat), side = cross(forward,up),
+    rotate = (u,y,v)=>forward.map((value,i)=>u*value+y*up[i]+v*side[i]);
+  for (const kind of ['solid','glass','lines']) {
+    const vertices = mesh[kind];
+    for (let i=starts[kind];i<vertices.length;i+=10) {
+      const u = vertices[i]-x, v = vertices[i+2]-z,
+        p = rotate(c*u+s*v,vertices[i+1]-bay.level,-s*u+c*v),
+        nx = vertices[i+3], nz = vertices[i+5], n = rotate(c*nx+s*nz,vertices[i+4],-s*nx+c*nz);
+      vertices[i] = p[0]+boat.p[0];
+      vertices[i+1] = p[1]+boat.level;
+      vertices[i+2] = p[2]+boat.p[1];
+      for (let j=0;j<3;j++) vertices[i+3+j] = n[j];
+    }
+  }
+}
+
+function drawFireboatWake(mesh, bay, point, heading, visible) {
+  const stern = bay.boat.length/2, level = bay.level+(visible ? .029 : -2.6),
+    pale = rgb('#dcebe7');
+  for (const side of [-1,1]) {
+    for (let i=0;i<5;i++) {
+      const from = -stern-.62-i*1.05, to = from-.83, spread = side*i*.19,
+        p = (u,v)=>{ const [x,z] = siteLine(point,heading,side*.75+spread+v)(u); return [x,level+.002*i,z]; };
+      // Taper the disturbed water as it trails the hull.
+      mesh.quad(p(from,-.12),p(to,-.17),p(to,.17),p(from,.12),pale,mesh.glass,.52-i*.068);
+    }
+  }
+}
+
+function drawSiteFirehallDispatch(mesh, dispatch, time, nativeMotion = false, response = null, responseTime = 0, only = -1) {
+  if (!dispatch) return [];
+  const { bay, door } = dispatch, amber = rgb('#ffc259'), ranges = [];
   for (const [i, offset] of bay.slipCenters.entries()) {
-    const { opening, center, warning } = dispatch.state(i,time);
+    if (only >= 0 && only !== i) continue;
+    const normal = dispatch.state(i,response ? 0 : time),
+      shot = response?.index === i ? response.state(responseTime) : null,
+      { center } = normal, { opening, warning } = shot ?? normal,
+      starts = Object.fromEntries(['solid','glass','lines'].map(kind=>[kind,mesh[kind].length]));
     mesh.mark('Site_Firehall_Rescue_Boat',`Slip ${i+1}`);
     markSiteMotionPart(mesh,'Site_Firehall_Rescue_Boat',`fireboat-${i}`,nativeMotion);
     drawSiteFireboat(mesh,bay,center,offset,bay.level);
+    for (const side of [-1,1]) {
+      markSiteMotionPart(mesh,'Site_Firehall_Rescue_Lightbar',`firehall-flash-${i}-${side}`,nativeMotion);
+      drawFireboatFlash(mesh,bay,center,offset,side,shot?.flash && fireboatFlash(responseTime,side));
+    }
+    if (shot) poseFireboatMesh(mesh,starts,bay,center,offset,shot.boat);
+    markSiteMotionPart(mesh,'Site_Firehall_Rescue_Wake',`firehall-wake-${i}`,nativeMotion);
+    drawFireboatWake(mesh,bay,shot?.boat.p ?? bay.point(center,offset),shot?.boat.yaw ?? bay.angle,shot?.wake);
     mesh.mark('Site_Firehall_Bay_Alarm_Lights',`Slip ${i+1}`);
     markSiteMotionPart(mesh,'Site_Firehall_Bay_Alarm_Lights',`firehall-beacon-${i}`,nativeMotion);
     const [s,y,cross] = siteFirehallBeacon(bay,door,offset,warning),
@@ -547,7 +696,9 @@ function drawSiteFirehallDispatch(mesh, dispatch, time, nativeMotion = false) {
       markSiteMotionPart(mesh,'Site_Firehall_Garage_Doors_Moving',`firehall-door-${i}-${row}`,nativeMotion);
       drawSiteFirehallPanel(mesh,bay,door,row,offset,opening);
     }
+    ranges[i] = Object.fromEntries(Object.entries(starts).map(([kind,start])=>[kind,[start,mesh[kind].length]]));
   }
+  return ranges;
 }
 
 function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, winter = false, liveHall = false) {
@@ -805,13 +956,27 @@ function drawSiteFireboat(mesh, bay, center, offset, hullLevel, winter = false) 
     const part = (s,c,y,w,h,l,color) => box(center+s,offset+c,hullLevel+y,w,h,l,color),
       at = (s,c,y) => { const [x,z] = point(center+s,offset+c); return [x,hullLevel+y,z]; },
       tube = (a,b,r,color) => drawAssemblyMember(mesh,at(...a),at(...b),r,color);
-    part(.56,0,.60,2.68,1.37,3.34,red);
-    part(.52,0,1.97,2.72,.60,3.20,glass);
-    part(.46,0,2.57,2.80,.14,3.50,white);
+    // An angled pilothouse gives the working boat a distinct profile at water level.
+    const cabin = [[-1.16,-1.34],[1.65,-1.34],[2.32,-.91],[2.32,.91],[1.65,1.34],[-1.16,1.34]],
+      upper = ([s,c])=>[s-.27,c*.94,2.61],
+      lower = ([s,c])=>[s,c,1.91],
+      corner = ([s,c],y)=>at(s,c,y);
+    for (let i=0;i<cabin.length;i++) {
+      const a=cabin[i], b=cabin[(i+1)%cabin.length], lowA=lower(a), lowB=lower(b), topA=upper(a), topB=upper(b);
+      mesh.quad(corner(b,.59),corner(a,.59),at(...lowA),at(...lowB),red);
+      mesh.quad(at(...lowB),at(...lowA),at(...topA),at(...topB),glass);
+      tube(lowA,lowB,.047,dark);
+      tube(topA,topB,.048,white);
+      tube(lowA,topA,.042,dark);
+    }
+    part(.39,0,2.62,2.75,.13,3.72,white);
+    part(-.22,0,2.758,2.22,.038,2.33,deck);
+    part(.07,0,2.75,1.37,.092,.29,dark);
+    part(.07,-.32,2.842,.58,.087,.24,rgb('#a74d49'));
+    part(.07,.32,2.842,.58,.087,.24,rgb('#d4c2b6'));
     for (const side of [-1,1]) {
-      for (const station of [-1.08,-.38,.57,1.45,2.12])
-        part(station,side*1.37,1.96,.048,.62,.065,dark);
-      part(.52,side*1.372,1.956,.047,.075,3.22,steel);
+      for (const station of [-.40,.67])
+        tube([station,side*1.35,1.91],[station-.27,side*1.27,2.61],.039,dark);
       part(-.71,side*1.354,.78,.113,1.13,.64,dark);
       part(-.71,side*1.415,1.47,.026,.32,.41,glass);
       part(-.86,side*1.433,1.20,.036,.032,.16,steel);
@@ -830,11 +995,23 @@ function drawSiteFireboat(mesh, bay, center, offset, hullLevel, winter = false) 
       part(-3.26,side*1.04,.62,.65,.43,1.18,white);
       part(-3.26,side*1.04,1.04,.63,.055,1.15,rubber);
       part(-2.18,side*.74,.62,.31,.33,.39,signal);
+      for (const s of [-4.94,3.98]) {
+        part(s,side*1.10,.60,.24,.06,.35,steel);
+        tube([s-.12,side*1.10,.69],[s+.12,side*1.10,.69],.038,dark);
+      }
+      // Deck handholds and the removable hose tray sit below the side rails.
+      tube([-2.36,side*.99,1.01],[-1.52,side*.99,1.01],.037,steel);
+      for (const s of [-2.34,-1.54]) tube([s,side*.99,.68],[s,side*.99,1.01],.029,steel);
+      part(-5.53,side*.72,winter ? -.32 : -.53,.46,.24,.25,dark);
     }
-    for (const cross of [-1.12,-.36,.36,1.12])
-      part(2.126,cross,1.97,.071,.61,.074,dark);
-    part(.10,0,2.70,.10,winter ? .12 : .55,.10,steel);
-    part(.10,0,winter ? 2.82 : 3.23,.79,.085,.24,white);
+    tube([2.33,0,1.92],[2.06,0,2.61],.048,dark);
+    for (const side of [-1,1])
+      tube([2.332,side*.28,2.04],[2.322,side*.71,2.23],.019,dark);
+    part(-.64,0,2.75,.10,winter ? .11 : .45,.10,steel);
+    part(-.64,0,winter ? 2.86 : 3.20,.88,.11,.27,white);
+    part(1.77,0,2.75,.29,.12,.22,dark);
+    part(1.90,0,2.84,.37,.23,.26,steel);
+    part(2.04,0,2.87,.25,.16,.035,white);
     if (!winter) {
       tube([-.39,.31,2.70],[-.39,.31,boat.airDraft-.03],.025,dark);
       tube([-.39,-.31,2.70],[-.31,-.31,3.34],.021,dark);
@@ -846,6 +1023,8 @@ function drawSiteFireboat(mesh, bay, center, offset, hullLevel, winter = false) 
     tube([3.53,0,1.25],[3.75,0,1.32],.072,steel);
     part(-2.78,0,.60,.87,.05,1.13,dark);
     part(-2.78,0,.65,.76,.03,1.00,deck);
+    part(-4.68,0,.61,1.05,.058,.52,dark);
+    for (const cross of [-.36,-.18,0,.18,.36]) part(-4.68,cross,.67,.035,.017,.43,steel);
 }
 
 // Cut the roof plate around glazed lanterns. The sloping opaque half sheds

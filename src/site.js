@@ -691,7 +691,7 @@ const siteWorkspace = (() => {
       time: 0, phase: staticScene || nativeMotion ? 0 : attractionTime, winter,
       exchange: mesh.craneExchange, dispatch };
     drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter, nativeMotion);
-    drawSiteFirehallDispatch(mesh,dispatch,motion.phase,nativeMotion);
+    motion.firehallRanges = drawSiteFirehallDispatch(mesh,dispatch,motion.phase,nativeMotion);
     if (!motion.exchange?.refs.has('blimp-hull'))
       drawSiteCargoBlimp(mesh, airship, motion.phase, nativeMotion);
     if (staticScene) return { mesh, motion: null };
@@ -730,6 +730,7 @@ const siteWorkspace = (() => {
   }
 
   function animateSeasonalScene(now, mesh, motion, gl, gpu, cut = Infinity) {
+    if (motion?.firehallCue) return animateFirehallResponse(now,mesh,motion,gl,gpu);
     const rides = animateAttractions(now, mesh, motion, gl, gpu), people = mesh.siteVisitorMotion;
     if (!people || now - people.time < (mesh.explorePeople ? 45 : gpu ? 135 : 470)) return rides;
     const elapsed = people.time ? Math.min(1.2, (now - people.time) / 1000) : 0;
@@ -739,6 +740,40 @@ const siteWorkspace = (() => {
     if (!changed) return rides;
     updateScenePopulation(mesh, gl, gpu, cut, !Number.isFinite(cut));
     return true;
+  }
+
+  function animateFirehallResponse(now,mesh,motion,gl,gpu) {
+    const cue = motion.firehallCue,
+      time = cue.start == null ? 0 : Math.min(cue.route.duration,(now-cue.start)/1000);
+    if (time === cue.rendered || now-(cue.frame ?? -Infinity)<(gpu ? 50 : 220)) return false;
+    const moving = meshBuilder(), only = cue.rendered == null ? -1 : cue.route.index,
+      ranges = drawSiteFirehallDispatch(moving,motion.dispatch,0,false,cue.route,time,only);
+    updateFirehallRanges(mesh,motion,gl,gpu,moving,ranges);
+    cue.rendered = time;
+    cue.frame = now;
+    return true;
+  }
+
+  function clearFirehallResponse(mesh,motion,gl,gpu) {
+    if (!motion?.firehallCue) return;
+    motion.firehallCue = null;
+    const moving = meshBuilder(), ranges = drawSiteFirehallDispatch(moving,motion.dispatch,motion.phase);
+    updateFirehallRanges(mesh,motion,gl,gpu,moving,ranges);
+  }
+
+  function updateFirehallRanges(mesh,motion,gl,gpu,moving,ranges) {
+    ranges.forEach((range,index)=>{
+      for (const [kind,[start,end]] of Object.entries(range)) {
+        const [base,limit] = motion.firehallRanges[index][kind];
+        if (end-start !== limit-base) continue;
+        const values = moving[kind].slice(start,end);
+        for (let i=0;i<values.length;i++) mesh[kind][base+i] = values[i];
+        if (gpu && values.length) {
+          gl.bindBuffer(gl.ARRAY_BUFFER,gpu.buffers[kind]);
+          gl.bufferSubData(gl.ARRAY_BUFFER,base*4,new Float32Array(values));
+        }
+      }
+    });
   }
 
   function syncDistrictPopulation(mesh, elapsed = 0, shared = null) {
@@ -2032,7 +2067,7 @@ const siteWorkspace = (() => {
     renderConditions,
     composeSeasonalScene,
     districtNetwork,
-    animateSeasonalScene, mirrorSeasonalPopulation,
+    animateSeasonalScene, clearFirehallResponse, mirrorSeasonalPopulation,
     fitParcel,
     get renderRevision() {
       return renderRevision;

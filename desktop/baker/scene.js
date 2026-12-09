@@ -380,8 +380,8 @@ function desktopCassettePresentation(cassetteNodes, model, point, angle, allocat
   return { palette, slots:fitted, allocation, study, studyFixtures };
 }
 
-async function desktopProgrammeChart(model) {
-  const figure = programmeAreaFigure(model), { width, height } = figure.viewBox.baseVal,
+async function desktopPresentationFigure(figure) {
+  const { width, height } = figure.viewBox.baseVal,
     image = new Image(), canvas = document.createElement('canvas');
   figure.setAttribute('width', width);
   figure.setAttribute('height', height);
@@ -487,9 +487,14 @@ async function bakeDesktopProject() {
       }
       return {nodes,sill:point(transform.point(foot,0,floor)), yaw, side:Number(side)};
     });
+    const siteStudy = live ? siteWorkspace.phase3Plan(model) : null,
+      drawings = live ? await Promise.all([
+        desktopPresentationFigure(programmeAreaFigure(placed)),
+        desktopPresentationFigure(firehallStudyFigure(placed,siteStudy.plan,fitFirehallResponse(siteStudy.plan,siteStudy.fitted)))
+      ]) : [];
     const metadata = {
       version:1, seed:placed.seed, floors:placed.layers.length, district, modules:placed.count,
-      floorSections, ...(live && {presentation:studioRationaleDeck(scene,siteWorkspace.phase3Plan(model),await desktopProgrammeChart(placed))}),
+      floorSections, ...(live && {presentation:studioRationaleDeck(scene,siteStudy,...drawings)}),
       ...(live && { cassettes:desktopCassettePresentation(cassetteNodes,placed,point,angle,allocationNodes,studyFixtures), frameworkContext }),
       start:point(entry), forward:point(toward), focus:point([0,placed.roofPlan.y*0.48,0]), extent:placed.R+24,
       sunlight:conditions.light.direction, sunBearing:mesh.renderBearing ?? 0,

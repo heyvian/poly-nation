@@ -63,7 +63,7 @@ func show_slide(slide: Dictionary, available: float) -> void:
 			if examples.size() == 2:
 				blocks = [{"kind":"columns","items":examples.map(func(block: Dictionary): return [block])}]
 				blocks.append_array(slide.blocks.filter(func(block: Dictionary): return block.kind not in ["bars","calculation"]))
-		"dr09":
+		"dr09","dr10":
 			if blocks.size() == 5 and blocks[0].kind == "figure" and blocks[3].kind == "heading":
 				blocks = [blocks[0].merged({"height_fraction":.58}),
 					{"kind":"columns","items":[blocks.slice(1,3),blocks.slice(3)]}]
@@ -72,14 +72,13 @@ func show_slide(slide: Dictionary, available: float) -> void:
 			if drawings.size() == 2:
 				blocks = [{"kind":"comparison","items":drawings}]
 				blocks.append_array(slide.blocks.filter(func(block: Dictionary): return block.kind != "figure"))
-		"dr10","drStructure":
+		"drStructure":
 			var drawing := blocks.find_custom(func(block: Dictionary): return block.kind == "figure")
 			if drawing >= 0 and drawing < blocks.size()-1:
 				var split := drawing+1
-				if slide.id == "drStructure":
-					var headings := range(drawing+1,blocks.size()).filter(func(index: int): return blocks[index].kind == "heading")
-					if headings.size() == 4:
-						split = headings[2]
+				var headings := range(drawing+1,blocks.size()).filter(func(index: int): return blocks[index].kind == "heading")
+				if headings.size() == 4:
+					split = headings[2]
 				blocks = blocks.slice(0,drawing) + [{"kind":"columns","items":[blocks.slice(drawing,split),blocks.slice(split)]}]
 	_show_blocks(self,blocks,slide)
 	_schedule_figure_fit()
