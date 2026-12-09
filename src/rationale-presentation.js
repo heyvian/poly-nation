@@ -508,12 +508,12 @@ function initRationalePresentation(root, inputs) {
     if (!animate || reduce.matches) { setupLook(incoming.look); finish(1); present(); return; }
     const cut = transition === 'fade' || (transition !== 'fly' && (incoming.interior || previous?.interior || incoming.pins || previous?.pins ||
       Math.hypot(...sub(incoming.target,from.target))>165));
+    if (!cut) setupLook(incoming.look);
     travel = incoming;
     let start, switched = false;
     const move = now => {
       if (!isVisible()) { stopFlight(); return; }
-      start ??= now;
-      const t = clamp((now-start)/(cut ? 385 : 1050),0,1);
+      const t = start === undefined ? 0 : clamp((now-start)/(cut ? 385 : 1050),0,1);
       if (cut) {
         cover.style.opacity = String(t<.40 ? t/.40 : (1-t)/.60);
         if (t>=.40 && !switched) {
@@ -522,12 +522,12 @@ function initRationalePresentation(root, inputs) {
           switched = true;
         }
       } else {
-        if (!switched) { setupLook(incoming.look); switched = true; }
         finish(t*t*(3-2*t));
       }
+      present();
+      start ??= performance.now();
       if (t < 1) flight = requestAnimationFrame(move);
       else stopFlight();
-      present();
     };
     marker.hidden = true;
     flight = requestAnimationFrame(move);
