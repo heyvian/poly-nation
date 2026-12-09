@@ -4,41 +4,24 @@ signal exited
 signal fullscreen_requested
 signal shot_selected(look: Dictionary)
 signal replay_requested
+signal web_views_requested(settings: Dictionary)
 
 const Graphics = preload("res://presentation_graphics.gd")
 const Drone = preload("res://drone_camera.gd")
 const Weather = preload("res://weather.gd")
+const Seasons = preload("res://presentation_seasons.gd")
 const VIEW_FILE := "user://presentation-views.cfg"
 
 const INK := Color("#26322f")
 const MUTED := Color("#53685f")
-const SLIDE_CONDITIONS := {
-	"drTitle":{"season":"summer","weather":"clear","minute":780},
-	"drWaterCity":{"season":"summer","weather":"clear","minute":960},
-	"drSite":{"season":"summer","weather":"windy","minute":960,"cattail_pair":true},
-	"dr01":{"kind":"framework","season":"summer","weather":"clear","minute":575},
-	"dr02":{"module_colours":true,"season":"summer","weather":"overcast","minute":650},
-	"dr03":{"season":"summer","weather":"partly","minute":860},
-	"dr04":{"season":"winter","weather":"clear","minute":910},
-	"drAtrium":{"season":"winter","weather":"overcast","minute":735},
-	"dr05":{"season":"summer","weather":"precipitation","minute":795},
-	"dr06":{"season":"summer","weather":"clear","minute":995},
-	"drParcel4":{"season":"summer","weather":"clear","minute":835},
-	"dr07":{"season":"winter","weather":"clear","minute":1010},
-	"dr08":{"season":"summer","weather":"clear","minute":1260},
-	"dr09":{"season":"summer","weather":"clear","minute":720},
-	"dr10":{"season":"summer","weather":"overcast","minute":910,"firehall_response":true},
-	"drStructure":{"season":"summer","weather":"clear","minute":540},
-	"dr11":{"season":"winter","weather":"overcast","minute":790},
-	"dr12":{"season":"summer","weather":"clear","minute":1240},
-	"drEvolution":{"season":"summer","weather":"partly","minute":665},
-}
 
 var active := false
 var camera: Camera3D
 var viewport: SubViewport
 var stage: SubViewportContainer
+var season_split := Seasons.new()
 var slides: Array = []
+var slide_conditions: Dictionary = {}
 var main_view: Camera3D
 var main_screen: CanvasLayer
 var deck := Graphics.new()
@@ -69,6 +52,7 @@ var editing_presentation := false
 var editing_view := false
 var flight := Drone.new()
 var edit_button: Button
+var export_views: Button
 var editor_panel: PanelContainer
 var view_controls: HBoxContainer
 var transition_controls: HFlowContainer
@@ -86,6 +70,10 @@ var view_hint: PanelContainer
 var playback_row: HBoxContainer
 var playback_label: Label
 var replay: Button
+var adjust_split: Button
+var split_controls: HFlowContainer
+var split_position: HSlider
+var split_angle: HSlider
 var programme_legend: HFlowContainer
 var exchange_tags: Array[Label] = []
 var dynamic_camera := false
@@ -170,6 +158,10 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	edit_button = ui.button("Edit presentation",_toggle_editing)
 	_style_control(edit_button)
 	tools.add_child(edit_button)
+	export_views = ui.button("Export web views",func(): web_views_requested.emit(web_view_settings()))
+	_style_control(export_views)
+	export_views.tooltip_text = "Save the slide order, camera, lighting and transitions as JSON."
+	tools.add_child(export_views)
 	fullscreen_button = ui.button("Full screen",func(): fullscreen_requested.emit())
 	fullscreen_button.tooltip_text = "Toggle full-screen presentation · F11"
 	_style_control(fullscreen_button)
@@ -196,6 +188,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 		_apply_pose()
 		if holding_view:
 			viewport.render_target_update_mode = SubViewport.UPDATE_ONCE)
+	season_split.build(stage,viewport)
 	marker = _label("○",23,Color("#fff5d9"))
 	marker.add_theme_color_override("font_shadow_color",Color("#152921"))
 	marker.add_theme_constant_override("shadow_offset_x",1)
@@ -267,6 +260,23 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	replay.tooltip_text = "Restart the current live sequence."
 	_style_control(replay)
 	playback_row.add_child(replay)
+	adjust_split = ui.button("Adjust split",func(): split_controls.visible = not split_controls.visible)
+	_style_control(adjust_split)
+	adjust_split.tooltip_text = "Move or rotate the line between summer and winter."
+	playback_row.add_child(adjust_split)
+	adjust_split.hide()
+	split_controls = HFlowContainer.new()
+	split_controls.add_theme_constant_override("h_separation",12)
+	lower_rows.add_child(split_controls)
+	split_position = _split_slider("Position",8.0,92.0,50.0)
+	split_angle = _split_slider("Angle",-35.0,35.0,0.0)
+	var reset_split: Button = ui.button("Reset split",func():
+		split_position.set_value_no_signal(50.0)
+		split_angle.set_value_no_signal(0.0)
+		season_split.set_cut(.5,0.0))
+	_style_control(reset_split)
+	split_controls.add_child(reset_split)
+	split_controls.hide()
 	playback_row.hide()
 	drone_controls = VBoxContainer.new()
 	editor_rows.add_child(drone_controls)
@@ -370,6 +380,7 @@ func _transition_choice(caption: String, labels: Array, leaving: bool) -> Option
 func _sync_edit_controls() -> void:
 	edit_button.text = "Present" if editing_presentation else "Edit presentation"
 	prep.visible = editing_presentation
+	export_views.visible = editing_presentation and not editing_view
 	editor_panel.visible = editing_presentation
 	view_controls.visible = not editing_view
 	transition_controls.visible = not editing_view
@@ -387,6 +398,8 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 		winter := false, landmarks: Variant = null) -> void:
 	_stop_rehearsal()
 	project_key = key
+	var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(Graphics.asset_file("assets/rationale/presentation-looks.json")))
+	slide_conditions = source if source is Dictionary else {}
 	slides = content.duplicate(true)
 	_add_water_city_origin()
 	warmed = false
@@ -405,6 +418,8 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 			_refresh_public_route(slides[index])
 		elif slides[index].id == "dr06":
 			_refresh_play_figure(slides[index])
+		elif slides[index].id == "drParcel4":
+			_refresh_season_figure(slides[index])
 		_add_live_views(slides[index],has_swing,district,has_exchange,winter)
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == initial:
@@ -465,6 +480,20 @@ func _refresh_play_figure(slide: Dictionary) -> void:
 		{"kind":"body", "text":"The roller coaster crosses above the public paths. The waterslide joins two Infinite Rinse rooms, and the tower swings board at the greenhouse ridge."}
 	]
 
+func _refresh_season_figure(slide: Dictionary) -> void:
+	# Cached project geometry keeps its fitted shot and uses the installed study.
+	slide.title = "One route through two seasons."
+	slide.lead = "The promenade, shelter and dock keep their place. Water, ice and snow change how people stop and play along the way."
+	slide.blocks = [
+		{"kind":"figure", "image":"assets/rationale/parcel-4-season-section.webp",
+			"description":"Aligned public-edge sections show the summer splash court and open dock above the winter ice court, cleared route, solar-assisted cattail heater and warming bench.",
+			"text":"Seasonal sections through the public edge. The court changes use while the same promenade and shelter keep the canal accessible in the design study."},
+		{"kind":"heading", "text":"Stay outside longer"},
+		{"kind":"body", "text":"A solar thermal collector supplements Infinite Rinse’s hot-water supply to each court’s cattail heater in winter. In summer a separate clean-water circuit feeds cooling mist at the courts and along the public paths."},
+		{"kind":"heading", "text":"Keep the route open"},
+		{"kind":"body", "text":"Snow collects beside cleared paths and on the shelter roof. Glazed terrace enclosures and shielded lights support sheltered stops after dark."}
+	]
+
 func _add_water_city_origin() -> void:
 	# Existing projects keep their fitted views and load this new chapter from the installed deck.
 	if slides.any(func(slide: Dictionary): return slide.id == "drWaterCity"):
@@ -488,7 +517,7 @@ func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exc
 	var views: Array = slide.views
 	if views.is_empty():
 		return
-	var conditions: Dictionary = SLIDE_CONDITIONS.get(str(slide.id),{})
+	var conditions: Dictionary = slide_conditions.get(str(slide.id),{})
 	for shot in views:
 		if not conditions.is_empty() and not shot.has("look"):
 			shot.look = conditions
@@ -508,14 +537,14 @@ func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exc
 				views.push_front(views.pop_at(1))
 		"dr06":
 			if has_swing:
-				_add_look(views,base,"Tower swings · clear summer night",{"kind":"swing","season":"summer","weather":"clear","minute":1425},true)
+				_add_look(views,base,"Tower swings · clear summer night",slide_conditions.get("swingRide",{}),true)
 		"drParcel4":
 			if district:
 				base.label = "Summer splash courts"
-				_add_look(views,base,"Winter play · snowfall",{"season":"winter","weather":"precipitation","minute":740},true)
-			for view in views:
-				view.look = view.get("look",{}).duplicate()
-				view.look["winter_court"] = true
+				_add_look(views,base,"Winter play · snowfall",slide_conditions.get("winterCourt",{}))
+				_add_look(views,base,"Summer and winter · split view",
+					slide_conditions.get("seasonComparison",{}),true)
+				views[0].el = minf(float(base.el),.27)
 		"drStructure":
 			if has_exchange:
 				_add_look(views,base,"Module exchange · seasonal timelapse",
@@ -561,6 +590,7 @@ func close() -> void:
 	set_playback_status("")
 	active = false
 	holding_view = false
+	season_split.stop()
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	hide()
 	main_view.get_viewport().disable_3d = false
@@ -599,6 +629,7 @@ func update(delta := 0.0) -> void:
 		var turn := int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A))
 		if turn != 0:
 			_look_seated(Vector2(turn*delta*1.22,0))
+	season_split.frame(camera)
 	if marker.visible:
 		var target: Vector3 = pose.target
 		marker.position = camera.unproject_position(target) - marker.size*.5
@@ -684,9 +715,27 @@ func set_playback_status(text: String, can_replay := false) -> void:
 	playback_label.text = text
 	replay.visible = can_replay and not editing_view
 	playback_row.visible = not text.is_empty()
+	adjust_split.visible = season_split.visible
+	if not adjust_split.visible:
+		split_controls.hide()
 	if editing_view:
 		season_status.text = text if text.begins_with("Preparing") or text.ends_with("unavailable") else ""
 		season_status.visible = not season_status.text.is_empty()
+
+func _split_slider(title: String, minimum: float, maximum: float, initial: float) -> HSlider:
+	var row := HBoxContainer.new()
+	row.add_child(_label(title,13,INK))
+	var slider := HSlider.new()
+	slider.accessibility_name = title + " of seasonal split"
+	slider.min_value = minimum
+	slider.max_value = maximum
+	slider.step = 1.0
+	slider.value = initial
+	slider.custom_minimum_size = Vector2(104,28)
+	slider.value_changed.connect(func(_value: float): season_split.set_cut(split_position.value/100.0,split_angle.value))
+	row.add_child(slider)
+	split_controls.add_child(row)
+	return slider
 
 func hold_view_while_loading(waiting: bool) -> void:
 	var hold := waiting and not editing_view and not flying and (motion == null or not motion.is_running())
@@ -751,8 +800,9 @@ func copy_project_views(key: String) -> Error:
 		saved_views.load(VIEW_FILE)
 	return status
 
-func _saved_view() -> Dictionary:
-	var view: Variant = saved_views.get_value(project_key,str(slides[current].id),{})
+func _saved_view(index := -1) -> Dictionary:
+	var slide: Dictionary = slides[current if index < 0 else index]
+	var view: Variant = saved_views.get_value(project_key,str(slide.id),{})
 	if not view is Dictionary or not view.get("transform") is Transform3D:
 		return {}
 	var lens: Variant = view.get("fov")
@@ -761,7 +811,7 @@ func _saved_view() -> Dictionary:
 	var fov := float(lens)
 	if not view.transform.is_finite() or not is_finite(fov) or fov < 1.0 or fov >= 179.0:
 		return {}
-	var views: Array = slides[current].views
+	var views: Array = slide.views
 	var conditions: Dictionary = {} if views.is_empty() else views[0].get("look",{}).duplicate()
 	var saved: Variant = view.get("conditions",{})
 	var overrides := {}
@@ -782,6 +832,28 @@ func _saved_view() -> Dictionary:
 	elif conditions.get("kind") != "framework":
 		conditions.erase("kind")
 	return {"transform":view.transform,"fov":fov,"label":label,"look":conditions}
+
+func web_view_settings() -> Dictionary:
+	var entries := {}
+	var order: Array[String] = []
+	for index in slides.size():
+		var slide: Dictionary = slides[index]
+		var id: String = slide.id
+		var views: Array = slide.views.duplicate(true)
+		var saved := _saved_view(index)
+		if not saved.is_empty():
+			var pose: Transform3D = saved.transform
+			var at := pose.origin
+			var basis := pose.basis
+			saved.erase("transform")
+			saved.camera = {"eye":[at.x,at.y,at.z],"right":[basis.x.x,basis.x.y,basis.x.z],
+				"up":[basis.y.x,basis.y.y,basis.y.z],"back":[basis.z.x,basis.z.y,basis.z.z]}
+			views.push_front(saved)
+		order.append(id)
+		entries[id] = {"arrival":["fly","fade"][_transition(index)],
+			"departure":["arrival","fly","fade"][_departure(index)],"views":views}
+	return {"schemaVersion":1,"order":order,"slides":entries,
+		"seasonSplit":{"position":season_split.cut_position,"angle":season_split.cut_angle}}
 
 func _save_views() -> Error:
 	var pending := VIEW_FILE + ".%d.pending" % OS.get_process_id()

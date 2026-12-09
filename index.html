@@ -7,7 +7,7 @@
 .drawing-workspace[hidden], .live-project-views > [hidden] { display: none !important; }
 </style>
 <link rel="stylesheet" href="assets/styles/laboratory.css?v=explore-navigation">
-<link rel="stylesheet" href="assets/styles/rationale.css?v=water-city-origins">
+<link rel="stylesheet" href="assets/styles/rationale.css?v=shared-presentation">
 <link rel="stylesheet" href="assets/styles/climate.css"><link rel="stylesheet" href="assets/styles/print-kit.css"></head><body>
 <div id="appWorking" class="app-working" hidden>
  <div class="app-working-card">
@@ -48,7 +48,7 @@
  <button id="openDrawings" type="button" aria-controls="drawingsPhase" aria-label="Drawings" aria-describedby="navDrawingsDescription"><span>Drawings</span><small id="navDrawingsDescription">Generate plans and sections</small></button>
  <button id="openClimate" type="button" aria-controls="climatePhase" aria-label="Heat &amp; daylight" aria-describedby="navClimateDescription"><span>Heat &amp; daylight</span><small id="navClimateDescription">Compare heat and sunlight</small></button>
  <button id="openPrint" type="button" aria-controls="printPhase" aria-label="3D Print" aria-describedby="navPrintDescription"><span>3D Print</span><small id="navPrintDescription">Prepare printable model parts</small></button>
- <button id="openRationale" type="button" aria-controls="designRationale" aria-label="Design rationale" aria-describedby="navRationaleDescription"><span>Design rationale</span><small id="navRationaleDescription">Read the design argument</small></button>
+ <button id="openRationale" type="button" aria-controls="designRationale" aria-label="Present" aria-describedby="navRationaleDescription"><span>Present</span><small id="navRationaleDescription">Show the live design deck</small></button>
 </nav>
 <button id="openSettingsSearch" type="button" aria-haspopup="dialog" aria-controls="settingsSearchDialog" aria-keyshortcuts="Control+K Meta+K" title="Find settings (Ctrl+K or ⌘K)">
  <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.25"/><path d="m12.5 12.5 4 4"/></svg>
@@ -325,14 +325,9 @@
 <div class="dr-visual-notes"><div><h3>Freight rails, river current and canal banks</h3><p>The gantry carries passengers between module exchanges. The Ferris wheel takes its motion from paddles in the Bow River. Ocean Motion hangs over a canal, with its supports on opposite banks.</p></div><div><h3>Paths, rooms and roof</h3><p>The roller coaster crosses above the public paths. The waterslide joins two Infinite Rinse rooms, and the tower swings board at the greenhouse ridge.</p></div></div>
 </article>
 <article id="drParcel4" class="dr-section">
-<div class="dr-section-heading"><span>PARCEL 4 / SEASONS AND COMFORT</span><h2>Winter changes the places people can use.</h2><p>The designer treats seasonal comfort as part of the public route, the water’s edge, and the choice to stay.</p></div>
-
-<div class="dr-media-pair"><figure class="dr-model-figure"><img src="assets/rationale/summer-study.webp" data-project-image="summer" data-project-source="reference" width="1440" height="900" alt="Summer view of the ring and site with green terrain and connected open water."><figcaption><strong>Summer.</strong> Open water connects the river and canals. Paths, terraces and the roof support different kinds of outdoor use. <span class="dr-project-image-source">Reference capture from the supplied variation 609 project, at 104° in Parcel 4.</span></figcaption></figure><figure class="dr-model-figure"><img src="assets/rationale/winter-study.webp" data-project-image="winter" data-project-source="reference" width="1440" height="900" alt="The same site in winter with roof snow, cleared walks, frozen waterways, and an open pocket near the wheel."><figcaption><strong>Winter.</strong> Snow holds on roofs and beside cleared paths. Ice connects the water system around the operating pocket at the wheel. <span class="dr-project-image-source">Reference capture from the supplied variation 609 project, at 104° in Parcel 4.</span></figcaption></figure></div>
-<div class="dr-summary dr-atrium-decisions">
-  <div><h3>A tempered threshold</h3><p>The atrium and open galleries are semi-outdoor spaces. Enclosed rooms and modules have their own comfort strategies. The heat and daylight study compares open, glazed and seasonal canal edges through how they feel for walking, waiting and lingering. Exposed pipes and louvred registers on the Infinite Rinse walls show how recovered heat could temper these public spaces.</p></div>
-  <div><h3>Grounds that stay in use</h3><p>Roof walks are kept clear, and snow can drift beside them and on exposed roofs. Some decks get removable glazed winter enclosures. Terraces, courts and the river wheel keep distinct winter uses, and ordinary boating follows the open water season.</p></div>
-  <div><h3>Light where people need it</h3><p>Shielded lights illuminate paths, decks and thresholds, with quiet markers on the rides. Roof, mast and gantry solar studies ask what generation could contribute to winter tempering.</p></div>
-</div>
+<div class="dr-section-heading"><span>PARCEL 4 / SEASONS AND COMFORT</span><h2>One route through two seasons.</h2><p>The promenade, shelter and dock keep their place. Water, ice and snow change how people stop and play along the way.</p></div>
+<figure class="dr-model-figure"><img src="assets/rationale/parcel-4-season-section.webp" data-rationale-drawing width="1320" height="660" alt="Aligned schematic sections of the same public edge. In summer the court sprays water and boats tie up at the dock. In winter the court becomes practice ice, the promenade is cleared, and the cattail and sheltered bench use recovered heat supported by a solar thermal collector. Summer mist runs on a separate clean-water circuit. The stairs and dock stay in place as the canal freezes."><figcaption>Seasonal sections through the public edge. The court changes use while the same promenade and shelter keep the canal accessible in the design study.</figcaption></figure>
+<div class="dr-visual-notes"><div><h3>Stay outside longer</h3><p>A solar thermal collector supplements Infinite Rinse’s hot-water supply to each court’s cattail heater in winter. In summer a separate clean-water circuit feeds cooling mist at the courts and along the public paths.</p></div><div><h3>Keep the route open</h3><p>Snow collects beside cleared paths and on the shelter roof. Glazed terrace enclosures and shielded lights support sheltered stops after dark.</p></div></div>
 </article>
 <article id="dr07" class="dr-section">
 <div class="dr-section-heading"><span>OCCUPATION</span><h2>Who uses the shared route?</h2><p>People and other species inhabit the project differently. The district model shows arrivals along paths, stairs and bridges, while the encounter study follows choices and dwell inside the building and on its shared routes.</p></div>
@@ -636,10 +631,17 @@
   </div>
   <div class="dr-live-frame">
    <canvas id="drLiveCanvas" aria-label="Animated view of the current Poly Nation project"></canvas>
+   <div id="drWinterPane" class="dr-winter-pane" hidden><canvas id="drWinterCanvas" aria-label="Winter view of the same scene"></canvas></div>
+   <div id="drSeasonTags" class="dr-season-tags" hidden><span>Summer</span><span>Winter</span></div>
    <span id="drLiveMarker" class="dr-live-marker" aria-hidden="true" hidden></span>
    <span id="drLiveFade" class="dr-live-fade" aria-hidden="true"></span>
   </div>
-  <output id="drLiveConditions" class="dr-live-conditions" aria-live="polite">Preparing the current project…</output>
+  <div class="dr-live-conditions dr-live-footer"><output id="drLiveConditions" aria-live="polite">Preparing the current project…</output><button id="drAdjustSplit" type="button" hidden>Adjust split</button></div>
+  <div id="drSplitControls" class="dr-split-controls" hidden>
+   <label>Position <input id="drSplitPosition" type="range" min="8" max="92" value="50"></label>
+   <label>Angle <input id="drSplitAngle" type="range" min="-35" max="35" value="0"></label>
+   <button id="drSplitReset" type="button">Reset split</button>
+  </div>
  </aside>
 </section>
 
@@ -1840,8 +1842,8 @@
 <script defer src="src/phase3-drawings.js?v=20261204-core-room-openings"></script>
 <script defer src="src/project-images.js"></script>
 <script defer src="src/rationale-origins.js"></script>
-<script defer src="src/rationale.js?v=topology-drawing"></script>
-<script defer src="src/rationale-presentation.js?v=bridge-lounge-light"></script>
+<script defer src="src/rationale.js?v=shared-presentation"></script>
+<script defer src="src/rationale-presentation.js?v=shared-presentation"></script>
 <script defer src="src/drawings.js?v=20261204-material-intensity"></script>
 <script defer src="src/build.js?v=bridge-lounge-light"></script>
 <script defer src="assets/data/west-village-water.js"></script>

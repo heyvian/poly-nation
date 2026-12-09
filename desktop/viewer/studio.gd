@@ -21,7 +21,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-08-bridge-lounge-light"
+const SCENE_CACHE_EPOCH = "2026-12-08-court-cattails"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -191,6 +191,7 @@ func _ready() -> void:
 	presentation.fullscreen_requested.connect(_toggle_fullscreen)
 	presentation.shot_selected.connect(_presentation_shot)
 	presentation.replay_requested.connect(func(): _presentation_shot(presentation_playback.look))
+	presentation.web_views_requested.connect(_export_web_views)
 	presentation.exited.connect(_close_presentation)
 	_load_project_session()
 	add_child(floor_study)
@@ -385,6 +386,16 @@ func _dialog(title: String, ending: String, select: Callable, saving := false, d
 func _open_dialog() -> void:
 	if not working:
 		_dialog("Open a Poly Nation project", "json", _open_project)
+
+func _export_web_views(settings: Dictionary) -> void:
+	_dialog("Export web presentation views","json",func(path: String):
+		var file := FileAccess.open(path,FileAccess.WRITE)
+		if file == null:
+			presentation.set_playback_status("The presentation settings could not be saved at that location.")
+			return
+		file.store_string(JSON.stringify(settings,"\t"))
+		file.close()
+		presentation.set_playback_status("Web presentation settings saved"),true)
 
 func _save_dialog() -> void:
 	if authored.is_empty() or working:
@@ -1422,7 +1433,7 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 				if material != null and (material == finishes.site_light_pool or material == finishes.interior_light_pool):
 					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-				if not detail.is_empty() and int(detail[0]) == 35:
+				if not detail.is_empty() and int(detail[0]) in [35,37]:
 					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if collision and not prepared and String(mesh.name).begins_with("PN_Solid_"):
 			mesh.create_trimesh_collision()
@@ -1619,6 +1630,7 @@ func _apply_sun() -> void:
 	var live := presentation_playback.visible_scene if presentation.active else {}
 	var conditions := presentation_playback.sunlight() if not live.is_empty() else {}
 	var metadata: Dictionary = live.get("metadata",scene_meta)
+	RenderingServer.global_shader_parameter_set("studio_winter_clothing",1.0 if metadata.winter else 0.0)
 	var date := str(conditions.get("date",authored.site.sunDate))
 	var project_minute := daylight_preview if mode == "Explore" and daylight_preview >= 0.0 else float(authored.site.sunTime)
 	var minute := float(conditions.get("minute",project_minute))
@@ -1807,8 +1819,7 @@ func _presentation_shot(look: Dictionary, resume_time := 0.0) -> void:
 	presentation.update()
 	RenderingServer.global_shader_parameter_set("studio_seconds",sample.time)
 	_apply_sun()
-	if not presentation_playback.exchange_season_to_prepare().is_empty() or (look.get("kind") != "gantry"
-		and look.get("season",presentation_playback.primary.season) != presentation_playback.primary.season
+	if not presentation_playback.exchange_season_to_prepare().is_empty() or (presentation_playback.needs_alternate()
 		and presentation_preview.is_empty() and not presentation_playback.alternate_failed):
 		_prepare_presentation_scene.call_deferred()
 
@@ -1843,9 +1854,8 @@ func _prepare_presentation_scene() -> void:
 	var exchange_season := presentation_playback.exchange_season_to_prepare()
 	var exchange := not exchange_season.is_empty()
 	var primary_season: String = presentation_playback.primary.season
-	var look: Dictionary = presentation_playback.look
-	if not exchange and (look.get("kind") == "gantry" or not presentation_preview.is_empty()
-		or look.get("season",primary_season) == primary_season or presentation_playback.alternate_failed):
+	if not exchange and (not presentation_playback.needs_alternate() or not presentation_preview.is_empty()
+		or presentation_playback.alternate_failed):
 		return
 	presentation_loading = true
 	presentation.season_preparing = true
@@ -1912,12 +1922,10 @@ func _prepare_presentation_scene() -> void:
 				_presentation_shot(presentation_playback.look)
 			if not presentation_playback.exchange_season_to_prepare().is_empty():
 				_prepare_presentation_scene.call_deferred()
-		elif not exchange and presentation_playback.look.get("season",presentation_playback.primary.season) != presentation_playback.primary.season:
+		elif not exchange and presentation_playback.needs_alternate():
 			var resume_time := presentation_playback.elapsed if presentation_playback.look.get("kind") == "framework" else 0.0
 			_presentation_shot(presentation_playback.look,resume_time)
 		elif exchange:
-			_prepare_presentation_scene.call_deferred()
-		elif exchange and presentation_preview.is_empty() and not presentation_playback.alternate_failed:
 			_prepare_presentation_scene.call_deferred()
 
 func _install_presentation_scene(result: Dictionary, nodes: Dictionary, exchange := false) -> void:
@@ -2153,8 +2161,7 @@ func _process(delta: float) -> void:
 		var waiting_for_exchange: bool = presentation_loading and presentation_playback.look.get("kind") == "gantry" \
 			and presentation_playback.cycle.is_empty()
 		var waiting_for_site: bool = not presentation_site_loading.is_empty() \
-			and presentation_playback.look.get("kind") != "gantry" \
-			and presentation_playback.look.get("season") == presentation_site_loading
+			and presentation_playback.needs_alternate()
 		presentation.hold_view_while_loading(waiting_for_exchange)
 		if (waiting_for_exchange or waiting_for_site) and not presentation_loading_status.is_empty():
 			presentation.set_playback_status(presentation_loading_status)

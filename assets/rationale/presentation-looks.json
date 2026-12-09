@@ -1,0 +1,119 @@
+{
+  "drTitle": {
+    "season": "summer",
+    "weather": "clear",
+    "minute": 780
+  },
+  "drWaterCity": {
+    "season": "summer",
+    "weather": "clear",
+    "minute": 960
+  },
+  "drSite": {
+    "season": "summer",
+    "weather": "windy",
+    "minute": 960,
+    "cattail_pair": true
+  },
+  "dr01": {
+    "kind": "framework",
+    "season": "summer",
+    "weather": "clear",
+    "minute": 575
+  },
+  "dr02": {
+    "module_colours": true,
+    "season": "summer",
+    "weather": "overcast",
+    "minute": 650
+  },
+  "dr03": {
+    "season": "summer",
+    "weather": "partly",
+    "minute": 860
+  },
+  "dr04": {
+    "season": "winter",
+    "weather": "clear",
+    "minute": 910
+  },
+  "drAtrium": {
+    "season": "winter",
+    "weather": "overcast",
+    "minute": 735
+  },
+  "dr05": {
+    "season": "summer",
+    "weather": "precipitation",
+    "minute": 795
+  },
+  "dr06": {
+    "season": "summer",
+    "weather": "clear",
+    "minute": 995
+  },
+  "drParcel4": {
+    "season": "summer",
+    "weather": "clear",
+    "minute": 835
+  },
+  "dr07": {
+    "season": "winter",
+    "weather": "clear",
+    "minute": 1010
+  },
+  "dr08": {
+    "season": "summer",
+    "weather": "clear",
+    "minute": 1260
+  },
+  "dr09": {
+    "season": "summer",
+    "weather": "clear",
+    "minute": 720
+  },
+  "dr10": {
+    "season": "summer",
+    "weather": "overcast",
+    "minute": 910,
+    "firehall_response": true
+  },
+  "drStructure": {
+    "season": "summer",
+    "weather": "clear",
+    "minute": 540
+  },
+  "dr11": {
+    "season": "winter",
+    "weather": "overcast",
+    "minute": 790
+  },
+  "dr12": {
+    "season": "summer",
+    "weather": "clear",
+    "minute": 1240
+  },
+  "drEvolution": {
+    "season": "summer",
+    "weather": "partly",
+    "minute": 665
+  },
+  "seasonComparison": {
+    "season": "summer",
+    "weather": "partly",
+    "minute": 740,
+    "season_compare": true
+  },
+  "winterCourt": {
+    "season": "winter",
+    "weather": "precipitation",
+    "minute": 740,
+    "winter_court": true
+  },
+  "swingRide": {
+    "kind": "swing",
+    "season": "summer",
+    "weather": "clear",
+    "minute": 1425
+  }
+}

@@ -103,11 +103,10 @@ function drawRenderFixtures(mesh, model, lighting, visibleLevels) {
 // Orbit studies and first-person visits use the same seasonal assembly and surface finishes.
 function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel', modules = true,
   moduleInteriors = false, moduleCutPlans = false, walkthrough = false, gpu = true, nativeLighting = false, nativeMotion = false,
-  presentationExchange = false,
+  presentationExchange = false, conditions = siteWorkspace.renderConditions(),
   lighting = makeRenderLighting(source, state.seed, nativeMotion) } = {}) {
   const district = siteWorkspace.hasTerrain && extent !== 'building',
     placed = district ? siteWorkspace.placedModel(source) : siteWorkspace.designModel(source),
-    conditions = siteWorkspace.renderConditions(),
     layers = {
       ...buildViewLayers(),
       frame: true, walls: true, slabs: true, facade: true,
@@ -127,7 +126,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
   if (!district) drawSiteCoreWallLights(mesh, placed, { position: [0,0], angle: 0, foundation: 0 });
   const localCanal = placed.sitePlan?.anchor && placed.sitePlan.surface?.proposed?.length,
     result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, {
-      extent, forRender: true, nativeMotion, explorePeople: walkthrough && !nativeMotion,
+      extent, forRender: true, winter:conditions.winter, nativeMotion, explorePeople: walkthrough && !nativeMotion,
       snowOptions: { modules, roof: !visible, level: visible || Infinity,
         cutModuleFloor: moduleCutPlans && visible ? visible - 1 : null, presentationCassettes:nativeMotion }
     }) : { mesh: localCanal ? siteWorkspace.composeDesign(mesh, source, { includeTerrain: false, includeCanalBanks: true }) : mesh,

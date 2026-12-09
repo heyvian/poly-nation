@@ -610,11 +610,13 @@ const siteWorkspace = (() => {
     assembly = scene = attractionMotion = cutStudy = context = renderer = fallback = citySource = null;
   }
 
-  function renderConditions(minutes = sunTime.valueAsNumber) {
-    const minute = Math.floor(minutes), date = sunDate.value || sunDate.defaultValue,
-      winter = season.value === 'winter', light = siteWeatherLight(siteDaylight(date,minutes),weather.value,winter),
+  function renderConditions(minutes = sunTime.valueAsNumber, look = {}) {
+    minutes = look.minute ?? minutes;
+    const minute = Math.floor(minutes), winter = (look.season ?? season.value) === 'winter',
+      date = look.season ? (winter ? '2026-12-21' : '2026-07-21') : sunDate.value || sunDate.defaultValue,
+      weatherKey = look.weather ?? weather.value, light = siteWeatherLight(siteDaylight(date,minutes),weatherKey,winter),
       clock = `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')} ${light.zone}`;
-    return { light, clock, date, minutes, winter, weather:weather.value };
+    return { light, clock, date, minutes, winter, weather:weatherKey };
   }
 
   // Retaining walls stop where the quay and ride stairs open to the water.
@@ -670,6 +672,8 @@ const siteWorkspace = (() => {
       modules: true, roof: true, level: Infinity, ...snowOptions, contextRadius
     });
     drawSiteParcelPathRooms(mesh, plan, pathRooms, winter);
+    const misting = study ? (study.misting ??= fitSiteMistingTowers(plan,landscape)) : fitSiteMistingTowers(plan,landscape);
+    drawSiteMistingTowers(mesh,plan,misting.filter(({point})=>!contextRadius || Math.hypot(...sub(point,plan.position))<contextRadius),winter);
     if (mesh.nativeLights && !winter) drawSiteVergeGrass(mesh, plan, landscape, placed.seed);
     if (winter || attractions.forests.length) {
       drawSiteGroves(mesh, plan, registration, attractions.forests, landscape, winter);
@@ -737,8 +741,8 @@ const siteWorkspace = (() => {
     return true;
   }
 
-  function syncDistrictPopulation(mesh, elapsed = 0) {
-    const activity = mesh.siteVisitorMotion, { walking, winter, visible, motion } = activity,
+  function syncDistrictPopulation(mesh, elapsed = 0, shared = null) {
+    const activity = shared ?? mesh.siteVisitorMotion, { walking, winter, visible, motion } = activity,
       { network, plan } = walking, count = network.nodes.length ? visitors.valueAsNumber : 0,
       previouslyDrawn = Boolean(mesh.sitePopulation), population = meshBuilder(),
       canal = districtCanalTravel(motion,count);
@@ -746,13 +750,17 @@ const siteWorkspace = (() => {
     if (state.showPeople) drawSiteCanalLife(population,canal,motion.phase);
     const riders = state.showPeople ? drawDistrictRidePassengers(population,motion,plan,Math.floor(count/2)) : 0,
       walkingCount = Math.max(0,count-canal.length-riders);
-    if (walking.people.length !== walkingCount)
+    if (!shared && walking.people.length !== walkingCount)
       walking.people = placeDistrictVisitors(network,walkingCount,state.seed,plan.position,walking.people);
-    if (walkingCount) advanceDistrictVisitors(walking.people,network,elapsed,winter);
+    if (!shared && walkingCount) advanceDistrictVisitors(walking.people,network,elapsed,winter);
     activity.count = count;
     mesh.sitePopulation = count && (state.showPeople || state.showAnimals) ?
-      drawDistrictVisitors(walking.people,visible,population) : null;
+      drawDistrictVisitors(walking.people,visible,population,Boolean(shared)||winter) : null;
     return previouslyDrawn || Boolean(mesh.sitePopulation);
+  }
+
+  function mirrorSeasonalPopulation(source, target) {
+    if (source.siteVisitorMotion) syncDistrictPopulation(target,0,source.siteVisitorMotion);
   }
 
   function syncDistrictCounts(publicCount) {
@@ -2024,7 +2032,7 @@ const siteWorkspace = (() => {
     renderConditions,
     composeSeasonalScene,
     districtNetwork,
-    animateSeasonalScene,
+    animateSeasonalScene, mirrorSeasonalPopulation,
     fitParcel,
     get renderRevision() {
       return renderRevision;

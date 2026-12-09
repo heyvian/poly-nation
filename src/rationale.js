@@ -42,7 +42,7 @@ function initRationaleSlides(root, onSlide) {
     decisionToggle = root.querySelector('#drExpandDecisions'),
     decisions = [...root.querySelectorAll('.dr-decision-entry')];
   const slideId = (slide) => slide.id || slide.querySelector('h2').id;
-  const hasCover = slideId(slides[0]) === 'drTitle' && slides[1]?.id === 'drWaterCity';
+  const hasCover = () => slideId(slides[0]) === 'drTitle' && slides[1]?.id === 'drWaterCity';
   let current = 0;
   slides.forEach((slide) => slide.classList.add('dr-slide'));
   root.classList.add('dr-slide-deck');
@@ -56,8 +56,9 @@ function initRationaleSlides(root, onSlide) {
   topics.id = 'drTopic';
   topics.setAttribute('aria-label','Topic');
   topic.append('Topic',topics);
-  topics.replaceChildren(...slides.map((slide,i)=>new Option(
+  const populateTopics = () => topics.replaceChildren(...slides.map((slide,i)=>new Option(
     links.find(link=>link.hash.slice(1)===slideId(slide))?.textContent.replace(/^\d+ /,'') ?? slide.querySelector('h2').textContent,i)));
+  populateTopics();
   topics.onchange = ()=>show(topics.selectedIndex,false,true);
   controls.prepend(topic);
   addRationaleDrawingViewer(root);
@@ -74,7 +75,8 @@ function initRationaleSlides(root, onSlide) {
     previous.disabled = current === 0;
     next.disabled = current === slides.length - 1;
     topics.selectedIndex = current;
-    status.value = hasCover && current === 0 ? 'Cover' : `${current + 1 - hasCover} / ${slides.length - hasCover}`;
+    const cover = hasCover();
+    status.value = cover && current === 0 ? 'Cover' : `${current + 1 - cover} / ${slides.length - cover}`;
     onSlide?.(slides[current]);
     if (focus) {
       const heading = slides[current].querySelector('h2');
@@ -148,6 +150,18 @@ function initRationaleSlides(root, onSlide) {
     return true;
   }
   if (!showFragment()) show(0, false);
+  root.addEventListener('presentation-order',event=>{
+    if (!Array.isArray(event.detail)) return;
+    const byId = new Map(slides.map(slide=>[slideId(slide),slide])), active = slides[current],
+      ordered = [...new Set(event.detail)].flatMap(id=>byId.has(id) ? [byId.get(id)] : []);
+    for (const slide of slides) if (!ordered.includes(slide)) ordered.push(slide);
+    if (slides.every((slide,i)=>slide === ordered[i])) return;
+    const anchor = slides.at(-1).nextSibling, parent = slides.at(-1).parentNode;
+    for (const slide of ordered) parent.insertBefore(slide,anchor);
+    slides.splice(0,slides.length,...ordered);
+    populateTopics();
+    show(slides.indexOf(active),false);
+  });
   window.addEventListener('hashchange', showFragment);
   return {
     exportDesign: () => ({ slide: slideId(slides[current]), expanded: decisions.flatMap((entry, index) => entry.open ? [index] : []) }),

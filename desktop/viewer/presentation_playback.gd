@@ -7,7 +7,8 @@ const TIMELAPSE_HZ := 8.0
 const TIMELAPSE_SWING_CYCLE := 240.0
 const DUSK_SECONDS := 19.0
 const EXCHANGE_CAMERA_DISTANCE := 150.0
-const SWING_GLANCE_SECONDS := 22.4
+const SWING_SEATMATE_EXTENSION := 2.6
+const SWING_GLANCE_SECONDS := 22.4+SWING_SEATMATE_EXTENSION
 
 var deck: CanvasLayer
 var primary: Dictionary = {}
@@ -17,6 +18,7 @@ var visible_scene: Dictionary = {}
 var saved: Dictionary = {}
 var look: Dictionary = {}
 var alternate_failed := false
+var comparison_winter: Dictionary = {}
 var exchange_failures: Dictionary = {}
 var elapsed := 0.0
 var sample_index := -1
@@ -42,9 +44,12 @@ func open(presentation: CanvasLayer, context: Dictionary) -> void:
 func close() -> void:
 	if primary.is_empty():
 		return
+	deck.season_split.stop()
+	comparison_winter = {}
 	visible_scene.population.public_activities.focus_cattail(null)
 	primary.population.public_activities.focus_cattail(null)
 	visible_scene.population.public_activities.focus_winter_court(null)
+	visible_scene.population.public_activities.compare_courts([])
 	primary.population.public_activities.focus_winter_court(null)
 	visible_scene.modules.stop()
 	if visible_scene != primary:
@@ -57,6 +62,10 @@ func close() -> void:
 func set_alternate(context: Dictionary, failed := false) -> void:
 	alternate = context
 	alternate_failed = failed
+
+func needs_alternate() -> bool:
+	return look.get("kind") != "gantry" and (look.get("season_compare",false)
+		or look.get("season",primary.get("season")) != primary.get("season"))
 
 func exchange_season_to_prepare() -> String:
 	if look.get("kind") == "gantry":
@@ -71,12 +80,18 @@ func exchange_season_to_prepare() -> String:
 func select(conditions: Dictionary) -> bool:
 	if primary.is_empty():
 		return false
+	deck.season_split.stop()
+	comparison_winter = {}
 	look = conditions.duplicate()
 	var previous: Dictionary = visible_scene
 	previous.population.public_activities.focus_cattail(null)
 	previous.population.public_activities.focus_winter_court(null)
+	previous.population.public_activities.compare_courts([])
 	previous.modules.stop()
 	var requested := str(look.get("season",primary.season))
+	var compare: bool = look.get("season_compare",false)
+	if compare:
+		requested = "summer"
 	var available: bool = requested == primary.season or not alternate.is_empty() and requested == alternate.season
 	visible_scene = alternate if available and requested != primary.season else primary
 	var exchange_view: bool = look.get("kind") == "gantry"
@@ -110,6 +125,16 @@ func select(conditions: Dictionary) -> bool:
 		return previous != visible_scene
 	if not available:
 		deck.set_playback_status("%s site unavailable" % requested.capitalize() if alternate_failed else "Preparing the %s site…" % requested)
+		return previous != visible_scene
+	if compare:
+		if not alternate.is_empty():
+			comparison_winter = alternate if visible_scene == primary else primary
+			visible_scene.population.public_activities.compare_courts(
+				comparison_winter.population.public_activities.winter_courts,comparison_winter.metadata)
+			deck.season_split.start(visible_scene.model,comparison_winter.model)
+			deck.set_playback_status("Matched time · Shared crowd and camera")
+		else:
+			deck.set_playback_status("Winter comparison unavailable" if alternate_failed else "Preparing the winter comparison…")
 		return previous != visible_scene
 	var ride = visible_scene.swing
 	match str(look.get("kind","")):
@@ -153,7 +178,8 @@ func _condition_label() -> String:
 	return " · ".join(conditions)
 
 func _conditions_ready() -> bool:
-	return not cycle.is_empty() or look.get("season",visible_scene.get("season")) == visible_scene.get("season")
+	return not cycle.is_empty() or not comparison_winter.is_empty() \
+		or look.get("season",visible_scene.get("season")) == visible_scene.get("season")
 
 func sunlight() -> Dictionary:
 	if not _conditions_ready() or not look.has("minute"):
@@ -213,11 +239,17 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 			ride.advance(delta,Vector3.INF,true)
 		var response: bool = look.get("firehall_response",false) and motion.has_firehall_response
 		if rides or response:
-			motion.advance(delta if rides else 0.0,Vector3.INF,not scene.modules.active,elapsed if response else -1.0)
+			motion.advance(delta if rides else 0.0,Vector3.INF,not scene.modules.active and comparison_winter.is_empty(),elapsed if response else -1.0)
+		if not comparison_winter.is_empty():
+			var winter_motion = comparison_winter.motion
+			winter_motion.clock = motion.clock
+			winter_motion.advance(0.0,Vector3.INF,false)
+			if not ride.data.is_empty():
+				_sample_swing(comparison_winter.swing,ride.clock+ride.completed_cycles*float(ride.data.duration),false)
 		scene.modules.step(elapsed)
 		if not deck.flying:
 			scene.population.public_activities.focus_cattail(deck.camera if look.get("cattail_pair",false) else null)
-			if look.get("winter_court",false):
+			if look.get("winter_court",false) or not comparison_winter.is_empty():
 				scene.population.public_activities.focus_winter_court(deck.camera)
 		var expression_time := fposmod(elapsed,SWING_GLANCE_SECONDS) if deck.seated else -1.0
 		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated,expression_time)
@@ -312,10 +344,11 @@ func _frame_swing(ride, delta: float) -> void:
 
 static func _swing_glance(phase: float) -> Vector4:
 	# Let the close look at the seatmate settle before the first rack to the site.
-	var ring := _head_ease(4.75,6.70,phase)
-	var ahead := _head_ease(7.75,9.55,phase)
-	var site := _head_ease(12.90,14.90,phase)
-	var back := _head_ease(18.85,SWING_GLANCE_SECONDS,phase)
+	var follow := phase-SWING_SEATMATE_EXTENSION
+	var ring := _head_ease(4.75,6.70,follow)
+	var ahead := _head_ease(7.75,9.55,follow)
+	var site := _head_ease(12.90,14.90,follow)
+	var back := _head_ease(18.85,SWING_GLANCE_SECONDS-SWING_SEATMATE_EXTENSION,follow)
 	return Vector4(1.0-ring+back,ring-ahead,ahead-site,site-back)
 
 static func _head_ease(start: float, end: float, time: float) -> float:

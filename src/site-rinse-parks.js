@@ -131,28 +131,110 @@ function drawSiteRinseParks(mesh, plan, parks, winter) {
         mesh.mark('Site_Infinite_Rinse_Shelter_Snow','Snow on the shelter roof and clear pavement below');
         box(0,1.09,2.656,7.5,.085,3.55,rgb('#e2e9e8'));
       }
-      drawRinseHeatConnection(mesh,plan,park,at,bronze);
     } else {
       mesh.mark('Site_Infinite_Rinse_Court_Seating','Low timber seat beside the smaller splash park');
       box(0,4.58,.0,3.80,.37,.33,stone);
       box(0,4.52,.37,3.84,.082,.48,timber);
     }
+    const heater = main ? [4.75,2.06] : [3.05,4.52], [x,,z] = at(...heater);
+    mesh.mark('Site_Infinite_Rinse_Heat_Cattail',`Hydronic cattail · ${main ? 'warming court' : 'neighbourhood court'}`);
+    drawSiteRinseCattail(mesh,{point:[x,z],base:level-.07,level,height:2.54,head:1.12,radius:.32,
+      color:winter ? '#b96d51' : '#7b6855',band:winter ? '#e5b37b' : '#ad9572'},{radius:.38,top:level+.065});
+    const collector = at(...(main ? [.0,1.08,2.77] : [4.73,4.63,.43]));
+    drawRinseSolarCollector(mesh,collector,winter);
+    drawRinseHeatConnection(mesh,plan,park,at,heater,collector,main,bronze);
+    if (!winter) drawSiteCoolingMist(mesh,at(...heater,3.15),at(heater[0],heater[1]-2.0,2.42));
     if (winter) drawRinseWinterPlay(mesh,at,pad,main,surface);
     else drawRinseSplashPlay(mesh,at,pad,main,tube,clean,frame);
   }
 }
 
-function drawRinseHeatConnection(mesh, plan, park, at, bronze) {
-  if (!plan.rinseWells) return;
-  const [x,,z] = plan.rinseWells.endpoint, depth = Math.min(park.level-1.45,plan.water.level-1.3,plan.floor-2.75);
-  mesh.mark('Site_Infinite_Rinse_Buried_Heat_Loop','Schematic secondary supply and return between the core heat exchanger and warming benches');
+function drawRinseSolarCollector(mesh, [x,y,z], winter) {
+  const front = [x-.65,y+.064,z-.36], rear = [x-.65,y+.38,z+.36],
+    right = point=>[point[0]+1.30,point[1],point[2]],
+    frame = rgb('#405956'), glass = rgb('#355a68'), bars = rgb('#7d9198');
+  mesh.mark('Site_Infinite_Rinse_Solar_Thermal','South-facing solar thermal collector on the winter hot-water circuit');
+  mesh.quad(front,rear,right(rear),right(front),glass);
+  for (const [a,b] of [[front,rear],[rear,right(rear)],[right(rear),right(front)],[right(front),front]])
+    drawAssemblyMember(mesh,a,b,.053,frame);
+  for (const step of [.26,.52,.78,1.04])
+    drawAssemblyMember(mesh,[front[0]+step,front[1]+.008,front[2]], [rear[0]+step,rear[1]+.008,rear[2]],.013,bars);
+  for (const side of [-1,1]) drawAssemblyMember(mesh,[x+side*.59,y,z+.34],[x+side*.59,rear[1],z+.34],.052,frame);
+  mesh.box(x+.68,y+.11,z+.22,.10,.12,.12,0,rgb(winter ? '#bc845a' : '#77776d'),true);
+}
+
+function drawRinseHeatConnection(mesh, plan, park, at, heater, collector, main, bronze) {
+  const [x,,z] = plan.rinseWells?.endpoint ?? [plan.position[0],plan.floor,plan.position[1]],
+    depth = Math.min(park.level-1.45,plan.water.level-1.3,plan.floor-2.75);
+  mesh.mark('Site_Infinite_Rinse_Buried_Heat_Loop','Hot-water supply and return from Infinite Rinse to the court cattail');
   for (const offset of [-0.22,0.22]) {
-    const [a,,b] = at(7.0+offset,2.15), shift = offset>0 ? .20 : 0,
+    const junction = main ? [7.0+offset,2.15] : [heater[0]+offset,heater[1]],
+      [a,,b] = at(...junction), shift = offset>0 ? .20 : 0,
       points = [[x+offset+.85,depth+.72,z+.68],[x+offset+.85,depth+shift,z+.68],
         [a,depth+shift,b],[a,park.level-.34,b]],
-      local = [at(7.0+offset,2.15,-.34),at(3.05,2.15+offset,-.34),at(3.05,2.15+offset,.22)];
+      emitter = at(heater[0]+offset*.21,heater[1],-.12);
     drawAtriumServiceTube(mesh,atriumPipeElbows(points,.28),.126,bronze,10);
-    drawAtriumServiceTube(mesh,atriumPipeElbows(local,.14),.083,bronze,10);
+    drawAtriumServiceTube(mesh,[at(...junction,-.34),emitter,[emitter[0],park.level+1.95,emitter[2]]],.073,bronze,10);
+    const c = [collector[0]+.69,collector[1]+.10+offset*.19,collector[2]+.18],
+      leg = main ? at(3.59+offset*.18,2.60,2.56) : [c[0],collector[1],c[2]],
+      solar = [c,[c[0],leg[1],c[2]],...(main ? [leg] : []),[leg[0],park.level-.34,leg[2]],at(...junction,-.34)];
+    drawAtriumServiceTube(mesh,atriumPipeElbows(solar,.10),.046,bronze,8);
+    if (main) {
+      const bench = [at(...junction,-.34),at(3.05,2.15+offset,-.34),at(3.05,2.15+offset,.22)];
+      drawAtriumServiceTube(mesh,atriumPipeElbows(bench,.14),.083,bronze,10);
+    }
+  }
+}
+
+function fitSiteMistingTowers(plan, landscape) {
+  const towers = [], parks = plan.rinseParks ?? [];
+  for (const path of siteDistrictReroutedVectors(landscape.network,plan.reroute).paths) {
+    const route = siteDistrictRoute(path.points);
+    for (let station=7.6; station<route.length-6; station+=18.6) {
+      const target = route.at(station);
+      if (Math.hypot(...sub(target,plan.position))>295) continue;
+      for (const side of [-1,1]) {
+        const point = route.at(station,side*(path.width/2+1.35));
+        if (!landscape.clear(point,.43) || parks.some(park=>siteInsideOutline(point,park.bounds)) ||
+            towers.some(other=>Math.hypot(...sub(other.point,point))<23)) continue;
+        towers.push({point,target});
+        break;
+      }
+    }
+  }
+  // Sample all fitted path corridors, including the ones encountered last.
+  return towers.length <= 32 ? towers : Array.from({length:32},(_,i)=>towers[Math.round(i*(towers.length-1)/31)]);
+}
+
+function drawSiteMistingTowers(mesh, plan, towers, winter) {
+  for (const {point:[x,z],target:[a,b]} of towers) {
+    const y = siteTerrainHeight(plan.terrain,x,z), dx = a-x, dz = b-z, span = Math.hypot(dx,dz),
+      nozzle = [x+.32*dx/span,y+2.62,z+.32*dz/span], head = [x,y+2.62,z],
+      metal = rgb('#537875');
+    mesh.mark('Site_Infinite_Rinse_Mist_Tower','Seasonal clean-water misting tower beside the promenade');
+    drawAtriumServiceTube(mesh,[[x,y-.07,z],[x,y+.08,z]],.47,rgb('#b8b6a5'),12);
+    drawAtriumServiceTube(mesh,[[x,y,z],head,nozzle],.125,metal,10);
+    drawAtriumServiceTube(mesh,[head,nozzle],.176,rgb('#647f7b'),10);
+    if (!winter) drawSiteCoolingMist(mesh,nozzle,[x+2.45*dx/span,y+1.83,z+2.45*dz/span]);
+  }
+}
+
+function drawSiteCoolingMist(mesh, start, end) {
+  mesh.mark('Site_Infinite_Rinse_Cooling_Mist','Fine summer mist from the independent clean-water network');
+  const [dx,,dz] = sub(end,start), span = Math.hypot(dx,dz),
+    color = rgb('#cfdee0'), horizontal = [-dz/span,0,dx/span],
+    stations = [[0,.07,.04],[.36,.29,.26],[.72,.66,.12],[1.0,.88,0]],
+    profile = [-1,0,1];
+  for (const turn of [-.82,0,.82]) {
+    const axis = [horizontal[0]*Math.cos(turn),Math.sin(turn),horizontal[2]*Math.cos(turn)],
+      point = ([t,w],side)=>drawingMix(start,end,t).map((v,i)=>v+axis[i]*w*side);
+    for (let i=1;i<stations.length;i++) for (let edge=1;edge<profile.length;edge++) {
+      const a = stations[i-1], b = stations[i], u = profile[edge-1], v = profile[edge],
+        p = point(a,u), q = point(a,v), r = point(b,v), s = point(b,u),
+        alpha = (station,value)=>(1-Math.abs(value))*station[2];
+      mesh.tri(p,q,r,color,mesh.glass,[alpha(a,u),alpha(a,v),alpha(b,v)]);
+      mesh.tri(p,r,s,color,mesh.glass,[alpha(a,u),alpha(b,v),alpha(b,u)]);
+    }
   }
 }
 

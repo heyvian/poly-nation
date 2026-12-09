@@ -24,6 +24,7 @@ var cattail_lens := 0.0
 var cattail_size := Vector2.ZERO
 var cattail_allowed := false
 var winter_courts: Array[Dictionary] = []
+var comparison_courts: Array[Dictionary] = []
 var active_court := -1
 var winter_court_allowed := false
 
@@ -31,6 +32,7 @@ var winter_court_allowed := false
 func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int, poles: Array = [], courts: Array = []) -> void:
 	groups.clear()
 	winter_courts.clear()
+	comparison_courts.clear()
 	active_court = -1
 	cattail_couple.clear()
 	cattail_sites = poles
@@ -122,17 +124,42 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 		person_count += looks.size()
 		groups.append(group)
 	for court in courts:
-		var looks: Array = [Figures.generated_look(seed,"winter-court/%d/0" % winter_courts.size(),"walk"),
-			Figures.generated_look(seed,"winter-court/%d/1" % winter_courts.size(),"walk")]
-		if court.rink:
-			for i in looks.size():
-				# Both meshes have the seated poses. Keep shoe height close to the paving.
-				looks[i].cast = ["short","curly"][i]
-				looks[i].size.y = .96
-		for look in looks:
+		var group := _court_group(court,seed,winter_courts.size())
+		for look in group.looks:
 			capacities[look.cast] = int(capacities.get(look.cast,0))+1
-		winter_courts.append({"kind":"winter-court","rink":court.rink,"looks":looks,"styled":true,
-			"frame":Transform3D(Basis(Vector3.UP,-float(court.bearing)),SiteMotion.point(court.point)), "bench":0})
+		winter_courts.append(group)
+	if winter_courts.is_empty():
+		# The same sheltered bench can host the comparison's pair in summer.
+		for cast: String in ["short","curly"]:
+			capacities[cast] = int(capacities.get(cast,0))+1
+
+func _court_group(court: Dictionary, seed: int, index: int) -> Dictionary:
+	var looks := [Figures.generated_look(seed,"winter-court/%d/0" % index,"walk"),
+		Figures.generated_look(seed,"winter-court/%d/1" % index,"walk")]
+	if court.rink:
+		for i in looks.size():
+			# Both meshes have the seated poses. Keep shoe height close to the paving.
+			looks[i].cast = ["short","curly"][i]
+			looks[i].size.y = .96
+	return {"kind":"winter-court","rink":court.rink,"looks":looks,"styled":true,
+		"frame":Transform3D(Basis(Vector3.UP,-float(court.bearing)),SiteMotion.point(court.point)), "bench":0}
+
+func compare_courts(winter_groups: Array, metadata := {}) -> void:
+	comparison_courts.assign(winter_groups.filter(func(court: Dictionary): return court.rink).duplicate(true))
+	active_court = -1
+	if not comparison_courts.is_empty():
+		return
+	# Older scene caches store the centre and bearing in the fitted splash-court shot.
+	for slide: Dictionary in metadata.get("presentation",[]):
+		if slide.id != "drParcel4" or slide.get("views",[]).is_empty():
+			continue
+		var shot: Dictionary = slide.views[0]
+		if shot.label not in ["Splash park and shelter","Practice ice and warming shelter"]:
+			return
+		var bearing := float(shot.az)+PI*.5-.30
+		var point := SiteMotion.point(shot.target)+Basis(Vector3.UP,-bearing)*Vector3(0,-.955,-3.2)
+		comparison_courts.append(_court_group({"rink":true,"bearing":bearing,"point":[point.x,point.y,point.z]},int(metadata.seed),0))
+		return
 
 func focus_winter_court(camera: Camera3D) -> void:
 	active_court = -1
@@ -140,8 +167,9 @@ func focus_winter_court(camera: Camera3D) -> void:
 		return
 	var center := camera.get_viewport().get_visible_rect().get_center()
 	var best := INF
-	for i in winter_courts.size():
-		var target: Vector3 = winter_courts[i].frame.origin+Vector3.UP*.5
+	var courts := comparison_courts if not comparison_courts.is_empty() else winter_courts
+	for i in courts.size():
+		var target: Vector3 = courts[i].frame.origin+Vector3.UP*.5
 		if not camera.is_position_in_frustum(target):
 			continue
 		var distance := camera.global_position.distance_to(target)
@@ -151,9 +179,9 @@ func focus_winter_court(camera: Camera3D) -> void:
 		if rank < best:
 			best = rank
 			active_court = i
-	if active_court < 0 or not winter_courts[active_court].rink:
+	if active_court < 0 or not courts[active_court].rink:
 		return
-	var court := winter_courts[active_court]
+	var court := courts[active_court]
 	var frame: Transform3D = court.frame
 	best = INF
 	for i in RINK_BENCHES.size():
@@ -276,7 +304,8 @@ func advance(figures: Figures, time: float, observer: Vector3, people: bool) -> 
 	if cattail_allowed and cattail_couple.get("active",false):
 		_kiss_against_pole(figures,time,observer)
 	if winter_court_allowed and active_court >= 0:
-		_use_winter_court(figures,winter_courts[active_court],time,observer)
+		var courts := comparison_courts if not comparison_courts.is_empty() else winter_courts
+		_use_winter_court(figures,courts[active_court],time,observer)
 	for group in groups:
 		var frame: Transform3D = group.frame
 		if not group.active or frame.origin.distance_squared_to(observer) > 280.0*280.0:

@@ -3,7 +3,7 @@
 const DESKTOP_FINISH = {
   brushed:13, patina:14, weatheredWood:15, stucco:16, aggregate:17, textile:18, floor:19,
   soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27, rideLens:28, river:29,
-  privateWindow:30, moduleLens:31, siteLightPool:32, carriageLens:33, warmPaper:34, waterSpray:35, interiorLightPool:36
+  privateWindow:30, moduleLens:31, siteLightPool:32, carriageLens:33, warmPaper:34, waterSpray:35, interiorLightPool:36, coolingMist:37
 };
 
 // Use the actually fitted finish of each cassette, including generated reuse
@@ -45,7 +45,9 @@ function desktopFinishResolver(placed, assignments) {
     const layerProfile = /Graffiti/.test(layer) ? 0 : /(?:^|[^a-z])ice(?:$|[^a-z])|frozen/i.test(layer) && !/Deflector/.test(layer) ? F.ice :
       /^Site Bow River (?:water|wheel opening)$/i.test(layer) ? F.river :
       /^Assembly_Dock_Stay_Fittings_L/.test(layer) ? F.brushed :
-      /^Site_Infinite_Rinse_Monument_Towers$/.test(layer) ? F.enamel :
+      /^Site_Infinite_Rinse_(?:Monument_Towers|Heat_Cattail)$/.test(layer) ? F.enamel :
+      layer === 'Site_Infinite_Rinse_Solar_Thermal' ? F.solar :
+      layer === 'Site_Infinite_Rinse_Mist_Tower' ? F.enamel :
       /^Site_Infinite_Rinse_(?:Hydronic_Supply_and_Return|Buried_Heat_Loop)$/.test(layer) ? F.brushed :
       /^(Assembly_Module_Private_Door|Assembly_Core_Room_Door)$/.test(layer) ? S.timber :
       /^Atrium_(?:Ceramic_Wainscot|Bathing_Pool_Ceramic|Filter_Bed_Ceramic)$/.test(layer) ? F.ceramic :
@@ -70,6 +72,7 @@ function desktopFinishResolver(placed, assignments) {
       if (layer.endsWith('_Bridge_Gathering_Lights')) return [F.warmPaper,0,false];
       if (/_Bridge_Gathering_(?:Table|Hood)$/.test(layer)) return [F.brushed,0,false];
       if (window.polyNationNativeLife && layer === 'Site_Infinite_Rinse_Clean_Water_Spray') return [F.waterSpray,0,false];
+      if (layer === 'Site_Infinite_Rinse_Cooling_Mist') return [F.coolingMist,0,false];
       if (rideLens) return [carriage ? F.carriageLens : F.rideLens,0,false];
       if (layer.endsWith('_Shared_Paper_Pendant') && red > 0.89) return [F.warmPaper,0,false];
       if (blended) return [glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];

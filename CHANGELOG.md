@@ -1,5 +1,14 @@
 # Changelog
 
+## Studio 1.0.28
+
+- Compare summer and winter from one aligned camera on Seasons and Comfort. Walkers and conversations share one simulation across the split. Replace the overview captures with paired sections through the court, promenade and dock.
+- Move or tilt the seasonal split. Add one hydronic cattail at each splash park, using Infinite Rinse hot water for winter warmth.
+- Give the court heaters solar thermal collectors and run clean-water misters at the courts and around the district in summer.
+- Give Studio visitors winter coats, sleeves and scarves while retaining their gait and identity.
+- Retarget the supplied nervous smile to the left swing rider, with a longer close-up for the startled breath and returning grin.
+- Open the web rationale in its live presentation. Share slide artwork and lighting defaults with Studio and export Studio camera settings for a published web presentation.
+
 ## Studio 1.0.27
 
 - Model the tower-swing suspension as interlocking steel links from crown to chair, with simpler strands at a distance.

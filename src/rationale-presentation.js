@@ -224,10 +224,28 @@ function initRationalePresentation(root, inputs) {
     toggle = root.querySelector('#drPresent'), chooser = root.querySelector('#drLiveView'),
     conditionsLabel = root.querySelector('#drLiveConditions'), marker = root.querySelector('#drLiveMarker'),
     cover = root.querySelector('#drLiveFade'),
+    winterPane = root.querySelector('#drWinterPane'), winterCanvas = root.querySelector('#drWinterCanvas'),
+    seasonTags = root.querySelector('#drSeasonTags'), adjust = root.querySelector('#drAdjustSplit'),
+    splitControls = root.querySelector('#drSplitControls'), splitPosition = root.querySelector('#drSplitPosition'),
+    splitAngle = root.querySelector('#drSplitAngle'),
     reduce = matchMedia('(prefers-reduced-motion: reduce)'),
     camera = { az:-.94,el:.65,zoom:1,pan:0,panX:0,fov:52 };
   let context, renderer, fallback, scene, source, key, lightKey, site, views = [], current, slideId,
-    request = 0, flight = 0, travel, lastFrame, active = false;
+    request = 0, flight = 0, travel, lastFrame, active = false, savedCamera,
+    looks = {}, published = {slides:{}}, settingsReady = false, winter, rideStarted = 0;
+  const settings = name => fetch(`assets/rationale/presentation-${name}.json`,{cache:'no-cache'})
+    .then(response=>response.ok ? response.json() : null).catch(()=>null);
+  Promise.all([settings('looks'),settings('views')]).then(([defaults,exported])=>{
+    looks = defaults ?? {};
+    if (exported?.schemaVersion === 1 && exported.slides && typeof exported.slides === 'object') {
+      published = exported;
+      root.dispatchEvent(new CustomEvent('presentation-order',{detail:exported.order}));
+      if (Number.isFinite(exported.seasonSplit?.position)) splitPosition.value = exported.seasonSplit.position*100;
+      if (Number.isFinite(exported.seasonSplit?.angle)) splitAngle.value = exported.seasonSplit.angle;
+    }
+    settingsReady = true;
+    schedule();
+  });
   const isVisible = ()=>active && !root.hidden;
   const aspect = ()=>Math.max(.1,canvas.clientWidth/Math.max(1,canvas.clientHeight));
 
@@ -236,9 +254,24 @@ function initRationalePresentation(root, inputs) {
     const {mesh} = scene, projection = modelProjection(mesh,camera,aspect()), {target,half,back,right,up} = projection;
     const fov = camera.fov, distance = half/Math.tan(fov*Math.PI/360),
       frameFov = current?.interior && !travel ? Math.min(112,2*Math.atan(Math.tan(fov*Math.PI/360)*Math.max(1,.83/aspect()))*180/Math.PI) : fov;
+    const view = { ...camera,eye:target.map((value,i)=>value+back[i]*distance),fov:frameFov };
+    if (savedCamera) {
+      view.eye = savedCamera.eye;
+      view.basis = {right:savedCamera.right,up:savedCamera.up,back:savedCamera.back};
+    } else if (rideStarted && renderer && scene.mesh.swingParts?.length && !travel) {
+      Object.assign(view,rideView());
+    }
     if (renderer) {
-      paintWebGL(canvas,context,renderer,{ ...camera,eye:target.map((value,i)=>value+back[i]*distance),fov:frameFov });
+      paintWebGL(canvas,context,renderer,view,canvas,winter ? .80 : undefined);
     } else if (fallback) paintSoftware(mesh,fallback,camera,canvas,1);
+    if (winter) {
+      if (winter.renderer) paintWebGL(winterCanvas,winter.context,winter.renderer,view,winterCanvas,.80);
+      else if (winter.fallback) {
+        winter.scene.mesh.orbitPivot = mesh.orbitPivot;
+        paintSoftware(winter.scene.mesh,winter.fallback,camera,winterCanvas,1);
+      }
+      frameSplit();
+    }
     if (!current?.mark || travel) { marker.hidden = true; return; }
     const delta = sub(current.target,target), depth = distance-dot(delta,back),
       perspective = renderer ? distance/Math.max(.1,depth) : 1,
@@ -248,6 +281,111 @@ function initRationalePresentation(root, inputs) {
     marker.style.top = (screen[1]*100)+'%';
   }
 
+  function rideView() {
+    const pose = renderedSwingPose(scene.mesh.swingRide), here = swingRiderFrame(pose,0),
+      neighbour = swingRiderFrame(pose,1), ahead = swingRiderFrame(pose,2*mod(pose.direction,pose.gondolas)),
+      plan = scene.district && scene.placed.sitePlan,
+      localEye = here.point(SWING_RIDER_EYE), centre = [0,scene.placed.roofPlan.y*.60,0],
+      phase = mod((performance.now()-rideStarted)*.001,25),
+      ease = (start,end)=>{ const t=clamp((phase-start)/(end-start),0,1); return t*t*(3-2*t); },
+      ring = ease(7.35,9.30), friend = ease(10.35,12.15), ground = ease(15.50,17.50), back = ease(21.45,25),
+      aims = [neighbour.point(1.06),centre,ahead.point(1.05),here.at(19,-12,1.55)],
+      weights = [1-ring+back,ring-friend,friend-ground,ground-back],
+      aim = unit(aims.reduce((combined,point,i)=>combined.map((v,k)=>v+weights[i]*unit(sub(point,localEye))[k]),[0,0,0])),
+      rotate = ([x,y,z])=>!plan ? [x,y,z] : [x*Math.cos(plan.angle)-z*Math.sin(plan.angle),y,x*Math.sin(plan.angle)+z*Math.cos(plan.angle)],
+      eye = rotate(localEye).map((v,i)=>v+(plan ? [plan.position[0],plan.foundation,plan.position[1]][i] : 0)),
+      rear = rotate(aim).map(v=>-v), up = rotate(here.up), right = unit(cross(up,rear));
+    return {eye,basis:{back:rear,right,up:unit(cross(rear,right))}};
+  }
+
+  function frameSplit() {
+    const position = splitPosition.valueAsNumber, reach = Math.tan(splitAngle.valueAsNumber*Math.PI/180)*50/aspect(),
+      top = position-reach, bottom = position+reach;
+    const summerClip = `polygon(0 0, ${top}% 0, ${bottom}% 100%, 0 100%)`;
+    canvas.style.clipPath = summerClip;
+    if (fallback) fallback.canvas.style.clipPath = summerClip;
+    winterPane.style.clipPath = `polygon(${top}% 0, 100% 0, 100% 100%, ${bottom}% 100%)`;
+  }
+
+  function releaseWinter() {
+    if (winter) releaseModelRenderer(winterCanvas,winter.context,winter.renderer,winter.fallback);
+    winter = null;
+    adjust.hidden = splitControls.hidden = winterPane.hidden = seasonTags.hidden = true;
+    canvas.style.clipPath = '';
+    if (fallback) fallback.canvas.style.clipPath = '';
+  }
+
+  function setupLook(look = {}) {
+    const compare = Boolean(look.season_compare && site?.plan), master = compare ? {...look,season:'summer'} : look,
+      conditions = siteWorkspace.renderConditions(undefined,master), {model,assignments} = inputs(),
+      {daylight,interior} = openRenderWorkspace.exportDesign();
+    const extent = compare ? 'parcel' : 'district';
+    if (scene.conditions.winter !== conditions.winter || scene.presentationExtent !== extent) {
+      scene = buildRenderScene(model,assignments,{extent,gpu:Boolean(renderer),conditions});
+      scene.presentationExtent = extent;
+      scene.districtWide = true;
+      prepareCompanionMotion(scene.mesh,scene.placed,context,renderer,scene.cut,scene.district);
+    }
+    scene.conditions = conditions;
+    const light = (target, climate) => {
+      target.mesh.renderLighting.roofTransmission = renderRoofTransmission(climateEnvelope(target.placed,climate.winter),climate.light);
+      lightRenderScene(target.mesh,climate,daylight/100,interior/100);
+    };
+    light(scene,conditions);
+    if (compare && !winter) {
+      adjust.hidden = winterPane.hidden = seasonTags.hidden = false;
+      const gl = winterCanvas.getContext('webgl',{antialias:false,alpha:false}), winterRenderer = createWebGLRenderer(gl),
+        winterConditions = siteWorkspace.renderConditions(undefined,{...master,season:'winter'}),
+        winterScene = buildRenderScene(model,assignments,{extent,gpu:Boolean(winterRenderer),conditions:winterConditions});
+      winter = {scene:winterScene,context:gl,renderer:winterRenderer,fallback:winterRenderer ? null : createSoftwareRenderer(winterCanvas),
+        crowdSource:scene.mesh.sitePopulation};
+      winterScene.mesh.siteVisitorMotion = null;
+      siteWorkspace.mirrorSeasonalPopulation(scene.mesh,winterScene.mesh);
+      prepareCompanionMotion(winterScene.mesh,winterScene.placed,gl,winterRenderer,winterScene.cut,winterScene.district);
+      light(winterScene,winterConditions);
+    } else if (!compare) releaseWinter();
+    conditionsLabel.textContent = compare ? 'Matched time · Shared crowd and camera' : scene.district
+      ? `${conditions.winter ? 'Winter' : 'Summer'} · ${conditions.clock} · ${siteWeatherLabel(conditions.weather,conditions.winter)}`
+      : 'Current building · site terrain unavailable';
+  }
+
+  function publishedViews(id) {
+    const configured = published.slides[id]?.views;
+    const validVector = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
+    if (Array.isArray(configured) && configured.length) {
+      const fitted = rationaleSiteViews(scene,site,id)[0];
+      const views = configured.flatMap(shot=>{
+        if (!shot || typeof shot.label !== 'string') return [];
+        const look = {...looks[id],...shot.look};
+        if (look.season && !['summer','winter'].includes(look.season)) delete look.season;
+        if (look.weather && !Object.hasOwn(SITE_WEATHER,look.weather)) delete look.weather;
+        if (!Number.isFinite(look.minute) || look.minute < 0 || look.minute >= 1440) delete look.minute;
+        const lens = Number.isFinite(shot.fov) ? clamp(shot.fov,1,178) : 52, view = shot.camera;
+        if (view && [view.eye,view.right,view.up,view.back].every(validVector)) {
+          const distance = (fitted?.half ?? 12)/Math.tan(lens*Math.PI/360);
+          return [{...shot,look,fov:lens,half:fitted?.half ?? 12,az:Math.atan2(view.back[2],view.back[0]),
+            el:Math.asin(clamp(view.back[1],-1,1)),target:view.eye.map((x,i)=>x-distance*view.back[i]),mark:false}];
+        }
+        return validVector(shot.target) && [shot.az,shot.el,shot.half].every(Number.isFinite) && shot.half>0
+          ? [{...shot,look,fov:lens}] : [];
+      });
+      if (views.length) return views;
+    }
+    const fitted = rationaleSiteViews(scene,site,id).map(shot=>({...shot,look:{...looks[id]}}));
+    if (id === 'drParcel4' && site?.plan && fitted.length) {
+      const base = fitted[0];
+      fitted.splice(0,1,
+        {...base,label:'Summer and winter · split view',el:Math.min(base.el,.27),mark:false,
+          look:{...looks.seasonComparison}},
+        {...base,label:'Summer splash courts'},
+        {...base,label:'Winter play · snowfall',look:{...looks.winterCourt}});
+    }
+    if (id === 'dr06' && scene.placed.feature.ride && fitted.length && looks.swingRide) {
+      fitted.unshift({...fitted[0],label:'Tower swings · clear summer night',mark:false,look:{...looks.swingRide}});
+    }
+    return fitted;
+  }
+
   function stopFlight() {
     cancelAnimationFrame(flight);
     flight = 0;
@@ -255,25 +393,36 @@ function initRationalePresentation(root, inputs) {
     cover.style.opacity = '0';
   }
 
-  function frame(index, animate = true) {
+  function frame(index, animate = true, transition) {
     current = views[index];
     if (!scene || !current) return;
     stopFlight();
-    const {mesh} = scene, incoming = current, previous = lastFrame, from = modelProjection(mesh,camera,aspect()),
+    const incoming = current, previous = lastFrame, from = modelProjection(scene.mesh,camera,aspect()),
       az = camera.az, el = camera.el, turn = mod(incoming.az-az+Math.PI,TAU)-Math.PI,
       oldFov = camera.fov, scale = incoming.half*(incoming.pins ? 1.57 : 1)*(incoming.interior ? 1 : Math.max(1,.83/aspect()));
     lastFrame = incoming;
+    savedCamera = null;
+    rideStarted = 0;
     const finish = t => {
+      const {mesh} = scene;
       camera.az = az+turn*t;
       camera.el = el+(incoming.el-el)*t;
       camera.fov = oldFov+((incoming.fov ?? 52)-oldFov)*t;
       camera.pan = camera.panX = 0;
       mesh.orbitPivot = drawingMix(from.target,incoming.target,t);
       camera.zoom = (from.half*(scale/from.half)**t)/baseViewHalf(mesh,camera,aspect());
+      if (t === 1) {
+        savedCamera = incoming.camera;
+        if (!savedCamera && incoming.look?.kind === 'swing' && !rideStarted) {
+          liveSwingClock = SWING_CYCLE_TOTAL*.42-SWING_CYCLE.boarding-SWING_CYCLE.ascent;
+          rotateSwingMesh(scene.mesh,context,renderer);
+          rideStarted = performance.now();
+        }
+      }
     };
-    if (!animate || reduce.matches) { finish(1); present(); return; }
-    const cut = incoming.interior || previous?.interior || incoming.pins || previous?.pins ||
-      Math.hypot(...sub(incoming.target,from.target))>165;
+    if (!animate || reduce.matches) { setupLook(incoming.look); finish(1); present(); return; }
+    const cut = transition === 'fade' || (transition !== 'fly' && (incoming.interior || previous?.interior || incoming.pins || previous?.pins ||
+      Math.hypot(...sub(incoming.target,from.target))>165));
     travel = incoming;
     let start, switched = false;
     const move = now => {
@@ -283,10 +432,14 @@ function initRationalePresentation(root, inputs) {
       if (cut) {
         cover.style.opacity = String(t<.40 ? t/.40 : (1-t)/.60);
         if (t>=.40 && !switched) {
+          setupLook(incoming.look);
           finish(1);
           switched = true;
         }
-      } else finish(t*t*(3-2*t));
+      } else {
+        if (!switched) { setupLook(incoming.look); switched = true; }
+        finish(t*t*(3-2*t));
+      }
       if (t < 1) flight = requestAnimationFrame(move);
       else stopFlight();
       present();
@@ -297,15 +450,16 @@ function initRationalePresentation(root, inputs) {
 
   function chooseTopic(id, animate = true) {
     if (!scene || !id) return;
+    const departure = published.slides[slideId]?.departure;
     slideId = id;
-    views = rationaleSiteViews(scene,site,id);
+    views = publishedViews(id);
     chooser.replaceChildren(...views.map((view,i)=>new Option(view.label,String(i))));
     chooser.disabled = views.length === 1;
-    frame(0,animate);
+    frame(0,animate,departure === 'fly' || departure === 'fade' ? departure : published.slides[id]?.arrival);
   }
 
   function refresh() {
-    if (!isVisible()) return;
+    if (!isVisible() || !settingsReady) return;
     const {model,assignments} = inputs();
     if (!model) return;
     const next = JSON.stringify([assignments,siteWorkspace.revision,siteWorkspace.renderRevision,
@@ -316,29 +470,29 @@ function initRationalePresentation(root, inputs) {
       if (!renderer) fallback = createSoftwareRenderer(canvas);
     }
     try {
+      const selected = root.querySelector('[data-current-slide]');
+      const id = selected?.id || selected?.querySelector('h2')?.id;
       const rebuild = source !== model || key !== next || !scene;
       if (rebuild) {
-        scene = buildRenderScene(model,assignments,{extent:'district',gpu:Boolean(renderer)});
+        releaseWinter();
+        const selectedLook = published.slides[id]?.views?.[0]?.look ?? looks[id] ?? {};
+        const extent = selectedLook.season_compare ? 'parcel' : 'district';
+        scene = buildRenderScene(model,assignments,{extent,gpu:Boolean(renderer),conditions:siteWorkspace.renderConditions(undefined,selectedLook)});
+        scene.presentationExtent = extent;
         scene.districtWide = true;
         source = model;
         key = next;
         site = siteWorkspace.phase3Plan(model);
         prepareCompanionMotion(scene.mesh,scene.placed,context,renderer,scene.cut,scene.district);
       }
-      const conditions = siteWorkspace.renderConditions(), {daylight,interior} = openRenderWorkspace.exportDesign(),
-        lighting = [conditions.date,conditions.minutes,conditions.weather,daylight,interior].join('/');
-      scene.conditions = conditions;
-      if (rebuild || lighting !== lightKey) {
-        lightKey = lighting;
-        scene.mesh.renderLighting.roofTransmission = renderRoofTransmission(climateEnvelope(scene.placed,conditions.winter),conditions.light);
-        lightRenderScene(scene.mesh,conditions,daylight/100,interior/100);
-      }
-      conditionsLabel.textContent = scene.district ? `${conditions.winter ? 'Winter' : 'Summer'} · ${conditions.clock}` : 'Current building · site terrain unavailable';
       panel.dataset.liveState = 'ready';
-      const selected = root.querySelector('[data-current-slide]');
-      const id = selected?.id || selected?.querySelector('h2')?.id;
       if (rebuild || id !== slideId) chooseTopic(id,!rebuild);
-      else present();
+      else {
+        const conditions = siteWorkspace.renderConditions(undefined,current?.look), {daylight,interior} = openRenderWorkspace.exportDesign(),
+          lighting = [conditions.date,conditions.minutes,conditions.weather,daylight,interior].join('/');
+        if (lighting !== lightKey && !travel) { lightKey = lighting; setupLook(current?.look); }
+        present();
+      }
     } catch (error) {
       console.error(error);
       scene = null;
@@ -363,10 +517,12 @@ function initRationalePresentation(root, inputs) {
     root.classList.remove('dr-presenting');
     toggle.setAttribute('aria-pressed','false');
     toggle.textContent = 'Presentation mode';
+    releaseWinter();
     releaseModelRenderer(canvas,context,renderer,fallback);
     source = key = lightKey = scene = site = context = renderer = fallback = current = slideId = null;
   }
   function open() {
+    if (active) return;
     active = true;
     panel.hidden = false;
     panel.dataset.liveState = 'loading';
@@ -379,6 +535,11 @@ function initRationalePresentation(root, inputs) {
   toggle.addEventListener('click',()=>active ? close() : open());
   chooser.onchange = ()=>frame(chooser.selectedIndex);
   root.querySelector('#drLiveReframe').onclick = ()=>frame(chooser.selectedIndex);
+  adjust.onclick = ()=>{ splitControls.hidden = !splitControls.hidden; };
+  splitPosition.oninput = splitAngle.oninput = frameSplit;
+  root.querySelector('#drSplitReset').onclick = ()=>{
+    splitPosition.value = 50; splitAngle.value = 0; frameSplit();
+  };
   root.addEventListener('keydown',event=>{
     if (event.key === 'Escape' && isVisible() && !event.target.closest('dialog')) {
       close();
@@ -386,6 +547,8 @@ function initRationalePresentation(root, inputs) {
     }
   });
   bindModelCamera({canvas,getCamera:()=>camera,getMesh:()=>scene?.mesh,onChange:()=>{
+    savedCamera = null;
+    rideStarted = 0;
     stopFlight();
     present();
   },buttons:{},panLimit:WEST_VILLAGE_PLAN.terrainSize,minimumFrameHeight:1.5,zoomToPointer:true});
@@ -393,7 +556,22 @@ function initRationalePresentation(root, inputs) {
   for (const name of ['west-village-change','west-village-light','west-village-weather'])
     document.addEventListener(name,schedule);
   registerModelMotion(panel,()=>scene && isVisible() ? {mesh:scene.mesh,context,renderer,cut:scene.cut,present,
-    tick:now=>siteWorkspace.animateSeasonalScene(now,scene.mesh,scene.motion,context,renderer,scene.cut)} : null);
+    tick:now=>{
+      if (winter && scene.motion && winter.scene.motion) {
+        winter.scene.motion.time = scene.motion.time;
+        winter.scene.motion.phase = scene.motion.phase;
+      }
+      const changed = siteWorkspace.animateSeasonalScene(now,scene.mesh,scene.motion,context,renderer,scene.cut);
+      if (winter) {
+        siteWorkspace.animateSeasonalScene(now,winter.scene.mesh,winter.scene.motion,winter.context,winter.renderer,winter.scene.cut);
+        if (winter.crowdSource !== scene.mesh.sitePopulation) {
+          winter.crowdSource = scene.mesh.sitePopulation;
+          siteWorkspace.mirrorSeasonalPopulation(scene.mesh,winter.scene.mesh);
+          updateScenePopulation(winter.scene.mesh,winter.context,winter.renderer,winter.scene.cut,true);
+        }
+      }
+      return changed;
+    }} : null);
   return {open,close,refresh(slide) {
     const id = slide?.id || slide?.querySelector('h2')?.id;
     if (scene && isVisible() && id && id !== slideId) chooseTopic(id);

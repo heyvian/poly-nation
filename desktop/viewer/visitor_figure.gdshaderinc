@@ -8,6 +8,7 @@ uniform bool depth_only = false;
 uniform bool authored_companion = false;
 uniform bool dark_swing_hair = false;
 global uniform float studio_seconds;
+global uniform float studio_winter_clothing;
 uniform float rest_top = 1.7;
 uniform sampler2D positions : filter_nearest, repeat_disable;
 uniform sampler2D normals : filter_nearest, repeat_disable;
@@ -28,6 +29,7 @@ varying float rest_height;
 varying vec3 clothing_tint;
 varying flat int palette_code;
 varying flat int street_clothes;
+varying flat int winter_outfit;
 #ifndef SOLID_RIDER
 varying flat float companion_detail;
 #endif
@@ -129,6 +131,16 @@ void vertex() {
 		point.y += hand * 0.012 * sin(studio_seconds * 2.2 + 0.5);
 		normal = mix(normal, decode_normal(texelFetch(normals, joined, 0).rg), hand);
 	}
+	// The two season cameras choose different clothes on the same instance.
+	uint season = CAMERA_VISIBLE_LAYERS & 786432u;
+	bool winter_clothes = !authored_companion && (season == 524288u || (season != 262144u && studio_winter_clothing > 0.5));
+	winter_outfit = int(winter_clothes);
+	neutral_position = (street_clothes == 1 || winter_clothes) ? texelFetch(positions, visit_texel(VERTEX_ID, 37), 0).xyz : vec3(0.0);
+	if (winter_clothes && UV2.x > 0.5 && UV2.x < 1.5) {
+		float height = neutral_position.y / rest_top;
+		float bulk = smoothstep(0.48,0.60,height) * (1.0-smoothstep(0.79,0.86,height));
+		point += normal * bulk * 0.021;
+	}
 	vec3 offset = (MODEL_MATRIX * vec4(point, 0.0)).xyz;
 #ifndef SOLID_RIDER
 	bool standing = walking || phase >= 36.0 && phase < 38.0 || phase >= 40.0 && phase < 44.0 || phase >= 45.0 && !on_swing;
@@ -153,7 +165,6 @@ void vertex() {
 	rest_height = UV2.y;
 	clothing_tint = COLOR.rgb;
 	palette_code = int(round(COLOR.a * 255.0));
-	neutral_position = street_clothes == 1 ? texelFetch(positions, visit_texel(VERTEX_ID, 37), 0).xyz : vec3(0.0);
 }
 
 vec3 knit_stripe(float height) {
@@ -209,7 +220,12 @@ void fragment() {
 		IRRADIANCE = vec4(0.0, 0.0, 0.0, 1.0);
 		EMISSION = vec3(0.0);
 	} else if (!authored_companion) {
+		bool winter_clothes = winter_outfit == 1;
 		float value = dot(swatch.rgb, vec3(0.2126, 0.7152, 0.0722));
+		float height = neutral_position.y / rest_top;
+		vec3 coat = mix(vec3(0.035,0.051,0.070),clothing_tint * 0.70,0.46);
+		float seam = smoothstep(0.040,0.083,abs(fract(neutral_position.y * 18.0) - 0.5));
+		coat *= 0.77 + 0.30 * seam;
 		if (tile == 0) {
 			float skin = float(palette_code & 7) / 7.0;
 			ALBEDO *= mix(vec3(0.72, 0.63, 0.60), vec3(1.17, 1.14, 1.10), skin);
@@ -218,6 +234,14 @@ void fragment() {
 					* (1.0 - smoothstep(0.075, 0.095, abs(neutral_position.z)));
 				float stud = (1.0 - smoothstep(0.008, 0.015, abs(neutral_position.z))) * smoothstep(0.045, 0.08, neutral_position.x);
 				ALBEDO = mix(ALBEDO, mix(vec3(0.024, 0.020, 0.022), vec3(0.29, 0.29, 0.27), stud), collar);
+			}
+			if (winter_clothes) {
+				float sleeve = smoothstep(0.16,0.22,abs(neutral_position.z))
+					* smoothstep(0.51,0.55,height) * (1.0-smoothstep(0.84,0.88,height));
+				float scarf = (1.0-smoothstep(0.011,0.024,abs(neutral_position.y-rest_top*0.855)))
+					* (1.0-smoothstep(0.056,0.084,abs(neutral_position.z)));
+				ALBEDO = mix(ALBEDO,coat,sleeve);
+				ALBEDO = mix(ALBEDO,0.42*clothing_tint,scarf*float((palette_code & 3) != 0));
 			}
 		} else if (tile == 4 || tile == 5) {
 			int hair = (palette_code >> 3) & 7;
@@ -233,6 +257,11 @@ void fragment() {
 				float belt = 1.0 - smoothstep(0.016, 0.024, abs(neutral_position.y - rest_top * 0.55));
 				float buckle = belt * (1.0 - smoothstep(0.025, 0.039, abs(neutral_position.z))) * smoothstep(0.04, 0.10, neutral_position.x);
 				pants = mix(mix(pants, vec3(0.024, 0.018, 0.019), belt), vec3(0.35, 0.33, 0.30), buckle);
+			}
+			if (winter_clothes) {
+				float zip = (1.0-smoothstep(0.004,0.010,abs(neutral_position.z))) * smoothstep(0.04,0.11,neutral_position.x);
+				shirt = mix(coat,vec3(0.015,0.021,0.026),zip * 0.68);
+				top = smoothstep(0.49,0.53,height);
 			}
 			ALBEDO = mix(pants, shirt, top);
 		}

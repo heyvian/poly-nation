@@ -7,6 +7,7 @@ const Maps = preload("res://finish-maps.png")
 const WaterCurrent = preload("res://water-current.png")
 const RiverRegistration = preload("res://river_registration.gd")
 const WaterSpray = preload("res://water_spray.gdshader")
+const CoolingMist = preload("res://cooling_mist.gdshader")
 
 # Use real scale and a different reflection response for each architectural finish.
 # Profiles 0–12 also accept scene caches baked before the detailed finishes existed.
@@ -56,6 +57,7 @@ var _lamp_output := 0.08
 var _ride_output := 0.0
 var _water_surfaces: Array[ShaderMaterial] = []
 var _water_spray: ShaderMaterial
+var _cooling_mist: ShaderMaterial
 var _water_frame := RiverRegistration.ground_to_page([])
 var _water_level := -9999.0
 var site_light_pool: ShaderMaterial
@@ -76,6 +78,11 @@ func for_surface(original: Material, detail: Array) -> Material:
 			_water_spray = ShaderMaterial.new()
 			_water_spray.shader = WaterSpray
 		return _water_spray
+	if authored == 37:
+		if _cooling_mist == null:
+			_cooling_mist = ShaderMaterial.new()
+			_cooling_mist.shader = CoolingMist
+		return _cooling_mist
 	if authored == 32:
 		if site_light_pool == null:
 			site_light_pool = ShaderMaterial.new()

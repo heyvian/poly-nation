@@ -100,6 +100,8 @@ initCraneControls();
     if (workspace === 'massing') {
       if (!needsUpdate && !refreshDeferredMassing()) requestAnimationFrame(draw);
     } else refreshActiveView(true);
+    if (workspace === 'rationale' && !window.polyNationSceneBake && !window.polyNationProjectEditor)
+      livePresentation.open();
     window.scrollTo(0, pageScroll[workspace]);
     if (focus) {
       const { title, button } = workspaces[workspace];

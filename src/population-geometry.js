@@ -215,18 +215,19 @@ function figureKnee(hip, ankle, h) {
 
 function lowPolyPerson(mesh, x, y, z, angle, opt = {}) {
   const h = opt.h || 1.68, w = opt.w || 0.56, travel = opt.travel,
-    at = figureFrame(x,y,z,angle), coat = rgb(opt.cloth || '#7e97b8'), skin = rgb(opt.skin || '#d9b28b'),
+    at = figureFrame(x,y,z,angle), wool = Boolean(opt.winter), jacket = wool || opt.jacket,
+    coat = rgb(opt.cloth || '#7e97b8').map(c=>c*(wool ? .67 : 1)), skin = rgb(opt.skin || '#d9b28b'),
     pants = rgb(opt.dark || '#474e53'), shoes = rgb('#34383b'), seam = coat.map(c=>c*0.78),
     hipY = h*(travel == null ? 0.539 : 0.507+0.019*Math.cos(2*TAU*(travel/(h*0.70)-0.31))),
-    chest = hipY+h*0.203, shoulderY = chest+h*0.087, width = w*0.68, depth = h*0.142;
+    chest = hipY+h*0.203, shoulderY = chest+h*0.087, width = w*0.68, depth = h*(wool ? .158 : .142);
   figureShell(mesh,at,[[0,hipY-h*0.055,0,depth*0.91,width*0.78],
     [0,hipY+h*0.033,0,depth*0.95,width*0.79]],pants,FIGURE_SQUARE);
-  figureShell(mesh,at,[[0,hipY+h*0.025,0,depth,width*0.79],
+  figureShell(mesh,at,[[0,hipY+h*(wool ? -.038 : .025),0,depth,width*0.79],
     [0,chest,0,depth*1.04,width],[0.012,shoulderY,0,depth*0.76,width*0.88]],coat);
   figureShell(mesh,at,[[0.014,shoulderY-h*0.022,0,h*0.12,h*0.125],
-    [0.021,shoulderY+h*0.022,0,h*0.079,h*0.085]],opt.jacket ? seam : skin,FIGURE_SQUARE);
+    [0.021,shoulderY+h*0.022,0,h*0.079,h*0.085]],jacket ? seam : skin,FIGURE_SQUARE);
   figureHead(mesh,at,[0.025,shoulderY+h*0.093,0],h*0.134,opt);
-  if (opt.jacket) figureLimb(mesh,at,[depth*0.477,hipY+h*0.04,0],[depth*0.45,chest+h*0.024,0],0.015,0.014,seam);
+  if (jacket) figureLimb(mesh,at,[depth*0.477,hipY+h*0.04,0],[depth*0.45,chest+h*0.024,0],0.015,0.014,seam);
   for (const side of [-1,1]) {
     const [step,lift,swing] = figureStep(travel,h,side), v = side*width*0.235,
       hip = [0,hipY,v], ankle = [step,h*0.045+lift,v], knee = figureKnee(hip,ankle,h),
@@ -242,7 +243,7 @@ function lowPolyPerson(mesh, x, y, z, angle, opt = {}) {
       bend = arm+(aid ? 0.75 : 0.28),
       hand = [elbow[0]+Math.sin(bend)*h*0.14,elbow[1]-Math.cos(bend)*h*0.14,side*width*0.55];
     figureLimb(mesh,at,shoulder,elbow,width*0.25,width*0.20,coat);
-    figureLimb(mesh,at,elbow,hand,width*0.20,width*0.145,opt.jacket ? coat : skin);
+    figureLimb(mesh,at,elbow,hand,width*0.20,width*0.145,jacket ? coat : skin);
     figureLimb(mesh,at,hand,[hand[0]+0.01,hand[1]-h*0.04,hand[2]],width*0.14,width*0.12,skin);
     if (aid) {
       const ground = [hand[0]+0.13,0.012,side*width*0.73],

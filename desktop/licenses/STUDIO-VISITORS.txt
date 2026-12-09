@@ -6,7 +6,7 @@ grants CC0 1.0 Universal for those bundled data files.
 https://github.com/makehumancommunity/mpfb2/tree/v2.0.18
 https://github.com/makehumancommunity/mpfb2/blob/v2.0.18/LICENSE.md
 
-Visitor clothing, shoes, skin, eyes, eyelashes and hair adapt the MakeHuman legacy
+Visitor clothing, shoes, skin, eyes, eyelashes, teeth and hair adapt the MakeHuman legacy
 system assets by the MakeHuman team and contributors, including Data
 Collection AB, Joel Palmius and Jonas Hauquier. The CC0 versions were used.
 https://github.com/Makehuman-2/MH2_Asset_Repository_CCO/releases/tag/CC0
@@ -22,9 +22,10 @@ https://creativecommons.org/licenses/by/4.0/
 The packaged figure files contain fitted geometry, texture atlases and baked
 poses. Blender and the MPFB add-on are used only to build those files and
 are not bundled with Studio. The props and exposure shader were made for
-Poly Nation. The left tower swing rider's glance, smile and blinks adapt the
-designer's CC0 ARKit coefficient take, seatmate-expression.csv, to the MPFB
-face and eyes. The take was authored procedurally. The walk bake uses a
+Poly Nation. The left tower swing rider's nervous smile, head motion and
+startled look adapt the designer's CC0 ARKit coefficient take,
+seatmate-expression.csv, to the MPFB face, eyes and teeth. The take was
+authored procedurally. The walk bake uses a
 small reference curve sampled from CMU
 Motion Capture Database trial 02_01, with fitted sole contact, limb targets
 and adaptation to each body. The database was created with funding from
