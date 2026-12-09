@@ -386,9 +386,11 @@ The student developed the site proposition, programme mix, ring and plug-in syst
 
 The assistant translated the decisions into generated geometry, placement rules, a circulation graph, study drawings and estimates. Numerical thresholds, trial weights, schematic member sizes and some details were proposed in that work and are presented as assumptions. The record draws on the studio package, the available design conversation and the versioned model.
 
-### Questions for review
+### Final review question
 
-How visible should treatment and maintenance be from the public route? Which connection allows a module to leave without undermining the weather enclosure or everyday use of the building? Which adjacency or route genuinely supports different occupants meeting? The plans, sections, assembly comparisons and matched trials offer different kinds of evidence for these questions.
+What should I build in, and what should I leave open, so play can keep evolving as others shape Poly Nation?
+
+The closing discussion brings the designer’s interest in embedding play into the project together with its openness to future builders. The review drawing uses the dual-use gantry as an example. It carries passengers between module moves, and lets others bring rooms, gardens and balconies to the permanent ring.
 
 ### Studio evidence
 

@@ -160,8 +160,10 @@ function initRationaleSlides(root, onSlide) {
   root.addEventListener('presentation-order',event=>{
     if (!Array.isArray(event.detail)) return;
     const byId = new Map(slides.map(slide=>[slideId(slide),slide])), active = slides[current],
-      ordered = [...new Set(event.detail)].flatMap(id=>byId.has(id) ? [byId.get(id)] : []);
-    for (const slide of slides) if (!ordered.includes(slide)) ordered.push(slide);
+      ending = [byId.get('dr12'),byId.get('drClosing')].filter(Boolean),
+      ordered = [...new Set(event.detail)].flatMap(id=>byId.has(id) && !ending.includes(byId.get(id)) ? [byId.get(id)] : []);
+    for (const slide of slides) if (!ordered.includes(slide) && !ending.includes(slide)) ordered.push(slide);
+    ordered.push(...ending);
     if (slides.every((slide,i)=>slide === ordered[i])) return;
     const anchor = slides.at(-1).nextSibling, parent = slides.at(-1).parentNode;
     for (const slide of ordered) parent.insertBefore(slide,anchor);

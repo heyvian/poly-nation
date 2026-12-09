@@ -218,8 +218,7 @@ function studioRationaleDeck(scene, site, allocationChart, firehallChart, dockPl
   const overview = site.plan?.rinseMonuments?.towers.length ? studioRiverDiagram(site) : null;
   return [...root.querySelectorAll('.dr-hero, article.dr-section')].map(slide=>{
     const heading = slide.querySelector('h2'), id = slide.id || heading.id, contentBlocks = blocks(slide);
-    const leading = {dr08:'bars',dr12:'evidence'}[id],
-      lead = leading ? contentBlocks.findIndex(block=>block.kind===leading) : -1;
+    const lead = id==='dr08' ? contentBlocks.findIndex(block=>block.kind==='bars') : -1;
     if (lead>0) contentBlocks.unshift(...contentBlocks.splice(lead,1));
     if (id==='drSite' && overview) contentBlocks.unshift(overview);
     return {id,title:content(heading),topic:links.get(id) ?? content(heading),

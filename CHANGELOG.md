@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.37
+
+- Put the final review question immediately before the closing view. An annotated axonometric pairs play built into the freight gantry with plug-ins that future builders can change.
+
 ## Studio 1.0.36
 
 - Add a closing view after the design record. The reader slides away as the live camera takes the full frame. Save the closing composition with Drone and export it with the other web views.

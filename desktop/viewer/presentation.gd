@@ -463,6 +463,11 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 	var selected := "dr08" if initial == "dr07" else initial
 	_add_water_city_origin()
 	_add_closing_slide()
+	var review := slides.find_custom(func(slide: Dictionary): return slide.id == "dr12")
+	if review >= 0:
+		var slide: Dictionary = slides.pop_at(review)
+		_refresh_review_slide(slide)
+		slides.insert(slides.size()-1,slide)
 	warmed = false
 	topic.clear()
 	current = 0
@@ -506,6 +511,18 @@ func _unnumbered_label(value: String) -> String:
 	if value.length()>3 and value.left(2).is_valid_int() and value[2] == " ":
 		return value.substr(3).trim_prefix("/ ")
 	return value
+
+func _refresh_review_slide(slide: Dictionary) -> void:
+	if slide.blocks.any(func(block: Dictionary): return block.get("image") == "assets/rationale/review-play-and-change.webp"):
+		return
+	slide.topic = "Review question"
+	slide.eyebrow = "Review question"
+	slide.title = "What should I build in, and what should I leave open, so play can keep evolving as others shape Poly Nation?"
+	slide.lead = "My favourite part of this project was making play part of how Poly Nation works."
+	slide.blocks = [{"kind":"figure","image":"assets/rationale/review-play-and-change.webp",
+		"description":"Axonometric of Poly Nation with the gantry ride in amber and replaceable plug-ins in plum. The shared gantry carries passengers and exchanges modules at the ring.",
+		"text":"The same gantry carries riders and exchanges the plug-ins that future builders bring to the ring.",
+		"credit":"Variation 609 · Fitted Parcel 4 axonometric."}]
 
 func _refresh_experiment_figure(slide: Dictionary) -> void:
 	if not slide.blocks.any(func(block: Dictionary): return block.kind == "flow"):
