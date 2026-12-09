@@ -7,6 +7,7 @@ const TIMELAPSE_HZ := 8.0
 const TIMELAPSE_SWING_CYCLE := 240.0
 const DUSK_SECONDS := 19.0
 const EXCHANGE_CAMERA_DISTANCE := 150.0
+const SWING_GLANCE_SECONDS := 22.4
 
 var deck: CanvasLayer
 var primary: Dictionary = {}
@@ -218,7 +219,8 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 			scene.population.public_activities.focus_cattail(deck.camera if look.get("cattail_pair",false) else null)
 			if look.get("winter_court",false):
 				scene.population.public_activities.focus_winter_court(deck.camera)
-		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated)
+		var expression_time := fposmod(elapsed,SWING_GLANCE_SECONDS) if deck.seated else -1.0
+		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated,expression_time)
 		if look.get("kind") == "dusk":
 			var sample := mini(floori(elapsed*8),roundi(DUSK_SECONDS*8))
 			if sample != sample_index:
@@ -262,9 +264,9 @@ func _frame_swing(ride, delta: float) -> void:
 	var to_ring := minf(deg_to_rad(20.0),horizontal_half*.55)
 	var ring_glance := Vector2(companion.x+to_ring,maxf(ring_angle.y,companion.y-deg_to_rad(29.0)))
 	var site_glance := friend+Vector2(deg_to_rad(12.0),deg_to_rad(-22.0))
-	var phase := fposmod(elapsed,22.4)
+	var phase := fposmod(elapsed,SWING_GLANCE_SECONDS)
 	var glance := _swing_glance(phase)
-	var rack := _swing_glance(fposmod(maxf(0.0,elapsed-.16),22.4))
+	var rack := _swing_glance(fposmod(maxf(0.0,elapsed-.16),SWING_GLANCE_SECONDS))
 	var site_weight := rack.y+rack.w
 	var lean := glance.y+glance.w
 	if deck.manual_look:
@@ -289,9 +291,6 @@ func _frame_swing(ride, delta: float) -> void:
 	eye += up*(.026*lean+.008*sin(elapsed*4.55))
 	deck.camera.fov = fov
 	deck.camera.global_transform = Transform3D(view,eye)
-	var subject_weight := rack.x+rack.z
-	var fill_target := companion_face.lerp(friend_face,rack.z/maxf(.01,subject_weight))
-	deck.set_swing_light(fill_target,.13*rack.x+1.52*rack.z)
 	var surface_y: float = ride.pivot.y
 	var ground_depth := clampf((eye.y-surface_y)/maxf(.13,-aim.y),45.0,560.0)
 	var companion_depth := maxf(.35,(companion_face-eye).dot(aim))
@@ -316,7 +315,7 @@ static func _swing_glance(phase: float) -> Vector4:
 	var ring := _head_ease(4.75,6.70,phase)
 	var ahead := _head_ease(7.75,9.55,phase)
 	var site := _head_ease(12.90,14.90,phase)
-	var back := _head_ease(18.85,22.40,phase)
+	var back := _head_ease(18.85,SWING_GLANCE_SECONDS,phase)
 	return Vector4(1.0-ring+back,ring-ahead,ahead-site,site-back)
 
 static func _head_ease(start: float, end: float, time: float) -> float:

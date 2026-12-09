@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.26
+
+- Light the tower swings with three fixed warm fills near the crown. Chairs move through the overlapping beams as they turn, and presentation focus still falls away behind the rider ahead.
+- Fit the supplied closed-mouth smile, sideways glance and blinks to the left rider. Replay starts the expression with the guided close-up.
+
 ## Studio 1.0.25
 
 - Show how six rides share Parcel 4’s rails, water and public circulation in one axonometric Play drawing.

@@ -36,7 +36,6 @@ const SLIDE_CONDITIONS := {
 
 var active := false
 var camera: Camera3D
-var swing_fill: SpotLight3D
 var viewport: SubViewport
 var stage: SubViewportContainer
 var slides: Array = []
@@ -193,17 +192,6 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	camera = Camera3D.new()
 	camera.current = true
 	viewport.add_child(camera)
-	swing_fill = SpotLight3D.new()
-	swing_fill.position = Vector3(.035,.18,-.03)
-	swing_fill.light_color = Color("#ffe2c1")
-	swing_fill.light_specular = .18
-	swing_fill.light_indirect_energy = 0.0
-	swing_fill.light_volumetric_fog_energy = 0.0
-	swing_fill.spot_range = 7.4
-	swing_fill.spot_angle = 28.0
-	swing_fill.spot_attenuation = .86
-	swing_fill.hide()
-	camera.add_child(swing_fill)
 	viewport.size_changed.connect(func():
 		_apply_pose()
 		if holding_view:
@@ -651,7 +639,6 @@ func reset_playback_camera() -> void:
 	manual_look = false
 	dynamic_camera = false
 	camera.attributes = null
-	swing_fill.hide()
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	camera.near = main_view.near
 	camera.far = main_view.far
@@ -663,12 +650,6 @@ func reset_playback_camera() -> void:
 	for tag in exchange_tags:
 		tag.hide()
 		tag.remove_meta("target")
-
-func set_swing_light(target: Vector3, energy: float) -> void:
-	swing_fill.visible = energy > .005
-	if swing_fill.visible:
-		swing_fill.light_energy = energy
-		swing_fill.look_at(target,camera.global_basis.y)
 
 func set_programme_legend(entries: Array) -> void:
 	for child in programme_legend.get_children():

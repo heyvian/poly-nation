@@ -586,7 +586,7 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 	var size: Vector3 = actor.look.size if actor.human else Vector3.ONE
 	return Transform3D(Basis(Vector3.UP,-heading).scaled_local(size),p)
 
-func _advance_passengers(delta: float, observer: Vector3, people: bool, show_companions: bool, sampled: bool) -> Dictionary:
+func _advance_passengers(delta: float, observer: Vector3, people: bool, show_companions: bool, sampled: bool, expression_time: float) -> Dictionary:
 	var riding := {}
 	var queues := {}
 	for record in passengers:
@@ -653,7 +653,7 @@ func _advance_passengers(delta: float, observer: Vector3, people: bool, show_com
 		var previous: Vector3 = record.previous
 		var trail := Figures.motion_trail(frame.origin-previous,delta) if previous.is_finite() and not show_companions else Vector3.ZERO
 		record.previous = frame.origin
-		figures.draw(record.cast,frame,Figures.swing_pose(swing.clock, swing.companion_wind, i),trail,Color.WHITE)
+		figures.draw(record.cast,frame,Figures.swing_pose(swing.clock,swing.companion_wind,i,expression_time),trail,Color.WHITE)
 	return riding
 
 func _walker_cell(point: Vector3) -> Vector2i:
@@ -732,12 +732,12 @@ func _pass_position(origin: Vector3, side: Vector3, offset: float) -> Vector3:
 		return origin
 	return Vector3(target.x,support.position.y,target.z)
 
-func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, sample_time := -1.0, show_companions := false) -> void:
+func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, sample_time := -1.0, show_companions := false, expression_time := -1.0) -> void:
 	var sampled := sample_time >= 0.0
 	time = sample_time if sampled else time+delta
 	figures.begin_frame(show_companions)
 	public_activities.advance(figures,time,observer,people)
-	var riding := _advance_passengers(delta,observer,people,show_companions,sampled)
+	var riding := _advance_passengers(delta,observer,people,show_companions,sampled,expression_time)
 	riding.merge(_advance_swing_visitors(delta,observer,people,sampled or show_companions))
 	riding_count = riding.size()
 	if not sampled and people:

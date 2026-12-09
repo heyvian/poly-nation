@@ -5,6 +5,7 @@ See desktop/licenses/STUDIO-VISITORS.txt for the source archives.
 """
 
 import argparse
+import csv
 import json
 import math
 import struct
@@ -60,6 +61,8 @@ STANCE = 0.62
 HEEL_ROLL = 0.19
 TOE_ROLL = -0.37
 COMPANION_MUSCLE = {"knit": 0.42, "halter": 0.65}
+SEATMATE_CAPTURE_FPS = 60
+SEATMATE_BAKE_FPS = 12
 ELDER_PORTRAITS = {"elder-woman", "elder-man"}
 ACTIVITY_CAST = {"short", "long", "curly", "cropped", "bald", "braided", "senior-bob", "wavy"} | ELDER_PORTRAITS
 ACTIVITY_POSES = ("bench", "bench_kiss", "bench_lean", "neck", "hold_left", "hold_right", "picnic",
@@ -299,7 +302,7 @@ def cane_tip(kind, t):
     return FRONT*advance + RIGHT*.29 + UP*(.012+lift)
 
 
-def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=False, seatmate=False):
+def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=False, seatmate=False, expression=None):
     bones = arm.pose.bones
     for bone in bones:
         bone.matrix_basis.identity()
@@ -387,7 +390,12 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
         set_rotation(bones["neck_01"], RIGHT, -.045 + .09 * breath)
         head = bones["head"]
         local = head.bone.matrix_local.to_quaternion()
-        turn = Quaternion(UP, -.76 - .16 * glance if seatmate else -.24 - .23 * glance)
+        head_yaw = -.76 - .16 * glance if seatmate else -.24 - .23 * glance
+        head_pitch = 0.0
+        if expression is not None:
+            head_yaw += math.radians(expression["HeadYaw"]) * .84
+            head_pitch = math.radians(expression["HeadPitch"]) * .75
+        turn = Quaternion(UP, head_yaw) @ Quaternion(RIGHT, head_pitch)
         tilt = Quaternion(FRONT, -.055 + .062 * breath)
         head.rotation_quaternion = local.inverted() @ turn @ tilt @ local
     if pair:
@@ -815,6 +823,8 @@ def bake(cast):
             TargetService.load_target(body, str(face / f"{gesture}.target.gz"), weight=weight, name=gesture)
         fit_knit_face(body)
     smile = None
+    seatmate_take = []
+    face_controls = {}
     if name in COMPANION_MUSCLE:
         if name == "knit":
             smile = body.data.shape_keys.key_blocks["mouth-corner-puller"]
@@ -822,6 +832,22 @@ def bake(cast):
             face = MPFB / "mpfb/data/targets/expression/units/caucasian"
             smile = TargetService.load_target(body, str(face / "mouth-corner-puller.target.gz"), weight=.07)
         resting_smile = smile.value
+    if name == "knit":
+        with Path(__file__).with_name("seatmate-expression.csv").open(encoding="utf-8-sig", newline="") as coefficients:
+            required = ("MouthSmileLeft", "MouthSmileRight", "EyeBlinkLeft", "EyeBlinkRight",
+                        "EyeSquintLeft", "EyeSquintRight", "CheekSquintLeft", "CheekSquintRight",
+                        "HeadYaw", "HeadPitch", "LeftEyeYaw", "RightEyeYaw", "LeftEyePitch", "RightEyePitch")
+            seatmate_take = [{channel:float(row[channel]) for channel in required}
+                             for row in csv.DictReader(coefficients)]
+        if len(seatmate_take) != 8 * SEATMATE_CAPTURE_FPS:
+            raise ValueError("The seatmate performance must contain eight seconds at 60 fps.")
+        for side in ("left", "right"):
+            closure = TargetService.load_target(body, str(face / f"eye-{side}-closure.target.gz"),
+                                                name=f"Swing blink {side}")
+            slit = body.data.shape_keys.key_blocks[f"eye-{side}-slit"]
+            cheek = TargetService.load_target(body,
+                str(targets / f"cheek/{side[0]}-cheek-trans-up.target.gz"), name=f"Swing cheek lift {side}")
+            face_controls[side.capitalize()] = (closure, slit, slit.value, cheek)
     arm = HumanService.add_builtin_rig(body, "game_engine")
 
     def garment(path, kind):
@@ -922,7 +948,8 @@ def bake(cast):
     lip_samples = [parts[0].vertices.index(vertex) for vertex in LIP_CENTRE] if name in ACTIVITY_CAST else []
     frame_list = [("walk", i / WALK) for i in range(WALK + 1)]
     if dress:
-        frame_list += [("idle", 0)] + [("swing", i / 6) for i in range(7)]
+        samples = 8 * SEATMATE_BAKE_FPS if seatmate_take else 6
+        frame_list += [("idle", 0)] + [("swing", i / samples) for i in range(samples+1)]
     else:
         frame_list += ([("pedal", i / PEDAL) for i in range(PEDAL + 1)] + [("seat", 0)]
             + [("chair", i / PUSH) for i in range(PUSH + 1)] + [("glide", 0), ("idle", 0)])
@@ -970,13 +997,30 @@ def bake(cast):
             arch = np.polyval(curve, lateral)
             thickness = np.interp(along, [0, .48, 1], [1.00, 1.16, .86])
             brow_change[mask, 2] += (thickness - 1.0) * (brow_rest[mask, 2] - arch)
+    if seatmate_take:
+        eye_part = next(part for part in parts if part.obj == eyes)
+        eye_rest, _ = eye_part.sample(graph)
+        eye_sides = {"Left": eye_rest[:, 0] > 0, "Right": eye_rest[:, 0] < 0}
     for i, (kind, time) in enumerate(frame_list):
+        expression = None
         if smile is not None and kind == "swing":
-            # A small closed-mouth smile settles and releases within the seated loop.
-            emphasis = (1.0-math.cos(math.tau*time))*.5
-            smile.value = resting_smile + (.13 if name == "knit" else .16)*emphasis
+            if seatmate_take:
+                row = seatmate_take[min(len(seatmate_take)-1,round(time*len(seatmate_take)))]
+                # Ease the last few samples back to the opening expression at the loop seam.
+                weight = 1.0-smooth((time-.91)/.09)
+                expression = {channel:value*weight for channel,value in row.items()}
+                strength = .5*(expression["MouthSmileLeft"]+expression["MouthSmileRight"])
+                smile.value = resting_smile+.29*strength
+                for side,(closure,slit,slit_rest,cheek) in face_controls.items():
+                    blink = min(1.0,1.08*expression[f"EyeBlink{side}"])
+                    closure.value = blink
+                    slit.value = (slit_rest+.24*expression[f"EyeSquint{side}"])*(1.0-blink)
+                    cheek.value = .22*expression[f"CheekSquint{side}"]
+            else:
+                emphasis = (1.0-math.cos(math.tau*time))*.5
+                smile.value = resting_smile+.16*emphasis
         prop = pose(arm, kind, time, scale, soles, walk_curve, walk_amount,
-                    elder_portrait=name in ELDER_PORTRAITS, seatmate=name == "knit")
+                    elder_portrait=name in ELDER_PORTRAITS, seatmate=name == "knit", expression=expression)
         if prop is not None:
             positions[i,start,:3] = scene_coordinates(np.array([prop]))[0]
             positions[i,start,3] = 2.0 if kind in ("cane","cane_idle") else 1.0
@@ -986,6 +1030,17 @@ def bake(cast):
         cursor = 0
         for part in parts:
             coords, normal = part.sample(graph)
+            if expression is not None and part.obj == eyes:
+                head = arm.pose.bones["head"]
+                basis = (head.matrix @ head.bone.matrix_local.inverted()).to_quaternion()
+                for side, mask in eye_sides.items():
+                    globe = coords[mask]
+                    centre = (globe.min(axis=0)+globe.max(axis=0))*.5
+                    yaw = Quaternion(basis @ UP, math.radians(expression[f"{side}EyeYaw"])*.70)
+                    pitch = Quaternion(basis @ RIGHT, math.radians(expression[f"{side}EyePitch"])*.65)
+                    rotation = np.asarray((yaw @ pitch).to_matrix()).T
+                    coords[mask] = (globe-centre) @ rotation + centre
+                    normal[mask] = normal[mask] @ rotation
             if part.obj == body and lip_samples and kind in (*PAIR_POSES,"bench","bench_kiss","neck"):
                 positions[i,start+1,:3] = scene_coordinates(coords[lip_samples]).mean(axis=0)*scale
                 positions[i,start+1,3] = 1.0

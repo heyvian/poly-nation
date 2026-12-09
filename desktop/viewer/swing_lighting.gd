@@ -5,11 +5,14 @@ extends RefCounted
 const PALETTE := [Color("#ffbd79"), Color("#f5a0a4"), Color("#f5d3a0"), Color("#a7cfbd"), Color("#c7b0da")]
 const LIGHT_BUDGET := 10
 const LIGHT_DISTANCE := 36.0
+const TOWER_FILL_COLOURS := [Color("#ffe1c2"),Color("#f0dfd6"),Color("#f6e8cf")]
+const TOWER_FILL_ENERGIES := [1.37,1.23,1.30]
 
 var root: Node3D
 var mounts: Dictionary = {}
 var fixtures: Array[Dictionary] = []
 var lights: Array[SpotLight3D] = []
+var tower_fills: Array[SpotLight3D] = []
 var lens_materials: Array[StandardMaterial3D] = []
 var housing: ArrayMesh
 var lens: BoxMesh
@@ -20,6 +23,7 @@ func configure(parent: Node3D) -> void:
 	mounts.clear()
 	fixtures.clear()
 	lights.clear()
+	tower_fills.clear()
 	lens_materials.clear()
 	var previous := parent.get_node_or_null("TowerSwingLighting")
 	if previous != null:
@@ -90,6 +94,31 @@ func add_fixture(binding: String, label: String, position: Vector3, direction: V
 	fixtures.append({"node":fixture,"offset":.51*dimensions.z,"tint":tint,"beam":beam})
 
 
+func fit_tower_fills(top: Vector3, radius: float, flight_radius: float, flight_drop: float, turn: int) -> void:
+	# Keep the fills on the tower's axes. The three overlapping pools cover the
+	# flight circle and the chairs pass through different mixes as they rotate.
+	for index in TOWER_FILL_COLOURS.size():
+		var angle := deg_to_rad(18.0)+TAU*float(index)/TOWER_FILL_COLOURS.size()
+		var radial := Vector3(cos(angle),0.0,sin(angle))
+		var sector := angle+turn*deg_to_rad(120.0)
+		var across := Vector3(cos(sector),0.0,sin(sector))*flight_radius-radial*radius
+		var aim := Vector3.DOWN.rotated(Vector3.DOWN.cross(across).normalized(),deg_to_rad(34.0))
+		var light := SpotLight3D.new()
+		light.name = "FixedTowerFill"
+		light.transform = Transform3D(Basis.looking_at(aim,Vector3.FORWARD),top+radial*radius)
+		light.light_color = TOWER_FILL_COLOURS[index]
+		light.light_specular = .17
+		light.light_indirect_energy = 0.0
+		light.light_volumetric_fog_energy = 0.0
+		light.spot_range = flight_drop+flight_radius*2.5
+		light.spot_angle = 52.0
+		light.spot_attenuation = .12
+		light.spot_angle_attenuation = 1.55
+		light.hide()
+		root.add_child(light,true)
+		tower_fills.append(light)
+
+
 func follow(binding: String, pose: Transform3D) -> void:
 	if mounts.has(binding):
 		mounts[binding].transform = pose
@@ -99,6 +128,9 @@ func set_darkness(darkness: float) -> void:
 	night = smoothstep(.12,.91,darkness)
 	for material in lens_materials:
 		material.emission_energy_multiplier = .70*night
+	for index in tower_fills.size():
+		tower_fills[index].light_energy = TOWER_FILL_ENERGIES[index]*night
+		tower_fills[index].visible = night > .001
 	if night <= .001:
 		for light in lights:
 			light.hide()

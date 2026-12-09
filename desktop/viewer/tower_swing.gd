@@ -62,6 +62,13 @@ func _fit_lighting() -> void:
 	var half_spacing := absf(float(rider.get("across",.28)))
 	var eyes: Array = suspension.get("eyes",[[-0.22,0.0],[0.22,0.0]])
 	var crown := "Desktop_Swing_Crown/crown"
+	if pieces.has(crown):
+		var top := rest
+		for frame: Array in data.frames:
+			if float(frame[0]) > top.x:
+				top = Vector4(frame[0],frame[1],frame[2],frame[3])
+		var fill_height := top.x+2.45
+		lighting.fit_tower_fills(pivot+Vector3.UP*fill_height,attach*1.25,top.y,fill_height-top.z,direction)
 	for i in gondolas:
 		var azimuth := _azimuth(i)
 		var radial := _radial(azimuth)

@@ -24,6 +24,7 @@ const CHAIR := 29.0
 const PUSH_FRAMES := 6.0
 const GLIDE := 36.0
 const SWING := 50.0
+const SEATMATE_TAKE_SECONDS := 8.0
 const BENCH := 38.0
 const BENCH_KISS := 39.0
 const HOLD_LEFT := 42
@@ -343,9 +344,11 @@ static func holding_hands_pose(walk: float, side: int) -> float:
 	return -walk-1.0 if side < 0 else -walk-24.0
 
 
-static func swing_pose(clock: float, wind: float, companion: int) -> float:
+static func swing_pose(clock: float, wind: float, companion: int, expression_time := -1.0) -> float:
 	# The integer portion samples the seated animation. The fraction is wind.
 	var phase := fposmod(clock+(3.0 if companion == 0 else 8.0),15.0)/15.0
+	if companion == 0 and expression_time >= 0.0:
+		phase = fposmod(expression_time,SEATMATE_TAKE_SECONDS)/SEATMATE_TAKE_SECONDS
 	return SWING+roundf(phase*120.0)+clampf(wind,0.0,1.25)*.48
 
 
