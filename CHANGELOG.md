@@ -1,6 +1,6 @@
 # Changelog
 
-## Studio 1.0.28
+## Studio 1.0.29
 
 - Compare summer and winter from one aligned camera on Seasons and Comfort. Walkers and conversations share one simulation across the split. Replace the overview captures with paired sections through the court, promenade and dock.
 - Move or tilt the seasonal split. Add one hydronic cattail at each splash park, using Infinite Rinse hot water for winter warmth.

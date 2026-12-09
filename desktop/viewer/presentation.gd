@@ -184,11 +184,12 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	camera = Camera3D.new()
 	camera.current = true
 	viewport.add_child(camera)
+	season_split.build(stage,viewport)
 	viewport.size_changed.connect(func():
 		_apply_pose()
+		season_split.frame(camera)
 		if holding_view:
 			viewport.render_target_update_mode = SubViewport.UPDATE_ONCE)
-	season_split.build(stage,viewport)
 	marker = _label("○",23,Color("#fff5d9"))
 	marker.add_theme_color_override("font_shadow_color",Color("#152921"))
 	marker.add_theme_constant_override("shadow_offset_x",1)
