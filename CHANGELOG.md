@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.36
+
+- Add a closing view after the design record. The reader slides away as the live camera takes the full frame. Save the closing composition with Drone and export it with the other web views.
+
 ## Studio 1.0.35
 
 - Reframe Materials around the changing industrial exterior and the warm, planted atrium.

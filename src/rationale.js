@@ -65,7 +65,11 @@ function initRationaleSlides(root, onSlide) {
   addRationaleDrawingViewer(root);
   // Keep the active heading, topic link and slide count in step during a presentation.
   function show(index, focus, resetScroll = focus) {
+    const outgoing = slides[current];
     current = Math.min(slides.length - 1, Math.max(0, index));
+    const closing = slideId(slides[current]) === 'drClosing';
+    if (outgoing !== slides[current])
+      for (const slide of slides) slide.toggleAttribute('data-closing-outgoing',closing && slide === outgoing);
     for (const [i, slide] of slides.entries())
       slide.toggleAttribute('data-current-slide', i === current);
     for (const link of links)
@@ -79,12 +83,12 @@ function initRationaleSlides(root, onSlide) {
     const cover = hasCover();
     status.value = cover && current === 0 ? 'Cover' : `${current + 1 - cover} / ${slides.length - cover}`;
     onSlide?.(slides[current]);
-    if (focus) {
+    if (focus && !(closing && root.classList.contains('dr-presenting'))) {
       const heading = slides[current].querySelector('h2');
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
     }
-    if (resetScroll) {
+    if (resetScroll && !(closing && root.classList.contains('dr-presenting'))) {
       root.scrollTop = 0;
       root.querySelector('.dr-wrap').scrollTop = 0;
       window.scrollTo(0, 0);
@@ -100,6 +104,7 @@ function initRationaleSlides(root, onSlide) {
   }
   previous.onclick = () => show(current - 1, true);
   next.onclick = () => show(current + 1, true);
+  root.querySelector('#drClosingBack')?.addEventListener('click',previous.onclick);
   if (decisionToggle && decisions.length) {
     const allExpanded = () => decisions.every((entry) => entry.open);
     const syncDecisionToggle = () => {
@@ -133,7 +138,8 @@ function initRationaleSlides(root, onSlide) {
       End: slides.length - 1
     };
     if (!Object.hasOwn(positions, event.key) || event.altKey || event.ctrlKey || event.metaKey ||
-      event.target.closest('input,select,textarea,.dr-live,.dr-decision-entry,.dr-record-controls,.dr-wide-scroll,.dr-drawing-viewer'))
+      event.target.closest('input,select,textarea,.dr-decision-entry,.dr-record-controls,.dr-wide-scroll,.dr-drawing-viewer') ||
+      (event.target.closest('.dr-live') && !root.classList.contains('dr-closing')))
       return;
     event.preventDefault();
     show(positions[event.key], true);

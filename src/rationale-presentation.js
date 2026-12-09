@@ -141,7 +141,7 @@ function rationaleSiteViews(scene, site, slide) {
       dr05:[forecourt,entry,roofWalk], dr06:[transfer,mast,coaster,ferris], drParcel4:[splash,play,towerRow,ferris],
       dr08:[lobbyInterior,plantedWalk], dr09:[experiments,circulation,backRing], dr10:[launch,firehall,backRing],
       drStructure:[cradle,transfer,backRing], dr11:[plantedWall,bayWindow,metalwork,timber], dr12:[roofWalk,whole],
-      drEvolution:[riverSide,whole,backRing,ferris]
+      drEvolution:[riverSide,whole,backRing,ferris], drClosing:[ring,whole]
     };
   const result = (groups[slide] ?? [whole]).filter(view=>view && (scene.districtWide || view!==towerRow));
   return result.length ? result : [ring];
@@ -251,9 +251,27 @@ function studioRiverDiagram({plan,registration}) {
     text:'Paired in-pipes trace the Bow River. The dashed connection leads to the Poly Nation core.'};
 }
 
+function cameraFlightPath(start, finish) {
+  const angles = frame => {
+    const [x,y,z] = frame.back,
+      az = Math.hypot(x,z)>1e-6 ? Math.atan2(z,x) : Math.atan2(frame.right[0],-frame.right[2]),
+      el = Math.asin(clamp(y,-1,1)), {right,up} = orbitBasis({az,el});
+    return [az,el,Math.atan2(dot(frame.right,up),dot(frame.right,right))];
+  };
+  const from = angles(start), to = angles(finish),
+    change = to.map((angle,i)=>mod(angle-from[i]+Math.PI,TAU)-Math.PI);
+  return t=>{
+    const [az,el,roll] = from.map((angle,i)=>angle+change[i]*t),
+      {right,up,back} = orbitBasis({az,el}), c = Math.cos(roll), s = Math.sin(roll);
+    return {eye:drawingMix(start.eye,finish.eye,t),back,
+      right:right.map((n,i)=>n*c+up[i]*s),up:up.map((n,i)=>n*c-right[i]*s)};
+  };
+}
+
 function initRationalePresentation(root, inputs) {
   const panel = root.querySelector('#drLiveSite'), canvas = root.querySelector('#drLiveCanvas'),
     toggle = root.querySelector('#drPresent'), chooser = root.querySelector('#drLiveView'),
+    readingPanel = root.querySelector('.dr-wrap'), closingControls = root.querySelector('.dr-closing-controls'),
     conditionsLabel = root.querySelector('#drLiveConditions'), marker = root.querySelector('#drLiveMarker'),
     cover = root.querySelector('#drLiveFade'),
     winterPane = root.querySelector('#drWinterPane'), winterCanvas = root.querySelector('#drWinterCanvas'),
@@ -459,7 +477,13 @@ function initRationalePresentation(root, inputs) {
     stopFlight();
     const incoming = current, previous = lastFrame, from = modelProjection(scene.mesh,camera,aspect()),
       az = camera.az, el = camera.el, turn = mod(incoming.az-az+Math.PI,TAU)-Math.PI,
-      oldFov = camera.fov, scale = incoming.half*(incoming.pins ? 1.57 : 1)*(incoming.interior ? 1 : Math.max(1,.83/aspect()));
+      oldFov = camera.fov, arrivingAspect = slideId === 'drClosing' ? root.clientWidth/Math.max(1,root.clientHeight) : aspect(),
+      scale = incoming.half*(incoming.pins ? 1.57 : 1)*(incoming.interior ? 1 : Math.max(1,.83/arrivingAspect)),
+      endFov = incoming.fov ?? 52,
+      orbitCamera = (target,basis,half,fov) => ({...basis,eye:target.map((n,i)=>n+basis.back[i]*half/Math.tan(fov*Math.PI/360))}),
+      path = savedCamera || incoming.camera ? cameraFlightPath(
+        savedCamera ?? orbitCamera(from.target,from,from.half,oldFov),
+        incoming.camera ?? orbitCamera(incoming.target,orbitBasis(incoming),scale,endFov)) : null;
     lastFrame = incoming;
     savedCamera = null;
     rideStarted = 0;
@@ -467,10 +491,11 @@ function initRationalePresentation(root, inputs) {
       const {mesh} = scene;
       camera.az = az+turn*t;
       camera.el = el+(incoming.el-el)*t;
-      camera.fov = oldFov+((incoming.fov ?? 52)-oldFov)*t;
+      camera.fov = oldFov+(endFov-oldFov)*t;
       camera.pan = camera.panX = 0;
       mesh.orbitPivot = drawingMix(from.target,incoming.target,t);
       camera.zoom = (from.half*(scale/from.half)**t)/baseViewHalf(mesh,camera,aspect());
+      if (t < 1 && path) savedCamera = path(t);
       if (t === 1) {
         savedCamera = incoming.camera;
         if (!savedCamera && incoming.look?.kind === 'swing' && !rideStarted) {
@@ -515,7 +540,19 @@ function initRationalePresentation(root, inputs) {
     views = publishedViews(id);
     chooser.replaceChildren(...views.map((view,i)=>new Option(view.label,String(i))));
     chooser.disabled = views.length === 1;
-    frame(0,animate,departure === 'fly' || departure === 'fade' ? departure : published.slides[id]?.arrival);
+    const arriving = published.slides[id]?.arrival ?? (id === 'drClosing' ? 'fly' : undefined);
+    frame(0,animate,departure === 'fly' || departure === 'fade' ? departure : arriving);
+    setClosingLayout(id === 'drClosing');
+  }
+
+  function setClosingLayout(closing) {
+    root.classList.toggle('dr-closing',closing);
+    readingPanel.inert = closing;
+    closingControls.hidden = !closing;
+    if (closing) {
+      panel.tabIndex = -1;
+      panel.focus({preventScroll:true});
+    }
   }
 
   function refresh() {
@@ -575,12 +612,13 @@ function initRationalePresentation(root, inputs) {
     cancelAnimationFrame(request);
     request = 0;
     panel.hidden = true;
+    setClosingLayout(false);
     root.classList.remove('dr-presenting');
     toggle.setAttribute('aria-pressed','false');
     toggle.textContent = 'Presentation mode';
     releaseWinter();
     releaseModelRenderer(canvas,context,renderer,fallback);
-    source = key = lightKey = scene = site = context = renderer = fallback = current = slideId = null;
+    source = key = lightKey = scene = site = context = renderer = fallback = current = slideId = lastFrame = savedCamera = null;
   }
   function open() {
     if (active) return;
@@ -596,6 +634,7 @@ function initRationalePresentation(root, inputs) {
   toggle.addEventListener('click',()=>active ? close() : open());
   chooser.onchange = ()=>frame(chooser.selectedIndex);
   root.querySelector('#drLiveReframe').onclick = ()=>frame(chooser.selectedIndex);
+  root.querySelector('#drClosingExit').onclick = ()=>{ close(); toggle.focus(); };
   adjust.onclick = ()=>{ splitControls.hidden = !splitControls.hidden; };
   splitPosition.oninput = splitAngle.oninput = frameSplit;
   root.querySelector('#drSplitReset').onclick = ()=>{
@@ -613,10 +652,13 @@ function initRationalePresentation(root, inputs) {
     stopFlight();
     present();
   },buttons:{},panLimit:WEST_VILLAGE_PLAN.terrainSize,minimumFrameHeight:1.5,zoomToPointer:true});
-  new ResizeObserver(present).observe(canvas);
+  new ResizeObserver(()=>{
+    if (!travel) present();
+  }).observe(canvas);
   for (const name of ['west-village-change','west-village-light','west-village-weather'])
     document.addEventListener(name,schedule);
-  registerModelMotion(panel,()=>scene && isVisible() ? {mesh:scene.mesh,context,renderer,cut:scene.cut,present,
+  registerModelMotion(panel,()=>scene && isVisible() ? {mesh:scene.mesh,context,renderer,cut:scene.cut,
+    present:()=>{ if (!travel) present(); },
     focusedMotion:Boolean(scene.motion?.firehallCue),
     tick:now=>{
       if (scene.mesh.dockStudy) return showDockOption(now);

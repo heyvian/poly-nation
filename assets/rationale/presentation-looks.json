@@ -94,6 +94,11 @@
     "weather": "partly",
     "minute": 665
   },
+  "drClosing": {
+    "season": "summer",
+    "weather": "partly",
+    "minute": 665
+  },
   "seasonComparison": {
     "season": "summer",
     "weather": "partly",

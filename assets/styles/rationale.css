@@ -171,25 +171,51 @@
 .dr-water-systems > div:nth-child(2) { --system-ink: #385c8b; }
 .dr-water-systems > div:nth-child(3) { --system-ink: #b26e4e; }
 .dr-live[hidden] { display: none; }
+.dr-closing-controls[hidden] { display: none; }
 @media screen {
   body.dr-open:has(.dr-presenting) { overflow: hidden; }
   body.dr-open:has(.dr-presenting) > .app-header { display: none; }
   .rationale.dr-presenting {
     display: grid;
-    grid-template-columns: repeat(2,minmax(0,1fr));
+    grid-template-columns: minmax(0,50%) minmax(0,1fr);
+    grid-template-rows: minmax(0,1fr);
     height: 100dvh;
     overflow: hidden;
     padding: 0;
+    transition: grid-template-columns 1.05s ease-in-out;
   }
   .dr-presenting .dr-wrap {
     overflow: auto;
     overscroll-behavior: contain;
     min-height: 0;
-    width: 100%;
+    width: 50vw;
     margin: 0;
     padding: 0 clamp(14px,2.1vw,32px) 28px;
     max-width: none;
+    transition: transform 1.05s ease-in-out;
   }
+  .rationale.dr-presenting.dr-closing { grid-template-columns: minmax(0,0%) minmax(0,1fr); }
+  .dr-presenting.dr-closing .dr-wrap { transform: translateX(-100%); }
+  .dr-presenting.dr-closing #drClosing { display: none; }
+  .dr-presenting.dr-closing .dr-slide[data-closing-outgoing] { display: block; }
+  .dr-presenting.dr-closing .dr-hero[data-closing-outgoing] { display: grid; }
+  .dr-presenting.dr-closing .dr-live { border: 0; grid-template-rows: 0 minmax(0,1fr) 0; }
+  .dr-presenting.dr-closing :is(.dr-live-tools,.dr-live-footer,.dr-split-controls) {
+    visibility: hidden;
+    overflow: hidden;
+    padding: 0;
+  }
+  .dr-closing-controls {
+    position: absolute;
+    z-index: 2;
+    inset: auto 12px 12px auto;
+    display: flex;
+    gap: 8px;
+    padding: 8px;
+    opacity: 0;
+    transition: opacity .18s ease;
+  }
+  .dr-closing-controls:is(:hover,:focus-within) { opacity: 1; }
   .dr-presenting .dr-reading-tools {
     position: sticky;
     top: 0;
@@ -210,6 +236,7 @@
   .dr-presenting .dr-wide-scroll { overflow-x: auto; }
   .dr-presenting .dr-wide-scroll .dr-svg { min-width: 565px; }
   .dr-live {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0,1fr);
     grid-template-rows: auto minmax(0,1fr) auto;
@@ -249,11 +276,22 @@
   }
 }
 @media screen and (max-width: 760px) {
-  .rationale.dr-presenting { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(160px,1.16fr) minmax(140px,1fr); }
+  .rationale.dr-presenting {
+    grid-template-columns: minmax(0,1fr);
+    grid-template-rows: minmax(0,53.7%) minmax(0,1fr);
+    transition-property: grid-template-rows;
+  }
+  .dr-presenting .dr-wrap { width: 100%; height: 53.7dvh; }
+  .rationale.dr-presenting.dr-closing { grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,0%) minmax(0,1fr); }
+  .dr-presenting.dr-closing .dr-wrap { transform: translateY(-100%); }
   .dr-live { border-left: 0; border-top: 1px solid #b8c7bb; }
   .dr-presenting .dr-top .dr-kicker { display: none; }
   .dr-presenting .dr-topic { flex-basis: 100%; }
   .dr-water-systems { grid-template-columns: 1fr; }
+}
+@media screen and (hover: none) { .dr-closing-controls { opacity: 1; } }
+@media screen and (prefers-reduced-motion: reduce) {
+  .rationale.dr-presenting, .dr-presenting .dr-wrap, .dr-closing-controls { transition: none; }
 }
 @media screen and (min-width: 1360px) {
   .dr-slide-deck .dr-wrap { padding-bottom: 16px; }
@@ -294,6 +332,7 @@
 }
 @media print {
   .dr-reading-tools, .dr-live { display: none !important; }
+  #drClosing.dr-section { display: none !important; }
   .dr-presenting .dr-wrap { overflow: visible; }
 }
 

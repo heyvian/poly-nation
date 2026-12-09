@@ -24,6 +24,13 @@ var slides: Array = []
 var slide_conditions: Dictionary = {}
 var main_view: Camera3D
 var main_screen: CanvasLayer
+var screen: Control
+var sheet: PanelContainer
+var live_column: VBoxContainer
+var playback_panel: PanelContainer
+var closing_menu: MenuButton
+var panel_motion: Tween
+var panel_reveal := 0.0
 var deck := Graphics.new()
 var fullscreen_button: Button
 var scroll: ScrollContainer
@@ -88,16 +95,16 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	main_view = scene_camera
 	main_screen = ui.get_child(0)
 	layer = 12
-	var screen := HBoxContainer.new()
+	screen = Control.new()
 	add_child(screen)
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	screen.add_theme_constant_override("separation",0)
 	screen.theme = ui.make_theme()
 
-	var sheet := PanelContainer.new()
-	sheet.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sheet = PanelContainer.new()
 	sheet.add_theme_stylebox_override("panel",Graphics.panel(Graphics.PAPER,17.0))
 	screen.add_child(sheet)
+	sheet.anchor_right = 0.5
+	sheet.anchor_bottom = 1.0
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation",10)
 	sheet.add_child(left)
@@ -167,16 +174,17 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	_style_control(fullscreen_button)
 	tools.add_child(fullscreen_button)
 
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation",0)
-	screen.add_child(right)
+	live_column = VBoxContainer.new()
+	live_column.add_theme_constant_override("separation",0)
+	screen.add_child(live_column)
+	live_column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	live_column.anchor_left = 0.5
 	stage = SubViewportContainer.new()
 	stage.stretch = true
 	stage.clip_contents = true
 	stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.add_child(stage)
+	live_column.add_child(stage)
 	viewport = SubViewport.new()
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	viewport.world_3d = main_view.get_world_3d()
@@ -213,11 +221,11 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	editor_panel.offset_right = -10
 	var editor_rows := VBoxContainer.new()
 	editor_panel.add_child(editor_rows)
-	var lower := PanelContainer.new()
-	lower.add_theme_stylebox_override("panel",ui.panel_style(SIDE_TOP))
-	right.add_child(lower)
+	playback_panel = PanelContainer.new()
+	playback_panel.add_theme_stylebox_override("panel",ui.panel_style(SIDE_TOP))
+	live_column.add_child(playback_panel)
 	var lower_rows := VBoxContainer.new()
-	lower.add_child(lower_rows)
+	playback_panel.add_child(lower_rows)
 	view_controls = HBoxContainer.new()
 	editor_rows.add_child(view_controls)
 	viewpoint = OptionButton.new()
@@ -330,6 +338,24 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	clock_row.add_child(edit_clock)
 	season_status = _label("",13,MUTED)
 	drone_controls.add_child(season_status)
+	closing_menu = MenuButton.new()
+	closing_menu.text = "Presentation"
+	closing_menu.focus_mode = Control.FOCUS_ALL
+	closing_menu.theme = screen.theme
+	_style_control(closing_menu)
+	closing_menu.add_theme_stylebox_override("normal",Graphics.panel(Graphics.PAPER,8.0))
+	screen.add_child(closing_menu)
+	closing_menu.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT,Control.PRESET_MODE_MINSIZE,14)
+	closing_menu.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	closing_menu.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	closing_menu.offset_right = -12
+	closing_menu.offset_bottom = -12
+	var closing_actions := closing_menu.get_popup()
+	for action in ["Previous slide","Edit presentation","Export web views","Full screen","Exit presentation"]:
+		closing_actions.add_item(action)
+	closing_actions.id_pressed.connect(_closing_action)
+	closing_menu.hide()
+	screen.resized.connect(func(): _reveal_panel(panel_reveal))
 	_sync_edit_controls()
 	view_hint = PanelContainer.new()
 	view_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -386,6 +412,37 @@ func _sync_edit_controls() -> void:
 	view_controls.visible = not editing_view
 	transition_controls.visible = not editing_view
 	drone_controls.visible = editing_view
+	var actions := closing_menu.get_popup()
+	actions.set_item_text(1,edit_button.text)
+	actions.set_item_disabled(2,not editing_presentation or editing_view)
+	closing_menu.modulate.a = 1.0 if editing_presentation else 0.0
+
+func _closing_action(action: int) -> void:
+	match action:
+		0: _navigate(current-1)
+		1: _toggle_editing()
+		2: web_views_requested.emit(web_view_settings())
+		3: fullscreen_requested.emit()
+		4: close()
+
+func _reveal_panel(value: float) -> void:
+	panel_reveal = value
+	sheet.offset_left = -screen.size.x*.5*value
+	sheet.offset_right = sheet.offset_left
+	live_column.anchor_left = .5*(1.0-value)
+	sheet.visible = value<1.0
+	closing_menu.visible = value>=1.0
+
+func _closing_layout(closing: bool, animate: bool) -> void:
+	if panel_motion and panel_motion.is_valid():
+		panel_motion.kill()
+	playback_panel.visible = not closing
+	var reveal := 1.0 if closing else 0.0
+	if not animate or is_equal_approx(panel_reveal,reveal):
+		_reveal_panel(reveal)
+		return
+	panel_motion = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	panel_motion.tween_method(_reveal_panel,panel_reveal,reveal,1.15)
 
 func _toggle_editing() -> void:
 	if editing_view:
@@ -405,6 +462,7 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 	slides = content.filter(func(slide: Dictionary): return slide.id != "dr07").duplicate(true)
 	var selected := "dr08" if initial == "dr07" else initial
 	_add_water_city_origin()
+	_add_closing_slide()
 	warmed = false
 	topic.clear()
 	current = 0
@@ -433,6 +491,16 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == selected:
 			current = index
+
+func _add_closing_slide() -> void:
+	if slides.is_empty() or slides.any(func(slide: Dictionary): return slide.id == "drClosing"):
+		return
+	# Reuse the fitted overview in older cached decks.
+	var cover_index := slides.find_custom(func(slide: Dictionary): return slide.id == "drTitle")
+	var views: Array = slides[maxi(0,cover_index)].views.duplicate(true)
+	if views.size()>1 and cover_index>=0:
+		views.reverse()
+	slides.append({"id":"drClosing","topic":"Closing view","title":"Poly Nation","blocks":[],"views":views})
 
 func _unnumbered_label(value: String) -> String:
 	if value.length()>3 and value.left(2).is_valid_int() and value[2] == " ":
@@ -636,13 +704,15 @@ func open() -> void:
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_show_slide(current,false)
 	_sync_prep()
-	topic.grab_focus()
+	if sheet.visible:
+		topic.grab_focus()
 
 func close() -> void:
 	if not active:
 		return
 	_stop_rehearsal()
 	_stop_motion()
+	_closing_layout(false,false)
 	_end_drone()
 	reset_playback_camera()
 	set_playback_status("")
@@ -681,6 +751,10 @@ func handle(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func update(delta := 0.0) -> void:
+	if closing_menu.visible:
+		var show_controls := editing_presentation or closing_menu.has_focus() or closing_menu.get_popup().visible or \
+			closing_menu.get_global_rect().grow(13.0).has_point(screen.get_global_mouse_position())
+		closing_menu.modulate.a = 1.0 if show_controls else 0.0
 	if editing_view and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and get_window().has_focus():
 		flight.fly(camera,delta,Drone.controls(),Input.is_physical_key_pressed(KEY_SHIFT))
 	if seated and not flying and not editing_view and get_window().has_focus():
@@ -809,6 +883,7 @@ func _style_control(control: Control) -> void:
 
 func set_fullscreen(fullscreen: bool) -> void:
 	fullscreen_button.text = "Exit full screen" if fullscreen else "Full screen"
+	closing_menu.get_popup().set_item_text(3,fullscreen_button.text)
 
 func _navigate(index: int) -> void:
 	_stop_rehearsal()
@@ -819,18 +894,24 @@ func _show_slide(index: int, animate: bool) -> void:
 	var from := current
 	current = clampi(index,0,slides.size()-1)
 	var slide: Dictionary = slides[current]
+	var closing: bool = slide.id == "drClosing"
 	topic.select(current)
 	previous.disabled = current == 0
 	next.disabled = current == slides.size()-1
 	var has_cover: bool = slides.size()>1 and slides[0].id=="drTitle" and slides[1].id=="drWaterCity"
 	position_label.text = "Cover" if has_cover and current==0 else "%d / %d" % [
 		current+int(not has_cover),slides.size()-int(has_cover)]
-	deck.show_slide(slide,deck.size.x)
+	if not closing:
+		deck.show_slide(slide,deck.size.x)
 	scroll.set_deferred("scroll_vertical",0)
 	_refresh_views()
 	transition.select(_transition())
 	departure.select(_departure(current))
+	if not animate:
+		_closing_layout(closing,false)
 	_frame(0,animate,_move_transition(from,current))
+	if animate:
+		_closing_layout(closing,true)
 
 func _views() -> Array:
 	var slide: Dictionary = slides[current]
