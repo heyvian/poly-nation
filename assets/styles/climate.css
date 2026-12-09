@@ -173,6 +173,16 @@ body.climate-open .header-actions > :not(.workspace-nav) {
   font-weight: 650;
   margin: 0.1rem 0.4rem 0.4rem;
 }
+#climateTemperatureKey {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.8rem;
+}
 .climate-diagram-note {
   grid-column: 1 / -1;
   margin: 0;

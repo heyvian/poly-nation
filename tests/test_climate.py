@@ -133,6 +133,32 @@ with serve_lab(root) as url, sync_playwright() as p:
     expect(page.locator('#climateDay')).to_have_value('hot')
     expect(page.locator('#climateFins')).to_have_value('tracking')
 
+    linked = page.evaluate('''() => {
+      restoreProjectInputs(POLY_NATION_DEFAULT_PROJECT);
+      climateSelection.floor = 0;
+      climateWorkspace.open(model);
+      const placed = siteWorkspace.designModel(model), windows = climateRoomWindows(placed),
+        context = climateDiagramContext(placed, windows), wet = placed.sitePlan.canalAtrium,
+        count = document.querySelectorAll('#climatePlan [data-climate-windows] polyline').length,
+        offset = Math.hypot(...context.at(0)), section = document.querySelector('#climateSection'),
+        withWindows = runClimateStudy(placed, {windows}),
+        withoutWindows = runClimateStudy(placed, {windows:placed.layers.map(()=>[])});
+      return {
+        currentPlacement: Math.abs(context.site.angle*180/Math.PI-104)<.01 && context.floors.length===7 &&
+          document.querySelector('#climatePlacement').textContent.includes('104°'),
+        actualCut: offset>.1 && document.querySelector('#climatePlan [data-climate-cut]') &&
+          section.querySelector('[data-climate-section-water]'),
+        publicDock: wet.portal.dockLength>10 && document.querySelector('#climatePlan [data-climate-dock]') &&
+          document.querySelector('#climatePlan [data-climate-walk]'),
+        fittedWindows: count>0 && count===windows[0].length &&
+          Math.abs(climateSum(withWindows.controlled[13].zones,'heat')-
+            climateSum(withoutWindows.controlled[13].zones,'heat'))>.001,
+        defaultFins: document.querySelector('#climateFins').value==='open' &&
+          section.textContent.includes('Fixed-open fins')
+      };
+    }''')
+    assert all(bool(value) for value in linked.values()), linked
+
     page.set_viewport_size({'width': 360, 'height': 780})
     widths = page.evaluate('''() => [document.documentElement, document.querySelector('#climatePhase')]
       .map(element => [element.scrollWidth, element.clientWidth])''')

@@ -170,7 +170,18 @@ function climateSensibleVent(area, wind, height, outside, inside) {
     0.12 * 2 * 9.81 * height * Math.abs(outside - inside) / Math.max(245, outside + 273.15));
 }
 
-function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
+function climateRoomWindows(model) {
+  const plans = coreProgrammePlans(model), climbing = planAtriumClimbing(model), floors = model.layers.map(()=>[]);
+  for (const room of model.rooms) {
+    const detail = plans.get(room), entry = room.facadeFacing && (!room.sharedLobby || detail?.directEntry)
+      ? Math.min(.6/room.r,(room.end-room.start)*.28) : 0;
+    const opening = coreRoomWindow(model,room,detail?.use,buildStorey(model,room.f),entry,climbing);
+    if (opening) floors[room.f].push({...opening,radius:room.r});
+  }
+  return floors;
+}
+
+function runClimateStudy(model, { day = 'cold', glass = 'triple', windows = climateRoomWindows(model) } = {}) {
   const envelope = climateEnvelope(model, day === 'cold'), weather = climateWeatherDay(day), glazing = CLIMATE_GLAZING[glass] ?? CLIMATE_GLAZING.triple,
     { floors, pitch, r, court, geometry, roofArea, deckArea, opaqueFraction, bearing, glazingArea, residualOpenArea, openingArea } = envelope,
     count = 2 * floors, dt = 3600 / CLIMATE_STEPS,
@@ -178,6 +189,17 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
     canalGlass = CLIMATE_GLAZING.double,
     top = count - 1, roofHeight = floors * pitch,
     tempering = day === 'cold' && envelope.atriumHeat === 'tempered',
+    partitions = geometry.map((zone,f)=>{
+      const wall = (1-zone.edge)*r*TAU*pitch;
+      let opening = 0, cheeks = 0;
+      for (const window of windows[f]) {
+        const height = window.top-window.bottom;
+        opening += (window.end-window.start)*window.radius*height;
+        if (window.style==='bay') cheeks += 2*.48*height;
+      }
+      const glazing = Math.min(wall,opening);
+      return (wall-glazing)*.42 + (glazing+cheeks)*1.7;
+    }),
     atriumHeater = geometry.map((zone, f) => 45 * Math.max(0, zone.ringArea-zone.area) + court * (!f ? 0.18 : 0.075) * 1000),
     capacities = [...geometry.map(q => q.area * 112000 + q.volume * AIR_HEAT_CAPACITY),
       ...geometry.map((q, f) => court * (f ? 26000 : 69000) +
@@ -224,7 +246,7 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple' } = {}) {
           ambient(atrium, AIR_HEAT_CAPACITY * court * pitch * 0.24 / 3600, outside);
           const openPerimeter = zone.edge * r * TAU;
           connect(f, atrium, AIR_HEAT_CAPACITY * openPerimeter * pitch * 0.0045 *
-            (1 + 0.15 * Math.sqrt(Math.abs(air - atriumAir))) + (1 - zone.edge) * r * TAU * pitch * 0.42);
+            (1 + 0.15 * Math.sqrt(Math.abs(air - atriumAir))) + partitions[f]);
           if (f) {
             connect(f - 1, f, zone.area * 0.32);
             connect(atrium - 1, atrium, AIR_HEAT_CAPACITY * court * pitch * 1.7 / 3600);
@@ -439,105 +461,176 @@ function climateTemperatureColor(value) {
   return 'rgb(' + stops[i].map((v, channel) => Math.round(v + (stops[i + 1][channel] - v) * k)).join(',') + ')';
 }
 
-function climateDiagramContext(placed) {
-  const site = placed.sitePlan, section = site?.rows?.reduce((a, b) =>
-    Math.abs(a.offset) <= Math.abs(b.offset) ? a : b),
-    azimuth = site && section ? section.angle - site.angle : placed.lobby.angle,
-    water = site ? [...(site.surface?.existing ?? []), ...(site.surface?.proposed ?? [])].filter(poly =>
-      Math.max(...poly.map(p => p[0])) >= site.position[0] - placed.R && Math.min(...poly.map(p => p[0])) <= site.position[0] + placed.R &&
-      Math.max(...poly.map(p => p[1])) >= site.position[1] - placed.R && Math.min(...poly.map(p => p[1])) <= site.position[1] + placed.R) : [];
-  const extent = placed.R + MODULE.depth, scale = 143 / extent;
-  return { placed, site, section, azimuth, scale, water };
+function climateDiagramContext(placed, windows) {
+  const site = placed.sitePlan, {r,R} = placed, extent = dockFootRadius(placed)+MODULE.depth,
+    row = site?.rows?.reduce((a,b)=>Math.abs(a.offset)<=Math.abs(b.offset) ? a : b),
+    azimuth = row ? row.angle-site.angle : placed.lobby.angle,
+    sin = Math.sin(site?.angle ?? 0), cos = Math.cos(site?.angle ?? 0), [ox,oz] = site?.position ?? [0,0],
+    local = ([x,z])=>[(x-ox)*cos+(z-oz)*sin,(z-oz)*cos-(x-ox)*sin],
+    at = row ? t=>local(row.at(t)) : siteLine([0,0],azimuth),
+    [sx,sz] = at(0), dx = Math.cos(azimuth), dz = Math.sin(azimuth),
+    outline = coreOutline(placed),
+    arc = (radius,a,b)=>coreBoundaryAngles(outline,a,b).map(angle=>{
+      const distance = coreBoundaryRadius(placed,radius,angle);
+      return [distance*Math.cos(angle),distance*Math.sin(angle)];
+    }),
+    wet = row ? site.water.spans(row.at,-extent,extent) : [],
+    surface = [...(site?.surface?.existing ?? []),...(site?.surface?.proposed ?? [])].filter(poly=>
+      Math.max(...poly.map(p=>p[0]))>=ox-extent && Math.min(...poly.map(p=>p[0]))<=ox+extent &&
+      Math.max(...poly.map(p=>p[1]))>=oz-extent && Math.min(...poly.map(p=>p[1]))<=oz+extent).map(poly=>poly.map(local)),
+    aperture = (site?.canalAtrium?.faces ?? []).map(face=>face.map(([x,,z])=>local([x,z]))),
+    portal = site?.canalAtrium?.portal, stair = portal?.stair,
+    dock = stair ? [portal.near,portal.near+portal.dockLength].flatMap((distance,i)=>
+      (i ? [1.56,0] : [0,1.56]).map(side=>{
+        const [x,,z] = portal.point(stair.side*distance,side);
+        return local([x,z]);
+      })) : [],
+    walk = (site?.publicCutThrough ?? []).map(([x,,z])=>local([x,z]));
+  // Intersect the fitted room footprints with the same line shown on the plan.
+  function cuts(polygon) {
+    const crossings = [], projected = polygon.map(([x,z])=>[(x-sx)*dx+(z-sz)*dz,(z-sz)*dx-(x-sx)*dz]);
+    for (const [i,[a,side]] of projected.entries()) {
+      const [b,next] = projected[(i+1)%projected.length];
+      if ((side>0)!==(next>0)) crossings.push(a+(b-a)*side/(side-next));
+    }
+    crossings.sort((a,b)=>a-b);
+    return crossings.flatMap((from,i)=>i%2 || !(crossings[i+1]-from>.01) ? [] : [[from,crossings[i+1]]]);
+  }
+  const floors = placed.layers.map((_,f)=>{
+    const rooms = placed.rooms.filter(room=>room.f===f).map(room=>
+      [...arc(room.r,room.start,room.end),...arc(room.R,room.start,room.end).reverse()]);
+    const modules = placed.slots.filter(slot=>slot.f===f && dockInUse(slot) && !slot.blocked).map(slot=>{
+      const half = MODULE.width/2, edge = coreBoundaryRadius(placed,R,slot.angle),
+        left = siteLine([0,0],slot.angle,-half), right = siteLine([0,0],slot.angle,half),
+        body = [left(edge),left(extent),right(extent),right(edge)];
+      return {deck:slot.p===EMPTY && slot.use!=='retail',body,cut:cuts(body)};
+    });
+    return {rooms,modules,cutRooms:rooms.flatMap(cuts),
+      glazing:windows[f].map(window=>arc(window.radius-(window.style==='bay' ? .48 : 0),window.start,window.end)),
+      storey:buildStorey(placed,f)};
+  });
+  const outer = arc(R,0,TAU), inner = arc(r,0,TAU);
+  return {placed,site,offset:Math.hypot(sx,sz),azimuth,at,outer,inner,wet,surface,aperture,dock,walk,floors,
+    cutDock:cuts(dock),dockLevel:stair?.dockLevel,extent};
 }
 
 function climateDiagrams(result, context, row, floor, sun, hour) {
-  const { placed, site, section, azimuth, scale, water } = context,
-    { envelope } = result, { r, R, pitch } = envelope, value = row.zones[floor],
-    planPoint = (x, z) => [210 + scale * x, 148 + scale * z],
-    px = (dist, angle) => planPoint(dist * Math.cos(angle), dist * Math.sin(angle)),
-    points = list => list.map(p => p.map(v => v.toFixed(1)).join(',')).join(' '),
+  const {placed,site,offset,azimuth,at,outer,inner,wet,surface,aperture,dock,walk,floors,cutDock,dockLevel,extent} = context,
+    {envelope} = result, {r,R} = envelope, value = row.zones[floor], here = floors[floor],
+    planScale = 122/extent, planPoint = (x,z)=>[210+planScale*x,148+planScale*z],
+    px = (dist,angle)=>planPoint(dist*Math.cos(angle),dist*Math.sin(angle)),
+    points = list=>list.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1)).join(' '),
+    group = (svg,attributes={})=>studyMark(svg,'g',attributes),
+    rect = (svg,x,y,width,height,attributes)=>studyMark(svg,'rect',{x,y,width,height,...attributes}),
+    stroke = (svg,list,color,width,attributes={})=>studyMark(svg,'polyline',
+      {points:points(list),fill:'none',stroke:color,'stroke-width':width,...attributes}),
+    label = (svg,x,y,text,attributes={})=>studyMark(svg,'text',{x,y,'text-anchor':'middle',...attributes},text),
+    poly = (svg,list,attributes={})=>studyMark(svg,'polygon',{points:points(list.map(p=>planPoint(...p))),...attributes}),
     coreInk = climateTemperatureColor(value.core), atriumInk = climateTemperatureColor(value.atrium),
-    sunAngle = sun.azimuth + Math.PI / 2 - envelope.bearing,
-    [[sx, sy], [ex, ey]] = [px(R + 9, sunAngle), px(R - 7, sunAngle)],
-    [[a, b], [c, d]] = [px(R + 6, azimuth), px(-R - 6, azimuth)],
-    north = Math.PI / 2 - envelope.bearing,
-    modules = placed.slots.filter(slot => slot.f === floor && !slot.blocked && dockInUse(slot)).map(slot => {
-      const corners = siteModuleFootprint(placed, slot, [0, 0], 0).corners;
-      return `<polygon points="${points(corners.map(([x,z]) => planPoint(x,z)))}" fill="#dbe0d5" stroke="#627568"/>`;
-    }).join(''),
-    waterFill = water.map(poly => {
-      const cos = Math.cos(site.angle), sin = Math.sin(site.angle), [ox, oz] = site.position;
-      return `<polygon points="${points(poly.map(([x,z]) => planPoint((x-ox)*cos+(z-oz)*sin, (z-oz)*cos-(x-ox)*sin)))}"/>`;
-    }).join('');
-  $('climatePlan').innerHTML = `
-    <title>${climateLevel(floor)} · ${climateClock(hour)} MST</title>
-    <defs><clipPath id="climateMapClip"><rect x="16" y="14" width="388" height="263" rx="5"/></clipPath>
-    <marker id="climatePlanArrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0l7 3.5-7 3.5Z" fill="#9b5b22"/></marker></defs>
-    <g clip-path="url(#climateMapClip)">
-    <rect x="16" y="14" width="388" height="263" fill="#f0eee6"/>
-    <g fill="#87b3bf" opacity=".64">${waterFill}</g>
-    ${modules}
-    <circle cx="210" cy="148" r="${R * scale}" fill="${coreInk}" stroke="#425349" stroke-width="1.4"/>
-    <circle cx="210" cy="148" r="${r * scale}" fill="${atriumInk}" stroke="#425349" stroke-width="1.2"/>
-    <path d="M${a} ${b}L${c} ${d}" stroke="#455b57" stroke-width="1.3" stroke-dasharray="4 4"/>
-    ${[[a,b],[c,d]].map(([x,y])=>`<text x="${x}" y="${y-5}" text-anchor="middle" font-weight="700" paint-order="stroke" stroke="#fffefa" stroke-width="4">A</text>`).join('')}
-    ${sun.altitude > 0 ? `<path d="M${sx} ${sy}L${ex} ${ey}" stroke="#9b5b22" stroke-width="2.6" marker-end="url(#climatePlanArrow)"/>` : ''}
-    </g>
-    <path d="M37 37l${13 * Math.cos(north)} ${13 * Math.sin(north)}" stroke="#263e39" stroke-width="2"/>
-    <text x="${37 + 18 * Math.cos(north)}" y="${41 + 18 * Math.sin(north)}" text-anchor="middle">N</text>
-    <rect x="131" y="126" width="158" height="46" fill="#fffefa" opacity=".94" rx="4"/>
-    <text x="210" y="144" text-anchor="middle">Atrium edge ${climateTemp(value.atrium)}</text>
-    <text x="210" y="161" text-anchor="middle">${climateQuantity(value.lux)} lx</text>
-    <text x="210" y="263" text-anchor="middle" paint-order="stroke" stroke="#fffefa" stroke-width="4">Core ${climateTemp(value.core)}</text>`;
+    sunAngle = sun.azimuth+Math.PI/2-envelope.bearing, north = Math.PI/2-envelope.bearing,
+    canalGlazed = envelope.glazingArea>.5 && site?.canalAtrium?.floorGlass,
+    plan = $('climatePlan'), section = $('climateSection');
+  function drawSun(svg,id,from,to) {
+    const defs = studyMark(svg,'defs',{}), arrow = studyMark(defs,'marker',
+      {id,markerWidth:7,markerHeight:7,refX:6,refY:3.5,orient:'auto'});
+    studyMark(arrow,'path',{d:'M0 0l7 3.5-7 3.5Z',fill:'#9b5b22'});
+    stroke(svg,[from,to],'#9b5b22',2.3,{'marker-end':'url(#'+id+')'});
+  }
+  plan.replaceChildren();
+  studyMark(plan,'title',{},climateLevel(floor)+' · '+climateClock(hour)+' MST');
+  const clip = studyMark(studyMark(plan,'defs',{}),'clipPath',{id:'climateMapClip'});
+  rect(clip,16,14,388,263,{rx:5});
+  const map = group(plan,{'clip-path':'url(#climateMapClip)'});
+  rect(map,16,14,388,263,{fill:'#f0eee6'});
+  const water = group(map,{fill:'#a7c5cb'});
+  for (const p of surface) poly(water,p);
+  for (const {body,deck} of here.modules) poly(map,body,
+    {fill:deck ? '#dee6db' : '#b9c6ba',stroke:'#627568','stroke-dasharray':deck ? '2 1.5' : 'none','data-climate-module':''});
+  poly(map,outer,{fill:atriumInk,stroke:'#425349','stroke-width':1.3});
+  poly(map,inner,{fill:'none',stroke:'#425349','stroke-width':.8,'stroke-dasharray':'2 2'});
+  const rooms = group(map,{'data-climate-rooms':'',fill:coreInk,stroke:'#77624e','stroke-width':.6});
+  for (const room of here.rooms) poly(rooms,room);
+  const glazing = group(map,{'data-climate-windows':''});
+  for (const glazingArc of here.glazing) stroke(glazing,glazingArc.map(p=>planPoint(...p)),'#177d89',2);
+  if (floor===0) {
+    const opening = group(map,{'data-climate-aperture':'',fill:canalGlazed ? '#c1e0df' : '#7faeba'});
+    for (const face of aperture) poly(opening,face);
+    if (dock.length) poly(map,dock,{'data-climate-dock':'',fill:'#bb9366',stroke:'#735b44','stroke-width':.6});
+    if (walk.length) stroke(map,walk.map(p=>planPoint(...p)),'#fff0cc',2.2,{'data-climate-walk':''});
+  }
+  const ends = [-extent-2,extent+2].map(d=>planPoint(...at(d)));
+  stroke(map,ends,'#455b57',1.4,{'stroke-dasharray':'4 4','data-climate-cut':''});
+  for (const [x,y] of ends) label(map,x,y-5,'A',{'font-weight':700,'paint-order':'stroke',stroke:'#fffefa','stroke-width':4});
+  if (sun.altitude>0) drawSun(map,'climatePlanArrow',px(R+12,sunAngle),px(R-3,sunAngle));
+  const compass = (length,side=0)=>[42+length*Math.cos(north)-side*Math.sin(north),42+length*Math.sin(north)+side*Math.cos(north)];
+  stroke(plan,[compass(0),compass(14)],'#263e39',1.5);
+  studyMark(plan,'polygon',{points:points([compass(16),compass(10,-3),compass(10,3)]),fill:'#263e39'});
+  const [nx,ny] = compass(24);
+  label(plan,nx,ny+3,'N');
+  rect(plan,244,25,150,43,{rx:4,fill:'#fffefa',opacity:.92});
+  label(plan,319,42,'Atrium edge '+climateTemp(value.atrium));
+  label(plan,319,58,climateQuantity(value.lux)+' lx');
+  label(plan,210,263,'Core '+climateTemp(value.core),{'paint-order':'stroke',stroke:'#fffefa','stroke-width':4});
 
-  const x = pos => 225 + 160 * pos / R, roofY = envelope.floors * pitch,
-    step = Math.min(8.1, 151 / roofY), y = level => 228 - step * level,
-    roofRise = Math.max(0.8, Math.tan(envelope.slope) * (r - Math.sqrt(envelope.deckArea / Math.PI))),
-    roofInner = Math.min(r * 0.91, Math.sqrt(envelope.deckArea / Math.PI)),
-    floorBands = row.zones.map((zone, f) => {
-      const upper = y((f + 1) * pitch), lower = y(f * pitch), h = lower - upper,
-        stroke = floor === f ? '#304940' : '#819087', core = climateTemperatureColor(zone.core);
-      return `<g data-level="${f}" stroke="${stroke}" stroke-width="${floor === f ? 1.6 : 0.7}">
-        <title>${climateLevel(f)} · ${climateTemp(zone.core)} core · ${climateTemp(zone.atrium)} atrium edge</title>
-        <rect x="${x(-R)}" y="${upper}" width="${x(-r)-x(-R)}" height="${h}" fill="${core}"/>
-        <rect x="${x(-r)}" y="${upper}" width="${x(r)-x(-r)}" height="${h}" fill="${climateTemperatureColor(zone.atrium)}" fill-opacity=".69" stroke="none"/>
-        <rect x="${x(r)}" y="${upper}" width="${x(R)-x(r)}" height="${h}" fill="${core}"/>
-        </g>`;
-    }).join(''),
-    roof = (side, i) => {
-      const u = i / 16, v = (i + 1) / 16, shaded = Math.floor(v * 16 * envelope.opaqueFraction) > Math.floor(u * 16 * envelope.opaqueFraction);
-      return `<path d="M${x(side * (r + (roofInner-r)*u))} ${y(roofY + roofRise*u)}L${x(side * (r + (roofInner-r)*v))} ${y(roofY + roofRise*v)}"
-        stroke="${shaded ? '#4c665f' : '#72a7ae'}" stroke-width="4"/>`;
-    },
-    waterLevel = site ? Math.min(0, site.water.level - site.floor) : 0,
-    hasOpening = envelope.openingArea > 0 && site,
-    channel = hasOpening && section ? site.water.spans(section.at, -R, R).sort((a,b) => b[1]-b[0]-a[1]+a[0])[0] : null,
-    opening = channel,
-    side = Math.sign(Math.cos(sunAngle - azimuth)) || 1, direction = Math.max(0.25, Math.abs(Math.cos(sunAngle - azimuth))),
-    arrowSpan = 46 * Math.cos(Math.max(0, sun.altitude)) * direction, arrowRise = 46 * Math.sin(Math.max(0, sun.altitude)),
-    cutX = x(side * r * 0.65), cutY = y(roofY + 0.55 * roofRise) - 4;
-  $('climateSection').innerHTML = `
-    <title>Atrium section A–A · ${climateClock(hour)} MST</title>
-    <defs><marker id="climateSectionArrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0l7 3.5-7 3.5Z" fill="#9b5b22"/></marker></defs>
-    <rect x="22" y="224" width="406" height="42" fill="#e7e5d9"/>
-    ${floorBands}
-    ${[-1,1].flatMap(s => Array.from({length:16}, (_,i) => roof(s,i))).join('')}
-    <path d="M${x(-roofInner)} ${y(roofY+roofRise)}H${x(roofInner)}" stroke="#4c665f" stroke-width="4"/>
-    <path d="M${x(-r)} ${y(roofY)}H${x(-R)}M${x(r)} ${y(roofY)}H${x(R)}" stroke="#4c665f" stroke-width="4"/>
-    ${opening ? `<rect x="${x(opening[0])}" y="${y(waterLevel)}" width="${x(opening[1])-x(opening[0])}" height="14" fill="#7db1bd"/>
-      <path d="M${x(opening[0])} ${y(waterLevel)}V228M${x(opening[1])} ${y(waterLevel)}V228" stroke="#526f6a"/>
-      ${site.canalAtrium.floorGlass && envelope.glazingArea > 0 ?
-        `<path data-canal-envelope="glazed" d="M${x(opening[0])} 228H${x(opening[1])}" stroke="#368897" stroke-width="2.4"/>` : ''}
-      ` : ''}
-    ${sun.altitude > 0 ? `<path d="M${cutX+side*arrowSpan} ${cutY-arrowRise}L${cutX} ${cutY}" stroke="#9b5b22" stroke-width="2.3" marker-end="url(#climateSectionArrow)"/>` : ''}
-    <text x="225" y="18" text-anchor="middle">A–A · Canopy ${climateQuantity(envelope.opaqueFraction * 100)}% insulated · ${result.roofU.toFixed(2)} W/(m²·K)</text>
-    <text x="225" y="284" text-anchor="middle">${hasOpening ? climateQuantity(envelope.residualOpenArea) + ' m² open air · ' +
-      climateQuantity(envelope.glazingArea) + ' m² canal glazing in the model' : 'Ground floor · no canal exposure at the atrium'}</text>`;
-  const light = sun.altitude > 0 ?
-    `Sun ${Math.round(sun.altitude * 180 / Math.PI)}° above the horizon · ${climateQuantity(row.roofSolar)} kW through the canopy` : 'Sun below the horizon';
-  $('climateTemperatureKey').innerHTML = [-24, 4.5, 33].map(temperature =>
-    `<li><i class="dot" style="background-color:${climateTemperatureColor(temperature)}"></i>${climateQuantity(temperature)} °C</li>`).join('');
-  $('climateDiagramNote').textContent = `${light}. The dashed line on the plan locates section A–A. Broad colour bands show the estimated zone temperatures. The segmented roof line distinguishes insulation from glazing.${hasOpening && !opening ? ' The canal opening lies outside this cut.' : ''}`;
+  const chord = radius=>Math.sqrt(Math.max(0,radius**2-offset**2)),
+    outerCut = chord(R), atriumCut = chord(r), roof = placed.feature.ride?.roofPitch, ground = floors[0].storey.base,
+    eave = roof?.canopyEaveY ?? placed.roofPlan.y, ridge = roof?.ridgeGlazingY ?? roof?.canopyRidgeY ?? eave,
+    roofInner = chord(Math.sqrt(envelope.deckArea/Math.PI)),
+    waterLevel = site ? Math.min(0,site.water.level-site.floor) : 0,
+    x = t=>225+193*t/extent, step = Math.min(8.1,157/Math.max(5,ridge-ground)), y = level=>226-step*level,
+    zoneRect = (svg,a,b,bottom,top,attributes)=>b>a && top>bottom &&
+      rect(svg,x(a),y(top),x(b)-x(a),y(bottom)-y(top),attributes),
+    levelLine = (svg,a,b,level,color,width,attributes)=>stroke(svg,[[x(a),y(level)],[x(b),y(level)]],color,width,attributes),
+    gaps = wet.map(([a,b])=>[Math.max(a,-atriumCut),Math.min(b,atriumCut)]).filter(([a,b])=>b>a);
+  section.replaceChildren();
+  studyMark(section,'title',{},'Atrium section A–A · '+climateClock(hour)+' MST');
+  rect(section,22,226,406,39,{fill:'#e7e5d9'});
+  for (const [a,b] of wet) {
+    zoneRect(section,a,b,waterLevel-1.7,0,{fill:'#f8f8f1'});
+    zoneRect(section,a,b,waterLevel-1.7,waterLevel,{fill:'#7faeba','data-climate-section-water':''});
+  }
+  for (const [f,{storey,cutRooms,modules}] of floors.entries()) {
+    const bottom = storey.base-ground, top = storey.soffit-ground, zone = row.zones[f],
+      edge = f===floor ? '#304940' : '#819087', level = group(section,{'data-level':f});
+    studyMark(level,'title',{},climateLevel(f)+' · '+climateTemp(zone.core)+' core · '+climateTemp(zone.atrium)+' atrium edge');
+    const circulationTop = (floors[f+1]?.storey.base ?? eave)-ground;
+    zoneRect(level,-outerCut,outerCut,bottom,circulationTop,{fill:climateTemperatureColor(zone.atrium),'fill-opacity':.66});
+    for (const [a,b] of cutRooms) zoneRect(level,a,b,bottom,top,{fill:climateTemperatureColor(zone.core),stroke:edge,'stroke-width':.65});
+    for (const {cut,deck} of modules) for (const [a,b] of cut)
+      zoneRect(level,b<=0 ? a : Math.max(a,outerCut),b<=0 ? Math.min(b,-outerCut) : b,
+        deck ? bottom-.18 : bottom,deck ? bottom+.04 : top,{fill:deck ? '#849c91' : '#d7e0d5',stroke:edge,'stroke-width':.65});
+    levelLine(level,-outerCut,-atriumCut,bottom,edge,f===floor ? 1.9 : 1.1);
+    levelLine(level,atriumCut,outerCut,bottom,edge,f===floor ? 1.9 : 1.1);
+  }
+  if (atriumCut>roofInner) for (const side of [-1,1]) for (let i=0;i<16;i++) {
+    const u = i/16, v = (i+1)/16, shaded = Math.floor((i+1)*envelope.opaqueFraction)>Math.floor(i*envelope.opaqueFraction),
+      roofPoint = t=>[x(side*(atriumCut+(roofInner-atriumCut)*t)),y(eave-ground+(ridge-eave)*t)];
+    stroke(section,[roofPoint(u),roofPoint(v)],shaded ? '#4c665f' : '#72a7ae',3.5);
+  }
+  levelLine(section,-roofInner,roofInner,ridge-ground,'#4c665f',3.5);
+  levelLine(section,-outerCut,-atriumCut,eave-ground,'#4c665f',3);
+  levelLine(section,atriumCut,outerCut,eave-ground,'#4c665f',3);
+  if (atriumCut>5) label(section,225,y((eave-ground)*.70),'Atrium');
+  if (canalGlazed) for (const [a,b] of gaps) levelLine(section,a,b,0,'#368897',2.4,{'data-canal-envelope':'glazed'});
+  for (const [a,b] of cutDock) levelLine(section,a,b,dockLevel-site.floor,'#ad8052',2.8,{'data-climate-section-dock':''});
+  if (sun.altitude>0) {
+    const projection = Math.cos(sunAngle-azimuth), end = [x((Math.sign(projection)||1)*atriumCut*.65),y((ridge+eave)*.5-ground)-3];
+    drawSun(section,'climateSectionArrow',[end[0]+42*Math.cos(sun.altitude)*projection,end[1]-42*Math.sin(sun.altitude)],end);
+  }
+  const finLabel = {none:'No fins',open:'Fixed-open fins',shade:'Sun-blocking fins',tracking:'Sun-admitting fins'}[envelope.finMode];
+  label(section,225,18,'A–A · Canopy '+climateQuantity(envelope.opaqueFraction*100)+'% insulated · '+result.roofU.toFixed(2)+' W/(m²·K)');
+  label(section,225,36,finLabel);
+  label(section,225,284,envelope.openingArea>0 ? climateQuantity(envelope.residualOpenArea)+' m² open air · '+
+    climateQuantity(envelope.glazingArea)+' m² canal glazing' : 'Ground floor · no canal exposure at the atrium');
+
+  const light = sun.altitude>0 ?
+    'Sun '+Math.round(sun.altitude*180/Math.PI)+'° above the horizon · '+climateQuantity(row.roofSolar)+' kW solar gain through the canopy' : 'Sun below the horizon';
+  $('climateTemperatureKey').innerHTML = [-24,4.5,33].map(temperature=>
+    '<li><i class="dot" style="background-color:'+climateTemperatureColor(temperature)+'"></i>'+climateQuantity(temperature)+' °C</li>').join('')+
+    '<li><i class="dot" style="background-color:#177d89"></i>Core-room glazing</li>';
+  $('climateDiagramNote').textContent = light+'. The dashed line locates section A–A. Colour shows estimated temperatures in the enclosed rooms and open circulation. Module interiors have separate assumed temperatures.'+
+    (envelope.openingArea>0 && !gaps.length ? ' The canal opening lies outside this cut.' :
+      dock.length ? ' The ground-floor plan marks the fitted mooring dock and public crossing.' : '');
 }
 
 const climateWorkspace = (() => {
@@ -597,17 +690,18 @@ const climateWorkspace = (() => {
 
   function open(modelToStudy) {
     if (phase.hidden) return;
-    const placed = modelToStudy.sitePlan ? modelToStudy : siteWorkspace.designModel(modelToStudy);
-    result = runClimateStudy(placed, climateSelection);
+    const placed = modelToStudy.sitePlan ? modelToStudy : siteWorkspace.designModel(modelToStudy),
+      windows = climateRoomWindows(placed), study = { ...climateSelection, windows };
+    result = runClimateStudy(placed, study);
     solarPanels = climatePhotovoltaics(placed, materialWorkspace.assignments(), state.seed);
-    diagrams = climateDiagramContext(placed);
+    diagrams = climateDiagramContext(placed, windows);
     const { envelope, weather, roofU } = result;
     const canal = placed.sitePlan?.canalAtrium;
-    if (canal && envelope.openingArea > 0.5) {
+    if (canal && envelope.openingArea > 0.5 && !placed.sitePlan.canalSpan?.raised) {
       const open = envelope.residualOpenArea > 0.5, opening = envelope.openingArea,
         comparison = { ...canal, floorGlass: open, mode: open ? 'floor-glass' : 'open',
           residualOpenArea: open ? 0 : opening, glazingArea: open ? opening : 0 };
-      result.canalComparison = runClimateStudy({ ...placed, sitePlan: { ...placed.sitePlan, canalAtrium: comparison } }, climateSelection);
+      result.canalComparison = runClimateStudy({ ...placed, sitePlan: { ...placed.sitePlan, canalAtrium: comparison } }, study);
     }
     climateSelection.floor = clamp(climateSelection.floor, 0, envelope.floors - 1);
     dayControl.value = climateSelection.day;
@@ -619,9 +713,13 @@ const climateWorkspace = (() => {
     $('climateOpaqueValue').textContent = Math.round(envelope.opaqueFraction * 100) + '%';
     $('climateWeather').textContent = climateTemp(weather.low) + ' to ' + climateTemp(weather.high) + ' observed · clear-sky study';
     $('climateWeatherSource').href = weather.source;
+    $('climatePlacement').textContent = 'Variation '+placed.seed+' · '+envelope.floors+' levels · '+
+      (envelope.placed ? 'Linked West Village placement · '+climateQuantity(mod(envelope.bearing/TAU*360,360))+'° building rotation' :
+        'Building study before site placement');
     $('climateCanalStatus').textContent = envelope.openingArea > 0 ?
       climateQuantity(envelope.residualOpenArea) + ' m² open air · ' + climateQuantity(envelope.glazingArea) + ' m² glazed' +
-        (canal?.reason ? '. ' + canal.reason : '') :
+        (canal?.portal ? ' · '+climateQuantity(canal.portal.dockLength)+' m mooring dock' : '') +
+        (placed.sitePlan.canalSpan?.raised ? '. Glazing at floor level would conflict with navigation clearance here.' : '') :
       envelope.placed ? 'No canal opening into the atrium at this placement.' :
         'Pick a site with a canal crossing to compare these settings.';
     $('climateLegend').innerHTML = CLIMATE_SERIES.map(({ name, color, dash }) =>

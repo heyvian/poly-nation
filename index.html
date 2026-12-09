@@ -8,7 +8,7 @@
 </style>
 <link rel="stylesheet" href="assets/styles/laboratory.css?v=explore-navigation">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=review-question">
-<link rel="stylesheet" href="assets/styles/climate.css"><link rel="stylesheet" href="assets/styles/print-kit.css"></head><body>
+<link rel="stylesheet" href="assets/styles/climate.css?v=fitted-climate-drawings"><link rel="stylesheet" href="assets/styles/print-kit.css"></head><body>
 <div id="appWorking" class="app-working" hidden>
  <div class="app-working-card">
   <span class="app-working-spinner" aria-hidden="true"></span>
@@ -1663,7 +1663,7 @@
  <div class="climate-heading">
   <div>
    <h2 id="climateTitle" tabindex="-1">Core heat &amp; daylight</h2>
-   <p>Compare how the canal opening, dock doors and roof change conditions on each floor.</p>
+   <p id="climatePlacement"></p>
   </div>
   <button id="climateCsv" type="button">Download hourly CSV</button>
  </div>
@@ -1750,7 +1750,8 @@
    <details class="climate-method">
     <summary>Weather data and modeling assumptions</summary>
     <p>Dates come from 3,377 Calgary International Airport daily records from December 2016 to February 2026. Hourly temperatures are modeled between the station’s observed daily bounds, with assumed wind and clear skies. Hours are shown in Mountain Standard Time year-round. <a id="climateWeatherSource" target="_blank" rel="noopener">ECCC station records</a> · <a href="https://github.com/RyMcQueen/Calgary-Traffic-Incident-Prediction/blob/HEAD/Data/Climate%2C%20aggregated%202016-2026%281%29.csv" target="_blank" rel="noopener">Daily data mirror</a></p>
-    <p>The model estimates heat flow between the atrium, its open circulation and enclosed core rooms. Ideal heating and cooling keep enclosed core air between 20 and 26 °C. Optional winter background heat aims for 8 °C air in the atrium with a limited heating allowance. Module interiors have their own assumed temperatures. Daylight is indicative horizontal illuminance beside the atrium.</p>
+    <p>The model estimates heat flow between the atrium, its open circulation and enclosed core rooms. Ideal heating and cooling keep enclosed core air between 20 and 26 °C. Optional winter background heat aims for 8 °C air in the atrium with a limited heating allowance. Module interiors have their own assumed temperatures. The study counts heat transfer through the fitted core-room windows. Daylight is estimated beside the atrium.</p>
+    <p>The winter heating allowance represents background tempering. Recovered-water pipe output, solar thermal court heaters and summer misters need separate estimates.</p>
     <p>Use these results for envelope comparisons. The study approximates airflow and omits localized drafts, humidity, HVAC equipment and detailed light reflections. <a href="docs/CLIMATE.md" target="_blank" rel="noopener">Model notes</a></p>
    </details>
   </div>
@@ -1887,7 +1888,7 @@
 <script defer src="src/atrium-envelope.js?v=20261204-solar-fins"></script>
 <script defer src="src/site.js?v=firehall-launch"></script>
 <script defer src="src/materials.js"></script>
-<script defer src="src/climate.js?v=20261204-solar-fins"></script>
+<script defer src="src/climate.js?v=fitted-climate-drawings"></script>
 <script defer src="src/print-geometry.js"></script>
 <script defer src="src/print-building.js"></script>
 <script defer src="src/print-atrium.js"></script>
@@ -1900,6 +1901,6 @@
 <script defer src="src/explore-rides.js?v=20261204-swings"></script>
 <script defer src="src/explore-video.js?v=20261204-hyperlapse-review"></script>
 <script defer src="src/explore.js?v=explore-navigation"></script>
-<script defer src="assets/data/default-project.js"></script>
+<script defer src="assets/data/default-project.js?v=fixed-open-fins"></script>
 <script defer src="src/workspaces.js?v=dock-study"></script>
 </body></html>
