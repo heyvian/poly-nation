@@ -427,6 +427,8 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 			_refresh_experiment_figure(slides[index])
 		elif slides[index].id == "dr10":
 			_refresh_firehall_figure(slides[index])
+		elif slides[index].id == "drStructure":
+			_pair_dock_drawings(slides[index])
 		_add_live_views(slides[index],has_swing,district,has_exchange,winter)
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == selected:
@@ -468,6 +470,18 @@ func _refresh_firehall_figure(slide: Dictionary) -> void:
 		{"kind":"heading","text":"Emergency departure"},
 		{"kind":"body","text":"An amber bay beacon warns the crew as the door rises. The boat’s light bar flashes as the boat pulls clear, banks into the canal and heads east toward downtown."}
 	]
+
+func _pair_dock_drawings(slide: Dictionary) -> void:
+	var index: int = slide.blocks.find_custom(func(block: Dictionary): return block.get("image") == "assets/rationale/dock-section.webp")
+	if index < 0:
+		return
+	var section: Dictionary = slide.blocks[index]
+	slide.blocks[index] = {"kind":"comparison","items":[section,
+		{"kind":"figure","image":"assets/rationale/dock-module-plan.webp",
+			"description":"Furnished Daycare module cut in plan, with the permanent ring, dock threshold and removable bay marked.",
+			"text":"A different programme uses the same dock opening and collar.",
+			"credit":"Variation 609 · Daycare at level 6, bay 11."}]}
+	slide.blocks.insert(index+1,{"kind":"body","text":"1 Permanent ring · 2 Dock threshold · 3 Removable bay"})
 
 func _refresh_atrium_sections(slide: Dictionary) -> void:
 	# Replace the old illustration and narration in cached decks while keeping their fitted shots.

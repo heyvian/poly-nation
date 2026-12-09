@@ -130,7 +130,7 @@ function rationaleSiteViews(scene, site, slide) {
 
 // Represent the original graphics as typed blocks so the native deck can
 // draw values, group comparisons and retain headings and their descriptions.
-function studioRationaleDeck(scene, site, allocationChart, firehallChart) {
+function studioRationaleDeck(scene, site, allocationChart, firehallChart, dockPlan) {
   const root = document.querySelector('#designRationale'),
     links = new Map([...root.querySelectorAll('.dr-nav a')].map(link=>[link.hash.slice(1),link.textContent.trim()])),
     clean = value=>value.replace(/\s+/g,' ').trim(),
@@ -156,6 +156,8 @@ function studioRationaleDeck(scene, site, allocationChart, firehallChart) {
       return {kind:'figure',image:allocationChart,description:image.alt,...note,credit:`Variation ${scene.placed.seed} · loaded project`};
     if (firehallChart && image?.dataset.projectImage === 'firehall-plan')
       return {kind:'figure',image:firehallChart,description:image.alt,...note,credit:`Variation ${scene.placed.seed} · fitted site plan`};
+    if (dockPlan && image?.dataset.projectImage === 'dock-module-plan')
+      return {kind:'figure',image:dockPlan.image,description:dockPlan.alt,...note,credit:`Variation ${scene.placed.seed} · ${dockPlan.note}`};
     if (image?.getAttribute('src')?.startsWith('assets/'))
       return {kind:'figure',image:image.getAttribute('src'),description:image.alt,...note};
     if (weights) return {kind:'bars',title:'Encounter weights',rows:[...weights.querySelectorAll('.dr-weight')].map(row=>{

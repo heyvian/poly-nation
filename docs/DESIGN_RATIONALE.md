@@ -316,6 +316,8 @@ The Marine Firehall slide follows crew access and the rescue launch as two route
 
 The permanent ring and dock structure retain capacity for change. A module can leave while the core and neighbouring bays continue to have an enclosure and a load path.
 
+The dock section and the fitted Daycare plan share drawing keys for the permanent ring, dock threshold and removable bay.
+
 ### A dock between the ring and the module
 
 The designer sketched a two-leaf closure that drops to seal an empty bay and folds overhead when the threshold is in use. Permanent support continues past vacant bays and carries gardens and balconies. The dock frame stops where the slide, entrances and climbing wall need space. Columns sit between bays, and radial members follow the dock grid.

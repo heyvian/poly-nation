@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.34
+
+- Pair the original dock section with a plan cut through a different module. Match the drawing keys across the permanent ring, dock threshold and removable bay.
+
 ## Studio 1.0.33
 
 - Give Marine Firehall its own presentation slide with a fitted crew-access and launch plan. The rescue boat waits for the bay door, clears the slip, then banks and accelerates east with a flashing light bar and a surface wake.

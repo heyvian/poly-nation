@@ -73,13 +73,11 @@ func show_slide(slide: Dictionary, available: float) -> void:
 				blocks = [{"kind":"comparison","items":drawings}]
 				blocks.append_array(slide.blocks.filter(func(block: Dictionary): return block.kind != "figure"))
 		"drStructure":
-			var drawing := blocks.find_custom(func(block: Dictionary): return block.kind == "figure")
-			if drawing >= 0 and drawing < blocks.size()-1:
-				var split := drawing+1
-				var headings := range(drawing+1,blocks.size()).filter(func(index: int): return blocks[index].kind == "heading")
-				if headings.size() == 4:
-					split = headings[2]
-				blocks = blocks.slice(0,drawing) + [{"kind":"columns","items":[blocks.slice(drawing,split),blocks.slice(split)]}]
+			var comparison := blocks.find_custom(func(block: Dictionary): return block.kind == "comparison")
+			var headings := range(comparison+1,blocks.size()).filter(func(index: int): return blocks[index].kind == "heading")
+			if comparison >= 0 and headings.size() == 4:
+				blocks = blocks.slice(0,headings[0]) + [
+					{"kind":"columns","items":[blocks.slice(headings[0],headings[2]),blocks.slice(headings[2])]}]
 	_show_blocks(self,blocks,slide)
 	_schedule_figure_fit()
 

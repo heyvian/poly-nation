@@ -6,9 +6,71 @@ const PROJECT_IMAGE_ASSETS = {
   boarding: 'assets/rationale/current-gantry.webp',
   summer: 'assets/rationale/summer-study.webp',
   winter: 'assets/rationale/winter-study.webp',
+  'dock-module-plan': 'assets/rationale/dock-module-plan.webp',
   urban: 'assets/phase3/urban-reference.webp'
 };
 let cachedProjectImages;
+
+function dockSectionBay(model) {
+  return model.slots.find(slot=>!slot.blocked && slot.p !== EMPTY) ?? model.slots.find(slot=>!slot.blocked);
+}
+
+function dockComparisonPlan(model, assignments) {
+  const section = dockSectionBay(model),
+    candidates = model.slots.filter(slot=>slot !== section && !slot.blocked && !slot.siteCanalLookout &&
+      (slot.p !== EMPTY || slot.use === 'retail')),
+    differentUse = candidates.filter(slot=>slot.p !== section?.p),
+    slot = differentUse.find(slot=>P[slot.p]?.id === 'day') ?? differentUse[0] ?? candidates[0];
+  if (!slot) return null;
+  const mesh = meshBuilder(), {angle} = slot, storey = buildStorey(model,slot.f),
+    foot = dockFootRadius(model), { half } = dockBayOpening(model,slot),
+    flank = half+.064, outline = coreOutline(model), radius = model.R,
+    { balconies } = moduleExteriorDetails(model,model.seed),
+    plan = furnishedModulePlan(model,slot,assignments,model.seed,balconies.has(slot.i)),
+    c = Math.cos(angle), s = Math.sin(angle);
+  mesh.mark('Assembly_Floor_Dock_Plan','Permanent ring');
+  mesh.sector(radius-4.1,radius,angle-flank,angle+flank,storey.base-.25,.25,
+    rgb('#dce3d8'),null,false,null,outline);
+  mesh.mark('Assembly_Exterior_Walls_Dock_Plan','Ring wall at the opening');
+  for (const [a,b] of [[-flank,-half],[half,flank]])
+    mesh.sector(radius-facadeThickness(model),radius,angle+a,angle+b,storey.base,2.8,
+      rgb('#7d9287'),null,false,null,outline);
+  drawDockClosure(mesh,model,slot,storey,true);
+  drawDockPassage(mesh,model,slot,storey,true,true);
+  drawFittedModule(mesh,slot,foot*c,storey.base,foot*s,{assignments,programColors:false},plan,
+    {assembly:true,enclosure:true,interiors:true,planSymbols:true,entryClosed:dockSealMode(model)!=='summer'});
+  if (plan.balcony) drawModuleBalcony(mesh,model,slot,storey.base,null,false,plan);
+
+  const programme = P[slot.p]?.name ?? 'Commercial', title = programme+' module · plan cut',
+    width = 1080, height = 480, svg = studySVG(width,height,title),
+    geometry = drawingGeometry(mesh,model),
+    pens = drawingPens({widths:[.25,.39,.59], colors:['#6d8178','#43594f','#233d34']}),
+    frame = renderDrawing(geometry,{az:angle+Math.PI/2,el:Math.PI/2},
+      [{normal:[0,1,0],offset:modulePlanCutHeight(storey.base)}],PHASE3_PAPER,'auto',false,{x:0,y:0},
+      true,pens,{region:{width,height:388},pixelsPerMillimetre:1.5,cutFill:true,scales:[]}),
+    ink = '#314d46';
+  studyMark(svg,'rect',{width,height,fill:'#fff'});
+  const graphic = studyMark(svg,'g',{transform:'translate(0 47)'});
+  openDrawingWorkspace.renderPens(graphic,frame);
+  phase3Text(svg,24,39,title,31,{fill:ink,'font-weight':700});
+  phase3Text(svg,1056,39,`Level ${slot.f+1} · Bay ${slot.j+1}`,23,{fill:ink,'text-anchor':'end'});
+  const key = ['Permanent ring','Dock threshold','Removable bay'];
+  const anchors = [[radius-2.6,0],[foot-.14,0],[foot+plan.length*.73,0]];
+  studyMark(svg,'rect',{x:10,y:424,width:1060,height:46,rx:4,fill:'#f5f7f2',stroke:'#d5ded5'});
+  for (const [i,[along,across]] of anchors.entries()) {
+    const point = [along*c-across*s,storey.base,along*s+across*c],
+      x = frame.originX+dot(point,frame.basis.right)*frame.scale,
+      y = frame.originY-dot(point,frame.basis.up)*frame.scale+47,
+      tagX = x + 23, tagY = y - 83;
+    studyMark(svg,'path',{d:`M${x} ${y}L${tagX} ${tagY}`,stroke:'#fff','stroke-width':6});
+    studyMark(svg,'path',{d:`M${x} ${y}L${tagX} ${tagY}`,stroke:ink,'stroke-width':2});
+    studyMark(svg,'circle',{cx:tagX,cy:tagY,r:15,fill:ink,stroke:'white','stroke-width':2});
+    phase3Text(svg,tagX,tagY+7,String(i+1),20,{fill:'#fff','text-anchor':'middle','font-weight':700});
+    phase3Text(svg,28+i*350,455,`${i+1}  ${key[i]}`,26,{fill:ink,'font-weight':650});
+  }
+  return {figure:svg,note:`${programme} · Level ${slot.f+1}, bay ${slot.j+1}`,
+    alt:`Furnished ${programme} module at level ${slot.f+1}, bay ${slot.j+1}, cut through the entry and interior. Keys identify the permanent ring, dock threshold and removable bay.`};
+}
 
 function clearProjectImages() {
   cachedProjectImages?.releaseScene();
@@ -53,7 +115,7 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
         moduleInteriors: kind === 'module-frame' },
       view = { ...state, craneStage: 'parked', floors: selected.layers.length },
       assembly = buildAssemblyMesh(selected, layers, 0, { assignments, view, craneSettings: view }),
-      bay = dock && (selected.slots.find(q => !q.blocked && q.p !== EMPTY) ?? selected.slots.find(q => !q.blocked));
+      bay = dock && dockSectionBay(selected);
     if (dock && !bay) {
       const note = 'The current design has no available dock for a section.';
       const svg = studySVG(900, 225, note);
@@ -147,6 +209,12 @@ function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(mod
       return { ...diagram(firehallStudyFigure(selected,site.plan,route),'Current fitted site plan'),
         alt:site.plan?.boatBay ? 'North-up plan of the current Marine Firehall, crew access, workshop and covered slips.'+
           (route ? ' The rescue launch turns east toward downtown.' : '') : 'No Marine Firehall is fitted at the current placement.' };
+    }
+    if (kind === 'dock-module-plan') {
+      const study = dockComparisonPlan(selected,assignments);
+      return study ? {...diagram(study.figure,study.note),alt:study.alt} : {
+        ...reference(kind),note:'Variation 609 · Daycare example from the supplied project.'
+      };
     }
     if (['atrium-section', 'dock-section', 'structure-axo', 'assembly-axo', 'module-frame'].includes(kind)) return drawingSection(kind);
     if (!site.hasTerrain) return reference(kind);

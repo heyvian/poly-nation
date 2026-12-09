@@ -124,7 +124,8 @@
 .dr-encounter-figures h3 { margin: 0 0 6px; }
 .dr-encounter-figures .dr-weight { margin: 5px 0; }
 .dr-section-drawings img { aspect-ratio: auto; object-fit: contain; }
-.dr-assembly-notes .dr-model-figure { margin-bottom: 12px; }
+.dr-dock-comparison img { aspect-ratio: auto; object-fit: contain; }
+.dr-dock-key { margin-block: 8px 12px; font-size: 14px; font-weight: 600; }
 .dr-material-note { margin-block: 12px; }
 .dr-gantry-views img { object-fit: contain; object-position: center; }
 .dr-evidence-links a { color: #315445; }
@@ -283,10 +284,12 @@
   }
   .dr-slide-deck .dr-summary > div { padding: 10px 13px; }
   .dr-slide-deck .dr-assembly-notes { grid-template-columns: minmax(0,1.12fr) minmax(0,1fr); }
-  .dr-slide-deck .dr-assembly-notes .dr-model-figure img { max-height: min(29dvh, 310px); }
   .dr-slide-deck .dr-encounter-figures {
     grid-template-columns: minmax(0,1.13fr) minmax(0,1fr);
   }
+}
+@media screen and (min-width: 1060px) {
+  .dr-presenting .dr-dock-comparison { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
 }
 @media print {
   .dr-reading-tools, .dr-live { display: none !important; }

@@ -488,9 +488,11 @@ async function bakeDesktopProject() {
       return {nodes,sill:point(transform.point(foot,0,floor)), yaw, side:Number(side)};
     });
     const siteStudy = live ? siteWorkspace.phase3Plan(model) : null,
+      dockPlan = live ? dockComparisonPlan(placed,assignments) : null,
       drawings = live ? await Promise.all([
         desktopPresentationFigure(programmeAreaFigure(placed)),
-        desktopPresentationFigure(firehallStudyFigure(placed,siteStudy.plan,fitFirehallResponse(siteStudy.plan,siteStudy.fitted)))
+        desktopPresentationFigure(firehallStudyFigure(placed,siteStudy.plan,fitFirehallResponse(siteStudy.plan,siteStudy.fitted))),
+        dockPlan && desktopPresentationFigure(dockPlan.figure).then(image=>({image,alt:dockPlan.alt,note:dockPlan.note}))
       ]) : [];
     const metadata = {
       version:1, seed:placed.seed, floors:placed.layers.length, district, modules:placed.count,
