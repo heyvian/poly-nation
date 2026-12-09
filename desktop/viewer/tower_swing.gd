@@ -1,10 +1,13 @@
 extends RefCounted
 
+const SwingChain := preload("res://swing_chain.gd")
+
 # The baker samples the shared web ride cycle. These transforms articulate its
 # fitted steel crown, chains and gondolas at the same pose the passenger sees.
 var data: Dictionary = {}
 var pieces: Dictionary = {}
 var lighting := preload("res://swing_lighting.gd").new()
+var chain_mesh: ArrayMesh
 var gondolas := 18
 var suspension: Dictionary = {}
 var rider: Dictionary = {}
@@ -31,6 +34,7 @@ func configure(parent: Node3D, source: Variant, bindings: Dictionary, meshes: Di
 		active = false
 	data = source if source is Dictionary else {}
 	pieces.clear()
+	chain_mesh = null
 	public_seat_frames.clear()
 	lighting.configure(parent)
 	leave()
@@ -52,8 +56,24 @@ func configure(parent: Node3D, source: Variant, bindings: Dictionary, meshes: Di
 				if meshes.has(id):
 					group.append(meshes[id])
 			pieces[key] = group
+	_fit_chains()
 	_fit_lighting()
 	_animate()
+
+func _fit_chains() -> void:
+	var rest: Array = data.frames[0]
+	var length := Vector2(float(rest[1])-float(data.attach),float(rest[0])-float(rest[2])-seat_anchor-crown_drop).length()
+	if length < .3:
+		return
+	chain_mesh = SwingChain.build(length)
+	for key: String in pieces:
+		if not key.begins_with("Desktop_Swing_Chain/") or pieces[key].is_empty():
+			continue
+		var mesh: MeshInstance3D = pieces[key][0]
+		mesh.mesh = chain_mesh
+		mesh.set_surface_override_material(0,null)
+		for i in range(1,pieces[key].size()):
+			pieces[key][i].hide()
 
 func _fit_lighting() -> void:
 	var zero: Array = data.frames[0]
@@ -264,7 +284,11 @@ func _animate() -> void:
 			var extend := Basis.from_scale(Vector3(1,chain.length()/lower.distance_to(rest_eye),1))
 			var frame := align*extend*spin
 			var key: String = ["-0.22","0.22"][link] if suspension.is_empty() else str(link)
-			_set_pose("Desktop_Swing_Chain/%d/%s" % [i,key],Transform3D(frame,eye_now-frame*rest_eye))
+			var binding := "Desktop_Swing_Chain/%d/%s" % [i,key]
+			var fitted := Transform3D(frame,eye_now-frame*rest_eye)
+			lighting.follow(binding,fitted)
+			for mesh: MeshInstance3D in pieces.get(binding,[]):
+				mesh.transform = Transform3D(frame,eye_now) if mesh.mesh == chain_mesh else fitted
 	_animate_companions(at,rest)
 
 func _animate_companions(at: Vector4, rest: Vector4) -> void:

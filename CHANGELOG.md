@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.27
+
+- Model the tower-swing suspension as interlocking steel links from crown to chair, with simpler strands at a distance.
+
 ## Studio 1.0.26
 
 - Light the tower swings with three fixed warm fills near the crown. Chairs move through the overlapping beams as they turn, and presentation focus still falls away behind the rider ahead.
