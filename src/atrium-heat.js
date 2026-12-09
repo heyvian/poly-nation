@@ -235,6 +235,77 @@ function drawAtriumFibre(mesh, mark, at, span, seed, diameter, hang = 0) {
   }
 }
 
+function atriumIrrigatedPlanter(model,floor,climb = planAtriumClimbing(model)) {
+  const row = atriumHeatLayout(model)[floor], r = model.r;
+  if (!row) return null;
+  const candidates = row.bays.flatMap((bay,index)=>{
+    const {pipes,scale,seed,angleAt} = atriumHeatRoomAssembly(model,floor,index,bay);
+    if (!pipes.length) return [];
+    const supply = pipes[0], angle = angleAt((supply.left+supply.right)/2),
+      width = clamp((supply.right-supply.left)*scale-.28,.66,1.45),
+      half = (width/2+.36)/r;
+    if (climb && climb.top>row.base+.65 && angDist(angle,climb.pad.angle)<climb.pad.half+half) return [];
+    return [{angle,width,seed,base:row.base,height:1.95}];
+  });
+  return candidates.sort((a,b)=>b.width-a.width)[0] ?? null;
+}
+
+function drawAtriumIrrigatedPlanter(mesh,model,planter,layer) {
+  const {angle,width,base,height,seed} = planter, rng = random(seed),
+    radius = model.r, rim = base+height, depth = .34,
+    wood = rgb('#ad7955'), dark = rgb('#7d5742'), soil = rgb('#514237'),
+    metal = rgb('#5b7063'), pipe = rgb('#539b90'), brass = rgb('#bca171'),
+    greens = ['#345e3a','#62804b','#779353','#48815b','#879d58'].map(rgb),
+    at = (x,y,d) => mesh.ringPoint(radius-d,angle+x/radius,y),
+    strip = (a,b,inner,outer,y,h,color)=>mesh.sector(radius-outer,radius-inner,
+      angle+a/radius,angle+b/radius,y,h,color);
+  mesh.mark(layer+'_Planter','Clay trough and brackets below an exposed Infinite Rinse run');
+  strip(-width/2,width/2,.035,depth-.025,rim-.24,.055,dark);
+  strip(-width/2,width/2,depth-.041,depth,rim-.24,.24,wood);
+  strip(-width/2,width/2,.033,.068,rim-.24,.24,wood);
+  for (const x of [-width/2,width/2-.043])
+    strip(x,x+.043,.046,depth-.027,rim-.24,.24,wood);
+  strip(-width/2+.035,width/2-.035,.069,depth-.038,rim-.069,.019,soil);
+  strip(-width/2-.013,width/2+.013,depth-.042,depth+.009,rim-.047,.044,wood);
+  for (const x of [-width*.31,width*.31]) {
+    drawAssemblyMember(mesh,at(x,rim-.25,.01),at(x,rim-.25,depth-.017),.037,metal);
+    drawAssemblyMember(mesh,at(x,rim-.40,.01),at(x,rim-.25,depth-.065),.032,metal);
+  }
+  mesh.mark(layer+'_Irrigation','Treated Infinite Rinse drip-water branch feeding the planter');
+  const intake = -width*.33;
+  drawAtriumServiceTube(mesh,atriumPipeElbows([
+    at(intake,rim+.29,-.016),at(intake,rim+.29,.19),at(intake,rim-.023,.19),
+    at(width*.36,rim-.023,.19)
+  ],.045),.026,pipe,8);
+  drawAtriumServiceTube(mesh,[at(intake,rim+.20,.19),at(intake,rim+.15,.19)],.056,brass,8);
+  for (const offset of [-.24,0,.24]) {
+    const x = width*offset;
+    drawAtriumServiceTube(mesh,[at(x,rim-.022,.19),at(x,rim-.047,.19)],.034,metal,6);
+  }
+  mesh.mark(layer+'_Trailing_Plants','Layered trailing foliage under the atrium water line');
+  const strands = Math.ceil(width/.12);
+  for (let i=0;i<strands;i++) {
+    const x = width*((i+.5)/strands-.5), phase = rng()*TAU, swing = .044+rng()*.071,
+      length = .86+rng()*.76, front = depth+.025+rng()*.10,
+      vine = t => at(x+swing*Math.sin(t*TAU*1.2+phase)*t,rim-length*t,front+.047*Math.sin(t*7+phase)),
+      start = at(x,rim-.012,.22), leaves = Math.ceil(length/.106);
+    drawAssemblyMember(mesh,start,vine(0),.012,greens[0]);
+    for (let j=0;j<4;j++) drawAssemblyMember(mesh,vine(j/4),vine((j+1)/4),.009,greens[0]);
+    for (let j=0;j<leaves;j++) {
+      const t = (j+.30)/leaves, [sx,y,sz] = vine(t), side = j%2 ? -1 : 1,
+        spread = (.088+rng()*.092)*(1-.29*t), twist = .35+rng()*.65,
+        leaf = (x,h,d) => [sx-x*Math.sin(angle)-d*Math.cos(angle),y+h,sz+x*Math.cos(angle)-d*Math.sin(angle)],
+        root = leaf(0,0,0), a = leaf(side*spread*.46,spread*.13,spread*.38*twist),
+        tip = leaf(side*spread,-spread*.49,spread*.68*twist), b = leaf(side*spread*.29,-spread*.51,-spread*.15),
+        rib = leaf(side*spread*.51,-spread*.14,spread*.43*twist);
+      mesh.tri(root,a,rib,greens[(i+j)%greens.length]);
+      mesh.tri(a,tip,rib,greens[(i+j)%greens.length]);
+      mesh.tri(tip,b,rib,greens[(i+j+2)%greens.length]);
+      mesh.tri(b,root,rib,greens[(i+j+2)%greens.length]);
+    }
+  }
+}
+
 function drawAtriumHeatServices(mesh, model, floor, { base, soffit }, visibleFloors = Infinity, climbing = true) {
   if (soffit - base < 3.28) return;
   const r = model.r, fitted = atriumHeatLayout(model)[floor];
@@ -309,6 +380,8 @@ function drawAtriumHeatServices(mesh, model, floor, { base, soffit }, visibleFlo
       }
     }
   }
+  const planter = atriumIrrigatedPlanter(model,floor,wall);
+  if (planter) drawAtriumIrrigatedPlanter(mesh,model,planter,layer);
   // Assign each vertical link to its lower storey. Cutaways can leave the
   // connection out when its upper room is hidden.
   if (floor+1 >= visibleFloors) return;

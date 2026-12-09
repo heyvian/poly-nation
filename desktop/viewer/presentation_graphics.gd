@@ -67,6 +67,9 @@ func show_slide(slide: Dictionary, available: float) -> void:
 			if blocks.size() == 5 and blocks[0].kind == "figure" and blocks[3].kind == "heading":
 				blocks = [blocks[0].merged({"height_fraction":.58}),
 					{"kind":"columns","items":[blocks.slice(1,3),blocks.slice(3)]}]
+		"dr11":
+			if blocks.size() == 7 and blocks[0].kind == "comparison":
+				blocks = [blocks[0],{"kind":"columns","items":[blocks.slice(1,3),blocks.slice(3,5)]}] + blocks.slice(5)
 		"dr04","drAtrium":
 			var drawings := blocks.filter(func(block: Dictionary): return block.kind == "figure")
 			if drawings.size() == 2:

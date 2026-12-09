@@ -85,6 +85,22 @@ function rationaleSiteViews(scene, site, slide) {
     timber = inside('Laminated mast and timber bridge soffits',
       [placed.r*.32*Math.cos(climbAngle+1),firstFloor+1.64,placed.r*.32*Math.sin(climbAngle+1)],
       [0,firstFloor+(placed.roofPlan.y-firstFloor)*.41,0],78),
+    planting = slide === 'dr11' && [2,1,3,4,0,5].map(f=>atriumIrrigatedPlanter(placed,f,climb)).find(Boolean),
+    plantedWall = planting && inside('Atrium wall · timber, clay and irrigated planting',
+      polar(placed.r-5.2,planting.angle-.27,planting.base+2.24),
+      polar(placed.r-.14,planting.angle-.035,planting.base+1.84),64),
+    glazedRoom = slide === 'dr11' && placed.rooms.map(room=>{
+      const detail = coreProgrammePlans(placed).get(room), storey = buildStorey(placed,room.f),
+        entry = room.facadeFacing && (!room.sharedLobby || detail?.directEntry) ?
+          Math.min(.6/room.r,(room.end-room.start)*.28) : 0,
+        window = coreRoomWindow(placed,room,detail?.use,storey,entry,climb);
+      return window && {window,base:storey.base};
+    }).find(room=>room?.window.style === 'bay'),
+    bayWindow = glazedRoom && (() => {
+      const {window,base} = glazedRoom, angle = (window.start+window.end)/2;
+      return inside('Projected window bay · view into a core room',
+        polar(placed.r-5.4,angle+.23,base+1.73),polar(placed.r-.32,angle,base+1.60),68);
+    })(),
     backRing = shot('Rear elevation and module stacks',world([0,placed.roofPlan.y*.48,0]),
       placed.R+13,placed.lobby.angle+bearing+2.78,.38,false),
     berth = plan?.moduleBerth,
@@ -106,6 +122,9 @@ function rationaleSiteViews(scene, site, slide) {
     slot = placed.slots.find(slot=>slot.f===Math.min(3,placed.layers.length-1) && !slot.blocked && dockInUse(slot)),
     module = slot && shot('Removable module and dock',world([(placed.R+MODULE.depth*.38)*Math.cos(slot.angle),
       buildStorey(placed,slot.f).base+1.4,(placed.R+MODULE.depth*.38)*Math.sin(slot.angle)]),12,slot.angle+bearing+.73,.34),
+    metalwork = slot && shot('Exterior · trusses, docks and mixed module skins',
+      world(polar(placed.R+MODULE.depth*.52,slot.angle,buildStorey(placed,slot.f).base+.72)),
+      15.7,slot.angle+bearing+.64,.035,false),
     cradle = slot && shot('Dock jamb, module frame and support',world([(placed.R+3.6)*Math.cos(slot.angle),
       buildStorey(placed,slot.f).base-.40,(placed.R+3.6)*Math.sin(slot.angle)]),10.3,slot.angle+bearing+.74,.45),
     circulation = shot('Galleries, bridges and entrances in plan',world([0,firstFloor+9,0]),
@@ -121,7 +140,7 @@ function rationaleSiteViews(scene, site, slide) {
       dr03:[roof,ring,entry], dr04:[approaches,bridgeLight,lobbyInterior,atrium,roofWalk], drAtrium:[atrium,plantedWalk,roof,mast],
       dr05:[forecourt,entry,roofWalk], dr06:[transfer,mast,coaster,ferris], drParcel4:[splash,play,towerRow,ferris],
       dr08:[lobbyInterior,plantedWalk], dr09:[experiments,circulation,backRing], dr10:[launch,firehall,backRing],
-      drStructure:[cradle,transfer,backRing], dr11:[timber,module,towerDetail], dr12:[roofWalk,whole],
+      drStructure:[cradle,transfer,backRing], dr11:[plantedWall,bayWindow,metalwork,timber], dr12:[roofWalk,whole],
       drEvolution:[riverSide,whole,backRing,ferris]
     };
   const result = (groups[slide] ?? [whole]).filter(view=>view && (scene.districtWide || view!==towerRow));

@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.35
+
+- Reframe Materials around the changing industrial exterior and the warm, planted atrium.
+- Vary the atrium-facing core-room windows and give selected public rooms projecting glazed bays. Fit clay troughs and trailing plants below selected Infinite Rinse pipes, with visible treated-water drip feeds.
+
 ## Studio 1.0.34
 
 - Pair the original dock section with a plan cut through a different module. Match the drawing keys across the permanent ring, dock threshold and removable bay.

@@ -350,9 +350,9 @@ The dock projects 18.65 m in the model. In the reference gravity study a fitted-
 
 *Figure. Both options work within one storey in the schematic section. The cable opens up the side elevation and shifts demand into its anchors and deck. The diagrams compare load paths.*
 
-## Give the frame and the enclosure different lives.
+## A changing exterior and a calm interior.
 
-The designer separates the permanent load-bearing system from finishes and the parts expected to be removed or exchanged.
+The designer leaves the appearance of the plug-ins open to their builders and occupants. Visible steel trusses, frames and receivers bring the varied skins and silhouettes together along the industrial edge. The shared atrium follows a consistent material direction. Timber, earth plaster, glazed clay and plants soften the interior. Large panes, smaller room windows and projecting glazed bays give views between occupied rooms and the atrium. Clay troughs below selected Infinite Rinse service runs carry long trailing plants. A treated-water drip line is shown feeding them.
 
 ### Core and outer leaf
 

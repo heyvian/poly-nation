@@ -818,30 +818,42 @@ const CORE_ROOM_DOOR = 'Assembly_Core_Room_Door';
 const CORE_ROOM_DOOR_SYMBOL = 'Assembly_Core_Room_Door_Symbol';
 
 function coreRoomWindow(model, room, use, storey, entryHalf, climbing) {
-  // Service walls and private programmes retain their opaque backing. Place
-  // borrowed-light windows in occupied spaces that can face the atrium.
   if (!model.greenhouse || Math.abs(room.r-model.r) > .002) return null;
-  const full = ['play','art','commons','lounge','reception','dining'].includes(use) && PROGRAMS[room.id]?.id !== 'love',
-    small = ['classroom','dispatch','kitchen','library','cubbies','grow','exhibit'].includes(use);
-  if (room.id === 0 || !full && !small) return null;
-  const ceiling = storey.soffit-storey.base;
-  if (ceiling < 2.4) return null;
-  const r = room.r, center = (room.start+room.end)/2, margin = .54/r,
+  const large = ['play','art','commons','lounge','reception','dining'].includes(use),
+    ribbon = ['kitchen','classroom','library','grow','exhibit'].includes(use),
+    small = ['dispatch','cubbies'].includes(use);
+  if (!large && !ribbon && !small || PROGRAMS[room.id]?.id === 'love' && use !== 'reception') return null;
+  const ceiling = storey.soffit-storey.base, r = room.r,
+    center = (room.start+room.end)/2, margin = .48/r,
     spans = entryHalf ? [[room.start+margin,center-entryHalf-margin],[center+entryHalf+margin,room.end-margin]] :
       [[room.start+margin,room.end-margin]], excludes = [];
+  if (ceiling < 2.4) return null;
   if (climbing && climbing.top > storey.base) excludes.push([climbing.pad.angle,climbing.pad.half+.3/r]);
+  if (room.id === 0) {
+    // Leave room for the exposed equipment and the connecting water and heat services.
+    const heat = atriumHeatLayout(model)[room.f];
+    for (const bay of heat.bays) if (bay.room === room)
+      excludes.push([bay.angle,(bay.to-bay.from)/2+.26/r]);
+    for (const {pipes:[main]} of heat.links) excludes.push([(main.start+main.end)/2,(main.end-main.start)/2+.26/r]);
+    for (const row of [heat,atriumHeatLayout(model)[room.f-1]])
+      for (const {angle,diameter} of row?.risers ?? []) excludes.push([angle,(diameter/2+.29)/r]);
+  }
   const candidates = [];
   for (const [low,high] of intersectRoomArcs(atriumHeatClearArcs(model,room.f),openArcs(excludes)))
     for (const [a,b] of spans) for (const shift of [-TAU,0,TAU]) {
       const start = Math.max(low+shift,a), end = Math.min(high+shift,b);
-      if ((end-start)*r >= (full ? 2.15 : 1.35)) candidates.push([start,end]);
+      if ((end-start)*r >= (large ? 1.70 : .86)) candidates.push([start,end]);
     }
   candidates.sort((a,b) => (b[1]-b[0])-(a[1]-a[0]));
   if (!candidates.length) return null;
   const [low,high] = candidates[0], mid = (low+high)/2,
-    half = Math.min((high-low)/2,(full ? 3.85 : 2.05)/(2*r));
-  return { start:mid-half,end:mid+half, bottom:storey.base+(full ? .075 : 1.08),
-    top:storey.base+(full ? ceiling-.12 : Math.min(2.38,ceiling-.2)), full };
+    bay = ['play','commons','lounge','library'].includes(use) && room.f>0 && !room.facadeFacing && (high-low)*r>=2.8,
+    style = bay ? 'bay' : large ? 'picture' : ribbon ? 'ribbon' : 'punched',
+    width = {bay:3.55,picture:4.45,ribbon:2.40,punched:1.16}[style],
+    sill = {bay:.57,picture:.43,ribbon:1.16,punched:.88}[style],
+    head = {bay:2.56,picture:2.80,ribbon:2.15,punched:2.29}[style],
+    half = Math.min((high-low)/2,width/(2*r));
+  return { start:mid-half,end:mid+half,bottom:storey.base+sill,top:storey.base+Math.min(head,ceiling-.18),style };
 }
 
 function intersectRoomArcs(arcs, clear) {
@@ -870,25 +882,43 @@ function coreRoomWallJoints(rooms, radius) {
 }
 
 function drawCoreRoomWindow(mesh, outline, low, high, window, name) {
-  const { start,end,bottom,top,full } = window, frame = rgb('#526761'),
-    depth = (low+high)/2, half = .036/depth, point = outline?.point ?? mesh.ringPoint,
-    bar = (a,b,y,h) => mesh.sector(low+.012, high-.012,a,b,y,h,frame,null,false,null,outline);
-  mesh.mark('Assembly_Core_Atrium_Window_Frames',name);
-  bar(start,end,bottom,.058);
-  bar(start,end,top-.058,.058);
-  const bays = full ? 3 : 2, width = (end-start)/bays;
-  for (let i=0; i<=bays; i++) {
-    const angle = start+i*width;
-    bar(Math.max(start,angle-half),Math.min(end,angle+half),bottom+.058,top-bottom-.116);
+  const {start,end,bottom,top,style} = window,
+    bay = style === 'bay', timber = rgb('#b48d65'), frame = rgb('#49605a'),
+    line = bay ? low-.48 : (low+high)/2, half = .03/line,
+    point = outline?.point ?? mesh.ringPoint,
+    bar = (a,b,y,h,color=frame) => mesh.sector(line-.047,line+.046,a,b,y,h,color,null,false,null,outline),
+    glass = (a,b,c,d) => mesh.quad(a,b,c,d,rgb('#b0ceca'),mesh.glass,.17),
+    divisions = style === 'picture' ? [0,.24,1] : style === 'punched' ? [0,1] : [0,.5,1],
+    edges = divisions.map(f=>start+(end-start)*f), jamb = .052/low,
+    head = top-.065, sill = bottom+.073;
+  if (bay) {
+    mesh.mark('Assembly_Core_Atrium_Window_Bays',name);
+    mesh.sector(line-.047,high,start,end,bottom-.10,.17,timber,null,false,null,outline);
+    mesh.sector(line-.047,high,start,end,top-.053,.105,timber,null,false,null,outline);
+    for (const arc of [start,end]) {
+      const a = point(line,arc,sill), b = point(low+.015,arc,sill);
+      drawAssemblyMember(mesh,a,b,.055,frame);
+      drawAssemblyMember(mesh,point(line,arc,head),point(low+.015,arc,head),.055,frame);
+    }
   }
+  mesh.mark('Assembly_Core_Atrium_Window_Frames',name);
+  bar(start,end,bottom,.073,timber);
+  bar(start,end,head,.065,timber);
+  for (const angle of edges)
+    bar(Math.max(start,angle-half),Math.min(end,angle+half),sill,head-sill);
+  for (const arc of [start,end])
+    mesh.sector(low-.028,high,Math.max(start,arc-jamb),Math.min(end,arc+jamb),sill,head-sill,timber,null,false,null,outline);
   mesh.mark('Assembly_Core_Atrium_Window_Glazing',name);
-  for (let i=0; i<bays; i++) {
-    const cuts = coreBoundaryAngles(outline,start+i*width+half,start+(i+1)*width-half);
+  for (let i=1;i<edges.length;i++) {
+    const cuts = coreBoundaryAngles(outline,edges[i-1]+half,edges[i]-half);
     for (let j=0; j<cuts.length-1; j++) {
       const a = cuts[j], b = cuts[j+1];
-      mesh.quad(point(depth,a,bottom+.058),point(depth,b,bottom+.058),
-        point(depth,b,top-.058),point(depth,a,top-.058),rgb('#abd0ce'),mesh.glass,.19);
+      glass(point(line,a,sill),point(line,b,sill),point(line,b,head),point(line,a,head));
     }
+  }
+  if (bay) for (const [a,b] of [[line,low],[low,line]]) {
+    const angle = a<b ? start : end;
+    glass(point(a,angle,sill),point(b,angle,sill),point(b,angle,head),point(a,angle,head));
   }
 }
 
@@ -1238,7 +1268,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         }
         if (window) {
           windows.set(room,window);
-          drawCoreRoomWindow(mesh,outline,room.r,room.r+wall,window,String(index));
+          drawCoreRoomWindow(mesh,outline,room.r,room.r+wall,window,`L${f+1} · ${detail.name} · ${window.style}`);
         }
       }
       mark(partitionLayer, 'Opaque backing at room wall joints');

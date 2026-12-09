@@ -126,6 +126,7 @@
 .dr-section-drawings img { aspect-ratio: auto; object-fit: contain; }
 .dr-dock-comparison img { aspect-ratio: auto; object-fit: contain; }
 .dr-dock-key { margin-block: 8px 12px; font-size: 14px; font-weight: 600; }
+.dr-material-contrast img { aspect-ratio: 5 / 3; object-position: center; }
 .dr-material-note { margin-block: 12px; }
 .dr-gantry-views img { object-fit: contain; object-position: center; }
 .dr-evidence-links a { color: #315445; }
@@ -289,7 +290,7 @@
   }
 }
 @media screen and (min-width: 1060px) {
-  .dr-presenting .dr-dock-comparison { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
+  .dr-presenting :is(.dr-dock-comparison,.dr-material-contrast) { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; }
 }
 @media print {
   .dr-reading-tools, .dr-live { display: none !important; }
