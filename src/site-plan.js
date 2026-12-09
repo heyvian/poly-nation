@@ -283,7 +283,7 @@ function westVillageWaterFromPlan(terrain, registration, proposed) {
       );
   return {
     level,
-    existing: triangles(WEST_VILLAGE_WATER.river),
+    existing: triangles(WEST_VILLAGE_WATER.river).concat(calgaryNearBow(registration)),
     proposed: proposed ? triangles(WEST_VILLAGE_WATER.canals) : [],
     primaryCanal: proposed ? WEST_VILLAGE_PLAN.primaryCanal.map(transform) : []
   };

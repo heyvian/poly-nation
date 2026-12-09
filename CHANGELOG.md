@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.38
+
+- Extend mapped tree cover east through downtown. Join both ends of the drawn Bow River to the survey and give the river a continuous water surface at the West Village study elevation.
+- Use a smaller Calgary survey in the browser, focused on West Village and the downtown skyline.
+
 ## Studio 1.0.37
 
 - Put the final review question immediately before the closing view. An annotated axonometric pairs play built into the freight gantry with plug-ins that future builders can change.

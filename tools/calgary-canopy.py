@@ -1,4 +1,4 @@
-"""Sample City of Calgary 2024 canopy polygons for the western context."""
+"""Sample Calgary's 2024 canopy west of and through downtown."""
 
 import argparse
 from base64 import b64encode
@@ -23,7 +23,8 @@ def main():
     longitude, latitude = manifest['origin']
     scale = 6378137 * pi / 180
     longitude_scale = scale * cos(radians(latitude))
-    x0, z0, columns, rows, step = 600, -2550, 283, 338, 18
+    # Keep the western survey grid and stop at the eastern edge of downtown.
+    x0, z0, columns, rows, step = -3612, -2550, 517, 338, 18
     extent = box(x0,z0,x0+columns*step,z0+rows*step)
     image = Image.new('1', (columns*step, rows*step))
     painter = ImageDraw.Draw(image)
@@ -64,7 +65,7 @@ def main():
         'source':'https://data.calgary.ca/d/536h-ahuc', 'year':2024, 'step':step,
         'origin':[x0,z0], 'columns':columns, 'cover':b64encode(samples).decode('ascii'),
     }, separators=(',',':'))+'\n')
-    print(f'{sum(value>0 for value in samples):,} western canopy samples')
+    print(f'{sum(value>0 for value in samples):,} canopy samples')
 
 
 if __name__ == '__main__':

@@ -35,7 +35,7 @@ function calgaryGridIndex(axis, coordinate) {
 
 // Blend coarse grades sampled from the building survey into the saved DEM
 // along all four edges. The original terrain sample positions stay on the seam.
-function drawCalgaryGround(mesh, terrain, buildings, registration, winter) {
+function drawCalgaryGround(mesh, terrain, buildings, registration, winter, river, compact) {
   const half = terrain.size / 2, bounds = [-half, -half, half, half],
     bays = new Map(), sampleSize = 120;
   function surveyKey(x, z) {
@@ -55,7 +55,8 @@ function drawCalgaryGround(mesh, terrain, buildings, registration, winter) {
     cell.count++;
     bays.set(key, cell);
   }
-  const westShoulder = Math.max(bounds[2]+360,7400), westEdge = westShoulder+2200,
+  const westShoulder = compact ? Math.max(bounds[2]+170,half+220) : Math.max(bounds[2]+360,7400),
+    westEdge = westShoulder+(compact ? 340 : 2200),
     xs = calgaryGroundAxis(half, terrain.count, bounds[0] - 450, westEdge),
     zs = calgaryGroundAxis(half, terrain.count, bounds[1] - 560, bounds[3] + 650),
     seam = (x,z) => siteTerrainHeight(terrain, clamp(x,-half,half), clamp(z,-half,half));
@@ -76,7 +77,16 @@ function drawCalgaryGround(mesh, terrain, buildings, registration, winter) {
     const support = clamp((465-nearest)/220,0,1), fade = clamp((x-westShoulder)/(westEdge-westShoulder),0,1),
       city = total ? edge+(weighted/total-edge)*clamp(beyond/220,0,1)*support : edge;
     // Lower the unsurveyed outer strip gradually so its edge falls behind the distant skyline.
-    return city+(-85-city)*fade*fade*(3-2*fade);
+    const grade = city+(-85-city)*fade*fade*(3-2*fade);
+    const bank = 115, nearby = river.at({minX:x-bank,maxX:x+bank,minZ:z-bank,maxZ:z+bank});
+    if (!nearby.length) return grade;
+    const distance = Math.min(bank,...nearby.map(({points,planes})=>{
+      if (planes.every(p=>p.x*x+p.z*z<=p.level)) return 0;
+      return Math.min(...points.map((a,i)=>canalWalkDistance([x,z],a,points[(i+1)%points.length]).distance));
+    }));
+    const t = distance/bank, bankGrade = river.level+.48,
+      fitted = bankGrade+(grade-bankGrade)*t*t*(3-2*t);
+    return grade+(fitted-grade)*clamp(beyond/48,0,1);
   }
   const grid = xs.map(x => zs.map(z => [x,fittedGrade(x,z),z])),
     outside = (a,d) => a[0] >= half || d[0] <= -half || a[2] >= half || d[2] <= -half,
@@ -87,8 +97,13 @@ function drawCalgaryGround(mesh, terrain, buildings, registration, winter) {
   for (let i=0; i<xs.length-1; i++) for (let j=0; j<zs.length-1; j++) {
     const a=grid[i][j], b=grid[i+1][j], c=grid[i][j+1], d=grid[i+1][j+1];
     if (!outside(a,d) || !outsideWestVillage([a,b,d,c].map(([x,,z])=>[x,z]),registration)) continue;
-    mesh.tri(a,c,b,siteTerrainColor(a,c,b,terrain.datum,low,high,winter));
-    mesh.tri(d,b,c,siteTerrainColor(d,b,c,terrain.datum,low,high,winter));
+    const cut = river.at({minX:a[0],maxX:d[0],minZ:a[2],maxZ:d[2]}).map(({planes})=>planes);
+    for (const triangle of [[a,c,b],[d,b,c]]) {
+      const ink = siteTerrainColor(...triangle,terrain.datum,low,high,winter),
+        land = cut.length ? terrainOutsideSiteWater(triangle,cut) : [triangle];
+      for (const [p,q,...tail] of land) for (const [k,r] of tail.entries())
+        mesh.tri(p,k ? tail[k-1] : q,r,ink);
+    }
   }
   function height(x,z) {
     if (Math.abs(x)<=half && Math.abs(z)<=half) return siteTerrainHeight(terrain,x,z);
@@ -101,11 +116,12 @@ function drawCalgaryGround(mesh, terrain, buildings, registration, winter) {
 }
 
 // Connect the end of the traced study river to the first clear mapped section.
-function calgaryBowJoin(rivers, registration) {
+function calgaryBowJoin(rivers, registration, side) {
   const points = WEST_VILLAGE_WATER.river.flatMap(([ax,ay,bx,by,cx,cy])=>[[ax,ay],[bx,by],[cx,cy]]),
-    west = Math.min(...points.map(([x])=>x)), edge = points.filter(([x])=>x===west).map(([,z])=>z),
-    [a,b] = [Math.max(...edge),Math.min(...edge)].map(z=>westVillageToGround([west,z],registration)),
-    station = Math.max(a[0],b[0])+75, spans = [];
+    end = (side===1 ? Math.min : Math.max)(...points.map(([x])=>x)),
+    edge = points.filter(([x])=>x===end).map(([,z])=>z),
+    [a,b] = [Math.max(...edge),Math.min(...edge)].map(z=>westVillageToGround([end,z],registration)),
+    station = (side===1 ? Math.max(a[0],b[0]) : Math.min(a[0],b[0]))+side*75, spans = [];
   for (const ring of rivers) {
     const crossings = [];
     for (const [i,[x,z]] of ring.entries()) {
@@ -123,47 +139,59 @@ function calgaryBowJoin(rivers, registration) {
   }
   const nearest = sections.sort(([x,y],[u,v])=>Math.abs((x+y)/2-center)-Math.abs((u+v)/2-center))[0];
   if (!nearest || nearest[0]>center+230 || nearest[1]<center-230) return null;
-  return { station, outline:[a,[station,nearest[0]],[station,nearest[1]],b] };
+  const ends = [[station,nearest[0]],[station,nearest[1]]]
+    .sort((p,q)=>Math.abs(p[1]-a[1])-Math.abs(q[1]-a[1]));
+  return { side,station, outline:[a,...ends,b] };
 }
 
-// Colour the continuation of the mapped river on the same triangles used for
-// the outer terrain so the shore doesn't float at a break in the grade.
-function drawCalgaryRiver(mesh, rivers, { height, xs, zs, half }, registration, winter) {
-  const join = calgaryBowJoin(rivers,registration);
+function calgaryRiverTriangles(rings) {
+  return rings.flatMap(outline=>extrudePolygon(outline,0,1).filter(t=>t.every(p=>p[2]===1))
+    .map(t=>t.map(([x,z])=>[x,z])));
+}
+
+const calgaryBowNearCache = new WeakMap();
+
+// Complete both ends of the authored river inside the project's terrain.
+function calgaryNearBow(registration) {
+  if (calgaryBowNearCache.has(registration)) return calgaryBowNearCache.get(registration);
+  const triangles = calgaryRiverTriangles(CALGARY_BOW_NEAR), output = [];
+  for (const side of [-1,1]) {
+    const join = calgaryBowJoin(CALGARY_BOW_NEAR,registration,side);
+    if (!join) continue;
+    output.push(...calgaryRiverTriangles([join.outline]));
+    const plane = {x:-side,y:0,z:0,level:-side*join.station};
+    for (const triangle of triangles) {
+      const clipped = clipDrawingPolygon(triangle.map(([x,z])=>[x,0,z]),plane).map(([x,,z])=>[x,z]);
+      for (let i=1;i+1<clipped.length;i++) output.push([clipped[0],clipped[i],clipped[i+1]]);
+    }
+  }
+  calgaryBowNearCache.set(registration,output);
+  return output;
+}
+
+// The surrounding survey shares the project's water datum and cuts the same
+// footprint into the ground. The water surface stays level across the valley.
+function drawCalgaryRiver(mesh, river, { xs, zs, half }, registration, winter) {
   mesh.mark(CALGARY_MASSING_LAYER,'Calgary river beyond the study terrain');
   mesh.groups.at(-1).cityRange = CALGARY_LAND_RANGE;
   const paint = rgb(winter ? '#bdcfd3' : '#578f9e');
-  function draw(outline, transition = false) {
-    for (const triangle of extrudePolygon(outline,0,1)) {
-      if (triangle.some(point=>point[2]!==1)) continue;
-      const tx=triangle.map(p=>p[0]), tz=triangle.map(p=>p[1]),
-        a=calgaryGridIndex(xs,Math.min(...tx)), b=calgaryGridIndex(xs,Math.max(...tx)),
-        c=calgaryGridIndex(zs,Math.min(...tz)), d=calgaryGridIndex(zs,Math.max(...tz)),
-        face = triangle.map(([x,z])=>[x,0,z]);
-      for (let i=a; i<=b; i++) for (let j=c; j<=d; j++) {
-        const x=xs[i], z=zs[j], u=xs[i+1], v=zs[j+1],
-          outside = x>=half || u<=-half || z>=half || v<=-half,
-          continuation = !transition && join && (x>=join.station || u>join.station);
-        if (!outside && !transition && !continuation) continue;
-        if (!transition && !outsideWestVillage([[x,z],[u,z],[u,v],[x,v]],registration)) continue;
-        const left = continuation && !outside ? Math.max(x,join.station) : x,
-          polygon = trimDrawingFace(face, [
-            { x:-1,y:0,z:0,level:-left }, { x:1,y:0,z:0,level:u },
-            { x:0,y:0,z:-1,level:-z }, { x:0,y:0,z:1,level:v }
-          ]);
-        if (polygon.length<3) continue;
-        const p=1/(u-x), q=1/(v-z), cut=p*x+q*z+1;
-        for (const sign of [-1,1]) {
-          const patch = clipDrawingPolygon(polygon,{ x:p*sign,y:0,z:q*sign,level:cut*sign });
-          if (patch.length<3) continue;
-          const points = patch.map(([sx,,sz])=>[sx,height(sx,sz)+0.055,sz]);
-          for (let k=1; k<points.length-1; k++) mesh.tri(points[0],points[k+1],points[k],paint);
-        }
-      }
+  for (const {points:triangle} of river.regions) {
+    const tx=triangle.map(p=>p[0]), tz=triangle.map(p=>p[1]),
+      a=calgaryGridIndex(xs,Math.min(...tx)), b=calgaryGridIndex(xs,Math.max(...tx)),
+      c=calgaryGridIndex(zs,Math.min(...tz)), d=calgaryGridIndex(zs,Math.max(...tz)),
+      face = triangle.map(([x,z])=>[x,0,z]);
+    for (let i=a; i<=b; i++) for (let j=c; j<=d; j++) {
+      const x=xs[i], z=zs[j], u=xs[i+1], v=zs[j+1];
+      if (!(x>=half || u<=-half || z>=half || v<=-half) ||
+          !outsideWestVillage([[x,z],[u,z],[u,v],[x,v]],registration)) continue;
+      const polygon = trimDrawingFace(face, [
+        { x:-1,y:0,z:0,level:-x }, { x:1,y:0,z:0,level:u },
+        { x:0,y:0,z:-1,level:-z }, { x:0,y:0,z:1,level:v }
+      ]);
+      const points = polygon.map(([sx,,sz])=>[sx,river.level,sz]);
+      for (let k=1; k<points.length-1; k++) mesh.tri(points[0],points[k+1],points[k],paint);
     }
   }
-  for (const outline of rivers) draw(outline);
-  if (join) draw(join.outline,true);
 }
 
 // A survey sample describes canopy area. Shape several crown sizes within the
@@ -207,7 +235,7 @@ function drawCalgaryCanopy(mesh, canopy, ground, registration, winter, finishBat
   }
 }
 
-let calgaryMassingData;
+const calgaryMassingData = new Map();
 
 // Heights and surveyed grades are in decimetres. Outlines in each section
 // share one resolution and store steps from the previous surveyed point.
@@ -258,25 +286,29 @@ function decodeCalgarySurvey(bytes, sections) {
   return buildings;
 }
 
-async function loadCalgaryMassing() {
-  calgaryMassingData ??= fetch('assets/site/calgary-massing.json?v=western-survey').then(async response=>{
+async function loadCalgaryMassing(scope = 'web') {
+  if (calgaryMassingData.has(scope)) return calgaryMassingData.get(scope);
+  const file = scope === 'studio' ? 'calgary-massing.json' : 'calgary-web.json';
+  const request = fetch('assets/site/'+file+'?v=river-and-canopy').then(async response=>{
     if (!response.ok) throw new Error('Calgary context is unavailable.');
     const data = await response.json();
     if (data.version === 3) {
-      const response = await fetch('assets/site/'+data.buildingArchive.file+'?v=western-survey');
+      const response = await fetch('assets/site/'+data.buildingArchive.file+'?v=river-and-canopy');
       if (!response.ok) throw new Error('The Calgary city survey is unavailable.');
       data.buildings = decodeCalgarySurvey(await response.arrayBuffer(),data.buildingArchive.sections);
     } else if (data.version !== 2) {
       throw new Error('The Calgary context format is unavailable.');
     }
-    data.canopy = await fetch('assets/site/calgary-canopy.json?v=2024').then(response=>response.ok ? response.json() : null)
+    data.canopy = await fetch('assets/site/'+(data.canopyFile ?? 'calgary-canopy.json')+'?v=river-and-canopy')
+      .then(response=>response.ok ? response.json() : null)
       .catch(()=>null);
     return data;
   }).catch(error=>{
-    calgaryMassingData = null;
+    calgaryMassingData.delete(scope);
     throw error;
   });
-  return calgaryMassingData;
+  calgaryMassingData.set(scope,request);
+  return request;
 }
 
 function drawCalgaryContext(mesh, terrain, registration, winter, stock, finishBatch = null) {
@@ -286,10 +318,13 @@ function drawCalgaryContext(mesh, terrain, registration, winter, stock, finishBa
     return [{ height, grade, outline, center }];
   });
   if (!buildings.length) return 0;
-  const terrainGrid = drawCalgaryGround(mesh,terrain,buildings,registration,winter), ground = terrainGrid.height,
+  const level = westVillageWaterFromPlan(terrain,registration,false).level-terrain.datum,
+    regions = calgaryRiverTriangles(stock.rivers).map(siteDistrictRegion).filter(Boolean),
+    river = {level,regions,at:siteDistrictIndex(regions,110)},
+    terrainGrid = drawCalgaryGround(mesh,terrain,buildings,registration,winter,river,stock.compact), ground = terrainGrid.height,
     cells = new Map();
   finishBatch?.();
-  drawCalgaryRiver(mesh,stock.rivers,terrainGrid,registration,winter);
+  drawCalgaryRiver(mesh,river,terrainGrid,registration,winter);
   finishBatch?.();
   drawCalgaryCanopy(mesh,stock.canopy,ground,registration,winter,finishBatch);
   for (const building of buildings) {

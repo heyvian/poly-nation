@@ -1,4 +1,4 @@
-"""Check that the shared city asset extends past the old western archive edge."""
+"""Check the two city surveys, Bow River joins and mobile Explore rendering."""
 
 from pathlib import Path
 import os
@@ -19,7 +19,8 @@ with serve_lab(root, published_defaults=True) as url, sync_playwright() as playw
     page.add_init_script('window.polyNationSceneBake = true')
     page.goto(url)
     result = page.evaluate('''async () => {
-      const stock = await loadCalgaryMassing();
+      restoreProjectInputs(POLY_NATION_DEFAULT_PROJECT);
+      const stock = await loadCalgaryMassing('studio'), web = await loadCalgaryMassing();
       const areas = [
         ['Parkdale', 1300, 950, 2000, 1700],
         ['Spruce Cliff', 1850, -650, 2550, 100],
@@ -30,40 +31,55 @@ with serve_lab(root, published_defaults=True) as url, sync_playwright() as playw
         const [x,z] = outline[0];
         return {x,z,height,grade};
       });
-      const registration = westVillageLandmarkRegistration(WEST_VILLAGE_LANDMARKS.map(({gps})=>gps));
-      const xz = Array.from({length:81},(_,i)=>i*35-1400), river = meshBuilder();
-      drawCalgaryRiver(river,stock.rivers,{height:()=>0,xs:xz,zs:xz,half:1400},registration,false);
-      const continuation = [1020,1110,1220,1350].map(x => {
-        let crossings = 0;
-        for (let i=0; i<river.solid.length; i+=30) {
-          const p = [i,i+10,i+20].map(j=>[river.solid[j],river.solid[j+2]]);
-          if (Math.min(...p.map(([u])=>u))<x && Math.max(...p.map(([u])=>u))>x) crossings++;
-        }
-        return crossings;
+      const {plan,registration} = siteWorkspace.phase3Plan(model), terrain = plan.terrain,
+        surface = westVillageWaterFromPlan(terrain,registration,false),
+        water = siteFoundationWater(surface,[0,0],terrain.size*2);
+      const connected = [-1,1].every(side => {
+        const join = calgaryBowJoin(CALGARY_BOW_NEAR,registration,side);
+        if (!join) return false;
+        const [a,b,c,d] = join.outline;
+        return [.1,.4,.7,1,1.2].every(t => {
+          const [x,z] = drawingMix(drawingMix(a,d,.5),drawingMix(b,c,.5),t);
+          return water.spans(offset=>[x,z+offset],-400,400).some(([lo,hi])=>lo<0 && hi>0);
+        });
+      });
+      const level = surface.level-terrain.datum, half = terrain.size/2,
+        xz = calgaryGroundAxis(half,terrain.count,-3000,4500);
+      const waterSurfaces = [web,stock].map(survey => {
+        const mesh = meshBuilder(), regions = calgaryRiverTriangles(survey.rivers).map(siteDistrictRegion).filter(Boolean);
+        drawCalgaryRiver(mesh,{level,regions},{xs:xz,zs:xz,half},registration,false);
+        const heights = mesh.solid.filter((_,i)=>i%10===1);
+        return {faces:heights.length/3, level:heights.every(y=>Math.abs(y-level)<1e-6)};
       });
       const canopy = meshBuilder();
       drawCalgaryCanopy(canopy,stock.canopy,()=>0,registration,false);
-      let clearOfDesign = true;
+      let clearOfDesign = true, downtown = 0, easternEdge = Infinity;
       for (let i=0; i<canopy.solid.length; i+=30) {
         const face = [i,i+10,i+20].map(j=>[canopy.solid[j],canopy.solid[j+2]]);
         if (!outsideWestVillage(face,registration)) { clearOfDesign = false; break; }
+        const [x,z] = face[0];
+        if (x>=-3550 && x<=-1300 && z>=-800 && z<=650) downtown++;
+        easternEdge = Math.min(easternEdge,x);
       }
       return {
         count: buildings.length,
+        webCount: web.buildings.length,
         western: stock.westernContext.featureCount,
         areas: Object.fromEntries(areas.map(([name,x,z,u,v]) => [name,
           buildings.filter(b => b.x>=x && b.x<=u && b.z>=z && b.z<=v && b.height>2 && b.grade>990).length
         ])),
         river: Math.max(...stock.rivers.flat().map(([x])=>x)),
-        continuation, canopy: canopy.solid.length/300, clearOfDesign
+        connected, waterSurfaces, canopy: canopy.solid.length/300, clearOfDesign, downtown, easternEdge
       };
     }''')
     assert result['count'] > 80000 and result['western'] > 65000, result
+    assert 10000 < result['webCount'] < result['count']/4, result
     assert min(result['areas'].values()) >= 110, result
     assert result['river'] > 8000, result
-    assert min(result['continuation']) > 0 and result['canopy'] > 20000, result
-    assert result['clearOfDesign'], result
-    print('Western survey and mapped Bow River loaded:', result)
+    assert result['connected'] and all(s['faces'] > 100 and s['level'] for s in result['waterSurfaces']), result
+    assert result['clearOfDesign'] and result['canopy'] > 70000, result
+    assert result['downtown'] > 1000 and -3620 < result['easternEdge'] < -3450, result
+    print('Calgary surveys, downtown canopy and joined level Bow River verified:', result, flush=True)
     page.close()
 
     phone = browser.new_page(**playwright.devices['iPhone 13'])

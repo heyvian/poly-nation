@@ -457,7 +457,7 @@ async function bakeDesktopProject() {
       life = live ? desktopLife(scene,graph,point,authored,ground) : null,
       floorSections = live ? desktopFloorSections(placed,point) : [],
       city = live && district ? desktopCalgaryMeshes(plan.terrain,siteWorkspace.registration,conditions.winter,
-        await loadCalgaryMassing().catch(()=>({buildings:[],rivers:[]}))) : {meshes:[],count:0},
+        await loadCalgaryMassing('studio').catch(()=>({buildings:[],rivers:[]}))) : {meshes:[],count:0},
       exteriorLights = desktopLightFields(mesh,live),
       {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,cassetteNodes,frameworkContext,allocationNodes,studyFixtures,geometry} =
         desktopScene([mesh,...city.meshes],point([0,0,0]),desktopFinishResolver(placed,assignments),live,floorSections),
