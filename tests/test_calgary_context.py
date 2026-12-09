@@ -153,6 +153,7 @@ with serve_lab(root, published_defaults=True) as url, sync_playwright() as playw
     phone.wait_for_function('window.exploreCity', timeout=90000)
     rendered = phone.evaluate('window.exploreCity')
     assert {'Calgary building massing', 'Calgary river beyond the study terrain', 'Calgary tree canopy'} <= set(rendered['drawn']), rendered
+    assert 'Calgary riverbed outside the study' not in rendered['drawn'], rendered
     assert rendered['error'] == 0 and rendered['mobile'], rendered
     phone.evaluate('() => { window.sharedExploreMesh = window.exploreFrame.mesh; }')
     phone.locator('#exploreOrbit').click()

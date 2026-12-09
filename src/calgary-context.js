@@ -200,12 +200,12 @@ function drawCalgaryRiver(mesh, river, { xs, zs, half }, registration, winter) {
       if (polygon.length>=3) patches.push(polygon);
     }
   }
-  for (const [name,level,colour] of [
-    ['Calgary river beyond the study terrain',river.level,winter ? '#bdcfd3' : '#578f9e'],
-    ['Calgary riverbed outside the study',river.bed,'#858877']
+  for (const [name,level,colour,belowWater] of [
+    ['Calgary river beyond the study terrain',river.level,winter ? '#bdcfd3' : '#578f9e',false],
+    ['Calgary riverbed outside the study',river.bed,'#858877',true]
   ]) {
     mesh.mark(CALGARY_MASSING_LAYER,name);
-    mesh.groups.at(-1).cityRange = CALGARY_LAND_RANGE;
+    Object.assign(mesh.groups.at(-1),{cityRange:CALGARY_LAND_RANGE,cityBelowWater:belowWater});
     const paint = rgb(colour);
     for (const polygon of patches) {
       const points = polygon.map(([x,,z])=>[x,level,z]);

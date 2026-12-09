@@ -1234,7 +1234,8 @@ function uploadWebGLCity(gl, gpu, terrain, registration, winter, stock) {
     const {solid,groups} = mesh;
     for (const [i,group] of groups.entries()) {
       const from = group.solid, to = groups[i+1]?.solid ?? solid.length, size = (to-from)/10;
-      if (!size) continue;
+      // The opaque river hides its bed. Keeping it away from the far depth buffer avoids speckling.
+      if (!size || group.cityBelowWater) continue;
       // Keep full-precision positions and pack the opaque city's normals, finish and RGB.
       const bytes = new ArrayBuffer(size*20), floats = new Float32Array(bytes),
         signed = new Int8Array(bytes), unsigned = new Uint8Array(bytes),
