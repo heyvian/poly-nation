@@ -1,6 +1,7 @@
 extends RefCounted
 
 const SiteMotion = preload("res://site_motion.gd")
+const DockStudy = preload("res://dock_study.gd")
 const PROGRAMME := preload("res://module_programme.gdshader")
 const GHOST := preload("res://framework_context.gdshader")
 const CYCLE_SECONDS := 24.0
@@ -9,6 +10,7 @@ const TRAVEL := 60.0
 const EXCHANGE_MODULE_PREFIX := "Crane_Cycle_Module_"
 
 var active := false
+var study := DockStudy.new()
 var legend: Array = []
 var modules: Array[Dictionary] = []
 var moving: Array[Dictionary] = []
@@ -24,9 +26,10 @@ var _context_meshes: Array[MeshInstance3D] = []
 var _context_appearance: Dictionary = {}
 var _visitor_appearance: Dictionary = {}
 
-func configure(model: Node3D, data: Dictionary, nodes: Dictionary, context: Array = []) -> void:
+func configure(model: Node3D, data: Dictionary, nodes: Dictionary, context: Array = [], sections: Array = []) -> void:
 	stop()
 	root = model
+	study.configure(model,data,nodes,sections)
 	_context_meshes = _meshes(context,nodes)
 	modules.clear()
 	legend.clear()
@@ -134,6 +137,10 @@ func step(elapsed: float) -> void:
 			mesh.position = item.axis*distance
 		_shutter_pose(item,smoothstep(1.2,5.5,distance))
 
+func start_study() -> bool:
+	active = study.start()
+	return active
+
 func _shutter_pose(item: Dictionary, closed: float) -> void:
 	var axis: Vector3 = item.axis
 	var closure: Dictionary = item.closure
@@ -185,6 +192,7 @@ func _ghost_context() -> void:
 			visitor.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func stop() -> void:
+	study.stop()
 	for mesh: MeshInstance3D in _context_appearance:
 		if is_instance_valid(mesh):
 			var previous: Array = _context_appearance[mesh]

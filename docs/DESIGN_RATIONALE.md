@@ -284,7 +284,9 @@ One search samples alternative dock placements with the rooms, programme areas a
 
 Candidates use the same sets of five-minute simulated trials with matched populations and weights. The searches compare sampled alternatives. In review, the score can guide a closer look at floor plans, routes and who meets where. Repeated runs across seeds help distinguish a pattern from one favourable variation.
 
-*Figure. Feedback loop: modify design parameters, generate a building, simulate occupation, observe the score, then reconsider the architecture.*
+The saved variation 609 log contains two directly matched placement comparisons. With 63 visitors, trial 19 scored 232.8 and trial 20 scored 216.8 weighted encounter points per 100 active visitor-minutes. With 36 visitors, trials 24 and 25 scored 172.7 and 171.1. Each pair holds its visitor count, simulation seed and scoring settings fixed. The first pair lost most of its points in plaza and ride encounters. These are individual runs from the log. The search ranks options by the mean of three matched seeds.
+
+*Figure. The diagram shows how placements become simulated encounters and compares the two saved pairs. The live preview cycles the mix of docks to illustrate placement variation. Newly baked Studio scenes and the web use all eligible docks. Studio can illustrate the study immediately from a cached scene using its fitted module positions.*
 
 ## Where programs meet the ring.
 

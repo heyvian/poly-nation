@@ -276,9 +276,9 @@ function paintSoftware(
   const paint = [],
     sun = m.siteLighting?.direction ?? unit([-0.4, 1, 0.65]),
     reflection = unit(sun.map((value, i) => value + back[i]));
-  function tris(a, start = 0) {
+  function tris(a, start = 0, end = a.length) {
     const finishes = a === m.solid ? m.renderSurfaces?.solid : a === m.glass ? m.renderSurfaces?.glass : null;
-    for (let i = start; i < a.length; i += 30) {
+    for (let i = start; i < end; i += 30) {
       const normal = [a[i + 3], a[i + 4], a[i + 5]];
       if (a[i + 9] >= 1 && dot(normal, back) < 0.00001) continue;
       const p = point(a, i),
@@ -323,7 +323,7 @@ function paintSoftware(
       if (opacity) triangle.opacity = opacity;
       if (!rideLens && finish && Math.abs((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])) > 4)
         triangle.detail = renderSurfaceDetail(finish,a,i,normal,scale);
-      if (m.renderSunMap && !emissive && direct > 0.014)
+      if (m.renderSunMap && !m.dockStudy && !emissive && direct > 0.014)
         triangle.shadow = renderShadowTriangle(m.renderSunMap,a,i,facing,direct/(district.ambient+direct));
       paint.push(triangle);
     }
@@ -337,7 +337,8 @@ function paintSoftware(
     ctx.stroke();
   }
   // ground plane first, ground grid behind the model
-  for (let i = 0; i < m.lines.length; i += 20) {
+  for (const [start,end] of m.dockStudy?.ranges.lines ?? [[0,m.lines.length]])
+  for (let i = start; i < end; i += 20) {
     if (m.lines[i + 1] < 0) {
       lineDraw(point(m.lines, i), point(m.lines, i + 10), softwareInk(color(m.lines, i)));
     } else {
@@ -347,8 +348,14 @@ function paintSoftware(
     }
   }
   // Placed meshes start with real site geometry and omit the standalone reference quad.
-  tris(m.solid, Number.isFinite(m.foundation) ? 0 : 60);
-  tris(m.glass);
+  if (m.dockStudy) {
+    for (const kind of ['solid','glass']) for (const [start,end] of m.dockStudy.ranges[kind])
+      tris(m[kind],start,end);
+    tris(m.dockStudy.vertices);
+  } else {
+    tris(m.solid, Number.isFinite(m.foundation) ? 0 : 60);
+    tris(m.glass);
+  }
   if (m.population) {
     tris(m.population.solid);
     const a = m.population.lines;
@@ -752,6 +759,11 @@ function animateSwingFrame(now) {
   swingLast = now;
   const target = showingModel && mesh ? { mesh, context: gl, renderer: gpu, present: draw, massing: true } :
     companion?.renderer || now >= companionDrawAfter ? companion : null;
+  if (companion?.mesh.dockStudy) {
+    if (target?.tick(now)) target.present();
+    startModelMotion();
+    return;
+  }
   if ($('appWorking').hidden) {
     let changed = false;
     if ((showingModel || companion) && occupancy && state.simRunning &&
@@ -1338,7 +1350,7 @@ function paintWebGL(
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D,gpu.finishAtlas ?? null);
   gl.uniform1i(u.uFinishAtlas,1);
-  const shadow = gpu.preciseCoordinates && gpu.mesh.renderSunMap,
+  const study = gpu.mesh.dockStudy, shadow = !study && gpu.preciseCoordinates && gpu.mesh.renderSunMap,
     shadowControls = shadow ? [shadow.scale/shadow.size,1/shadow.size,1/(2*shadow.range),0] : [0,0,0,0];
   gl.activeTexture(gl.TEXTURE2);
   if (shadow && gpu.sunMap !== shadow) {
@@ -1417,6 +1429,12 @@ function paintWebGL(
     gl.drawArrays(mode, offset, count);
   }
   function drawScene(kind, mode) {
+    if (study) {
+      bindBatch(kind);
+      for (const [start,end] of study.ranges[kind])
+        gl.drawArrays(mode,start/10,(end-start)/10);
+      return;
+    }
     const ranges = gpu.mesh.perspectiveRanges?.[kind];
     if (!ranges) return batch(kind, mode);
     for (const { start,count } of exploreVisibleRanges(ranges,target,{ back,right,up },aspect,half,Boolean(perspective)))
@@ -1469,6 +1487,15 @@ function paintWebGL(
     gl.uniform4f(u.uTint, 0, 0, 0, 0);
     batch('solid', gl.TRIANGLES, end, gpu.lengths.solid - end);
   } else drawScene('solid', gl.TRIANGLES);
+  if (study) {
+    const buffer = gpu.buffers.dock_study ??= gl.createBuffer();
+    if (gpu.dockStudyVertices !== study.vertices) {
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      gl.bufferData(gl.ARRAY_BUFFER,study.vertices,gl.DYNAMIC_DRAW);
+      gpu.dockStudyVertices = study.vertices;
+    }
+    batch('dock_study',gl.TRIANGLES,0,study.vertices.length/10);
+  }
   batch('agent_solid', gl.TRIANGLES);
   batch('swing_companions', gl.TRIANGLES);
   gl.disable(gl.POLYGON_OFFSET_FILL);

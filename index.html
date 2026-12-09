@@ -7,7 +7,7 @@
 .drawing-workspace[hidden], .live-project-views > [hidden] { display: none !important; }
 </style>
 <link rel="stylesheet" href="assets/styles/laboratory.css?v=explore-navigation">
-<link rel="stylesheet" href="assets/styles/rationale.css?v=fullscreen-layout">
+<link rel="stylesheet" href="assets/styles/rationale.css?v=experiments">
 <link rel="stylesheet" href="assets/styles/climate.css"><link rel="stylesheet" href="assets/styles/print-kit.css"></head><body>
 <div id="appWorking" class="app-working" hidden>
  <div class="app-working-card">
@@ -355,16 +355,10 @@
 <div class="dr-figure-notes"><div><h3>Context matters</h3><p>The model counts proximity encounters within eligible shared spaces. It weights a shared lobby encounter more heavily than a pass in a corridor. Recent rooms, recent programmes, different agent kinds and recent play can affect a pair’s score. The rate is expressed per 100 active visitor-minutes.</p><h3>Reading the result</h3><p>The weights and timing thresholds are modelling assumptions. The score measures opportunities for co-presence in the simulation. The useful comparison asks which paths and destinations brought occupants together, and whether a pattern repeats across comparable trials.</p></div></div>
 </article>
 <article id="dr09" class="dr-section">
-<div class="dr-section-heading"><span>DESIGN EXPERIMENTS</span><h2>Compare architectures as hypotheses.</h2><p>Keep the programme budget in view while testing what placement, circulation and the permanent-to-modular split do to encounters.</p></div>
-<div class="dr-pair"><div><h3>Layouts and allocations</h3><p>One search samples alternative dock placements with the rooms, programme areas and module inventory fixed. A separate search exchanges whole modules and the same area of core space between programmes, keeping each programme’s total area fixed. Both retain the topology and placement constraints.</p></div><div><h3>Matched trials</h3><p>Candidates use the same sets of five-minute simulated trials with matched populations and weights. The searches compare sampled alternatives. In review, the score can guide a closer look at floor plans, routes and who meets where. Repeated runs across seeds help distinguish a pattern from one favourable variation.</p></div></div><figure class="dr-diagram-card dr-comparison">
-  <ol class="dr-process">
-    <li><b>Set the baseline</b><span>Keep a copy of the current architecture.</span></li>
-    <li><b>Change one decision</b><span>Try a connection, a room placement or a dock allocation.</span></li>
-    <li><b>Run matched trials</b><span>Keep visitor settings, trial length and seed matched.</span></li>
-    <li><b>Read the difference</b><span>Compare the rate and the shared spaces that produced it.</span></li>
-  </ol>
-  <figcaption>Use the comparison to choose what to test next.</figcaption>
-</figure>
+<div class="dr-section-heading"><span>DESIGN EXPERIMENTS</span><h2>Compare architectures as hypotheses.</h2><p>I tested whether changing which docks the same modules occupied would change where people crossed paths.</p></div>
+<figure class="dr-model-figure"><img src="assets/rationale/pollination-experiments.webp" data-rationale-drawing width="1728" height="1195" alt="Four illustrated steps show a baseline, alternative dock layouts, matched five-minute simulations, and the rate of weighted encounters per 100 active visitor-minutes. Saved trials 19 and 20 with 63 visitors scored 232.8 and 216.8. Trials 24 and 25 with 36 visitors scored 172.7 and 171.1.">
+<figcaption>Variation 609’s saved trial log. Within each pair, only the dock placement changed.</figcaption></figure>
+<div class="dr-visual-notes"><div><h3>What changed</h3><p>The new placement scored 6.9% lower in the 63-visitor pair and 0.9% lower in the 36-visitor pair. In the first pair, plaza and ride encounters contributed most of the lost points.</p></div><div><h3>How I compared layouts</h3><p>The search averages three matched seeds for each candidate. The allocation search instead trades modules against equivalent core area, keeping each programme’s total area fixed. The results drawn here are individual saved placement trials.</p></div></div>
 </article>
 <article id="dr10" class="dr-section">
 <div class="dr-section-heading"><span>PROGRAMME PLACEMENT</span><h2>Where programs meet the ring.</h2><p>Permanent rooms and removable modules occupy different parts of the same circulation network.</p></div>
@@ -1834,7 +1828,7 @@
 <script defer src="src/render-surfaces.js?v=bridge-lounge-light"></script>
 <script defer src="src/render-shadows.js"></script>
 <script defer src="src/site-weather.js"></script>
-<script defer src="src/lab-ui.js?v=explore-cameras"></script>
+<script defer src="src/lab-ui.js?v=dock-study"></script>
 <script defer src="src/materials-catalog.js"></script>
 <script defer src="src/drawing-geometry.js?v=20261204-material-intensity"></script>
 <script defer src="src/connection-details.js"></script>
@@ -1842,14 +1836,15 @@
 <script defer src="src/phase3-drawings.js?v=20261204-core-room-openings"></script>
 <script defer src="src/project-images.js"></script>
 <script defer src="src/rationale-origins.js"></script>
-<script defer src="src/rationale.js?v=deck-sequence"></script>
-<script defer src="src/rationale-presentation.js?v=deck-sequence"></script>
+<script defer src="src/dock-study.js"></script>
+<script defer src="src/rationale.js?v=dock-study"></script>
+<script defer src="src/rationale-presentation.js?v=dock-study"></script>
 <script defer src="src/drawings.js?v=20261204-material-intensity"></script>
-<script defer src="src/build.js?v=bridge-lounge-light"></script>
+<script defer src="src/build.js?v=dock-study"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/data/west-village-circulation.js"></script>
 <script defer src="src/site-plan.js"></script>
-<script defer src="src/render.js?v=explore-cameras"></script>
+<script defer src="src/render.js?v=dock-study"></script>
 <script defer src="src/site-canal-graffiti.js"></script>
 <script defer src="src/site-canal-murals.js"></script>
 <script defer src="src/site-canal-street-art.js"></script>
@@ -1870,7 +1865,7 @@
 <script defer src="src/site-attractions.js?v=20261204-geometry-review"></script>
 <script defer src="src/site-cargo-blimp.js"></script>
 <script defer src="src/site-lighting.js?v=bridge-lounge-light"></script>
-<script defer src="src/site-season.js?v=20261204-winter-patio-joints"></script>
+<script defer src="src/site-season.js?v=dock-study"></script>
 <script defer src="src/site-public-realm.js"></script>
 <script defer src="src/site-civic-infrastructure.js"></script>
 <script defer src="src/site-rinse-parks.js"></script>
@@ -1895,5 +1890,5 @@
 <script defer src="src/explore-video.js?v=20261204-hyperlapse-review"></script>
 <script defer src="src/explore.js?v=explore-navigation"></script>
 <script defer src="assets/data/default-project.js"></script>
-<script defer src="src/workspaces.js?v=explore-cameras"></script>
+<script defer src="src/workspaces.js?v=dock-study"></script>
 </body></html>

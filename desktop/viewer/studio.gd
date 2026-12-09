@@ -1533,7 +1533,8 @@ func _install_scene(result: Dictionary) -> void:
 	ride_access.configure(life.get("rides",[]),site_motion)
 	population.configure(world,life.get("actors",[]),people,site_motion,swing,bool(scene_meta.winter),keep_view,scene_meta)
 	population.set_human_count(visitor_count)
-	module_presentation.configure(world,scene_meta.get("cassettes",{}),baked_nodes,scene_meta.get("frameworkContext",[]))
+	module_presentation.configure(world,scene_meta.get("cassettes",{}),baked_nodes,scene_meta.get("frameworkContext",[]),
+		scene_meta.get("floorSections",[]))
 	for door in scene_meta.get("move", []):
 		door["amount"] = 0.0
 		door["open"] = false
@@ -1948,7 +1949,7 @@ func _install_presentation_scene(result: Dictionary, nodes: Dictionary, exchange
 	var alternate_lighting := ModuleLighting.new()
 	alternate_lighting.configure(meta.get("moduleLighting",{}),nodes)
 	var alternate_modules := ModulePresentation.new()
-	alternate_modules.configure(model,meta.get("cassettes",{}),nodes,meta.get("frameworkContext",[]))
+	alternate_modules.configure(model,meta.get("cassettes",{}),nodes,meta.get("frameworkContext",[]),meta.get("floorSections",[]))
 	for id in meta.get("cityContext",{}).get("nodes",[]):
 		nodes[id].visible = show_city_context
 	for id in meta.get("occupied",[]):

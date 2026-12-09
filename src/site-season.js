@@ -337,7 +337,7 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
     const roofStart = mesh.groups.length;
     if (options.presentationCassettes) {
       mesh.mark('Site_Snow_On_Top_Modules', `Slot_${slot.j}`);
-      mesh.groups.at(-1).presentationCassette = { id:slot.i, programme:P[slot.p]?.id ?? slot.use };
+      mesh.groups.at(-1).presentationCassette = { id:slot.i, programme:P[slot.p]?.id ?? slot.use, study:!slot.siteCanalLookout };
     }
     // Follow the exposed roof profile and leave openings over solar panels and skylights.
     const { form, solar, skylight } = moduleMaterialSelection(model, slot, assignments, seed),

@@ -202,7 +202,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       const finishFor = finishResolver(layer,name), city = layer === 'Desktop_Calgary_Context';
       const cassette = group.presentationCassette,
         shell = cassette && kind === 'solid' && /^(?:Assembly_Module_(?:Roof|Skin|Chassis|Frame|Terrace)|Site_Snow_On_Top_Modules)$/.test(localLayer),
-        presentationPart = cassette ? `${cassette.id}/${shell ? 'shell' : 'fittings'}` :
+        presentationPart = live && dockStudyFixture(layer) ? 'study' : cassette ? `${cassette.id}/${shell ? 'shell' : 'fittings'}` :
           group.presentationShutter !== undefined ? `${group.presentationShutter}/shutter` : '';
       const frameworkContext = live && !desktopFrameworkBuilding(group),
         allocationPart = live ? desktopAllocationPart(group) : '';
@@ -312,7 +312,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
     }
   }
   const moving = {}, finishes = {}, occupied = [], litNodes = {}, cityNodes = [], cityRanges = {},
-    cassetteNodes = {}, frameworkContext = [], allocationNodes = {};
+    cassetteNodes = {}, frameworkContext = [], allocationNodes = {}, studyFixtures = [];
   for (const bin of bins.values()) {
     const [, profile, alpha, solid, binding, detailed, sheen, crossGrain,,,circuit,section,presentationPart,context,allocation] = bin.key.split('|'),
       material = profile + '/' + alpha;
@@ -336,7 +336,8 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       finishes[name] = [Number(detailed),Number(sheen),crossGrain === 'true'];
     if (binding) (moving[binding + '/' + bin.name] ??= []).push(name);
     if (bin.cycleDoor) (moving[bin.cycleDoor] ??= []).push(name);
-    if (presentationPart) {
+    if (presentationPart === 'study') studyFixtures.push(name);
+    else if (presentationPart) {
       const [id,role] = presentationPart.split('/');
       const cassette = cassetteNodes[id] ??= { id:Number(id), shell:[], fittings:[], shutter:[] };
       cassette[role].push(name);
@@ -354,12 +355,12 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
   doc.buffers[0].byteLength = size;
   const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
     chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
-  return { moving, finishes, occupied, litNodes, fixtureLights, cityNodes, cityRanges, cassetteNodes, frameworkContext, allocationNodes,
+  return { moving, finishes, occupied, litNodes, fixtureLights, cityNodes, cityRanges, cassetteNodes, frameworkContext, allocationNodes, studyFixtures,
     geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
 
-function desktopCassettePresentation(cassetteNodes, model, point, angle, allocation) {
+function desktopCassettePresentation(cassetteNodes, model, point, angle, allocation, studyFixtures) {
   const slots = new Map(model.slots.map(slot => [slot.i,slot])),
     palette = [...P,VACANCY.find(entry => entry.id === 'retail')].map(({id,name,color}) => ({id,name,color}));
   const fitted = Object.values(cassetteNodes).filter(cassette => cassette.shell.length).map(cassette => {
@@ -372,7 +373,11 @@ function desktopCassettePresentation(cassetteNodes, model, point, angle, allocat
     return {...cassette, axis, bay:slot.j,floor:slot.f,
       closure:{ point:point([hinge*Math.cos(slot.angle),top,hinge*Math.sin(slot.angle)]),width:bay.width,leaf } };
   });
-  return { palette, slots:fitted, allocation };
+  const study = dockStudySlots(model,point,angle).map(slot=>{
+    const parts = cassetteNodes[slot.id];
+    return {...slot,nodes:parts ? [...parts.shell,...parts.fittings] : []};
+  });
+  return { palette, slots:fitted, allocation, study, studyFixtures };
 }
 
 async function desktopProgrammeChart(model) {
@@ -454,7 +459,7 @@ async function bakeDesktopProject() {
       city = live && district ? desktopCalgaryMeshes(plan.terrain,siteWorkspace.registration,conditions.winter,
         await loadCalgaryMassing().catch(()=>({buildings:[],rivers:[]}))) : {meshes:[],count:0},
       exteriorLights = desktopLightFields(mesh,live),
-      {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,cassetteNodes,frameworkContext,allocationNodes,geometry} =
+      {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,cassetteNodes,frameworkContext,allocationNodes,studyFixtures,geometry} =
         desktopScene([mesh,...city.meshes],point([0,0,0]),desktopFinishResolver(placed,assignments),live,floorSections),
       lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,ground);
@@ -485,7 +490,7 @@ async function bakeDesktopProject() {
     const metadata = {
       version:1, seed:placed.seed, floors:placed.layers.length, district, modules:placed.count,
       floorSections, ...(live && {presentation:studioRationaleDeck(scene,siteWorkspace.phase3Plan(model),await desktopProgrammeChart(placed))}),
-      ...(live && { cassettes:desktopCassettePresentation(cassetteNodes,placed,point,angle,allocationNodes), frameworkContext }),
+      ...(live && { cassettes:desktopCassettePresentation(cassetteNodes,placed,point,angle,allocationNodes,studyFixtures), frameworkContext }),
       start:point(entry), forward:point(toward), focus:point([0,placed.roofPlan.y*0.48,0]), extent:placed.R+24,
       sunlight:conditions.light.direction, sunBearing:mesh.renderBearing ?? 0,
       winter:conditions.winter, day:conditions.date, time:conditions.clock,

@@ -101,6 +101,8 @@ function rationaleSiteViews(scene, site, slide) {
       buildStorey(placed,slot.f).base-.40,(placed.R+3.6)*Math.sin(slot.angle)]),10.3,slot.angle+bearing+.74,.45),
     circulation = shot('Galleries, bridges and entrances in plan',world([0,firstFloor+9,0]),
       placed.R+12,placed.lobby.angle+bearing-1.48,1.02,false),
+    experiments = shot('Dock placement study',world([0,firstFloor+9,0]),
+      placed.R+30,placed.lobby.angle+bearing-1.48,.84,false),
     riverSide = wheel && shot('The civic ring in its river district',world([0,firstFloor+11,0]),
       placed.R+43,Math.atan2(wheel.at(0,wheel.center)[1]-plan.position[1],
         wheel.at(0,wheel.center)[0]-plan.position[0])+.27,.38,false),
@@ -109,7 +111,7 @@ function rationaleSiteViews(scene, site, slide) {
       dr01:[ring,module,roof], dr02:[module,backRing],
       dr03:[roof,ring,entry], dr04:[approaches,bridgeLight,lobbyInterior,atrium,roofWalk], drAtrium:[atrium,plantedWalk,roof,mast],
       dr05:[forecourt,entry,roofWalk], dr06:[transfer,mast,coaster,ferris], drParcel4:[splash,play,towerRow,ferris],
-      dr08:[lobbyInterior,plantedWalk], dr09:[circulation,plantedWalk,whole], dr10:[firehall,backRing],
+      dr08:[lobbyInterior,plantedWalk], dr09:[experiments,circulation,backRing], dr10:[firehall,backRing],
       drStructure:[cradle,transfer,backRing], dr11:[timber,module,towerDetail], dr12:[roofWalk,whole],
       drEvolution:[riverSide,whole,backRing,ferris]
     };
@@ -184,7 +186,7 @@ function studioRationaleDeck(scene, site, allocationChart) {
   const overview = site.plan?.rinseMonuments?.towers.length ? studioRiverDiagram(site) : null;
   return [...root.querySelectorAll('.dr-hero, article.dr-section')].map(slide=>{
     const heading = slide.querySelector('h2'), id = slide.id || heading.id, contentBlocks = blocks(slide);
-    const leading = {dr08:'bars',dr09:'flow',dr12:'evidence'}[id],
+    const leading = {dr08:'bars',dr12:'evidence'}[id],
       lead = leading ? contentBlocks.findIndex(block=>block.kind===leading) : -1;
     if (lead>0) contentBlocks.unshift(...contentBlocks.splice(lead,1));
     if (id==='drSite' && overview) contentBlocks.unshift(overview);
@@ -230,11 +232,13 @@ function initRationalePresentation(root, inputs) {
     camera = { az:-.94,el:.65,zoom:1,pan:0,panX:0,fov:52 };
   let context, renderer, fallback, scene, source, key, lightKey, site, views = [], current, slideId,
     request = 0, flight = 0, travel, lastFrame, active = false, savedCamera,
-    looks = {}, published = {slides:{}}, settingsReady = false, winter, rideStarted = 0;
+    looks = {}, published = {slides:{}}, settingsReady = false, winter, rideStarted = 0, dockShapes;
   const settings = name => fetch(`assets/rationale/presentation-${name}.json`,{cache:'no-cache'})
     .then(response=>response.ok ? response.json() : null).catch(()=>null);
-  Promise.all([settings('looks'),settings('views')]).then(([defaults,exported])=>{
+  const loadDockShapes = fetch('assets/rationale/dock-study.json').then(response=>response.ok ? response.json() : null).catch(()=>null);
+  Promise.all([settings('looks'),settings('views'),loadDockShapes]).then(([defaults,exported,shapes])=>{
     looks = defaults ?? {};
+    dockShapes = shapes;
     if (exported?.schemaVersion === 1 && exported.slides && typeof exported.slides === 'object') {
       published = exported;
       root.dispatchEvent(new CustomEvent('presentation-order',{detail:exported.order}));
@@ -319,7 +323,7 @@ function initRationalePresentation(root, inputs) {
       {daylight,interior} = openRenderWorkspace.exportDesign();
     const extent = compare ? 'parcel' : 'district';
     if (scene.conditions.winter !== conditions.winter || scene.presentationExtent !== extent) {
-      scene = buildRenderScene(model,assignments,{extent,gpu:Boolean(renderer),conditions});
+      scene = buildRenderScene(model,assignments,{extent,gpu:Boolean(renderer),conditions,presentationStudy:true});
       scene.presentationExtent = extent;
       scene.districtWide = true;
       prepareCompanionMotion(scene.mesh,scene.placed,context,renderer,scene.cut,scene.district);
@@ -345,6 +349,27 @@ function initRationalePresentation(root, inputs) {
     conditionsLabel.textContent = compare ? 'Matched time · Shared crowd and camera' : scene.district
       ? `${conditions.winter ? 'Winter' : 'Summer'} · ${conditions.clock} · ${siteWeatherLabel(conditions.weather,conditions.winter)}`
       : 'Current building · site terrain unavailable';
+    scene.mesh.dockStudy = null;
+    if (look.kind === 'dock_study' && dockShapes) {
+      const plan = scene.district ? scene.placed.sitePlan : null, angle = plan?.angle ?? 0,
+        c = Math.cos(angle), s = Math.sin(angle),
+        point = ([x,y,z])=>plan ? [plan.position[0]+c*x-s*z,y+plan.foundation,plan.position[1]+s*x+c*z] : [x,y,z],
+        floors = dockStudyFloors(dockStudySlots(scene.placed,point,angle));
+      if (floors.length) {
+        scene.mesh.dockStudy = {floors,ranges:dockStudyRanges(scene.mesh),start:performance.now(),option:-1};
+        showDockOption(performance.now());
+      }
+    }
+  }
+
+  function showDockOption(now) {
+    const study = scene.mesh.dockStudy;
+    const option = reduce.matches ? 0 : Math.max(0,Math.floor((now-study.start)/(1000*dockShapes.seconds)));
+    if (option === study.option) return false;
+    study.option = option;
+    study.vertices = dockStudyVertices(study.floors,dockShapes,option);
+    conditionsLabel.textContent = `Illustrative dock layouts · Option ${String(option+1).padStart(2,'0')}`;
+    return true;
   }
 
   function publishedViews(id) {
@@ -475,7 +500,8 @@ function initRationalePresentation(root, inputs) {
         releaseWinter();
         const selectedLook = published.slides[id]?.views?.[0]?.look ?? looks[id] ?? {};
         const extent = selectedLook.season_compare ? 'parcel' : 'district';
-        scene = buildRenderScene(model,assignments,{extent,gpu:Boolean(renderer),conditions:siteWorkspace.renderConditions(undefined,selectedLook)});
+        scene = buildRenderScene(model,assignments,{extent,gpu:Boolean(renderer),presentationStudy:true,
+          conditions:siteWorkspace.renderConditions(undefined,selectedLook)});
         scene.presentationExtent = extent;
         scene.districtWide = true;
         source = model;
@@ -555,6 +581,7 @@ function initRationalePresentation(root, inputs) {
     document.addEventListener(name,schedule);
   registerModelMotion(panel,()=>scene && isVisible() ? {mesh:scene.mesh,context,renderer,cut:scene.cut,present,
     tick:now=>{
+      if (scene.mesh.dockStudy) return showDockOption(now);
       if (winter && scene.motion && winter.scene.motion) {
         winter.scene.motion.time = scene.motion.time;
         winter.scene.motion.phase = scene.motion.phase;

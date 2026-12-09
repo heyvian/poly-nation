@@ -254,12 +254,16 @@ initCraneControls();
     wheelRender();
     if (initialWorkspace === 'render') exploreWorkspace.restoreRenderView();
     showWorkspace(startupWorkspace, startupWorkspace !== 'massing');
-    if (openPresentation) livePresentation.open();
+    if (openPresentation) {
+      presentation.showFragment();
+      livePresentation.open();
+    }
   } else {
     appWork.run('Opening Poly Nation…', () => {
       openDefaultProject();
       if (openPresentation) {
         showWorkspace('rationale');
+        presentation.showFragment();
         livePresentation.open();
       }
     });

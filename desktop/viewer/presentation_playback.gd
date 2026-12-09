@@ -120,6 +120,12 @@ func select(conditions: Dictionary) -> bool:
 		visible_scene.modules.start(true,visible_scene.motion.parts)
 		deck.set_playback_status("Schematic module removal · 60 m travel",not visible_scene.modules.moving.is_empty())
 		return previous != visible_scene
+	elif look.get("kind") == "dock_study":
+		if visible_scene.modules.start_study():
+			deck.set_playback_status("Illustrative dock layouts · Option 01",true)
+		else:
+			deck.set_playback_status("No eligible docks in this project")
+		return previous != visible_scene
 	if exchange_view and exchange_previews.is_empty():
 		deck.set_playback_status("Module exchange unavailable in this project" if exchange_season_to_prepare().is_empty() else "Preparing the module timelapse…")
 		return previous != visible_scene
@@ -230,6 +236,9 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 				roundi(progress*EXCHANGE_SECONDS/60.0),str(motion.exchange.phase.get("action","Module exchange"))]
 			deck.set_playback_status(status,true)
 			refresh_sun = true
+	elif look.get("kind") == "dock_study":
+		if scene.modules.study.step(elapsed):
+			deck.set_playback_status("Illustrative dock layouts · Option %02d" % (scene.modules.study.option+1),true)
 	else:
 		if deck.seated:
 			_sample_swing(ride,swing_start+elapsed,true)

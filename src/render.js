@@ -103,7 +103,7 @@ function drawRenderFixtures(mesh, model, lighting, visibleLevels) {
 // Orbit studies and first-person visits use the same seasonal assembly and surface finishes.
 function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel', modules = true,
   moduleInteriors = false, moduleCutPlans = false, walkthrough = false, gpu = true, nativeLighting = false, nativeMotion = false,
-  presentationExchange = false, conditions = siteWorkspace.renderConditions(),
+  presentationExchange = false, presentationStudy = false, conditions = siteWorkspace.renderConditions(),
   lighting = makeRenderLighting(source, state.seed, nativeMotion) } = {}) {
   const district = siteWorkspace.hasTerrain && extent !== 'building',
     placed = district ? siteWorkspace.placedModel(source) : siteWorkspace.designModel(source),
@@ -116,7 +116,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
   const mesh = buildAssemblyMesh(placed, layers, visible, {
     assignments, view: { seed: state.seed }, craneSettings: state, liveMotion: true, walkthrough, renderDetail: true,
     finishJoints: gpu && (moduleInteriors || !district || visible > 0), moduleCutPlans, nativeMotion,
-    craneCycle: !nativeLighting || nativeMotion, presentationExchange, moduleLighting:true
+    craneCycle: !nativeLighting || nativeMotion, presentationExchange, presentationStudy, moduleLighting:true
   });
   if (nativeLighting) mesh.nativeLights = [];
   drawRenderFixtures(mesh, placed, lighting, visible);
@@ -128,7 +128,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
     result = district ? siteWorkspace.composeSeasonalScene(mesh, source, assignments, {
       extent, forRender: true, winter:conditions.winter, nativeMotion, explorePeople: walkthrough && !nativeMotion,
       snowOptions: { modules, roof: !visible, level: visible || Infinity,
-        cutModuleFloor: moduleCutPlans && visible ? visible - 1 : null, presentationCassettes:nativeMotion }
+        cutModuleFloor: moduleCutPlans && visible ? visible - 1 : null, presentationCassettes:nativeMotion || presentationStudy }
     }) : { mesh: localCanal ? siteWorkspace.composeDesign(mesh, source, { includeTerrain: false, includeCanalBanks: true }) : mesh,
       motion: null },
     plan = district ? placed.sitePlan : null,

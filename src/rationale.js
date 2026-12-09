@@ -165,6 +165,7 @@ function initRationaleSlides(root, onSlide) {
   });
   window.addEventListener('hashchange', showFragment);
   return {
+    showFragment,
     exportDesign: () => ({ slide: slideId(slides[current]), expanded: decisions.flatMap((entry, index) => entry.open ? [index] : []) }),
     restoreDesign(saved) {
       const index = slides.findIndex(slide => slideId(slide) === resolveSlideId(saved?.slide));

@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.32
+
+- Illustrate the cross-pollination method and two matched comparisons from the saved variation 609 trial log. The Experiments view cycles programme modules, open balconies, gardens and empty bays without rerunning the simulation or changing the project.
+
 ## Studio 1.0.31
 
 - Fit the Encounters chart, worked example and notes on one 1920×1080 screen in Studio and on the web. Pair related drawings, tighten spacing and fit figures to the reading pane where space allows. Longer slides and smaller windows retain scrolling.

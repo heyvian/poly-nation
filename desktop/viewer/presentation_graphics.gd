@@ -63,6 +63,10 @@ func show_slide(slide: Dictionary, available: float) -> void:
 			if examples.size() == 2:
 				blocks = [{"kind":"columns","items":examples.map(func(block: Dictionary): return [block])}]
 				blocks.append_array(slide.blocks.filter(func(block: Dictionary): return block.kind not in ["bars","calculation"]))
+		"dr09":
+			if blocks.size() == 5 and blocks[0].kind == "figure" and blocks[3].kind == "heading":
+				blocks = [blocks[0].merged({"height_fraction":.58}),
+					{"kind":"columns","items":[blocks.slice(1,3),blocks.slice(3)]}]
 		"dr04","drAtrium":
 			var drawings := blocks.filter(func(block: Dictionary): return block.kind == "figure")
 			if drawings.size() == 2:
@@ -280,6 +284,7 @@ func _figure(parent: VBoxContainer, block: Dictionary, pair_width: int) -> void:
 		art.texture = texture
 		art.tooltip_text = str(block.get("description",""))
 		art.set_meta("pair_width",pair_width)
+		art.set_meta("height_fraction",float(block.get("height_fraction",.44)))
 		if not site_map.is_empty():
 			art.set_meta("site_map",site_map)
 		box.add_child(art)
@@ -345,7 +350,8 @@ func _size_figure(art: TextureRect) -> void:
 		var limit := minf(116.0,available*.29) if river else minf(295.0,available*.71)
 		art.custom_minimum_size.y = clampf(image_height,46.0,limit)
 	else:
-		art.custom_minimum_size.y = clampf(image_height,72.0,clampf(reading_height*.44,240.0,410.0))
+		var fraction: float = art.get_meta("height_fraction")
+		art.custom_minimum_size.y = clampf(image_height,72.0,clampf(reading_height*fraction,240.0,410.0 if fraction <= .44 else 530.0))
 
 func _schedule_figure_fit() -> void:
 	if fitting_figures or measured_width < 640.0 or figures.size() != 1:

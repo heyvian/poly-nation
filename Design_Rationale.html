@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width,initial-scale=1" name="viewport"/><title>Poly Nation – Design Rationale</title>
-<link rel="icon" type="image/png" sizes="64x64" href="./favicon.png?v=3"><link rel="stylesheet" href="assets/styles/rationale.css?v=fullscreen-layout"></head><body class="dr-open"><section aria-labelledby="drTitle" class="rationale" id="designRationale">
+<link rel="icon" type="image/png" sizes="64x64" href="./favicon.png?v=3"><link rel="stylesheet" href="assets/styles/rationale.css?v=experiments"></head><body class="dr-open"><section aria-labelledby="drTitle" class="rationale" id="designRationale">
 <!-- This standalone presentation shares its design content with the rationale in index.html. -->
 <div class="dr-wrap">
 <div class="dr-top"><span class="dr-kicker">POLY NATION / DESIGN RECORD / NOVEMBER 2026</span><div><a href="index.html?presentation">Open live presentation</a><button id="drPrint" type="button">Print / PDF</button></div></div>
@@ -97,16 +97,10 @@
 <div class="dr-figure-notes"><div><h3>Context matters</h3><p>The model counts proximity encounters within eligible shared spaces. It weights a shared lobby encounter more heavily than a pass in a corridor. Recent rooms, recent programmes, different agent kinds and recent play can affect a pair’s score. The rate is expressed per 100 active visitor-minutes.</p><h3>Reading the result</h3><p>The weights and timing thresholds are modelling assumptions. The score measures opportunities for co-presence in the simulation. The useful comparison asks which paths and destinations brought occupants together, and whether a pattern repeats across comparable trials.</p></div></div>
 </article>
 <article id="dr09" class="dr-section">
-<div class="dr-section-heading"><span>DESIGN EXPERIMENTS</span><h2>Compare architectures as hypotheses.</h2><p>Keep the programme budget in view while testing what placement, circulation and the permanent-to-modular split do to encounters.</p></div>
-<div class="dr-pair"><div><h3>Layouts and allocations</h3><p>One search samples alternative dock placements with the rooms, programme areas and module inventory fixed. A separate search exchanges whole modules and the same area of core space between programmes, keeping each programme’s total area fixed. Both retain the topology and placement constraints.</p></div><div><h3>Matched trials</h3><p>Candidates use the same sets of five-minute simulated trials with matched populations and weights. The searches compare sampled alternatives. In review, the score can guide a closer look at floor plans, routes and who meets where. Repeated runs across seeds help distinguish a pattern from one favourable variation.</p></div></div><figure class="dr-diagram-card dr-comparison">
-  <ol class="dr-process">
-    <li><b>Set the baseline</b><span>Keep a copy of the current architecture.</span></li>
-    <li><b>Change one decision</b><span>Try a connection, a room placement or a dock allocation.</span></li>
-    <li><b>Run matched trials</b><span>Keep visitor settings, trial length and seed matched.</span></li>
-    <li><b>Read the difference</b><span>Compare the rate and the shared spaces that produced it.</span></li>
-  </ol>
-  <figcaption>Use the comparison to choose what to test next.</figcaption>
-</figure>
+<div class="dr-section-heading"><span>DESIGN EXPERIMENTS</span><h2>Compare architectures as hypotheses.</h2><p>I tested whether changing which docks the same modules occupied would change where people crossed paths.</p></div>
+<figure class="dr-model-figure"><img src="assets/rationale/pollination-experiments.webp" data-rationale-drawing width="1728" height="1195" alt="Four illustrated steps show a baseline, alternative dock layouts, matched five-minute simulations, and the rate of weighted encounters per 100 active visitor-minutes. Saved trials 19 and 20 with 63 visitors scored 232.8 and 216.8. Trials 24 and 25 with 36 visitors scored 172.7 and 171.1.">
+<figcaption>Variation 609’s saved trial log. Within each pair, only the dock placement changed.</figcaption></figure>
+<div class="dr-visual-notes"><div><h3>What changed</h3><p>The new placement scored 6.9% lower in the 63-visitor pair and 0.9% lower in the 36-visitor pair. In the first pair, plaza and ride encounters contributed most of the lost points.</p></div><div><h3>How I compared layouts</h3><p>The search averages three matched seeds for each candidate. The allocation search instead trades modules against equivalent core area, keeping each programme’s total area fixed. The results drawn here are individual saved placement trials.</p></div></div>
 </article>
 <article id="dr10" class="dr-section">
 <div class="dr-section-heading"><span>PROGRAMME PLACEMENT</span><h2>Where programs meet the ring.</h2><p>Permanent rooms and removable modules occupy different parts of the same circulation network.</p></div>

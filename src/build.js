@@ -1358,7 +1358,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     drawVariedRoofGardens(mesh, model.roofPlan, preview.view.seed);
 
   const exterior = layers.modules ? moduleExteriorDetails(model, preview.view.seed) : null,
-    hungCassettes = preview.nativeMotion && layers.modules && layers.facade ? new Map() : null;
+    hungCassettes = preview.nativeMotion && layers.modules && layers.facade ? new Map() : null,
+    tagStudy = preview.nativeMotion || preview.presentationStudy;
 
   // Dock plates, paired cantilevers and their tie-back show the relationship to the ring.
   for (const slot of dockSlots) {
@@ -1400,6 +1401,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     drawDockPassage(cutPlan ? modulePlanMesh(mesh, modulePlanCutHeight(base)) : mesh,
       model, slot, storey, occupied, layers.facade || cutPlan || preview.furnishedModules);
     if (slot.siteCanalLookout) continue;
+    const moduleStart = mesh.groups.length,
+      cassette = { id:slot.i, programme:P[slot.p]?.id ?? slot.use, study:true };
     if (!occupied) {
       if (slot.use !== 'empty') {
         const [x, , z] = location((foot + front) / 2, 0, base),
@@ -1407,6 +1410,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         mark(`Assembly_Open_${slot.use}_L${slot.f + 1}`, `Slot_${slot.j}`);
         if (preview.assignments.moduleDesign?.enabled) drawVariedDockDeck(mesh, slot, x, base, z, preview.view.seed);
         else drawDockDeck(mesh, slot, x, base, z, angle, deckColor);
+        if (tagStudy)
+          for (const group of mesh.groups.slice(moduleStart)) group.presentationCassette = cassette;
       }
       continue;
     }
@@ -1415,7 +1420,6 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     if (hungCassettes && !cutPlan) hungCassettes.set(slot.i, { slot, plan, storey });
     const [x, , z] = location(foot, 0, base);
     const furnished = cutPlan || preview.furnishedModules;
-    const moduleStart = mesh.groups.length;
     drawFittedModule(mesh, slot, x, base, z, preview, plan, {
       assembly: true,
       cutPlan,
@@ -1430,8 +1434,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       cover: layers.moduleRoofs ?? true
     });
     if (plan.balcony) drawModuleBalcony(mesh, model, slot, base, null, false, plan);
-    if (hungCassettes && !cutPlan) {
-      const cassette = { id:slot.i, programme:P[slot.p]?.id ?? slot.use };
+    if (tagStudy && !cutPlan) {
       for (const group of mesh.groups.slice(moduleStart)) group.presentationCassette = cassette;
     }
     if (exchange?.candidates.some(candidate => candidate.slot.i === slot.i)) tagCraneCycleModules(mesh, moduleStart, slot);

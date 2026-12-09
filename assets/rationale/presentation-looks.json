@@ -63,6 +63,7 @@
     "minute": 1260
   },
   "dr09": {
+    "kind": "dock_study",
     "season": "summer",
     "weather": "clear",
     "minute": 720

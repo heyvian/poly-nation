@@ -423,6 +423,8 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 			_refresh_play_figure(slides[index])
 		elif slides[index].id == "drParcel4":
 			_refresh_season_figure(slides[index])
+		elif slides[index].id == "dr09":
+			_refresh_experiment_figure(slides[index])
 		_add_live_views(slides[index],has_swing,district,has_exchange,winter)
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == selected:
@@ -432,6 +434,20 @@ func _unnumbered_label(value: String) -> String:
 	if value.length()>3 and value.left(2).is_valid_int() and value[2] == " ":
 		return value.substr(3).trim_prefix("/ ")
 	return value
+
+func _refresh_experiment_figure(slide: Dictionary) -> void:
+	if not slide.blocks.any(func(block: Dictionary): return block.kind == "flow"):
+		return
+	slide.lead = "I tested whether changing which docks the same modules occupied would change where people crossed paths."
+	slide.blocks = [
+		{"kind":"figure","image":"assets/rationale/pollination-experiments.webp",
+			"description":"Matched five-minute placement trials. The 63-visitor pair scored 232.8 and 216.8. The 36-visitor pair scored 172.7 and 171.1.",
+			"text":"Variation 609’s saved trial log. Within each pair, only the dock placement changed."},
+		{"kind":"heading","text":"What changed"},
+		{"kind":"body","text":"The new placement scored 6.9% lower in the 63-visitor pair and 0.9% lower in the 36-visitor pair. In the first pair, plaza and ride encounters contributed most of the lost points."},
+		{"kind":"heading","text":"How I compared layouts"},
+		{"kind":"body","text":"The search averages three matched seeds for each candidate. The allocation search instead trades modules against equivalent core area, keeping each programme’s total area fixed. The results drawn here are individual saved placement trials."}
+	]
 
 func _refresh_atrium_sections(slide: Dictionary) -> void:
 	# Replace the old illustration and narration in cached decks while keeping their fitted shots.
@@ -541,6 +557,11 @@ func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exc
 		"dr06":
 			if has_swing:
 				_add_look(views,base,"Tower swings · clear summer night",slide_conditions.get("swingRide",{}),true)
+		"dr09":
+			if base.label == "Galleries, bridges and entrances in plan":
+				base.label = "Dock placement study"
+				base.half = float(base.half)*1.28
+				base.el = .84
 		"drParcel4":
 			if district:
 				base.label = "Summer splash courts"
@@ -832,7 +853,7 @@ func _saved_view(index := -1) -> Dictionary:
 	if conditions.get("kind") == "gantry":
 		conditions["saved_camera"] = true
 		label = "Saved view · module timelapse"
-	elif conditions.get("kind") != "framework":
+	elif conditions.get("kind") not in ["framework","dock_study"]:
 		conditions.erase("kind")
 	return {"transform":view.transform,"fov":fov,"label":label,"look":conditions}
 
