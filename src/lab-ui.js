@@ -507,25 +507,18 @@ function createWebGLRenderer(gl) {
         float id = floor(vFinish+.5);
         float tile = 3.8;
         ${RENDER_SURFACE_TILES.slice(1).map((span,i) => `if (id == ${(i+1).toFixed(1)}) tile = ${span.toFixed(2)};`).join('\n        ')}
-        ${coordinatePrecision} vec2 p = abs(vNormal.y) > .59
-          ? vec2(.86*vWorld.x+.51*vWorld.z,.86*vWorld.z-.51*vWorld.x)
-          : vec2(abs(vNormal.x) > abs(vNormal.z) ? vWorld.z : vWorld.x,vWorld.y);
-        if (id == 8. && uWeather.y > .65) p += vec2(uWeather.z,uWeather.z*.44);
         float detailed = smoothstep(14.,60.,uSurfaceScale*tile/vDistance);
-        ${coordinatePrecision} vec2 surface = p/tile;
-        float broad = finishSample(surface/17.3,id).r-.502,
-          mottle = finishSample(vec2(.8*surface.x+.6*surface.y,.8*surface.y-.6*surface.x)/6.1+vec2(.37,.13),id).r-.502;
-        float detail = 0.;
         if (detailed > 0.) {
-          // Different repeat lengths and a slow world-space offset hide the tile grid.
-          // Keep the vertical direction for the timber, steel and sheet finishes.
-          vec2 offset = vec2(mottle,broad)*.62;
-          float first = finishSample(surface+offset,id).r;
-          float second = finishSample(surface*vec2(1.37,1.19)+vec2(.59,.23)-offset,id).r;
-          detail = mix(first,second,.52+mottle*.4)-.502;
+          ${coordinatePrecision} vec2 p = abs(vNormal.y) > .59
+            ? vec2(.86*vWorld.x+.51*vWorld.z,.86*vWorld.z-.51*vWorld.x)
+            : vec2(abs(vNormal.x) > abs(vNormal.z) ? vWorld.z : vWorld.x,vWorld.y);
+          if (id == 8. && uWeather.y > .65) p += vec2(uWeather.z,uWeather.z*.44);
+          ${coordinatePrecision} vec2 surface = p/tile;
+          vec2 first = finishSample(surface,id), second = finishSample(surface*vec2(1.37,1.19)+vec2(.59,.23),id);
+          float grain = mix(first.g,second.g,.52)-.502;
+          float pattern = (id == 4. || id == 8. || id == 12.) ? mix(first.r,second.r,.52)-.502 : 0.;
+          ink *= 1. + .20*detailed*(grain+pattern);
         }
-        float strength = id == 1. ? .26 : id == 8. ? .15 : .20;
-        ink *= 1. + strength*(broad*.89+mottle*.51+detail*.87*detailed);
         if (id == 1.) ink *= vec3(.86,.94,.81);
       }
       if (uLightControls.x > 0.) {

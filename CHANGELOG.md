@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio 1.0.39
+
+- Grade the Bow River banks down to a continuous riverbed and fill the missing strips of surrounding terrain.
+- Bring the waterslide nearer the ring where its existing wall sleeves, bend and grade limits allow. Use a single 4 m precast panel width with visible joints across the canal coping.
+- Remove broad material mottling from browser views and shade the painted blimp envelope smoothly.
+
 ## Studio 1.0.38
 
 - Extend mapped tree cover east through downtown. Join both ends of the drawn Bow River to the survey and give the river a continuous water surface at the West Village study elevation.

@@ -97,15 +97,17 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         originalLine = [[0,0,0],[13,0,0]], bed = ([x,,z]) => [x,-8,z],
         panels = siteCanalPanels(terrain, [
           {line:originalLine}, {line:[[0,0,4],[4,0,4]]}, {line:[[0,0,8],[2,0,8]]}
-        ], bed);
+        ], bed),
+        cropped = siteCanalPanels(terrain,[{line:[[2,0,0],[11,0,0]],originalLine}],bed);
       const closed = coreRoomWallJoints([{start:0,end:1},{start:1.012,end:2},{start:2.08,end:3}],18);
-      return panels.map(panel => panel.width).join() === '6,6,,4,2' &&
+      return panels.map(panel => panel.width).join() === '4,4,4,,4,' &&
+        cropped.map(({from,to,width})=>[from,to,width ?? 0].join('/')).join() === '2/4/0,4/8/4,8/11/0' &&
         panels.filter(panel => panel.width).every(panel => {
           const courses = siteCanalPanelCourses(panel,.13);
           return courses.length === 2 && courses[0].bottom === courses[1].top &&
             courses.at(-1).bottom <= -8 && courses.every(c => SITE_CANAL_PANEL_HEIGHTS.includes(c.height));
         }) && closed.length === 1 && closed[0][0] === 1;
-    }'''), 'Canal stems use three stock widths and level courses, and wall joints preserve passage widths'
+    }'''), 'Canal stems use one 4 m stock width and keep their joints aligned through crops and access cuts'
     assert page.evaluate('''() => {
       const { fitted, plan } = siteWorkspace.phase3Plan(model), mesh = meshBuilder();
       if (!fitted?.wheel) return false;

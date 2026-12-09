@@ -107,6 +107,7 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     ]));
   function material(layer, name) {
     if (layer === 'Reference' || /Graffiti|Lights|Lighting|Joints|Cracks|Ripples|Visitors|Downlights|Foundation_Grid/i.test(layer)) return 0;
+    if (layer === 'Site_Cargo_Blimp_Envelope') return 0;
     if (layer.endsWith('_Bridge_Gathering_Tray')) return F.timber;
     if (/_Bridge_Gathering_(?:Table|Hood)$/.test(layer)) return F.steel;
     if (layer === 'Site terrain') return winter ? F.snow : F.grass;
@@ -161,26 +162,22 @@ const RENDER_SURFACE_TILES = [1, 5.4, 2.6, 3.8, 3.6, 2.3, 2.9, 5.1, 6.7, 3.1, 5.
 
 // Sample the same material atlas for the canvas fallback and the hardware renderer.
 function renderSurfaceDetail(style, vertices, offset, normal, scale) {
+  const tile = RENDER_SURFACE_TILES[style], nearby = clamp((scale*tile-14)/46,0,1);
+  if (!nearby) return null;
   const points = [0,10,20].map(d => renderSurfaceUV(
     vertices[offset+d],vertices[offset+d+1],vertices[offset+d+2],...normal)),
-    [[x,y], [bx,by], [cx,cy]] = points, tile = RENDER_SURFACE_TILES[style],
-    nearby = clamp((scale*tile - 14) / 46,0,1), close = nearby*nearby*(3-2*nearby),
-    strength = style === RENDER_SURFACE.grass ? 0.26 : style === RENDER_SURFACE.water ? 0.15 : 0.20;
+    [[x,y], [bx,by], [cx,cy]] = points,
+    pattern = style === RENDER_SURFACE.timber || style === RENDER_SURFACE.water || style === RENDER_SURFACE.sheet;
   return { data: getRenderSurfaceAtlas(), row: style * RENDER_SURFACE_SIZE, x, y,
-    bx: bx-x, by: by-y, cx: cx-x, cy: cy-y, tile, detail: close, strength };
+    bx: bx-x, by: by-y, cx: cx-x, cy: cy-y, tile, detail: nearby*nearby*(3-2*nearby), pattern };
 }
 
-function renderSurfaceTone({ data, row, x, y, bx, by, cx, cy, tile, detail, strength }, u, v) {
+function renderSurfaceTone({ data, row, x, y, bx, by, cx, cy, tile, detail, pattern }, u, v) {
   const a = (x + bx*u + cx*v) / tile, b = (y + by*u + cy*v) / tile,
-    broad = (data[renderSurfaceTexel(row,a/17.3,b/17.3)]-128)/255,
-    mottle = (data[renderSurfaceTexel(row,(a*.8+b*.6)/6.1+.37,(b*.8-a*.6)/6.1+.13)]-128)/255;
-  let close = 0;
-  if (detail > 0) {
-    const first = data[renderSurfaceTexel(row,a+mottle*.62,b+broad*.62)],
-      second = data[renderSurfaceTexel(row,a*1.37+.59-mottle*.62,b*1.19+.23-broad*.62)];
-    close = (first+(second-first)*(.52+mottle*.4)-128)/255;
-  }
-  return 1+strength*(broad*.89+mottle*.51+close*.87*detail);
+    first = renderSurfaceTexel(row,a,b), second = renderSurfaceTexel(row,a*1.37+.59,b*1.19+.23),
+    grain = .48*data[first+1]+.52*data[second+1]-128,
+    material = pattern ? .48*data[first]+.52*data[second]-128 : 0;
+  return 1+.20*detail*(grain+material)/255;
 }
 
 function renderSurfaceTexel(row,x,y) {

@@ -54,16 +54,22 @@ function siteCargoFlightPose({ center,bearing,radius:[rx,rz],width,course,level,
 
 function drawSiteCargoBlimpBody(mesh, position, heading, y, time, nativeMotion = false) {
   const teal = rgb('#427e78'), dark = rgb('#435b59'), warm = rgb('#d9af73'), glass = rgb('#84a4af'),
+    canvas = rgb('#e2ddcf'),
     at = (u, v, h) => { const [x,z] = siteLine(position, heading, v)(u); return [x, y + h, z]; },
     box = (u,v,h,w,high,d,color) => siteRideBox(mesh, siteLine(position, heading, v)(u), y+h, w, high, d, heading, color),
     member = (a,b,w,color) => drawAssemblyMember(mesh,at(...a),at(...b),w,color),
     profile = [[-34,0.12],[-31,1.65],[-26,3.9],[-19,6.7],[-10,8.9],[0,9.8],[10,9.6],[19,8.5],[26,6.6],[31,4.0],[34,1.5],[35,0.12]],
-    rings = profile.map(([u,r]) => Array.from({length:16}, (_,i) => at(u,r*Math.cos(i*TAU/16),r*0.88*Math.sin(i*TAU/16))));
+    rings = profile.map(([u,r]) => Array.from({length:16}, (_,i) => at(u,r*Math.cos(i*TAU/16),r*0.88*Math.sin(i*TAU/16)))),
+    normals = rings.map((ring,i) => ring.map((_,j) => unit(cross(
+      sub(rings[Math.min(i+1,rings.length-1)][j],rings[Math.max(0,i-1)][j]),
+      sub(ring[(j+1)%16],ring[(j+15)%16])
+    ))));
   mesh.mark('Site_Cargo_Blimp_Envelope', 'Cargo blimp envelope and painted Poly Nation band');
   for (let i = 1; i < rings.length; i++) for (let j = 0; j < 16; j++) {
     const k = (j+1)%16, band = (j >= 8 && j < 10 || j >= 14) && i > 2 && i < 10,
-      paint = band ? teal : rgb(i%2 ? '#ded8c7' : '#e4dfd2');
-    mesh.quad(rings[i-1][j],rings[i][j],rings[i][k],rings[i-1][k],paint);
+      paint = band ? teal : canvas;
+    for (const [ring,station] of [[i-1,j],[i,j],[i,k],[i-1,j],[i,k],[i-1,k]])
+      mesh.solid.push(...rings[ring][station],...normals[ring][station],...paint,1);
   }
   // Tail surfaces, a glazed gondola and twin steering propellers make the silhouette read at parcel scale.
   mesh.mark('Site_Cargo_Blimp_Fittings', 'Tail stabilizers, gondola and steering drives');

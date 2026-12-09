@@ -43,13 +43,35 @@ with serve_lab(root, published_defaults=True) as url, sync_playwright() as playw
           return water.spans(offset=>[x,z+offset],-400,400).some(([lo,hi])=>lo<0 && hi>0);
         });
       });
-      const level = surface.level-terrain.datum, half = terrain.size/2,
-        xz = calgaryGroundAxis(half,terrain.count,-3000,4500);
+      const level = surface.level-terrain.datum;
       const waterSurfaces = [web,stock].map(survey => {
-        const mesh = meshBuilder(), regions = calgaryRiverTriangles(survey.rivers).map(siteDistrictRegion).filter(Boolean);
-        drawCalgaryRiver(mesh,{level,regions},{xs:xz,zs:xz,half},registration,false);
-        const heights = mesh.solid.filter((_,i)=>i%10===1);
-        return {faces:heights.length/3, level:heights.every(y=>Math.abs(y-level)<1e-6)};
+        const mesh = meshBuilder(), groups = {}, bounds = [Infinity,Infinity,-Infinity,-Infinity];
+        let finite = true;
+        drawCalgaryContext(mesh,terrain,registration,false,survey,()=>{
+          finite &&= mesh.solid.every(Number.isFinite);
+          const labels = ['Calgary terrain outside the study','Calgary river beyond the study terrain','Calgary riverbed outside the study'];
+          for (const [index,{name,solid:start}] of mesh.groups.entries()) {
+            if (!labels.includes(name)) continue;
+            const end = mesh.groups[index+1]?.solid ?? mesh.solid.length;
+            let area = 0, offset = 0;
+            for (let i=start;i<end;i+=30) {
+              const a = mesh.solid, x = a[i], z = a[i+2];
+              area += .5*Math.abs((a[i+10]-x)*(a[i+22]-z)-(a[i+20]-x)*(a[i+12]-z));
+              for (const v of [i,i+10,i+20]) {
+                bounds[0] = Math.min(bounds[0],a[v]); bounds[1] = Math.min(bounds[1],a[v+2]);
+                bounds[2] = Math.max(bounds[2],a[v]); bounds[3] = Math.max(bounds[3],a[v+2]);
+                offset = Math.max(offset,Math.abs(a[v+1]-level));
+              }
+            }
+            groups[name] = {faces:(end-start)/30,area,offset};
+          }
+          mesh.solid.length = mesh.groups.length = 0;
+        });
+        const land = groups['Calgary terrain outside the study'], water = groups['Calgary river beyond the study terrain'],
+          bed = groups['Calgary riverbed outside the study'],
+          area = (bounds[2]-bounds[0])*(bounds[3]-bounds[1])-terrain.size**2;
+        return {finite, faces:water.faces, level:water.offset<1e-6, bed:bed.offset>1 && Math.abs(bed.area-water.area)<.1,
+          missingArea:Math.abs(area-land.area-bed.area)};
       });
       const canopy = meshBuilder();
       drawCalgaryCanopy(canopy,stock.canopy,()=>0,registration,false);
@@ -76,7 +98,8 @@ with serve_lab(root, published_defaults=True) as url, sync_playwright() as playw
     assert 10000 < result['webCount'] < result['count']/4, result
     assert min(result['areas'].values()) >= 110, result
     assert result['river'] > 8000, result
-    assert result['connected'] and all(s['faces'] > 100 and s['level'] for s in result['waterSurfaces']), result
+    assert result['connected'] and all(s['finite'] and s['faces'] > 100 and s['level'] and s['bed']
+                                      and s['missingArea'] < 1 for s in result['waterSurfaces']), result
     assert result['clearOfDesign'] and result['canopy'] > 70000, result
     assert result['downtown'] > 1000 and -3620 < result['easternEdge'] < -3450, result
     print('Calgary surveys, downtown canopy and joined level Bow River verified:', result, flush=True)

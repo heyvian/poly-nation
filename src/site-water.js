@@ -194,7 +194,7 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
   }
 }
 
-const SITE_CANAL_PANEL_WIDTHS = [6, 4, 2];
+const SITE_CANAL_PANEL_WIDTH = 4;
 const SITE_CANAL_PANEL_HEIGHTS = [1.2, 2.4, 3.6, 4.8, 6];
 
 // Keep the precast grid measured from the original bank so site crops and
@@ -215,16 +215,15 @@ function siteCanalPanels(terrain, banks, proposedBed) {
       grade = s => { const [px, , pz] = at(s, level); return siteTerrainHeight(terrain, px, pz); },
       run = { key: [x,z,u,v].join('/'), length, level, seed: runSeed, reverse: dx * nz - dz * nx < 0, grade, at };
     for (let i = 0, station = 0; station < end - 0.015; i++) {
-      const a = station, width = SITE_CANAL_PANEL_WIDTHS.find(value => value <= length - a + 1e-6),
-        b = Math.min(length, width ? a + width : length), from = Math.max(start, a), to = Math.min(end, b),
-        complete = width !== undefined && from <= a + 1e-6 && to >= b - 1e-6;
+      const a = station, b = Math.min(length,a+SITE_CANAL_PANEL_WIDTH),
+        from = Math.max(start, a), to = Math.min(end, b), complete = to-from >= SITE_CANAL_PANEL_WIDTH-1e-6;
       station = b;
       if (to - from < 0.015) continue;
       const slope = (first, last) => s => first + (last - first) * (s - a) / (b - a);
       const bed = slope(proposedBed(at(a, level))[1], proposedBed(at(b, level))[1]),
         top = slope(Math.max(level + 0.32, grade(a) + 0.025), Math.max(level + 0.32, grade(b) + 0.025));
       const seed = (runSeed ^ Math.imul(i + 1, 0x27d4eb2d)) >>> 0;
-      panels.push({ from, to, at, top, bed, level, seed, run, width: complete ? width : null });
+      panels.push({ from, to, at, top, bed, level, seed, run, width: complete ? SITE_CANAL_PANEL_WIDTH : null });
     }
   }
   return panels;
@@ -248,8 +247,8 @@ function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail
   const copingDepth = 0.13, panels = siteCanalPanels(terrain, banks, proposedBed)
     .map(panel => ({ ...panel, courses:canalWallDetail ? siteCanalPanelCourses(panel,copingDepth) : [] }));
   if (!panels.length) return;
-  const concrete = rgb('#bcc1c2'), footing = rgb('#939e9f'), coping = rgb('#d2d5d0'),
-    joint = rgb('#879194'), tie = rgb('#798588'), splash = rgb('#8d9ca2');
+  const concrete = rgb('#bcc1c2'), closure = rgb('#adb4b3'), footing = rgb('#939e9f'), coping = rgb('#d2d5d0'),
+    joint = rgb('#798687'), tie = rgb('#798588'), splash = rgb('#8d9ca2');
   const face = ({ from, to, at }, low, high, color) =>
     mesh.quad(at(from, low(from)), at(to, low(to)), at(to, high(to)), at(from, high(from)), color);
   function volume(panel, low, high, front, back, color, waterline = null) {
@@ -271,8 +270,8 @@ function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail
   const stemTop = (panel) => (s) => panel.top(s) - copingDepth;
   mesh.mark('Site_Canal_Concrete_Walls', 'Standard precast panels and cast-in-place closures');
   for (const panel of panels) {
-    const { top, bed, seed, level, courses } = panel, variation = (seed % 19 - 9) * 0.0028,
-      shade = concrete.map(value => value + variation);
+    const { top, bed, seed, level, courses } = panel, variation = (seed % 19 - 9) * 0.0015,
+      shade = (panel.width ? concrete : closure).map(value => value + variation);
     if (!canalWallDetail) {
       face(panel, bed, top, shade);
       continue;
@@ -302,14 +301,17 @@ function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail
   mesh.mark('Site_Canal_Concrete_Details', 'Concrete coping, panel joints and formwork ties');
   for (const panel of panels) {
     const { from, to, at, top, level, courses } = panel,
-      high = courses.length ? () => courses[0].top : stemTop(panel);
+      high = courses.length ? () => courses[0].top : stemTop(panel),
+      edge = s => top(s)+.005, reveal = Math.min(from+.058,(from+to)/2);
     volume(panel, high, top, 0.042, -0.50, coping);
     mesh.line(at(from, high(from), 0.044), at(to, high(to), 0.044), joint);
+    // Carry the vertical joint across the top so the separate precast runs read in plan.
+    mesh.quad(at(from,edge(from),.041),at(reveal,edge(reveal),.041),
+      at(reveal,edge(reveal),-.49),at(from,edge(from),-.49),joint);
+    const faceJoint = Math.min(from+.034,reveal);
+    mesh.quad(at(from,panel.bed(from),.008),at(faceJoint,panel.bed(faceJoint),.008),
+      at(faceJoint,high(faceJoint),.008),at(from,high(from),.008),joint);
     if (!courses.length) continue;
-    // Back the joint with the panel itself, even when the line is visible up close.
-    const foot = Math.max(courses.at(-1).bottom,Math.min(panel.bed(from),panel.bed(to)));
-    mesh.quad(at(from,foot,.008),at(from+.016,foot,.008),
-      at(from+.016,high(from),.008),at(from,high(from),.008),joint);
     for (const {top:y} of courses.slice(1))
       mesh.quad(at(from,y-.008,.008),at(to,y-.008,.008),at(to,y+.008,.008),at(from,y+.008,.008),joint);
     for (const fraction of [0.26, 0.74]) {

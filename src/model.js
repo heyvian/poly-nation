@@ -1893,7 +1893,36 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
     shoulder = 6 / R;
   const inside = R - Math.min(OUTER_WALL_THICKNESS, (R - r) * 0.45) - 0.3;
   const bayPitch = TAU / slotN, bearingRadius = R - Math.min(0.48, (R - r) * 0.16),
-    bearingClearance = tubeRadius + 0.68;
+    bearingClearance = tubeRadius + 0.68, sleeve = R+1.45;
+  function fitRoute(a,arc,topY,drop,bend) {
+    const crossesClimb = climbing && mod(Math.sign(arc)*(climbing.angle-a.angle),TAU)<Math.abs(arc),
+      clearanceRadius = crossesClimb ? climbing.face+climbing.clearance+tubeRadius+0.24 : 0,
+      outside = Math.max(clearanceRadius,bend+Math.hypot(sleeve,bend)),
+      points = slideRoundedRoute(a.angle,arc,inside,outside,bend);
+    if (!points) return null;
+    const distances = slideStations(points), run = distances.at(-1),
+      peakGrade = drop/(run-Math.min(5.5,run*0.13));
+    if (peakGrade<0.052 || peakGrade>0.28) return null;
+    if (points.some(([x,,z],i) => {
+      const radius = Math.hypot(x,z), angle = Math.atan2(z,x),
+        divider = (Math.floor(angle/bayPitch)+0.5)*bayPitch,
+        offset = 2*Math.sqrt(radius*bearingRadius)*Math.sin((angle-divider)/2),
+        y = slideElevation(distances[i],run,topY,drop);
+      if (Math.hypot(radius-bearingRadius,offset)<bearingClearance ||
+          (crossesClimb && angDist(angle,climbing.angle)<=expanded && radius<clearanceRadius-0.12)) return true;
+      if (lobby.area && y<lobby.levels*floorH+1.8 &&
+          lobbyBays(lobby).some(bay=>angDist(angle,bay.angle)<bay.span/2+0.1)) return true;
+      if (i>0 && i+1<points.length) {
+        const u = sub(points[i],points[i-1]), v = sub(points[i+1],points[i]),
+          step = (Math.hypot(...u)+Math.hypot(...v))/2,
+          change = Math.atan2(Math.hypot(...cross(u,v)),dot(u,v));
+        if (change*7.0>step) return true;
+      }
+      return site && (site.foundation+y-tubeRadius<site.surfaceBelow(x,z,tubeRadius)+0.2 ||
+        site.clearsPoint?.(x,z,tubeRadius+0.15,y)===false);
+    })) return null;
+    return {points,distances,run,outside,bend,peakGrade};
+  }
   let best = null;
   // Prefer a launch in a large upper Rinse cluster, then match a lower Rinse facade room and desired travel length.
   const rooms = outer.flatMap((room) => {
@@ -1930,42 +1959,26 @@ function designRideAndSlide(layout, R, r, slotN, lobby, floorH, site) {
           (0.52 * a.f) / Math.max(1, state.floors - 1);
         if (best && score >= best.score) continue;
         // Give the two turns a wider envelope before changing the facade opening or the column grid.
-        const crossesClimb = climbing && mod(dir*(climbing.angle-a.angle),TAU)<Math.abs(arc),
-          clearanceRadius = crossesClimb ? climbing.face+climbing.clearance+tubeRadius+0.24 : 0,
-          sleeve = R+1.45;
         for (const bend of bends) {
           const fitScore = score+(bends[0]-bend)*0.105;
           if (best && fitScore>=best.score) break;
-          const outside = Math.max(clearanceRadius,bend+Math.hypot(sleeve,bend)),
-            points = slideRoundedRoute(a.angle,arc,inside,outside,bend);
-          if (!points) continue;
-          const distances = slideStations(points), run = distances.at(-1),
-            peakGrade = drop/(run-Math.min(5.5,run*0.13));
-          if (peakGrade<0.052 || peakGrade>0.28) continue;
-          if (points.some(([x,,z],i) => {
-            const radius = Math.hypot(x,z), angle = Math.atan2(z,x),
-              divider = (Math.floor(angle/bayPitch)+0.5)*bayPitch,
-              offset = 2*Math.sqrt(radius*bearingRadius)*Math.sin((angle-divider)/2),
-              y = slideElevation(distances[i],run,topY,drop);
-            if (Math.hypot(radius-bearingRadius,offset)<bearingClearance ||
-                (crossesClimb && angDist(angle,climbing.angle)<=expanded && radius<clearanceRadius-0.12)) return true;
-            if (lobby.area && y<lobby.levels*floorH+1.8 &&
-                lobbyBays(lobby).some(bay=>angDist(angle,bay.angle)<bay.span/2+0.1)) return true;
-            if (i>0 && i+1<points.length) {
-              const u = sub(points[i],points[i-1]), v = sub(points[i+1],points[i]),
-                step = (Math.hypot(...u)+Math.hypot(...v))/2,
-                change = Math.atan2(Math.hypot(...cross(u,v)),dot(u,v));
-              if (change*7.0>step) return true;
-            }
-            return site && (site.foundation+y-tubeRadius<site.surfaceBelow(x,z,tubeRadius)+0.2 ||
-              site.clearsPoint?.(x,z,tubeRadius+0.15,y)===false);
-          })) continue;
-          best = { a,b,arc,topY,bottomY,drop,score:fitScore,points,distances,run,outside,bend,peakGrade };
+          const route = fitRoute(a,arc,topY,drop,bend);
+          if (!route) continue;
+          best = { a,b,arc,topY,bottomY,drop,score:fitScore,...route };
           break;
         }
       }
     }
   if (!best) return none();
+  // Set the fitted run nearer the façade when the same sleeves and clearance checks allow it.
+  for (const reduction of [1.25,.8,.45]) {
+    const bend = best.bend-reduction;
+    if (bend < bends.at(-1)) continue;
+    const route = fitRoute(best.a,best.arc,best.topY,best.drop,bend);
+    if (!route || route.outside >= best.outside-.1) continue;
+    best = {...best,...route};
+    break;
+  }
   const { a,b,arc,topY,bottomY,drop,points,distances,run,outside,bend,peakGrade } = best;
   points.forEach((p,i) => { p[1] = slideElevation(distances[i],run,topY,drop); });
   // Pick up the tube at facade columns. Reserve the bracket sweeps ahead of assigning modular bays.
