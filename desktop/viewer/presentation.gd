@@ -401,7 +401,9 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 	project_key = key
 	var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(Graphics.asset_file("assets/rationale/presentation-looks.json")))
 	slide_conditions = source if source is Dictionary else {}
-	slides = content.duplicate(true)
+	# Existing projects may still contain the Occupation slide in their baked deck.
+	slides = content.filter(func(slide: Dictionary): return slide.id != "dr07").duplicate(true)
+	var selected := "dr08" if initial == "dr07" else initial
 	_add_water_city_origin()
 	warmed = false
 	topic.clear()
@@ -423,7 +425,7 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 			_refresh_season_figure(slides[index])
 		_add_live_views(slides[index],has_swing,district,has_exchange,winter)
 		topic.add_item(str(slides[index].topic))
-		if slides[index].id == initial:
+		if slides[index].id == selected:
 			current = index
 
 func _unnumbered_label(value: String) -> String:

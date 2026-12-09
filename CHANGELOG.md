@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.30
+
+- Remove the repeated Occupation slide from Studio and the web presentation. Seasons and Comfort now leads directly into Encounters.
+
 ## Studio 1.0.29
 
 - Compare summer and winter from one aligned camera on Seasons and Comfort. Walkers and conversations share one simulation across the split. Replace the overview captures with paired sections through the court, promenade and dock.

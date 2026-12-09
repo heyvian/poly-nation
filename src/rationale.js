@@ -42,6 +42,7 @@ function initRationaleSlides(root, onSlide) {
     decisionToggle = root.querySelector('#drExpandDecisions'),
     decisions = [...root.querySelectorAll('.dr-decision-entry')];
   const slideId = (slide) => slide.id || slide.querySelector('h2').id;
+  const resolveSlideId = (id) => id === 'dr07' ? 'dr08' : id;
   const hasCover = () => slideId(slides[0]) === 'drTitle' && slides[1]?.id === 'drWaterCity';
   let current = 0;
   slides.forEach((slide) => slide.classList.add('dr-slide'));
@@ -139,7 +140,7 @@ function initRationaleSlides(root, onSlide) {
   });
   // A citation can point to a whole topic, a chapter or an individual design decision.
   function showFragment() {
-    const fragment = location.hash.slice(1),
+    const fragment = resolveSlideId(location.hash.slice(1)),
       target = document.getElementById(fragment),
       index = slides.findIndex((slide) => slideId(slide) === fragment || (target && slide.contains(target)));
     if (index < 0) return false;
@@ -166,7 +167,7 @@ function initRationaleSlides(root, onSlide) {
   return {
     exportDesign: () => ({ slide: slideId(slides[current]), expanded: decisions.flatMap((entry, index) => entry.open ? [index] : []) }),
     restoreDesign(saved) {
-      const index = slides.findIndex(slide => slideId(slide) === saved?.slide);
+      const index = slides.findIndex(slide => slideId(slide) === resolveSlideId(saved?.slide));
       if (index >= 0) show(index, false);
       if (Array.isArray(saved?.expanded))
         decisions.forEach((entry, index) => { entry.open = saved.expanded.includes(index); });

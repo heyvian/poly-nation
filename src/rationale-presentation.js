@@ -109,7 +109,7 @@ function rationaleSiteViews(scene, site, slide) {
       dr01:[ring,module,roof], dr02:[module,backRing],
       dr03:[roof,ring,entry], dr04:[approaches,bridgeLight,lobbyInterior,atrium,roofWalk], drAtrium:[atrium,plantedWalk,roof,mast],
       dr05:[forecourt,entry,roofWalk], dr06:[transfer,mast,coaster,ferris], drParcel4:[splash,play,towerRow,ferris],
-      dr07:[entry,firehall], dr08:[lobbyInterior,plantedWalk], dr09:[circulation,plantedWalk,whole], dr10:[firehall,backRing],
+      dr08:[lobbyInterior,plantedWalk], dr09:[circulation,plantedWalk,whole], dr10:[firehall,backRing],
       drStructure:[cradle,transfer,backRing], dr11:[timber,module,towerDetail], dr12:[roofWalk,whole],
       drEvolution:[riverSide,whole,backRing,ferris]
     };
@@ -137,7 +137,7 @@ function studioRationaleDeck(scene, site, allocationChart) {
   function figure(node) {
     const caption = node.querySelector('figcaption'), details = caption?.querySelector('.dr-project-image-source'),
       copy = caption?.cloneNode(true), image = node.querySelector('img'), weights = node.querySelector('.dr-score-chart'),
-      journey = node.querySelector('.dr-journey'), process = node.querySelector('.dr-process'),
+      process = node.querySelector('.dr-process'),
       example = node.querySelector('.dr-score-example'), key = node.querySelector('.dr-relationship-key');
     copy?.querySelectorAll('.dr-project-image-source,button').forEach(element=>element.remove());
     const note = {text:content(copy),credit:content(details)};
@@ -150,8 +150,6 @@ function studioRationaleDeck(scene, site, allocationChart) {
       return {label:content(row.querySelector('span')),value:content(row.querySelector('b')),
         amount:parseFloat(bar.style.width)/100,color:bar.style.backgroundColor};
     }),...note};
-    if (journey) return {kind:'flow',title:'A visit through the building',steps:[...journey.children].map(node=>
-      node.localName==='ul' ? [...node.children].map(item) : [item(node)]),...note};
     if (process) return {kind:'flow',title:'A matched comparison',steps:[...process.children].map(node=>[item(node)]),...note};
     if (example) return {kind:'calculation',title:content(example.querySelector('h3')),intro:content(example.querySelector('p')),
       rows:[...example.querySelectorAll('dl>div')].map(row=>[content(row.querySelector('dt')),content(row.querySelector('dd'))]),...note};

@@ -100,7 +100,7 @@
 .dr-figure-notes { max-width: 80ch; margin: 14px 0; }
 .dr-diagram-card { margin: 16px 0; min-width: 0; }
 .dr-diagram-card :is(dl, ol, ul) { margin: 0; }
-.dr-relationship-key > div, .dr-journey-step, .dr-journey-choices li, .dr-process li, .dr-score-example {
+.dr-relationship-key > div, .dr-process li, .dr-score-example {
   background: #f4f6ef; border: 1px solid #d6ded3; border-radius: 5px; padding: 11px 15px;
 }
 .dr-relationship-key { display: grid; gap: 8px; }
@@ -111,11 +111,7 @@
 .dr-relation-swatch.attract { border-top: 3px solid #577b60; }
 .dr-relation-swatch.repel { border-top: 3px dashed #a2656a; }
 .dr-relation-swatch.cluster { border-block: 1px solid #647a91; }
-.dr-journey { display: grid; max-width: 590px; gap: 16px; }
-.dr-journey-step, .dr-journey-choices li, .dr-process li { display: grid; position: relative; font-size: 13px; }
-.dr-journey > :not(:last-child)::after { content: '↓'; position: absolute; left: 50%; bottom: -17px; color: #576f61; }
-.dr-journey-choices { display: grid; position: relative; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0; list-style: none; }
-.dr-journey-choices li { background: #eaf0e8; }
+.dr-process li { display: grid; position: relative; font-size: 13px; }
 .dr-process { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; padding: 0; list-style: none; }
 .dr-process li:not(:last-child)::after { content: '→'; position: absolute; top: 38%; right: -15px; color: #576f61; }
 .dr-score-example h3 { margin: 0; }
