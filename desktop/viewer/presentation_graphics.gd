@@ -15,24 +15,28 @@ const BAKED_FIGURE := "data:image/png;base64,"
 var textures: Dictionary = {}
 var figures: Array[TextureRect] = []
 var grids: Array[GridContainer] = []
+var flows: Array[BoxContainer] = []
 var measured_width := 0.0
 var reading_height := 650.0
+var fitting_figures := false
 
 func set_width(available: float) -> void:
 	if is_equal_approx(measured_width,available):
 		return
 	measured_width = available
-	var columns := 2 if available >= 440.0 else 1
 	for grid in grids:
-		grid.columns = columns
+		_size_grid(grid)
+	for flow in flows:
+		_size_flow(flow)
 	for art in figures:
 		_size_figure(art)
+	_schedule_figure_fit()
 
 func set_reading_height(available: float) -> void:
 	reading_height = available
 	for art in figures:
-		if art.has_meta("site_map"):
-			_size_figure(art)
+		_size_figure(art)
+	_schedule_figure_fit()
 
 func show_slide(slide: Dictionary, available: float) -> void:
 	for child in get_children():
@@ -40,9 +44,10 @@ func show_slide(slide: Dictionary, available: float) -> void:
 		child.queue_free()
 	figures.clear()
 	grids.clear()
+	flows.clear()
 	measured_width = available
-	add_theme_constant_override("separation",15)
-	var header := _column(7)
+	add_theme_constant_override("separation",10)
+	var header := _column(5)
 	add_child(header)
 	var category := str(slide.get("eyebrow",slide.topic))
 	header.add_child(label(category,12,MOSS,true))
@@ -51,18 +56,50 @@ func show_slide(slide: Dictionary, available: float) -> void:
 	if not lead.is_empty():
 		header.add_child(label(lead,16,BODY))
 	header.add_child(HSeparator.new())
+	var blocks: Array = slide.blocks
+	match slide.id:
+		"dr08":
+			var examples := blocks.filter(func(block: Dictionary): return block.kind in ["bars","calculation"])
+			if examples.size() == 2:
+				blocks = [{"kind":"columns","items":examples.map(func(block: Dictionary): return [block])}]
+				blocks.append_array(slide.blocks.filter(func(block: Dictionary): return block.kind not in ["bars","calculation"]))
+		"dr04","drAtrium":
+			var drawings := blocks.filter(func(block: Dictionary): return block.kind == "figure")
+			if drawings.size() == 2:
+				blocks = [{"kind":"comparison","items":drawings}]
+				blocks.append_array(slide.blocks.filter(func(block: Dictionary): return block.kind != "figure"))
+		"dr10","drStructure":
+			var drawing := blocks.find_custom(func(block: Dictionary): return block.kind == "figure")
+			if drawing >= 0 and drawing < blocks.size()-1:
+				var split := drawing+1
+				if slide.id == "drStructure":
+					var headings := range(drawing+1,blocks.size()).filter(func(index: int): return blocks[index].kind == "heading")
+					if headings.size() == 4:
+						split = headings[2]
+				blocks = blocks.slice(0,drawing) + [{"kind":"columns","items":[blocks.slice(drawing,split),blocks.slice(split)]}]
+	_show_blocks(self,blocks,slide)
+	_schedule_figure_fit()
+
+func _show_blocks(parent: VBoxContainer, blocks: Array, slide: Dictionary, pair_width := 0) -> void:
 	var paragraph: VBoxContainer
-	for block in slide.blocks:
+	for block in blocks:
 		match block.kind:
 			"body":
 				if paragraph == null:
-					paragraph = _column(8)
-					add_child(paragraph)
+					paragraph = _column(5)
+					parent.add_child(paragraph)
 				paragraph.add_child(label(block.text,14,BODY))
 			"heading","kicker":
-				paragraph = _column(8)
-				add_child(paragraph)
+				paragraph = _column(5)
+				parent.add_child(paragraph)
 				paragraph.add_child(label(block.text,18,INK,true))
+			"columns":
+				paragraph = null
+				var grid := _grid(parent,640)
+				for group in block.items:
+					var column := _column(10)
+					grid.add_child(column)
+					_show_blocks(column,group,slide,640)
 			_:
 				paragraph = null
 				var illustration: Dictionary = block
@@ -71,18 +108,18 @@ func show_slide(slide: Dictionary, available: float) -> void:
 						illustration = block.merged({"site_map":"river","north":slide.river_north})
 					elif block.kind == "figure" and block.get("image","") == "assets/rationale/registered-site.webp":
 						illustration = block.merged({"site_map":"parcel","north":90.0})
-				_graphic(self,illustration)
+				_graphic(parent,illustration,pair_width)
 
-func _graphic(parent: VBoxContainer, block: Dictionary) -> void:
+func _graphic(parent: VBoxContainer, block: Dictionary, pair_width: int) -> void:
 	match block.kind:
 		"figure","diagram":
-			_figure(parent,block)
+			_figure(parent,block,pair_width)
 		"comparison":
 			var grid := _grid(parent)
 			for item in block.items:
 				var column := _column(6)
 				grid.add_child(column)
-				_figure(column,item,true)
+				_figure(column,item,440)
 		"bars":
 			var box := _card(parent,block.title)
 			for row in block.rows:
@@ -90,6 +127,23 @@ func _graphic(parent: VBoxContainer, block: Dictionary) -> void:
 			_note(box,block)
 		"flow":
 			var box := _card(parent,block.title)
+			if block.steps.size() <= 4 and block.steps.all(func(group: Array): return group.size() == 1):
+				var flow := BoxContainer.new()
+				flow.add_theme_constant_override("separation",6)
+				box.add_child(flow)
+				for group in block.steps:
+					if flow.get_child_count() > 0:
+						var arrow := label("↓",16,MOSS,true)
+						arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+						arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+						flow.add_child(arrow)
+					var step := _column(0)
+					flow.add_child(step)
+					_entry(_card(step,"",WASH),group[0])
+				flows.append(flow)
+				_size_flow(flow)
+				_note(box,block)
+				return
 			var step := 0
 			for group in block.steps:
 				step += 1
@@ -125,7 +179,7 @@ func _graphic(parent: VBoxContainer, block: Dictionary) -> void:
 					line.add_child(value)
 			_note(box,block)
 		"cards":
-			var grid := _grid(parent)
+			var grid := _grid(parent,440,3 if block.items.size() == 3 else 2)
 			for item in block.items:
 				var group := _column(0)
 				grid.add_child(group)
@@ -133,23 +187,23 @@ func _graphic(parent: VBoxContainer, block: Dictionary) -> void:
 			_note(parent,block)
 		"evidence":
 			var box := _card(parent,block.title)
+			var grid := _grid(box,600,3)
 			for item in block.items:
-				var line := HBoxContainer.new()
-				line.add_theme_constant_override("separation",10)
-				box.add_child(line)
+				var column := _column(4)
+				grid.add_child(column)
 				var view := TextureRect.new()
 				view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 				view.custom_minimum_size = Vector2(94,54)
 				view.texture = _image(str(item.get("image","")))
-				line.add_child(view)
+				column.add_child(view)
 				var button := Button.new()
 				button.text = str(item.text)
 				button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 				button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				button.pressed.connect(func(): topic_requested.emit(str(item.href).trim_prefix("#")))
-				line.add_child(button)
+				column.add_child(button)
 		"list":
 			var box := _card(parent)
 			for item in block.items:
@@ -200,7 +254,7 @@ func _css_color(value: String) -> Color:
 		return MOSS
 	return Color8(int(values[0].strip_edges()),int(values[1].strip_edges()),int(values[2].strip_edges()))
 
-func _figure(parent: VBoxContainer, block: Dictionary, paired := false) -> void:
+func _figure(parent: VBoxContainer, block: Dictionary, pair_width: int) -> void:
 	var box := _card(parent,str(block.get("title","")))
 	var texture: Texture2D
 	if block.kind == "diagram":
@@ -225,7 +279,7 @@ func _figure(parent: VBoxContainer, block: Dictionary, paired := false) -> void:
 		art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		art.texture = texture
 		art.tooltip_text = str(block.get("description",""))
-		art.set_meta("paired",paired)
+		art.set_meta("pair_width",pair_width)
 		if not site_map.is_empty():
 			art.set_meta("site_map",site_map)
 		box.add_child(art)
@@ -281,7 +335,8 @@ func _note(box: VBoxContainer, block: Dictionary) -> void:
 
 func _size_figure(art: TextureRect) -> void:
 	var width := measured_width-30.0
-	if art.get_meta("paired") and measured_width>=440.0:
+	var pair_width: int = art.get_meta("pair_width")
+	if pair_width > 0 and measured_width >= pair_width:
 		width = width*.5-20.0
 	var image_height := width*float(art.texture.get_height())/art.texture.get_width()
 	if art.has_meta("site_map"):
@@ -290,16 +345,50 @@ func _size_figure(art: TextureRect) -> void:
 		var limit := minf(116.0,available*.29) if river else minf(295.0,available*.71)
 		art.custom_minimum_size.y = clampf(image_height,46.0,limit)
 	else:
-		art.custom_minimum_size.y = clampf(image_height,72.0,410.0)
+		art.custom_minimum_size.y = clampf(image_height,72.0,clampf(reading_height*.44,240.0,410.0))
 
-func _grid(parent: VBoxContainer) -> GridContainer:
+func _schedule_figure_fit() -> void:
+	if fitting_figures or measured_width < 640.0 or figures.size() != 1:
+		return
+	fitting_figures = true
+	_fit_figures.call_deferred()
+
+func _fit_figures() -> void:
+	# Read the wrapped text and cards after the containers have laid them out.
+	await get_tree().process_frame
+	fitting_figures = false
+	if measured_width < 640.0 or figures.size() != 1:
+		return
+	var art := figures[0]
+	if art.has_meta("site_map") or int(art.get_meta("pair_width")) > 0:
+		return
+	var overflow := ceilf(get_combined_minimum_size().y + 5.0 - reading_height)
+	var height := art.custom_minimum_size.y
+	if overflow > 0.0 and overflow <= minf(height*.22,height-110.0):
+		art.custom_minimum_size.y = height-overflow
+
+func _grid(parent: VBoxContainer, pair_width := 440, wide_columns := 2) -> GridContainer:
 	var grid := GridContainer.new()
-	grid.columns = 2 if measured_width>=440.0 else 1
+	grid.set_meta("pair_width",pair_width)
+	grid.set_meta("wide_columns",wide_columns)
+	_size_grid(grid)
 	grid.add_theme_constant_override("h_separation",9)
 	grid.add_theme_constant_override("v_separation",9)
 	parent.add_child(grid)
 	grids.append(grid)
 	return grid
+
+func _size_grid(grid: GridContainer) -> void:
+	var wide: int = grid.get_meta("wide_columns")
+	grid.columns = 1 if measured_width < float(grid.get_meta("pair_width")) else 2
+	if wide > 2 and measured_width >= 720.0:
+		grid.columns = wide
+
+func _size_flow(flow: BoxContainer) -> void:
+	flow.vertical = measured_width < 660.0
+	for child in flow.get_children():
+		if child is Label:
+			child.text = "↓" if flow.vertical else "→"
 
 func _column(separation: int) -> VBoxContainer:
 	var column := VBoxContainer.new()
@@ -309,9 +398,9 @@ func _column(separation: int) -> VBoxContainer:
 
 func _card(parent: VBoxContainer, heading := "", fill := CARD) -> VBoxContainer:
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel",panel(fill,12.0))
+	frame.add_theme_stylebox_override("panel",panel(fill,10.0))
 	parent.add_child(frame)
-	var stack := _column(8)
+	var stack := _column(6)
 	frame.add_child(stack)
 	if not heading.is_empty():
 		stack.add_child(label(heading,16,INK,true))
@@ -335,7 +424,7 @@ static func label(text: String, size: int, color: Color, strong := false) -> Lab
 	item.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	item.add_theme_font_size_override("font_size",size)
 	item.add_theme_color_override("font_color",color)
-	item.add_theme_constant_override("line_spacing",4)
+	item.add_theme_constant_override("line_spacing",2)
 	if strong:
 		var font := FontVariation.new()
 		font.base_font = ThemeDB.fallback_font

@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.31
+
+- Fit the Encounters chart, worked example and notes on one 1920×1080 screen in Studio and on the web. Pair related drawings, tighten spacing and fit figures to the reading pane where space allows. Longer slides and smaller windows retain scrolling.
+
 ## Studio 1.0.30
 
 - Remove the repeated Occupation slide from Studio and the web presentation. Seasons and Comfort now leads directly into Encounters.
