@@ -51,6 +51,7 @@ function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, 
       travel:a.atriumWildlife ? a.atriumWildlife.path ? a.travel : undefined : travel,
       surfaceNormal:a.atriumWildlife?.route.normal,direction:a.atriumWildlife?.direction });
   }
+  drawSceneDaycare(b,occupancy,cut,roofVisible,view);
   return b;
 }
 function refreshPopulation() {
@@ -888,6 +889,7 @@ function animateSwingFrame(now) {
 
 // The freight gantry also runs as a public ride. Register its motion in the same view as the atrium swing.
 function prepareCompanionMotion(mesh, placed, context, renderer, cut = Infinity, world = false) {
+  mesh.daycarePopulation = true;
   if (world) mesh.motionPlacement = placed.sitePlan;
   if (model && (state.simRunning || state.showPeople || state.showAnimals))
     syncProjectOccupancy(siteWorkspace.designModel(model));

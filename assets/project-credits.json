@@ -21,6 +21,27 @@
     ]
   },
   {
+    "title": "Spatial sound recordings",
+    "entries": [
+      {"name": "Water from a Fountain Splashing into the Basin - Recording close to the Fountain Tap", "note": "bassimat via Freesound. CC0. Edited and mixed as fountain.", "url": "https://freesound.org/people/bassimat/sounds/863058/"},
+      {"name": "Water Fountain.wav", "note": "diegoverdoodt via Freesound. CC0. Edited and mixed as spray.", "url": "https://freesound.org/people/diegoverdoodt/sounds/232575/"},
+      {"name": "200906 Water waves lapping, lake, gentle, close, PEC 9am.flac", "note": "TRP via Freesound. CC0. Edited and mixed as canal.", "url": "https://freesound.org/people/TRP/sounds/568819/"},
+      {"name": "splashing and burbling of water down a small stream hq", "note": "Petrosilia via Freesound. CC0. Edited and mixed as river.", "url": "https://freesound.org/people/Petrosilia/sounds/592994/"},
+      {"name": "Playground noises in Luxembourg Gardens", "note": "Mxsmanic via Freesound. CC0. Edited and mixed as crowd.", "url": "https://freesound.org/people/Mxsmanic/sounds/162318/"},
+      {"name": "Kids, toddlers, children playing with parents.wav", "note": "SpliceSound via Freesound. CC0. Edited and mixed as daycare.", "url": "https://freesound.org/people/SpliceSound/sounds/260126/"},
+      {"name": "Magpie in Rotary Park", "note": "SoundsLikeYukon via Freesound. CC0. Edited and mixed as bird.", "url": "https://freesound.org/people/SoundsLikeYukon/sounds/864902/"},
+      {"name": "Dog Barking Distance - 2.wav", "note": "SpaceJoe via Freesound. CC0. Edited and mixed as dog.", "url": "https://freesound.org/people/SpaceJoe/sounds/485961/"},
+      {"name": "Mountain Coaster Sled Pass By", "note": "_MC5_ via Freesound. Creative Commons Attribution. Edited and mixed as ride.", "url": "https://freesound.org/people/_MC5_/sounds/705621/"},
+      {"name": "Various Roller Coaster Chain SFX", "note": "Robo9418 via Freesound. CC0. Edited and mixed as chain.", "url": "https://freesound.org/people/Robo9418/sounds/867944/"},
+      {"name": "G56-31-Light Outdoor Wind.wav", "note": "craigsmith via Freesound. CC0. Edited and mixed as wind.", "url": "https://freesound.org/people/craigsmith/sounds/438886/"},
+      {"name": "Footsteps_Wood_Walk_Mono.wav", "note": "Nox_Sound via Freesound. CC0. Edited and mixed as step-wood.", "url": "https://freesound.org/people/Nox_Sound/sounds/543685/"},
+      {"name": "Footsteps in Factory Hall on Wood and Concrete.wav", "note": "RutgerMuller via Freesound. CC0. Edited and mixed as step-stone.", "url": "https://freesound.org/people/RutgerMuller/sounds/155858/"},
+      {"name": "Footstep in the snow_04 [RAW]", "note": "cabled_mess via Freesound. CC0. Edited and mixed as step-snow.", "url": "https://freesound.org/people/cabled_mess/sounds/384424/"},
+      {"name": "Water Splash in Lake 05.wav", "note": "vero.marengere via Freesound. CC0. Edited and mixed as wake.", "url": "https://freesound.org/people/vero.marengere/sounds/524524/"},
+      {"name": "Original sound effects", "note": "Rain bed and squirrel chatter are original Foley generated for Poly Nation.", "url": "https://github.com/heyvian/poly-nation/blob/main/docs/SOUNDSCAPE.md"}
+    ]
+  },
+  {
     "title":"Software",
     "entries":[
       {"name":"Godot Engine and Studio runtime libraries", "note":"Godot (MIT), Go (BSD), Go WebView2, Go winloader, Go x/sys and Microsoft Edge WebView2. See the bundled notices for individual terms.", "url":"https://github.com/heyvian/poly-nation/tree/main/desktop/licenses"},

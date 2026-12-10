@@ -121,6 +121,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	topic.custom_minimum_size.x = 100
 	topic.item_selected.connect(func(index): _navigate(index))
 	header.add_child(topic)
+	header.add_child(ui.sound_button())
 	header.add_child(ui.button("Exit",close))
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

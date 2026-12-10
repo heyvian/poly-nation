@@ -314,6 +314,8 @@ function initRationalePresentation(root, inputs) {
     } else if (rideStarted && renderer && scene.mesh.swingParts?.length && !travel) {
       Object.assign(view,rideView());
     }
+    webSound.listen(scene,view,canvas,{riding:Boolean(rideStarted),rides:rideStarted || scene.motion?.firehallCue ? true : undefined,
+      seasonMix:winter ? 1-splitPosition.valueAsNumber/100 : null});
     if (renderer) {
       paintWebGL(canvas,context,renderer,view,canvas,winter ? .80 : undefined);
     } else if (fallback) paintSoftware(mesh,fallback,camera,canvas,1);

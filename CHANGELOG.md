@@ -1,5 +1,12 @@
 # Changelog
 
+## Studio 1.0.49 and web
+
+- Add a spatial soundscape to Explore and live presentations. Fountain and water sounds follow their fitted locations, ride sounds follow the moving equipment, and wildlife calls follow the animals. Distant crowds and wind respond to camera height. Footsteps follow walking distance and surface.
+- Add supervised toddler groups that walk in single file between the fitted daycare rooms and core circulation.
+- Add taller upholstered backrests to half the seats around each filtration pool. Keep the stalks and leaf tips on the water side of the seating.
+- Connect the fitted Infinite Rinse room to the ends of a filtration pool with overhead supply and return pipes. Run climbing plants up the drops and show water entering at the supply spout.
+
 ## Studio 1.0.48 and web
 
 - Build continuous cushioned seating into the coping of the larger filtration pools. The low timber surround carries the seating above the water without taking space from the aisles.

@@ -10,6 +10,7 @@ signal section_selected(index: int)
 signal section_fit_requested
 signal quality_selected(quality: int)
 signal frame_limit_selected(limit: int)
+signal sound_requested
 signal capture_requested
 signal video_requested(speed: int)
 signal daylight_cycle_changed(duration: int)
@@ -93,6 +94,7 @@ var update_version: Label
 var appearance_box: VBoxContainer
 var quality_picker: OptionButton
 var frame_limit_picker: OptionButton
+var sound_buttons: Array[Button] = []
 var mode: String = "Model"
 
 func button(text: String, action: Callable) -> Button:
@@ -101,6 +103,16 @@ func button(text: String, action: Callable) -> Button:
 	item.custom_minimum_size.y = 39
 	item.pressed.connect(action)
 	return item
+
+func sound_button() -> Button:
+	var item := button("Sound on",func(): sound_requested.emit())
+	item.tooltip_text = "Toggle the spatial soundscape (M)."
+	sound_buttons.append(item)
+	return item
+
+func set_sound(enabled: bool) -> void:
+	for item in sound_buttons:
+		item.text = "Sound on" if enabled else "Sound off"
 
 func label(text: String, font: int = 14, color: Color = Color("#596a61")) -> Label:
 	var item := Label.new()
@@ -455,6 +467,7 @@ func _build_view_page(page: VBoxContainer) -> void:
 		frame_limit_picker.add_item("%d fps" % limit,limit)
 	frame_limit_picker.item_selected.connect(func(index): frame_limit_selected.emit(frame_limit_picker.get_item_id(index)))
 	rendering.add_child(frame_limit_picker)
+	rendering.add_child(sound_button())
 
 	var capture := _tool_group(page,"Capture")
 	capture_button = button("Save screenshot…",func(): capture_requested.emit())

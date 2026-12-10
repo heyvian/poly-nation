@@ -3,7 +3,7 @@
 // Index the rendered surfaces so a visitor can move freely through fitted routes, off the
 // district paths on dry ground, and across stairs and bridges at their actual elevations.
 function exploreGround(mesh, visitors = false) {
-  const ground = { surface, blocked, step, wallNear, roomDoors:[] }, stairFloors = new Set(), restricted = new Set(), exteriorWalls = new Set();
+  const ground = { surface, stepMaterial, blocked, step, wallNear, roomDoors:[] }, stairFloors = new Set(), restricted = new Set(), exteriorWalls = new Set();
   const size = 4, cells = new Map(), key = (x, z) => Math.floor(x / size) * 65536 + Math.floor(z / size),
     walkable = [
       /^(Reference|Site terrain|.*(?:Promenade|_Plaza|Walkable|_Bridge_Deck|_Deck_Surface))/i,
@@ -99,8 +99,8 @@ function exploreGround(mesh, visitors = false) {
     return best;
   }
 
-  function surface(x, z, y, up = 0.31, down = 0.48, wheels = false) {
-    let height = -Infinity;
+  function surface(x, z, y, up = 0.31, down = 0.48, wheels = false, report = null) {
+    let height = -Infinity, support;
     for (const offset of cells.get(key(x,z))?.floors ?? []) {
       if (wheels && stairFloors.has(offset)) continue;
       const a = offset < 0 ? mesh.glass : mesh.solid, i = offset < 0 ? -offset - 1 : offset;
@@ -112,9 +112,23 @@ function exploreGround(mesh, visitors = false) {
       const b = (dx*q - dz*w) / cross, c = (u*dz - v*dx) / cross;
       if (b < -1e-6 || c < -1e-6 || b+c > 1.000001) continue;
       const h = a[i+1]*(1-b-c) + a[i+11]*b + a[i+21]*c;
-      if (h >= y - down && h <= y + up && h > height) height = h;
+      if (h >= y - down && h <= y + up && h > height) {
+        height = h;
+        if (report) support = offset;
+      }
     }
+    if (report) report.offset = support;
     return Number.isFinite(height) ? height : null;
+  }
+
+  function stepMaterial([x,y,z]) {
+    const report = {}, finish = RENDER_SURFACE;
+    surface(x,z,y,.045,.09,false,report);
+    const material = report.offset >= 0 ? mesh.renderSurfaces?.solid[report.offset/10] : undefined;
+    if (material===undefined) return null;
+    if (material===finish.snow) return 'step-snow';
+    if ([finish.deckTimber,finish.timber,finish.horizontalTimber].includes(material)) return 'step-wood';
+    return 'step-stone';
   }
 
   function blocked(x, z, y, radius = 0.215, wheels = false) {

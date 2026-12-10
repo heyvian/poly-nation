@@ -41,6 +41,8 @@ var motor := VisitorMotor.new()
 var player_position := Vector3.INF
 var nearby_people: Dictionary = {}
 var wildlife_behavior := preload("res://wildlife_behavior.gd").new()
+const SceneAudio = preload("res://scene_audio.gd")
+var daycare: Array[Dictionary] = []
 var ride_stops: Dictionary = {}
 var equipment_exposure: ShaderMaterial
 var motion_sample := Vector3.ZERO
@@ -76,6 +78,14 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 	var equipment_count := 0
 	var project_seed := int(metadata.seed)
 	var life: Dictionary = metadata.get("life",{})
+	daycare.clear()
+	for route: Dictionary in metadata.get("soundscape",{}).get("daycare",[]):
+		var looks: Array = []
+		for i in int(route.count):
+			var look := Figures.generated_look(project_seed,"daycare/%d/%d" % [daycare.size(),i],"teacher" if i==0 else "toddler")
+			looks.append(look)
+			capacities[look.cast] = int(capacities.get(look.cast,0))+1
+		daycare.append({"route":route,"looks":looks})
 	wildlife_behavior.configure(life.get("wildlifePerches",[]))
 	var authored_walkers := _companion_routes(definitions,metadata)
 	for index in definitions.size():
@@ -740,6 +750,17 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 	time = sample_time if sampled else time+delta
 	figures.begin_frame(show_companions)
 	public_activities.advance(figures,time,observer,people)
+	if people:
+		for group in daycare:
+			for i in group.looks.size():
+				var member := SceneAudio.daycare_sample(group.route,time,i)
+				var p: Vector3 = member.point
+				if p.distance_squared_to(observer)>160.0*160.0:
+					continue
+				var look: Dictionary = group.looks[i]
+				var frame := Transform3D(Basis(Vector3.UP,-float(member.heading)).scaled_local(look.size),p)
+				var pose := figures.casual_walk_pose(look.cast,member.travel,look.size.x) if member.walking else 37.0
+				figures.draw(look.cast,frame,pose,Vector3.ZERO,look.colour,p.distance_squared_to(observer)>1600.0)
 	var riding := _advance_passengers(delta,observer,people,show_companions,sampled,expression_time)
 	riding.merge(_advance_swing_visitors(delta,observer,people,sampled or show_companions))
 	riding_count = riding.size()
@@ -753,6 +774,7 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 	nearby_people = {}
 	for id in actors.size():
 		var actor := actors[id]
+		actor.erase("audio_position")
 		actor.erase("render_frame")
 		actor.previous_position = actor.get("last_position",Vector3.INF)
 		actor.previous_heading = actor.heading
@@ -791,6 +813,8 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 			continue
 		if not frame.origin.is_finite():
 			continue
+		if not actor.human:
+			actor.audio_position = frame.origin
 		if actor.human and not sampled:
 			var cell := _walker_cell(frame.origin)
 			if not nearby_people.has(cell):

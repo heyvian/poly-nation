@@ -18,11 +18,12 @@ const ModuleLighting = preload("res://module_lighting.gd")
 const AtriumFins = preload("res://atrium_fins.gd")
 const Weather = preload("res://weather.gd")
 const FloorStudy = preload("res://floor_study.gd")
+const SceneAudio = preload("res://scene_audio.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-10-pool-seating"
+const SCENE_CACHE_EPOCH = "2026-12-10-soundscape"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -42,6 +43,7 @@ var world: Node3D
 var floor_study := FloorStudy.new()
 var sky: Environment
 var weather := Weather.new()
+var scene_audio := SceneAudio.new()
 var sun: DirectionalLight3D
 var mode := "Model"
 var orbit := Vector2(0.7, 0.61)
@@ -145,6 +147,8 @@ func _ready() -> void:
 		desktop_version = "0.1.0"
 	ui = StudioWindow.new()
 	add_child(ui)
+	add_child(scene_audio)
+	ui.sound_requested.connect(_toggle_sound)
 	ui.show_update(desktop_version,"")
 	ui.open_requested.connect(_open_dialog)
 	ui.recent_requested.connect(_open_project)
@@ -199,6 +203,7 @@ func _ready() -> void:
 	locomotion_debug.configure(population)
 	add_child(presentation)
 	presentation.build(ui,view)
+	ui.set_sound(scene_audio.enabled)
 	presentation.fullscreen_requested.connect(_toggle_fullscreen)
 	presentation.shot_selected.connect(_presentation_shot)
 	presentation.replay_requested.connect(func(): _presentation_shot(presentation_playback.look))
@@ -348,13 +353,22 @@ func _load_display_preferences() -> void:
 	var limit: Variant = display_preferences.get_value("rendering","frame_limit",30)
 	current_quality = clampi(quality,0,2) if quality is int else 0
 	frame_limit = limit if limit is int and limit in StudioWindow.FRAME_LIMITS else 30
+	scene_audio.enabled = display_preferences.get_value("audio","enabled",true) == true
 	ui.set_render_preferences(current_quality,frame_limit)
 
 func _save_display_preferences() -> void:
 	display_preferences.set_value("rendering","quality",current_quality)
 	display_preferences.set_value("rendering","frame_limit",frame_limit)
+	display_preferences.set_value("audio","enabled",scene_audio.enabled)
 	if display_preferences.save(DISPLAY_PREFERENCES) != OK:
 		push_warning("Studio could not save the rendering preferences.")
+
+func _toggle_sound() -> void:
+	scene_audio.enabled = not scene_audio.enabled
+	if not scene_audio.enabled:
+		scene_audio.silence()
+	ui.set_sound(scene_audio.enabled)
+	_save_display_preferences()
 
 func _update_render_scale() -> void:
 	var size := get_window().size
@@ -2063,6 +2077,11 @@ func _toggle_fullscreen() -> void:
 	presentation.set_fullscreen(not full)
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode==KEY_M and event.pressed and not event.echo \
+			and not get_viewport().gui_get_focus_owner() is LineEdit:
+		_toggle_sound()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.keycode==KEY_F11 and event.pressed and not event.echo:
 		_toggle_fullscreen()
 		get_viewport().set_input_as_handled()
@@ -2241,6 +2260,8 @@ func _show_city(enabled: bool) -> void:
 func _process(delta: float) -> void:
 	_refresh_window_budget()
 	if background_idle or photo.review_image != null:
+		if not scene_audio.voices.is_empty():
+			scene_audio.silence()
 		return
 	if photo.active and not photo.capturing:
 		var flight := Vector3.ZERO
@@ -2255,14 +2276,29 @@ func _process(delta: float) -> void:
 		if (waiting_for_exchange or waiting_for_site) and not presentation_loading_status.is_empty():
 			presentation.set_playback_status(presentation_loading_status)
 		if presentation.holding_view:
+			if not scene_audio.voices.is_empty():
+				scene_audio.silence()
 			return
 		presentation.update(delta)
 		presentation_playback.render_population(Engine.get_physics_interpolation_fraction())
 		weather.follow(presentation.camera.position)
+		var pane := presentation_playback.visible_scene
+		if not pane.is_empty():
+			var look := presentation_playback.look
+			var season_mix := (1.0-presentation.split_position.value/100.0
+				if not presentation_playback.comparison_winter.is_empty() else -1.0)
+			scene_audio.update(delta,presentation.camera.global_transform,pane.metadata,pane.motion,pane.population,pane.swing,
+				{"people":show_people,"wildlife":show_wildlife,"ride":rides_running or presentation.seated or look.get("firehall_response",false),
+					"riding":presentation.seated,"response":look.get("firehall_response",false),"season_mix":season_mix,
+					"weather":presentation_playback.sunlight().get("weather","clear")})
 		return
 	if mode == "Explore" and not photo.active:
 		_render_walk(delta)
 	weather.follow(view.position)
+	if world != null:
+		scene_audio.update(delta,view.global_transform,scene_meta,site_motion,population,swing,
+			{"people":show_people,"wildlife":show_wildlife,"ride":rides_running or swing.seat>=0 or not ride_access.ride.is_empty(),
+				"riding":swing.seat>=0,"weather":authored.site.get("weather","clear")})
 	if world == null or photo.active and not photo.playing:
 		return
 	population.render_interpolated(Engine.get_physics_interpolation_fraction(),view.position)
@@ -2298,6 +2334,22 @@ func _advance_live_population(delta: float) -> void:
 	population.advance(delta,view.position,show_people,show_wildlife)
 	var cab_in_use := int(trip.from.bank) if not trip.is_empty() and not trip.get("waiting",false) else -1
 	population.lifts.apply(baked_nodes,scene_meta.get("moving",{}),cab_in_use)
+
+func _step_material() -> String:
+	var materials: Dictionary = scene_meta.get("finishes",{})
+	for i in walker.get_slide_collision_count():
+		var collision := walker.get_slide_collision(i)
+		var body := collision.get_collider() as Node
+		if body==null or collision.get_normal().y<.64:
+			continue
+		var detail: Array = materials.get(String(body.get_parent().name),[])
+		if detail.is_empty():
+			continue
+		var finish := int(detail[0])
+		if finish in [4,15,40,42]:
+			return "step-wood"
+		return "step-snow" if finish==7 else "step-stone"
+	return ""
 
 func _physics_process(delta: float) -> void:
 	if background_idle or world == null or photo.review_image != null:
@@ -2340,6 +2392,7 @@ func _physics_process(delta: float) -> void:
 		walk_from = walker.position
 		_walk(delta)
 		walk_to = walker.position
+		scene_audio.step(walk_from,walk_to,walker.is_on_floor(),scene_meta.get("winter",false),_step_material)
 		if walk_from.distance_squared_to(walk_to) > 1.0:
 			walk_from = walk_to
 			walk_eye_height = walk_to.y

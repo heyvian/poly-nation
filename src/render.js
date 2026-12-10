@@ -138,6 +138,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
   lighting.siteLit = true;
   if (mesh.nativeLights && !result.mesh.nativeLights) result.mesh.nativeLights = mesh.nativeLights;
   result.mesh.renderBearing = district ? undefined : angle;
+  result.mesh.daycareWinter = conditions.winter;
   result.mesh.renderLighting = lighting;
   result.mesh.renderShadowRadius = Math.max(district ? 168 : 55, placed.R + MODULE.depth + (district ? 114 : 13));
   if (!result.mesh.moduleLights) prepareModuleLights(result.mesh);
@@ -194,7 +195,7 @@ const openRenderWorkspace = (() => {
     camera = { az: -0.8, el: 0.63, zoom: 1, pan: 0, panX: 0 };
   let assembly, lighting, envelope, source, signature, assignments, context, renderer, fallback, motion;
   let conditions, lightStamp, districtView;
-  let cut = Infinity, importedCamera = false, retainedLevel = 0;
+  let cut = Infinity, importedCamera = false, retainedLevel = 0, audioScene;
   let cutStudy, cutStudySource, subgradeOffset = null, cutStudyRevision;
   const belowGrade = () => level.value === '-1';
   const present = limitWebPaint(paintRender);
@@ -203,6 +204,7 @@ const openRenderWorkspace = (() => {
   function paintRender() {
     if (!assembly || panel.hidden) return;
     if (!belowGrade()) lightRenderScene(assembly, conditions, Number(daylight.value) / 100, Number(interior.value) / 100);
+    webSound.listen(belowGrade() ? null : {...audioScene,conditions},camera,canvas);
     $('renderDaylightValue').textContent = daylight.value + '%';
     $('renderInteriorValue').textContent = interior.value + '%';
     if (renderer) paintWebGL(canvas, context, renderer, camera);
@@ -258,6 +260,7 @@ const openRenderWorkspace = (() => {
       moduleCutPlans: state.moduleCutPlans, gpu: Boolean(renderer), lighting
     });
     ({ mesh: assembly, motion, cut, district: districtView } = scene);
+    audioScene = scene;
     envelope = climateEnvelope(scene.placed, scene.conditions.winter);
     lightStamp = null;
     syncConditions();

@@ -467,6 +467,7 @@ async function bakeDesktopProject() {
       swing = desktopSwing(scene,graph,point,angle),
       ground = exploreGround(mesh,live),
       life = live ? desktopLife(scene,graph,point,authored,ground) : null,
+      soundscape = live ? {...sceneAudioLayout(scene,graph),settings:SCENE_SOUNDS,samples:SCENE_SOUND_SAMPLE} : null,
       floorSections = live ? desktopFloorSections(placed,point) : [],
       city = live && district ? desktopCalgaryMeshes(plan.terrain,siteWorkspace.registration,conditions.winter,
         await loadCalgaryMassing('studio').catch(()=>({buildings:[],rivers:[]}))) : {meshes:[],count:0},
@@ -514,6 +515,7 @@ async function bakeDesktopProject() {
       sunlight:conditions.light.direction, sunBearing:mesh.renderBearing ?? 0,
       winter:conditions.winter, day:conditions.date, time:conditions.clock,
       weather:{...exportSiteWeather(mesh),...(district && {terrainDatum:plan.terrain.datum})},
+      ...(soundscape && {soundscape}),
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
       move:move.concat(roomDoors), moving, swing, finishes, occupied, people:mesh.nativePeople ?? [], ...(life && {life}),
       ...(placed.greenhouse && placed.feature.ride?.roofPitch && { atriumDaylight: {

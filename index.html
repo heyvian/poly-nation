@@ -644,7 +644,7 @@
    <span id="drLiveMarker" class="dr-live-marker" aria-hidden="true" hidden></span>
    <span id="drLiveFade" class="dr-live-fade" aria-hidden="true"></span>
   </div>
-  <div class="dr-live-conditions dr-live-footer"><output id="drLiveConditions" aria-live="polite">Preparing the current project…</output><button id="drAdjustSplit" type="button" hidden>Adjust split</button></div>
+  <div class="dr-live-conditions dr-live-footer"><output id="drLiveConditions" aria-live="polite">Preparing the current project…</output><button id="drAdjustSplit" type="button" hidden>Adjust split</button><button data-scene-sound type="button" title="Toggle spatial site audio">Sound off</button></div>
   <div id="drSplitControls" class="dr-split-controls" hidden>
    <label>Position <input id="drSplitPosition" type="range" min="8" max="92" value="50"></label>
    <label>Angle <input id="drSplitAngle" type="range" min="-35" max="35" value="0"></label>
@@ -652,6 +652,7 @@
   </div>
   <div class="dr-closing-controls" hidden>
    <button id="drClosingBack" type="button">← Previous</button>
+   <button data-scene-sound type="button" title="Toggle spatial site audio">Sound off</button>
    <button id="drClosingExit" type="button">Exit presentation</button>
   </div>
  </aside>
@@ -1268,6 +1269,7 @@
    <button type="button" id="exploreWalk" data-explore-navigation="walk" aria-pressed="false">Walk</button>
    <button type="button" id="exploreDrone" data-explore-navigation="drone" aria-pressed="false">Drone</button>
    <button type="button" id="openRender" aria-pressed="false">Floor cuts</button>
+   <button data-scene-sound type="button" title="Toggle spatial site audio">Sound off</button>
   </div>
  </div>
  <aside class="drawing-controls explore-controls" aria-label="Explore settings">
@@ -1655,6 +1657,7 @@
      <button id="siteAxo" type="button">3D</button><button id="sitePlan" type="button">Plan · N ↑</button><button id="siteFit" type="button">Fit</button><button id="siteFocus" type="button">Fit building</button>
       <button id="siteFitDistrict" type="button">West Village</button>
      <button id="siteCityContext" type="button" aria-pressed="true" title="Show mapped Calgary buildings beyond the West Village boundary">Calgary context</button>
+     <button data-scene-sound type="button" title="Toggle spatial site audio">Sound off</button>
      <button id="siteCanalDetail" type="button" hidden>Canal walls</button>
     </div><div id="siteAxoCompass" class="site-axo-compass" role="group" aria-label="Site view compass">
      <svg id="siteNorthArrow" viewBox="0 0 28 28" role="img" aria-label="North in the current view">
@@ -1860,7 +1863,7 @@
 <script defer src="src/casual-walk.js?v=mixamo-standard-walk"></script>
 <script defer src="src/population-geometry.js?v=building-wildlife"></script>
 <script defer src="src/atrium-heat.js?v=atrium-pipe-stand-offs"></script>
-<script defer src="src/atrium-landscape.js?v=pool-rim-seating"></script>
+<script defer src="src/atrium-landscape.js?v=pool-circuit"></script>
 <script defer src="src/climbing.js"></script>
 <script defer src="src/module-crane.js"></script>
 <script defer src="src/crane-cycle-rig.js"></script>
@@ -1878,10 +1881,12 @@
 <script defer src="src/visitor-lifts.js?v=fitted-lift-trips"></script>
 <script defer src="src/atrium-wildlife.js?v=building-wildlife"></script>
 <script defer src="src/simulation.js?v=pool-rim-seating"></script>
-<script defer src="src/render-surfaces.js?v=atrium-pool-benches"></script>
+<script defer src="src/scene-audio.js"></script>
+<script defer src="src/web-sound.js"></script>
+<script defer src="src/render-surfaces.js?v=pool-circuit"></script>
 <script defer src="src/render-shadows.js"></script>
 <script defer src="src/site-weather.js"></script>
-<script defer src="src/lab-ui.js?v=atrium-pools"></script>
+<script defer src="src/lab-ui.js?v=scene-sound"></script>
 <script defer src="src/project-credits.js"></script>
 <script defer src="src/materials-catalog.js"></script>
 <script defer src="src/drawing-geometry.js?v=dlt-and-lift-glazing"></script>
@@ -1893,14 +1898,14 @@
 <script defer src="src/rationale-origins.js"></script>
 <script defer src="src/dock-study.js"></script>
 <script defer src="src/rationale.js?v=review-question"></script>
-<script defer src="src/rationale-presentation.js?v=frame-rate-limit"></script>
+<script defer src="src/rationale-presentation.js?v=scene-sound"></script>
 <script defer src="src/drawings.js?v=20261204-material-intensity"></script>
 <script defer src="src/build.js?v=atrium-pools"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/site/calgary-bow-near.js?v=connected-reaches"></script>
 <script defer src="assets/data/west-village-circulation.js"></script>
 <script defer src="src/site-plan.js?v=connected-reaches"></script>
-<script defer src="src/render.js?v=frame-rate-limit"></script>
+<script defer src="src/render.js?v=scene-sound"></script>
 <script defer src="src/site-canal-graffiti.js"></script>
 <script defer src="src/site-canal-murals.js"></script>
 <script defer src="src/site-canal-street-art.js"></script>
@@ -1930,7 +1935,7 @@
 <script defer src="src/site-foundation.js?v=atrium-pools"></script>
 <script defer src="src/site-subgrade.js"></script>
 <script defer src="src/atrium-envelope.js?v=rounded-timber-guards"></script>
-<script defer src="src/site.js?v=atrium-pools"></script>
+<script defer src="src/site.js?v=scene-sound"></script>
 <script defer src="src/materials.js?v=dlt-and-lift-glazing"></script>
 <script defer src="src/climate.js?v=atrium-windows"></script>
 <script defer src="src/print-section.js"></script>
@@ -1943,11 +1948,11 @@
 <script defer src="src/print-guide.js?v=section-model"></script>
 <script defer src="src/print-workspace.js?v=fitted-assembly"></script>
 <script defer src="src/settings-search.js?v=20261204-sheet-formats"></script>
-<script defer src="src/explore-ground.js?v=atrium-pool-benches"></script>
+<script defer src="src/explore-ground.js?v=scene-sound"></script>
 <script defer src="src/explore-access.js?v=fitted-lift-trips"></script>
 <script defer src="src/explore-rides.js?v=20261204-swings"></script>
 <script defer src="src/explore-video.js?v=20261204-hyperlapse-review"></script>
-<script defer src="src/explore.js?v=building-wildlife"></script>
+<script defer src="src/explore.js?v=scene-sound"></script>
 <script defer src="assets/data/default-project.js?v=fixed-open-fins"></script>
 <script defer src="src/workspaces.js?v=dock-study"></script>
 </body></html>

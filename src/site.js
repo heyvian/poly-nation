@@ -520,6 +520,8 @@ const siteWorkspace = (() => {
 
   function present() {
     if (panel.hidden || mode === 'plan' || !scene) return;
+    webSound.listen(mode==='terrain' ? {mesh:scene,placed:placedModel(building),motion:attractionMotion,
+      conditions:renderConditions(),district:true} : null,view,canvas);
     if (compassAzimuth !== view.az || compassElevation !== view.el) {
       compassAzimuth = view.az;
       compassElevation = view.el;
@@ -783,6 +785,7 @@ const siteWorkspace = (() => {
       { network, plan } = walking, count = network.nodes.length ? visitors.valueAsNumber : 0,
       previouslyDrawn = Boolean(mesh.sitePopulation), population = meshBuilder(),
       canal = districtCanalTravel(motion,count);
+    mesh.canalSoundRoutes = canal.filter(route => route.kind==='electric');
     population.exploreDetail = mesh.exploreDetail;
     if (mesh.explorePeople) population.exposure = exposurePeopleMesh();
     if (state.showPeople) drawSiteCanalLife(population,canal,motion.phase);

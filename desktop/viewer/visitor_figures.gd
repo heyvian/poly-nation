@@ -312,13 +312,15 @@ static func generated_look(project_seed: int, identity: String, role: String) ->
 	# Keep the visual draw independent of the numbers that drive routes and gait.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([project_seed,identity])
-	var young := role in ["walk","seat"] and rng.randf() < 0.18
+	var young := role == "toddler" or role in ["walk","seat"] and rng.randf() < 0.18
 	var meshes := YOUTH_MESHES if young else ADULT_MESHES
 	var cast: String = meshes[rng.randi_range(0,meshes.size()-1)]
 	var height := rng.randf_range(1.10,1.45) if young else rng.randf_range(1.52,1.91)
 	var width := rng.randf_range(0.88,1.13)
 	var size := Vector3(lerpf(1.0,height/1.70,0.60),height/1.70,width)
 	match role:
+		"toddler":
+			size = Vector3.ONE * rng.randf_range(.52,.62)
 		"seat":
 			size = Vector3.ONE * clampf(height/2.02,0.74,0.92)
 		"chair","cycle":

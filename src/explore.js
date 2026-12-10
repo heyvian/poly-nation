@@ -36,6 +36,8 @@ const exploreWorkspace = (() => {
     }
     scene.mesh.renderLighting.roofTransmission = transmission;
     lightRenderScene(scene.mesh, scene.conditions, settings.daylight / 100, settings.interior / 100, cycling);
+    const active = navigation === 'orbit' ? orbit : navigation === 'drone' ? drone : camera;
+    webSound.listen(scene,renderer ? active : orbit,canvas,{riding:Boolean(passenger),graph});
     if (!renderer) return fallback && paintSoftware(scene.mesh,fallback,orbit,canvas,1);
     renderer.lengths.swing_companions = 0;
     if (navigation === 'walk' && passenger?.ride.drawCompanions) {
@@ -47,8 +49,7 @@ const exploreWorkspace = (() => {
       context.bufferData(context.ARRAY_BUFFER,new Float32Array(people.solid),context.DYNAMIC_DRAW);
       renderer.lengths.swing_companions = people.solid.length / 10;
     }
-    const active = navigation === 'orbit' ? orbit : navigation === 'drone' ? drone : camera,
-      moving = performance.now() < movingUntil,
+    const moving = performance.now() < movingUntil,
       cap = resolution.value === 'full' ? 1.8 : resolution.value === 'reduced' ? .8 :
         moving && !recording ? .8 : coarsePointer.matches ? 1 : 1.25,
       dpi = Math.min(cap,devicePixelRatio || 1);
@@ -370,9 +371,11 @@ const exploreWorkspace = (() => {
       const u = Number(has('KeyW','ArrowUp'))-Number(has('KeyS','ArrowDown')),
         v = Number(has('KeyD'))-Number(has('KeyA')), stride = (has('ShiftLeft','ShiftRight') ? 5.1 : 2.65)*dt;
       if ((u || v) && stride) {
+        const before = feet;
         const dx = Math.cos(yaw)*u-Math.sin(yaw)*v, dz = Math.sin(yaw)*u+Math.cos(yaw)*v,
           run = stride/Math.hypot(u,v), steps = Math.ceil(stride/0.14);
         for (let i = 0; i < steps; i++) feet = ground.step(feet,dx*run/steps,dz*run/steps);
+        webSound.footsteps(before,feet,ground.stepMaterial);
         markMotion();
       }
       if (queued) {

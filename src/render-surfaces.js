@@ -235,7 +235,7 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     if (/Module_Roof|Solar_Panel/.test(layer)) return F.roof;
     if (/^Assembly_(Ring_Beams|Columns|Roof_Framing)/.test(layer)) return coreFrame === F.timber ? F.deckTimber : coreFrame === F.steel ? F.exposedSteel : F.castConcrete;
     if (/^Infinite_Rinse_Atrium_Heat_L\d+_(Yarn|Fibre)$|Awnings?|Rug|Textile|Curtain|Upholstery/.test(layer)) return F.textile;
-    if (layer === 'Infinite_Rinse_Water_Slide' || /^Infinite_Rinse_Atrium_Heat_/.test(layer)) return F.enamel;
+    if (layer === 'Infinite_Rinse_Water_Slide' || /^Infinite_Rinse_(?:Atrium_Heat_|Pool_(?:Supply|Return)$)/.test(layer)) return F.enamel;
     if (/^Infinite_Rinse_Slide_(?:Brackets|Flanges|Facade_Flange|Flashing|Wall_Sleeve)/.test(layer)) return F.exposedSteel;
     if (/^(Assembly_|Crane_|Swing_).*(?:Slide|Rail|Frame|Beam|Column|Chassis|Dock|Fitting|Receiver|Brace|Purlin|Entry|Carriage)/.test(layer)) return F.exposedSteel;
     if (/^Assembly_.*(?:Interior|Furniture|Lobby)/.test(layer)) return F.lining;
