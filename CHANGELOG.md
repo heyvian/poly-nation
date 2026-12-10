@@ -4,7 +4,7 @@
 
 - Apply the supplied Studio export for the web slide sequence, camera views and seasonal settings.
 - Replace the atrium wall tile bands with horizontal dowel-laminated timber. Add vertical shaft cladding, glass-block strips and aligned windows on the moving lift cabs.
-- Fit walk-on glass-block strips into atrium bridges and use dark timber frames around glazed guards. Vary irrigated plants with spreading foliage, long trails and flowers.
+- Set frosted, walk-on glass blocks into the atrium bridges in staggered bands with scattered blocks between them. Frame the glazed guards in dark timber. Vary irrigated plants with spreading foliage, long trails and flowers.
 
 ## Web Explore
 

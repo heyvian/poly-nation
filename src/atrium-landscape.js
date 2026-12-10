@@ -294,16 +294,24 @@ function drawAtriumWalkJoints(mesh, point, start, end, acrossA, acrossB, tone, s
   }
 }
 
-function drawAtriumBridgeTimber(mesh, radius, bridge, top, palette, lights) {
+function drawAtriumBridgeTimber(mesh, radius, bridge, top, palette, courses) {
   if (!palette?.timber) return;
   const { heading,offset,width }=bridge, c=Math.cos(heading),s=Math.sin(heading),
     left=offset-width/2+.045,right=offset+width/2-.045,
     bottom=top-atriumBridgeDepth(radius,bridge),
     span=Math.min(Math.sqrt(radius**2-left**2),Math.sqrt(radius**2-right**2))-.06,
     at=(along,across,y)=>[across*c-along*s,y,across*s+along*c];
-  const courses = [left,...lights.flat(),right];
-  for (let i=1;i<courses.length;i+=2)
-    drawAtriumWalkJoints(mesh,(a,b)=>at(a,b,top+.006),-span,span,courses[i-1],courses[i],palette.boards[3]);
+  const joints = Math.ceil(2*span/.22), jointY = top+.006;
+  for (let i=1;i<joints;i++) {
+    const along = -span+2*span*i/joints;
+    let start = left;
+    for (const {a,b,openings} of courses) {
+      if (!openings.some(({from,to}) => along >= from && along <= to)) continue;
+      if (a-start > .004) mesh.textureLine(at(along,start,jointY),at(along,a,jointY),palette.boards[3]);
+      start = b;
+    }
+    if (right-start > .004) mesh.textureLine(at(along,start,jointY),at(along,right,jointY),palette.boards[3]);
+  }
   mesh.mark('Assembly_Atrium_Timber_Soffit','Laminated timber ribs under the bridge deck');
   const count=Math.ceil(2*span/.72);
   for(let i=0;i<count;i++) {

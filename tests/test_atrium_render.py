@@ -179,15 +179,23 @@ with serve_lab(root) as url, sync_playwright() as p:
     assert all(wall_joints.values()), wall_joints
 
     daylight_walk = page.evaluate('''() => {
-      const mesh = meshBuilder(), top = 6, width = 3.2;
+      const mesh = meshBuilder(), top = 6, width = 3.2, bridge = {heading:0,offset:0,width};
       mesh.guardDetail = true;
       mesh.mark('Assembly_Atrium_Bridges');
-      drawAtriumBridge(mesh,12,{heading:0,offset:0,width},top,rgb('#c6ab82'));
+      drawAtriumBridge(mesh,12,bridge,top,rgb('#c6ab82'));
       const group = mesh.groups.find(group => group.layer === 'Assembly_Atrium_Walkway_Glass'),
         block = mesh.glass.slice(group.glass,group.glass+30),
         point = [0,1,2].map(k=>(block[k]+block[k+10]+block[k+20])/3),
         ground = exploreGround(mesh), height = ground.surface(point[0],point[2],top,.1,.1),
-        deckSupportsPane = height != null && Math.abs(height-top) < 1e-7;
+        deckSupportsPane = height != null && Math.abs(height-top) < 1e-7,
+        span = Math.sqrt(12**2-(width/2)**2)-.72,
+        pattern = atriumBridgeGlazing(bridge,-width/2,width/2,span),
+        coverage = row => row.openings.reduce((sum,{from,to})=>sum+to-from,0)/(2*span),
+        hasBands = coverage(pattern[1]) > .65 && coverage(pattern.at(-2)) > .65,
+        hasScatteredBlocks = pattern.slice(3,-3).some(row=>coverage(row) > 0) &&
+          pattern.slice(3,-3).every(row=>coverage(row) < .4),
+        stablePattern = JSON.stringify(pattern) === JSON.stringify(atriumBridgeGlazing(bridge,-width/2,width/2,span)),
+        frostedBlocks = block[9] >= .8 && block[9] < 1;
       // A transparent strip must have no opaque deck across the light opening.
       const [x,,z] = point;
       const blocksLight = mesh.solid.some((_,i,a)=>{
@@ -197,7 +205,7 @@ with serve_lab(root) as url, sync_playwright() as p:
         return signs.every(s=>s>0) || signs.every(s=>s<0);
       });
       const darkPosts = mesh.solid.some((_,i,a)=>i%10===6 && ATRIUM_GUARD_WOOD.every((tone,j)=>tone===a[i+j]));
-      return {deckSupportsPane,openBelow:!blocksLight,darkPosts};
+      return {deckSupportsPane,openBelow:!blocksLight,darkPosts,hasBands,hasScatteredBlocks,stablePattern,frostedBlocks};
     }''')
     assert all(daylight_walk.values()), daylight_walk
 

@@ -1960,6 +1960,38 @@ function atriumBridgeDepth(radius, bridge) {
   return clamp(halfSpan / 25, 0.44, 1.24);
 }
 
+function atriumBridgeGlazing(bridge, left, right, span) {
+  if (bridge.width < 2.1 || span < .72) return [];
+  const pitch = .235, edge = .24, count = Math.ceil(2*span/pitch),
+    middleLeft = left+edge+2*pitch, middleRight = right-edge-2*pitch,
+    middleCount = Math.ceil((middleRight-middleLeft)/pitch),
+    seed = ((bridge.f ?? 0)+1)*104729 + Math.round(bridge.heading*1e4)*31 + Math.round(bridge.offset*1e3),
+    pick = random(seed), station = i => -span+2*span*i/count,
+    courses = [[left,left+edge,0],[left+edge,left+edge+pitch,.91],[left+edge+pitch,middleLeft,.57]];
+  for (let i=0;i<middleCount;i++) {
+    const t = i/middleCount, u = (i+1)/middleCount;
+    courses.push([middleLeft+(middleRight-middleLeft)*t,middleLeft+(middleRight-middleLeft)*u,.13]);
+  }
+  courses.push([middleRight,right-edge-pitch,.57],[right-edge-pitch,right-edge,.91],[right-edge,right,0]);
+  return courses.map(([a,b,coverage]) => {
+    const openings = [];
+    if (!coverage) return {a,b,openings};
+    const maxRun = coverage > .8 ? 12 : coverage > .4 ? 6 : 2;
+    for (let i=0;i<count;) {
+      const glazed = pick() < coverage, end = Math.min(count,i+1+Math.floor(pick()*maxRun));
+      if (glazed) {
+        const run = openings.at(-1);
+        if (run?.end === i) {
+          run.end = end;
+          run.to = station(end);
+        } else openings.push({start:i,end,from:station(i),to:station(end)});
+      }
+      i = end;
+    }
+    return {a,b,openings};
+  });
+}
+
 function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = [], palette = null) {
   const { quad } = mesh,
     { glassGuard } = glassGuards(mesh,true),
@@ -1971,36 +2003,35 @@ function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = [], palett
     cos = Math.cos(heading),
     sin = Math.sin(heading),
     point = (across,along,y) => [across*cos-along*sin,y,across*sin+along*cos],
-    limit = across => Math.sqrt(radius**2-across**2),
-    head = (a,b) => Math.min(limit(a),limit(b))-.72,
-    leftLight = [left+.25,left+.72], rightLight = [right-.72,right-.25],
-    lights = (width >= 3.0 ? [leftLight,rightLight] : width >= 2.1 ? [leftLight] : []).filter(band => head(...band) >= .72),
-    boundaries = [left,...lights.flat(),right];
+    limit = across => Math.sqrt(radius**2-across**2), span = Math.min(limit(left),limit(right))-.72,
+    courses = atriumBridgeGlazing(bridge,left,right,span), inset = .006;
   function edge(across, end, y) {
-    const along = end * Math.sqrt(radius ** 2 - across ** 2);
-    return point(across,along,y);
+    return point(across,end*limit(across),y);
   }
   const face = (a,b,l,r,color,out,opacity) => quad(point(a,l,top),point(a,r,top),point(b,r,top),point(b,l,top),color,out,opacity);
-  for (let i = 1; i < boundaries.length; i++) {
-    const a = boundaries[i-1], b = boundaries[i];
-    if (i%2) {
-      quad(edge(a,-1,top),edge(a,1,top),edge(b,1,top),edge(b,-1,top),deck);
-      quad(edge(a,-1,bottom),edge(b,-1,bottom),edge(b,1,bottom),edge(a,1,bottom),boxGirder);
-      continue;
+  function solidDeck(a,b,l,r) {
+    const corners = y => [point(a,l ?? -limit(a),y),point(a,r ?? limit(a),y),
+      point(b,r ?? limit(b),y),point(b,l ?? -limit(b),y)];
+    quad(...corners(top),deck);
+    quad(...corners(bottom).reverse(),boxGirder);
+  }
+  function jamb(a,l,b,r) {
+    quad(point(a,l,bottom),point(b,r,bottom),point(b,r,top),point(a,l,top),boxGirder);
+  }
+  for (const {a,b,openings} of courses.length ? courses : [{a:left,b:right,openings:[]}]) {
+    const innerA = a+inset, innerB = b-inset;
+    let previous;
+    for (const {from,to} of openings) {
+      solidDeck(a,b,previous,from);
+      solidDeck(a,innerA,from,to);
+      solidDeck(innerB,b,from,to);
+      jamb(innerB,from,innerA,from);
+      jamb(innerA,to,innerB,to);
+      jamb(innerA,from,innerA,to);
+      jamb(innerB,to,innerB,from);
+      previous = to;
     }
-    const end = head(a,b);
-    for (const side of [-1,1]) {
-      const l = side*end;
-      const deckFace = y => [point(a,l,y),edge(a,side,y),edge(b,side,y),point(b,l,y)];
-      quad(...(side > 0 ? deckFace(top) : deckFace(top).reverse()),deck);
-      quad(...(side < 0 ? deckFace(bottom) : deckFace(bottom).reverse()),boxGirder);
-      const jamb = [point(a,l,bottom),point(b,l,bottom),point(b,l,top),point(a,l,top)];
-      quad(...(side>0 ? jamb.reverse() : jamb),boxGirder);
-    }
-    for (const x of [a,b]) {
-      const edge = [point(x,-end,bottom),point(x,end,bottom),point(x,end,top),point(x,-end,top)];
-      quad(...(x===a ? edge.reverse() : edge),boxGirder);
-    }
+    solidDeck(a,b,previous);
   }
   for (const [side, start, end] of [
     [left, -1, 1],
@@ -2022,18 +2053,17 @@ function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = [], palett
     }
     glassGuard(point(from), point(limit));
   }
-  drawAtriumBridgeTimber(mesh,radius,bridge,top,palette,lights);
-  if (!lights.length) return;
-  mesh.mark('Assembly_Atrium_Walkway_Glass','Walk-on glass blocks in the bridge daylight strips');
-  const joint = .012, mortar = rgb('#a6ada3'), blocks = ['#c1d8d0','#accdc5','#c8dcd5'].map(rgb);
-  for (const [a,b] of lights) {
-    const end = head(a,b), count = Math.ceil(2*end/.24), mid = (a+b)/2;
-    for (let i=0;i<count;i++) {
-      const l = -end+2*end*i/count, r = -end+2*end*(i+1)/count;
-      face(a,b,l,l+joint,mortar);
-      face(mid-joint/2,mid+joint/2,l+joint,r,mortar);
-      face(a,mid-joint/2,l+joint,r,blocks[i%blocks.length],mesh.glass,.52);
-      face(mid+joint/2,b,l+joint,r,blocks[(i+1)%blocks.length],mesh.glass,.52);
+  drawAtriumBridgeTimber(mesh,radius,bridge,top,palette,courses);
+  if (!courses.some(({openings}) => openings.length)) return;
+  mesh.mark('Assembly_Atrium_Walkway_Glass','Walk-on frosted glass blocks in staggered daylight bands');
+  const joint = .012, mortar = rgb('#a6ada3'), blocks = ['#becfc7','#a8c2be','#c8d8cf','#bacac5'].map(rgb),
+    tone = random(881+Math.round(top*120)+Math.round(heading*900));
+  for (const {a,b,openings} of courses) for (const {start,end,from,to} of openings) {
+    const step = (to-from)/(end-start);
+    for (let i=0;i<end-start;i++) {
+      const l = from+step*i, r = from+step*(i+1);
+      face(a+inset,b-inset,l,l+joint,mortar);
+      face(a+inset,b-inset,l+joint,r,blocks[Math.floor(tone()*blocks.length)],mesh.glass,.86);
     }
   }
 }
