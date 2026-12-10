@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.56 and web
+
+- Coordinate the Firehall's sectional doors and boat lanes with the quay piers. Move the canal transfer girders onto the pier lines where the crossing meets the hall.
+
 ## Studio 1.0.55 and web
 
 - Map timber grain to the fitted bridge decks, soffit ribs, stair treads, radial walks and curved wall panels. Soften the colour variation of frosted glass blocks.

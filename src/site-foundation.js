@@ -159,23 +159,42 @@ function siteGirderRow(position, angle, offset, radius, water, terrain, reach, b
   return { at, angle, offset, half, transfers, supports, unresolved };
 }
 
-function siteChannelStructure(position, radius, mast, water, terrain, bearing, anchor, bearingClearance) {
-  const reach = Math.max(110, radius * 2.6), angle = siteCrossingAngle(water, anchor, bearing + Math.PI / 2, reach),
-    offsets = [-0.7, -0.35, 0, 0.35, 0.7].map(fraction => radius * fraction);
-  let offset = 0;
-  if (anchor) {
-    offset = clamp((anchor[1] - position[1]) * Math.cos(angle) - (anchor[0] - position[0]) * Math.sin(angle),
-      -radius * 0.98, radius * 0.98);
-    const nearest = offsets.reduce((a, b) => Math.abs(a - offset) <= Math.abs(b - offset) ? a : b);
-    if (Math.abs(nearest - offset) < radius * 0.16) offsets[offsets.indexOf(nearest)] = offset;
-    else offsets.push(offset);
-  }
+function siteChannelStructure(position, radius, mast, water, terrain, bearing, anchor, bearingClearance, boatBay) {
+  const reach = Math.max(110, radius * 2.6), crossing = siteCrossingAngle(water, anchor, bearing + Math.PI / 2, reach);
   const mastCrossing = mast > 0 && water.overlaps(position, mast + 1.65);
-  if (mastCrossing) for (const edge of [-mast, mast])
-    if (!offsets.some(station => Math.abs(station - edge) < 0.5)) offsets.push(edge);
-  const rows = (anchor ? offsets : [0]).map(station =>
-    siteGirderRow(position, angle, station, radius, water, terrain, reach, bearingClearance));
-  return { angle, offset, mastCrossing, rows, depth: Math.max(0.46, ...rows.flatMap(row => row.transfers.map(span => span.depth))) };
+  function layout(angle, alignOffset = x => x) {
+    const offsets = [-0.7, -0.35, 0, 0.35, 0.7].map(fraction => radius * fraction);
+    let offset = 0;
+    if (anchor) {
+      offset = clamp((anchor[1] - position[1]) * Math.cos(angle) - (anchor[0] - position[0]) * Math.sin(angle),
+        -radius * 0.98, radius * 0.98);
+      const nearest = offsets.reduce((a,b)=>Math.abs(a-offset)<=Math.abs(b-offset) ? a : b);
+      if (Math.abs(nearest-offset)<radius*.16) offsets[offsets.indexOf(nearest)] = offset;
+      else offsets.push(offset);
+    }
+    if (mastCrossing) for (const edge of [-mast,mast])
+      if (!offsets.some(station=>Math.abs(station-edge)<.5)) offsets.push(edge);
+    const stations = [...new Set((anchor ? offsets : [0]).map(alignOffset))],
+      rows = stations.map(station=>siteGirderRow(position,angle,station,radius,water,terrain,reach,bearingClearance));
+    return { angle,offset:alignOffset(offset),mastCrossing,rows,alignOffset,
+      depth:Math.max(.46,...rows.flatMap(row=>row.transfers.map(span=>span.depth))) };
+  }
+  const standard = layout(crossing);
+  if (!boatBay || !standard.rows.some(row=>row.transfers.some(({from,to})=>
+    bearingClearance.spans(row.at,from,to).length))) return standard;
+
+  // Keep the transfer across the channel and move its longitudinal axes onto
+  // the Firehall's solid pier lines wherever the two footprints meet.
+  const { piers } = siteFirehallSlipGrid(boatBay),
+    direction = Math.cos(crossing-boatBay.angle)<0 ? -1 : 1,
+    angle = boatBay.angle+(direction<0 ? Math.PI : 0),
+    center = dot(sub(boatBay.origin,position),[-Math.sin(angle),Math.cos(angle)]),
+    axes = piers.map(p=>center+direction*p).filter(p=>Math.abs(p)<radius-.12);
+  if (!axes.length) return standard;
+  const alignOffset = offset => Math.abs(offset-center)>boatBay.halfWidth+.36 ? offset :
+    axes.reduce((a,b)=>Math.abs(a-offset)<=Math.abs(b-offset) ? a : b);
+  const coordinated = layout(angle,alignOffset);
+  return coordinated.rows.some(row=>row.transfers.length) ? {...coordinated,firehallAligned:true} : standard;
 }
 
 // Keep the crossing at grade where it clears the canal. Use the first elevated floor where more headroom is needed.
@@ -669,7 +688,7 @@ function siteOutdoorCanalLookout(model, water, position, bearing) {
 }
 
 // Follow the core's column axes. Use bank-supported transfers where direct bearings would land in the canal.
-function siteCoreBearings(model, terrain, position, bearing, water, radius, rows, rowAngle, reach, bearingClearance) {
+function siteCoreBearings(model, terrain, position, bearing, water, radius, rows, rowAngle, reach, bearingClearance, alignOffset) {
   const grid = buildSupportGrid(model), c = Math.cos(rowAngle), s = Math.sin(rowAngle),
     columns = grid.axes.flatMap((axis) => ['inner', 'outer'].flatMap((side) => {
       if (!axis.active[side]) return [];
@@ -695,8 +714,11 @@ function siteCoreBearings(model, terrain, position, bearing, water, radius, rows
     }
     let support = find();
     if (!support || support.distance > 5.5) {
-      const row = siteGirderRow(position, rowAngle, offset, radius, water, terrain, reach, bearingClearance);
-      if (row.transfers.length) rows.push(row);
+      const axis = alignOffset(offset);
+      if (Math.abs(axis)<radius && !rows.some(row=>Math.abs(row.offset-axis)<1e-7)) {
+        const row = siteGirderRow(position,rowAngle,axis,radius,water,terrain,reach,bearingClearance);
+        if (row.transfers.length) rows.push(row);
+      }
       support = find();
     }
     if (support) {
@@ -730,11 +752,14 @@ function siteFoundationPlan(model, terrain, {
     mastRadius = model.feature.ride?.towerRadius ?? 0,
     wingSupportClearance = boatBay ? siteFoundationWater({ proposed: [...siteFirehallFootprints(boatBay), boatBay.connection.outline, boatBay.clearance]
       .filter(Boolean).flatMap(([a,b,c,d]) => [[a,b,c],[a,c,d]]) }, position, reach + radius) : null,
-    channel = siteChannelStructure(position, radius, mastRadius, districtAnchor ? district : water, terrain, angle, anchor, wingSupportClearance),
-    { rows, angle: rowAngle, offset: crossingOffset, mastCrossing } = channel,
-    { grid, columns, lateralBays, transferredColumns } = siteCoreBearings(model, terrain, position, angle, water, radius, rows, rowAngle, reach, wingSupportClearance),
-    mastSeats = mastCrossing ? rows.filter((row) => Math.abs(row.offset) <= mastRadius + 0.5 &&
-      row.transfers.some(({ from, to }) => from < 0 && to > 0)) : [],
+    channel = siteChannelStructure(position,radius,mastRadius,districtAnchor ? district : water,terrain,angle,anchor,wingSupportClearance,boatBay),
+    { rows, angle:rowAngle,offset:crossingOffset,mastCrossing,alignOffset,firehallAligned } = channel,
+    { grid,columns,lateralBays,transferredColumns } = siteCoreBearings(model,terrain,position,angle,water,radius,rows,rowAngle,reach,
+      wingSupportClearance,alignOffset),
+    mastSpans = mastCrossing ? rows.filter(row=>row.transfers.some(({from,to})=>from<0 && to>0)) : [],
+    mastBearings = mastSpans.filter(row=>Math.abs(row.offset)<=mastRadius+.5),
+    mastSeats = firehallAligned && mastBearings.length<2 ? [...mastSpans].sort((a,b)=>Math.abs(a.offset)-Math.abs(b.offset)).slice(0,2) :
+      mastBearings,
     transfers = rows.flatMap(row => row.transfers.filter(span => span.coreBearing ||
       mastSeats.includes(row) && span.from < 0 && span.to > 0).map(span => ({ row, ...span }))),
     crosses = Boolean(anchor),

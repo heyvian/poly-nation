@@ -315,6 +315,15 @@ function siteFirehallDoorRaised(bay, index) {
   return index === (count === 3 ? 1 : count - 2) || count >= 4 && index === 0;
 }
 
+// A door, its boat lane, and the flanking quay piers use the same bay grid.
+function siteFirehallSlipGrid({ slipCenters, berthWidth, quayWidth }) {
+  const slips = slipCenters.map(center => ({ center, left:center-berthWidth/2, right:center+berthWidth/2 })),
+    piers = [slips[0].left-quayWidth/2,
+      ...slips.slice(1).map(({left},i)=>(slips[i].right+left)/2),
+      slips.at(-1).right+quayWidth/2];
+  return { slips, piers };
+}
+
 // Recover local coordinate helpers from the stored wing origin and bearing.
 function siteHydrateFirehall(data) {
   if (!data) return null;
@@ -704,7 +713,7 @@ function drawSiteFirehallDispatch(mesh, dispatch, time, nativeMotion = false, re
 function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, winter = false, liveHall = false) {
   if (!bay) return;
   const { back, quayBack, serviceBack, rim, halfWidth, angle, point, level, deck, serviceFloor, ceiling, roofLevel,
-    plateDepth, wallThickness, slipCenters, boat, berthWidth, quayWidth, sideLane, connection: joint } = bay,
+    plateDepth, wallThickness, slipCenters, boat, quayWidth, sideLane, connection: joint } = bay,
     walls = rgb('#b7b9af'), siding = rgb('#6c534a'), trim = rgb('#ddba8e'), roof = rgb('#667a73'), glass = rgb('#92b3b5'),
     box = (along, across, y, width, height, length, color) => {
       const [x, z] = point(along, across);
@@ -713,9 +722,7 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
     vertex = (along, across, y) => { const [x, z] = point(along, across); return [x, y, z]; },
     longitudinal = (from, to, cross, y, width, height, color) => box((from + to) / 2, cross, y, width, height, to - from, color),
     transverse = (along, from, to, y, length, height, color) => box(along, (from + to) / 2, y, to - from, height, length, color),
-    fingersEdge = (berthWidth + quayWidth) / 2,
-    outerQuays = [slipCenters[0] - fingersEdge, slipCenters.at(-1) + fingersEdge],
-    fingers = [outerQuays[0], ...slipCenters.slice(1).map((right, i) => (slipCenters[i] + right) / 2), outerQuays[1]],
+    { slips, piers:fingers } = siteFirehallSlipGrid(bay),
     frames = [serviceBack + 0.25, quayBack, (back + rim) / 2, rim - 0.30],
     frontEntry = joint.side === 2, roofFace = rim - 0.16,
     door = siteFirehallDoor(bay), doorHead = door.head;
@@ -843,10 +850,12 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
       box(station, cross, floor, 0.27, ceiling - floor, 0.28, steel);
     }
   }
+  mesh.mark('Site_Firehall_Boat_Structure', 'Roof members follow the slip piers and finger quays');
+  for (const cross of fingers)
+    longitudinal(quayBack,frames.at(-1),cross,ceiling-.28,.24,.28,steel);
   mesh.mark('Site_Firehall_Mouth_Enclosure', 'Solid harbor-facing piers and sealed wall above the sectional doors');
-  const openings = slipCenters.map(offset => [offset - berthWidth / 2, offset + berthWidth / 2]),
-    frontSolid = [[-halfWidth, openings[0][0]], ...openings.slice(1).map(([start],i)=>[openings[i][1],start]),
-      [openings.at(-1)[1], halfWidth]],
+  const frontSolid = [[-halfWidth,slips[0].left],...slips.slice(1).map(({left},i)=>[slips[i].right,left]),
+      [slips.at(-1).right,halfWidth]],
     portal = frontEntry ? [joint.station-joint.openingWidth/2,joint.station+joint.openingWidth/2] : null;
   for (const [a,b] of frontSolid) {
     transverse(roofFace, a,b, level-0.26, 0.36, doorHead-level+0.26, walls);
@@ -862,7 +871,7 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
     facadeBand(portal[1],halfWidth,serviceFloor,ceiling);
   }
   transverse(rim + 0.22,-halfWidth,halfWidth,doorHead + 0.22,0.85,0.17,roof);
-  for (const [i,[a,b]] of openings.entries()) {
+  for (const [i,{left:a,right:b}] of slips.entries()) {
     for (const side of [a,b]) box(roofFace+0.18,side,level-0.21,0.095,doorHead-level+0.21,0.10,steel);
     const textY = doorHead + 0.54;
     if (textY < ceiling - 0.24 && (!portal || textY < serviceFloor - 0.20 || a > portal[1] || b < portal[0])) {

@@ -775,6 +775,16 @@ with serve_lab(root) as url, sync_playwright() as p:
             reusable = new Set([wallAxis, wallAxis + model.slotN]),
             wall = designClimbing(model.R, model.slotN, model.lobby, model.floorHeight,
               { contextBays: reusable, dryWalk: () => true, clearContext: () => true });
+          const {slips} = siteFirehallSlipGrid(bay), door = siteFirehallDoor(bay),
+            launchLanes = slips.map(({left,right})=>siteDistrictRegion([
+              bay.point(bay.back,left-.37),bay.point(bay.end,left-.37),bay.point(bay.end,right+.37),
+              bay.point(bay.back,right+.37)
+            ]).planes);
+          const apronClear = plan.transfers.every(({row,from,to,depth})=>{
+            if (plan.crossingSoffit-depth>=door.head+.15) return true;
+            const at = u=>{const [x,z]=row.at(u);return [x,0,z];};
+            return launchLanes.every(planes=>!clipDrawingLine(at(from),at(to),planes));
+          });
           return bay.boat.length >= 11 && bay.slipCenters.length + bay.tandem === bay.capacity &&
             bay.maintenanceArea >= 120 && plan.water.overlaps(bay.at(bay.back + 0.2)) &&
             model.rooms.every(room => room.id !== FIREHALL) && model.core[FIREHALL] === bay.area &&
@@ -786,7 +796,7 @@ with serve_lab(root) as url, sync_playwright() as p:
             blocked.some(slot => slot.f > 0) && blocked.every(slot => slot.blocked && slot.p === EMPTY) &&
             [...reusable].every(id => wall.blocked.has(id)) &&
             cuts.includes('boat-garage') && cuts.includes('boat-hall-cross') && cuts.includes('boat-core-joint') &&
-            volumes.length === (bay.workshop ? 3 : 2) && mesh.solid.length > 500 && mesh.solid.every(Number.isFinite) &&
+            apronClear && volumes.length === (bay.workshop ? 3 : 2) && mesh.solid.length > 500 && mesh.solid.every(Number.isFinite) &&
             mesh.groups.some(group => group.layer === 'Site_Firehall_Boat_Core_Joint');
         }''')
     linked.evaluate("() => { $('siteGrade').value = '4.9'; $('siteGrade').onchange(); }")
