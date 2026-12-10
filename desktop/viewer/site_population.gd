@@ -780,8 +780,9 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 		actor.previous_heading = actor.heading
 		actor.previous_stride = actor.stride_distance
 		actor.previous_weight = actor.get("capture_weight",0.0)
-		if not sampled and people and actor.human and actor.active and not actor.has("lift_journey") and not riding.has(id) and not actor.has("boarded") \
-				and not (companions_seated and actor.companion):
+		var walking: bool = people and actor.human and actor.active and not actor.has("lift_journey") \
+			and not riding.has(id) and not actor.has("boarded") and not (companions_seated and actor.companion)
+		if not sampled and (walking or (wildlife and actor.kind == "dog")):
 			live.append(id)
 	if not sampled:
 		lifts.advance(lift_visitors,delta,people)
@@ -804,11 +805,13 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 			continue
 		actor.erase("ambient_swing_slot")
 		var root: Vector3 = actor.get("last_position",Vector3.INF)
+		var dog: bool = actor.kind == "dog"
 		var frame: Transform3D
-		if not actor.human or sampled:
+		if sampled or (not actor.human and not dog):
 			frame = _place(actor.duplicate() if sampled else actor,delta,observer,sampled)
 		elif root.is_finite():
-			frame = Transform3D(Basis(Vector3.UP,-float(actor.heading)).scaled_local(actor.look.size),root)
+			var size: Vector3 = Vector3.ONE if dog else actor.look.size
+			frame = Transform3D(Basis(Vector3.UP,-float(actor.heading)).scaled_local(size),root)
 		else:
 			continue
 		if not frame.origin.is_finite():
@@ -838,6 +841,8 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 		exposure_centre = frame.origin + frame.basis.y*height
 		var distance := time*float(actor.speed)+float(actor.origin)
 		var gait := distance*6.8
+		if dog and not sampled:
+			gait = float(actor.stride_distance)*6.8 if actor.velocity.length()>.07 else 0.0
 		if actor.has("wild") and not sampled:
 			gait = (time*22.0+float(actor.style) if actor.kind == "magpie" else 0.0
 				if actor.perched else float(actor.wild.travel)*16.0)

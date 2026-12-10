@@ -37,6 +37,86 @@ function visitorViewDetail(eye, point) {
   return range < 18**2 ? 'near' : range < 46**2 ? 'middle' : 'far';
 }
 
+const dogPoses = new WeakMap(), dogPoolEdges = new WeakMap();
+
+function dogPoolCollision(model, mode, radius) {
+  if (!model.greenhouse) return [];
+  const layout = atriumFilterLayout(model,mode);
+  if (!dogPoolEdges.has(layout)) {
+    const outlines = layout.cells.map(cell=>cell.outline);
+    if (layout.pool) outlines.push(layout.pool.boundary,layout.pool.approach);
+    dogPoolEdges.set(layout,outlines.map(outline=>siteDistrictRegion(outline).planes));
+  }
+  return dogPoolEdges.get(layout).map(planes=>planes.map(plane=>
+    ({...plane,level:plane.level+radius*Math.hypot(plane.x,plane.z)})));
+}
+
+// Fit the dog's visible nose-to-tail envelope beside people and the pool rims.
+// The display pose is separate from the encounter model's route samples.
+function dogDisplayPose(sim, mesh, dog, target, visitors) {
+  const size = dog.style.s || 1, reach = .55*size, radius = .22*size,
+    heading = dog.angle, clock = sim.clock+(sim.stepBalance || 0),
+    history = dogPoses.get(sim) ?? new Map(), saved = history.get(dog),
+    people = visitors.filter(({p,radius:r})=>Math.abs(p[1]-target[1])<.65 &&
+      Math.hypot(p[0]-target[0],p[2]-target[2])<4+reach+r),
+    poolFloor = dockWalkLevel(buildStorey(sim.m,0)),
+    placement = mesh?.motionPlacement, c = Math.cos(placement?.angle ?? 0), s = Math.sin(placement?.angle ?? 0),
+    ground = mesh?.crowdGround,
+    toWorld = ([x,y,z]) => placement ? [placement.position[0]+c*x-s*z,placement.foundation+y,placement.position[1]+s*x+c*z] : [x,y,z];
+  const inAtrium = Math.abs(poolFloor-target[1])<.62 && Math.hypot(target[0],target[2])<sim.m.r+2.8;
+  const mode = mesh?.atriumPalette?.pool ?? sim.graph.filterMode,
+    pools = inAtrium ? saved?.model === sim.m && saved.mode === mode && saved.pools
+      ? saved.pools : dogPoolCollision(sim.m,mode,radius) : null;
+  function fits(p, angle) {
+    const x = Math.cos(angle)*reach, z = Math.sin(angle)*reach,
+      ends = [[p[0]-x,p[2]-z],[p[0]+x,p[2]+z]];
+    if (people.some(({ p:q,radius:r })=>bridgeSeatDistance([q[0],q[2]],...ends)<r+radius)) return false;
+    const from = [ends[0][0],p[1],ends[0][1]], to = [ends[1][0],p[1],ends[1][1]];
+    if (pools?.some(planes=>clipDrawingLine(from,to,planes))) return false;
+    if (!ground) return !sim.m.sitePlan?.water || !sitePathOverWater(sim.m.sitePlan,from,to);
+    return [...ends,[p[0],p[2]]].every(([u,v])=>{
+      const [x,y,z] = toWorld([u,p[1],v]), floor = ground.surface(x,z,y,.19,.21);
+      return floor !== null && !ground.blocked(x,z,floor-.14,radius);
+    });
+  }
+  const last = saved && clock-saved.clock < .42 && Math.hypot(...sub(target,saved.p))<2.8 ? saved : null,
+    side = last?.side ?? (dog.i%2 ? 1 : -1), forward = [Math.cos(heading),Math.sin(heading)],
+    at = (along,across) => [target[0]+along*forward[0]-across*forward[1],target[1],target[2]+along*forward[1]+across*forward[0]],
+    options = [{p:target,side}];
+  for (const across of [.48,.78,1.10,1.48]) for (const sign of [side,-side])
+    for (const along of [0,-.44,.44]) options.push({p:at(along,across*sign),side:sign});
+  // Prefer the original route, with continuity on the side already chosen.
+  const cost = ({p,side:lane}) => Math.hypot(...sub(target,p))+(last ? .76*Math.hypot(...sub(last.p,p))+(lane!==side ? .19 : 0) : 0);
+  options.sort((a,b)=>cost(a)-cost(b));
+  const oldFits = last && fits(last.p,last.angle), elapsed = last ? clamp(clock-last.clock,0,.14) : 0;
+  let next;
+  for (const option of options) {
+    if (!fits(option.p,heading)) continue;
+    if (!oldFits) {
+      next = {...option,angle:heading,run:0};
+      break;
+    }
+    const delta = sub(option.p,last.p), distance = Math.hypot(delta[0],delta[2]),
+      fraction = Math.min(1,elapsed*(dog.speed+.35)/Math.max(.001,distance)),
+      desired = distance>.05 ? Math.atan2(delta[2],delta[0]) : heading,
+      turn = Math.atan2(Math.sin(desired-last.angle),Math.cos(desired-last.angle)),
+      angle = last.angle+clamp(turn,-2.8*elapsed,2.8*elapsed), p = drawingMix(last.p,option.p,fraction);
+    if (!fits(p,angle)) continue;
+    next = {p,angle,side:option.side,run:distance*fraction};
+    break;
+  }
+  if (!next && oldFits) next = { ...last,run:0 };
+  if (!next) { history.delete(dog); return null; }
+  next.clock = clock;
+  next.travel = (last?.travel ?? dog.travel ?? 0)+next.run;
+  next.model = sim.m;
+  next.mode = mode;
+  next.pools = pools;
+  history.set(dog,next);
+  dogPoses.set(sim,history);
+  return next;
+}
+
 const FIGURE_CHAMFER = [[-1,-0.56],[-0.56,-1],[0.56,-1],[1,-0.56],
   [1,0.56],[0.56,1],[-0.56,1],[-1,0.56]],
   FIGURE_SQUARE = [[-1,-1],[1,-1],[1,1],[-1,1]];

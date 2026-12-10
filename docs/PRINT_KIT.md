@@ -18,7 +18,7 @@ The fabrication geometry is derived from the architecture. Thin elements can be 
 
 - **Print plates** previews the actual arrangement one bed at a time, including the cutter exclusion. **Download plate STL** gives you the previewed bed. **Download print plates** gives you the entire plate set and its schedule.
 - `parts/` has one oriented binary STL for each numbered piece.
-- `plates/` groups parts on shared beds. `plates.csv` lists the pieces and positions on each bed. The fit samples and flexible PETG shoes have their own batches.
+- `plates/` puts fit samples first and groups the remaining beds by assembly and material. Parts have at least 9 mm between their footprints. Each upright mast section has its own centered bed with an 8 mm brim allowance. Slide segments are laid out in order with an extra 4 mm on each side. `plates.csv` records these allowances and gives the exact positions and rotations, including plates that need to keep their original bed coordinates.
 - `parts.csv` maps file names to dimensions, groups and print notes.
 - `assembly-guide.pdf` is a US Letter guide for the generated kit. It has print setup, a dry-fit sequence, numbered plan and elevation drawings, and notes for the joints and inserts in that kit. Download it separately with **Assembly guide PDF**, or find it inside the kit ZIP.
 - `assembly.svg` shows how the parts locate in plan and elevation. `placement.json` holds their exact assembly transforms in millimetres.

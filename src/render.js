@@ -24,7 +24,7 @@ function makeRenderLighting(model, seed = 0, studioDetail = false) {
       segments = Math.max(1, Math.round(span / 5.6)),
       reach = q.kind ? 4.7 : Math.max(4.2, (q.R - q.r) / 2);
     for (let i = 0; i < segments; i++)
-      lamp(q.f, radius, q.start + (q.end - q.start) * (i + 0.5) / segments, reach, q.kind ? 0.7 : 0.46);
+      lamp(q.f, radius, q.start + (q.end - q.start) * (i + 0.5) / segments, reach, q.kind ? 0.86 : 0.58);
   }
   for (const hub of model.circulation.hubs) {
     if (!hub.layout) continue;
@@ -33,13 +33,24 @@ function makeRenderLighting(model, seed = 0, studioDetail = false) {
       const paper = canopy?.sign === side;
       const [x, , z] = paper ? canopy.center :
         sharedLobbyPoint(hub, 0, side * (hub.layout.passage / 2 + 0.86), 0);
-      lamp(hub.f, Math.hypot(x, z), Math.atan2(z, x), 4.2, 0.75, paper ? 'paper' : 'pendant');
+      lamp(hub.f, Math.hypot(x, z), Math.atan2(z, x), 4.2, 0.89, paper ? 'paper' : 'pendant');
     }
   }
   // Downlights at the ground promenade make the glazed atrium legible after dark.
-  for (let i = 0; i < 24; i++) lamp(0, model.r - 1.7, i * TAU / 24, 4.3, 0.34);
+  for (let i = 0; i < 24; i++) lamp(0, model.r - 1.7, i * TAU / 24, 4.3, 0.43,'promenade');
   for (const fixture of lobbyChandeliers(model))
-    lamp(0,fixture.radius,fixture.angle,7.2,.71,'chandelier');
+    lamp(0,fixture.radius,fixture.angle,7.2,.83,'chandelier');
+  for (const {f,angle} of atriumMastLampStations(model))
+    lamp(f,model.feature.ride.towerRadius+.68,angle,4.45,.26,'accent');
+  for (const bridge of model.circulation.bridges ?? []) {
+    const {heading,offset,width} = bridge, span = Math.sqrt(model.r**2-offset**2);
+    for (const along of [-.72,-.34,0,.34,.72]) for (const side of [-1,1]) {
+      const across = offset+side*width/2,
+        x=across*Math.cos(heading)-along*span*Math.sin(heading),
+        z=across*Math.sin(heading)+along*span*Math.cos(heading);
+      lamp(bridge.f-1,Math.hypot(x,z),Math.atan2(z,x),4.1,.16,'accent');
+    }
+  }
   const cell = 2 * extent / size;
   for (const [f, fixtures] of lamps.entries()) {
     for (const { x, z, reach, intensity } of fixtures) {
@@ -79,7 +90,7 @@ function renderSurfaceLight(study, x, y, z) {
       ? field[(floor * size + row) * size + col] / 255 : 0,
     warm = r < outer + 0.06 && y < top - 0.05 ? pool * interior : 0,
     ambient = 0.14 + 0.11 * daylight,
-    natural = siteLit ? (sky === 1 ? 1 : 0.56 + 0.44 * sky * daylight) :
+    natural = siteLit ? (sky === 1 ? 1 : 0.62 + 0.38 * sky * daylight) :
       ambient + (0.89 + 0.19 * depth) * sky * daylight;
   return [natural + 0.86 * warm, natural + 0.58 * warm, natural + 0.32 * warm];
 }
@@ -93,7 +104,7 @@ function drawRenderFixtures(mesh, model, lighting, visibleLevels) {
     const ceiling = buildStorey(model, f).soffit - 0.032;
     for (const { x, z, fixture, intensity } of lighting.lamps[f]) {
       // The paper pendant is already part of the assembly. Ground uplights are recessed.
-      if (fixture === 'paper' || fixture === 'chandelier' || intensity < 0.36) continue;
+      if (['paper','chandelier','promenade','accent'].includes(fixture) || intensity < 0.36) continue;
       const pendant = fixture === 'pendant',
         drop = pendant ? 0.31 : 0.07, width = pendant ? 0.31 : 0.17;
       mesh.box(x, ceiling - drop, z, 0.045, drop, 0.045, 0, stem);

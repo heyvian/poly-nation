@@ -111,7 +111,7 @@ function printAssemblyGuidePDF(kit) {
   const dimensions = kit.dimensions.map(value => printNumber(value)).join(' x ');
   note('Kit at a glance', `${kit.parts.length} STLs / ${dimensions} mm assembled / ${kit.siteLinked ? 'Linked West Village' : 'Standalone building'}. ${kit.inserts?.length ?? 0} clear-sheet inserts.`);
   note('1. Prepare the print beds',
-    'Import the individual STLs or each supplied plate as one object, in millimetres at 100%. Use the X1 Carbon profile. Check the front-left exclusion, part positions, brims and supports against plates.csv.');
+    'Import each supplied plate as one object in millimetres at 100% using the X1 Carbon profile. Plates are grouped by assembly and material. Check the cutter exclusion and use the positions and clearance in plates.csv to verify brims and supports.');
   note('2. Check the fit before printing the set',
     `Start with the fit samples when supplied, or print one mating pair. The model uses a ${printNumber(kit.minWall)} mm minimum wall and ${printNumber(kit.clearance)} mm joint clearance. Check fit after cooling. Use PETG for spring shoes when listed in plates.csv.`);
   note('3. Register the base and core',

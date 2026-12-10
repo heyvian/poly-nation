@@ -579,6 +579,7 @@ function drawAtriumFilterLandscape(mesh, model, top, palette) {
       for (let j=0;j<rim.length;j++) mesh.tri(rim[j],[p[0],p[1]+d*.68,p[2]],rim[(j+1)%rim.length],soil[i%3]);
     }
     if (seating) drawAtriumPoolRimSeat(mesh,outline,cap,index);
+    if (palette.detail>1) drawAtriumPoolLights(mesh,model,top,cells[index]);
     if (circuit?.index===index) drawAtriumPoolCircuit(mesh,circuit,waterline,palette.detail);
   }
   if (pool) drawAtriumBathingCourt(mesh,model,top,pool,palette);

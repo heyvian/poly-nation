@@ -7,7 +7,12 @@ function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, 
   if (expose) b.exposure = exposurePeopleMesh();
   if (!occupancy) return b;
   const g = occupancy.graph, swing = renderedSwingPose(occupancy.m.feature.ride), placement = view?.motionPlacement,
-    eye = view?.exploreObserver, c = Math.cos(placement?.angle ?? 0), s = Math.sin(placement?.angle ?? 0);
+    eye = view?.exploreObserver, c = Math.cos(placement?.angle ?? 0), s = Math.sin(placement?.angle ?? 0),
+    visitors = [];
+  if (view?.crowdFeet) {
+    const [x,y,z] = view.crowdFeet, u = x-(placement?.position[0] ?? 0), v = z-(placement?.position[1] ?? 0);
+    visitors.push({p:[c*u+s*v,y-(placement?.foundation ?? 0),-s*u+c*v],radius:.35});
+  }
   for (const a of [...occupancy.people, ...occupancy.animals]) {
     const wildlife = a.atriumWildlife, wildlifeTarget = wildlife?.path?.[wildlife.step],
       wildlifePosition = wildlifeTarget && drawingMix(a.p,wildlifeTarget,Math.min(1,
@@ -36,10 +41,20 @@ function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, 
       if (a.rideSeat != null) {
         const { at } = swingRiderFrame(swing,a.rideSeat);
         drawDistrictSeatedPerson(figure,(u,v,h)=>at(u,h+0.28,v),a.i,1,style);
-      } else if (a.wheelchair) lowPolyWheelchair(figure,...p,a.angle,{ ...style,detail });
-      else lowPolyPerson(figure,...p,a.angle,{ ...style,travel,detail });
+      } else {
+        visitors.push({p,radius:a.wheelchair ? .51 : style.aid ? .43 : Math.max(.30,style.w*.67)});
+        if (a.wheelchair) lowPolyWheelchair(figure,...p,a.angle,{ ...style,detail });
+        else lowPolyPerson(figure,...p,a.angle,{ ...style,travel,detail });
+      }
     });
-    else if (a.kind === 'dog') lowPolyDog(b,...p,a.angle,{ ...a.style,stride:travel == null ? 0 : Math.sin(travel*9)*0.075 });
+    else if (a.kind === 'dog') {
+      const pose = dogDisplayPose(occupancy,view,a,p,visitors);
+      if (pose) {
+        lowPolyDog(b,...pose.p,pose.angle,{ ...a.style,stride:pose.run ? Math.sin(pose.travel*9)*.075 : 0 });
+        const along = .47*(a.style.s || 1), dx = Math.cos(pose.angle)*along, dz = Math.sin(pose.angle)*along;
+        for (const sign of [-1,0,1]) visitors.push({p:[pose.p[0]+dx*sign,pose.p[1],pose.p[2]+dz*sign],radius:.26*(a.style.s || 1)});
+      }
+    }
     else if (a.kind === 'bird') {
       const airborne = Boolean(a.atriumWildlife?.path ?? a.path),
         bob = !a.atriumWildlife && airborne ? .90+Math.sin(occupancy.clock*1.9+a.i)*.33 : 0;
@@ -618,7 +633,7 @@ function createWebGLRenderer(gl) {
           pool = texture2D(uLightField, uv).r;
         }
         float daylight = uLightControls.y;
-        float natural = uLightFrame.z > .5 ? (sky == 1. ? 1. : .56 + .44 * sky * daylight)
+        float natural = uLightFrame.z > .5 ? (sky == 1. ? 1. : .62 + .38 * sky * daylight)
           : .14 + daylight * (.11 + (.89 + .19 * depth) * sky);
         ink *= vec3(natural) + vec3(.86, .58, .32) * pool * uLightControls.z;
       }

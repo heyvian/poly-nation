@@ -141,82 +141,103 @@ function printPlacementJSON(kit) {
   }, null, 2) + '\n';
 }
 
-const PRINT_BED_WIDTH = 256, PRINT_BED_MARGIN = 4, PRINT_PART_GAP = 5;
+const PRINT_BED_WIDTH = 256, PRINT_BED_MARGIN = 4, PRINT_PART_GAP = 9;
 // The X1C profile reserves an 18 × 28 mm rectangle for its cutter at the front-left corner.
 const PRINT_X1C_CORNER = { x: 18 + PRINT_BED_MARGIN, y: 28 + PRINT_BED_MARGIN };
+const PRINT_PLATE_FAMILIES = [
+  ['Fit samples', ['Test pieces']],
+  ['Foundations', ['Base']],
+  ['Core floors', ['Core']],
+  ['Atrium and roof', ['Atrium', 'Atrium window bays', 'Atrium heat pipes', 'Atrium stairs', 'Atrium guards', 'Climbing walls']],
+  ['Mast and swings', ['Mast', 'Swings']],
+  ['Modules and docks', ['Modules', 'Dock supports', 'Gardens']],
+  ['Water slide', ['Water slide']],
+  ['Gantry and rails', ['Gantry', 'Rail']]
+];
+const printMastPlate = part => part.id.startsWith('mast-section-');
+const printBedAllowance = part => printMastPlate(part) ? 8 : part.group === 'Water slide' ? 4 : 0;
 
 function printPlateBatches(parts) {
   const batches = new Map();
   for (const part of parts) {
     const material = [part.material ?? part.notes ?? []].flat().some(note => /\bPETG\b/i.test(note)) ? 'PETG' : 'Frame',
       phase = part.guide ? 'Fit samples' : 'Building pieces',
-      name = phase + '/' + material;
-    if (!batches.has(name)) batches.set(name, { material, phase, parts: [] });
+      order = part.guide ? 0 : PRINT_PLATE_FAMILIES.findIndex(([, groups]) => groups.includes(part.group)),
+      family = order > 0 ? PRINT_PLATE_FAMILIES[order][0] : part.guide ? 'Fit samples' : part.group,
+      name = family + '/' + material;
+    if (!batches.has(name)) batches.set(name, { material, phase, family, order: order < 0 ? PRINT_PLATE_FAMILIES.length : order, parts: [] });
     batches.get(name).parts.push(part);
   }
-  return [...batches.values()].sort((a, b) =>
-    Number(b.phase === 'Fit samples') - Number(a.phase === 'Fit samples') ||
-    a.material.localeCompare(b.material));
+  return [...batches.values()].sort((a, b) => a.order - b.order ||
+    a.family.localeCompare(b.family) || a.material.localeCompare(b.material));
 }
 
-// Batch fit samples separately and pack each material into rows clear of the
-// reserved bed area. Every part is also available as an individual STL.
-function printPackPlates(parts) {
-  const ordered = (part) => [Math.max(part.size[0], part.size[1]), part.size[0] * part.size[1]],
-    edge = PRINT_BED_WIDTH - PRINT_BED_MARGIN, centeredEdge = PRINT_BED_WIDTH - PRINT_X1C_CORNER.x,
-    plates = [], individual = [];
-  function newShelf(plate, orientations) {
-    const candidates = [],
-      start = y => plate.centered || y < PRINT_X1C_CORNER.y ? PRINT_X1C_CORNER.x : PRINT_BED_MARGIN;
-    for (const orientation of orientations) {
-      const isWide = start(plate.nextY) + orientation.width > plate.edge + 1e-7,
-        y = !plate.centered && isWide ? Math.max(plate.nextY, PRINT_X1C_CORNER.y) : plate.nextY,
-        x = start(y);
-      if (x + orientation.width <= plate.edge + 1e-7 && y + orientation.depth <= edge + 1e-7)
-        candidates.push({ plate, orientation, y, x });
-    }
-    return candidates.sort((a, b) => a.y + a.orientation.depth - b.y - b.orientation.depth)[0];
+function printCenterPlate(plate) {
+  const bounds = [Math.min(...plate.items.map(item => item.x)), Math.min(...plate.items.map(item => item.y)),
+    Math.max(...plate.items.map(item => item.x + item.width)), Math.max(...plate.items.map(item => item.y + item.depth))],
+    dx = (PRINT_BED_WIDTH - bounds[0] - bounds[2]) / 2, dy = (PRINT_BED_WIDTH - bounds[1] - bounds[3]) / 2,
+    far = PRINT_BED_WIDTH - PRINT_BED_MARGIN, epsilon = 1e-7;
+  plate.centered = plate.items.every(({ part, x, y, width, depth }) => {
+    const pad = printBedAllowance(part), left = x + dx - pad, front = y + dy - pad;
+    return left >= PRINT_BED_MARGIN - epsilon && x + dx + width + pad <= far + epsilon &&
+      front >= PRINT_BED_MARGIN - epsilon && y + dy + depth + pad <= far + epsilon &&
+      (left >= PRINT_X1C_CORNER.x - epsilon || front >= PRINT_X1C_CORNER.y - epsilon);
+  });
+  if (plate.centered) for (const item of plate.items) {
+    item.x += dx;
+    item.y += dy;
   }
-  for (const batch of printPlateBatches(parts)) {
-    const group = [], sorted = [...batch.parts].sort((a, b) => {
-      const [lengthA, areaA] = ordered(a), [lengthB, areaB] = ordered(b);
-      return lengthB - lengthA || areaB - areaA || a.id.localeCompare(b.id);
-    });
-    for (const part of sorted) {
-      const [width, depth] = part.size, orientations = [
-        { width, depth, turn: 0 }, { width: depth, depth: width, turn: 90 }
-      ], centered = Math.min(width, depth) <= centeredEdge - PRINT_X1C_CORNER.x + 1e-7,
-        eligible = group.filter(plate => plate.centered === centered);
-      let candidate = null;
-      for (const plate of eligible) for (const shelf of plate.shelves) for (const orientation of orientations) {
-        const remaining = plate.edge - shelf.nextX - orientation.width;
-        if (orientation.depth > shelf.depth + 1e-7 || remaining < -1e-7) continue;
-        if (!candidate || remaining < candidate.remaining)
-          candidate = { plate, shelf, orientation, remaining };
-      }
-      if (!candidate) {
-        let opening = eligible.map(plate => newShelf(plate, orientations)).find(Boolean);
-        if (!opening) {
-          const bed = { phase: batch.phase, material: batch.material, centered, edge: centered ? centeredEdge : edge,
-            shelves: [], items: [], nextY: PRINT_BED_MARGIN };
-          opening = newShelf(bed, orientations);
-          if (!opening) {
-            individual.push({ part, material: batch.material });
-            continue;
-          }
-          group.push(bed);
-        }
-        const { plate, orientation, y, x } = opening,
-          shelf = { y, nextX: x, depth: orientation.depth };
-        plate.shelves.push(shelf);
-        plate.nextY = y + orientation.depth + PRINT_PART_GAP;
-        candidate = { plate, shelf, orientation };
-      }
-      const { plate, shelf, orientation } = candidate;
-      plate.items.push({ part, x: shelf.nextX, y: shelf.y, ...orientation });
-      shelf.nextX += orientation.width + PRINT_PART_GAP;
+}
+
+// Keep flat and upright print orientations supplied by the part generator.
+// Lay out roomy rows by assembly family, with an unshared bed for each mast section.
+function printPackPlates(parts) {
+  const plates = [], individual = [], far = PRINT_BED_WIDTH - PRINT_BED_MARGIN, epsilon = 1e-7;
+  function placeInRow(plate, part, row, turned, newRow = false) {
+    const [width, depth] = turned ? [part.size[1], part.size[0]] : part.size,
+      pad = printBedAllowance(part), occupiedDepth = depth + pad * 2;
+    if (occupiedDepth > row.depth + epsilon || row.y + occupiedDepth > far + epsilon) return false;
+    const startX = row.nextX;
+    let x = startX, y = row.y;
+    if (y < PRINT_X1C_CORNER.y) x = Math.max(x, PRINT_X1C_CORNER.x);
+    if (newRow && x + width + pad * 2 > far + epsilon) {
+      y = Math.max(y, PRINT_X1C_CORNER.y);
+      x = startX;
     }
-    plates.push(...group);
+    if (x + width + pad * 2 > far + epsilon || y + occupiedDepth > far + epsilon) return false;
+    plate.items.push({ part, x: x + pad, y: y + pad, width, depth, turn: turned ? 90 : 0 });
+    if (newRow) {
+      row.y = y;
+      row.depth = occupiedDepth;
+      plate.rows.push(row);
+      plate.nextY = y + occupiedDepth + PRINT_PART_GAP;
+    }
+    row.nextX = x + width + pad * 2 + PRINT_PART_GAP;
+    return true;
+  }
+  function placeOnPlate(plate, part, ordered) {
+    const rows = ordered ? plate.rows.slice(-1) : plate.rows;
+    for (const row of rows)
+      if (placeInRow(plate, part, row, false) || placeInRow(plate, part, row, true)) return true;
+    const row = { y: plate.nextY, nextX: PRINT_BED_MARGIN, depth: Infinity };
+    return placeInRow(plate, part, row, false, true) || placeInRow(plate, part, row, true, true);
+  }
+  for (const { parts: batch, phase, material, family } of printPlateBatches(parts)) {
+    const beds = [], ordered = family === 'Water slide',
+      sorted = ordered ? [...batch].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true })) :
+        [...batch].sort((a, b) => Math.max(b.size[0], b.size[1]) - Math.max(a.size[0], a.size[1]) ||
+          b.size[0] * b.size[1] - a.size[0] * a.size[1] || a.id.localeCompare(b.id));
+    for (const part of sorted) {
+      const dedicated = printMastPlate(part), usable = ordered ? beds.slice(-1) : beds;
+      if (!dedicated && usable.some(bed => !bed.dedicated && placeOnPlate(bed, part, ordered))) continue;
+      const bed = { phase, material, family, dedicated, rows: [], items: [], nextY: PRINT_BED_MARGIN };
+      if (placeOnPlate(bed, part, ordered)) beds.push(bed);
+      else individual.push({ part, material, family });
+    }
+    for (const bed of beds) {
+      printCenterPlate(bed);
+      plates.push(bed);
+    }
   }
   return { plates, individual };
 }
@@ -242,19 +263,20 @@ function printPlateSTL(plate, number) {
 
 function printPlates(kit) {
   const { plates, individual } = kit.plateLayout ?? printPackPlates(kit.parts), files = [],
-    rows = [['plate', 'file', 'material', 'part_id', 'x_min_mm', 'y_min_mm', 'x_max_mm', 'y_max_mm', 'rotation_degrees', 'phase', 'placement_note']];
-  for (const [i, { phase, material, items, centered }] of plates.entries()) {
-    const number = i + 1, plate = plates[i],
+    rows = [['plate', 'file', 'material', 'part_id', 'x_min_mm', 'y_min_mm', 'x_max_mm', 'y_max_mm',
+      'rotation_degrees', 'phase', 'placement_note', 'assembly_group', 'extra_clearance_mm']];
+  for (const [i, plate] of plates.entries()) {
+    const { phase, material, items, centered, family } = plate, number = i + 1,
       name = 'plates/' + printPlateId(plate, number) + '.stl';
     for (const { part, x, y, width, depth, turn } of items) {
       rows.push([number, name, material, part.id, x, y, x + width, y + depth, turn, phase,
-        centered ? 'Centered or original X1C bed position' : 'Keep original X1C bed position']);
+        centered ? 'Centered or original X1C bed position' : 'Keep original X1C bed position', family, printBedAllowance(part)]);
     }
     files.push({ name, data: printPlateSTL(plate, number) });
   }
-  for (const { part, material } of individual)
+  for (const { part, material, family } of individual)
     rows.push(['', printPartPath(part), material, part.id, '', '', '', '', '', 'Individual placement',
-      'Footprint needs manual arrangement around the X1C excluded corner']);
+      'Plan the footprint, brim and cutter clearance in your slicer', family, printBedAllowance(part)]);
   return { files, count: plates.length, individual,
     csv: rows.map(row => row.map(value => printCSVCell(printNumber(value))).join(',')).join('\r\n') + '\r\n' };
 }
@@ -478,11 +500,11 @@ function printPackageREADME(kit, plates, platesOnly = false) {
     title = platesOnly ? '3D PRINT PLATES' : '3D PRINT KIT',
     contents = platesOnly
       ? `plates/          ${plates.count} pre-arranged STL beds, in print order
-plates.csv       Bed numbers, material batches and exact on-bed positions and rotations
+plates.csv       Bed numbers, assembly groups, materials, positions, rotations and added clearance
 ${plates.individual.length ? 'parts/           Individual STLs for pieces requiring manual arrangement\n' : ''}`
       : `parts/           ${kit.parts.length} binary STL files in print orientation, one per numbered piece
 plates/          ${plates.count} pre-arranged STL beds, in print order, each as a separate import
-plates.csv       Bed numbers, material batches and exact on-bed positions and rotations
+plates.csv       Bed numbers, assembly groups, materials, positions, rotations and added clearance
 parts.csv        Quantity, print dimensions, assembly extents and overhang review counts
 assembly.svg     Plan and elevation with a numbered part index
 assembly-guide.pdf  Print setup, assembly sequence, numbered views and clear-sheet instructions
@@ -497,8 +519,8 @@ ${contents}
 ${groups}
 
 Slicing and fit
-1. Choose the pre-arranged plate STL files for quicker setup or import individual parts to arrange your own beds. Open each plate separately as one object to preserve the spacing and orientation of its pieces. Import in millimetres at 100% using the Bambu Lab X1 Carbon profile for a 256 × 256 × 256 mm nominal build volume.
-2. The arrangements use a ${PRINT_BED_MARGIN} mm bed margin around the edges and the X1C front-left cutter exclusion, with at least ${PRINT_PART_GAP} mm between part bounds. The part envelope is ${printDimension(Array.isArray(kit.limit) ? kit.limit : [kit.limit, kit.limit, kit.limit])}. If your slicer recenters an import, verify the reserved corner is clear. For plates marked “Keep original X1C bed position,” center the object's bounding box at the midpoint of the full plate bounds listed in plates.csv using millimetres from the front-left bed origin.${plates.individual.length ? ' The ' + plates.individual.length + ' items marked “Individual placement” need manual arrangement around the reserved corner.' : ''}
+1. Open each pre-arranged plate STL separately as one object, or import individual parts to arrange your own beds. Import in millimetres at 100% using the Bambu Lab X1 Carbon profile for a 256 × 256 × 256 mm nominal build volume. The individual part envelope is ${printDimension(Array.isArray(kit.limit) ? kit.limit : [kit.limit, kit.limit, kit.limit])}.
+2. Fit samples come first, followed by beds grouped by assembly and material. The arrangements leave a ${PRINT_BED_MARGIN} mm bed margin, keep clear of the cutter and leave at least ${PRINT_PART_GAP} mm between parts. Upright mast sections have individual plates with an additional 8 mm around their footprints. Curved slide pieces get 4 mm of extra room on each side. For plates marked “Keep original X1C bed position,” center the object's bounding box at the midpoint of the full plate bounds listed in plates.csv using millimetres from the front-left bed origin.${plates.individual.length ? ' Arrange the ' + plates.individual.length + ' items marked “Individual placement” in your slicer.' : ''}
 3. Use the material named in plates.csv for PETG spring shoes and your chosen frame material for the Frame batches. Keep the printed orientations for the initial pass. Check any additional space needed for brims and supports. Inspect the sliced preview for first-layer contact, steep overhangs, unsupported spans, fragile edges, separate islands and mating faces.
 4. The geometry uses ${printNumber(kit.minWall)} mm as the study minimum thickness and ${printNumber(kit.clearance)} mm as the joint clearance setting. Some architectural features are thickened or omitted to suit the output scale. Verify the result with your extrusion width, material and slicer.
 5. ${guide ? 'Start with the Fit samples plates to check the joints and rails. For individual imports, use the sample pieces listed in parts.csv.' : 'Print one small mating pair before committing to the full kit.'} Check the fit after the pieces cool. Adjust your slicer’s horizontal compensation if needed and check another sample before printing the final pieces.

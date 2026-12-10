@@ -179,7 +179,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       return vertices[i+4] > 0.55;
     if (ornament.test(layer)) return false;
     if (kind === 'glass') return /Guard|Atrium_Railings|Glazing|Module_(?:Skin|Windows)|Patio_Enclosure/.test(layer) && Math.abs(vertices[i+4]) < 0.8;
-    return solidBlock.test(layer) || /^Atrium_(?:Filter_(?:Bed_Media|Bench_Timber)|Bathing_Pool_Ceramic|Mast_Timber)/.test(layer) ||
+    return solidBlock.test(layer) || /^Atrium_(?:Filter_(?:Bed_(?:Media|Ceramic)|Bench_(?:Timber|Upholstery))|Bathing_Pool_Ceramic|Mast_Timber)/.test(layer) ||
       /^Site_Infinite_Rinse_(?:Court|Pad|Monument_Towers|Warming_Shelter|Splash_Fixtures)/.test(layer) ||
       walk.test(layer) && vertices[i+4] > 0.55;
   };
@@ -533,10 +533,13 @@ async function bakeDesktopProject() {
       } }),
       ...(city.count && {cityContext:{ count:city.count,nodes:cityNodes,ranges:cityRanges }}),
       moduleLighting: { circuits:[...(mesh.moduleLights?.circuits.values() ?? [])], nodes:litNodes },
-      fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36 && light.fixture!=='chandelier' && (!live || light.fixture !== 'paper')).map(light=>({
+      fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36 &&
+        !['chandelier','promenade','accent'].includes(light.fixture) && (!live || light.fixture !== 'paper')).map(light=>({
         position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),
         reach:light.reach, intensity:light.intensity
       }))).concat(fixtureLights,exteriorLights,mesh.groups.flatMap(({pick}) => {
+        const accents=pick?.atriumLamps ?? (pick?.atriumLamp ? [pick.atriumLamp] : []);
+        if (accents.length) return accents.map(lamp=>({...lamp,position:point(lamp.position),target:point(lamp.target),accent:true}));
         if (pick?.bridgePendant) return [{position:point(pick.bridgePendant),reach:3.3,intensity:0.85,pendant:true}];
         if (pick?.lobbyPendant) return [{position:point(pick.lobbyPendant),reach:4.5,intensity:1.26,pendant:true}];
         if (pick?.lobbyChandelier) return [{position:point(pick.lobbyChandelier),reach:8.4,intensity:1.05,pendant:true}];

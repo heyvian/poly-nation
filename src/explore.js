@@ -53,6 +53,7 @@ const exploreWorkspace = (() => {
       cap = resolution.value === 'full' ? 1.8 : resolution.value === 'reduced' ? .8 :
         moving && !recording ? .8 : coarsePointer.matches ? 1 : 1.25,
       dpi = Math.min(cap,devicePixelRatio || 1);
+    scene.mesh.crowdFeet = navigation === 'walk' && !passenger && !liftTrip ? feet : null;
     const observer = active.eye ?? null, previous = scene.mesh.exploreObserver;
     if (previous === undefined || Boolean(previous) !== Boolean(observer) ||
         observer && Math.hypot(...sub(observer,previous)) >= 3) {
@@ -599,6 +600,7 @@ const exploreWorkspace = (() => {
     if (!ground) {
       const { placed } = scene;
       ground = exploreGround(scene.mesh);
+      scene.mesh.crowdGround = ground;
       ground.roomDoors = access.roomDoors;
       const entry = graph.nodes[graph.entry] ?? graph.nodes.find(node=>node.kind==='lobby' && node.f===0),
         landing = toWorld(entry?.p ?? [placed.R+4,0,0]), toward = entry && graph.edges[entry.id][0]?.path.at(-1);

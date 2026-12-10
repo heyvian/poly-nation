@@ -1486,6 +1486,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   if (layers.swings) {
     drawSwingMast(mesh, model, Math.min(cutY, ride.height), preview);
     drawAtriumMastTimber(mesh,model,cutY,atrium);
+    if (preview.renderDetail && !preview.structureView && !preview.programColors)
+      drawAtriumMastLights(mesh,model,cutY,slabThickness,atrium);
     if (full) drawSwingAboveRoof(mesh, model, true);
   }
   // The boarding deck closes the inner ring when visible. Otherwise the roof shows its glazed cap.

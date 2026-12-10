@@ -22,7 +22,7 @@ from browser_fixture import serve_lab
 KIT_LIMIT_MM = 248
 # The X1 Carbon has a 256 mm nominal cube. The kit reserves 8 mm per axis.
 BED_BORDER_MM = 4
-PART_GAP_MM = 5
+PART_GAP_MM = 9
 WELD_MM = 0.0001
 BED_TOLERANCE_MM = 0.02
 TRIANGLE = struct.Struct('<12fH')
@@ -207,15 +207,21 @@ def verify_plates(package, parts):
         assert components == sum(int(parts[row['part_id']]['components']) for row in rows), name
         rectangles = []
         assert len({row['material'] for row in rows}) == 1, name
+        assert len({row['assembly_group'] for row in rows}) == 1, name
         for row in rows:
             box = tuple(float(row[key]) for key in ('x_min_mm', 'y_min_mm', 'x_max_mm', 'y_max_mm'))
             left, bottom, right, top = box
-            assert min(left, bottom) >= BED_BORDER_MM - BED_TOLERANCE_MM, (name, box)
-            assert max(right, top) <= 256 - BED_BORDER_MM + BED_TOLERANCE_MM, (name, box)
-            assert left >= 22 - BED_TOLERANCE_MM or bottom >= 32 - BED_TOLERANCE_MM, (name, box)
-            for x0, y0, x1, y1 in rectangles:
-                assert max(x0 - right, left - x1, y0 - top, bottom - y1) >= PART_GAP_MM - BED_TOLERANCE_MM, (name, box)
-            rectangles.append(box)
+            pad = float(row['extra_clearance_mm'])
+            if row['part_id'].startswith('mast-section-'):
+                assert pad == 8 and len(rows) == 1, name
+            if row['assembly_group'] == 'Water slide':
+                assert pad == 4, name
+            assert min(left, bottom) - pad >= BED_BORDER_MM - BED_TOLERANCE_MM, (name, box)
+            assert max(right, top) + pad <= 256 - BED_BORDER_MM + BED_TOLERANCE_MM, (name, box)
+            assert left - pad >= 22 - BED_TOLERANCE_MM or bottom - pad >= 32 - BED_TOLERANCE_MM, (name, box)
+            for x0, y0, x1, y1, previous_pad in rectangles:
+                assert max(x0 - right, left - x1, y0 - top, bottom - y1) >= PART_GAP_MM + pad + previous_pad - BED_TOLERANCE_MM, (name, box)
+            rectangles.append((*box, pad))
             source = parts[row['part_id']]
             span = [source['bed_x_mm'], source['bed_y_mm']]
             rotation = float(row['rotation_degrees'])
@@ -230,8 +236,7 @@ def verify_plates(package, parts):
         if all(row['placement_note'] == 'Centered or original X1C bed position' for row in rows):
             dx = (256 - bounds[0] - bounds[2]) / 2
             dy = (256 - bounds[1] - bounds[3]) / 2
-            assert all(left + dx >= 22 - BED_TOLERANCE_MM or bottom + dy >= 32 - BED_TOLERANCE_MM
-                       for left, bottom, _, _ in rectangles), name
+            assert abs(dx) <= BED_TOLERANCE_MM and abs(dy) <= BED_TOLERANCE_MM, name
 
 
 def verify_package(path, scale, seed, single, acrylic=False):
@@ -479,9 +484,9 @@ def run():
         expect(page.locator('#printSectionSettings')).to_be_visible()
         page.locator('#printSectionDirection').select_option('perpendicular')
         generate_kit(page)
-        expect(page.locator('#printAssembled')).to_have_attribute('aria-pressed', 'true')
-        page.locator('#printPlates').click()
         expect(page.locator('#printPlateCard')).to_be_visible()
+        page.locator('#printAssembled').click()
+        expect(page.locator('#printAssembled')).to_have_attribute('aria-pressed', 'true')
         with page.expect_download(timeout=60_000) as section:
             page.locator('#printDownloadKit').click()
         assert section.value.suggested_filename.endswith('-cross-section.zip')

@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio 1.0.53 and web
+
+- Extend the warm light channels beneath each bridge. Add low pool-side lights, mast lamps aligned with the storey heads, and brighter interior lighting.
+- Fit dogs around walkers, mobility aids and the atrium pool rims. Include the upholstery and ceramic pool details in Explore and Studio collision geometry.
+- Arrange print plates by assembly group and material, with more space for handling and brims. Give upright mast sections dedicated plates and place slide pieces in assembly order.
+
 ## Studio 1.0.52 and web
 
 - Model the atrium climbing mats as 320 mm deep stitched pads with a tapered entry contained within the fitted belay bay.

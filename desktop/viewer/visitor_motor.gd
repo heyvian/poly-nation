@@ -34,6 +34,8 @@ static func _cell(p: Vector3) -> Vector2i:
 
 
 static func footprint(actor: Dictionary) -> Vector2:
+	if actor.kind == "dog":
+		return Vector2(.22,.52)
 	if actor.kind == "cycle":
 		return Vector2(.30,.61)
 	if actor.kind == "chair":
@@ -590,7 +592,7 @@ func _ground_step(space: PhysicsDirectSpaceState3D,origin: Vector3,to: Vector3,h
 		floor_query.from = to+Vector3.UP*limit
 		floor_query.to = to-Vector3.UP*(limit+.06)
 		var floor := space.intersect_ray(floor_query)
-		if floor.is_empty() or float(floor.normal.y)<(.61 if kind=="walk" else .87):
+		if floor.is_empty() or float(floor.normal.y)<(.61 if kind in ["walk","dog"] else .87):
 			return INF
 		height = floor.position.y
 	var step := Vector3(to.x,height,to.z)-origin
@@ -600,7 +602,7 @@ func _ground_step(space: PhysicsDirectSpaceState3D,origin: Vector3,to: Vector3,h
 	if profile.y>.1:
 		query.shape = _capsule(profile.x,2.0*(profile.x+profile.y))
 		basis = Basis(Vector3.UP,-heading)*Basis(Vector3.BACK,PI/2)
-		lift = .45 if kind=="cycle" else .52
+		lift = .34 if kind=="dog" else .45 if kind=="cycle" else .52
 	else:
 		query.shape = _capsule(profile.x,1.04)
 	query.transform = Transform3D(basis,origin+Vector3.UP*lift)

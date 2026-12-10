@@ -109,9 +109,12 @@ const printWorkspace = (() => {
     if (onPlate && plate) {
       $('printPreviousPlate').disabled = plateIndex() <= 0;
       $('printNextPlate').disabled = plateIndex() >= kit.plateLayout.plates.length - 1;
-      $('printPlateInfo').textContent = plate.centered ?
-        'Import as one object. The shaded corner is reserved for the X1 Carbon cutter.' :
-        'Keep the original bed position when importing. Check the reserved cutter corner in your slicer.';
+      const position = plate.centered ? 'Import as one object on an X1 Carbon bed.' :
+        'Keep the original bed coordinates when importing. Use plates.csv if your slicer recenters the plate.';
+      const clearance = plate.dedicated ? ' The upright mast has room for an 8 mm brim.' :
+        plate.family === 'Water slide' ? ' Slide pieces have extra room for supports and brims.' :
+          ` Pieces have at least ${PRINT_PART_GAP} mm of clearance.`;
+      $('printPlateInfo').textContent = position + clearance;
     }
     if (!renderer && !software) {
       context = canvas.getContext('webgl', { antialias: true, alpha: false });
@@ -177,8 +180,7 @@ const printWorkspace = (() => {
     kit = { ...result, plateLayout: printPackPlates(result.parts) };
     const { plates, individual } = kit.plateLayout;
     plateSelect.replaceChildren(...plates.map((plate, i) => new Option(
-      `Plate ${i + 1} · ${plate.material} · ${plate.items.length} ${plate.items.length === 1 ? 'piece' : 'pieces'}` +
-      (plate.phase === 'Fit samples' ? ' · Fit samples' : ''), i
+      `Plate ${i + 1} · ${plate.family} · ${plate.material} · ${plate.items.length} ${plate.items.length === 1 ? 'piece' : 'pieces'}`, i
     )));
     if (plates[previous?.plate]) plateSelect.value = previous.plate;
     $('printPlates').disabled = !plates.length;
@@ -203,7 +205,7 @@ const printWorkspace = (() => {
     $('printEmpty').hidden = true;
     $('printResult').hidden = false;
     syncDownloads();
-    mode = previous?.mode ?? (result.section ? 'assembly' : 'plates');
+    mode = previous?.mode ?? 'plates';
     if (mode === 'plates' && !plates.length) mode = 'assembly';
     showPreview(!previous);
   }
