@@ -229,7 +229,8 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     if (/Site water banks/i.test(layer)) return mesh.groups.some(({ layer }) => layer === 'Site_Canal_Concrete_Walls') ? F.concrete : F.masonry;
     if (/Juniper|Medians|Planting|Roof_Gardens|Grove/.test(layer) && !/Depot/.test(layer)) return F.foliage;
     if (/Path_Grain|Paving_Grain/.test(layer)) return 0;
-    if (/^Climbing_.*_(Holds|Deck_Surface)$/.test(layer)) return 0;
+    if (layer === 'Climbing_Atrium_Belay_Deck_Surface') return F.textile;
+    if (/^Climbing_.*_Holds$/.test(layer)) return 0;
     if (/^Climbing_/.test(layer)) return /Frame|Bracket/.test(layer) ? F.exposedSteel : F.verticalTimber;
     if (/^Site_Firehall_(?:Garage_Door|Roof_Lantern_Frame|Boat_Floor_Plate)/.test(layer)) return F.steel;
     if (/^Assembly_.*(?:Floor|Slab|Shear_Wall)|^Circulation_.*_(?:Approach|Thresholds)/.test(layer)) return F.castConcrete;

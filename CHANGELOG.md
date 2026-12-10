@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.52 and web
+
+- Model the atrium climbing mats as 320 mm deep stitched pads with a tapered entry contained within the fitted belay bay.
+
 ## Studio 1.0.51 and web
 
 - Recess warm strips beneath the atrium bridge edges and fit shielded bronze sconces to clear sections of the timber walls. Short washes soften the wood around each fixture while preserving the atrium’s semi-outdoor light.

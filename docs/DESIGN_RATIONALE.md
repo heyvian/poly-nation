@@ -246,6 +246,8 @@ The designer asked for a second wall inside the atrium, with a dry belay bay bes
 
 The fit prefers local service overhangs with at least two thirds of the climbing height close to the wall when it can retain all but one storey of the available height.
 
+The designer asked for thicker climbing mats. The model shows 320 mm thick pads with stitched panels and a tapered entry inside the dry belay bay. The thickness is a model dimension.
+
 *Figure. Ride, slide and climb are linked to their surroundings, not placed independently as objects. Schematic only.*
 
 *Figure. The basin follows the tube’s exit heading and extends into the receiving room. Its length adjusts with the room geometry. The diagram describes the architectural relationship.*

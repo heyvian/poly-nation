@@ -118,7 +118,8 @@ function atriumClimbPadClear(model, pad, clear) {
   const { angle, inner, outer, half, y } = pad, r = model.r, plan = model.sitePlan,
     g = model.greenhouse, paths = g.approaches.map(ends => ({ ends, width: g.width / 2 + 0.88 }));
   if (inner < g.ringRadius + g.width / 2 + 0.90 ||
-      !clear(angle, y, inner, outer, half) || !clear(angle, y + 2.0, inner, outer, half)) return false;
+      !clear(angle, y, inner, outer, half) ||
+      !clear(angle, y + ATRIUM_CLIMB_MAT_DEPTH + 2.0, inner, outer, half)) return false;
   if (plan?.canalAtrium) for (const landing of [plan.canalAtrium.portal, plan.canalAtrium.otherPortal].filter(Boolean)) {
     const local = ([x, z]) => {
       const dx = x - plan.position[0], dz = z - plan.position[1], c = Math.cos(plan.angle), s = Math.sin(plan.angle);
@@ -142,6 +143,7 @@ function atriumClimbPadClear(model, pad, clear) {
 
 const ATRIUM_CLIMB_MOUNT = 0.26;
 const ATRIUM_CLIMB_PANEL = 0.14;
+const ATRIUM_CLIMB_MAT_DEPTH = 0.32;
 
 function atriumClimbWallSpans(model) {
   const r = model.r, byFloor = model.layers.map(()=>[]);
@@ -303,12 +305,46 @@ function atriumClimbBeds(model, beds, axis) {
   });
 }
 
+function drawAtriumClimbingMat(mesh, model, pad) {
+  const {angle,half,inner,outer} = pad, start = angle-half, end = angle+half,
+    floor = dockWalkLevel(buildStorey(model,0)), bottom = floor-ATRIUM_WALK_FINISH_DEPTH-.01,
+    top = floor+ATRIUM_CLIMB_MAT_DEPTH, casing = rgb('#364a4c'), welt = rgb('#344b4b'),
+    panels = ['#5d7776','#657f7a','#587271'].map(rgb),
+    // Fit the tapered entry inside the established dry pad footprint.
+    profile = [[inner,floor+.008],[inner+.07,floor+.033],[inner+1.05,top-.02],
+      [inner+1.14,top],[outer-.048,top],[outer-.013,top-.015],[outer,top-.048]],
+    point = (q,a) => mesh.ringPoint(q[0],a,q[1]), base = ([r])=>[r,bottom],
+    first = profile[0], last = profile.at(-1), count = clamp(Math.round(2*half*(inner+outer)/3.2),3,6);
+  mesh.mark('Climbing_Atrium_Belay_Deck_Surface','Deep stitched climbing mats with a tapered entry');
+  for (let j=0;j<count;j++) {
+    const a = start+2*half*j/count, b = start+2*half*(j+1)/count, cuts = coreBoundaryAngles(null,a,b);
+    for (let i=1;i<cuts.length;i++) {
+      const lo=cuts[i-1], hi=cuts[i];
+      for (let k=1;k<profile.length;k++) {
+        const p=profile[k-1], q=profile[k];
+        mesh.quad(point(p,lo),point(p,hi),point(q,hi),point(q,lo),panels[j%panels.length]);
+      }
+      mesh.quad(point(base(first),lo),point(base(first),hi),point(first,hi),point(first,lo),casing);
+      mesh.quad(point(base(last),hi),point(base(last),lo),point(last,lo),point(last,hi),casing);
+      mesh.quad(point(base(last),lo),point(base(last),hi),point(base(first),hi),point(base(first),lo),casing);
+    }
+  }
+  for (const a of [start,end]) for (let k=1;k<profile.length;k++) {
+    const p=profile[k-1], q=profile[k], side=[point(base(p),a),point(p,a),point(q,a),point(base(q),a)];
+    mesh.quad(...(a===start ? side : side.reverse()),casing);
+  }
+  for (let j=1;j<count;j++) for (let k=1;k<profile.length;k++) {
+    const a = start+2*half*j/count, stitch = ([r,y])=>point([r,y+.003],a);
+    mesh.textureLine(stitch(profile[k-1]),stitch(profile[k]),welt);
+  }
+}
+
 // Fit short wall brackets and deeper side frames around independently mounted services.
 function drawAtriumClimbing(mesh, model, cutY) {
   const wall = planAtriumClimbing(model);
   if (!wall) return;
-  const { pad,top,rows,bands:services } = wall, { mark, quad, tri, sector, ringPoint, box } = mesh,
-    visible = rows.filter(q => q.y <= cutY), deck = rgb('#b7a18e'), steel = rgb('#4f6763'),
+  const { pad,top,rows,bands:services } = wall, { mark, quad, tri, ringPoint, box } = mesh,
+    visible = rows.filter(q => q.y <= cutY), steel = rgb('#4f6763'),
     panels = ['#8a9e91', '#aab0a0', '#879b9d', '#a58d78', '#788f8a', '#9ba899'].map(rgb),
     point = (q, u, offset = 0) => ringPoint(q.radius + offset - 0.03 * (1 - Math.abs(u)), q.angle + u * q.width / (2 * q.radius), q.y),
     bands = [-1, -0.44, 0, 0.48, 1], anchorColor = rgb('#b39a68'),
@@ -318,8 +354,7 @@ function drawAtriumClimbing(mesh, model, cutY) {
     const a = visible.at(-1), b = rows[visible.length], t = (cutY - a.y) / (b.y - a.y);
     visible.push({ ...a, y:cutY, radius:a.radius+(b.radius-a.radius)*t, attached:false });
   }
-  mark('Climbing_Atrium_Belay_Deck_Surface', 'Padded belay bay off the perimeter walk');
-  sector(pad.inner, pad.outer, pad.angle - pad.half, pad.angle + pad.half, pad.y - 0.03, 0.04, deck);
+  drawAtriumClimbingMat(mesh,model,pad);
   mark('Climbing_Atrium_Wall','Wall-mounted climbing panels with local overhangs at the service pipework');
   for (let i = 1; i < visible.length; i++) {
     const a = visible[i - 1], b = visible[i];

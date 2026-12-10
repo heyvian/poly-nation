@@ -82,6 +82,7 @@ function desktopFinishResolver(placed, assignments) {
       if (layer==='Assembly_Atrium_Accent_Wash') return [F.interiorLightPool,0,false];
       if (layer==='Assembly_Atrium_Accent_Lenses') return [F.warmPaper,0,false];
       if (layer==='Assembly_Atrium_Accent_Housings') return [F.brushed,0,false];
+      if (layer==='Climbing_Atrium_Belay_Deck_Surface') return [F.textile,0,false];
       if (/_Bridge_Gathering_(?:Table|Hood)$/.test(layer)) return [F.brushed,0,false];
       if (layer === 'Atrium_Filter_Fountain_Spray' ||
           window.polyNationNativeLife && layer === 'Site_Infinite_Rinse_Clean_Water_Spray') return [F.waterSpray,0,false];
@@ -171,6 +172,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
   const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
   const under = (layer, kind, vertices, i) => {
+    if (layer === 'Climbing_Atrium_Belay_Deck_Surface') return kind === 'solid';
     if (layer === 'Assembly_Atrium_Walkway_Glass') return vertices[i+4] > .55;
     if (kind === 'solid' && /_Bridge_Gathering_(?:Table|Tray)$/.test(layer)) return true;
     if (/^(?:Site canal ice|Site_Public_Canal_Ice_Access|Site_Infinite_Rinse_Winter_Practice_Ice)$/.test(layer))
