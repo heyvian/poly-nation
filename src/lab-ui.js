@@ -783,7 +783,7 @@ function animateSwingFrame(now) {
       // Trial simulations keep their own deterministic time.
       const previous = occupancy.clock;
       occupancy.swingOffset = liveSwingClock - previous;
-      tickOccupancy(elapsed);
+      tickOccupancy(elapsed, companion?.simulationRate);
       liveSwingClock += occupancy.clock - previous;
       if (target) {
         if (target.massing) {

@@ -1389,8 +1389,8 @@ function advanceScored(s, dt) {
     }
   }
 }
-function tickOccupancy(dt) {
-  if (occupancy) advanceScored(occupancy, Math.min(dt, 0.6) * state.simSpeed);
+function tickOccupancy(dt, rate = state.simSpeed) {
+  if (occupancy) advanceScored(occupancy, Math.min(dt, 0.6) * rate);
 }
 // Normalize credited points per 100 active-agent-minutes.
 function crossRate(s) {

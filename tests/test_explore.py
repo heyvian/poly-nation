@@ -108,6 +108,35 @@ def verify_crowd_exposure(page):
     assert set(result['aids']) == {'cane', 'crutch'}, result
 
 
+def verify_walking_pace(page):
+    result = page.evaluate("""async () => {
+      const tick = tickOccupancy, {simSpeed,simRunning} = state;
+      const sample = {elapsed:0,advanced:0};
+      try {
+        state.simSpeed = 3;
+        state.simRunning = true;
+        return await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(Error('Explore did not advance occupancy.')), 10000);
+          tickOccupancy = (dt, rate) => {
+            const start = occupancy.clock + occupancy.stepBalance;
+            tick(dt, rate);
+            sample.elapsed += Math.min(dt,.6);
+            sample.advanced += occupancy.clock + occupancy.stepBalance - start;
+            if (sample.elapsed >= .35) {
+              clearTimeout(timeout);
+              resolve(sample);
+            }
+          };
+          startModelMotion();
+        });
+      } finally {
+        tickOccupancy = tick;
+        Object.assign(state,{simSpeed,simRunning});
+      }
+    }""")
+    assert abs(result['advanced'] - result['elapsed']) < 1e-6, result
+
+
 with serve_lab(ROOT) as url, sync_playwright() as playwright:
     browser = playwright.chromium.launch(
         executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'),
@@ -118,6 +147,7 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     page.on('pageerror', lambda error: errors.append(str(error)))
     setup(page, url)
     verify_crowd_exposure(page)
+    verify_walking_pace(page)
     before = viewpoint(page)
     page.keyboard.down('KeyW')
     page.wait_for_timeout(1350)

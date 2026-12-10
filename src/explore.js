@@ -372,7 +372,7 @@ const exploreWorkspace = (() => {
   }
 
   registerModelMotion(world, () => scene && !panel.hidden ?
-    { mesh:scene.mesh,context,renderer,cut:Infinity,present:paintMotion,tick } : null);
+    { mesh:scene.mesh,context,renderer,cut:Infinity,present:paintMotion,tick,simulationRate:1 } : null);
 
   function look(dx,dy) {
     if (navigation === 'drone') {

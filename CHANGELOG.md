@@ -1,5 +1,9 @@
 # Changelog
 
+## Web Explore
+
+- Run building visitors in real time in Explore so their distance-driven walk cycles play at normal pedestrian pace.
+
 ## Studio 1.0.42
 
 - Give the Topology slide a larger view of the saved programme circles with full names and the Attract, Neutral and Repel line key in Studio and web presentations.
