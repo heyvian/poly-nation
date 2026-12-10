@@ -12,6 +12,7 @@ function buildNavigation(m, includeBridgeSeats = true) {
     floorCells = new Map(),
     dest = [],
     liftNodes = [[], []], liftFloors = new Map(coreLiftFloors(m).map(lift => [lift.name,lift])),
+    crossingIds = [], filterMode=atriumFilterMode(),
     siteEntries = [],
     outdoor = [],
     roofWild = [],
@@ -136,7 +137,9 @@ function buildNavigation(m, includeBridgeSeats = true) {
   if (m.greenhouse?.approaches && lobby != null && oppositeLobby != null) {
     const { approaches, ringRadius, axis } = m.greenhouse;
     function crossingNode(x, z) {
-      return node([x, yFor(0), z], 'greenhouse', { f: 0 });
+      const id = node([x, yFor(0), z], 'greenhouse', { f: 0 });
+      crossingIds.push(id);
+      return id;
     }
     function linkPath(ids) {
       for (let i = 1; i < ids.length; i++) connect(ids[i - 1], ids[i], null, 'atriumCrossing');
@@ -164,6 +167,14 @@ function buildNavigation(m, includeBridgeSeats = true) {
       true
     );
   dest.push(...atriumIds.filter((_, i) => i % 4 === 0));
+  if (m.greenhouse) {
+    const layout = atriumFilterLayout(m,filterMode), anchors=[...atriumIds,...crossingIds],
+      {places,links}=atriumFilterWalks(m,layout,anchors.map(id=>nodes[id].p),yFor(0)),
+      ids=places.map(({p,stop})=>node(p,'greenhouse',{f:0,filterWalk:true,filterStop:Boolean(stop),width:ATRIUM_FILTER_AISLE}));
+    const junctions=[...ids,...anchors];
+    for (const [a,b] of links) connect(junctions[a],junctions[b],null,'filterWalk');
+    dest.push(...ids.filter(id=>nodes[id].filterStop && edges[id].length));
+  }
   // Roof walking loop; only direct lift/bridge access zones join the interior roof.
   const roof = m.roofPlan,
     walk = roof.walk;
@@ -633,7 +644,8 @@ function buildNavigation(m, includeBridgeSeats = true) {
     walkingBase,
     roofLevel,
     reachable,
-    liftNodes
+    liftNodes,
+    filterMode
   };
 }
 
@@ -660,6 +672,7 @@ function dwellPoint(n, a) {
         (a.kind === 'human' ? 0 : a.kind === 'dog' ? 1.3 : a.kind === 'bird' ? 2.8 : 4.1)) %
       TAU;
   if (n.kind === 'bridgeSeat') return [base[0] + 0.1 * Math.cos(phase), base[1], base[2] + 0.1 * Math.sin(phase)];
+  if (n.filterWalk) return [base[0]+.13*Math.cos(phase),base[1],base[2]+.13*Math.sin(phase)];
   let dx = 0.65 * Math.cos(phase),
     dz = 0.65 * Math.sin(phase);
   if (n.cell) {
@@ -1032,6 +1045,11 @@ function chooseAgent(a, sim) {
           return;
         }
       }
+    }
+    if (n.kind==='greenhouse' && r()<.32) {
+      const near = g.dest.filter(id=>id!==a.node && g.nodes[id].filterStop &&
+        Math.hypot(...sub(n.p,g.nodes[id].p))<14);
+      if (near.length && routeAgent(a,pick(near),sim)) return;
     }
     const allowed = g.dest.filter((id) => {
       const v = g.nodes[id];
@@ -1468,7 +1486,7 @@ function renderCrossScore() {
     .join('');
 }
 const CP_TRIAL_SECONDS = 5 * 60;
-const CP_NAVIGATION_VERSION = 2;
+const CP_NAVIGATION_VERSION = 3;
 const CP_OPTIMIZATION_BUTTONS = {
   layout: ['cpOptimize', 'Optimize layout'],
   allocation: ['cpOptimizeAllocation', 'Optimize allocation']
@@ -1482,6 +1500,7 @@ let cpHistory = [],
 function cpSignature() {
   return JSON.stringify({
     navigation: CP_NAVIGATION_VERSION,
+    atriumPool:atriumFilterMode(),
     seed: state.seed,
     visitors: state.visitorCount,
     weights: state.encounterWeights,
@@ -1505,6 +1524,7 @@ function trialRoutingMethod(signature) {
     const version = inputs.navigation ?? 1;
     if (version === 1) return 'Room adjacency';
     if (version === 2) return 'Fitted room doorways';
+    if (version === 3) return 'Fitted rooms and pool walks';
   } catch {
     // Some imported records do not identify the routing method.
   }

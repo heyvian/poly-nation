@@ -731,7 +731,9 @@ const siteWorkspace = (() => {
 
   function animateSeasonalScene(now, mesh, motion, gl, gpu, cut = Infinity) {
     if (motion?.firehallCue) return animateFirehallResponse(now,mesh,motion,gl,gpu);
-    const rides = animateAttractions(now, mesh, motion, gl, gpu), people = mesh.siteVisitorMotion;
+    const fountain = mesh.animatedAtriumWater && now-(mesh.atriumWaterFrame ?? 0)>=(gpu ? 31 : 180);
+    if (fountain) mesh.atriumWaterFrame = now;
+    const rides = animateAttractions(now, mesh, motion, gl, gpu) || fountain, people = mesh.siteVisitorMotion;
     if (!people || now - people.time < (mesh.explorePeople ? 45 : gpu ? 135 : 470)) return rides;
     const elapsed = people.time ? Math.min(1.2, (now - people.time) / 1000) : 0;
     people.time = now;

@@ -5,7 +5,8 @@ const RENDER_SURFACE = {
   grass: 1, paving: 2, concrete: 3, timber: 4, steel: 5, roof: 6, snow: 7,
   water: 8, foliage: 9, glass: 10, masonry: 11, sheet: 12, verticalTimber: 13, horizontalTimber: 14,
   castConcrete: 15, exposedSteel: 16, enamel: 17, textile: 18, ceramic: 19, rammedEarth: 20,
-  ribbedMetal: 21, frostedGlass: 22, deckTimber: 23, roofing: 24, brick: 25, lining: 26
+  ribbedMetal: 21, frostedGlass: 22, deckTimber: 23, roofing: 24, brick: 25, lining: 26,
+  fountainSpray: 27
 };
 const RENDER_SURFACE_SIZE = 128;
 const RENDER_SURFACE_COLUMNS = 2;
@@ -242,10 +243,20 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     return F.concrete;
   }
   const styles = { solid: new Uint8Array(mesh.solid.length / 10), glass: new Uint8Array(mesh.glass.length / 10) };
+  mesh.animatedAtriumWater = false;
   for (const [i, { layer, name, solid, glass }] of mesh.groups.entries()) {
     const next = mesh.groups[i+1], id = material(layer,name),
       end = next?.solid ?? mesh.solid.length, glassEnd = next?.glass ?? mesh.glass.length;
     styles.solid.fill(id,solid / 10,end / 10);
+    if (layer==='Atrium_Filter_Fountain_Spray') {
+      styles.glass.fill(F.fountainSpray,glass/10,glassEnd/10);
+      mesh.animatedAtriumWater ||= glassEnd>glass;
+      continue;
+    }
+    if (layer==='Atrium_Filter_Water') {
+      styles.glass.fill(F.water,glass/10,glassEnd/10);
+      continue;
+    }
     for (let p = glass; p < glassEnd; p += 30) {
       // Recessed luminous panels and pools keep their own colour and transparency.
       if (mesh.glass[p+6] <= 1.1) styles.glass.fill(

@@ -370,7 +370,7 @@ function desktopCrowdNavigation(scene, indoor, place, ground, rides = [], activi
     if (!network) return;
     const base = nodes.length;
     for (const node of network.nodes) {
-      const destination = (pause.test(node.kind) && (!outside || node.pause)) ? 2
+      const destination = (node.filterStop || pause.test(node.kind) && (!outside || node.pause)) ? 2
         : node.kind === 'entry' || node.kind === 'platform' || (outside && node.id%11 === 0) ? 1 : 0;
       nodes.push([...desktopCoordinates(world(node.p)),destination,outside ? 1 : 0]);
     }

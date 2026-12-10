@@ -1968,18 +1968,26 @@ function drawRoofPromenadeGuards(mesh, model) {
 // The ground promenade is the receiving level of the lowest public stair.
 // Use the same basin and crossing positions in both massing and assemblies.
 function drawGreenhouseGround(mesh, model, top, palette = null) {
-  const { axis, points, approaches, ringRadius, width, beds } = model.greenhouse,
-    { box, mark, sector, tri, ringPoint } = mesh,
-    surface = top - ATRIUM_WALK_FINISH_DEPTH, plots = atriumClimbBeds(model, beds, axis),
+  const { axis, points, approaches, ringRadius, width } = model.greenhouse,
+    { mark, sector, tri, ringPoint } = mesh,
+    surface = top - ATRIUM_WALK_FINISH_DEPTH,
     perimeter = model.r - ATRIUM_PERIMETER_WALK_WIDTH, hub = ringRadius + width/2,
     angles = coreBoundaryAngles(null,0,TAU).slice(0,-1),
     rim = radius => siteDistrictRegion(angles.map(a=>[radius*Math.cos(a),radius*Math.sin(a)])).planes,
     limits = perimeter > 0 ? rim(perimeter) : [], opening = ringRadius ? rim(hub) : [];
-  if (palette) drawAtriumFilterLandscape(mesh,model,top,plots,palette);
+  if (palette) drawAtriumFilterLandscape(mesh,model,top,palette);
   else {
     mark('Infinite_Rinse_Greenhouse_Beds');
-    plots.forEach(({ x, z, width, depth }, i) =>
-      box(x, surface, z, width, 0.26, depth, axis, rgb(i % 2 ? '#8fb8a8' : '#91b6c4')));
+    const {cells}=atriumFilterLayout(model,atriumFilterMode());
+    for (const [i,{outline,frame}] of cells.entries()) {
+      const at=([x,z],y)=>[x,y,z], center=at(frame(0,0),top+.49),
+        edge=rgb('#83938a'), water=rgb(i%2 ? '#8fb8a8' : '#91b6c4');
+      for (const [j,a] of outline.entries()) {
+        const b=outline[(j+1)%outline.length], p=at(a,center[1]),q=at(b,center[1]);
+        mesh.quad(at(a,surface),at(b,surface),q,p,edge);
+        tri(center,q,p,water);
+      }
+    }
   }
   mark('Infinite_Rinse_Perimeter_Walk');
   sector(perimeter,model.r,0,TAU,surface,ATRIUM_WALK_FINISH_DEPTH,palette?.boards[0] ?? rgb('#d6dfce'));
@@ -4111,8 +4119,13 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
   const extent = Math.max(m.R + MODULE.depth + 8, m.plaza ? m.plaza.outer + 2 : 0,
       ...(m.plaza?.arrivals ?? []).map(({ end }) => end + 3), m.crane?.extent ?? 0),
     plane = Math.max(170, extent * 2.6), craneMoat = craneMoatBounds(m.crane);
+  const poolMode=atrium?.pool ?? atriumFilterMode(),
+    poolExcavations=m.greenhouse ? atriumFilterExcavations(atriumFilterLayout(m,poolMode)) : [],
+    poolPlanes=poolExcavations.map(outline=>siteDistrictRegion(outline).planes);
+  b.atriumPoolExcavations=poolExcavations;
   mark('Reference');
   drawCraneGround(b, plane, ground, -0.22, m.crane);
+  trimAtriumFilterGround(b,b.groups.at(-1).solid,poolPlanes);
   if (view.grid) {
     const gridCol = rgb('#d3d9ce'), end = extent + 10;
     for (let i = -Math.ceil(extent / 10) * 10; i <= extent + 10; i += 10) {
@@ -4133,7 +4146,8 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
   mark('Infinite_Rinse_Greenhouse');
   const greenhouseLevel = m.greenhouse ? dockWalkLevel(buildStorey(m,0))-ATRIUM_WALK_FINISH_DEPTH : 0.3;
   sector(0, m.r, 0, TAU, 0.19, greenhouseLevel - 0.19, rgb(atrium ? '#c4b7a1' : '#c8d7c2'));
-  // Symbolic biofiltration beds and paths, all within the central courtyard.
+  trimAtriumFilterGround(b,b.groups.at(-1).solid,poolPlanes);
+  // Fitted biofiltration beds and paths within the central courtyard.
   const rr = m.r;
   if (m.greenhouse) {
     drawGreenhouseGround(b, m, dockWalkLevel(buildStorey(m, 0)), atrium);

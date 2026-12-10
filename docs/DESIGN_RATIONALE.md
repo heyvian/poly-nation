@@ -94,6 +94,8 @@ The ring gives long-lived services, shared space and circulation a permanent add
 
 The designer put a mixed programme in the annulus and gave the full-height centre to the Infinite Rinse greenhouse and biofilter. Putting rooms in the ring creates a lived-in core with its own places to meet.
 
+The designer asked for fewer, larger filtration cells, smaller pools in spare pockets and cattails that echo the monuments outside. The basins are recessed to hold 1 m of water at the modeled operating level while keeping the coping low. Cattails root in shallower media pockets at the edge, and small fountains animate the open water. Visitors can leave the main crossing to walk between the basins and pause near the water. Basin dimensions describe modeled storage. Flow rates, treatment capacity and construction remain schematic.
+
 ### A repeatable bay
 
 A single module is 4.5 × 18 × 3.5 m in the study, with 81 m² of floor area. The original studio scheme also considered paired units. A standard bay lets occupied modules, small shops and public outdoor decks use a common attachment system. The designer sets the minimum gap between module edges at the ring-side doors. The current radius determines how many equal bays fit around each floor.

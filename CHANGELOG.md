@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.46 and web
+
+- Merge the atrium’s small filtration cells into larger basins with a modeled water depth of 1 m. Recess them into the floor so the coping stays low. Fit smaller polishing pools where the approaches stay clear. Add animated fountains, ripples and taller stands of cattails that echo the district monuments.
+- Link the paths beside and between the pools to the atrium crossing and perimeter. Visitors can pause beside the water. Their routes use the fitted basin edges and keep to dry ground.
+
 ## Studio 1.0.45
 
 - Rebuild existing scene caches so saved projects pick up the building finishes, fitted geometry and wildlife behaviour.

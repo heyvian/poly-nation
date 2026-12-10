@@ -229,7 +229,7 @@ with serve_lab(root) as url, sync_playwright() as p:
      scoreDelta: Boolean(entry.querySelector('.trial-score-change'))
    };
  }''')
- assert routing == {'notice': True, 'before': 'Room adjacency', 'after': 'Fitted room doorways', 'scoreDelta': False}, routing
+ assert routing == {'notice': True, 'before': 'Room adjacency', 'after': 'Fitted rooms and pool walks', 'scoreDelta': False}, routing
  page.locator('#cpClear').click()
  page.evaluate('state.floors=defaults().floors;state.seed=defaults().seed;update()')
  print('both trial controls, pending design edits, five simulated minutes, and cancellation passed',flush=True)

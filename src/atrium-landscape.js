@@ -10,6 +10,8 @@ const ATRIUM_MATERIAL_OPTIONS = {
 };
 const ATRIUM_WALK_FINISH_DEPTH = 0.024;
 const ATRIUM_PERIMETER_WALK_WIDTH = 1.25;
+const ATRIUM_FILTER_AISLE = 1.65;
+const ATRIUM_FILTER_DEPTH = 1;
 const CORE_DLT_WOOD = rgb('#c1a37b');
 const LIFT_PLANK_WOOD = rgb('#b28f65');
 const ATRIUM_GUARD_WOOD = rgb('#634d3c');
@@ -84,38 +86,144 @@ function atriumPoolBounds(court, pad = 0.42) {
   return court && siteDistrictRegion(atriumOval(court.frame,court.length+pad,court.breadth+pad,3.7))?.planes;
 }
 
-// Subdivide only over wet ground or around the bathing court. Each cell remains
-// on the original planted row, outside the circulation reserved in the plan.
-function atriumFilterCells(model, beds, top, palette) {
-  const dry=atriumDryFootprint(model), axis=model.greenhouse.axis,
-    pool=palette.pool==='bathing' ? atriumBathingCourt(model,dry,top) : null,
-    setback=atriumPoolBounds(pool), walk=pool && siteDistrictRegion(pool.approach)?.planes;
-  const cells = beds.flatMap(bed=>{
-    const frame=atriumSectionFrame(bed.x,bed.z,axis), w=bed.width-.095, end=bed.depth/2-.08,
-      count=Math.max(1,Math.ceil(2*end/.65)), runs=[];
-    if (w<.38 || end<.55) return [];
+const atriumFilterLayouts = new WeakMap();
+
+function atriumGroundStairClear(model) {
+  const stairs = (model.circulation.stairs ?? []).filter(stair=>stair.f===1);
+  return ([x,z], margin)=>stairs.every(q=>Math.hypot(x,z)<model.r-q.width-margin ||
+    angDist(Math.atan2(z,x),(q.top+q.bottom)/2)>Math.abs(q.top-q.bottom)/2+q.half+margin/model.r);
+}
+
+function atriumFilterMode() {
+  return atriumMaterialSettings(materialWorkspace.assignments()).pool;
+}
+
+// Keep level aisles along the basin rows and carry them through the
+// breaks between larger cells. Layout does not depend on the rendering detail.
+function atriumFilterLayout(model, mode) {
+  const saved = atriumFilterLayouts.get(model);
+  if (saved?.has(mode)) return saved.get(mode);
+  const {greenhouse:g,r} = model, {axis} = g, dry=atriumDryFootprint(model),
+    top=dockWalkLevel(buildStorey(model,0)), stairs=atriumGroundStairClear(model),
+    pool=mode==='bathing' ? atriumBathingCourt(model,dry,top) : null,
+    reserved=[atriumPoolBounds(pool),pool && siteDistrictRegion(pool.approach)?.planes].filter(Boolean),
+    clear = outline=>dry(outline) && outline.every(p=>stairs(p,.62)) &&
+      !reserved.some(planes=>trimDrawingFace(outline.map(([x,z])=>[x,0,z]),planes).length>=3),
+    beds=atriumClimbBeds(model,g.beds,axis), cells=[];
+  function add(frame,length,width,satellite = false) {
+    const outline=atriumOval(frame,length,width,3.45);
+    cells.push({frame,length,width,outline,satellite});
+  }
+  for (const bed of beds) {
+    const frame=atriumSectionFrame(bed.x,bed.z,axis), w=bed.width-(ATRIUM_FILTER_AISLE-.90),
+      end=bed.depth/2-.08, count=Math.max(1,Math.ceil(2*end/.53)), runs=[];
+    if (w<.8 || end<.74) continue;
     for (let i=0;i<count;i++) {
       const a=-end+2*end*i/count,b=-end+2*end*(i+1)/count,
         outline=[frame(a,-w/2),frame(b,-w/2),frame(b,w/2),frame(a,w/2)];
-      if (!dry(outline) || [setback,walk].some(planes=>planes &&
-          trimDrawingFace(outline.map(([x,z])=>[x,0,z]),planes).length>=3)) continue;
+      if (!clear(outline)) continue;
       if (runs.at(-1)?.[1]===a) runs.at(-1)[1]=b;
       else runs.push([a,b]);
     }
-    return runs.flatMap(([start,end])=>{
-      const n=Math.max(1,Math.ceil((end-start)/7.1));
-      return Array.from({length:n},(_,i)=>{
-        const span=(end-start)/n,
-          local=(u,v)=>frame(start+span*(i+.5)+u,v);
-        return {frame:local,length:span-.15,width:w,connects:i+1<n};
-      }).filter(q=>q.length>1.04);
-    });
-  });
-  return { pool,cells };
+    for (const [a,b] of runs) {
+      const count=Math.max(1,Math.round((b-a)/11.2)),
+        length=(b-a-(count-1)*ATRIUM_FILTER_AISLE)/count;
+      if (length<1.45) continue;
+      for (let i=0;i<count;i++)
+        add((u,v)=>frame(a+length*.5+i*(length+ATRIUM_FILTER_AISLE)+u,v),length,w);
+    }
+  }
+
+  // A few small polishing pools fit beside the crossing when there is room
+  // for dry access between them and the planted rows.
+  const local = atriumSectionFrame(0,0,axis), reach = g.width/2+1.85,
+    climb = planAtriumClimbing(model)?.pad, inner = g.ringRadius+g.width/2+.72,
+    length = 3.65, width = 1.52;
+  for (const side of [-1,1]) for (const end of [-1,1]) {
+    for (const station of [r*.50,r*.64,r*.77]) {
+      const frame=(u,v)=>local(end*station+u,side*reach+v), outline=atriumOval(frame,length,width,3.45),
+        buffer=atriumOval(frame,length+2*ATRIUM_FILTER_AISLE,width+2*ATRIUM_FILTER_AISLE,3.45);
+      if (!clear(outline) || outline.some(([x,z])=>{
+        const distance=Math.hypot(x,z), a=Math.atan2(z,x);
+        return distance<inner || distance>r-ATRIUM_PERIMETER_WALK_WIDTH-.55 ||
+          (climb && distance>climb.inner-.8 && angDist(a,climb.angle)<climb.half+.8/r);
+      })) continue;
+      const planes=siteDistrictRegion(buffer).planes;
+      if (cells.some(cell=>trimDrawingFace(cell.outline.map(([x,z])=>[x,0,z]),planes).length>=3)) continue;
+      add(frame,length,width,true);
+      break;
+    }
+  }
+  const layout = {pool,cells};
+  const modes = saved ?? new Map();
+  modes.set(mode,layout);
+  atriumFilterLayouts.set(model,modes);
+  return layout;
 }
 
-function atriumBasin(mesh, outline, waterline, top, trim, inside) {
-  const rings = [outline(1,top),outline(.92,top+.05),outline(.79,top+.05),outline(.73,waterline-.09)];
+function atriumFilterExcavations(layout) {
+  return layout.cells.map(({frame,length,width})=>atriumOval(frame,length*.975,width*.975,3.45));
+}
+
+function trimAtriumFilterGround(mesh, start, excavations) {
+  if (!excavations.length) return;
+  const source=mesh.solid.splice(start);
+  for (let i=0;i<source.length;i+=30) {
+    const triangle=[0,10,20].map(j=>source.slice(i+j,i+j+10));
+    for (const face of outsideDrawingRegions(triangle,excavations))
+      for (let j=1;j+1<face.length;j++) mesh.solid.push(...face[0],...face[j],...face[j+1]);
+  }
+}
+
+// Sample the actual dry aisles beside and between basins. Padded convex
+// footprints also guard the full segment when a walker cuts a corner.
+function atriumFilterWalks(model, layout, anchors, y) {
+  const {greenhouse:g,r}=model, {cells,pool}=layout, dry=atriumDryFootprint(model),
+    stairs=atriumGroundStairClear(model), pad=.64,
+    footprints=[...cells.map(cell=>cell.outline), ...(pool ? [pool.boundary,pool.approach] : [])],
+    obstacles=footprints.map(outline=>siteDistrictRegion(outline).planes.map(plane=>({
+      ...plane, level:plane.level+pad*Math.hypot(plane.x,plane.z)
+    }))),
+    at=([x,z])=>[x,y,z], keep=([x,,z])=>Math.hypot(x,z)>g.ringRadius-g.width/2+.16 && Math.hypot(x,z)<r-.28 && stairs([x,z],.46);
+  function clear(a,b) {
+    if (obstacles.some(planes=>clipDrawingLine(a,b,planes))) return false;
+    const dx=b[0]-a[0], dz=b[2]-a[2], length=Math.hypot(dx,dz);
+    const steps=Math.max(1,Math.ceil(length/.45));
+    for (let i=0;i<=steps;i++) if (!keep(drawingMix(a,b,i/steps))) return false;
+    const across=length>.01 ? [-dz*.48/length,dx*.48/length] : [.48,0],
+      outline=[a,b].flatMap(([x,,z],i)=>[1,-1].map(side=>[x+across[0]*side*(i ? -1 : 1),z+across[1]*side*(i ? -1 : 1)]));
+    return length>.01 ? dry(outline) : dry([[a[0]-.45,a[2]-.45],[a[0]+.45,a[2]-.45],
+      [a[0]+.45,a[2]+.45],[a[0]-.45,a[2]+.45]]);
+  }
+  const places = [], gap = ATRIUM_FILTER_AISLE/2;
+  for (const {frame,length,width} of cells) {
+    for (const side of [-1,1]) {
+      const across=side*(width/2+gap), steps=Math.max(2,Math.ceil(length/2.65)),
+        span=length/2-.22, points=[];
+      for (let i=0;i<=steps;i++) points.push({p:at(frame(-span+2*span*i/steps,across)),stop:i===Math.floor(steps/2)});
+      points.push({p:at(frame(-length/2-gap,across))},{p:at(frame(length/2+gap,across))});
+      for (const place of points) if (clear(place.p,place.p) && !places.some(({p})=>Math.hypot(...sub(p,place.p))<.34))
+        places.push(place);
+    }
+  }
+  const links = [], candidates=[...places,...anchors.map(p=>({p}))];
+  for (const [i,from] of places.entries()) {
+    const closest = candidates.map(({p},j)=>({j,gap:Math.hypot(...sub(p,from.p))}))
+      .filter(link=>link.j!==i && link.gap<5.1).sort((a,b)=>a.gap-b.gap);
+    let count=0;
+    for (const {j} of closest) {
+      if (!clear(from.p,candidates[j].p)) continue;
+      if (!links.some(([a,b])=>a===j && b===i)) links.push([i,j]);
+      if (++count>=5) break;
+    }
+  }
+  return {places,links};
+}
+
+function atriumBasin(mesh, outline, waterline, top, trim, inside, depth = .09) {
+  const floor=waterline-depth, innerTop=depth>.1 ? .92 : .87,
+    innerBottom=depth>.1 ? .80 : .76, basin=outline(innerBottom,floor),
+    rings=[outline(1,top),outline(.975,top+.035),outline(innerTop,top+.035),basin];
   for (let i=0;i<rings[0].length;i++) {
     const j=(i+1)%rings[0].length;
     for (let row=0;row<rings.length-1;row++) {
@@ -123,13 +231,19 @@ function atriumBasin(mesh, outline, waterline, top, trim, inside) {
       mesh.quad(a[i],b[i],b[j],a[j],row<2 ? trim : inside);
     }
   }
-  return outline(.77,waterline);
+  if (depth>.1) {
+    const center = basin.reduce((p,vertex)=>p.map((v,j)=>v+vertex[j]/basin.length),[0,0,0]);
+    for (let i=0;i<basin.length;i++) mesh.tri(center,basin[(i+1)%basin.length],basin[i],inside);
+  }
+  return outline(innerBottom+(innerTop-innerBottom)*depth/(top+.035-floor),waterline);
 }
 
-function drawAtriumWater(mesh, outline, center, y, hue, seed, kind) {
+function drawAtriumWater(mesh, outline, center, y, hue, seed, kind, opacity = 1) {
   mesh.mark('Atrium_' + kind + '_Water');
   for (let i=0;i<outline.length;i++)
-    mesh.tri([center[0],y,center[1]],outline[(i+1)%outline.length],outline[i],hue);
+    mesh.tri([center[0],y,center[1]],outline[(i+1)%outline.length],outline[i],hue,
+      opacity<1 ? mesh.glass : mesh.solid,opacity);
+  if (opacity<1) return;
   mesh.mark('Atrium_' + kind + '_Water_Ripples');
   const rng=random(seed), limits=siteDistrictRegion(outline.map(([x,,z])=>[x,z])).planes,
     span=Math.max(...outline.map(([x,,z])=>Math.hypot(x-center[0],z-center[1]))),
@@ -153,46 +267,95 @@ function drawAtriumSedge(mesh, x,z,y,h,phase, tones, count) {
   }
 }
 
-function drawAtriumFilterLandscape(mesh, model, top, beds, palette) {
-  const { pool,cells }=atriumFilterCells(model,beds,top,palette),
+function drawAtriumFilterFountain(mesh, frame, waterline, width, height) {
+  const at=(x,y,z)=>{const [u,v]=frame(x,z);return [u,waterline+y,v];},
+    radius=Math.min(.64,width*.31), stem=rgb('#7e9381'), water=rgb('#b8dcd8');
+  mesh.mark('Atrium_Filter_Fountain_Nozzles','Small bronze jets in the polishing pools');
+  drawAtriumServiceTube(mesh,[at(0,-.08,0),at(0,.045,0)],.109,stem,8);
+  mesh.mark('Atrium_Filter_Fountain_Spray','Low recirculating fountain arcs and rings');
+  function ribbon(a,b,c,d,from,to) {
+    const p=.08+.84*from, q=.08+.84*to;
+    mesh.tri(a,b,c,water,mesh.glass,[p,p,q]);
+    mesh.tri(a,c,d,water,mesh.glass,[p,q,q]);
+  }
+  for (let j=0;j<4;j++) {
+    const angle=j*TAU/4+.43, c=Math.cos(angle), s=Math.sin(angle), divisions=14;
+    const arc=(t,side,tilt)=>{
+      const reach=radius*t+.016, droplet=.016-t*.006;
+      return at(c*reach-s*side*droplet,.053*(1-t)+height*4*t*(1-t)+tilt*droplet,s*reach+c*side*droplet);
+    };
+    for (let i=0;i<divisions;i++) {
+      const a=i/divisions,b=(i+1)/divisions;
+      ribbon(arc(a,-1,0),arc(a,1,0),arc(b,1,0),arc(b,-1,0),a,b);
+      if (i+1<divisions) ribbon(arc(a,0,-1),arc(a,0,1),arc(b,0,1),arc(b,0,-1),a,b);
+    }
+  }
+  const reach=radius*.97, radial=(a,r)=>at(Math.cos(a)*r,.013,Math.sin(a)*r);
+  for (let band=0;band<7;band++) {
+    const a=band/7,b=(band+1)/7, near=reach*(.20+.80*a),far=reach*(.20+.80*b);
+    for (let i=0;i<18;i++) {
+      const u=i*TAU/18,v=(i+1)*TAU/18;
+      ribbon(radial(u,near),radial(v,near),radial(v,far),radial(u,far),a,b);
+    }
+  }
+}
+
+function drawAtriumCattails(mesh, frame, length, width, waterline, tones, rng, highDetail) {
+  const heads=['#654132','#795443','#50392e'].map(rgb), groups=Math.max(2,Math.ceil(length/2.9)),
+    a=frame(0,0), b=frame(1,0), angle=Math.atan2(b[1]-a[1],b[0]-a[0]), media=rgb('#81866d'),
+    roots=waterline-.14;
+  mesh.mark('Atrium_Filter_Bed_Cattail_Planting','Tall cattails echo the district monuments');
+  for (let i=0;i<groups;i++) {
+    const side=i%2 ? 1 : -1, u=length*(.74*(i+.5)/groups-.37),
+      [x,z]=frame(u,side*width*.32), stalks=highDetail ? 5 : 3;
+    mesh.box(x,roots-.11,z,Math.min(.41,width*.24),.11,.71,angle,media);
+    drawAtriumSedge(mesh,x,z,roots,1.31+rng()*.66,rng()*TAU,tones,7);
+    for (let j=0;j<stalks;j++) {
+      const [a,b]=frame(u+(rng()-.5)*.43,side*width*.32+(rng()-.5)*.29),
+        h=1.07+rng()*.72, lean=(rng()-.5)*.24, bottom=[a,roots,b],
+        top=[a+lean,waterline+h,b+lean*.68], end=top.map((p,k)=>p+[lean*.18,.14+rng()*.13,lean*.12][k]);
+      drawAtriumServiceTube(mesh,[bottom,end],.018,tones[(i+j)%tones.length],6);
+      drawAtriumServiceTube(mesh,[top,end],.058+rng()*.022,heads[j%3],8);
+    }
+  }
+}
+
+function drawAtriumFilterLandscape(mesh, model, top, palette) {
+  const { pool,cells }=atriumFilterLayout(model,palette.pool),
     marsh=palette.filter==='marsh', rng=random((model.seed ?? 606)^0x344f21d),
     soil=(marsh ? ['#605348','#6c5948','#81705b'] : ['#a3997b','#9c927e','#8c8374']).map(rgb),
     water=rgb('#4b7468'), ceramic=rgb('#a6aa82'), leaf=['#3e644d','#698154','#839769','#96a372','#ad995b'].map(rgb);
-  for (const [index,{frame,length,width,connects}] of cells.entries()) {
+  for (const [index,{frame,length,width,satellite}] of cells.entries()) {
     const point=(u,v,y)=>{ const [x,z]=frame(u,v); return [x,y,z]; },
       shape=(scale,y)=>atriumOval(frame,length*scale,width*scale,3.45).map(([x,z])=>[x,y,z]),
-      stage=index%3, waterline=top+.14+(2-stage)*.018, cap=top+.29+(2-stage)*.042,
+      stage=satellite ? 2 : index%3, waterline=top+.41+(2-stage)*.024, cap=waterline+.16,
       name=['Gravel inlet and sediment bed','Planted reed and sedge filter','Open polishing water'][stage];
     mesh.mark('Atrium_Filter_Bed_Media', name);
-    const outer=shape(1,top-.03), bank=shape(.96,cap);
+    const outer=shape(1,top-.035), bank=shape(1,cap),
+      footing=shape(.865,waterline-ATRIUM_FILTER_DEPTH-.10);
     for (let i=0;i<outer.length;i++) {
       const j=(i+1)%outer.length;
       mesh.quad(outer[i],bank[i],bank[j],outer[j],soil[(i+index)%3]);
+      mesh.quad(footing[i],outer[i],outer[j],footing[j],soil[(i+index)%3]);
+      mesh.tri(point(0,0,footing[i][1]),footing[i],footing[j],soil[index%3]);
     }
-    const wet=atriumBasin(mesh,shape,waterline,cap,soil[index%3],ceramic);
-    drawAtriumWater(mesh,wet,frame(0,0),waterline,water,(model.seed ?? 606)+index,'Filter');
+    const wet=atriumBasin(mesh,shape,waterline,cap,soil[index%3],ceramic,ATRIUM_FILTER_DEPTH);
+    drawAtriumWater(mesh,wet,frame(0,0),waterline,water,(model.seed ?? 606)+index,'Filter',.71);
     mesh.mark('Atrium_Filter_Bed_Ceramic', 'Glazed overflow lip and inlet collars');
     for (const side of [-1,1]) {
       const x=side*(length*.45);
       drawAtriumServiceTube(mesh,[point(x,0,cap+.055),point(x-side*.24,0,cap+.055)],.15,ceramic);
     }
-    if (connects) {
-      const x=length*.46, y=top+.22;
-      mesh.quad(point(x,-.13,y),point(x,.13,y),point(x+.40,.13,y-.03),point(x+.40,-.13,y-.03),ceramic);
-      for(const side of [-.14,.14])
-        drawAssemblyMember(mesh,point(x,side,y+.036),point(x+.40,side,y+.006),.036,ceramic);
-    }
+    const fountain=stage!==1 && width>=1.45 && length>=3.1;
+    if (fountain) drawAtriumFilterFountain(mesh,frame,waterline,width,satellite ? .32 : .49+index%2*.08);
+    if (!satellite && width>=1.45) drawAtriumCattails(mesh,frame,length,width,waterline,leaf,rng,palette.detail>1);
     mesh.mark('Atrium_Filter_Bed_Planting', 'Layered marsh planting with sedges and floating leaves');
-    const tufts=Math.ceil(length*width*(marsh ? [.54,.98,.57][stage] : [.30,.56,.37][stage])*palette.detail);
+    const tufts=Math.ceil(length*width*(marsh ? [.30,.70,.19][stage] : [.17,.34,.14][stage])*palette.detail);
     for (let i=0;i<tufts;i++) {
       const u=(rng()-.5)*length*.81, v=(i%2 ? -1 : 1)*width*(.23+.13*rng()), [x,z]=frame(u,v),
         h=(i%6===1 ? .86 : .41)+rng()*(marsh?.88:.55);
+      if (fountain && Math.hypot(u,v)<Math.min(.82,width*.52)) continue;
       drawAtriumSedge(mesh,x,z,waterline,h,rng()*TAU,leaf,palette.detail>1 ? 7 : 5);
-      if (i%7===0 && marsh) {
-        const tip=[x+.062,waterline+h*.91,z+.054];
-        drawAssemblyMember(mesh,[x,waterline,z],tip,.012,leaf[1]);
-        mesh.box(tip[0],tip[1]-.09,tip[2],.055,.16,.054,0,rgb('#885d46'));
-      }
       if (marsh && i%4===0) {
         const [a,b]=frame(u,v*.46),y=waterline+.014, d=.12+rng()*.17;
         for (let j=0;j<7;j++) {

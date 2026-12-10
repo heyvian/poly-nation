@@ -303,6 +303,11 @@ function siteAssemblyMesh(
   // Use the finished grade for the site mesh while keeping the assembly and water on their placement datum.
   const mesh = meshBuilder(), siteMoat = supportPlan?.moat, finishedTerrain = supportPlan?.terrain ?? terrain,
     bounds = contextBounds?.planes ?? (contextRadius ? siteDiskPlanes(position, contextRadius) : null),
+    angle = (bearing * Math.PI) / 180, sin = Math.sin(angle), cos = Math.cos(angle),
+    poolExcavations = (assembly.atriumPoolExcavations ?? []).map(outline=>siteDistrictRegion(outline.map(([x,z])=>[
+      position[0]+x*cos-z*sin,position[1]+x*sin+z*cos
+    ]))),
+    poolCutsFor=siteDistrictIndex(poolExcavations),
     bankCutsFor = siteDistrictIndex(attractionCuts.map(cut => cut.wallOpening ?? cut)),
     cleanBanks = supportPlan?.boatBay ? siteFirehallFootprints(supportPlan.boatBay).map(points=>siteDistrictRegion(points).planes) : [],
     graffitiSite = canalWallDetail && canalGraffiti && registration
@@ -383,8 +388,9 @@ function siteAssemblyMesh(
             z < contextBounds.minZ || z-step > contextBounds.maxZ)) continue;
         if (contextRadius && Math.hypot(x - step / 2 - position[0], z - step / 2 - position[1]) >
           contextRadius * 1.01 + step * Math.SQRT1_2) continue;
-        const water = waterPlanes(row * (count - 1) + col),
-          cuts = bankCutsFor({ minX: x-step, maxX: x, minZ: z-step, maxZ: z }).map(area => area.planes),
+        const tile={minX:x-step,maxX:x,minZ:z-step,maxZ:z}, poolCuts=poolCutsFor(tile),
+          water = waterPlanes(row * (count - 1) + col),
+          cuts = bankCutsFor(tile).map(area => area.planes),
           candidates = cuts.length ? [...(water ?? []), ...cuts] : water;
         const emit = (triangle) => {
           const local = bounds && triangle.some(p=>contextBounds
@@ -393,7 +399,8 @@ function siteAssemblyMesh(
             ? trimDrawingFace(triangle, bounds) : triangle;
           if (local.length < 3) return;
           const pieces = candidates?.length ? terrainOutsideSiteWater(local, candidates) : [local];
-          for (const land of pieces)
+          const ground = poolCuts.length ? pieces.flatMap(piece=>outsideDrawingRegions(piece,poolCuts.map(area=>area.planes))) : pieces;
+          for (const land of ground)
             for (let j = 1; j + 1 < land.length; j++) patch(land[0], land[j], land[j + 1]);
         };
         if (supportPlan?.gradeReach && Math.hypot(x - step / 2 - position[0], z - step / 2 - position[1]) <
@@ -433,9 +440,6 @@ function siteAssemblyMesh(
   if (terrain && registration && includeContextBuildings) drawSitePumphouse(mesh, terrain, registration, bounds);
   const [siteX, siteZ] = position,
     foundation = supportPlan?.foundation ?? (terrain ? siteTerrainHeight(terrain, siteX, siteZ) : 0) + grade,
-    angle = (bearing * Math.PI) / 180,
-    sin = Math.sin(angle),
-    cos = Math.cos(angle),
     extendRunway = supportPlan && model.crane?.runway === 'elevated' &&
       assembly.groups.some(({ layer }) => layer === 'Crane_Elevated_Runway_Columns'),
     supportMoat = siteMoat && assembly.groups.some(({ layer }) => layer === 'Crane_Moat_Runway');
@@ -443,7 +447,8 @@ function siteAssemblyMesh(
     atriumOpening = supportPlan?.anchor && !supportPlan.canalSpan.raised ? siteCanalOpening(supportPlan, true) : null;
   if (supportPlan && includeFoundations)
     drawSiteFoundations(mesh, model, supportPlan, extendRunway || supportMoat, canalDepth,
-      dryGeometry, winter, assembly.atriumPalette, Boolean(assembly.craneExchange), liveHall);
+      dryGeometry, winter, assembly.atriumPalette, Boolean(assembly.craneExchange), liveHall,
+      poolExcavations.map(area=>area.planes));
   if (supportPlan && includeTerrain) drawSiteRinseMonuments(mesh,supportPlan.rinseMonuments,
     ({bounds:foot})=>!bounds || foot.every(([x,z])=>bounds.every(plane=>drawingDistance([x,0,z],plane)<=0)));
   if (supportPlan && includeTerrain && rinseParks.length)

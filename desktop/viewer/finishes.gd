@@ -56,6 +56,7 @@ const PROFILES := [
 	Vector4(1.12, .012, .84, 0),     # brick faces and mortar
 	Vector4(1.70, .004, .55, 0),     # fitted timber decking and trim
 	Vector4(.23, .001, .58, 0),      # lightly textured frosted blocks
+	Vector4.ZERO,                    # clear atrium pool surface
 ]
 
 var _materials: Dictionary = {}
@@ -108,7 +109,7 @@ func for_surface(original: Material, detail: Array) -> Material:
 	var cross_grain := detail.size() > 2 and bool(detail[2])
 	var glass := tags[2] == "true"
 	# Translucent artwork, canopy fabrics, and water-edge decals keep their authored alpha.
-	if glass and profile not in [10,27,30,31,43]:
+	if glass and profile not in [10,27,30,31,43,44]:
 		return original
 	var key := "%d/%s/%.2f/%s" % [profile, glass, sheen, cross_grain]
 	if not _materials.has(key):
@@ -118,6 +119,7 @@ func for_surface(original: Material, detail: Array) -> Material:
 			mat.set_shader_parameter("frosted", .62 if profile == 43 else 1.0 if profile in [27,30] else 0.0)
 			mat.set_shader_parameter("private_window", profile == 30)
 			mat.set_shader_parameter("luminaire", profile == 31)
+			mat.set_shader_parameter("filter_water",profile == 44)
 		else:
 			mat.shader = Surface
 			mat.set_shader_parameter("finish_maps", Maps)

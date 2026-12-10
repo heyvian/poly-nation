@@ -1089,6 +1089,10 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     concrete = rgb('#c7c8bd'),
     partition = CORE_DLT_WOOD;
   const atrium = atriumMaterialPalette(preview.assignments, preview.renderDetail ? 2 : 1);
+  const poolExcavations = layers.slabs && model.greenhouse ?
+    atriumFilterExcavations(atriumFilterLayout(model,atrium.pool)) : [],
+    poolPlanes = poolExcavations.map(outline=>siteDistrictRegion(outline).planes);
+  mesh.atriumPoolExcavations = poolExcavations;
   mesh.atriumPalette = atrium;
   mesh.moduleLightingEnabled = Boolean(preview.moduleLighting);
   mesh.guardDetail = true;
@@ -1117,6 +1121,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     extent = Math.max(model.plaza.outer + 2, ...(model.plaza.arrivals ?? []).map(({ end }) => end + 3), crane?.extent ?? 0);
   mark('Reference');
   drawCraneGround(mesh, extent * 3, rgb('#e4e8df'), -0.18, crane);
+  trimAtriumFilterGround(mesh,mesh.groups.at(-1).solid,poolPlanes);
 
   const member = (a, b, width, color, angle) =>
     drawAssemblyMember(mesh, a, b, width, color, width, angle);
@@ -1144,6 +1149,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     const { base: ground, underside } = buildStorey(model, 0, slabThickness);
     mark('Assembly_Greenhouse_Ground');
     sector(0,model.r,0,TAU,underside,slabThickness-ATRIUM_WALK_FINISH_DEPTH,rgb('#c4b7a1'));
+    trimAtriumFilterGround(mesh,mesh.groups.at(-1).solid,poolPlanes);
     drawGreenhouseGround(mesh, model, ground, atrium);
   }
   // The divider axes are shared by docks, columns and the roof runway. Mid-bay beams share the slab strip.

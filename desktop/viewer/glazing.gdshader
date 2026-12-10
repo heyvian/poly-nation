@@ -4,7 +4,14 @@ render_mode cull_disabled, depth_prepass_alpha, diffuse_burley, specular_schlick
 uniform float frosted = 0.0;
 uniform bool private_window = false;
 uniform bool luminaire = false;
+uniform bool filter_water = false;
+global uniform float studio_seconds;
 instance uniform vec4 room_light : source_color = vec4(0.0);
+varying vec2 pool_point;
+
+void vertex() {
+	pool_point = (MODEL_MATRIX*vec4(VERTEX,1.0)).xz;
+}
 
 void fragment() {
 	// Railings, roof glazing and module windows retain their tint and authored
@@ -27,5 +34,15 @@ void fragment() {
 	} else {
 		ALPHA = max(ALPHA, room_light.a * (0.46 - 0.20 * edge));
 		EMISSION = room_light.rgb * room_light.a * (1.15 - 0.48 * edge);
+	}
+	if (filter_water) {
+		float crossing = pool_point.x*5.1 + pool_point.y*8.3 - studio_seconds*3.1;
+		float cross_wave = pool_point.y*11.7 - pool_point.x*4.7 - studio_seconds*2.3;
+		vec3 wave = vec3(cos(crossing)*.044,0.,cos(cross_wave)*.036);
+		NORMAL = normalize(NORMAL + (VIEW_MATRIX*vec4(wave,0.)).xyz);
+		ALBEDO = COLOR.rgb * (.94+.044*sin(crossing)+.027*sin(cross_wave));
+		ROUGHNESS = .18;
+		SPECULAR = .50;
+		ALPHA = mix(COLOR.a,.88,edge);
 	}
 }

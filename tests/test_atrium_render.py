@@ -126,6 +126,36 @@ with serve_lab(root) as url, sync_playwright() as p:
     }''')
     assert all(result.values()), result
 
+    assert page.evaluate("""() => {
+      const top = dockWalkLevel(buildStorey(model,0)), palette = atriumMaterialPalette({}),
+        {cells} = atriumFilterLayout(model,palette.pool), graph = buildNavigation(model),
+        stops = graph.dest.filter(id=>graph.nodes[id].filterStop),
+        poolMesh = meshBuilder();
+      drawAtriumFilterLandscape(poolMesh,model,top,palette);
+      prepareRenderSurfaces(poolMesh,model,{},false);
+      const ground = exploreGround(poolMesh,true), branches = graph.edges.flatMap((edges,id)=>
+        edges.filter(edge=>edge.to>id && edge.kind==='filterWalk').map(edge=>edge.path));
+      const wet = poolMesh.groups.filter(group=>group.layer==='Atrium_Filter_Water'), floor = meshBuilder();
+      floor.mark('Assembly_Greenhouse_Ground');
+      floor.quad([-model.r,top,-model.r],[-model.r,top,model.r],[model.r,top,model.r],[model.r,top,-model.r],rgb('#cccccc'));
+      trimAtriumFilterGround(floor,0,atriumFilterExcavations({cells}).map(outline=>siteDistrictRegion(outline).planes));
+      const excavation = exploreGround(floor);
+      const sample = ([a,b]) => {
+        const n = Math.ceil(Math.hypot(...sub(a,b))/.21);
+        return Array.from({length:n+1},(_,i)=>drawingMix(a,b,i/n));
+      };
+      return cells.length>=2 && cells.some(cell=>cell.length>7) && poolMesh.animatedAtriumWater &&
+        Math.abs((excavation.surface(0,0,top) ?? Infinity)-top)<1e-8 &&
+        stops.length>2 && shortestPath(graph,graph.entry,stops[0],'human',false)?.length>0 &&
+        cells.every(({frame},i)=>{
+          const [x,z] = frame(0,0);
+          const bed = wet[i].glass, y = poolMesh.glass[bed+1];
+          const bottom = poolMesh.solid.some((v,k)=>k%10===0 && Math.abs(v-x)<1e-6 &&
+            Math.abs(poolMesh.solid[k+2]-z)<1e-6 && Math.abs(y-poolMesh.solid[k+1]-1)<1e-6);
+          return bottom && excavation.surface(x,z,top)===null && ground.blocked(x,z,top,.40,true);
+        }) && branches.length>10 && branches.every(path=>sample(path).every(([x,y,z])=>!ground.blocked(x,z,y,.40,true)));
+    }"""), 'Pool edges, fountain surfaces and step-free atrium walking routes must agree'
+
     wall_joints = page.evaluate("""() => {
       const lift = coreLiftFloors(model).find(stop=>stop.q.f===1), {q,base,underside,radius,opening,window} = lift,
         shell = meshBuilder(), cab = meshBuilder(), {soffit} = buildStorey(model,1);

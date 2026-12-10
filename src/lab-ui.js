@@ -341,7 +341,12 @@ function paintSoftware(
           emissive && a[i + 9] < 1 ? a[i + 9] * district.darkness : Math.min(1, a[i + 9])
       };
       if (opacity) triangle.opacity = opacity;
-      if (!rideLens && finish && Math.abs((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])) > 4)
+      if (finish === RENDER_SURFACE.fountainSpray) {
+        const flight=clamp(((a[i+9]+a[i+19]+a[i+29])/3-.08)/.84,0,1);
+        triangle.alpha=.16+.47*Math.max(0,Math.sin(flight*52-performance.now()*.018));
+      }
+      if (!rideLens && finish && finish !== RENDER_SURFACE.fountainSpray &&
+          Math.abs((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])) > 4)
         triangle.detail = renderSurfaceDetail(finish,a,i,normal,scale);
       if (m.renderSunMap && !m.dockStudy && !emissive && direct > 0.014)
         triangle.shadow = renderShadowTriangle(m.renderSunMap,a,i,facing,direct/(district.ambient+direct));
@@ -530,7 +535,8 @@ function createWebGLRenderer(gl) {
           ink *= 1.-.17*vDirect*obscured;
         }
       }
-      if (vFinish > 0.5 && uSurfaceScale > 0.) {
+      bool fountain = vFinish == ${RENDER_SURFACE.fountainSpray.toFixed(1)};
+      if (!fountain && vFinish > 0.5 && uSurfaceScale > 0.) {
         float id = floor(vFinish+.5);
         float tile = 3.8;
         ${RENDER_SURFACE_TILES.slice(1).map((span,i) => `if (id == ${(i+1).toFixed(1)}) tile = ${span.toFixed(2)};`).join('\n        ')}
@@ -593,6 +599,13 @@ function createWebGLRenderer(gl) {
         ink *= vec3(natural) + vec3(.86, .58, .32) * pool * uLightControls.z;
       }
       float opacity = vColor.a;
+      if (fountain) {
+        float flight = clamp((opacity-.08)/.84,0.,1.);
+        float phase = dot(mod(vWorld.xz,16.),vec2(1.87,.73));
+        float beads = smoothstep(.12,.86,sin(54.*flight-uWeather.w*21.+phase));
+        opacity = (.10+.63*beads)*(1.-smoothstep(.84,1.,flight));
+        ink = mix(ink,vec3(.69,.90,.94),.20+.30*beads);
+      }
       if (vModuleLight.z >= 0.) {
         vec4 lamp = texture2D(uModuleLightField,vModuleLight.xy);
         float dusk = uSiteLight.z;
@@ -1205,6 +1218,7 @@ function syncProjectOccupancy(placed) {
   if (
     !occupancy ||
     occupancy.m !== placed ||
+    occupancy.graph.filterMode !== atriumFilterMode() ||
     (occupancy.people.length !== state.visitorCount && occupancy.graph.entry != null)
   ) {
     occupancy = makeLiveOccupancy(placed);
@@ -1383,7 +1397,7 @@ function paintWebGL(
   if (weather) drawWebWeatherSky(gl,gpu,{back,right,up,half,perspective,aspect,target},seconds);
   gl.useProgram(gpu.p);
   const u = gpu.u;
-  gl.uniform4f(u.uWeather,weather?.haze ?? 0,weather?.wind ?? 0,seconds*(weather?.wind ?? 0)*.13,0);
+  gl.uniform4f(u.uWeather,weather?.haze ?? 0,weather?.wind ?? 0,seconds*(weather?.wind ?? 0)*.13,seconds%128);
   gl.uniform3fv(u.uWeatherSky,district?.sky ?? [0,0,0]);
   const moduleLight = gpu.mesh.moduleLights;
   gl.activeTexture(gl.TEXTURE3);

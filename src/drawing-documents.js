@@ -433,16 +433,13 @@ function studyFloor(model, floor, kind, assignments = materialWorkspace.assignme
   }
 
   if (floor === 0 && model.greenhouse) {
-    const { axis, beds, ringRadius, width } = model.greenhouse;
+    const { ringRadius, width } = model.greenhouse;
     put(studyArc(0, model.r), programme ? '#d2e2ce' : '#e2e9dc', 0, '', true);
     if (programme) {
-      for (const [i, bed] of beds.entries()) {
-        const points = studyRectangle(axis, 0, bed.width, bed.depth).map(([x, z]) => [
-          x + bed.x,
-          z + bed.z
-        ]);
-        put(points, i % 2 ? '#91b9bd' : '#a3c1ac', 0.17);
-      }
+      const {cells,pool}=atriumFilterLayout(model,atriumFilterMode());
+      for (const [i,{outline,satellite}] of cells.entries())
+        put(outline,i%3===1 && !satellite ? '#a3c1ac' : '#91b9bd',.49);
+      if (pool) put(pool.boundary,'#91b9bd',.63);
     } else {
       const { approaches } = model.greenhouse;
       if (ringRadius)

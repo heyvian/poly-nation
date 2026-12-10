@@ -928,7 +928,7 @@ function drawSitePiledWall(mesh, at, tangent, run, terrain, top, concrete, cap, 
 }
 
 function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = 2, dryGeometry = null,
-  winter = false, atrium = null, movingBarge = false, liveHall = false) {
+  winter = false, atrium = null, movingBarge = false, liveHall = false, poolCuts = []) {
   const { floor, foundation, terrain, water, radius, position, columns, foundationRings } = plan,
     concrete = rgb('#b3b1a1'), stone = rgb('#a6a28f'), steel = rgb('#546e65'), paving = sitePavingColor(winter),
     rail = rgb('#475e57'), beamTop = floor - SITE_PLATFORM_BEAM_TOP;
@@ -971,6 +971,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
     const start = mesh.solid.length, underside = foundation + storey.underside;
     mesh.mark('Site_Atrium_Subbase', 'Slab-on-grade on compacted granular base');
     sector(0, model.r, underside - 0.31, 0.31, stone);
+    trimAtriumFilterGround(mesh,start,poolCuts);
     if (courtyardCut) courtyardCut.trimMesh(mesh, start);
     const fillStart = mesh.solid.length, top = underside - 0.31,
       boundary = Array.from({ length: 96 }, (_, i) => siteLine(position, i * TAU / 96)(model.r)),
@@ -983,6 +984,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
       mesh.tri(grade(a), grade(b), centreGrade, gravel);
       mesh.quad(at(a), at(b), grade(b), grade(a), gravel);
     }
+    trimAtriumFilterGround(mesh,fillStart,poolCuts);
     if (courtyardCut) courtyardCut.trimMesh(mesh, fillStart);
   }
   const ringsStart = mesh.solid.length;
