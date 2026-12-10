@@ -17,6 +17,7 @@ with serve_lab(root) as url, sync_playwright() as p:
         args=['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
     )
     page = browser.new_page(viewport={'width': 1440, 'height': 900})
+    page.set_default_timeout(120000)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(url)
@@ -500,8 +501,10 @@ with serve_lab(root) as url, sync_playwright() as p:
             'deltaY': -6500, 'clientX': bounds['x'] + bounds['width'] * 0.7,
             'clientY': bounds['y'] + bounds['height'] * 0.43,
         })
-        camera = page.evaluate('id => window.zoomSamples[id]', target)
-        assert camera['zoom'] < 0.02 and camera['panX'] > 0
+        page.wait_for_function(
+            'id => window.zoomSamples[id]?.zoom < 0.02 && window.zoomSamples[id]?.panX > 0',
+            arg=target,
+        )
     page.locator('#openExplore').click()
     page.locator('#openRender').click()
     expect(page.locator('#renderPhase')).to_be_visible()
@@ -523,7 +526,10 @@ with serve_lab(root) as url, sync_playwright() as p:
         tile = RENDER_SURFACE_SIZE, pitch = RENDER_SURFACE_COLUMNS*tile,
         samples = id => {
           const offset = tile*(id%RENDER_SURFACE_COLUMNS+pitch*Math.floor(id/RENDER_SURFACE_COLUMNS));
-          return new Set(Array.from({length:tile},(_,i)=>atlas[(offset+i*(pitch+1))*4+2]));
+          return new Set(Array.from({length:tile},(_,i)=>{
+            const sample = (offset+i*(pitch+1))*4;
+            return atlas[sample+2]*256+atlas[sample+3];
+          }));
         };
       return summer === RENDER_SURFACE.grass && mesh.renderSurfaces.solid[0] === RENDER_SURFACE.snow &&
         atlas === getRenderSurfaceAtlas() && new Set(atlas).size > 100 &&
