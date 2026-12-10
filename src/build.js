@@ -946,11 +946,14 @@ function coreRoomOpenings(model, room, detail, storey, climbing) {
   const clearHeight = storey.soffit - storey.base,
     { angle, half } = coreRoomCorridorDoor(room),
     directEntry = !room.sharedLobby || detail?.directEntry,
-    doorHead = Math.min(2.15, clearHeight - .08);
+    doorHead = Math.min(2.15, clearHeight - .08),
+    suite = room.f===0 ? rinsePathrooms(model).get(room) : null;
   return {
     doorHead, lobbyHead: Math.min(2.3, clearHeight - .08),
     door: directEntry ? { start: angle - half, end: angle + half,
       bottom: storey.base, top: storey.base + doorHead } : null,
+    publicDoor:suite ? {start:suite.angle-suite.halfDoor,end:suite.angle+suite.halfDoor,
+      bottom:storey.base,top:storey.base+Math.min(2.55,clearHeight-.16)} : null,
     windows: coreRoomWindows(model, room, detail?.use, storey, room.facadeFacing && directEntry ? half : 0, climbing)
   };
 }
@@ -1338,7 +1341,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         const wall = Math.min(0.12,(room.R-room.r)/4),
           [low,high] = room.facadeFacing ? [room.r,room.r+wall] : [room.R-wall,room.R],
           detail = roomUses.get(room),
-          { door: opening, doorHead, lobbyHead, windows: openings } = coreRoomOpenings(model,room,detail,storey,atriumClimbing),
+          { door: opening, publicDoor, doorHead, lobbyHead, windows: openings } = coreRoomOpenings(model,room,detail,storey,atriumClimbing),
           wallColor = preview.programColors && PROGRAMS[room.id] ? rgb(PROGRAMS[room.id].color) : partition,
           floorEdge = layers.slabs ? y : base,
           leaf = (a,b,from,to,bottom,top) => {
@@ -1359,6 +1362,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         const corridorBase = room.facadeFacing && room.r<=model.r+.001 ? floorEdge : base,
           corridorOpenings = room.facadeFacing ? openings.slice() : [];
         if (opening) corridorOpenings.push(opening);
+        if (publicDoor) corridorOpenings.push(publicDoor);
         corridorOpenings.sort((a,b)=>a.start-b.start);
         wallSpan(low,high,corridorBase,corridorOpenings);
         if (opening) {
@@ -1406,6 +1410,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           sector(inner ? radius : radius-.12,inner ? radius+.12 : radius,a,b,bottom,soffit-bottom,partition,null,false,null,outline);
       }
       drawAtriumHeatServices(mesh, model, f, storey, floors, layers.climbing !== false);
+      if (f===0) for (const suite of rinsePathrooms(model).values()) drawRinsePathroom(mesh,model,suite,storey);
       for (const lift of lifts) drawCoreLiftLanding(mesh, lift, clearHeight - DOCK_ENTRY.finish, false);
     }
     if (showInteriors) for (const room of model.rooms)
@@ -1445,6 +1450,10 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         layers.slabs ? bridgeLoungeCeiling(model,lounge,floors,slabThickness) : null);
   }
   if (layers.facade) drawLobbyEntrances(mesh, model, slabThickness, cutY, preview.walkthrough);
+  if (layers.slabs) {
+    drawLobbyChandeliers(mesh,model,slabThickness,cutY);
+    drawRinseLobbySigns(mesh,model,slabThickness);
+  }
   const roofLifts = liftFloors.filter(({ q }) => q.f === model.layers.length);
   if (full && layers.slabs) {
     mark('Assembly_Roof_Deck');

@@ -6,7 +6,7 @@ const RENDER_SURFACE = {
   water: 8, foliage: 9, glass: 10, masonry: 11, sheet: 12, verticalTimber: 13, horizontalTimber: 14,
   castConcrete: 15, exposedSteel: 16, enamel: 17, textile: 18, ceramic: 19, rammedEarth: 20,
   ribbedMetal: 21, frostedGlass: 22, deckTimber: 23, roofing: 24, brick: 25, lining: 26,
-  fountainSpray: 27
+  fountainSpray: 27, lobbyOpal: 28
 };
 const RENDER_SURFACE_SIZE = 128;
 const RENDER_SURFACE_COLUMNS = 2;
@@ -195,9 +195,14 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
       `${slot.f + 1}/Slot_${slot.j}`, renderFacadeSurface(materialValues(assignments,'module',slot.p,materialSlotKey(model,slot)).facade)
     ]));
   function material(layer, name) {
+    if (layer === 'Assembly_Lobby_Chandelier_Lights') return F.lobbyOpal;
     if (layer === 'Reference' || /Graffiti|Lights|Lighting|Joints|Cracks|Ripples|Visitors|Downlights|Foundation_Grid/i.test(layer)) return 0;
     if (layer === 'Site_Cargo_Blimp_Envelope') return 0;
     if (layer === 'Atrium_Filter_Bench_Timber') return F.deckTimber;
+    if (layer === 'Assembly_Lobby_Chandelier_Frame' || layer === 'Assembly_Lobby_Chandelier_Hardware') return F.exposedSteel;
+    if (layer === 'Infinite_Rinse_Public_Pathroom_Floor') return F.ceramic;
+    if (layer === 'Infinite_Rinse_Public_Pathroom_Partitions') return F.horizontalTimber;
+    if (layer === 'Infinite_Rinse_Public_Wayfinding_Sign') return F.enamel;
     if (layer.endsWith('_Bridge_Gathering_Tray')) return F.deckTimber;
     if (/_Bridge_Gathering_(?:Table|Hood)$/.test(layer)) return F.exposedSteel;
     if (layer === 'Site terrain') return winter ? F.snow : F.grass;

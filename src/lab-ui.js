@@ -308,7 +308,8 @@ function paintSoftware(
       if (useDepth && (Math.ceil(left - .5) > Math.floor(right - .5) ||
           Math.ceil(top - .5) > Math.floor(bottom - .5))) continue;
       const incidence = dot(normal,sun), facing = Math.max(0,incidence), shade = 0.74 + 0.26 * Math.abs(incidence);
-      const finish = finishes?.[i/10], surfaceSpec = finish === RENDER_SURFACE.water ? 0.27
+      const finish = finishes?.[i/10], opal = finish === RENDER_SURFACE.lobbyOpal,
+        surfaceSpec = finish === RENDER_SURFACE.water ? 0.27
         : finish === RENDER_SURFACE.glass ? 0.13 : finish === RENDER_SURFACE.steel || finish === RENDER_SURFACE.sheet ? 0.14 : 0,
         district = m.siteLighting, rideLens = a[i+9] === RIDE_LENS, emissive = district && (a[i + 6] > 1.1 || rideLens),
         highlight = (rideLens ? 0 : Math.max(0, a[i + 9] - 1) + surfaceSpec * (district?.direct ?? 0)) *
@@ -318,7 +319,10 @@ function paintSoftware(
         district ? (emissive ? 0.21 + 0.79 * district.darkness : district.ambient + direct) : shade,highlight);
       if (district && !emissive) fill = fill.map((channel, j) => Math.round(clamp(channel * district.color[j], 0, 255)));
       if (finish === RENDER_SURFACE.grass) fill = [fill[0]*0.80,fill[1]*0.90,fill[2]*0.73];
-      if (m.renderLighting) {
+      if (opal) {
+        const dimmer = clamp(m.renderLighting?.interior ?? 1,0,1);
+        fill = color(a,i,.32+.54*dimmer,0);
+      } else if (m.renderLighting) {
         const center = [0, 1, 2].map(axis => (a[i + axis] + a[i + 10 + axis] + a[i + 20 + axis]) / 3),
           light = renderSurfaceLight(m.renderLighting, ...center);
         fill = fill.map((channel, index) => Math.round(clamp(channel * light[index], 0, 255)));
@@ -465,7 +469,8 @@ function createWebGLRenderer(gl) {
       vec3 n = normalize(aNormal + vec3(.00001));
       vNormal = n;
       bool rideLens = aColor.a == ${RIDE_LENS.toFixed(1)};
-      vFinish = aColor.r > 1.1 || rideLens ? 0. : aFinish;
+      bool opal = aFinish == ${RENDER_SURFACE.lobbyOpal.toFixed(1)};
+      vFinish = (!opal && aColor.r > 1.1) || rideLens ? 0. : aFinish;
       vDirect = 0.;
       vec3 sun = uSiteSun.w > 0. ? uSiteSun.xyz : normalize(vec3(-.4,1.,.65));
       float shade = .74 + .26 * abs(dot(n, sun));
@@ -478,6 +483,10 @@ function createWebGLRenderer(gl) {
       // Recessed ride lenses fade into view at dusk and leave the existing sheen channel available.
       if (rideLens) {
         base = aColor.rgb * mix(.22,.81,uSiteLight.z);
+        vDirect = 0.;
+      }
+      if (opal) {
+        base = aColor.rgb * mix(.82,1.,shade);
         vDirect = 0.;
       }
       float gloss = rideLens ? 0. : max(0., aColor.a - 1.);
@@ -537,7 +546,8 @@ function createWebGLRenderer(gl) {
         }
       }
       bool fountain = vFinish == ${RENDER_SURFACE.fountainSpray.toFixed(1)};
-      if (!fountain && vFinish > 0.5 && uSurfaceScale > 0.) {
+      bool opal = abs(vFinish - ${RENDER_SURFACE.lobbyOpal.toFixed(1)}) < .45;
+      if (!fountain && !opal && vFinish > 0.5 && uSurfaceScale > 0.) {
         float id = floor(vFinish+.5);
         float tile = 3.8;
         ${RENDER_SURFACE_TILES.slice(1).map((span,i) => `if (id == ${(i+1).toFixed(1)}) tile = ${span.toFixed(2)};`).join('\n        ')}
@@ -574,7 +584,10 @@ function createWebGLRenderer(gl) {
         }
         if (id == 1.) ink *= vec3(.86,.94,.81);
       }
-      if (uLightControls.x > 0.) {
+      if (opal) {
+        float dimmer = uLightControls.x > 0. ? clamp(uLightControls.z,0.,1.) : 1.;
+        ink *= .32+.54*dimmer;
+      } else if (uLightControls.x > 0.) {
         vec3 translated = vWorld - uLightOrigin;
         vec2 local = vec2(dot(translated.xz, uLightFrame.xy), dot(translated.xz, vec2(-uLightFrame.y, uLightFrame.x)));
         float r = length(local);

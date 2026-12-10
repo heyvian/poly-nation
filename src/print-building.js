@@ -199,15 +199,19 @@ function printCoreInterior(ctx, floor, roof, top, next, roomUses, climbing, slid
     addWall(model.R - Math.max(thickness, facadeThickness(model)), model.R, ...span, y, y + height);
   for (const [index, room] of model.rooms.entries()) {
     if (room.f !== floor || room.R - room.r < .16) continue;
-    const { door, lobbyHead, windows } = coreRoomOpenings(model, room, roomUses.get(room), storey, climbing),
+    const { door, publicDoor, lobbyHead, windows } = coreRoomOpenings(model, room, roomUses.get(room), storey, climbing),
       wall = Math.min(room.R - room.r, thickness),
       span = (low, high, openings) => coreRoomWallCourses(room.start, room.end, storey.base, storey.soffit,
         openings, (from, to, base, cap) => addWall(low, high, from, to, base, cap)),
       corridor = room.facadeFacing ? windows.slice() : [];
     if (door) corridor.push(door);
+    if (publicDoor) corridor.push(publicDoor);
     corridor.sort((a, b) => a.start - b.start);
     span(room.r, room.r + wall, room.facadeFacing ? corridor : windows);
     if (!room.facadeFacing) span(room.R - wall, room.R, corridor);
+    const suite = floor===0 ? rinsePathrooms(model).get(room) : null;
+    if (suite) for (const q of rinseSuiteWalls(suite,storey,thickness))
+      addWall(q.r,q.R,q.start,q.end,q.bottom,q.head);
     for (const angle of [room.start, room.end]) {
       const half = wall / (room.r + room.R), portal = room.sharedLobby,
         leaf = (low, high, bottom) => addWall(low, high, angle - half, angle + half, bottom, storey.soffit);

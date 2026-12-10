@@ -66,6 +66,8 @@ In the open-canal view, the aperture follows the inside of the curved wall. A so
 
 Two ground-floor lobbies face each other on an axis perpendicular to the lift cores. Straight paths lead from the plaza through the biofiltration greenhouse and join a ring around the swing mast. The designer proposed the crossing to create more opportunities for indoor and outdoor visitors to meet. Upper galleries cross both lobby voids.
 
+Large chandeliers hang within the double-height openings. Their two steel rings echo the core and gantry, with warm opal capsules recalling the tall cattails in the district. Both lobbies direct visitors to the ground-floor Infinite Rinse corridor. Public vestibules there serve private all-gender washrooms, with separate entrances for the treatment room and monitoring lab. The washroom layouts are schematic.
+
 ### Radial and vertically aligned bridges
 
 Optional bridges pass close to the mast and connect the upper corridors. They let the designer compare whether shorter routes change encounter patterns. Stacking the bridges keeps the crossings on one axis. A radial arrangement changes the view and orientation of each crossing. Glazed guards line the bridges, upper lobby galleries and open atrium edges to preserve views into the greenhouse.

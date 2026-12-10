@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.50 and web
+
+- Hang large, warm-lit chandeliers in both double-height public lobbies. Steel rings and suspended opal capsules echo the circular building and the site's cattail forms.
+- Fit two public washroom vestibules into the ground-floor Infinite Rinse corridor, each with two private washrooms. Add all-gender signs at the entrances, directories at both lobbies and an inlay near each threshold.
+
 ## Studio 1.0.49 and web
 
 - Add a spatial soundscape to Explore and live presentations. Fountain and water sounds follow their fitted locations, ride sounds follow the moving equipment, and wildlife calls follow the animals. Distant crowds and wind respond to camera height. Footsteps follow walking distance and surface.

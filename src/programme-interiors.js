@@ -230,7 +230,10 @@ function programmeInteriorSchedule(model, assignments) {
     const rooms = [...core].flatMap(([room, detail]) => room.id === p || detail.serves?.includes(p) ? [detail.name] : []),
       cassettes = model.slots.flatMap(slot => !slot.blocked && !slot.siteCanalLookout && slot.p === p
         ? [furnishedModulePlan(model, slot, assignments, seed).roomName] : []);
-    if (program.id === 'rinse' && model.greenhouse) rooms.unshift('Biofiltration atrium');
+    if (program.id === 'rinse') {
+      if (rinsePathrooms(model).size) rooms.unshift('Public all-gender washrooms');
+      if (model.greenhouse) rooms.unshift('Biofiltration atrium');
+    }
     if (program.id === 'fire' && model.marineHall) rooms.unshift('Canal slips, quay and workshop');
     return { program, rooms: [...new Set(rooms)], cassettes: [...new Set(cassettes)] };
   });

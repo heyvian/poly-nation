@@ -38,6 +38,8 @@ function makeRenderLighting(model, seed = 0, studioDetail = false) {
   }
   // Downlights at the ground promenade make the glazed atrium legible after dark.
   for (let i = 0; i < 24; i++) lamp(0, model.r - 1.7, i * TAU / 24, 4.3, 0.34);
+  for (const fixture of lobbyChandeliers(model))
+    lamp(0,fixture.radius,fixture.angle,7.2,.71,'chandelier');
   const cell = 2 * extent / size;
   for (const [f, fixtures] of lamps.entries()) {
     for (const { x, z, reach, intensity } of fixtures) {
@@ -91,7 +93,7 @@ function drawRenderFixtures(mesh, model, lighting, visibleLevels) {
     const ceiling = buildStorey(model, f).soffit - 0.032;
     for (const { x, z, fixture, intensity } of lighting.lamps[f]) {
       // The paper pendant is already part of the assembly. Ground uplights are recessed.
-      if (fixture === 'paper' || intensity < 0.36) continue;
+      if (fixture === 'paper' || fixture === 'chandelier' || intensity < 0.36) continue;
       const pendant = fixture === 'pendant',
         drop = pendant ? 0.31 : 0.07, width = pendant ? 0.31 : 0.17;
       mesh.box(x, ceiling - drop, z, 0.045, drop, 0.045, 0, stem);

@@ -78,6 +78,7 @@ function desktopFinishResolver(placed, assignments) {
       if (layer === 'Desktop_Site_Light_Pools') return [F.siteLightPool,0,false];
       if (layer.endsWith('_Bridge_Gathering_Light_Projection')) return [F.interiorLightPool,0,false];
       if (layer.endsWith('_Bridge_Gathering_Lights')) return [F.warmPaper,0,false];
+      if (layer==='Assembly_Lobby_Chandelier_Lights') return [F.warmPaper,0,false];
       if (/_Bridge_Gathering_(?:Table|Hood)$/.test(layer)) return [F.brushed,0,false];
       if (layer === 'Atrium_Filter_Fountain_Spray' ||
           window.polyNationNativeLife && layer === 'Site_Infinite_Rinse_Clean_Water_Spray') return [F.waterSpray,0,false];
@@ -527,12 +528,13 @@ async function bakeDesktopProject() {
       } }),
       ...(city.count && {cityContext:{ count:city.count,nodes:cityNodes,ranges:cityRanges }}),
       moduleLighting: { circuits:[...(mesh.moduleLights?.circuits.values() ?? [])], nodes:litNodes },
-      fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36 && (!live || light.fixture !== 'paper')).map(light=>({
+      fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36 && light.fixture!=='chandelier' && (!live || light.fixture !== 'paper')).map(light=>({
         position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),
         reach:light.reach, intensity:light.intensity
       }))).concat(fixtureLights,exteriorLights,mesh.groups.flatMap(({pick}) => {
         if (pick?.bridgePendant) return [{position:point(pick.bridgePendant),reach:3.3,intensity:0.85,pendant:true}];
         if (pick?.lobbyPendant) return [{position:point(pick.lobbyPendant),reach:4.5,intensity:1.26,pendant:true}];
+        if (pick?.lobbyChandelier) return [{position:point(pick.lobbyChandelier),reach:8.4,intensity:1.05,pendant:true}];
         return [];
       }))
     };

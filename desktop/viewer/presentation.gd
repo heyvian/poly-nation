@@ -597,11 +597,11 @@ func _refresh_public_route(slide: Dictionary) -> void:
 		{"kind":"figure", "image":"assets/rationale/atrium-public-route.webp",
 			"description":"Ground-floor plan tracing the district path through both lobbies and past the planned public washrooms.",
 			"text":"The highlighted path connects the district on both sides and passes the planted filters and ground-floor Infinite Rinse.",
-			"credit":"Variation 609 · Fitted district route and proposed washroom location."},
+			"credit":"Variation 609 · Ground-floor route and washroom study."},
 		{"kind":"heading", "text":"Part of the commute"},
 		{"kind":"body", "text":"The path takes people through the sheltered atrium on their way across the site. The same doors also welcome people coming to spend time in the building."},
 		{"kind":"heading", "text":"Reasons to stop"},
-		{"kind":"body", "text":"People can pause beside the planted filters. Public washrooms are planned within ground-floor Infinite Rinse, off the public route."}
+		{"kind":"body", "text":"People can pause beside the planted filters. Both lobbies signpost all-gender washrooms off the ground-floor Infinite Rinse corridor."}
 	]
 
 func _refresh_play_figure(slide: Dictionary) -> void:
