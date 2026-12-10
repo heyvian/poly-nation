@@ -429,8 +429,8 @@ function printInsertDXF(profiles, height) {
   // AutoCAD 2000, model space in millimetres. The SVG sheet has its Y axis pointing down.
   const header = [0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1015',
     9, '$INSUNITS', 70, 4, 9, '$MEASUREMENT', 70, 1, 0, 'ENDSEC'];
-  const layers = [0, 'SECTION', 2, 'TABLES', 0, 'TABLE', 2, 'LAYER',
-    100, 'AcDbSymbolTable', 70, 1, 0, 'LAYER', 100, 'AcDbSymbolTableRecord',
+  const layers = [0, 'SECTION', 2, 'TABLES', 0, 'TABLE', 2, 'LAYER', 5, '1', 330, '0',
+    100, 'AcDbSymbolTable', 70, 1, 0, 'LAYER', 5, '2', 330, '1', 100, 'AcDbSymbolTableRecord',
     100, 'AcDbLayerTableRecord', 2, 'CUT', 70, 0, 62, 1, 6, 'CONTINUOUS', 0, 'ENDTAB', 0, 'ENDSEC'];
   const paths = profiles.flatMap(points => [0, 'LWPOLYLINE', 100, 'AcDbEntity', 8, 'CUT',
     100, 'AcDbPolyline', 90, points.length, 70, 1,
