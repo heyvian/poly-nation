@@ -1111,9 +1111,11 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     showInteriors = roomUses && (!full || !preview.liveMotion || preview.walkthrough || preview.renderDetail),
     cutY = full ? Infinity : buildStorey(model, floors - 1, slabThickness).soffit,
     ride = model.feature.ride,
-    mastLamps = layers.slabs && layers.swings && preview.renderDetail && !preview.structureView && !preview.programColors
+    mastStations = layers.slabs && layers.swings && preview.renderDetail && !preview.structureView && !preview.programColors
       ? atriumMastLampStations(model,slabThickness).filter(({f})=>f<floors) : [],
-    lampsInTimber = mastLamps.length && atrium.mast==='clt' && atriumMastWrapRadius(model)>ride.towerRadius+.215,
+    wrapRadius = mastStations.length && atrium.mast==='clt' ? atriumMastWrapRadius(model) : 0,
+    lampsInTimber = wrapRadius>ride.towerRadius+.215,
+    mastLamps = mastStations.map(station=>atriumMastLampRecess(station,lampsInTimber ? wrapRadius : ride.towerRadius+.19)),
     slide = layers.slide && model.feature.slide,
     slideTube = slide ? slideTubeRings(slide, BUILD_SLIDE_SIDES, true) : null,
     slidePortals = slideTube ? buildSlidePortals(model, slideTube) : [],
@@ -1128,7 +1130,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     extent = Math.max(model.plaza.outer + 2, ...(model.plaza.arrivals ?? []).map(({ end }) => end + 3), crane?.extent ?? 0);
   mark('Reference');
   drawCraneGround(mesh, extent * 3, rgb('#e4e8df'), -0.18, crane);
-  trimAtriumFilterGround(mesh,mesh.groups.at(-1).solid,poolPlanes);
+  cutAtriumSolidRegions(mesh,mesh.groups.at(-1).solid,poolPlanes);
 
   const member = (a, b, width, color, angle) =>
     drawAssemblyMember(mesh, a, b, width, color, width, angle);
@@ -1156,7 +1158,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     const { base: ground, underside } = buildStorey(model, 0, slabThickness);
     mark('Assembly_Greenhouse_Ground');
     sector(0,model.r,0,TAU,underside,slabThickness-ATRIUM_WALK_FINISH_DEPTH,rgb('#c4b7a1'));
-    trimAtriumFilterGround(mesh,mesh.groups.at(-1).solid,poolPlanes);
+    cutAtriumSolidRegions(mesh,mesh.groups.at(-1).solid,poolPlanes);
     drawGreenhouseGround(mesh, model, ground, atrium);
   }
   // The divider axes are shared by docks, columns and the roof runway. Mid-bay beams share the slab strip.
@@ -1493,7 +1495,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   if (layers.swings) {
     drawSwingMast(mesh, model, Math.min(cutY, ride.height), preview);
     drawAtriumMastTimber(mesh,model,cutY,atrium,lampsInTimber ? mastLamps : []);
-    drawAtriumMastLights(mesh,mastLamps,lampsInTimber ? atriumMastWrapRadius(model) : ride.towerRadius+.19,lampsInTimber);
+    drawAtriumMastLights(mesh,mastLamps,lampsInTimber);
     if (full) drawSwingAboveRoof(mesh, model, true);
   }
   // The boarding deck closes the inner ring when visible. Otherwise the roof shows its glazed cap.
@@ -1645,7 +1647,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     for (const bridge of model.circulation.bridges ?? []) {
       if (bridge.f >= floors) continue;
       drawAtriumBridgeBearing(mesh, model.r, bridge, buildStorey(model, bridge.f, slabThickness).base, coreFrame, atrium,
-        lampsInTimber ? [] : mastLamps.filter(({f})=>f===bridge.f));
+        mastLamps.filter(({f})=>f===bridge.f));
     }
     for (const stair of model.circulation.stairs ?? []) {
       if (stair.f >= floors) continue;

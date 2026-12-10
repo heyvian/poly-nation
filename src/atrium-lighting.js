@@ -3,7 +3,12 @@
 const ATRIUM_ACCENT_FRAME = [0.23,0.19,0.15];
 const ATRIUM_ACCENT_LENS = [1.03,0.81,0.57];
 const ATRIUM_ACCENT_GLOW = [0.92,0.69,0.44];
-const ATRIUM_MAST_LAMP = { width:.28, height:.15, depth:.022 };
+const ATRIUM_MAST_LAMP = { width:.28, height:.11, depth:.115 };
+
+function atriumLampFrame([x,y,z], angle) {
+  const c=Math.cos(angle), s=Math.sin(angle);
+  return (d,u,h)=>[x+d*c-u*s,y+h,z+d*s+u*c];
+}
 
 // Low-output fixtures get a fitted wash on the surface receiving the light.
 // This also keeps the soft lighting visible outside Studio's nearby spotlight budget.
@@ -71,18 +76,46 @@ function drawAtriumSconces(mesh, model, storey, sites) {
   for (const {angle,length} of sites.sort((a,b)=>b.length-a.length)) {
     if (placed.some(a=>angDist(a,angle)*r < 9.5)) continue;
     const point = (inset,u,level) => mesh.ringPoint(r-inset,angle+u/r,level),
-      width = Math.min(.66,length/2-.10);
-    mesh.mark('Assembly_Atrium_Accent_Housings','Shielded bronze sconce on timber');
-    mesh.box(...point(.024,0,y-.07),.265,.174,.082,angle,ATRIUM_ACCENT_FRAME);
-    mesh.box(...point(.097,0,y-.032),.222,.112,.115,angle,ATRIUM_ACCENT_FRAME);
-    mesh.mark('Assembly_Atrium_Accent_Lenses','Warm opal beneath the sconce hood',{atriumLamp:{
-      position:point(.13,0,y-.07),target:point(.055,0,y-1.05),reach:2.9,intensity:.33}});
-    mesh.box(...point(.096,0,y-.042),.151,.012,.064,angle,ATRIUM_ACCENT_LENS);
+      width = Math.min(.66,length/2-.10),
+      at = atriumLampFrame(point(0,0,y),angle+Math.PI);
+    drawAtriumSconceShade(mesh,at,angle);
     mesh.mark('Assembly_Atrium_Accent_Wash','Soft falloff grazing the timber beneath the sconce');
-    drawAtriumAccentWash(mesh,(u,v)=>point(.012,u*width*(1-.22*v),y-.62+.62*v),.26);
+    drawAtriumAccentWash(mesh,(u,v)=>point(.012,u*width*(1-.22*v),y-.79+.68*v),.26);
     placed.push(angle);
     if (placed.length === 3) break;
   }
+}
+
+function drawAtriumSconceShade(mesh, at, angle) {
+  const wood=rgb('#815737'), inner=rgb('#65432d'), half=.158,
+    outerProfile=[[-.012,.106],[.154,.106],[.192,.080],[.207,.037],[.207,-.088],[.189,-.104]],
+    innerProfile=[[-.012,.085],[.149,.085],[.175,.066],[.186,.031],[.186,-.077],[.174,-.094]],
+    section=(profile,u)=>profile.map(([d,h])=>at(d,u,h)),
+    left=section(outerProfile,-half), right=section(outerProfile,half),
+    innerLeft=section(innerProfile,-half+.018), innerRight=section(innerProfile,half-.018);
+  mesh.mark('Assembly_Atrium_Sconce_Timber_Shades','Downlight with a shaped timber shade',{
+    finishMap:{kind:'linear',heading:angle,wood:true}
+  });
+  for (let i=1;i<left.length;i++) {
+    mesh.quad(left[i-1],right[i-1],right[i],left[i],wood);
+    mesh.quad(innerLeft[i-1],innerLeft[i],innerRight[i],innerRight[i-1],inner);
+    if (i+1<left.length) {
+      mesh.tri(left[0],left[i],left[i+1],wood);
+      mesh.tri(right[0],right[i+1],right[i],wood);
+    }
+  }
+  const heelLeft=at(-.012,-half,-.088), heelRight=at(-.012,half,-.088),
+    innerHeelLeft=at(-.012,-half+.018,-.088), innerHeelRight=at(-.012,half-.018,-.088);
+  mesh.tri(left[0],left.at(-1),heelLeft,wood);
+  mesh.tri(right[0],heelRight,right.at(-1),wood);
+  mesh.quad(heelLeft,left.at(-1),innerLeft.at(-1),innerHeelLeft,wood);
+  mesh.quad(heelRight,innerHeelRight,innerRight.at(-1),right.at(-1),wood);
+  mesh.quad(left.at(-1),right.at(-1),innerRight.at(-1),innerLeft.at(-1),wood);
+  mesh.box(...at(.004,0,-.081),.290,.173,.037,angle,inner);
+  // The opal plate sits above the skirt and faces the open underside.
+  mesh.mark('Assembly_Atrium_Accent_Lenses','Angled opal behind the timber sconce shade',{atriumLamp:{
+    position:at(.170,0,-.109),target:at(.86,0,-.99),reach:2.9,intensity:.33,spotAngle:25}});
+  mesh.quad(at(.049,-.092,-.034),at(.127,-.092,.027),at(.127,.092,.027),at(.049,.092,-.034),ATRIUM_ACCENT_LENS);
 }
 
 function drawAtriumPoolLights(mesh, model, top, cell) {
@@ -117,37 +150,57 @@ function atriumMastLampStations(model, thickness) {
   });
 }
 
-// Leave an actual opening in the casing. The diffuser and its beveled
-// surround sit behind the outer curved face.
-function drawAtriumMastRecesses(mesh, inner, outer, from, to, bottom, height, color, lamps) {
-  const {width,height:opening} = ATRIUM_MAST_LAMP, half = width/(2*outer), middle = (from+to)/2,
-    holes = lamps.filter(({y})=>y+opening/2>bottom && y-opening/2<bottom+height)
-      .map(({angle,y})=>{
-        const a = middle+mod(angle-middle+Math.PI,TAU)-Math.PI;
-        return {a:a-half,b:a+half,lo:y-opening/2,hi:y+opening/2};
-      }).filter(hole=>hole.b>from && hole.a<to).sort((a,b)=>a.a-b.a);
-  const seams = [from,...holes.slice(1).map((hole,i)=>(holes[i].b+hole.a)/2),to];
-  for (let i=1;i<seams.length;i++)
-    mesh.sector(inner,outer,seams[i-1],seams[i],bottom,height,color,holes[i-1]);
+function atriumMastLampRecess(station, radius) {
+  const {angle,y}=station, {width,height,depth}=ATRIUM_MAST_LAMP,
+    c=Math.cos(angle), s=Math.sin(angle), half=height/2;
+  // In section, d+h bounds the sloping throat and d-h sets the tilted rear cap.
+  // The top lip of the opening is below the lowest point on the diffuser.
+  return {...station,radius,at:atriumLampFrame([radius*c,y,radius*s],angle),
+    low:y-half-.004,high:y+depth+half/2,halfArc:Math.asin((width/2+.018)/(radius-depth)),
+    planes:[
+      {x:-s,y:0,z:c,level:width/2},{x:s,y:0,z:-c,level:width/2},
+      {x:c,y:1,z:s,level:radius+y+half},{x:-c,y:-1,z:-s,level:-radius-y+half},
+      {x:-c,y:1,z:-s,level:2*depth-radius+y},{x:c,y:0,z:s,level:radius+.01}
+    ]};
 }
 
-function drawAtriumMastLights(mesh, lamps, radius, timber) {
-  const {width,height,depth} = ATRIUM_MAST_LAMP;
-  for (const {y,angle} of lamps) {
-    const at=(d,u,h)=>mesh.ringPoint(radius+d,angle+u/radius,y+h);
-    const corners = (d,w,h)=>[at(d,-w/2,-h/2),at(d,-w/2,h/2),at(d,w/2,h/2),at(d,w/2,-h/2)],
-      rim = corners(0,width,height), lens = corners(-depth,width-.058,height-.050);
-    mesh.mark('Assembly_Atrium_Accent_Housings','Recessed mast lamp surround');
-    for (let i=0;i<4;i++) {
-      const j = (i+1)%4;
-      mesh.quad(rim[i],rim[j],lens[j],lens[i],ATRIUM_ACCENT_FRAME);
+function drawAtriumMastRecesses(mesh, inner, outer, from, to, bottom, height, color, lamps) {
+  const middle=(from+to)/2,
+    cuts=lamps.filter(lamp=>lamp.high>bottom && lamp.low<bottom+height &&
+      angDist(lamp.angle,middle)<(to-from)/2+lamp.halfArc).map(({planes})=>planes),
+    start=cuts.length ? mesh.solid.length : 0;
+  mesh.sector(inner,outer,from,to,bottom,height,color);
+  cutAtriumSolidRegions(mesh,start,cuts);
+}
+
+function drawAtriumMastLights(mesh, lamps, timber) {
+  const {width,height,depth}=ATRIUM_MAST_LAMP, half=height/2;
+  for (const {at,radius,angle,y} of lamps) {
+    const cap=(u,s,offset=0)=>at(-depth+s/2+offset,u,depth+s/2-offset),
+      mouth=(u,s)=>{
+        const d=Math.sqrt(radius**2-u**2)-radius-.002;
+        return at(d,u,s-d);
+      };
+    mesh.mark('Assembly_Atrium_Accent_Housings','Sloping mast recess and cutoff lip');
+    for (const s of [-half,half]) {
+      for (let i=0;i<4;i++) {
+        const a=width*(i/4-.5), b=a+width/4,
+          face=[mouth(a,s),mouth(b,s),cap(b,s),cap(a,s)];
+        mesh.quad(...(s<0 ? face.reverse() : face),ATRIUM_ACCENT_FRAME);
+      }
     }
+    for (const side of [-1,1]) {
+      const u=side*width/2, face=[mouth(u,-half),mouth(u,half),cap(u,half),cap(u,-half)];
+      mesh.quad(...(side>0 ? face.reverse() : face),ATRIUM_ACCENT_FRAME);
+    }
+    mesh.quad(cap(-width/2,-half),cap(-width/2,half),cap(width/2,half),cap(width/2,-half),ATRIUM_ACCENT_FRAME);
     mesh.mark('Assembly_Atrium_Accent_Lenses','Inset mast diffuser at bridge bearing',{atriumLamp:{
-      position:at(.042,0,0),target:at(1.74,0,-1.43),reach:4.0,intensity:.35}});
-    mesh.quad(...lens,ATRIUM_ACCENT_LENS);
+      position:at(.013,0,-.013),target:at(1.66,0,-1.66),reach:4.0,intensity:.35,spotAngle:17}});
+    const w=width/2-.032, s=half-.018;
+    mesh.quad(cap(-w,-s,.002),cap(-w,s,.002),cap(w,s,.002),cap(w,-s,.002),ATRIUM_ACCENT_LENS);
     if (timber) {
       mesh.mark('Assembly_Atrium_Accent_Wash','Warm vertical wash on the CLT mast');
-      drawAtriumAccentWash(mesh,(u,v)=>at(.017,u*.84,-.70+v*.69),.26);
+      drawAtriumAccentWash(mesh,(u,v)=>mesh.ringPoint(radius+.006,angle+u*.57/radius,y-.70+v*.60),.20);
     }
   }
 }

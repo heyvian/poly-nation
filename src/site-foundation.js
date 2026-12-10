@@ -996,7 +996,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
     const start = mesh.solid.length, underside = foundation + storey.underside;
     mesh.mark('Site_Atrium_Subbase', 'Slab-on-grade on compacted granular base');
     sector(0, model.r, underside - 0.31, 0.31, stone);
-    trimAtriumFilterGround(mesh,start,poolCuts);
+    cutAtriumSolidRegions(mesh,start,poolCuts);
     if (courtyardCut) courtyardCut.trimMesh(mesh, start);
     const fillStart = mesh.solid.length, top = underside - 0.31,
       boundary = Array.from({ length: 96 }, (_, i) => siteLine(position, i * TAU / 96)(model.r)),
@@ -1009,7 +1009,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
       mesh.tri(grade(a), grade(b), centreGrade, gravel);
       mesh.quad(at(a), at(b), grade(b), grade(a), gravel);
     }
-    trimAtriumFilterGround(mesh,fillStart,poolCuts);
+    cutAtriumSolidRegions(mesh,fillStart,poolCuts);
     if (courtyardCut) courtyardCut.trimMesh(mesh, fillStart);
   }
   const ringsStart = mesh.solid.length;

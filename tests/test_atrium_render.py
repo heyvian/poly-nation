@@ -138,7 +138,7 @@ with serve_lab(root) as url, sync_playwright() as p:
       const wet = poolMesh.groups.filter(group=>group.layer==='Atrium_Filter_Water'), floor = meshBuilder();
       floor.mark('Assembly_Greenhouse_Ground');
       floor.quad([-model.r,top,-model.r],[-model.r,top,model.r],[model.r,top,model.r],[model.r,top,-model.r],rgb('#cccccc'));
-      trimAtriumFilterGround(floor,0,atriumFilterExcavations({cells}).map(outline=>siteDistrictRegion(outline).planes));
+      cutAtriumSolidRegions(floor,0,atriumFilterExcavations({cells}).map(outline=>siteDistrictRegion(outline).planes));
       const excavation = exploreGround(floor);
       const sample = ([a,b]) => {
         const n = Math.ceil(Math.hypot(...sub(a,b))/.21);

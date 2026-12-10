@@ -183,12 +183,12 @@ function atriumPoolRimInset(outline, distance) {
   });
 }
 
-function trimAtriumFilterGround(mesh, start, excavations) {
-  if (!excavations.length) return;
+function cutAtriumSolidRegions(mesh, start, regions) {
+  if (!regions.length) return;
   const source=mesh.solid.splice(start);
   for (let i=0;i<source.length;i+=30) {
     const triangle=[0,10,20].map(j=>source.slice(i+j,i+j+10));
-    for (const face of outsideDrawingRegions(triangle,excavations))
+    for (const face of outsideDrawingRegions(triangle,regions))
       for (let j=1;j+1<face.length;j++) mesh.solid.push(...face[0],...face[j],...face[j+1]);
   }
 }
@@ -631,8 +631,18 @@ function atriumMastWrapRadius(model) {
   return Math.min(inner+.21,ringRadius-width/2-.025,...bridgeEdges);
 }
 
-// Three curved CLT panels form each course around the fixed steel. Alternate
-// courses rotate by half a panel to stagger their vertical joints.
+// Keep the regular staggered panel setout except where a joint would cross a light.
+function atriumMastPanelRotation(nominal, panelAngle, bottom, top, lamps) {
+  const near=lamps.filter(lamp=>lamp.high+.028>bottom && lamp.low-.028<top),
+    local=angle=>mod(angle-nominal+panelAngle/2,panelAngle)-panelAngle/2,
+    blocks=near.map(lamp=>({angle:lamp.angle,half:lamp.halfArc+.055/lamp.radius})),
+    candidates=[0,...blocks.flatMap(({angle,half})=>[local(angle-half-.001),local(angle+half+.001)])];
+  candidates.sort((a,b)=>Math.abs(a)-Math.abs(b));
+  return nominal+(candidates.find(shift=>blocks.every(({angle,half})=>
+    Math.abs(local(angle-shift))>=half)) ?? 0);
+}
+
+// Three curved CLT panels form each course around the fixed steel.
 function drawAtriumMastTimber(mesh, model, cut, palette, lamps = []) {
   if (!model.greenhouse || palette?.mast !== 'clt') return;
   const { greenhouse, feature: { ride } } = model,
@@ -646,18 +656,28 @@ function drawAtriumMastTimber(mesh, model, cut, palette, lamps = []) {
     courseHeight = (canopy - base) / courseCount,
     panelAngle = TAU / 3,
     halfJoint = 0.015 / outer,
+    joints = Array.from({length:courseCount+1},(_,course)=>{
+      const nominal=base+course*courseHeight;
+      if (!course || course===courseCount) return nominal;
+      let joint=nominal;
+      for (const {low,high} of lamps) {
+        if (joint<low-.028 || joint>high+.028) continue;
+        joint=nominal-low<high-nominal ? low-.029 : high+.029;
+      }
+      return joint;
+    }),
     tones = ['#bc9269', '#b88d64', '#be956c', '#b58a63'].map(rgb);
   // A recessed liner closes the joints before they can expose the lattice or
   // bridge collars. It runs to the slab and stops just below the viewing cut.
   const backing = Math.min(0.032,(outer-inner)*0.5);
   if (top-base > 0.008) {
     mesh.mark('Atrium_Mast_Timber_Backing','Recessed timber behind the staggered CLT joints');
-    mesh.sector(inner-0.012,outer-backing,0,TAU,ground,Math.min(top-0.004,canopy-0.022)-ground,rgb('#775940'));
+    drawAtriumMastRecesses(mesh,inner-.012,outer-backing,0,TAU,ground,
+      Math.min(top-.004,canopy-.022)-ground,rgb('#775940'),lamps);
   }
   for (let course = 0; course < courseCount; course++) {
-    const bottom = base + course * courseHeight,
-      height = Math.min(top - bottom, courseHeight - 0.018),
-      rotation = greenhouse.axis + (course % 2) * panelAngle / 2;
+    const bottom = joints[course], height = Math.min(top,joints[course+1]-.018)-bottom,
+      rotation = atriumMastPanelRotation(greenhouse.axis+(course%2)*panelAngle/2,panelAngle,bottom,bottom+height,lamps);
     if (height <= 0) break;
     for (let panel = 0; panel < 3; panel++) {
       const start = rotation + panel * panelAngle;

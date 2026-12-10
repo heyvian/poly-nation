@@ -23,7 +23,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-10-wall-kits-mast-recesses"
+const SCENE_CACHE_EPOCH = "2026-12-10-atrium-light-cutoff"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -2720,7 +2720,7 @@ func _update_lights(at: Vector3) -> void:
 			light.light_color = Color("#ffd49a") if outside else Color("#ffead1")
 			light.light_energy = float(fixture.intensity) * (5.5*darkness if outside else 2.20)
 			light.spot_range = float(fixture.reach) * (1.11 if outside else 1.47)
-			light.spot_angle = 32.0 if outside else 51.0
+			light.spot_angle = float(fixture.get("spotAngle",32.0 if outside else 51.0))
 			light.spot_attenuation = 1.15 if outside else 0.87
 			light.shadow_enabled = i < (6 if high else 3) and current_quality > 0 and not fixture.get("accent",false)
 			if fixture.get("pendant",false):

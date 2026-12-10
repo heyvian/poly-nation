@@ -2259,8 +2259,7 @@ function drawAtriumBridgeBearing(mesh, radius, bridge, top, color, palette = nul
       r * Math.sin(heading) + along * Math.cos(heading)
     ], layer = mesh.groups.at(-1)?.layer ?? 'Assembly_Atrium_Bearings';
   mesh.mark(layer,'Fixed steel bridge bearing collar',{finishMaterial:'exposedSteel'});
-  const seam = lamps.length ? lamps[0].angle-Math.PI/4 : 0;
-  drawAtriumMastRecesses(mesh,mast-.035,mast+.19,seam,seam+TAU,bottom-.93,1.12,color,lamps);
+  drawAtriumMastRecesses(mesh,mast-.035,mast+.19,0,TAU,bottom-.93,1.12,color,lamps);
   if (palette?.timber) mesh.mark(layer,'Timber corbels under the bridge',{
     finishMap:{kind:'linear',heading,wood:true}
   });
@@ -4153,7 +4152,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
   b.atriumPoolExcavations=poolExcavations;
   mark('Reference');
   drawCraneGround(b, plane, ground, -0.22, m.crane);
-  trimAtriumFilterGround(b,b.groups.at(-1).solid,poolPlanes);
+  cutAtriumSolidRegions(b,b.groups.at(-1).solid,poolPlanes);
   if (view.grid) {
     const gridCol = rgb('#d3d9ce'), end = extent + 10;
     for (let i = -Math.ceil(extent / 10) * 10; i <= extent + 10; i += 10) {
@@ -4174,7 +4173,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
   mark('Infinite_Rinse_Greenhouse');
   const greenhouseLevel = m.greenhouse ? dockWalkLevel(buildStorey(m,0))-ATRIUM_WALK_FINISH_DEPTH : 0.3;
   sector(0, m.r, 0, TAU, 0.19, greenhouseLevel - 0.19, rgb(atrium ? '#c4b7a1' : '#c8d7c2'));
-  trimAtriumFilterGround(b,b.groups.at(-1).solid,poolPlanes);
+  cutAtriumSolidRegions(b,b.groups.at(-1).solid,poolPlanes);
   // Fitted biofiltration beds and paths within the central courtyard.
   const rr = m.r;
   if (m.greenhouse) {

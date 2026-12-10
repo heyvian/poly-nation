@@ -41,7 +41,7 @@ function makeRenderLighting(model, seed = 0, studioDetail = false) {
   for (const fixture of lobbyChandeliers(model))
     lamp(0,fixture.radius,fixture.angle,7.2,.83,'chandelier');
   for (const {f,angle} of atriumMastLampStations(model))
-    lamp(f-1,model.feature.ride.towerRadius+.68,angle,4.45,.23,'accent');
+    lamp(f-1,model.feature.ride.towerRadius+1.55,angle,2.9,.20,'accent');
   for (const bridge of model.circulation.bridges ?? []) {
     const {heading,offset,width} = bridge, span = Math.sqrt(model.r**2-offset**2);
     for (const along of [-.72,-.34,0,.34,.72]) for (const side of [-1,1]) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.61 and web
+
+- Recess the four mast downlights at each walkway bearing in sloped pockets, and shift the timber joints to clear the openings.
+- Shield the atrium wall downlights with shaped timber shades. Aim both sets of fixtures down and hide their diffusers from level sightlines.
+
 ## Studio 1.0.60 and web
 
 - Print the atrium-facing walls separately from the core. Give them their own filament plates in full and section kits at every listed scale.
