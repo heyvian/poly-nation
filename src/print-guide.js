@@ -118,7 +118,8 @@ function printAssemblyGuidePDF(kit) {
     'Lay the numbered base tiles on a flat surface. Dry-fit each core level by its sector seams and align the floor stack. Leave the mast receiver accessible. Use assembly.svg and parts.csv to identify each piece.');
   note('4. Fit the docks, modules and atrium',
     kit.inserts?.length
-      ? 'Match trays and modules by level and bay. Cut and fit the selected clear panes while their seats are accessible. Dry-fit the roof, boarding deck and mast in their numbered positions.'
+      ? 'Match trays and modules by level and bay. Cut and fit the selected clear panes while their seats are accessible. Dry-fit the roof, boarding deck and mast in their numbered positions.' +
+        (kit.detail === 'assembly' ? ' Fit the window bays, heat pipes, curved stairs and atrium guards before stacking the next floors.' : '')
       : 'Match the modules or trays by level and bay. Dry-fit the mast and any supplied roof or ride parts before fastening tiers together.');
   note('5. Check the overhead parts',
     'Fit rails and their supports where supplied. Run the test shoe across the joints before mounting the gantry. Keep adhesive clear of all running surfaces and removable parts.');

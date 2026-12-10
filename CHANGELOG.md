@@ -1,5 +1,10 @@
 # Changelog
 
+## Web fabrication kit
+
+- Build Assembly room partitions, corridor and shared-lobby openings, window bays, atrium guards and heat pipes from the fitted design. Print the curved atrium stairs between their actual landing levels.
+- Add raised X-bracing to the Assembly mast above the roof and identify the retained climbing wall in the section preview.
+
 ## Studio 1.0.41
 
 - Add printable half-section models with two perpendicular cuts and a choice of retained side. Include the fitted atrium bridges and, where available, the canal stair and dock.

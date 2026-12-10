@@ -933,6 +933,19 @@ function coreRoomBayFaces(radius, {start,end,projection,shape}, point) {
   return [back[0],...front,back[1]];
 }
 
+function coreRoomOpenings(model, room, detail, storey, climbing) {
+  const clearHeight = storey.soffit - storey.base,
+    { angle, half } = coreRoomCorridorDoor(room),
+    directEntry = !room.sharedLobby || detail?.directEntry,
+    doorHead = Math.min(2.15, clearHeight - .08);
+  return {
+    doorHead, lobbyHead: Math.min(2.3, clearHeight - .08),
+    door: directEntry ? { start: angle - half, end: angle + half,
+      bottom: storey.base, top: storey.base + doorHead } : null,
+    windows: coreRoomWindows(model, room, detail?.use, storey, room.facadeFacing && directEntry ? half : 0, climbing)
+  };
+}
+
 function drawCoreRoomBay(mesh,point,low,high,window,name) {
   const {start,end,bottom,top,shape} = window, [left,frontLeft,frontRight,right] = coreRoomBayFaces(low,window,point),
     shell = [point(high,start,0),frontLeft,frontRight,point(high,end,0)],
@@ -1300,11 +1313,10 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       for (const [index,room] of model.rooms.entries()) {
         if (room.f !== f || room.R - room.r < 0.16) continue;
         markProgrammeRoom(partitionLayer, room);
-        const wall = Math.min(0.12,(room.R-room.r)/4), { angle: door, half: doorway } = coreRoomCorridorDoor(room),
+        const wall = Math.min(0.12,(room.R-room.r)/4),
           [low,high] = room.facadeFacing ? [room.r,room.r+wall] : [room.R-wall,room.R],
-          detail = roomUses.get(room), directEntry = !room.sharedLobby || detail?.directEntry,
-          doorHead = Math.min(2.15,clearHeight-.08),
-          openings = coreRoomWindows(model,room,detail?.use,storey,room.facadeFacing && directEntry ? doorway : 0,atriumClimbing),
+          detail = roomUses.get(room),
+          { door: opening, doorHead, lobbyHead, windows: openings } = coreRoomOpenings(model,room,detail,storey,atriumClimbing),
           wallColor = preview.programColors && PROGRAMS[room.id] ? rgb(PROGRAMS[room.id].color) : partition,
           floorEdge = layers.slabs ? y : base,
           leaf = (a,b,from,to,bottom,top) => {
@@ -1322,8 +1334,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         // door openings. Keep the room and shared-lobby passages at their fitted sizes.
         if (!room.facadeFacing)
           wallSpan(room.r,room.r+wall,room.r<=model.r+.001 ? floorEdge : base,openings);
-        const opening = directEntry ? { start:door-doorway,end:door+doorway,bottom:base,top:base+doorHead } : null,
-          corridorBase = room.facadeFacing && room.r<=model.r+.001 ? floorEdge : base,
+        const corridorBase = room.facadeFacing && room.r<=model.r+.001 ? floorEdge : base,
           corridorOpenings = room.facadeFacing ? openings.slice() : [];
         if (opening) corridorOpenings.push(opening);
         corridorOpenings.sort((a,b)=>a.start-b.start);
@@ -1354,9 +1365,9 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           const from = portal.r-portal.width/2, to = portal.r+portal.width/2;
           sideWall(room.r,from,base,soffit);
           sideWall(to,outside,base,soffit);
-          const head = Math.min(2.3,clearHeight-.08), ends = angle === room.start ? [to,from] : [from,to];
-          sideWall(from,to,base+head,soffit);
-          drawCoreRoomDoor(mesh,index+'/lobby',...ends.map(r => point(r,angle,base)),head,
+          const ends = angle === room.start ? [to,from] : [from,to];
+          sideWall(from,to,base+lobbyHead,soffit);
+          drawCoreRoomDoor(mesh,index+'/lobby',...ends.map(r => point(r,angle,base)),lobbyHead,
             detail?.name ?? PROGRAMS[room.id]?.name,preview.planSymbols);
           markProgrammeRoom(partitionLayer, room);
         }

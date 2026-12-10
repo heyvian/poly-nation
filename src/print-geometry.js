@@ -124,6 +124,8 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
     }
     if (!section) throw failure;
     const retained = new Set(parts.filter(part => !part.clipped).map(part => part.id));
+    if (pendingParts.some(part => part.id === 'climb-atrium') && !ids.has('climb-atrium'))
+      warnings.push('The atrium climbing wall is on the removed half. Choose the opposite half to include it.');
     const uncut = inserts.filter(insert => retained.has(insert.partId));
     inserts.length = 0;
     inserts.push(...uncut);
@@ -140,6 +142,6 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
   const placedBounds = parts.filter(part => !part.guide).map(part => [part.assemblyBounds.min, part.assemblyBounds.max]),
     overall = printBounds(placedBounds), dimensions = sub(overall.max, overall.min);
   return { parts, denominator, detail, section, limit, clearance, minWall, warnings, instructions, inserts, dimensions,
-    seed: state.seed, runway: section ? null : model.crane?.runway ?? null,
+    seed: model.seed ?? state.seed, runway: section ? null : model.crane?.runway ?? null,
     siteLinked: Boolean(model.sitePlan), floors: model.layers.length, slotCount: model.slotN };
 }

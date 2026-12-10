@@ -36,12 +36,32 @@ function printAtriumCircle(radius, stations, profile = (_, r) => r) {
   });
 }
 
+function printMastTrussProfiles({ start, end, shaft, bore, minWall, stations }) {
+  const transition = minWall, run = end - start - 2 * transition;
+  if (run < 4 * minWall) return [];
+  const bays = Math.max(1, Math.round(run / (1.65 * shaft))), samples = 8,
+    relief = Math.min(minWall * .94, (shaft - bore - minWall) / 2),
+    pitch = TAU / 6, score = distance => clamp(1 - distance / .20, 0, 1),
+    round = printAtriumCircle(shaft, stations);
+  const panels = Array.from({ length: bays * samples + 1 }, (_, i) => {
+    const z = start + transition + run * i / (bays * samples), t = (i % samples) / samples,
+      ring = printAtriumCircle(shaft, stations, theta => {
+        const u = mod(theta / pitch + 1e-8, 1),
+          chord = score(Math.min(u, 1 - u)), brace = Math.max(score(Math.abs(u - t)), score(Math.abs(u - (1 - t)))),
+          tie = i % samples === 0 ? .84 : 0;
+        return shaft - relief * (1 - Math.max(chord, brace, tie));
+      });
+    return [z, ring];
+  });
+  return [[start, round], ...panels, [end, round]];
+}
+
 // Key the stacked tower to its foundation and keep its bore open. Slide each
 // deck or collar onto the appropriate section before adding the section above.
 function printAtriumMast(ctx, ride) {
   const { mm, model, detail, minWall, clearance, limit, add, warnings, instructions } = ctx,
     height = mm(ride.height), nominal = mm(ride.towerRadius), shaft = Math.max(nominal, 4.8),
-    stations = 36, relief = detail === 'structure' ? 0.32 : 0,
+    stations = detail === 'assembly' ? 72 : 36, relief = detail === 'structure' ? 0.32 : 0,
     bore = Math.max(0.88, shaft - 3.88),
     spigot = shaft - minWall - relief - clearance,
     keyDepth = minWall * 0.34,
@@ -74,14 +94,18 @@ function printAtriumMast(ctx, ride) {
       label = String(i + 1).padStart(2, '0'),
       foot = i ? insertion : firstInsertion,
       shoulder = shaft - spigot + 0.12,
+      bracing = detail === 'assembly' ? printMastTrussProfiles({ shaft, bore, minWall, stations,
+        start: Math.max(start + shoulder + keyDepth, mm(ride.roofLevel)) + minWall,
+        end: end - (i < cuts - 1 ? insertion + clearance : 0) - minWall }) : [],
       outer = [[start - foot, profile(spigot, 'key')], [start, profile(spigot, 'key')],
-        [start + shoulder + keyDepth, profile(shaft, 'shaft')], [end, profile(shaft, 'shaft')]],
+        [start + shoulder + keyDepth, profile(shaft, 'shaft')], ...bracing, [end, profile(shaft, 'shaft')]],
       inner = [[start - foot, profile(bore)]];
     if (i < cuts - 1) inner.push([end - insertion - clearance, profile(bore)],
       [end - insertion - clearance, profile(socket, 'key')], [end, profile(socket, 'key')]);
     else inner.push([end, profile(bore)]);
     add(`mast-section-${label}`, 'Mast', `Sensor mast section ${i + 1} of ${cuts}`, printAtriumSleeve(outer, inner),
       { notes: ['Print upright with a 6–8 mm brim. The bore remains open through the stack.',
+        ...(bracing.length ? ['The exposed upper shaft carries raised X-bracing on a continuous printable sleeve.'] : []),
         'Fit the lower flat-sided key into its receiver. Work from the base up and clear brim residue before assembly.'] });
   }
   instructions.push('Dry-fit the mast sections in numerical order. Fit the boarding deck and swing crown onto their own sections before joining the sections above them.');
@@ -173,6 +197,57 @@ function printAtriumBridge(ctx, bridge, mast) {
     [[seat - skin, ring(support)], [seat, ring(support)]], [[seat - skin, ring(bore)], [seat, ring(bore)]]
   ), { notes: [`Slide onto the mast and set the top at ${seat.toFixed(1)} mm above the atrium ground datum.`,
     'Use the bridge itself to set the bearing height before fixing the collar.' ] });
+}
+
+function printAtriumStair(ctx, stair, index) {
+  const { model, mm, minWall, clearance, add } = ctx,
+    { start, end, direction } = atriumStairAngles(stair),
+    high = mm(buildStorey(model, stair.f).base), low = mm(buildStorey(model, stair.f - 1).base),
+    rise = (high - low) / stair.risers, depth = Math.max(minWall + rise, mm(.38)),
+    inner = mm(model.r - stair.width - .06), rim = mm(model.r) - clearance / 2,
+    outer = Math.min(rim, mm(model.r - .06)),
+    along = [stair.top - direction * stair.half, ...Array.from({ length: stair.risers }, (_, i) =>
+      start + (end - start) * i / (stair.risers - 1)), stair.bottom + direction * stair.half],
+    treadTops = along.slice(0, -1).map((_, i) => high - i * rise),
+    angles = direction < 0 ? along.slice().reverse() : along,
+    tops = direction < 0 ? treadTops.reverse() : treadTops,
+    guardHeight = mm(1.1),
+    levels = printBuildingStations(low - depth, high + guardHeight, Infinity,
+      tops.flatMap(z => [z - depth, z, z + guardHeight])),
+    heading = (start + end) / 2, rotate = printBuildingRotate(-heading),
+    edge = inner + minWall, outside = outer - minWall,
+    radii = printBuildingStations(inner, rim, Infinity, [edge, outside, outer]),
+    triangles = printBuildingCells(radii.length - 1, angles.length - 1, levels.length - 1,
+      (i, j, k) => rotate([...printPolar(radii[i], angles[j]), levels[k]]), (i, j, k) => {
+        const z = (levels[k] + levels[k + 1]) / 2, r = (radii[i] + radii[i + 1]) / 2,
+          landing = j === 0 || j === tops.length - 1,
+          guard = r < edge || !landing && r > outside && outside - edge > minWall;
+        return (r < outer || landing) && z > tops[j] - depth && z < tops[j] + (guard ? guardHeight : 0);
+      }, true);
+  add(`atrium-stair-l${stair.f + 1}-${index + 1}`, 'Atrium stairs',
+    `Levels ${stair.f}–${stair.f + 1} · ${stair.canal ? 'canal-side' : 'curved'} atrium stair`, triangles,
+    { assembly: printBuildingRotate(heading), notes: ['Check support under the flight in your slicer. Seat the landings against the edges of the two numbered floors.'] });
+}
+
+function printAtriumGuards(ctx) {
+  const { model, mm, minWall, limit, add } = ctx, radius = mm(model.r),
+    inset = minWall / (2 * radius);
+  for (let f = 1; f < model.layers.length; f++) {
+    const base = mm(buildStorey(model, f).base);
+    for (const [i, [a, b]] of atriumGuardSpans(model, f).entries()) {
+      const start = a + inset, end = b - inset, run = (end - start) * radius;
+      if (run < 2 * minWall) continue;
+      const pieces = Math.ceil(run / (limit - 4 * minWall));
+      for (let j = 0; j < pieces; j++) {
+        const low = start + (end - start) * j / pieces, high = start + (end - start) * (j + 1) / pieces,
+          angles = printBuildingStations(low, high, Math.min(.065, 5 / radius)),
+          rim = (r, points) => points.map(angle => printPolar(mm(coreBoundaryRadius(model, r / mm(1), angle)), angle)),
+          outline = [...rim(radius, angles), ...rim(radius + minWall, angles.slice().reverse())];
+        add(`atrium-guard-l${f + 1}-${i + 1}-${j + 1}`, 'Atrium guards', `Level ${f + 1} · atrium edge guard ${i + 1}.${j + 1}`,
+          printExtrude(outline, base, base + mm(1.1)), { notes: ['Print on its flat lower edge. Register the curved guard to the matching gallery edge.'] });
+      }
+    }
+  }
 }
 
 function printAtriumCanopy(ctx, ride, mast) {
@@ -282,11 +357,87 @@ function printClimbingWalls(ctx) {
   }
 }
 
+// The exposed spool prints on the flat of an octagonal profile. Keep the
+// bends and wall connections in the fitted position in the assembled preview.
+function printAtriumHeatSpool(ctx, id, label, points, diameter, across, up) {
+  const along = unit(across), sideways = cross(up, along), anchor = points[0],
+    path = points.map(point => [along, sideways, up].map(axis => dot(sub(point, anchor), axis))),
+    width = Math.max(ctx.minWall, ctx.mm(diameter)), sides = 8,
+    assembly = ([x, y, z]) => anchor.map((v, i) => v + x * along[i] + y * sideways[i] + z * up[i]);
+  const rings = path.map((p, i) => {
+    const a = path[i - 1] ?? p, b = path[i + 1] ?? p,
+      before = unit(sub(p, a)), after = unit(sub(b, p)),
+      direction = unit(before.map((v, j) => v + after[j])),
+      side = unit(cross([0, 0, 1], direction)), normal = cross(direction, side);
+    return Array.from({ length: sides }, (_, j) => {
+      const angle = (j + .5) * TAU / sides;
+      return p.map((v, k) => v + width / 2 * (Math.cos(angle) * side[k] + Math.sin(angle) * normal[k]));
+    });
+  });
+  let start = 0, piece = 1;
+  while (start < rings.length - 1) {
+    let end = start + 1, length = Math.hypot(...sub(path[end], path[start]));
+    while (end < rings.length - 1) {
+      const reach = Math.hypot(...sub(path[end + 1], path[end]));
+      if (length + reach + 2 * width > ctx.limit) break;
+      length += reach;
+      end++;
+    }
+    const triangles = [], first = rings[start], last = rings[end];
+    for (let j = 1; j < sides - 1; j++) triangles.push([first[0], first[j + 1], first[j]], [last[0], last[j], last[j + 1]]);
+    for (let i = start + 1; i <= end; i++) for (let j = 0; j < sides; j++) {
+      const k = (j + 1) % sides, a = rings[i - 1], b = rings[i];
+      triangles.push([a[j], a[k], b[k]], [a[j], b[k], b[j]]);
+    }
+    const suffix = start || end < rings.length - 1 ? `-${piece++}` : '';
+    ctx.add(id + suffix, 'Atrium heat pipes', label + (suffix ? ` · piece ${piece - 1}` : ''), triangles, { assembly,
+      notes: ['Print on the flat face. Align the returns with the Infinite Rinse wall shown in the assembly plan.'] });
+    start = end;
+  }
+}
+
+function printAtriumHeat(ctx) {
+  const { model, mm } = ctx, r = model.r,
+    point = (a, y, depth) => [...printPolar(mm(r - depth), a), mm(y)];
+  for (const { f, base, bays, links, risers } of atriumHeatLayout(model)) {
+    const level = f + 1;
+    for (const [i, bay] of bays.entries()) {
+      const { angleAt, pipes } = atriumHeatRoomAssembly(model, f, i, bay);
+      for (const [j, { left, right, height, exit, depth, diameter }] of pipes.entries()) {
+        const points = [[left, height, 0], [left, height, depth], [right, height, depth], [right, exit, 0]]
+          .map(([x, y, d]) => point(angleAt(x), base + y, d));
+        printAtriumHeatSpool(ctx, `heat-room-l${level}-${i + 1}-${j + 1}`,
+          `Level ${level} · IR room ${i + 1} ${j ? 'return' : 'supply'}`, points, diameter,
+          sub(points[2], points[1]), [0, 0, Math.sign(exit - height) || 1]);
+      }
+    }
+    for (const [i, link] of links.entries()) for (const [j, { start, end, height, diameter }] of link.pipes.entries()) {
+      const count = Math.ceil((end - start) * r / 3.1), y = base + height,
+        points = [point(start, y, 0), ...Array.from({ length: count + 1 }, (_, k) =>
+          point(start + (end - start) * k / count, y, ATRIUM_HEAT_MAIN.depth)), point(end, y, 0)];
+      printAtriumHeatSpool(ctx, `heat-main-l${level}-${i + 1}-${j + 1}`,
+        `Level ${level} · IR ${j ? 'return' : 'supply'} main ${i + 1}`, points, diameter,
+        sub(points.at(-2), points[1]), [0, 0, 1]);
+    }
+    for (const [i, { angle, toBase, diameter, inlet, outlet, depth }] of risers.entries()) {
+      const low = base + inlet, high = toBase + outlet,
+        points = [point(angle, low, 0), point(angle, low, depth), point(angle, high, depth), point(angle, high, 0)];
+      printAtriumHeatSpool(ctx, `heat-riser-l${level}-${i + 1}`, `Levels ${level}–${level + 1} · IR riser ${i + 1}`,
+        points, diameter, [0, 0, 1], [Math.sin(angle), Math.cos(angle), 0]);
+    }
+  }
+}
+
 function planPrintAtrium(ctx) {
   const ride = ctx.model.feature.ride, mast = printAtriumMast(ctx, ride);
   printAtriumSwings(ctx, ride, mast);
   printClimbingWalls(ctx);
+  if (ctx.detail === 'assembly') {
+    printAtriumHeat(ctx);
+    printAtriumGuards(ctx);
+  }
   if (ctx.detail === 'massing' && !ctx.section) return;
   for (const bridge of ctx.model.circulation.bridges ?? []) printAtriumBridge(ctx, bridge, mast);
+  for (const [i, stair] of (ctx.model.circulation.stairs ?? []).entries()) printAtriumStair(ctx, stair, i);
   printAtriumCanopy(ctx, ride, mast);
 }

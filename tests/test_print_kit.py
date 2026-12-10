@@ -343,6 +343,52 @@ def verify_canal_variant(page):
     assert all(checks.values()), checks
 
 
+def verify_fitted_atrium(page):
+    checks = page.evaluate('''() => {
+      restoreProjectInputs(structuredClone(POLY_NATION_DEFAULT_PROJECT));
+      const m = siteWorkspace.designModel(model), denominator = 250, mm = x => x * 1000 / denominator,
+        kit = generatePrintKit(m, { denominator, detail: 'assembly' }),
+        groups = new Set(kit.parts.map(part => part.group)), core = kit.parts.filter(part => part.group === 'Core'),
+        uses = coreProgrammePlans(m), floor = m.rooms.find(room => room.f > 1 && !room.facadeFacing && !room.sharedLobby).f,
+        walls = core.filter(part => part.id.startsWith(`core-level-${floor + 1}-`)).flatMap(part => {
+          const { origin, x, y, z } = part.placement;
+          return part.triangles.map(face => face.map(([a, b, c]) => origin.map((p, i) => p + a * x[i] + b * y[i] + c * z[i])));
+        });
+      // Count crossings above a point in the finished sector mesh. A door
+      // centre and its jamb must differ below the head, then both be solid above it.
+      function solidAt(radius, angle, z) {
+        const [x, y] = printPolar(mm(coreBoundaryRadius(m, radius, angle)), angle), hits = new Set();
+        for (const [a, b, c] of walls) {
+          const u = sub(b, a), v = sub(c, a), area = u[0] * v[1] - u[1] * v[0];
+          if (Math.abs(area) < 1e-8) continue;
+          const s = ((x - a[0]) * v[1] - (y - a[1]) * v[0]) / area,
+            t = (u[0] * (y - a[1]) - u[1] * (x - a[0])) / area;
+          if (s < -1e-7 || t < -1e-7 || s + t > 1 + 1e-7) continue;
+          const height = a[2] + u[2] * s + v[2] * t;
+          if (height > mm(z)) hits.add(Math.round(height * 10000));
+        }
+        return hits.size % 2 === 1;
+      }
+      const storey = buildStorey(m, floor), rooms = m.rooms.filter(room => room.f === floor && !room.facadeFacing && !room.sharedLobby),
+        doors = rooms.filter(room => {
+          const { door } = coreRoomOpenings(m, room, uses.get(room), storey, planAtriumClimbing(m)),
+            r = room.R - kit.minWall / mm(1) / 2, angle = (door.start + door.end) / 2,
+            jamb = (room.start + door.start) / 2;
+          return !solidAt(r, angle, storey.base + 1) && solidAt(r, jamb, storey.base + 1) &&
+            solidAt(r, angle, door.top + .14);
+        }).length;
+      return {
+        doorwayGeometry: doors >= 2,
+        fittedDetails: ['Atrium window bays', 'Atrium heat pipes', 'Atrium stairs', 'Atrium guards'].every(group => groups.has(group)),
+        glazing: kit.inserts.some(insert => insert.partId.startsWith('atrium-bay-')),
+        climb: kit.parts.some(part => part.id === 'climb-atrium'),
+        truss: kit.parts.some(part => part.id.startsWith('mast-section-') && part.notes.some(note => note.includes('X-bracing'))),
+        miniSectors: core.every(part => Math.max(...part.size) < 175)
+      };
+    }''')
+    assert all(checks.values()), checks
+
+
 def run():
     root = Path(__file__).resolve().parents[1]
     with serve_lab(root) as url, sync_playwright() as playwright:
@@ -456,6 +502,7 @@ def run():
                 touches_cut |= abs(nearest - offset) < BED_TOLERANCE_MM
             assert touches_cut
 
+        verify_fitted_atrium(page)
         assert not errors, errors
         mobile = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
         mobile.goto(url)

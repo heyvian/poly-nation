@@ -159,14 +159,93 @@ function printSeparateDryCorners(cells, wrapped) {
   } while (trimmed);
 }
 
-function printBuildingRing(ctx, floor, active, cuts, grid) {
+// Wall ends beside a clipped canal edge can touch another wall only at a
+// corner. Remove the smaller patch to make that edge printable.
+function printSeparateWallCorners(cells, radii, angles, wrapped) {
+  const rows = angles.length - 1;
+  for (let level = 0; level < cells[0][0].courses.length; level++) {
+    let trimmed;
+    do {
+      trimmed = false;
+      for (let i = 1; i < cells.length; i++) for (let j = Number(!wrapped); j < rows; j++) {
+        const p = mod(j - 1, rows),
+          a = cells[i - 1][p].courses, b = cells[i - 1][j].courses,
+          c = cells[i][p].courses, d = cells[i][j].courses,
+          inner = (radii[i] - radii[i - 1]) * (radii[i] + radii[i - 1]),
+          outer = (radii[i + 1] - radii[i]) * (radii[i + 1] + radii[i]),
+          left = angles[p + 1] - angles[p], right = angles[j + 1] - angles[j],
+          patch = a[level] && d[level] && !b[level] && !c[level] ? (inner * left < outer * right ? a : d)
+            : b[level] && c[level] && !a[level] && !d[level] ? (inner * right < outer * left ? b : c) : null;
+        if (!patch) continue;
+        patch[level] = false;
+        trimmed = true;
+      }
+    } while (trimmed);
+  }
+}
+
+function printCoreInterior(ctx, floor, roof, top, next, roomUses, climbing, slidePortals) {
+  if (roof || ctx.detail !== 'assembly') return { walls: [], bays: [] };
+  const { model, mm, minWall } = ctx, storey = buildStorey(model, floor),
+    thickness = minWall / mm(1), walls = [], bays = [], wallRuns = new Map(),
+    keepHeight = value => clamp(mm(value), top, next);
+  function addWall(low, high, from, to, bottom, head) {
+    const start = clamp(mm(low), mm(model.r), mm(model.R)), end = clamp(mm(high), mm(model.r), mm(model.R)),
+      base = keepHeight(bottom), cap = head >= storey.soffit - 1e-7 ? next : keepHeight(head);
+    if (end - start > 0.001 && cap - base > 0.001 && to - from > 0.00001)
+      walls.push({ start, end, center: (from + to) / 2, half: (to - from) / 2, base, cap });
+  }
+  for (const { span, y, height } of coreFacadeSpans(model, floor, storey, slidePortals))
+    addWall(model.R - Math.max(thickness, facadeThickness(model)), model.R, ...span, y, y + height);
+  for (const [index, room] of model.rooms.entries()) {
+    if (room.f !== floor || room.R - room.r < .16) continue;
+    const { door, lobbyHead, windows } = coreRoomOpenings(model, room, roomUses.get(room), storey, climbing),
+      wall = Math.min(room.R - room.r, thickness),
+      span = (low, high, openings) => coreRoomWallCourses(room.start, room.end, storey.base, storey.soffit,
+        openings, (from, to, base, cap) => addWall(low, high, from, to, base, cap)),
+      corridor = room.facadeFacing ? windows.slice() : [];
+    if (door) corridor.push(door);
+    corridor.sort((a, b) => a.start - b.start);
+    span(room.r, room.r + wall, room.facadeFacing ? corridor : windows);
+    if (!room.facadeFacing) span(room.R - wall, room.R, corridor);
+    for (const angle of [room.start, room.end]) {
+      const half = wall / (room.r + room.R), portal = room.sharedLobby,
+        leaf = (low, high, bottom) => addWall(low, high, angle - half, angle + half, bottom, storey.soffit);
+      if (portal && angDist(angle, portal.angle) < 1e-7) {
+        const from = clamp(portal.r - portal.width / 2, room.r, room.R),
+          to = clamp(portal.r + portal.width / 2, room.r, room.R);
+        leaf(room.r, from, storey.base);
+        leaf(to, room.R, storey.base);
+        leaf(from, to, storey.base + lobbyHead);
+      } else leaf(room.r, room.R, storey.base);
+    }
+    for (const [radius, inner] of [[room.r, true], ...(!room.facadeFacing ? [[room.R, false]] : [])]) {
+      const key = `${inner}/${radius.toFixed(4)}`;
+      if (!wallRuns.has(key)) wallRuns.set(key, { radius, inner, rooms: [] });
+      wallRuns.get(key).rooms.push(room);
+    }
+    for (const [windowIndex, window] of windows.entries())
+      if (window.projection) bays.push({ index, windowIndex, room, window,
+        sill: keepHeight(window.bottom), head: keepHeight(window.top) });
+  }
+  const clearArcs = atriumHeatClearArcs(model, floor);
+  for (const { radius, inner, rooms } of wallRuns.values()) {
+    const joints = coreRoomWallJoints(rooms, radius),
+      spans = inner && Math.abs(radius - model.r) < .002 ? intersectRoomArcs(joints, clearArcs) : joints;
+    for (const [a, b] of spans) addWall(inner ? radius : radius - thickness, inner ? radius + thickness : radius,
+      a, b, storey.base, storey.soffit);
+  }
+  return { walls, bays };
+}
+
+function printBuildingRing(ctx, floor, active, cuts, grid, roomUses, climbing, slidePortals) {
   const { model, detail, mm, minWall, limit, clearance } = ctx,
     metres = mm(1), roof = floor === model.layers.length,
     top = roof ? mm(model.roofPlan.y) : printFloorBounds(ctx, floor).top,
     slab = roof ? { top, bottom: top - Math.max(minWall, mm(model.slabThickness)) } : printFloorBounds(ctx, floor),
     next = roof ? top : floor + 1 < model.layers.length ? printFloorBounds(ctx, floor + 1).bottom
       : mm(model.roofPlan.y) - Math.max(minWall, mm(model.slabThickness)),
-    levels = roof ? [slab.bottom, top] : [slab.bottom, slab.socketBottom, slab.socketTop, top, next],
+    { walls, bays } = printCoreInterior(ctx, floor, roof, top, next, roomUses, climbing, slidePortals),
     socket = printKitSocket(ctx), inner = mm(model.r), outer = mm(model.R),
     wall = Math.max(minWall, mm(facadeThickness(model))),
     rim = Math.max(inner + minWall, outer - socket.depth - clearance),
@@ -192,6 +271,7 @@ function printBuildingRing(ctx, floor, active, cuts, grid) {
     slices = Math.ceil((outer - inner) / (limit * 0.72));
   for (let segment = 0; segment < cuts.length - 1; segment++) {
     const a = cuts[segment], b = cuts[segment + 1], heading = (a + b) / 2,
+      spans = walls.filter(({ center, half }) => angDist(center, heading) < (b - a) / 2 + half),
       features = coreFaceDividers(coreOutline(model), a, b),
       angular = (at, half) => {
         for (const target of [at - half, at + half]) {
@@ -205,6 +285,7 @@ function printBuildingRing(ctx, floor, active, cuts, grid) {
     }
     for (const [angle, half] of lobby) angular(angle, half);
     for (const [angle, half] of bridgeOpenings) angular(angle, half);
+    for (const { center, half } of spans) angular(center, half);
     if (!roof && detail === 'structure') for (const zone of supportZones) angular(zone.angle, zone.half);
     const angles = printBuildingStations(a, b, Math.min(0.065, 7 / outer), features),
       rotate = printBuildingRotate(-heading),
@@ -218,7 +299,10 @@ function printBuildingRing(ctx, floor, active, cuts, grid) {
         details = [inner + wall, inner + wall + minWall, outer - wall, rim, plazaGalleries],
         spacing = floor === 0 && model.sitePlan?.anchor ? 5 : Infinity;
       if (detail === 'structure') for (const { start, end } of supportZones) details.push(start, end);
-      const radii = printBuildingStations(r, R, spacing, details),
+      const levels = roof ? [slab.bottom, top] : [slab.bottom, slab.socketBottom, slab.socketTop,
+          ...printBuildingStations(top, next, Infinity, spans.flatMap(({ base, cap }) => [base, cap]))],
+        radii = printBuildingStations(r, R, spacing, [...details, ...spans.flatMap(({ start, end }) => [start, end])]),
+        bodyMidpoints = levels.slice(3, -1).map((z, k) => (z + levels[k + 4]) / 2),
         cell = radii.slice(0, -1).map((value, i) => angles.slice(0, -1).map((angle, j) => {
           const radius = (value + radii[i + 1]) / 2, azimuth = (angle + angles[j + 1]) / 2,
             within = (center, half) => angDist(center, azimuth) < half,
@@ -226,20 +310,22 @@ function printBuildingRing(ctx, floor, active, cuts, grid) {
             lobbyVoid = lobby.some(([center, half]) => within(center, half)),
             insideSlab = !wet && !(floor === 1 && lobbyVoid && radius < plazaGalleries),
             keyway = radius >= rim && openings.some((port) => within(port.angle, port.inset)),
-            inWall = radius < inner + wall || radius > outer - wall,
             bridge = radius < inner + wall + minWall && bridgeOpenings.some(([center, half]) => within(center, half)),
-            door = (radius > outer - wall && openings.some((port) => within(port.angle, port.half))) || bridge,
             column = supportZones.some((zone) => radius > zone.start && radius < zone.end && within(zone.angle, zone.half));
           return { insideSlab, keyway,
-            body: !lobbyVoid && !bridge && (detail === 'massing' || detail === 'assembly' && inWall && !door || detail === 'structure' && column) };
+            walls: spans.filter(({ start, end, center, half }) => radius > start && radius < end && within(center, half)),
+            body: !lobbyVoid && !bridge && (detail === 'massing' || detail === 'structure' && column) };
         }));
       if (floor === 0 && model.sitePlan?.anchor) printSeparateDryCorners(cell, cuts.length === 2);
+      for (const row of cell) for (const q of row) q.courses = bodyMidpoints.map(z => q.insideSlab &&
+        (q.body || q.walls.some(({ base, cap }) => z > base && z < cap)));
+      if (spans.length) printSeparateWallCorners(cell, radii, angles, cuts.length === 2);
       const triangles = printBuildingCells(radii.length - 1, angles.length - 1, levels.length - 1,
           (i, j, k) => basePoint(radii[i], angles[j], levels[k]), (i, j, k) => {
-            const { insideSlab, body, keyway } = cell[i][j];
+            const { insideSlab, keyway, courses } = cell[i][j];
             if (!insideSlab) return false;
             if (k === 1 && keyway) return false;
-            return k < 3 || body;
+            return k < 3 || courses[k - 3];
           }, true, cuts.length === 2);
       if (!triangles.length) continue;
       const tag = roof ? 'roof' : `level-${floor + 1}`,
@@ -250,6 +336,40 @@ function printBuildingRing(ctx, floor, active, cuts, grid) {
             ...(roof ? ['The atrium opening stays clear of printed glazing.'] : ['Use the numbered floor and sector for assembly.'])] });
     }
   }
+  for (const bay of bays) printCoreWindowBay(ctx, bay);
+}
+
+function printCoreWindowBay(ctx, { index, windowIndex, room, window, sill, head }) {
+  const { model, minWall, mm, clearance, inserts, add } = ctx,
+    point = coreOutline(model)?.point ?? ((r, a, y) => [r * Math.cos(a), y, r * Math.sin(a)]),
+    [left, frontLeft, frontRight, right] = coreRoomBayFaces(room.r, window, point).map(([x, y, z]) => [mm(x), -mm(z), mm(y)]),
+    back = drawingMix(left, right, .5), front = drawingMix(frontLeft, frontRight, .5),
+    across = unit(sub(right, left)), up = [0, 0, 1], inward = cross(across, up), offset = sub(front, back),
+    throat = Math.hypot(...sub(left, right)), face = Math.hypot(...sub(frontLeft, frontRight)), height = head - sill,
+    depth = dot(offset, inward), shift = dot(offset, across),
+    id = `atrium-bay-l${room.f + 1}-r${index + 1}-${windowIndex + 1}`,
+    label = `Level ${room.f + 1} · ${window.shape === 'box' ? 'box' : 'splayed'} atrium bay · room ${index + 1}`;
+  if (Math.min(throat, face, height) < 2 * minWall + .6 || depth < .7) return;
+  const rect = (x, w, h) => [[x - w / 2, -h / 2], [x + w / 2, -h / 2], [x + w / 2, h / 2], [x - w / 2, h / 2]],
+    outer = [[0, rect(0, throat + minWall, height + minWall)],
+      [depth, rect(shift, face, height)]],
+    inner = [[0, rect(0, throat - minWall, height - minWall)]],
+    paneSeat = 1.15, lip = minWall * .48, notes = ['Lay the wide rear face on the bed. Fix the frame around its matching atrium opening before stacking the next floor.'];
+  if (depth >= paneSeat + minWall && Math.min(face, height) >= 3 * minWall) {
+    const land = depth - paneSeat, t = land / depth,
+      width = throat + minWall + (face - throat - minWall) * t - 2 * lip,
+      h = height + minWall * (1 - t) - 2 * lip,
+      paneWidth = Math.min(width, face - 2 * lip) - clearance,
+      paneHeight = height - 2 * lip - clearance;
+    inner.push([land, rect(shift * t, width - minWall, h - minWall)], [land, rect(shift * t, width, h)],
+      [depth, rect(shift, face - 2 * lip, height - 2 * lip)]);
+    inserts.push({ id: `${id}-acrylic`, label: `${label} · front pane`, partId: id, thickness: 1,
+      shape: rect(0, paneWidth, paneHeight), notes: 'Fit the 1 mm front pane in the recessed face after a test cut.' });
+    notes.push('Seat the front pane in the 1 mm acrylic rebate.');
+  } else inner.push([depth, rect(shift, face - 2 * minWall, height - 2 * minWall)]);
+  add(id, 'Atrium window bays', label, printAtriumSleeve(outer, inner), { notes,
+    assembly: ([u, v, w]) => [back[0] + u * across[0] + w * inward[0], back[1] + u * across[1] + w * inward[1],
+      (sill + head) / 2 + v] });
 }
 
 function printDockShape(ctx, slot) {
@@ -408,12 +528,16 @@ function planPrintBuilding(ctx) {
   const { model, detail, mm, instructions, warnings } = ctx,
     grid = buildSupportGrid(model), cuts = printBuildingRingCuts(ctx),
     slots = model.slots.filter((slot) => !slot.blocked && dockInUse(slot)),
+    roomUses = detail === 'assembly' ? coreProgrammePlans(model) : null,
+    climbing = roomUses ? planAtriumClimbing(model) : null,
+    slidePortals = roomUses && model.feature.slide
+      ? buildSlidePortals(model, slideTubeRings(model.feature.slide, BUILD_SLIDE_SIDES, true)) : null,
     glazed = new Set(),
     radius = Math.max(mm(model.R + 2.5), mm(model.R + BUILD_SECTION.dockGap + MODULE.depth + 1.8));
   printBuildingTerrain(ctx, radius);
   printCanalTransferBeams(ctx);
   for (let f = 0; f <= model.layers.length; f++)
-    printBuildingRing(ctx, f, slots.filter((slot) => slot.f === f), cuts, grid);
+    printBuildingRing(ctx, f, slots.filter((slot) => slot.f === f), cuts, grid, roomUses, climbing, slidePortals);
   for (const slot of slots) {
     const key = `l${slot.f + 1}-b${slot.j + 1}`,
       enclosed = slot.p !== EMPTY || slot.use === 'retail';
@@ -428,6 +552,7 @@ function planPrintBuilding(ctx) {
       : 'Docking trays share the indexed bay numbers on each floor. Trial-fit the tongue before attaching the module to its tray.',
     'Adjacent core sectors meet at flat seams. Use removable tape to register a level during dry fit.',
     'The core kit thickens thin slab edges and support details to the selected printable wall thickness.');
+  if (roomUses) instructions.push('Fit the numbered atrium window bays, exposed heat pipes and climbing panels while the inside faces are accessible. The smallest bays print as openings.');
   if (glazed.size) instructions.push('Flat acrylic inserts are provided for one representative enclosed module per available programme. Fit the panes into their front rebates while the modules are accessible.');
   else if (detail !== 'massing' && slots.some((slot) => slot.p !== EMPTY || slot.use === 'retail'))
     warnings.push('The modules are too small at this scale for a 1 mm acrylic insert with printable edges.');
