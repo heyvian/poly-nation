@@ -60,6 +60,11 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         },
         atCorner = point(stair.side*(half-.14),-.72);
       const solidCorner = guard.surface(atCorner[0],atCorner[2],atCorner[1]);
+      const returnDeck = canal.portal.returnDeck,
+        insert = landing.groups.findIndex(g=>g.name==='Fitted floor return to the curved atrium slab'),
+        floorReturn = insert<0 ? [] : landing.solid.slice(landing.groups[insert].solid,landing.groups[insert+1].solid),
+        railMid = returnDeck && drawingMix(point(-stair.side*half,railOuter),returnDeck.guardEnd,.5),
+        wet = [point(0,1)[0]-point(0,0)[0],point(0,1)[2]-point(0,0)[2]];
       const bays = windows.filter(w=>w.projection), connectorIndex = landing.groups.findIndex(g=>
         g.layer==='Site_Canal_Atrium_Walk_Connector'),
         connector = landing.solid.slice(landing.groups[connectorIndex].solid,landing.groups[connectorIndex+1].solid);
@@ -72,6 +77,12 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
             return surface!==null && Math.abs(surface-y)<1e-6;
           }),
         solidCorner: solidCorner!==null && Math.abs(solidCorner-plan.floor)<.02,
+        closedLandingReturn: floorReturn.length>0 && railMid &&
+          [0.05,0.45,0.95].every(offset=>{
+            const x = railMid[0]-wet[0]*offset, z = railMid[2]-wet[1]*offset;
+            return Math.abs(guard.surface(x,z,plan.floor)-plan.floor)<1e-6;
+          }) && guard.blocked(railMid[0],railMid[2],plan.floor) &&
+          guard.surface(railMid[0]+wet[0]*.35,railMid[2]+wet[1]*.35,plan.floor)!==plan.floor,
         guards: ['Bank','Landing','Stair'].every(kind=>landing.groups.some(g=>g.layer==='Site_Canal_Atrium_'+kind+'_Guards')) &&
           blocks(stair.side*half,railInner) && blocks(stair.side*half,railOuter) &&
           !blocks(stair.side*(half-.16),(railInner+railOuter)/2),

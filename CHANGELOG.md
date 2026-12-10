@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.57 and web
+
+- Fit the closed end of the atrium's canal stair landing to the curved floor edge and return its timber-and-glass guard to the wall.
+
 ## Studio 1.0.56 and web
 
 - Coordinate the Firehall's sectional doors and boat lanes with the quay piers. Move the canal transfer girders onto the pier lines where the crossing meets the hall.
