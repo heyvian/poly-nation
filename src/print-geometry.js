@@ -74,7 +74,8 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
   const limit = PRINT_LIMIT, minWall = 1.2, clearance = 0.35,
     parts = [], pendingParts = [], ids = new Set(), warnings = [], instructions = [], inserts = [],
     identity = p => p, mm = metres => metres * 1000 / denominator;
-  function add(id, group, label, triangles, { assembly = identity, notes = [], guide = false, material, clipped = false } = {}) {
+  function add(id, group, label, triangles, { assembly = identity, notes = [], guide = false, material,
+    clipped = false, cutFaceOnBed = false } = {}) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || ids.has(id)) throw Error(`Duplicate or invalid print part ID ${id}.`);
     const { min, max } = printBounds(triangles), size = sub(max, min);
     if (size.some(axis => !Number.isFinite(axis) || axis <= 0)) throw Error(`${id} has invalid dimensions.`);
@@ -87,7 +88,7 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
     if (![...origin, ...axes.flat()].every(Number.isFinite) || Math.abs(dot(x, cross(y, z)) - 1) > 1e-5 ||
         axes.some(axis => Math.abs(dot(axis, axis) - 1) > 1e-5)) throw Error(`${id} has invalid assembly axes.`);
     ids.add(id);
-    const part = { id, group, label, triangles: oriented, size, notes, guide, material, clipped, placement: { origin, x, y, z },
+    const part = { id, group, label, triangles: oriented, size, notes, guide, material, clipped, cutFaceOnBed, placement: { origin, x, y, z },
       assemblyBounds: printBounds(triangles, assembly), ...checks };
     parts.push(part);
     return part;
@@ -108,11 +109,16 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
         for (const { id, group, label, triangles, options, assembly } of pendingParts) {
           const result = printClipSection(triangles, assembly, plane);
           if (!result) continue;
+          const originalNotes = options.notes ?? [], printNotes = result.cutFaceOnBed
+            ? originalNotes.map(note => note.replace(/^(?:Print (?:the crown flat|on|flat|upright)|Lay .+? on the bed)[^.]*\.\s*/, '')).filter(Boolean)
+            : originalNotes;
           const notes = result.clipped ? [
+            ...(result.cutFaceOnBed ? ['Use the flat cut face as the print bed contact, as shown in the preview.'] : []),
             'This piece has a solid face on the section plane. Align it to the neighboring cut faces.',
-            ...(options.notes ?? [])
-          ] : options.notes;
-          add(id, group, label, result.triangles, { ...options, assembly: result.assembly, notes, clipped: result.clipped });
+            ...printNotes
+          ] : printNotes;
+          add(id, group, label, result.triangles, { ...options, assembly: result.assembly, notes, clipped: result.clipped,
+            cutFaceOnBed: result.cutFaceOnBed });
         }
         section = { id: plane.id, title: plane.title, angle: plane.angle, offset: plane.offset };
         break;

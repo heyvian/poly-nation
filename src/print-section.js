@@ -117,7 +117,7 @@ function printClipSection(triangles, assembly, section) {
   }
   const clipped = printSectionCap(edges, polygons), bounds = printBounds(clipped);
   if (sub(bounds.max, bounds.min).every(axis => axis <= PRINT_LIMIT + 1e-6))
-    return { triangles: clipped, assembly: section.place, clipped: true };
+    return { triangles: clipped, assembly: section.place, clipped: true, cutFaceOnBed: true };
   // Large tiles can exceed their bed envelope when rotated onto the section
   // face. Their original orientation keeps the flat underside on the bed.
   const origin = assembly([0, 0, 0]), axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(p => sub(assembly(p), origin));

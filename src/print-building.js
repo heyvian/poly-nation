@@ -490,7 +490,7 @@ function printBuildingModule(ctx, slot, id, usePane) {
         if (along > pane.seat && across < pane.outer && k >= 1 && k <= 3) return false;
         return !(along > pane.recess && across < pane.inner && k === 2);
       }),
-    notes = ['Print on the solid flat underside and place on the matching docking tray.'];
+    notes = ['Print on the solid flat underside. Place on the matching docking tray.'];
   if (pane) {
     notes.push('Fit the matching flat 1 mm acrylic panel in the shallow front rebate. The deeper recess reads as the interior opening.');
     ctx.inserts.push({ id: `insert-${id}`, label: `${label} · front panel`, partId: id,

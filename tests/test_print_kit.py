@@ -497,7 +497,10 @@ def run():
             assert any(part['id'].startswith('atrium-bridge-') for part in placement['parts'])
             normal = [-sin(placement['section']['angle']), cos(placement['section']['angle']), 0]
             offset = placement['section']['offset']
+            part_rows = {row['id']: row for row in DictReader(StringIO(package.read('parts.csv').decode()))}
+            plate_rows = {row['part_id']: row for row in DictReader(StringIO(package.read('plates.csv').decode()))}
             touches_cut = False
+            flat_sections = 0
             for part in placement['parts']:
                 origin, x, y, z = (part['placement'][key] for key in ('origin', 'x', 'y', 'z'))
                 vertices, *_ = verify_stl(package.read(part['file']), part['id'])
@@ -505,7 +508,14 @@ def run():
                     [dot(axis, normal) for axis in (x, y, z)]) for a, b, c in vertices)
                 assert nearest >= offset - BED_TOLERANCE_MM, (part['id'], nearest, offset)
                 touches_cut |= abs(nearest - offset) < BED_TOLERANCE_MM
-            assert touches_cut
+                notes = part_rows[part['id']]['notes']
+                if 'Use the flat cut face as the print bed contact' in notes:
+                    flat_sections += 1
+                    assert abs(nearest - offset) < BED_TOLERANCE_MM and dot(z, normal) > 0.9999, part['id']
+                    assert 'Print upright' not in notes and 'Print on its long edge' not in notes, part['id']
+                    if part['id'].startswith('mast-section-'):
+                        assert float(plate_rows[part['id']]['extra_clearance_mm']) == 0, part['id']
+            assert touches_cut and flat_sections
 
         verify_fitted_atrium(page)
         assert not errors, errors

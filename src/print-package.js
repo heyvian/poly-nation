@@ -154,7 +154,7 @@ const PRINT_PLATE_FAMILIES = [
   ['Water slide', ['Water slide']],
   ['Gantry and rails', ['Gantry', 'Rail']]
 ];
-const printMastPlate = part => part.id.startsWith('mast-section-');
+const printMastPlate = part => !part.cutFaceOnBed && part.id.startsWith('mast-section-');
 const printBedAllowance = part => printMastPlate(part) ? 8 : part.group === 'Water slide' ? 4 : 0;
 
 function printPlateBatches(parts) {
@@ -190,7 +190,7 @@ function printCenterPlate(plate) {
 }
 
 // Keep flat and upright print orientations supplied by the part generator.
-// Lay out roomy rows by assembly family, with an unshared bed for each mast section.
+// Lay out roomy rows by assembly family, with an unshared bed for each upright mast section.
 function printPackPlates(parts) {
   const plates = [], individual = [], far = PRINT_BED_WIDTH - PRINT_BED_MARGIN, epsilon = 1e-7;
   function placeInRow(plate, part, row, turned, newRow = false) {
