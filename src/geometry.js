@@ -2062,7 +2062,7 @@ function atriumBridgeGlazing(bridge, left, right, span) {
   });
 }
 
-function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = [], palette = null) {
+function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = [], palette = null, accents = false) {
   const { quad } = mesh,
     { glassGuard } = glassGuards(mesh,true),
     { heading, width, offset } = bridge,
@@ -2123,6 +2123,7 @@ function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = [], palett
     glassGuard(point(from), point(limit));
   }
   drawAtriumBridgeTimber(mesh,radius,bridge,top,palette,courses);
+  if (accents) drawAtriumBridgeAccents(mesh,bridge,limit,point,bottom);
   if (!courses.some(({openings}) => openings.length)) return;
   const joint = .012, mortar = rgb('#a6ada3'), blocks = ['#becfc7','#a8c2be','#c8d8cf','#bacac5'].map(rgb),
     seed = 881+Math.round(top*120)+Math.round(heading*900);

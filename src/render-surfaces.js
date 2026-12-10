@@ -6,7 +6,7 @@ const RENDER_SURFACE = {
   water: 8, foliage: 9, glass: 10, masonry: 11, sheet: 12, verticalTimber: 13, horizontalTimber: 14,
   castConcrete: 15, exposedSteel: 16, enamel: 17, textile: 18, ceramic: 19, rammedEarth: 20,
   ribbedMetal: 21, frostedGlass: 22, deckTimber: 23, roofing: 24, brick: 25, lining: 26,
-  fountainSpray: 27, lobbyOpal: 28
+  fountainSpray: 27, lobbyOpal: 28, atriumAccentWash: 29
 };
 const RENDER_SURFACE_SIZE = 128;
 const RENDER_SURFACE_COLUMNS = 2;
@@ -196,6 +196,9 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     ]));
   function material(layer, name) {
     if (layer === 'Assembly_Lobby_Chandelier_Lights') return F.lobbyOpal;
+    if (layer === 'Assembly_Atrium_Accent_Lenses') return F.lobbyOpal;
+    if (layer === 'Assembly_Atrium_Accent_Wash') return F.atriumAccentWash;
+    if (layer === 'Assembly_Atrium_Accent_Housings') return F.enamel;
     if (layer === 'Reference' || /Graffiti|Lights|Lighting|Joints|Cracks|Ripples|Visitors|Downlights|Foundation_Grid/i.test(layer)) return 0;
     if (layer === 'Site_Cargo_Blimp_Envelope') return 0;
     if (layer === 'Atrium_Filter_Bench_Timber') return F.deckTimber;
@@ -254,6 +257,10 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     const next = mesh.groups[i+1], id = material(layer,name),
       end = next?.solid ?? mesh.solid.length, glassEnd = next?.glass ?? mesh.glass.length;
     styles.solid.fill(id,solid / 10,end / 10);
+    if (id === F.atriumAccentWash) {
+      styles.glass.fill(id,glass / 10,glassEnd / 10);
+      continue;
+    }
     if (layer==='Atrium_Filter_Fountain_Spray') {
       styles.glass.fill(F.fountainSpray,glass/10,glassEnd/10);
       mesh.animatedAtriumWater ||= glassEnd>glass;

@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.51 and web
+
+- Recess warm strips beneath the atrium bridge edges and fit shielded bronze sconces to clear sections of the timber walls. Short washes soften the wood around each fixture while preserving the atrium’s semi-outdoor light.
+
 ## Studio 1.0.50 and web
 
 - Hang large, warm-lit chandeliers in both double-height public lobbies. Steel rings and suspended opal capsules echo the circular building and the site's cattail forms.

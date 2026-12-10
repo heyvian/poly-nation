@@ -309,6 +309,7 @@ function paintSoftware(
           Math.ceil(top - .5) > Math.floor(bottom - .5))) continue;
       const incidence = dot(normal,sun), facing = Math.max(0,incidence), shade = 0.74 + 0.26 * Math.abs(incidence);
       const finish = finishes?.[i/10], opal = finish === RENDER_SURFACE.lobbyOpal,
+        accent = finish === RENDER_SURFACE.atriumAccentWash,
         surfaceSpec = finish === RENDER_SURFACE.water ? 0.27
         : finish === RENDER_SURFACE.glass ? 0.13 : finish === RENDER_SURFACE.steel || finish === RENDER_SURFACE.sheet ? 0.14 : 0,
         district = m.siteLighting, rideLens = a[i+9] === RIDE_LENS, emissive = district && (a[i + 6] > 1.1 || rideLens),
@@ -319,7 +320,9 @@ function paintSoftware(
         district ? (emissive ? 0.21 + 0.79 * district.darkness : district.ambient + direct) : shade,highlight);
       if (district && !emissive) fill = fill.map((channel, j) => Math.round(clamp(channel * district.color[j], 0, 255)));
       if (finish === RENDER_SURFACE.grass) fill = [fill[0]*0.80,fill[1]*0.90,fill[2]*0.73];
-      if (opal) {
+      if (accent) {
+        fill = color(a,i,1,0);
+      } else if (opal) {
         const dimmer = clamp(m.renderLighting?.interior ?? 1,0,1);
         fill = color(a,i,.32+.54*dimmer,0);
       } else if (m.renderLighting) {
@@ -334,7 +337,8 @@ function paintSoftware(
         bloom = strength*(lampKind === MODULE_LIGHT_KIND.lens ? .92 : .34+.56*(district?.darkness ?? 0));
       if (moduleCode >= 0 && lamps && strength > 0)
         fill = fill.map((channel,j)=>Math.round(channel+(lamps[at+j]-channel)*bloom));
-      const opacity = moduleCode >= 0 && lampKind === MODULE_LIGHT_KIND.pool
+      const opacity = accent ? [9,19,29].map(offset=>a[i+offset]*clamp(m.renderLighting?.interior ?? 1,0,1)) :
+        moduleCode >= 0 && lampKind === MODULE_LIGHT_KIND.pool
         ? [9,19,29].map(offset=>moduleLightOpacity(a[i+offset])*strength*(.30+.70*(district?.darkness ?? 0))) :
         emissive && a[i+9] < 1 && (a[i+9] !== a[i+19] || a[i+9] !== a[i+29])
         ? [a[i+9]*district.darkness,a[i+19]*district.darkness,a[i+29]*district.darkness] : null;
@@ -350,10 +354,10 @@ function paintSoftware(
         const flight=clamp(((a[i+9]+a[i+19]+a[i+29])/3-.08)/.84,0,1);
         triangle.alpha=.16+.47*Math.max(0,Math.sin(flight*52-performance.now()*.018));
       }
-      if (!rideLens && finish && finish !== RENDER_SURFACE.fountainSpray &&
+      if (!rideLens && !accent && !opal && finish && finish !== RENDER_SURFACE.fountainSpray &&
           Math.abs((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])) > 4)
         triangle.detail = renderSurfaceDetail(finish,a,i,normal,scale);
-      if (m.renderSunMap && !m.dockStudy && !emissive && direct > 0.014)
+      if (m.renderSunMap && !m.dockStudy && !accent && !emissive && direct > 0.014)
         triangle.shadow = renderShadowTriangle(m.renderSunMap,a,i,facing,direct/(district.ambient+direct));
       addTriangle(triangle);
     }
@@ -470,6 +474,7 @@ function createWebGLRenderer(gl) {
       vNormal = n;
       bool rideLens = aColor.a == ${RIDE_LENS.toFixed(1)};
       bool opal = aFinish == ${RENDER_SURFACE.lobbyOpal.toFixed(1)};
+      bool accent = aFinish == ${RENDER_SURFACE.atriumAccentWash.toFixed(1)};
       vFinish = (!opal && aColor.r > 1.1) || rideLens ? 0. : aFinish;
       vDirect = 0.;
       vec3 sun = uSiteSun.w > 0. ? uSiteSun.xyz : normalize(vec3(-.4,1.,.65));
@@ -487,6 +492,10 @@ function createWebGLRenderer(gl) {
       }
       if (opal) {
         base = aColor.rgb * mix(.82,1.,shade);
+        vDirect = 0.;
+      }
+      if (accent) {
+        base = aColor.rgb;
         vDirect = 0.;
       }
       float gloss = rideLens ? 0. : max(0., aColor.a - 1.);
@@ -547,7 +556,8 @@ function createWebGLRenderer(gl) {
       }
       bool fountain = vFinish == ${RENDER_SURFACE.fountainSpray.toFixed(1)};
       bool opal = abs(vFinish - ${RENDER_SURFACE.lobbyOpal.toFixed(1)}) < .45;
-      if (!fountain && !opal && vFinish > 0.5 && uSurfaceScale > 0.) {
+      bool accent = abs(vFinish - ${RENDER_SURFACE.atriumAccentWash.toFixed(1)}) < .45;
+      if (!fountain && !opal && !accent && vFinish > 0.5 && uSurfaceScale > 0.) {
         float id = floor(vFinish+.5);
         float tile = 3.8;
         ${RENDER_SURFACE_TILES.slice(1).map((span,i) => `if (id == ${(i+1).toFixed(1)}) tile = ${span.toFixed(2)};`).join('\n        ')}
@@ -587,7 +597,7 @@ function createWebGLRenderer(gl) {
       if (opal) {
         float dimmer = uLightControls.x > 0. ? clamp(uLightControls.z,0.,1.) : 1.;
         ink *= .32+.54*dimmer;
-      } else if (uLightControls.x > 0.) {
+      } else if (!accent && uLightControls.x > 0.) {
         vec3 translated = vWorld - uLightOrigin;
         vec2 local = vec2(dot(translated.xz, uLightFrame.xy), dot(translated.xz, vec2(-uLightFrame.y, uLightFrame.x)));
         float r = length(local);
@@ -613,6 +623,7 @@ function createWebGLRenderer(gl) {
         ink *= vec3(natural) + vec3(.86, .58, .32) * pool * uLightControls.z;
       }
       float opacity = vColor.a;
+      if (accent && uLightControls.x > 0.) opacity *= clamp(uLightControls.z,0.,1.);
       if (fountain) {
         float flight = clamp((opacity-.08)/.84,0.,1.);
         float phase = dot(mod(vWorld.xz,16.),vec2(1.87,.73));

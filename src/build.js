@@ -1334,6 +1334,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     }
     if (layers.walls) {
       const partitionLayer = 'Assembly_Room_Partitions_' + (f + 1), returns = new Set(), wallRuns = new Map(),
+        sconceSites = [], sconceSpans = model.greenhouse && preview.renderDetail &&
+          !preview.structureView && !preview.programColors ? atriumSconceSpans(model,f,atriumClimbing) : [],
         point = outline?.point ?? ringPoint;
       for (const [index,room] of model.rooms.entries()) {
         if (room.f !== f || room.R - room.r < 0.16) continue;
@@ -1350,6 +1352,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           wallSpan = (a,b,bottom,cuts) => coreRoomWallCourses(room.start,room.end,bottom,soffit,cuts,
             (from,to,sill,head)=>leaf(a,b,from,to,sill,head));
         const atriumEdge = Math.abs(room.r-model.r)<.002;
+        if (atriumEdge && sconceSpans.length)
+          addAtriumSconceSites(sconceSites,room,room.facadeFacing && opening ? [...openings,opening] : openings,sconceSpans,model.r);
         for (const [wallRadius, side] of [[room.r, 'inner'], ...(!room.facadeFacing ? [[room.R, 'outer']] : [])]) {
           const key = side + '/' + wallRadius.toFixed(4);
           if (!wallRuns.has(key)) wallRuns.set(key,{ radius:wallRadius,side,atrium:side === 'inner' && atriumEdge,rooms:[] });
@@ -1410,6 +1414,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           sector(inner ? radius : radius-.12,inner ? radius+.12 : radius,a,b,bottom,soffit-bottom,partition,null,false,null,outline);
       }
       drawAtriumHeatServices(mesh, model, f, storey, floors, layers.climbing !== false);
+      if (sconceSites.length) drawAtriumSconces(mesh,model,storey,sconceSites);
       if (f===0) for (const suite of rinsePathrooms(model).values()) drawRinsePathroom(mesh,model,suite,storey);
       for (const lift of lifts) drawCoreLiftLanding(mesh, lift, clearHeight - DOCK_ENTRY.finish, false);
     }
@@ -1624,7 +1629,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       if (bridge.f >= floors) continue;
       const { base } = buildStorey(model, bridge.f, slabThickness);
       mark('Assembly_Atrium_Bridges');
-      drawAtriumBridge(mesh, model.r, bridge, base, atrium.boards[0], bridge.f === 1 ? model.siteCanalLookouts : undefined, atrium);
+      drawAtriumBridge(mesh, model.r, bridge, base, atrium.boards[0], bridge.f === 1 ? model.siteCanalLookouts : undefined,
+        atrium,preview.renderDetail && !preview.structureView && !preview.programColors);
     }
     if (floors > 1) drawCanalLookouts(mesh, model.siteCanalLookouts, buildStorey(model, 1, slabThickness).base);
     mark('Assembly_Atrium_Bearings');

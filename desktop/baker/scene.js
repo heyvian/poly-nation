@@ -79,6 +79,9 @@ function desktopFinishResolver(placed, assignments) {
       if (layer.endsWith('_Bridge_Gathering_Light_Projection')) return [F.interiorLightPool,0,false];
       if (layer.endsWith('_Bridge_Gathering_Lights')) return [F.warmPaper,0,false];
       if (layer==='Assembly_Lobby_Chandelier_Lights') return [F.warmPaper,0,false];
+      if (layer==='Assembly_Atrium_Accent_Wash') return [F.interiorLightPool,0,false];
+      if (layer==='Assembly_Atrium_Accent_Lenses') return [F.warmPaper,0,false];
+      if (layer==='Assembly_Atrium_Accent_Housings') return [F.brushed,0,false];
       if (/_Bridge_Gathering_(?:Table|Hood)$/.test(layer)) return [F.brushed,0,false];
       if (layer === 'Atrium_Filter_Fountain_Spray' ||
           window.polyNationNativeLife && layer === 'Site_Infinite_Rinse_Clean_Water_Spray') return [F.waterSpray,0,false];

@@ -26,7 +26,7 @@ function exploreGround(mesh, visitors = false) {
       /^Site_(?:District_Pumphouse|District_Path_Furniture|District_Pedestrian_Bridge_Rails|Canal_Concrete_Walls|Canal_Lookout_Guards)/,
       /^Site_(?:Foundation_(?:Stem_Walls|Runway_Piers|Access_Piers|Bank_Bents)|Gantry_Ride_Lift|Moat_Guards|Access_Handrails|Canal_Atrium_(?:Water_Stair|Public_Landing|Ground_Bridge|(?:Bank|Landing|Stair)_Guards)|Attraction_(?:Canal_Swing_Structure|Swing_Boat_Control)|.*(?:Boarding|Retaining_Walls|Stairs|Dock|Parklet|Plaza|Patio_Enclosure))/
     ],
-    decoration = /(?:^|_)Ice(?:_|$)|Snow|Graffiti|Paving_Joint|Grain|Shadows|Light|Gondolas|Boarding_Step|_Planting|_Grass|_Rooftop_Panels/i;
+    decoration = /(?:^|_)Ice(?:_|$)|Snow|Graffiti|Paving_Joint|Grain|Shadows|Light|Atrium_Accent_Wash|Gondolas|Boarding_Step|_Planting|_Grass|_Rooftop_Panels/i;
   for (const [index, group] of mesh.groups.entries()) {
     const { layer } = group, next = mesh.groups[index + 1];
     if (group.cyclePart && !group.cyclePart.startsWith(GANTRY_CYCLE_MODULE)) continue;
