@@ -128,7 +128,7 @@ with serve_lab(root) as url, sync_playwright() as p:
 
     assert page.evaluate("""() => {
       const top = dockWalkLevel(buildStorey(model,0)), palette = atriumMaterialPalette({}),
-        {cells} = atriumFilterLayout(model,palette.pool), graph = buildNavigation(model),
+        {cells,benches} = atriumFilterLayout(model,palette.pool), graph = buildNavigation(model),
         stops = graph.dest.filter(id=>graph.nodes[id].filterStop),
         poolMesh = meshBuilder();
       drawAtriumFilterLandscape(poolMesh,model,top,palette);
@@ -144,7 +144,11 @@ with serve_lab(root) as url, sync_playwright() as p:
         const n = Math.ceil(Math.hypot(...sub(a,b))/.21);
         return Array.from({length:n+1},(_,i)=>drawingMix(a,b,i/n));
       };
-      return cells.length>=2 && cells.some(cell=>cell.length>7) && poolMesh.animatedAtriumWater &&
+      const seatClear = benches.every(({point,depth})=>{
+        const [x,z] = point(0,depth*.5), [u,v] = point(0,depth+ATRIUM_FILTER_AISLE/2);
+        return ground.blocked(x,z,top,.40,true) && !ground.blocked(u,v,top,.40,true);
+      });
+      return cells.length>=2 && cells.some(cell=>cell.length>7) && poolMesh.animatedAtriumWater && seatClear &&
         Math.abs((excavation.surface(0,0,top) ?? Infinity)-top)<1e-8 &&
         stops.length>2 && shortestPath(graph,graph.entry,stops[0],'human',false)?.length>0 &&
         cells.every(({frame},i)=>{

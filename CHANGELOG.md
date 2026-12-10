@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.47 and web
+
+- Fit cushioned timber benches against the atrium filtration pool walls where a 1.65 m clear aisle fits in front. Add checked approaches to the seating beside the existing pool walks.
+
 ## Studio 1.0.46 and web
 
 - Merge the atrium’s small filtration cells into larger basins with a modeled water depth of 1 m. Recess them into the floor so the coping stays low. Fit smaller polishing pools where the approaches stay clear. Add animated fountains, ripples and taller stands of cattails that echo the district monuments.

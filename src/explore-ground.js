@@ -18,7 +18,7 @@ function exploreGround(mesh, visitors = false) {
       /^Infinite_Rinse_.*(?:Walk|Crossing|Boarding)/
     ],
     obstacles = [
-      /^Atrium_(?:Filter_Bed_Media|Bathing_Pool_Ceramic|Mast_Timber)/,
+      /^Atrium_(?:Filter_(?:Bed_Media|Bench_Timber)|Bathing_Pool_Ceramic|Mast_Timber)/,
       /^Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))/,
       /^Site_Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure)/,
       /^Site_Firehall_Roof_(?:Guard|Module_Assembly_Module_(?:Skin|Windows|Interior_Partitions)|Stair)/,

@@ -197,6 +197,7 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
   function material(layer, name) {
     if (layer === 'Reference' || /Graffiti|Lights|Lighting|Joints|Cracks|Ripples|Visitors|Downlights|Foundation_Grid/i.test(layer)) return 0;
     if (layer === 'Site_Cargo_Blimp_Envelope') return 0;
+    if (layer === 'Atrium_Filter_Bench_Timber') return F.deckTimber;
     if (layer.endsWith('_Bridge_Gathering_Tray')) return F.deckTimber;
     if (/_Bridge_Gathering_(?:Table|Hood)$/.test(layer)) return F.exposedSteel;
     if (layer === 'Site terrain') return winter ? F.snow : F.grass;

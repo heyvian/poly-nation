@@ -173,7 +173,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       return vertices[i+4] > 0.55;
     if (ornament.test(layer)) return false;
     if (kind === 'glass') return /Guard|Atrium_Railings|Glazing|Module_(?:Skin|Windows)|Patio_Enclosure/.test(layer) && Math.abs(vertices[i+4]) < 0.8;
-    return solidBlock.test(layer) || /^Atrium_(?:Filter_Bed_Media|Bathing_Pool_Ceramic|Mast_Timber)/.test(layer) ||
+    return solidBlock.test(layer) || /^Atrium_(?:Filter_(?:Bed_Media|Bench_Timber)|Bathing_Pool_Ceramic|Mast_Timber)/.test(layer) ||
       /^Site_Infinite_Rinse_(?:Court|Pad|Monument_Towers|Warming_Shelter|Splash_Fixtures)/.test(layer) ||
       walk.test(layer) && vertices[i+4] > 0.55;
   };
