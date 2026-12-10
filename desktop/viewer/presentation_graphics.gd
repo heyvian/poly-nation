@@ -58,6 +58,9 @@ func show_slide(slide: Dictionary, available: float) -> void:
 	header.add_child(HSeparator.new())
 	var blocks: Array = slide.blocks
 	match slide.id:
+		"dr03":
+			blocks = blocks.map(func(block: Dictionary):
+				return block.merged({"height_fraction":.52}) if block.kind == "figure" else block)
 		"dr08":
 			var examples := blocks.filter(func(block: Dictionary): return block.kind in ["bars","calculation"])
 			if examples.size() == 2:

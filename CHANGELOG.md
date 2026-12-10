@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.42
+
+- Give the Topology slide a larger view of the saved programme circles with full names and the Attract, Neutral and Repel line key in Studio and web presentations.
+
 ## Web fabrication kit
 
 - Build Assembly room partitions, corridor and shared-lobby openings, window bays, atrium guards and heat pipes from the fitted design. Print the curved atrium stairs between their actual landing levels.

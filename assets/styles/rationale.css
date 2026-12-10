@@ -304,6 +304,7 @@
     object-fit: contain;
   }
   .dr-slide-deck .dr-section-drawings img { max-height: min(29dvh, 320px); }
+  #dr03 .dr-model-figure img { max-height: min(49dvh, 520px); }
   #dr09 .dr-model-figure img { max-height: min(51dvh, 550px); }
   .dr-slide-deck .dr-figure-notes { max-width: none; }
   .dr-slide-deck .dr-visual-notes {

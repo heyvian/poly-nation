@@ -144,7 +144,7 @@ The designer can cluster any programme. A selected programme groups even at mini
 
 Firehall modules fill eligible ground-floor bays first. Each successive floor can carry at most as many as the level immediately below. Clustering can then concentrate them around one part of the ring.
 
-*Figure. Saved Topology Designer settings for variation 609. Infinite Rinse attracts Marine Firehall. Senior Care attracts Daycare and Love Hotel. Daycare and Love Hotel repel. The other pairs are neutral, and only Marine Firehall clusters.* [Topology diagram](../assets/rationale/programme-topology.webp)
+*Figure. The saved Topology Designer circle positions and programme names for variation 609. Infinite Rinse attracts Marine Firehall. Senior Care attracts Daycare and Love Hotel. Daycare and Love Hotel repel. The other pairs are neutral, and only Marine Firehall clusters.* [Topology diagram](../assets/rationale/programme-topology.webp)
 
 ## Attraction becomes a place to gather.
 
