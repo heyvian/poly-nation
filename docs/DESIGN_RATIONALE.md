@@ -94,7 +94,7 @@ The ring gives long-lived services, shared space and circulation a permanent add
 
 The designer put a mixed programme in the annulus and gave the full-height centre to the Infinite Rinse greenhouse and biofilter. Putting rooms in the ring creates a lived-in core with its own places to meet.
 
-The designer asked for fewer, larger filtration cells, smaller pools in spare pockets and cattails that echo the monuments outside. The basins are recessed to hold 1 m of water at the modeled operating level while keeping the coping low. Cattails root in shallower media pockets at the edge, and small fountains animate the open water. Cushioned timber benches fix to the outside of selected basins with a clear aisle in front. Visitors can leave the main crossing to walk between the basins and pause near the water. Basin dimensions describe modeled storage. Flow rates, treatment capacity and construction remain schematic.
+The designer asked for fewer, larger filtration cells, smaller pools in spare pockets and cattails that echo the monuments outside. The basins are recessed to hold 1 m of water at the modeled operating level while keeping the coping low. Cattails root in shallower media pockets at the edge, and small fountains animate the open water. The coping of the larger basins doubles as an upholstered timber bench around the perimeter, with low backrests along selected stretches. Visitors can leave the main crossing to walk between the basins and pause near the water. Basin dimensions describe modeled storage. Flow rates, treatment capacity and construction remain schematic.
 
 ### A repeatable bay
 

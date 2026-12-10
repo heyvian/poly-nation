@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.48 and web
+
+- Build continuous cushioned seating into the coping of the larger filtration pools. The low timber surround carries the seating above the water without taking space from the aisles.
+- Double the basin outline resolution so the rounded ends, coping and recessed floor openings share a smoother curve.
+
 ## Studio 1.0.47 and web
 
 - Fit cushioned timber benches against the atrium filtration pool walls where a 1.65 m clear aisle fits in front. Add checked approaches to the seating beside the existing pool walks.

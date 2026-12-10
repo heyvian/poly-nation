@@ -1486,7 +1486,7 @@ function renderCrossScore() {
     .join('');
 }
 const CP_TRIAL_SECONDS = 5 * 60;
-const CP_NAVIGATION_VERSION = 4;
+const CP_NAVIGATION_VERSION = 5;
 const CP_OPTIMIZATION_BUTTONS = {
   layout: ['cpOptimize', 'Optimize layout'],
   allocation: ['cpOptimizeAllocation', 'Optimize allocation']
@@ -1526,6 +1526,7 @@ function trialRoutingMethod(signature) {
     if (version === 2) return 'Fitted room doorways';
     if (version === 3) return 'Fitted rooms and pool walks';
     if (version === 4) return 'Pool walks and bench approaches';
+    if (version === 5) return 'Integrated pool rim seating';
   } catch {
     // Some imported records do not identify the routing method.
   }

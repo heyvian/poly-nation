@@ -1978,8 +1978,8 @@ function drawGreenhouseGround(mesh, model, top, palette = null) {
   if (palette) drawAtriumFilterLandscape(mesh,model,top,palette);
   else {
     mark('Infinite_Rinse_Greenhouse_Beds');
-    const {cells,benches}=atriumFilterLayout(model,atriumFilterMode());
-    for (const [i,{outline,frame}] of cells.entries()) {
+    const {cells}=atriumFilterLayout(model,atriumFilterMode());
+    for (const [i,{outline,frame,seating}] of cells.entries()) {
       const at=([x,z],y)=>[x,y,z], center=at(frame(0,0),top+.49),
         edge=rgb('#83938a'), water=rgb(i%2 ? '#8fb8a8' : '#91b6c4');
       for (const [j,a] of outline.entries()) {
@@ -1987,8 +1987,8 @@ function drawGreenhouseGround(mesh, model, top, palette = null) {
         mesh.quad(at(a,surface),at(b,surface),q,p,edge);
         tri(center,q,p,water);
       }
+      if (seating) drawAtriumPoolRimSeat(mesh,outline,top+.49,i);
     }
-    drawAtriumFilterBenches(mesh,benches,top);
   }
   mark('Infinite_Rinse_Perimeter_Walk');
   sector(perimeter,model.r,0,TAU,surface,ATRIUM_WALK_FINISH_DEPTH,palette?.boards[0] ?? rgb('#d6dfce'));

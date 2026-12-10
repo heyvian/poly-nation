@@ -436,11 +436,15 @@ function studyFloor(model, floor, kind, assignments = materialWorkspace.assignme
     const { ringRadius, width } = model.greenhouse;
     put(studyArc(0, model.r), programme ? '#d2e2ce' : '#e2e9dc', 0, '', true);
     if (programme) {
-      const {cells,pool,benches}=atriumFilterLayout(model,atriumFilterMode());
-      for (const [i,{outline,satellite}] of cells.entries())
-        put(outline,i%3===1 && !satellite ? '#a3c1ac' : '#91b9bd',.49);
+      const {cells,pool}=atriumFilterLayout(model,atriumFilterMode());
+      for (const [i,{outline,satellite,seating}] of cells.entries()) {
+        const water = i%3===1 && !satellite ? '#a3c1ac' : '#91b9bd';
+        if (seating) {
+          put(outline,'#a28c72',.51);
+          put(atriumPoolRimInset(outline,.55),water,.49);
+        } else put(outline,water,.49);
+      }
       if (pool) put(pool.boundary,'#91b9bd',.63);
-      for (const bench of benches) put(bench.outline,'#a28c72',.50);
     } else {
       const { approaches } = model.greenhouse;
       if (ringRadius)
