@@ -28,9 +28,10 @@ func initialise(actor: Dictionary, entry: Dictionary, index: int, seed: int) -> 
 	var at := .13+float(index%4)*.19
 	var points: PackedVector3Array = actor.points
 	var p: Vector3 = perches[perch].point if perch >= 0 else _point(points,at)
+	var direction := points[1]-points[0] if perch >= 0 else _point(points,at+.01)-p
 	actor.wild = {"p":p,"at":at,"perch":perch,"previous":-1,"rng":rng,
 		"wait":.8+rng.randf()*5,"scan":0.0,"threat":Vector3.INF,"j":0,
-		"path":PackedVector3Array(),"direction":(points[1]-points[0]).normalized(),
+		"path":PackedVector3Array(),"direction":direction.normalized(),
 		"travel":0.0,"mode":"perch" if perch >= 0 else "watch"}
 	if perch >= 0:
 		claimed[perch] = int(claimed.get(perch,0))+1

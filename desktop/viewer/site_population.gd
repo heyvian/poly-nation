@@ -124,6 +124,8 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 			"stride_distance": total*style/257.0, "perch_pause":entry.get("perchPause",0.0) }
 		if entry.has("climbNormal"):
 			actor.climb_normal = SiteMotion.point(entry.climbNormal).normalized()
+		if entry.has("climbCenter"):
+			actor.climb_center = SiteMotion.point(entry.climbCenter)
 		wildlife_behavior.initialise(actor,entry,index,project_seed)
 		if entry.has("liftJourney") and entry.liftJourney.all(func(stop): return lifts.stops.has(stop.name)):
 			actor.lift_journey = entry.liftJourney
@@ -585,12 +587,19 @@ func _bird(frame: Transform3D, goose: bool, gait: float, perched := false) -> vo
 			Vector3(0.019,0.019,0.018)*size,SHADE.lightened(0.26))
 
 
+static func _animal_up(actor: Dictionary, p: Vector3) -> Vector3:
+	if actor.has("climb_center"):
+		var radial: Vector3 = p-actor.climb_center
+		radial.y = 0.0
+		return radial.normalized()
+	return actor.get("climb_normal",Vector3.UP)
+
 func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false) -> Transform3D:
 	if actor.has("wild") and not sampled:
 		wildlife_behavior.advance(actor,delta,WALKER_CELL)
 		var animal: Dictionary = actor.wild
 		var forward: Vector3 = animal.direction
-		var up: Vector3 = actor.get("climb_normal",Vector3.UP)
+		var up := _animal_up(actor,animal.p)
 		forward = (forward-up*forward.dot(up)).normalized()
 		if forward.length_squared() < .5:
 			forward = animal.get("facing",Vector3.RIGHT)
@@ -655,8 +664,12 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 	if actor.kind == "squirrel":
 		size *= .60
 	if actor.has("climb_normal"):
-		var up: Vector3 = actor.climb_normal
+		var up := _animal_up(actor,p)
 		var along := Vector3.DOWN if returning else Vector3.UP
+		if actor.has("climb_center"):
+			var tangent := direction-up*direction.dot(up)
+			if tangent.length_squared() > .00001:
+				along = tangent.normalized()*(-1.0 if returning else 1.0)
 		return Transform3D(Basis(along,up,along.cross(up)).scaled_local(size),p)
 	return Transform3D(Basis(Vector3.UP,-heading).scaled_local(size),p)
 

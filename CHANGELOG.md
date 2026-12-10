@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.59 and web
+
+- Vary squirrel climbs around the mast with short straight runs and gradual diagonal turns. Match the squirrel's body angle to the curved surface.
+
 ## Studio 1.0.58 and web
 
 - Move the blue Infinite Rinse pipe to a filtration pool across the atrium lobby. Keep the yellow pipe in its original pool.

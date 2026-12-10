@@ -62,9 +62,13 @@ function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, 
         ...a.style,magpie:a.i%3 !== 1,flight:airborne ? (occupancy.clock+(occupancy.stepBalance || 0))*22+a.i : undefined
       });
     } else if (a.kind === 'rabbit') lowPolyRabbit(b,...p,a.angle,{ ...a.style,travel });
-    else lowPolySquirrel(b,...p,a.angle,{ ...a.style,
-      travel:a.atriumWildlife ? a.atriumWildlife.path ? a.travel : undefined : travel,
-      surfaceNormal:a.atriumWildlife?.route.normal,direction:a.atriumWildlife?.direction });
+    else {
+      const route = wildlife?.route, surfaceNormal = route?.kind==='mast' ? unit([p[0],0,p[2]]) : route?.normal,
+        forward = wildlife?.direction,
+        direction = surfaceNormal && forward ? unit(sub(forward,surfaceNormal.map(n=>n*dot(surfaceNormal,forward)))) : forward;
+      lowPolySquirrel(b,...p,a.angle,{ ...a.style,travel:wildlife ? wildlife.path ? a.travel : undefined : travel,
+        surfaceNormal,direction });
+    }
   }
   drawSceneDaycare(b,occupancy,cut,roofVisible,view);
   return b;

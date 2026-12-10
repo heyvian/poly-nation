@@ -43,7 +43,19 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         floor = buildStorey(placed,0), wall = {...meshBuilder(),extent:placed.R,H:floor.soffit},
         top = dockWalkLevel(floor), {cells} = atriumFilterLayout(placed,atriumFilterMode()),
         pipes = atriumPoolCircuit(placed,cells,top), axis = placed.greenhouse.axis,
-        across = ([x,z])=>z*Math.cos(axis)-x*Math.sin(axis);
+        across = ([x,z])=>z*Math.cos(axis)-x*Math.sin(axis),
+        wildlife = {m:placed,people:[],animals:Array.from({length:3},(_,i)=>({i,kind:'squirrel'}))};
+      seedAtriumWildlife(wildlife);
+      const climber = wildlife.animals.find(a=>a.atriumWildlife?.route.kind==='mast'),
+        trail = climber?.atriumWildlife.route.points ?? [],
+        turns = trail.slice(1).map(([x,,z],i)=>trail[i][0]*z-trail[i][2]*x);
+      if (climber) {
+        const motion = climber.atriumWildlife;
+        motion.at = .16;
+        climber.p = wildlifeTrailPoint(trail,motion.at);
+        wildlife.wildlifeObserver = [climber.p[0],climber.p[1]-1.05,climber.p[2]];
+        advanceAtriumWildlife(climber,wildlife,.10);
+      }
       wall.mark('Assembly_Room_Partitions_1');
       wall.sector(placed.r,placed.r+.12,0,TAU,floor.base,floor.soffit-floor.base,rgb('#c4b7a1'));
       const options = {position:plan.position,bearing,water:plan.water,
@@ -85,6 +97,11 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
           pipes.every(({index,tip:[x,z],drop})=>drop[1]-top>.20+2.82 &&
             siteDistrictRegion(atriumPoolRimInset(cells[index].outline,.70)).planes.every(plane=>
               plane.x*x+plane.z*z<=plane.level)),
+        mastClimb: turns.some(turn=>turn>.01) && turns.some(turn=>turn<-.01) &&
+          turns.some(turn=>Math.abs(turn)<1e-7) && trail.every(([x,,z])=>
+            Math.abs(Math.hypot(x,z)-atriumMastWrapRadius(placed)-.028)<1e-7) &&
+          climber.atriumWildlife.mode==='retreat' && climber.atriumWildlife.at>.9 &&
+          Math.abs(Math.hypot(climber.p[0],climber.p[2])-atriumMastWrapRadius(placed)-.028)<.003,
         closedLandingReturn: floorReturn.length>0 && railMid &&
           [0.05,0.45,0.95].every(offset=>{
             const x = railMid[0]-wet[0]*offset, z = railMid[2]-wet[1]*offset;

@@ -596,9 +596,10 @@ function desktopPeople(scene, graph, point, ground, wildlife, perches) {
       const route = pick(wildlife.climbs.filter(route=>route.kind===kind));
       if (!route) continue;
       const angle = placed.sitePlan?.angle ?? 0, c = Math.cos(angle), s = Math.sin(angle),
-        normal = route.normal && [c*route.normal[0]-s*route.normal[2],0,s*route.normal[0]+c*route.normal[2]];
+        normal = route.normal && [c*route.normal[0]-s*route.normal[2],0,s*route.normal[0]+c*route.normal[2]],
+        mast = route.kind==='mast' ? {climbCenter:desktopCoordinates(point([0,0,0]))} : {};
       stride('squirrel',normal ? .91+rng()*.27 : .72+rng()*.17,route.points.map(point),false,false,
-        {perchPause:1.4+rng()*2,climbNormal:normal,wildlifeTrail:true});
+        {perchPause:1.4+rng()*2,climbNormal:normal,wildlifeTrail:true,...mast});
     }
   }
   // Bake a reusable route pool. Studio chooses how many actors to draw live.

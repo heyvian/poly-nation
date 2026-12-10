@@ -2,6 +2,49 @@
 
 const atriumWildlifeLayouts = new WeakMap();
 
+function atriumMastTrail(model, mast, base, bridges) {
+  const steel = model.feature.ride.towerRadius, radius = mast+.028, bottom = base+.38,
+    top = Math.min(bottom+10,model.roofPlan.y-1.2), height = top-bottom;
+  if (height<.7) return null;
+  const rng = random((model.seed ?? 606)^0x71c3417), turn = rng()<.5 ? -1 : 1,
+    left = turn*(.57+rng()*.30), right = -turn*(.40+rng()*.25),
+    // Hold an azimuth for a short burst, then change sides at uneven intervals.
+    strokes = [[0,0],[.11+rng()*.04,0],[.29+rng()*.05,left],[.44+rng()*.05,left],
+      [.60+rng()*.04,right],[.71+rng()*.04,right],[.87+rng()*.04,left*.25],[1,left*.25]],
+    count = Math.ceil(height/.14), mid = model.greenhouse.axis+.32;
+  function touchesBridge([x,y,z]) {
+    return bridges.some(q=>{
+      const soffit = q.y-q.depth;
+      if (y<soffit-1.16 || y>q.y+1.40) return false;
+      const c = Math.cos(q.heading), s = Math.sin(q.heading), across = x*c+z*s, along = -x*s+z*c;
+      if (y>soffit-.32 && Math.abs(across-q.offset)<q.width/2+.27) return true;
+      if (y>soffit+.41) return false;
+      const outer = q.offset-q.width/2+.57;
+      return radius<steel+.19 || Math.abs(along)<.58 &&
+        across>Math.min(steel,outer)-.24 && across<Math.max(steel,outer)+.24;
+    });
+  }
+  let longest = [];
+  // Try the usual face first and rotate around the mast only when a bearing blocks it.
+  for (let i=0;i<12;i++) {
+    const heading = mid+(i%2 ? 1 : -1)*Math.ceil(i/2)*TAU/12, points = [];
+    for (let j=0;j<=count;j++) {
+      const t = j/count, next = strokes.findIndex(([end],index)=>index>0 && end>=t),
+        [from,a] = strokes[next-1], [to,b] = strokes[next], phase = (t-from)/(to-from),
+        shift = a+(b-a)*phase*phase*(3-2*phase),
+        angle = heading+shift/radius,
+        point = [radius*Math.cos(angle),bottom+height*t,radius*Math.sin(angle)];
+      if (touchesBridge(point)) break;
+      points.push(point);
+    }
+    if (points.length>longest.length) longest=points;
+    if (points.length===count+1) break;
+  }
+  if (longest.length<2 || longest.at(-1)[1]-longest[0][1]<.7) return null;
+  const [x,,z] = longest[0];
+  return {kind:'mast',normal:unit([x,0,z]),points:longest};
+}
+
 function atriumWildlifeLayout(model) {
   if (atriumWildlifeLayouts.has(model)) return atriumWildlifeLayouts.get(model);
   if (!model.greenhouse || model.r < 5) return null;
@@ -84,9 +127,8 @@ function atriumWildlifeLayout(model) {
     perch(p,'pipe');
   }
   if (mast>0) {
-    const a = model.greenhouse.axis+.32, bottom = storeys[0].base+.38, top = Math.min(bottom+10,model.roofPlan.y-1.2);
-    if (top>bottom+.7) climbs.push({kind:'mast',normal:[Math.cos(a),0,Math.sin(a)],
-      points:[onRing(mast+.028,a,bottom),onRing(mast+.028,a,top)]});
+    const trail = atriumMastTrail(model,mast,storeys[0].base,clearances);
+    if (trail) climbs.push(trail);
   }
   const layout = {flight,perches,climbs,departures:new Map()};
   atriumWildlifeLayouts.set(model,layout);
@@ -197,9 +239,10 @@ function seedAtriumWildlife(sim) {
     const kind = ['wall','mast','railing'][i], choices = climbs.filter(route=>route.kind===kind);
     if (!choices.length) continue;
     const route = choices[Math.floor(rng()*choices.length)], at = .16+i*.19;
-    agent.p = drawingMix(...route.points,at);
+    agent.p = wildlifeTrailPoint(route.points,at);
     agent.atriumWildlife = { route, path:null, wait:.7+i*1.3, at, mode:'watch',
-      direction:unit(sub(route.points[1],route.points[0])), rng:random(Math.floor(rng()*0xffffffff)), lookAgain:0 };
+      direction:unit(sub(wildlifeTrailPoint(route.points,at+.01),agent.p)),
+      rng:random(Math.floor(rng()*0xffffffff)), lookAgain:0 };
   }
 }
 
@@ -232,7 +275,7 @@ function advanceAtriumWildlife(a,sim,dt) {
     } else {
       const points = motion.route.points;
       const at = motion.threat
-        ? Math.hypot(...sub(points[0],motion.threat))>Math.hypot(...sub(points[1],motion.threat)) ? .03 : .97
+        ? Math.hypot(...sub(points[0],motion.threat))>Math.hypot(...sub(points.at(-1),motion.threat)) ? .03 : .97
         : motion.at<.5 ? .52+rng()*.45 : .03+rng()*.45;
       if (Math.abs(at-motion.at)<.04) { motion.mode = 'hide'; motion.wait = 2.4; return; }
       motion.path = wildlifeTrailBetween(points,motion.at,at);
