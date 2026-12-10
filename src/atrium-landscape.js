@@ -150,8 +150,6 @@ function drawAtriumSedge(mesh, x,z,y,h,phase, tones, count) {
       fold=tones[i%tones.length];
     mesh.tri(root,left,right,fold);
     mesh.tri(left,tip,right,fold);
-    mesh.tri(right,left,root,fold);
-    mesh.tri(right,tip,left,fold);
   }
 }
 

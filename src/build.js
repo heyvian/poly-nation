@@ -685,7 +685,7 @@ function drawSharedDockSupports(mesh, model, slots, structure, slabThickness, gr
 }
 
 // The fixed receiver squares off the jambs and carries an inward-folding bay door.
-function drawDockClosure(mesh, model, slot, storey, installed = dockInUse(slot), presentationCassette = false) {
+function drawDockClosure(mesh, model, slot, storey, installed = dockInUse(slot), presentationCassette = false, openContact = false) {
   const { width, half, plane, inner: innerFace, jamb } = dockBayOpening(model, slot),
     floor = dockWalkLevel(storey), openingHead = dockBayHead(storey),
     panelHead = openingHead - DOCK_ENTRY.shutterPocket,
@@ -705,13 +705,22 @@ function drawDockClosure(mesh, model, slot, storey, installed = dockInUse(slot),
         [plane + 0.035, side * (width / 2 + jamb)],
         [plane + 0.035, side * width / 2]
       ],
-      at = (p, y) => point(...p, y);
+      at = (p, y) => point(...p, y),
+      ccw = profile.reduce((area,[x,z],i)=>{
+        const [u,v] = profile[(i+1)%profile.length];
+        return area+x*v-z*u;
+      },0)>0;
     for (const y of [storey.base, openingHead])
-      for (let i = 1; i < profile.length - 1; i++)
-        mesh.tri(at(profile[0], y), at(profile[i], y), at(profile[i + 1], y), frame);
+      for (let i = 1; i < profile.length - 1; i++) {
+        const corners = [profile[0],profile[i],profile[i+1]].map(p=>at(p,y));
+        mesh.tri(...(ccw===(y===storey.base) ? corners : corners.reverse()),frame);
+      }
     for (const [i, a] of profile.entries()) {
+      // In the assembled view, the façade already covers this buried joint.
+      if (openContact && i===1) continue;
       const b = profile[(i + 1) % profile.length];
-      mesh.quad(at(a, storey.base), at(b, storey.base), at(b, openingHead), at(a, openingHead), frame);
+      const corners = [at(a,storey.base),at(b,storey.base),at(b,openingHead),at(a,openingHead)];
+      mesh.quad(...(ccw ? corners.reverse() : corners),frame);
     }
     block(hinge, side * (width / 2 + 0.012), floor, 0.045, panelHead - floor, 0.115, seam);
   }
@@ -1532,7 +1541,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     }
     const installed = dockInUse(slot) && cranePose?.slot?.i !== slot.i;
     if (layers.facade || layers.docks) drawDockClosure(mesh, model, slot, storey, installed,
-      Boolean(hungCassettes && occupied && !slot.siteCanalLookout));
+      Boolean(hungCassettes && occupied && !slot.siteCanalLookout),
+      Boolean(layers.facade && (preview.walkthrough || preview.nativeMotion)));
     if (!installed) continue;
     if (!layers.modules) {
       if (layers.facade) drawDockWeatherScreen(mesh, model, slot, storey, occupied);

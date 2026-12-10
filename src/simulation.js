@@ -801,8 +801,10 @@ function makeOccupancy(m, seed = state.seed, graph = buildNavigation(m)) {
 function makeLiveOccupancy(placed) {
   const sim = makeOccupancy(placed);
   seedAtriumWildlife(sim);
-  if (placed.sitePlan && sim.graph.siteEntries.length)
-    sim.district = () => siteWorkspace.districtNetwork(placed);
+  if (placed.sitePlan) {
+    sim.animals = sim.animals.filter(a=>a.atriumWildlife || a.kind==='dog');
+    if (sim.graph.siteEntries.length) sim.district = () => siteWorkspace.districtNetwork(placed);
+  }
   return sim;
 }
 

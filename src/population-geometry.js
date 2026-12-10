@@ -472,5 +472,5 @@ function lowPolyRabbit(mesh, x, y, z, a, opt = {}) {
   drawSmallMammal(mesh,x,y,z,a,opt,true);
 }
 function lowPolySquirrel(mesh, x, y, z, a, opt = {}) {
-  drawSmallMammal(mesh,x,y,z,a,opt,false);
+  drawSmallMammal(mesh,x,y,z,a,{...opt,s:(opt.s ?? 1)*0.60},false);
 }

@@ -3,7 +3,8 @@
 const DESKTOP_FINISH = {
   brushed:13, patina:14, weatheredWood:15, stucco:16, aggregate:17, textile:18, floor:19,
   soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27, rideLens:28, river:29,
-  privateWindow:30, moduleLens:31, siteLightPool:32, carriageLens:33, warmPaper:34, waterSpray:35, interiorLightPool:36, coolingMist:37
+  privateWindow:30, moduleLens:31, siteLightPool:32, carriageLens:33, warmPaper:34, waterSpray:35, interiorLightPool:36, coolingMist:37,
+  castConcrete:38, rammedEarth:39, dlt:40, brick:41, deckTimber:42, frostedBlock:43
 };
 
 // Use the actually fitted finish of each cassette, including generated reuse
@@ -23,6 +24,12 @@ function desktopFinishResolver(placed, assignments) {
       ['#b99a72',S.timber],['#735b46',S.timber],['#ece1cf',F.textile],['#f3eadd',F.textile],
       ['#f3f1e7',F.ceramic],['#c4d8d8',F.enamel],['#5a6c64',S.steel],['#aac1b8',F.ceramic],['#c6b9a2',F.floor]]
       .map(([color,material]) => [rgb(color),material]),
+    nativeSurface = {
+      [S.horizontalTimber]:F.dlt,[S.verticalTimber]:F.dlt,[S.castConcrete]:F.castConcrete,[S.exposedSteel]:F.brushed,
+      [S.enamel]:F.enamel,[S.textile]:F.textile,[S.ceramic]:F.ceramic,[S.rammedEarth]:F.rammedEarth,
+      [S.ribbedMetal]:F.ribs,[S.frostedGlass]:F.frostedBlock,[S.deckTimber]:F.deckTimber,[S.roofing]:S.roof,
+      [S.brick]:F.brick,[S.lining]:F.stucco
+    },
     finish = id => {
       if (['trailer-aluminum','aluminum','zinc','perforated-aluminum','slide-stainless'].includes(id)) return F.brushed;
       if (id === 'weathering-steel') return F.patina;
@@ -32,7 +39,8 @@ function desktopFinishResolver(placed, assignments) {
       if (['corrugated','painted-tin','vinyl'].includes(id)) return F.ribs;
       if (id === 'slide-enamel') return F.enamel;
       if (id === 'polycarbonate') return F.opal;
-      return renderFacadeSurface(id);
+      const surface = renderFacadeSurface(id);
+      return nativeSurface[surface] ?? surface;
     };
   return (layer, name) => {
     const cassette = cassettes.get(name), shell = layer === 'Assembly_Module_Skin',
@@ -50,7 +58,7 @@ function desktopFinishResolver(placed, assignments) {
       layer === 'Site_Infinite_Rinse_Mist_Tower' ? F.enamel :
       /^Site_Infinite_Rinse_(?:Hydronic_Supply_and_Return|Buried_Heat_Loop)$/.test(layer) ? F.brushed :
       /^(Assembly_Module_Private_Door|Assembly_Core_Room_Door)$/.test(layer) ? S.timber :
-      coreTimberFinish(layer) ? S.timber :
+      coreTimberFinish(layer) ? F.dlt :
       /^Atrium_(?:Bathing_Pool_Ceramic|Filter_Bed_Ceramic)$/.test(layer) ? F.ceramic :
       /^Atrium_Filter_Bed_(?:Media|Gravel)$/.test(layer) ? F.soil :
       /Solar_Panel/.test(layer) ? F.solar : fabric ? F.textile : /Gravel|Soil|Mulch/.test(layer) ? F.soil :
@@ -59,7 +67,7 @@ function desktopFinishResolver(placed, assignments) {
       /Shared_(?:Shelving|Lattice)|Lobby.*Furniture|Module.*Terrace|Boat.*Deck/.test(layer) ? S.timber :
       /^Assembly_(?:Core|Module)_Interior_Process_/.test(layer) ? (layer.endsWith('_Floor') ? S.concrete : F.brushed) :
       /Floor|Public_Walking/.test(layer) && !/Canal|Site|Grass|Walkway/.test(layer) ? F.floor : null;
-    const crossGrain = layer === 'Assembly_Core_Lift_Shaft' || ['log-siding','larch-lap','vinyl'].includes(facade),
+    const crossGrain = coreTimberFinish(layer) && layer !== 'Assembly_Core_Lift_Shaft' || ['log-siding','larch-lap','vinyl'].includes(facade),
       lamp = /Render_Downlights|Lights|Lighting|Downlights|Heaters/.test(layer),
       carriage = /^(Site_Attraction_Coaster_Cars|Site_Attraction_River_Wheel_Gondola)$/.test(layer),
       coreInterior = /^Assembly_Core_Interior_([^_]+)_/.exec(layer),
@@ -75,9 +83,10 @@ function desktopFinishResolver(placed, assignments) {
       if (layer === 'Site_Infinite_Rinse_Cooling_Mist') return [F.coolingMist,0,false];
       if (rideLens) return [carriage ? F.carriageLens : F.rideLens,0,false];
       if (layer.endsWith('_Shared_Paper_Pendant') && red > 0.89) return [F.warmPaper,0,false];
-      if (blended) return [glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];
+      if (blended) return [style === S.frostedGlass ? F.frostedBlock : glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];
       const modeled = room?.find(([[r,g,b]]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.012)?.[1];
-      const surface = lamp && red > 0.80 ? F.light : modeled ?? layerProfile ?? profile ?? style;
+      const surface = lamp && red > 0.80 ? F.light : modeled ?? profile ??
+        (style >= S.verticalTimber ? nativeSurface[style] : layerProfile) ?? layerProfile ?? style;
       return [surface, surface === F.light ? 0 : Math.round(clamp(gloss,0,0.8)*8)/8,crossGrain];
     };
   };

@@ -2491,7 +2491,7 @@ function drawWaterSlide(
     clippedQuad([end[j], end[next], endBore[next], endBore[j]]);
   }
   if (slide.brackets?.length) {
-    const steel = rgb('#56706b'), shoe = rgb('#3d5c57');
+    const steel = rgb('#56706b'), shoe = rgb('#3d5c57'), fittedShoes = new Set();
     mark('Infinite_Rinse_Slide_Brackets', 'Wall-column brackets and tube saddles');
     for (const {top,bottom,saddle,tube,tangent} of slide.brackets) {
       if (Math.max(top[1],bottom[1],tube[1]+slide.tubeRadius)>maxY) continue;
@@ -2499,6 +2499,9 @@ function drawWaterSlide(
       drawAssemblyMember(mesh,top,saddle,member,steel,member*1.48);
       drawAssemblyMember(mesh,bottom,saddle,member*0.81,steel,member*1.12);
       for (const anchor of [top,bottom]) {
+        const key = anchor.map(value=>Math.round(value*1000)).join('/');
+        if (fittedShoes.has(key)) continue;
+        fittedShoes.add(key);
         const angle = Math.atan2(anchor[2],anchor[0]);
         mesh.box(anchor[0]+0.43*Math.cos(angle),anchor[1]-0.22,anchor[2]+0.43*Math.sin(angle),
           0.56,0.44,0.22,angle,shoe);

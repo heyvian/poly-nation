@@ -431,7 +431,8 @@ function createWebGLRenderer(gl) {
     uniform vec2 uScale;
     uniform float uDepth;
     uniform vec3 uLens,uCrowdPivot;
-    uniform vec4 uTint,uSiteSun,uCrowd;
+    uniform vec4 uTint,uCrowd;
+    uniform ${coordinatePrecision} vec4 uSiteSun;
     uniform mediump vec4 uSiteLight;
     uniform vec3 uSiteColor;
     uniform vec2 uModuleGrid;
@@ -498,14 +499,18 @@ function createWebGLRenderer(gl) {
     uniform sampler2D uFinishAtlas,uSunDepth,uModuleLightField;
     uniform mediump vec4 uSiteLight;
     uniform float uSurfaceScale;
+    uniform ${coordinatePrecision} vec4 uSiteSun;
     uniform vec4 uLightGeometry, uLightData, uLightControls;
     uniform vec3 uLightOrigin, uLightFrame;
     uniform vec4 uWeather;
     uniform vec3 uWeatherSky;
     uniform ${coordinatePrecision} vec3 uShadowOrigin,uShadowRight,uShadowUp,uShadowSun;
     uniform ${coordinatePrecision} vec4 uShadowData;
-    vec2 finishSample(${coordinatePrecision} vec2 p, float id) {
-      return texture2D(uFinishAtlas,(vec2(0.,id*128.)+.5+fract(p)*127.)/vec2(128.,2048.)).rg;
+    vec4 finishSample(${coordinatePrecision} vec2 p, float id) {
+      const float size = ${RENDER_SURFACE_SIZE.toFixed(1)}, columns = ${RENDER_SURFACE_COLUMNS.toFixed(1)};
+      vec2 tileOrigin = vec2(mod(id,columns),floor(id/columns))*size;
+      return texture2D(uFinishAtlas,(tileOrigin+.5+fract(p)*(size-1.))/
+        vec2(size*columns,size*${RENDER_SURFACE_ROWS.toFixed(1)}));
     }
     float blocksSun(${coordinatePrecision} vec2 uv, ${coordinatePrecision} float depth) {
       return step(depth,dot(texture2D(uSunDepth,uv).ra,vec2(1.,.00390625)));
@@ -531,16 +536,34 @@ function createWebGLRenderer(gl) {
         ${RENDER_SURFACE_TILES.slice(1).map((span,i) => `if (id == ${(i+1).toFixed(1)}) tile = ${span.toFixed(2)};`).join('\n        ')}
         float detailed = smoothstep(14.,60.,uSurfaceScale*tile/vDistance);
         if (detailed > 0.) {
-          ${coordinatePrecision} vec2 p = abs(vNormal.y) > .59
+          bool horizontal = abs(vNormal.y) > .59, side = abs(vNormal.x) > abs(vNormal.z);
+          ${coordinatePrecision} vec2 p = horizontal
             ? vec2(.86*vWorld.x+.51*vWorld.z,.86*vWorld.z-.51*vWorld.x)
-            : vec2(abs(vNormal.x) > abs(vNormal.z) ? vWorld.z : vWorld.x,vWorld.y);
+            : vec2(side ? vWorld.z : vWorld.x,vWorld.y);
           if (id == 8. && uWeather.y > .65) p += vec2(uWeather.z,uWeather.z*.44);
           ${coordinatePrecision} vec2 surface = p/tile;
-          vec2 first = finishSample(surface,id), second = finishSample(surface*vec2(1.37,1.19)+vec2(.59,.23),id);
+          vec4 first = finishSample(surface,id), second = finishSample(surface*vec2(1.37,1.19)+vec2(.59,.23),id);
           float grain = mix(first.g,second.g,.52)-.502;
-          float pattern = id == ${RENDER_SURFACE.verticalTimber.toFixed(1)} || id == ${RENDER_SURFACE.horizontalTimber.toFixed(1)} ? first.r-.502 :
+          float pattern = id >= ${RENDER_SURFACE.verticalTimber.toFixed(1)} ? first.r-.502 :
             (id == 4. || id == 8. || id == 12.) ? mix(first.r,second.r,.52)-.502 : 0.;
-          ink *= 1. + .20*detailed*(grain+pattern);
+          ink *= 1. + (id >= 13. ? .38 : .20)*detailed*(grain+pattern);
+          if (id >= 13.) {
+            float strength = smoothstep(28.,84.,uSurfaceScale*tile/vDistance);
+            vec3 n = normalize(vNormal);
+            vec3 u = horizontal ? vec3(.86,0.,.51) : (side ? vec3(0.,0.,1.) : vec3(1.,0.,0.));
+            vec3 v = horizontal ? vec3(-.51,0.,.86) : vec3(0.,1.,0.);
+            vec3 tangent = normalize(u-n*dot(n,u));
+            vec3 across = normalize(v-n*dot(n,v)-tangent*dot(tangent,v));
+            vec2 slope = (first.ba-.502)*1.8*strength;
+            vec3 bumped = normalize(n+slope.x*tangent+slope.y*across);
+            vec3 day = uSiteSun.w > 0. ? uSiteSun.xyz : normalize(vec3(-.4,1.,.65));
+            float key = clamp(dot(n,day),-.02,1.);
+            float relief = max(-.02,dot(bumped,day))-key;
+            // A quiet diffuse fill also reveals relief on surfaces facing away from the sun.
+            vec3 fill = normalize(vec3(-.43,.62,.66)+n*.38);
+            float grainResponse = (dot(bumped,fill)-dot(n,fill))*(.24+.22*first.g);
+            ink *= clamp(1.+relief*(.24+.28*uSiteLight.y)+grainResponse,.72,1.27);
+          }
         }
         if (id == 1.) ink *= vec3(.86,.94,.81);
       }
@@ -674,7 +697,7 @@ function uploadWebGLMesh(gl, renderer, mesh) {
       gl.bindTexture(gl.TEXTURE_2D, renderer.finishAtlas);
       for (const name of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,name,gl.LINEAR);
       for (const name of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D,name,gl.CLAMP_TO_EDGE);
-      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,RENDER_SURFACE_SIZE,RENDER_SURFACE_SIZE*RENDER_SURFACE_ROWS,
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,RENDER_SURFACE_SIZE*RENDER_SURFACE_COLUMNS,RENDER_SURFACE_SIZE*RENDER_SURFACE_ROWS,
         0,gl.RGBA,gl.UNSIGNED_BYTE,getRenderSurfaceAtlas());
       gl.activeTexture(gl.TEXTURE0);
     }

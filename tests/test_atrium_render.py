@@ -519,9 +519,16 @@ with serve_lab(root) as url, sync_playwright() as p:
       const summer = mesh.renderSurfaces.solid[0];
       prepareRenderSurfaces(mesh,model,{},true);
       const rays = mesh.solid.filter((_,i) => i%10 === 4 && mesh.solid[i+2] > 1.1),
-        pool = mesh.glass.filter((_,i)=>i%10===9), atlas = getRenderSurfaceAtlas();
+        pool = mesh.glass.filter((_,i)=>i%10===9), atlas = getRenderSurfaceAtlas(),
+        tile = RENDER_SURFACE_SIZE, pitch = RENDER_SURFACE_COLUMNS*tile,
+        samples = id => {
+          const offset = tile*(id%RENDER_SURFACE_COLUMNS+pitch*Math.floor(id/RENDER_SURFACE_COLUMNS));
+          return new Set(Array.from({length:tile},(_,i)=>atlas[(offset+i*(pitch+1))*4+2]));
+        };
       return summer === RENDER_SURFACE.grass && mesh.renderSurfaces.solid[0] === RENDER_SURFACE.snow &&
         atlas === getRenderSurfaceAtlas() && new Set(atlas).size > 100 &&
+        samples(RENDER_SURFACE.grass).size === 1 && samples(RENDER_SURFACE.castConcrete).size > 8 &&
+        samples(RENDER_SURFACE.horizontalTimber).size > 8 &&
         rays.length === 6 && rays.every(y=>y < -0.99) && pool.includes(0) && Math.max(...pool) > 0.20 &&
         makeRenderSunMap(mesh,light.direction,18).depth.some(Number.isFinite) &&
         makeRenderSunMap(mesh,siteDaylight('2026-07-15',1400).direction,18) === null;

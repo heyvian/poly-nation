@@ -43,6 +43,34 @@ def tile(profile, seed):
         streaks = noise(40,4)*0.56 + noise(67,10)*0.26
         chips = np.minimum(0, micro + 0.44)*1.7
         tone, bump, rough = 0.49*cloud + 0.23*streaks + 0.21*chips, 0.17*cloud + 0.52*chips + 0.25*micro, cloud*0.42
+    elif profile == 'cast_concrete':
+        pores = np.minimum(0, noise(71)+.37)*2
+        form = noise(7,61)
+        tone, bump, rough = .21*cloud+.16*form+.27*pores, .47*pores+.13*form, .16*micro-.38*pores
+    elif profile == 'rammed_earth':
+        bands = noise(5,32)
+        grit = noise(53,56)
+        seam = (.5+.5*np.cos(TAU*(Y*9+.10*noise(7,3))))**14
+        tone, bump, rough = .52*bands+.17*grit-.24*seam, .48*grit-.32*seam, .43*grit+.26*bands
+    elif profile in ('dlt', 'deck_wood'):
+        plank = X*12
+        seam = np.minimum(plank%1,1-plank%1)
+        groove = np.maximum(0,1-seam*(17 if profile == 'dlt' else 9))
+        fibers = np.sin(TAU*(X*47+.40*noise(8,4)))
+        grain = noise(45,3)*.76+noise(25,6)*.30
+        strip = rng.uniform(-.4,.4,12)[plank.astype(int)]
+        tone, bump, rough = .34*grain+strip+.054*fibers-.39*groove, .11*grain+.027*fibers-.24*groove, .32*grain+.17*groove
+    elif profile == 'brick':
+        course = (Y*8).astype(int)
+        x = (X*4+(course%2)*.5)%1
+        y = Y*8-course
+        edge = np.minimum(np.minimum(x,1-x),np.minimum(y,1-y))
+        mortar = np.maximum(0,1-edge*18)
+        brick_tone = rng.uniform(-.31,.31,(8,4))[course,((X*4+(course%2)*.5)%4).astype(int)]
+        tone, bump, rough = brick_tone+.22*cloud-.19*mortar, .35*micro-.40*mortar, .29*micro+.36*mortar
+    elif profile == 'glass_block':
+        stipple = noise(59,61)
+        tone, bump, rough = .15*cloud, .21*stipple, .53*stipple
     elif profile in ('wood', 'weathered_wood'):
         bend = noise(9,4)*2 + noise(3,2)*1.5
         phase = TAU*X*19 + bend + 2*np.sin(TAU*Y)
@@ -92,7 +120,8 @@ def bumps(base, ribs):
 def main():
     # Indices match Godot's finish profiles; the first thirteen match the shared GLB surface family.
     profiles = ('neutral','grass','paving','concrete','wood','painted_steel','roof','snow','water','foliage','glass','masonry','sheet',
-                'brushed','patina','weathered_wood','stucco','cork','textile','floor','soil','solar','ice','ribbed','enamel','ceramic','lamp','opal')
+                'brushed','patina','weathered_wood','stucco','cork','textile','floor','soil','solar','ice','ribbed','enamel','ceramic','lamp','opal',
+                *('neutral',)*10,'cast_concrete','rammed_earth','dlt','brick','deck_wood','glass_block')
     atlas = Image.new('RGB', (SIZE*COLUMNS, SIZE*((len(profiles)+COLUMNS-1)//COLUMNS)))
     for i, profile in enumerate(profiles):
         atlas.paste(Image.fromarray(tile(profile, 609+i*619)), ((i % COLUMNS)*SIZE, (i//COLUMNS)*SIZE))

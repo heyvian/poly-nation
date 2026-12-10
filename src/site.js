@@ -636,7 +636,7 @@ const siteWorkspace = (() => {
         siteBankAccessCuts(features), WEST_VILLAGE_CIRCULATION),
         landscape = siteLandscapeFit(placed, plan, features, registration),
         pathRooms = siteParcelPathRooms(plan, registration, features, attractions.forests, landscape, cuts);
-      districtWalk = { plan, features, cuts, landscape, pathRooms, network: null, people: [] };
+      districtWalk = { plan, features, cuts, landscape, pathRooms, network:null, people:[], model:placed };
     }
     return districtWalk;
   }
@@ -792,6 +792,11 @@ const siteWorkspace = (() => {
     activity.count = count;
     mesh.sitePopulation = count && (state.showPeople || state.showAnimals) ?
       drawDistrictVisitors(walking.people,visible,population,winter,mesh.exploreObserver) : null;
+    if (state.showAnimals) {
+      const observer = mesh.exploreObserver;
+      drawSiteWildlife(population,walking,elapsed,walking.model,observer,visible,!shared,mesh.wildlifeWalker);
+      mesh.sitePopulation = population;
+    }
     return previouslyDrawn || Boolean(mesh.sitePopulation);
   }
 

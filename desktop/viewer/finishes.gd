@@ -47,6 +47,15 @@ const PROFILES := [
 	Vector4.ZERO,                    # separate additive receiver for site light pools
 	Vector4(1, 0, 0.62, 0),          # recessed moving-carriage lens
 	Vector4(1, 0, 0.92, 0),          # warm paper lantern
+	Vector4.ZERO,                    # spray mesh
+	Vector4.ZERO,                    # interior light pool
+	Vector4.ZERO,                    # mist mesh
+	Vector4(1.55, .005, .80, 0),     # formwork, mortar and pinholes on fitted concrete
+	Vector4(1.80, .009, .86, 0),     # rammed-earth lifts and aggregate
+	Vector4(2.40, .004, .56, 0),     # dowel-laminated boards and fine grain
+	Vector4(1.12, .012, .84, 0),     # brick faces and mortar
+	Vector4(1.70, .004, .55, 0),     # fitted timber decking and trim
+	Vector4(.23, .001, .58, 0),      # lightly textured frosted blocks
 ]
 
 var _materials: Dictionary = {}
@@ -99,14 +108,14 @@ func for_surface(original: Material, detail: Array) -> Material:
 	var cross_grain := detail.size() > 2 and bool(detail[2])
 	var glass := tags[2] == "true"
 	# Translucent artwork, canopy fabrics, and water-edge decals keep their authored alpha.
-	if glass and profile not in [10,27,30,31]:
+	if glass and profile not in [10,27,30,31,43]:
 		return original
 	var key := "%d/%s/%.2f/%s" % [profile, glass, sheen, cross_grain]
 	if not _materials.has(key):
 		var mat := ShaderMaterial.new()
 		if glass:
 			mat.shader = Glazing
-			mat.set_shader_parameter("frosted", 1.0 if profile in [27,30] else 0.0)
+			mat.set_shader_parameter("frosted", .62 if profile == 43 else 1.0 if profile in [27,30] else 0.0)
 			mat.set_shader_parameter("private_window", profile == 30)
 			mat.set_shader_parameter("luminaire", profile == 31)
 		else:

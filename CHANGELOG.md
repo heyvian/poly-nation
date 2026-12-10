@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio 1.0.44 and web
+
+- Give the building its own surface relief profiles for horizontal DLT, vertical shaft boards, deck and railing timber, exposed steel, formed concrete, rammed earth, cladding and the composite waterslide. WebGL uses one shared normal atlas. Studio uses baked height and roughness maps.
+- Model the module door trim proud of the cladding. Remove collapsed triangles around shaped module windows, shared slide support plate duplicates and doubled reed blades.
+- Reduce squirrel model size by 40%. Birds choose and reserve fitted perches, and squirrels use wall, mast and rail routes. Wildlife on dry outdoor ground has separate territories. Birds, squirrels and hares respond when people approach.
+
 ## Web presentation
 
 - Apply the supplied Studio export for the web slide sequence, camera views and seasonal settings.

@@ -40,6 +40,7 @@ var navigation := VisitorNavigation.new()
 var motor := VisitorMotor.new()
 var player_position := Vector3.INF
 var nearby_people: Dictionary = {}
+var wildlife_behavior := preload("res://wildlife_behavior.gd").new()
 var ride_stops: Dictionary = {}
 var equipment_exposure: ShaderMaterial
 var motion_sample := Vector3.ZERO
@@ -74,6 +75,8 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 	var capacities := {}
 	var equipment_count := 0
 	var project_seed := int(metadata.seed)
+	var life: Dictionary = metadata.get("life",{})
+	wildlife_behavior.configure(life.get("wildlifePerches",[]))
 	var authored_walkers := _companion_routes(definitions,metadata)
 	for index in definitions.size():
 		var entry: Dictionary = definitions[index]
@@ -111,6 +114,7 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 			"stride_distance": total*style/257.0, "perch_pause":entry.get("perchPause",0.0) }
 		if entry.has("climbNormal"):
 			actor.climb_normal = SiteMotion.point(entry.climbNormal).normalized()
+		wildlife_behavior.initialise(actor,entry,index,project_seed)
 		if entry.has("liftJourney") and entry.liftJourney.all(func(stop): return lifts.stops.has(stop.name)):
 			actor.lift_journey = entry.liftJourney
 			actor.last_position = points[0]
@@ -140,7 +144,6 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 	var root_node := Node3D.new()
 	root_node.name = "StudioPopulation"
 	root.add_child(root_node)
-	var life: Dictionary = metadata.get("life",{})
 	navigation.configure(life.get("navigation",{}))
 	if not swing.data.is_empty() and swing.data.get("anchor") != null:
 		navigation.add_ride("tower-swings",swing.anchor,2.0)
@@ -573,6 +576,18 @@ func _bird(frame: Transform3D, goose: bool, gait: float, perched := false) -> vo
 
 
 func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false) -> Transform3D:
+	if actor.has("wild") and not sampled:
+		wildlife_behavior.advance(actor,delta,WALKER_CELL)
+		var animal: Dictionary = actor.wild
+		var forward: Vector3 = animal.direction
+		var up: Vector3 = actor.get("climb_normal",Vector3.UP)
+		forward = (forward-up*forward.dot(up)).normalized()
+		if forward.length_squared() < .5:
+			forward = animal.get("facing",Vector3.RIGHT)
+		animal.facing = forward
+		var body := Basis(forward,up,forward.cross(up))
+		actor.perched = animal.path.is_empty()
+		return Transform3D(body.scaled_local(Vector3.ONE*.60 if actor.kind == "squirrel" else Vector3.ONE),animal.p)
 	var points: PackedVector3Array = actor.points
 	var lengths: PackedFloat32Array = actor.lengths
 	var total: float = actor.total
@@ -627,10 +642,12 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 		heading = 0.0
 	actor.heading = heading
 	var size: Vector3 = actor.look.size if actor.human else Vector3.ONE
+	if actor.kind == "squirrel":
+		size *= .60
 	if actor.has("climb_normal"):
 		var up: Vector3 = actor.climb_normal
 		var along := Vector3.DOWN if returning else Vector3.UP
-		return Transform3D(Basis(along,up,along.cross(up)),p)
+		return Transform3D(Basis(along,up,along.cross(up)).scaled_local(size),p)
 	return Transform3D(Basis(Vector3.UP,-heading).scaled_local(size),p)
 
 func _advance_passengers(delta: float, observer: Vector3, people: bool, show_companions: bool, sampled: bool, expression_time: float) -> Dictionary:
@@ -731,7 +748,9 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 	var companions_seated := swing.seat >= 0 and swing.companion_frames.size() == companions.size() and not companions.is_empty()
 	written.clear()
 	var live: Array[int] = []
-	nearby_people.clear()
+	wildlife_behavior.visitors = nearby_people if people and not sampled else {}
+	wildlife_behavior.player = player_position
+	nearby_people = {}
 	for id in actors.size():
 		var actor := actors[id]
 		actor.erase("render_frame")
@@ -795,6 +814,9 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 		exposure_centre = frame.origin + frame.basis.y*height
 		var distance := time*float(actor.speed)+float(actor.origin)
 		var gait := distance*6.8
+		if actor.has("wild") and not sampled:
+			gait = (time*22.0+float(actor.style) if actor.kind == "magpie" else 0.0
+				if actor.perched else float(actor.wild.travel)*16.0)
 		var style := int(actor.style)
 		if actor.human:
 			var travel: float = actor.stride_distance if not sampled else distance

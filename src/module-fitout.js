@@ -112,8 +112,8 @@ function furnishDetailedRoom(mesh,{box,point,mirrored=false},{use,width,depth,he
   }
   function bed(v,d,bunk=false,single=false) {
     const w = Math.min(width*.80,single || bunk ? .92 : 1.48), u = edge(w)-.065, run = Math.min(2.03,d);
+    for (const end of [-1,1]) put(u,v+end*run*.40,.02,w*.86,.09,bunk ? 1.39 : .24,c.edge);
     for (const level of (bunk ? [.37,1.49] : [.34])) {
-      for (const end of [-1,1]) put(u,v+end*run*.40,.02,w*.86,.09,level-.10,c.edge);
       put(u,v,level-.14,w+.044,run+.025,.15,c.wood);
       put(u,v,level,w,run-.038,.13,c.linen);
       put(u,v-run*.156,level+.131,w*.989,run*.635,.043,accent);

@@ -46,9 +46,9 @@ function moduleParts(mesh, slot, x, base, z) {
 function drawModuleEntryDoor({ box }, wall, closed = false, markLeaf) {
   const { width, height, jamb, header, finish } = DOCK_ENTRY,
     trim = rgb('#586962'), leaf = rgb('#899a8d'), handle = rgb('#c1b59a'), half = width / 2;
-  box(0, wall / 2, finish + height, width + 2 * jamb, wall, header, trim);
+  box(0, wall / 2, finish + height, width + 2 * jamb, wall + .036, header, trim);
   for (const side of [-1, 1])
-    box(side * (half + jamb / 2), wall / 2, finish, jamb, wall, height, trim);
+    box(side * (half + jamb / 2), wall / 2, finish, jamb, wall + .036, height, trim);
   for (const side of [-1, 1]) {
     markLeaf?.(side);
     const panel = half - (closed ? 0.005 : 0.018),
@@ -67,9 +67,9 @@ function drawPrivateModuleDoor(mesh, local, slot, wall) {
   const { box } = local, { width, height, jamb, header, finish } = DOCK_ENTRY,
     half = width / 2, plane = wall + 0.035, trim = rgb('#5e665d'),
     timber = rgb('#a48766'), panel = rgb('#ac8e6c'), brass = rgb('#bca275');
-  box(0, wall / 2, finish + height, width + 2 * jamb, wall, header, trim);
+  box(0, wall / 2, finish + height, width + 2 * jamb, wall + .036, header, trim);
   for (const side of [-1, 1]) {
-    box(side * (half + jamb / 2), wall / 2, finish, jamb, wall, height, trim);
+    box(side * (half + jamb / 2), wall / 2, finish, jamb, wall + .036, height, trim);
     box(side * (half - 0.013), plane - 0.036, finish, 0.029, 0.027, height, trim);
   }
   box(0, plane, finish, width, 0.16, 0.022, trim);
@@ -332,7 +332,7 @@ function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference,cutPla
     { inside, aisleEdge, ceiling, zones, roomName } = plan,
     partition = rgb('#e4dfd4'), accent = rgb(PROGRAMS[slot.p]?.color ?? '#819d97'),
     aisleWall = 0.10, roomCenter = (inside + aisleEdge) / 2, floor = DOCK_ENTRY.finish,
-    trim = rgb('#806b58'), wet = ['bath','wc','rinse','steam','lab','water-play'];
+    trim = rgb('#806b58'), wet = ['bath','wc','rinse','steam','lab','water-play'], returns = new Set();
   const duration = zones.at(-1).end-plan.entry, aisleFinish = Math.min(.97,inside+aisleEdge-.06);
   if (duration > 0.2 && aisleFinish>.2) {
     mesh.mark('Assembly_Module_Interior_Finish',reference);
@@ -349,8 +349,14 @@ function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference,cutPla
       for (const [a, b] of [[start, door - doorWidth / 2], [door + doorWidth / 2, end]])
         if (b-a>.01) box(aisleEdge, (a + b) / 2, floor, aisleWall, b - a, high - floor, lining);
       box(aisleEdge, door, head, aisleWall, doorWidth, high - head, lining);
-      if (zone.closeStart || heated) box(roomCenter, start, floor, inside - aisleEdge, aisleWall, high - floor, lining);
-      if (zone.closeEnd) box(roomCenter, end, floor, inside - aisleEdge, aisleWall, high - floor, lining);
+      const ends = [...(zone.closeStart || heated ? [start] : []),...(zone.closeEnd ? [end] : [])];
+      for (const at of ends) {
+        const joint = Math.round(at*1000);
+        if (returns.has(joint)) continue;
+        returns.add(joint);
+        const height = Math.min(ceiling,moduleRoofAt(plan.form,ceiling,at))-.025-floor;
+        if (height>.01) box(roomCenter,at,floor,inside-aisleEdge,aisleWall,height,lining);
+      }
       mesh.mark('Assembly_Module_Interior_Door_Joinery',reference);
       for (const sign of [-1,1]) box(aisleEdge,door+sign*(half+.014),floor,.133,.034,head-floor,trim);
       box(aisleEdge,door,head-.014,.137,doorWidth+.06,.036,trim);

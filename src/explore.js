@@ -329,6 +329,15 @@ const exploreWorkspace = (() => {
     lastTick = now;
     const duration = Number(daylight.value);
     if (duration) daylightMinutes = mod((daylightMinutes ?? scene.conditions.minutes)+elapsed*1440/duration,1440);
+    scene.mesh.wildlifeWalker = navigation==='walk' && !passenger ? feet : null;
+    if (occupancy) {
+      const plan = scene.placed.sitePlan;
+      if (navigation==='walk' && feet && !passenger && plan) {
+        const x = feet[0]-plan.position[0], z = feet[2]-plan.position[1],
+          c = Math.cos(plan.angle), s = Math.sin(plan.angle);
+        occupancy.wildlifeObserver = [c*x+s*z,feet[1]-plan.foundation,-s*x+c*z];
+      } else occupancy.wildlifeObserver = navigation==='walk' && !passenger ? feet : null;
+    }
     const animated = siteWorkspace.animateSeasonalScene(now,scene.mesh,scene.motion,context,renderer);
     const has = (...ids) => ids.some(id => keys.has(id) || touch.has(id));
     const turn = Number(has('ArrowRight','KeyL'))-Number(has('ArrowLeft','KeyJ')),

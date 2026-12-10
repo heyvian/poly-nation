@@ -104,7 +104,7 @@ with serve_lab(root) as url, sync_playwright() as p:
                 roundCables: cables.length > 0 && cables.every(circularPair),
                 modeledFittings: fittings.length === cables.length && fittings.every(({start,end}) => end > start),
                 steelFinish: [...cables,...fittings].every(({start}) =>
-                  mesh.renderSurfaces.solid[start/10] === RENDER_SURFACE.steel),
+                  mesh.renderSurfaces.solid[start/10] === RENDER_SURFACE.exposedSteel),
                 perimeterOnly: anchors.length > 0 && anchors.every(({start, end}) => {
                   for (let i = start; i < end; i += 10)
                     if (Math.hypot(mesh.solid[i], mesh.solid[i+2]) < outside + ringWidth/2 - 0.04)

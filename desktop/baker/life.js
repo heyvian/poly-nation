@@ -544,7 +544,7 @@ function desktopActivitySlots(nodes, links, rideLandings, fit, fitWheels) {
   return slots;
 }
 
-function desktopPeople(scene, graph, point, ground) {
+function desktopPeople(scene, graph, point, ground, wildlife, perches) {
   const actors = [], { placed, mesh, conditions } = scene, winter = conditions.winter,
     rng = random((placed.seed ^ 0x52c7ef51) >>> 0), position = placed.sitePlan?.position,
     walking = mesh.siteVisitorMotion?.walking,
@@ -583,25 +583,22 @@ function desktopPeople(scene, graph, point, ground) {
     stride(bank ? 'chair' : 'walk',bank ? .98 : 1.2,[home.approach,home.landing],false,false,{liftJourney:[home,away]});
   }
   const liftPassengers = actors.length;
-  const wildlife = atriumWildlifeLayout(placed);
   if (wildlife) {
     for (const kind of ['railing','window bay','pipe','railing']) {
       const from = pick(wildlife.perches.filter(perch=>perch.kind===kind));
       if (!from) continue;
-      const destinations = wildlife.perches.filter(to=>to!==from && Math.abs(to.p[1]-from.p[1])>3.8);
-      for (const to of destinations.slice(rng()*destinations.length).concat(destinations)) {
-        const route = planAtriumFlight(wildlife,from,to);
-        if (!route) continue;
-        stride('magpie',3.4+rng()*.8,route.map(point),false,false,{perchPause:4+rng()*6});
-        break;
-      }
+      const index = wildlife.perches.indexOf(from), options = atriumPerchDepartures(wildlife,from);
+      const choice = options.find(({to})=>Math.abs(to.p[1]-from.p[1])>3.8) ?? options[0];
+      if (choice) stride('magpie',3.35+rng()*.72,choice.path.map(point),false,false,
+        {perchPause:4+rng()*6,wildlifePerch:index});
     }
     for (const kind of ['wall','mast','railing']) {
       const route = pick(wildlife.climbs.filter(route=>route.kind===kind));
       if (!route) continue;
       const angle = placed.sitePlan?.angle ?? 0, c = Math.cos(angle), s = Math.sin(angle),
         normal = route.normal && [c*route.normal[0]-s*route.normal[2],0,s*route.normal[0]+c*route.normal[2]];
-      stride('squirrel',1.35+rng()*.27,route.points.map(point),false,false,{perchPause:1.4+rng()*2,climbNormal:normal});
+      stride('squirrel',normal ? .91+rng()*.27 : .72+rng()*.17,route.points.map(point),false,false,
+        {perchPause:1.4+rng()*2,climbNormal:normal,wildlifeTrail:true});
     }
   }
   // Bake a reusable route pool. Studio chooses how many actors to draw live.
@@ -644,27 +641,17 @@ function desktopPeople(scene, graph, point, ground) {
       const start = pick(dogWalk), path = desktopVisitorRoute(outdoor,start.id,rng,identity,publicRoute,135,"dog",ground,{lane:.82});
       stride('dog',1.12,path);
     }
-    const { plan, landscape } = walking, centre = plan.position;
-    // Keep hares and squirrels on dry landscaped ground and birds outside the docked modules.
-    for (let attempt=0, i=0; attempt<200 && i<11; attempt++) {
-      const bearing = rng()*TAU, r = placed.R+14+rng()*72,
-        x = centre[0]+r*Math.cos(bearing), z = centre[1]+r*Math.sin(bearing), size = 2.2+rng()*3.5;
-      if (!landscape.clear([x,z],size+1.3)) continue;
-      const loop = Array.from({length:21},(_,j)=> {
-        const phi = j*TAU/20, u = x+size*Math.cos(phi), v = z+size*0.72*Math.sin(phi);
-        return [u,siteTerrainHeight(plan.terrain,u,v)+0.025,v];
-      });
-      if (loop.some(([u,,v])=>plan.water?.overlaps([u,v],0.8))) continue;
-      const kind = i++<7 ? 'hare' : 'squirrel';
-      stride(kind,kind==='hare' ? 1.5+rng()*0.7 : 1.14+rng()*0.45,loop,true);
-    }
-    const birdGround = pool.filter(({p,kind})=>kind==='path' && Math.hypot(p[0]-centre[0],p[2]-centre[1]) > placed.R+MODULE.depth+17);
-    for (let i=0; birdGround.length && i<9; i++) {
-      const [x,y,z] = pick(birdGround).p, r = 6+rng()*10;
-      stride(i<6 || winter ? 'magpie' : 'goose',3.5+rng()*1.6,Array.from({length:49},(_,j)=> {
-        const t = j*TAU/48;
-        return [x+r*Math.cos(t),y+5.5+i*0.42+Math.sin(t*2+i)*1.8,z+r*0.66*Math.sin(t)];
-      }),true);
+    for (const territory of siteWildlifeTerritories(walking,placed.R,placed.seed ?? 606)) {
+      if (territory.kind==='bird') {
+        const {flight} = territory, index = perches.length, path = flight.map(desktopCoordinates);
+        perches.push({point:path[0],options:[{to:index+1,path}]},
+          {point:path.at(-1),options:[{to:index,path:[...path].reverse()}]});
+        stride('magpie',3.25+rng()*.64,flight,false,true,{perchPause:5+rng()*6,wildlifePerch:index});
+      } else {
+        const hare = territory.kind==='rabbit';
+        stride(hare ? 'hare' : 'squirrel',hare ? 1.12 : .78,territory.route.points,false,true,
+          {perchPause:1.5+rng()*1.8,wildlifeTrail:true});
+      }
     }
   }
   return actors;
@@ -676,7 +663,12 @@ function desktopLife(scene, graph, point, authored, ground) {
     return { rink, point:[x,park.level+(rink ? .045 : .072),z], bearing:park.angle };
   });
   const transport = desktopRideMotion(scene,graph,point,authored), activities = desktopPublicActivities(scene,ground);
-  return { ...transport, actors: desktopPeople(scene,graph,point,ground),
+  const atrium = atriumWildlifeLayout(scene.placed),
+    place = p=>desktopCoordinates(point(p)), indices = new Map(atrium?.perches.map((perch,i)=>[perch,i])),
+    perches = atrium?.perches.map(perch=>({point:place(perch.p),kind:perch.kind,
+      options:atriumPerchDepartures(atrium,perch).map(({to,path})=>({to:indices.get(to),path:path.map(place)}))})) ?? [];
+  return { ...transport, actors: desktopPeople(scene,graph,point,ground,atrium,perches),
+    wildlifePerches:perches,
     activities, cattailPairs:desktopCattailPairs(scene,ground),
     navigation:desktopCrowdNavigation(scene,graph,point,ground,transport.rides,activities),
     ...(scene.conditions.winter && {winterCourts:courts}) };

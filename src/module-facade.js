@@ -291,12 +291,21 @@ function drawShapedModuleWindow(mesh, point, opening, reverse, wall, skin, trim,
     at = ([u, y], inset) => point(u, inset, y),
     quad = (points, color, output = mesh.solid, alpha = 1) =>
       mesh.quad(...(reverse ? points.reverse() : points), color, output, alpha);
+  function skinSector(a,b,c,d,depth,sheen) {
+    const corners = [a,b,c,d].filter((p,i,list)=>i===0 ||
+      Math.hypot(p[0]-list[i-1][0],p[1]-list[i-1][1])>1e-6);
+    if (corners.length>2 && Math.hypot(corners[0][0]-corners.at(-1)[0],corners[0][1]-corners.at(-1)[1])<1e-6)
+      corners.pop();
+    const face = corners.map(p=>at(p,depth));
+    if (face.length===4) quad(face,skin,mesh.solid,1+sheen);
+    else if (face.length===3) mesh.tri(...(reverse ? face.reverse() : face),skin,mesh.solid,1+sheen);
+  }
   for (let i = 0; i < steps; i++) {
     const a = TAU * i / steps, b = TAU * (i + 1) / steps,
       p = profile(a, 0, true), q = profile(b, 0, true), u = profile(a, 0), v = profile(b, 0),
       inner = profile(a, 0.052), next = profile(b, 0.052), pane = -wall * 0.42;
-    quad([at(p, 0), at(q, 0), at(v, 0), at(u, 0)], skin, mesh.solid, 1 + gloss);
-    quad([at(p, -wall), at(u, -wall), at(v, -wall), at(q, -wall)], skin);
+    skinSector(p,q,v,u,0,gloss);
+    skinSector(p,u,v,q,-wall,0);
     quad([at(u, 0), at(v, 0), at(v, -wall), at(u, -wall)], trim);
     quad([at(u, 0.009), at(v, 0.009), at(next, pane), at(inner, pane)], trim);
     const triangle = [point(center, pane, middle), at(inner, pane), at(next, pane)];

@@ -88,7 +88,7 @@ function atriumWildlifeLayout(model) {
     if (top>bottom+.7) climbs.push({kind:'mast',normal:[Math.cos(a),0,Math.sin(a)],
       points:[onRing(mast+.028,a,bottom),onRing(mast+.028,a,top)]});
   }
-  const layout = {flight,perches,climbs};
+  const layout = {flight,perches,climbs,departures:new Map()};
   atriumWildlifeLayouts.set(model,layout);
   return layout;
 }
@@ -106,9 +106,82 @@ function planAtriumFlight(layout, from, to) {
   return [from.p,from.lead,...waypoints.reverse(),to.lead,to.p];
 }
 
+function atriumPerchDepartures(layout, from) {
+  if (layout.departures.has(from)) return layout.departures.get(from);
+  const options = [], sectors = new Map();
+  for (const to of layout.perches) {
+    const [x,y,z] = sub(to.p,from.p), distance = Math.hypot(x,y,z);
+    if (distance < 3.2 || distance > 25) continue;
+    const heading = Math.floor((Math.atan2(z,x)+Math.PI)*2/Math.PI),
+      height = Math.abs(y)<2.6 ? 1 : y>0 ? 2 : 0, key = heading*3+height,
+      score = Math.abs(distance-(height===1 ? 7 : 11)) + (to.kind===from.kind ? 1.4 : 0);
+    if (!sectors.has(key)) sectors.set(key,[]);
+    sectors.get(key).push({to,score});
+  }
+  for (const candidates of sectors.values()) {
+    candidates.sort((a,b)=>a.score-b.score);
+    for (const {to} of candidates) {
+      const path = planAtriumFlight(layout,from,to);
+      if (!path) continue;
+      options.push({to,path});
+      break;
+    }
+  }
+  layout.departures.set(from,options);
+  return options;
+}
+
+function siteWildlifeTerritories(walking, radius, seed) {
+  const {plan,landscape} = walking, rng = random(seed^0xb124dc0), territories = [];
+  for (let i=0;i<180 && territories.length<13;i++) {
+    const angle = rng()*TAU, r = radius+18+rng()*77, size = 2.2+rng()*2.5,
+      x = plan.position[0]+Math.cos(angle)*r, z = plan.position[1]+Math.sin(angle)*r;
+    if (territories.some(({centre})=>Math.hypot(x-centre[0],z-centre[1])<9) || !landscape.clear([x,z],size+1.15)) continue;
+    const index = territories.length, kind = index<6 ? 'rabbit' : index<9 ? 'squirrel' : 'bird',
+      ground = (u,v)=>[u,siteTerrainHeight(plan.terrain,u,v)+.025,v], bend = (rng()-.5)*size*.6,
+      points = Array.from({length:16},(_,j)=>{
+        const t = j/15, d = (t*2-1)*size;
+        return ground(x+d*Math.cos(angle)+bend*Math.sin(t*Math.PI),z+d*Math.sin(angle));
+      });
+    if (points.some((p,j)=>j && Math.abs(p[1]-points[j-1][1])>.42)) continue;
+    if (kind==='bird') {
+      const a = {p:points[0],kind:'lawn',facing:angle},
+        b = {p:points.at(-1),kind:'lawn',facing:angle+Math.PI},
+        flight = points.map(([u,y,v],j)=>[u,y+Math.sin(j*Math.PI/15)*3.2,v]),
+        departures = new Map([[a,[{to:b,path:flight}]],[b,[{to:a,path:[...flight].reverse()}]]]);
+      territories.push({kind,centre:[x,z],perch:a,flight,layout:{departures}});
+    } else territories.push({kind,centre:[x,z],route:{kind:'turf',points}});
+  }
+  return territories;
+}
+
+function wildlifeTrailPoint(points, t) {
+  const index = t*(points.length-1), next = Math.min(points.length-1,Math.floor(index)+1);
+  return drawingMix(points[Math.floor(index)],points[next],index%1);
+}
+
+function wildlifeTrailBetween(points, from, to) {
+  const a = from*(points.length-1), b = to*(points.length-1), between = [];
+  for (let j=Math.floor(Math.min(a,b))+1;j<Math.max(a,b);j++) between.push(points[j]);
+  return [wildlifeTrailPoint(points,from),...(from<to ? between : between.reverse()),wildlifeTrailPoint(points,to)];
+}
+
+function wildlifeThreat(a, sim, radius) {
+  let nearest = null, distance = radius;
+  function consider(p) {
+    const d = Math.hypot(a.p[0]-p[0],a.p[1]-p[1]-1.05,a.p[2]-p[2]);
+    if (d<distance) [nearest,distance] = [p,d];
+  }
+  if (sim.wildlifeObserver) consider(sim.wildlifeObserver);
+  if (!state.showPeople) return nearest;
+  for (const person of sim.people) if (person.active!==false && person.rideSeat == null) consider(person.p);
+  return nearest;
+}
+
 function seedAtriumWildlife(sim) {
   const layout = atriumWildlifeLayout(sim.m);
   if (!layout) return;
+  const rng = random((sim.m.seed ?? 606)^0x1968db3);
   const {perches,climbs} = layout, birds = sim.animals.filter(a=>a.kind==='bird').slice(0,4),
     squirrels = sim.animals.filter(a=>a.kind==='squirrel').slice(0,3);
   for (const [i,agent] of birds.entries()) {
@@ -117,35 +190,54 @@ function seedAtriumWildlife(sim) {
     if (!pool.length) break;
     const perch = pool[Math.floor(pool.length*(i+.28)/birds.length)];
     agent.p = [...perch.p]; agent.angle = perch.facing;
-    agent.atriumWildlife = { layout, perch, path:null, wait: 1+i*1.9, bird:true };
+    agent.atriumWildlife = { layout, perch, path:null, wait:1+i*1.9, bird:true, mode:'perch',
+      rng:random(Math.floor(rng()*0xffffffff)), lookAgain:0 };
   }
   for (const [i,agent] of squirrels.entries()) {
     const kind = ['wall','mast','railing'][i], choices = climbs.filter(route=>route.kind===kind);
     if (!choices.length) continue;
-    const route = choices[Math.floor(sim.rng()*choices.length)];
-    agent.p = [...route.points[0]];
-    agent.atriumWildlife = { route, path:null, wait:.7+i*1.3, reverse:false };
+    const route = choices[Math.floor(rng()*choices.length)], at = .16+i*.19;
+    agent.p = drawingMix(...route.points,at);
+    agent.atriumWildlife = { route, path:null, wait:.7+i*1.3, at, mode:'watch',
+      direction:unit(sub(route.points[1],route.points[0])), rng:random(Math.floor(rng()*0xffffffff)), lookAgain:0 };
   }
 }
 
 function advanceAtriumWildlife(a,sim,dt) {
-  const motion = a.atriumWildlife;
+  const motion = a.atriumWildlife, {rng} = motion;
+  if ((motion.lookAgain-=dt)<=0) {
+    motion.lookAgain = .31+rng()*.23;
+    motion.threat = wildlifeThreat(a,sim,motion.bird ? 2.6 : 2.15);
+    if (!motion.path && motion.threat && motion.mode!=='hide') motion.wait = 0;
+  }
   if (!motion.path) {
     motion.wait -= dt;
     if (motion.wait>0) return;
     if (motion.bird) {
-      const pool = motion.layout.perches, start = Math.floor(sim.rng()*pool.length);
-      for (let i=0;i<pool.length;i++) {
-        const perch = pool[(start+i)%pool.length];
-        if (perch===motion.perch || Math.hypot(...sub(perch.p,a.p))<2.8) continue;
-        motion.path = planAtriumFlight(motion.layout,motion.perch,perch);
-        if (motion.path) { motion.perch = perch; break; }
+      let next = null, best = -Infinity;
+      for (const option of atriumPerchDepartures(motion.layout,motion.perch)) {
+        const {to} = option;
+        if (sim.animals.some(peer=>peer.atriumWildlife?.perch===to && peer!==a)) continue;
+        const weight = motion.threat
+          ? Math.hypot(...sub(to.p,motion.threat))*.64 + Math.max(0,to.p[1]-a.p[1])*.46 + rng()*2
+          : rng()*4 + (to.kind!==motion.perch.kind ? 1.5 : 0);
+        const score = weight-(to===motion.previous ? 5 : 0);
+        if (score>best) [next,best] = [option,score];
       }
-      if (!motion.path) { motion.wait = 3; return; }
+      if (!next) { motion.wait = 2.5; return; }
+      motion.previous = motion.perch;
+      motion.path = next.path;
+      motion.perch = next.to;
+      motion.mode = motion.threat ? 'flee' : 'fly';
     } else {
       const points = motion.route.points;
-      motion.path = motion.reverse ? [...points].reverse() : points;
-      motion.reverse = !motion.reverse;
+      const at = motion.threat
+        ? Math.hypot(...sub(points[0],motion.threat))>Math.hypot(...sub(points[1],motion.threat)) ? .03 : .97
+        : motion.at<.5 ? .52+rng()*.45 : .03+rng()*.45;
+      if (Math.abs(at-motion.at)<.04) { motion.mode = 'hide'; motion.wait = 2.4; return; }
+      motion.path = wildlifeTrailBetween(points,motion.at,at);
+      motion.at = at;
+      motion.mode = motion.threat ? 'retreat' : motion.route.normal ? 'climb' : 'forage';
     }
     motion.step = 1;
   }
@@ -163,11 +255,33 @@ function advanceAtriumWildlife(a,sim,dt) {
     if (step+1e-7<length) break;
     if (++motion.step < motion.path.length) continue;
     motion.path = null;
-    motion.wait = motion.bird ? 3+sim.rng()*12 : 1.5+sim.rng()*4.5;
+    const fled = motion.mode==='flee' || motion.mode==='retreat';
+    motion.mode = motion.bird ? 'perch' : fled ? 'hide' : 'watch';
+    motion.wait = motion.bird ? 4+rng()*13 : fled ? 2+rng()*3 : .75+rng()*3.4;
     if (motion.bird) a.angle = motion.perch.facing;
   }
 }
 
 function atriumWildlifeSpeed(a) {
-  return a.kind === 'bird' ? 3.25+a.i*.19 : 1.32+a.i*.08;
+  const moving = a.atriumWildlife?.mode;
+  if (a.kind==='bird') return (moving==='flee' ? 5.2 : 3.25)+a.i*.19;
+  if (a.kind==='rabbit') return moving==='retreat' ? 2.8 : 1.1;
+  return (moving==='retreat' ? 2.18 : moving==='climb' ? .92 : .72)+a.i*.08;
+}
+
+function drawSiteWildlife(mesh, walking, elapsed, model, observer, visible, step, player) {
+  walking.wildlife ??= siteWildlifeTerritories(walking,model.R,model.seed ?? 606).map((place,i)=>{
+    const {kind,perch,layout,route} = place, at = .09+(i%3)*.30, bird = kind==='bird';
+    return {kind,i:i%5,p:bird ? [...perch.p] : wildlifeTrailPoint(route.points,at),
+      angle:perch?.facing ?? 0,atriumWildlife:{route,perch,layout,bird,at,mode:bird ? 'perch' : 'watch',
+        wait:.8+i*.53,lookAgain:0,rng:random((model.seed ?? 606)+i*1879)}};
+  });
+  const sim = {people:walking.people,animals:walking.wildlife,wildlifeObserver:player};
+  for (const a of sim.animals) {
+    if (step && elapsed>0) advanceAtriumWildlife(a,sim,elapsed);
+    if (!visible(a.p) || observer && visitorViewDetail(observer,a.p)==='hidden') continue;
+    const moving = a.atriumWildlife.path;
+    if (a.kind==='bird') lowPolyBird(mesh,...a.p,a.angle,{magpie:true,flight:moving ? a.travel*13 : undefined});
+    else (a.kind==='squirrel' ? lowPolySquirrel : lowPolyRabbit)(mesh,...a.p,a.angle,{travel:moving ? a.travel : undefined});
+  }
 }
