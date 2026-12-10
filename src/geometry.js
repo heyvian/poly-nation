@@ -2249,7 +2249,7 @@ function drawCanalLookouts(mesh, lookouts, top) {
 
 // The brackets sit below deck level. The visible sleeve is fixed, separate from
 // the ride's moving assembly, and represents a connection for engineering study.
-function drawAtriumBridgeBearing(mesh, radius, bridge, top, color, palette = null) {
+function drawAtriumBridgeBearing(mesh, radius, bridge, top, color, palette = null, lamps = []) {
   const { heading, width, offset } = bridge,
     mast = swingMastRadius(radius),
     bottom = top - atriumBridgeDepth(radius, bridge),
@@ -2259,7 +2259,8 @@ function drawAtriumBridgeBearing(mesh, radius, bridge, top, color, palette = nul
       r * Math.sin(heading) + along * Math.cos(heading)
     ], layer = mesh.groups.at(-1)?.layer ?? 'Assembly_Atrium_Bearings';
   mesh.mark(layer,'Fixed steel bridge bearing collar',{finishMaterial:'exposedSteel'});
-  mesh.sector(mast - 0.035, mast + 0.19, 0, TAU, bottom - 0.93, 1.12, color);
+  const seam = lamps.length ? lamps[0].angle-Math.PI/4 : 0;
+  drawAtriumMastRecesses(mesh,mast-.035,mast+.19,seam,seam+TAU,bottom-.93,1.12,color,lamps);
   if (palette?.timber) mesh.mark(layer,'Timber corbels under the bridge',{
     finishMap:{kind:'linear',heading,wood:true}
   });

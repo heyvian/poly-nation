@@ -633,7 +633,7 @@ function atriumMastWrapRadius(model) {
 
 // Three curved CLT panels form each course around the fixed steel. Alternate
 // courses rotate by half a panel to stagger their vertical joints.
-function drawAtriumMastTimber(mesh, model, cut, palette) {
+function drawAtriumMastTimber(mesh, model, cut, palette, lamps = []) {
   if (!model.greenhouse || palette?.mast !== 'clt') return;
   const { greenhouse, feature: { ride } } = model,
     ground = buildStorey(model,0).base, base = ground + 0.024,
@@ -664,8 +664,8 @@ function drawAtriumMastTimber(mesh, model, cut, palette) {
       mesh.mark('Atrium_Mast_Timber_CLT', `Course ${course + 1} · Panel ${panel + 1}`,{
         finishMap:{kind:'ringWall',heading:start+panelAngle/2,radius:outer,wood:true}
       });
-      mesh.sector(inner, outer, start + halfJoint, start + panelAngle - halfJoint, bottom, height,
-        tones[(course * 3 + panel) % tones.length]);
+      drawAtriumMastRecesses(mesh,inner,outer,start+halfJoint,start+panelAngle-halfJoint,
+        bottom,height,tones[(course*3+panel)%tones.length],lamps);
     }
   }
 }

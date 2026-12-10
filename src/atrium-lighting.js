@@ -3,6 +3,7 @@
 const ATRIUM_ACCENT_FRAME = [0.23,0.19,0.15];
 const ATRIUM_ACCENT_LENS = [1.03,0.81,0.57];
 const ATRIUM_ACCENT_GLOW = [0.92,0.69,0.44];
+const ATRIUM_MAST_LAMP = { width:.28, height:.15, depth:.022 };
 
 // Low-output fixtures get a fitted wash on the surface receiving the light.
 // This also keeps the soft lighting visible outside Studio's nearby spotlight budget.
@@ -109,25 +110,41 @@ function drawAtriumPoolLights(mesh, model, top, cell) {
 
 function atriumMastLampStations(model, thickness) {
   if (!model.greenhouse) return [];
-  return model.layers.flatMap((_,f)=>{
-    const {soffit}=buildStorey(model,f,thickness);
-    return [0,1,2].map(i=>({f,y:soffit-.11,angle:model.greenhouse.axis+.44+i*TAU/3}));
+  return (model.circulation.bridges ?? []).flatMap(bridge=>{
+    const {f,heading,offset} = bridge, deck = buildStorey(model,f,thickness).base,
+      y = deck-atriumBridgeDepth(model.r,bridge)-.42, axis = heading+(offset<0 ? Math.PI : 0);
+    return [0,1,2,3].map(i=>({f,y,angle:axis+i*TAU/4}));
   });
 }
 
-function drawAtriumMastLights(mesh, model, cut, thickness, palette) {
-  if (!model.greenhouse) return;
-  const tower=model.feature.ride.towerRadius,
-    timber=palette?.mast==='clt' && atriumMastWrapRadius(model)>tower+.025,
-    radius=timber ? atriumMastWrapRadius(model) : tower;
-  for (const {y,angle} of atriumMastLampStations(model,thickness)) {
-    if (y+.08>cut) continue;
+// Leave an actual opening in the casing. The diffuser and its beveled
+// surround sit behind the outer curved face.
+function drawAtriumMastRecesses(mesh, inner, outer, from, to, bottom, height, color, lamps) {
+  const {width,height:opening} = ATRIUM_MAST_LAMP, half = width/(2*outer), middle = (from+to)/2,
+    holes = lamps.filter(({y})=>y+opening/2>bottom && y-opening/2<bottom+height)
+      .map(({angle,y})=>{
+        const a = middle+mod(angle-middle+Math.PI,TAU)-Math.PI;
+        return {a:a-half,b:a+half,lo:y-opening/2,hi:y+opening/2};
+      }).filter(hole=>hole.b>from && hole.a<to).sort((a,b)=>a.a-b.a);
+  const seams = [from,...holes.slice(1).map((hole,i)=>(holes[i].b+hole.a)/2),to];
+  for (let i=1;i<seams.length;i++)
+    mesh.sector(inner,outer,seams[i-1],seams[i],bottom,height,color,holes[i-1]);
+}
+
+function drawAtriumMastLights(mesh, lamps, radius, timber) {
+  const {width,height,depth} = ATRIUM_MAST_LAMP;
+  for (const {y,angle} of lamps) {
     const at=(d,u,h)=>mesh.ringPoint(radius+d,angle+u/radius,y+h);
-    mesh.mark('Assembly_Atrium_Accent_Housings','Shielded mast lamp aligned with the storey head');
-    mesh.box(...at(.085,0,-.065),.32,.145,.18,angle,ATRIUM_ACCENT_FRAME);
-    mesh.mark('Assembly_Atrium_Accent_Lenses','Mast lamp diffuser',{atriumLamp:{
-      position:at(.22,0,-.09),target:at(1.74,0,-1.43),reach:4.0,intensity:.35}});
-    mesh.box(...at(.143,0,-.074),.216,.016,.10,angle,ATRIUM_ACCENT_LENS);
+    const corners = (d,w,h)=>[at(d,-w/2,-h/2),at(d,-w/2,h/2),at(d,w/2,h/2),at(d,w/2,-h/2)],
+      rim = corners(0,width,height), lens = corners(-depth,width-.058,height-.050);
+    mesh.mark('Assembly_Atrium_Accent_Housings','Recessed mast lamp surround');
+    for (let i=0;i<4;i++) {
+      const j = (i+1)%4;
+      mesh.quad(rim[i],rim[j],lens[j],lens[i],ATRIUM_ACCENT_FRAME);
+    }
+    mesh.mark('Assembly_Atrium_Accent_Lenses','Inset mast diffuser at bridge bearing',{atriumLamp:{
+      position:at(.042,0,0),target:at(1.74,0,-1.43),reach:4.0,intensity:.35}});
+    mesh.quad(...lens,ATRIUM_ACCENT_LENS);
     if (timber) {
       mesh.mark('Assembly_Atrium_Accent_Wash','Warm vertical wash on the CLT mast');
       drawAtriumAccentWash(mesh,(u,v)=>at(.017,u*.84,-.70+v*.69),.26);

@@ -23,7 +23,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-10-curved-mast-climb"
+const SCENE_CACHE_EPOCH = "2026-12-10-wall-kits-mast-recesses"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"

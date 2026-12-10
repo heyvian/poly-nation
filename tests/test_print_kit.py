@@ -198,7 +198,10 @@ def verify_plates(package, parts):
     for row in packed:
         by_plate[row['file']].append(row)
     assert set(by_plate) == {name for name in package.namelist() if name.startswith('plates/') and name.endswith('.stl')}
-    assert {row['material'] for row in packed} == {'Frame', 'PETG'}
+    materials = {'Frame', 'PETG'}
+    if any(part['group'] == 'Atrium walls' for part in parts.values()):
+        materials.add('Wall filament')
+    assert {row['material'] for row in packed} == materials
     fit_samples = [int(row['plate']) for row in packed if row['phase'] == 'Fit samples']
     building_pieces = [int(row['plate']) for row in packed if row['phase'] == 'Building pieces']
     assert fit_samples and building_pieces and max(fit_samples) < min(building_pieces)
@@ -209,6 +212,7 @@ def verify_plates(package, parts):
         assert len({row['material'] for row in rows}) == 1, name
         assert len({row['assembly_group'] for row in rows}) == 1, name
         for row in rows:
+            assert (row['material'] == 'Wall filament') == (parts[row['part_id']]['group'] == 'Atrium walls')
             box = tuple(float(row[key]) for key in ('x_min_mm', 'y_min_mm', 'x_max_mm', 'y_max_mm'))
             left, bottom, right, top = box
             pad = float(row['extra_clearance_mm'])
@@ -354,16 +358,20 @@ def verify_fitted_atrium(page):
       const m = siteWorkspace.designModel(model), denominator = 250, mm = x => x * 1000 / denominator,
         kit = generatePrintKit(m, { denominator, detail: 'assembly' }),
         groups = new Set(kit.parts.map(part => part.group)), core = kit.parts.filter(part => part.group === 'Core'),
+        liners = kit.parts.filter(part => part.group === 'Atrium walls'),
+        wallPlates = printPackPlates(kit.parts).plates.filter(plate => plate.material === 'Wall filament'),
         uses = coreProgrammePlans(m), floor = m.rooms.find(room => room.f > 1 && !room.facadeFacing && !room.sharedLobby).f,
-        walls = core.filter(part => part.id.startsWith(`core-level-${floor + 1}-`)).flatMap(part => {
+        world = parts => parts.flatMap(part => {
           const { origin, x, y, z } = part.placement;
           return part.triangles.map(face => face.map(([a, b, c]) => origin.map((p, i) => p + a * x[i] + b * y[i] + c * z[i])));
-        });
+        }),
+        walls = world(core.filter(part => part.id.startsWith(`core-level-${floor + 1}-`))),
+        innerWalls = world(liners.filter(part => part.id.startsWith(`atrium-wall-l${floor + 1}-`)));
       // Count crossings above a point in the finished sector mesh. A door
       // centre and its jamb must differ below the head, then both be solid above it.
-      function solidAt(radius, angle, z) {
+      function solidAt(radius, angle, z, faces = walls) {
         const [x, y] = printPolar(mm(coreBoundaryRadius(m, radius, angle)), angle), hits = new Set();
-        for (const [a, b, c] of walls) {
+        for (const [a, b, c] of faces) {
           const u = sub(b, a), v = sub(c, a), area = u[0] * v[1] - u[1] * v[0];
           if (Math.abs(area) < 1e-8) continue;
           const s = ((x - a[0]) * v[1] - (y - a[1]) * v[0]) / area,
@@ -381,9 +389,23 @@ def verify_fitted_atrium(page):
             jamb = (room.start + door.start) / 2;
           return !solidAt(r, angle, storey.base + 1) && solidAt(r, jamb, storey.base + 1) &&
             solidAt(r, angle, door.top + .14);
-        }).length;
+        }).length,
+        liningRadius = m.r+kit.minWall/mm(1)/2,
+        wallOpening = m.rooms.filter(room=>room.f===floor && Math.abs(room.r-m.r)<.002).some(room=>{
+          const {windows} = coreRoomOpenings(m,room,uses.get(room),storey,planAtriumClimbing(m));
+          return windows.some(window=>{
+            const y = (window.bottom+window.top)/2, centre = (window.start+window.end)/2,
+              jamb = (room.start+window.start)/2;
+            return !solidAt(liningRadius,centre,y,innerWalls) && solidAt(liningRadius,jamb,y,innerWalls) &&
+              !solidAt(liningRadius,jamb,y);
+          });
+        });
       return {
         doorwayGeometry: doors >= 2,
+        wallFilament: liners.length>0 && wallPlates.length>0 &&
+          wallPlates.every(plate=>plate.items.every(({part})=>part.group==='Atrium walls')) &&
+          wallPlates.flatMap(plate=>plate.items).length===liners.length,
+        wallOpening,
         fittedDetails: ['Atrium window bays', 'Atrium heat pipes', 'Atrium stairs', 'Atrium guards'].every(group => groups.has(group)),
         glazing: kit.inserts.some(insert => insert.partId.startsWith('atrium-bay-')),
         climb: kit.parts.some(part => part.id === 'climb-atrium'),

@@ -10,12 +10,12 @@ const printWorkspace = (() => {
     readyMessage = 'Kit ready. Review the assembly notes and slicer preview before printing.',
     view = { az: -0.84, el: 0.57, zoom: 1, pan: 0, panX: 0 },
     descriptions = {
-      massing: 'Solid architectural volumes, simplified docks, mast and crane.',
-      assembly: 'Room partitions, fitted door and window openings, projecting bays and exposed atrium heat pipes.',
+      massing: 'Solid architectural volumes with separate atrium wall parts, simplified docks, mast and crane.',
+      assembly: 'Separate atrium wall parts with fitted openings, room partitions, projecting bays and exposed heat pipes.',
       structure: 'More of the docks, rail supports and structural elements, thickened where needed to print.'
     },
     colors = Object.fromEntries(Object.entries({ Core: '#c5b087', Modules: '#80a9a0', 'Dock supports': '#82938a',
-      Base: '#cdd6bd', Mast: '#a3694d', Swings: '#c48d72', Atrium: '#88a9b4', Gantry: '#507366', Rail: '#647d6d',
+      Base: '#cdd6bd', Mast: '#a3694d', Swings: '#c48d72', Atrium: '#88a9b4', 'Atrium walls': '#ab7354', Gantry: '#507366', Rail: '#647d6d',
       'Test pieces': '#9284a4', 'Water slide': '#3681a2', Gardens: '#79965b', 'Atrium window bays': '#846646',
       'Atrium heat pipes': '#217e86', 'Atrium stairs': '#ac845c', 'Atrium guards': '#6c8d8a',
       'Climbing walls': '#b9754e' }).map(([group, color]) => [group, rgb(color)]));

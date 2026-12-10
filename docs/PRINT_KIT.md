@@ -6,6 +6,8 @@ Under **Model**, choose **Section model** for a printable half-model. Choose the
 
 Garden trays print with three raised planters on either side of the centre path. Assembly, Structure and Section include fitted internal bridges and curved stairs. The atrium climbing wall is a separate piece when it falls on the retained half. Above the Assembly roof, the mast has raised X-braces on a continuous sleeve and keeps its keyed joints. The waterslide follows the project's slide path and prints as numbered hollow segments with shared end profiles.
 
+In **Massing** and **Assembly**, the atrium-facing walls are separate pieces at every listed scale in both full and section models. Use the **Atrium walls** plates or individual wall STLs for your second filament. Dry-fit each numbered wall on its matching floor and sector before stacking the next level. Assembly retains the fitted openings and has separate pieces for projecting bays.
+
 ## Size and bed orientation
 
 The X1 Carbon’s nominal build volume is 256 × 256 × 256 mm. The generator allocates 248 mm per part on each axis. The preview shows the overall assembled size, the orientation of the selected STL and the part's measured dimensions. It flags steep downward faces above the bed for review. Import the STLs as millimetres at 100%. Use the supplied bed layouts or arrange individual parts in Bambu Studio. Confirm that recentering, brims and supports leave the 18 × 28 mm front-left exclusion clear. [Bambu Studio X1 Carbon 0.4 mm nozzle profile](https://github.com/bambulab/BambuStudio/blob/master/resources/profiles/BBL/machine/Bambu%20Lab%20X1%20Carbon%200.4%20nozzle.json)

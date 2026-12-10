@@ -148,6 +148,7 @@ const PRINT_PLATE_FAMILIES = [
   ['Fit samples', ['Test pieces']],
   ['Foundations', ['Base']],
   ['Core floors', ['Core']],
+  ['Atrium walls', ['Atrium walls']],
   ['Atrium and roof', ['Atrium', 'Atrium window bays', 'Atrium heat pipes', 'Atrium stairs', 'Atrium guards', 'Climbing walls']],
   ['Mast and swings', ['Mast', 'Swings']],
   ['Modules and docks', ['Modules', 'Dock supports', 'Gardens']],
@@ -160,7 +161,8 @@ const printBedAllowance = part => printMastPlate(part) ? 8 : part.group === 'Wat
 function printPlateBatches(parts) {
   const batches = new Map();
   for (const part of parts) {
-    const material = [part.material ?? part.notes ?? []].flat().some(note => /\bPETG\b/i.test(note)) ? 'PETG' : 'Frame',
+    const material = part.group === 'Atrium walls' ? 'Wall filament' :
+      [part.material ?? part.notes ?? []].flat().some(note => /\bPETG\b/i.test(note)) ? 'PETG' : 'Frame',
       phase = part.guide ? 'Fit samples' : 'Building pieces',
       order = part.guide ? 0 : PRINT_PLATE_FAMILIES.findIndex(([, groups]) => groups.includes(part.group)),
       family = order > 0 ? PRINT_PLATE_FAMILIES[order][0] : part.guide ? 'Fit samples' : part.group,
@@ -252,7 +254,7 @@ function* printPlateTriangles(items) {
 }
 
 function printPlateId(plate, number) {
-  return 'plate-' + String(number).padStart(3, '0') + '-' + plate.material.toLowerCase();
+  return 'plate-' + String(number).padStart(3, '0') + '-' + printFileSlug(plate.material);
 }
 
 function printPlateSTL(plate, number) {

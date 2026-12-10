@@ -115,7 +115,9 @@ function printAssemblyGuidePDF(kit) {
   note('2. Check the fit before printing the set',
     `Start with the fit samples when supplied, or print one mating pair. The model uses a ${printNumber(kit.minWall)} mm minimum wall and ${printNumber(kit.clearance)} mm joint clearance. Check fit after cooling. Use PETG for spring shoes when listed in plates.csv.`);
   note('3. Register the base and core',
-    'Lay the numbered base tiles on a flat surface. Dry-fit each core level by its sector seams and align the floor stack. Leave the mast receiver accessible. Use assembly.svg and parts.csv to identify each piece.');
+    'Lay the numbered base tiles on a flat surface. Dry-fit each core level by its sector seams and align the floor stack. Leave the mast receiver accessible. Use assembly.svg and parts.csv to identify each piece.' +
+      (kit.parts.some(part=>part.group==='Atrium walls') ?
+        ' Print the Atrium walls plates in your wall filament. Fit those parts to the inner edge of their numbered floors before stacking.' : ''));
   note('4. Fit the docks, modules and atrium',
     kit.inserts?.length
       ? 'Match trays and modules by level and bay. Cut and fit the selected clear panes while their seats are accessible. Dry-fit the roof, boarding deck and mast in their numbered positions.' +

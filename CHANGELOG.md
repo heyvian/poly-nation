@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.60 and web
+
+- Print the atrium-facing walls separately from the core. Give them their own filament plates in full and section kits at every listed scale.
+- Recess four evenly spaced lights into the mast at each walkway bearing height.
+
 ## Studio 1.0.59 and web
 
 - Vary squirrel climbs around the mast with short straight runs and gradual diagonal turns. Match the squirrel's body angle to the curved surface.

@@ -1111,6 +1111,9 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     showInteriors = roomUses && (!full || !preview.liveMotion || preview.walkthrough || preview.renderDetail),
     cutY = full ? Infinity : buildStorey(model, floors - 1, slabThickness).soffit,
     ride = model.feature.ride,
+    mastLamps = layers.slabs && layers.swings && preview.renderDetail && !preview.structureView && !preview.programColors
+      ? atriumMastLampStations(model,slabThickness).filter(({f})=>f<floors) : [],
+    lampsInTimber = mastLamps.length && atrium.mast==='clt' && atriumMastWrapRadius(model)>ride.towerRadius+.215,
     slide = layers.slide && model.feature.slide,
     slideTube = slide ? slideTubeRings(slide, BUILD_SLIDE_SIDES, true) : null,
     slidePortals = slideTube ? buildSlidePortals(model, slideTube) : [],
@@ -1489,9 +1492,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   }
   if (layers.swings) {
     drawSwingMast(mesh, model, Math.min(cutY, ride.height), preview);
-    drawAtriumMastTimber(mesh,model,cutY,atrium);
-    if (preview.renderDetail && !preview.structureView && !preview.programColors)
-      drawAtriumMastLights(mesh,model,cutY,slabThickness,atrium);
+    drawAtriumMastTimber(mesh,model,cutY,atrium,lampsInTimber ? mastLamps : []);
+    drawAtriumMastLights(mesh,mastLamps,lampsInTimber ? atriumMastWrapRadius(model) : ride.towerRadius+.19,lampsInTimber);
     if (full) drawSwingAboveRoof(mesh, model, true);
   }
   // The boarding deck closes the inner ring when visible. Otherwise the roof shows its glazed cap.
@@ -1642,7 +1644,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     mark('Assembly_Atrium_Bearings');
     for (const bridge of model.circulation.bridges ?? []) {
       if (bridge.f >= floors) continue;
-      drawAtriumBridgeBearing(mesh, model.r, bridge, buildStorey(model, bridge.f, slabThickness).base, coreFrame, atrium);
+      drawAtriumBridgeBearing(mesh, model.r, bridge, buildStorey(model, bridge.f, slabThickness).base, coreFrame, atrium,
+        lampsInTimber ? [] : mastLamps.filter(({f})=>f===bridge.f));
     }
     for (const stair of model.circulation.stairs ?? []) {
       if (stair.f >= floors) continue;
