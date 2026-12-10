@@ -96,17 +96,19 @@ function wayfindingSpans(label) {
   return result;
 }
 
-function drawRinseSign(mesh, point, angle, width, title, subtitle, flip = '') {
-  const [x,y,z] = point, height = subtitle ? .65 : .235,
+const RINSE_DIRECTORY_HEIGHT = .65;
+
+function drawRinseSign(mesh, point, angle, width, title, subtitle, flip = '', height = subtitle ? RINSE_DIRECTORY_HEIGHT : .235) {
+  const [x,y,z] = point, scale = subtitle ? height/RINSE_DIRECTORY_HEIGHT : 1,
     face = rgb('#294846'), ink = rgb('#fff1d6'), pale = rgb('#a8ccc0'), metal = rgb('#a48653');
   mesh.mark('Infinite_Rinse_Public_Wayfinding_Sign',title+(subtitle ? ' · '+subtitle : ''));
   mesh.box(x,y,z,width,height,.083,angle,face);
   mesh.box(x,y,z,width,.028,.087,angle,metal);
   function text(label, direction, middle, size, color) {
     const {width:columns,height:rows,spans} = wayfindingSpans(label),
-      pitch = Math.min(size/rows,(width-.18)/columns), beta = direction===1 ? angle : angle+Math.PI,
+      pitch = Math.min(size*scale/rows,(width-.18)/columns), beta = direction===1 ? angle : angle+Math.PI,
       c = Math.cos(beta), s = Math.sin(beta),
-      at = (u,v)=>[x+c*.050+s*(u-columns*.5)*pitch,y+middle+(rows*.5-v)*pitch,z+s*.050-c*(u-columns*.5)*pitch];
+      at = (u,v)=>[x+c*.050+s*(u-columns*.5)*pitch,y+middle*scale+(rows*.5-v)*pitch,z+s*.050-c*(u-columns*.5)*pitch];
     for (const [a,b,c,d] of spans) mesh.quad(at(a,d),at(c,d),at(c,b),at(a,b),color);
   }
   mesh.mark('Infinite_Rinse_Public_Wayfinding_Lettering',title+(subtitle ? ' · '+subtitle : ''));
@@ -248,20 +250,35 @@ function drawLobbyChandeliers(mesh,model,slabThickness,cut) {
 function drawRinseLobbySigns(mesh,model,slabThickness) {
   const suites = [...rinsePathrooms(model).values()];
   if (!suites.length) return;
-  const bays=lobbyBays(model.lobby), base=dockWalkLevel(buildStorey(model,0,slabThickness)),
-    radius = Math.min(model.R-1.65,(model.lobby.gallery ?? model.R-2.7)+.59);
+  const bays=lobbyBays(model.lobby), storey=buildStorey(model,0,slabThickness), base=dockWalkLevel(storey),
+    radius=Math.min(model.R-1.65,(model.lobby.gallery ?? model.R-2.7)+.59), width=2.85,
+    ceilingGroups=mesh.groups.flatMap(({layer,solid},i)=>
+      /^Assembly_(Floor_2|Ring_Beams_2|Dock_Stay_Collectors_L2|Lobby_Galleries|Lobby_Transfer_Lintels)$/.test(layer)
+        ? [[solid,mesh.groups[i+1]?.solid ?? mesh.solid.length]] : []);
+  function overhead(x,z,span,depth,angle) {
+    const planes=siteDistrictRegion(siteFootprintAt([x,z],span,depth,angle)).planes;
+    let low=storey.soffit;
+    for (const [first,last] of ceilingGroups) for (let i=first;i<last;i+=30) {
+      const face=[0,10,20].map(j=>mesh.solid.slice(i+j,i+j+3));
+      if (face.every(p=>p[1]>=low) || face.every(p=>p[1]<base+2.40)) continue;
+      for (const [,y] of trimDrawingFace(face,planes)) low=Math.min(low,y);
+    }
+    return low;
+  }
   for (const [id,bay] of bays.entries()) {
     const suite=suites.find(s=>s.lobby===id);
     if (!suite) continue;
-    const angle=bay.angle, [x,z]=[radius*Math.cos(angle),radius*Math.sin(angle)],
-      signY=base+2.75, across = Math.sin(suite.angle-angle)<0,
+    const angle=bay.angle, c=Math.cos(angle), s=Math.sin(angle), x=radius*c, z=radius*s,
+      top=Math.min(base+2.75+RINSE_DIRECTORY_HEIGHT,overhead(x,z,width+.10,.19,angle)-.075),
+      height=Math.min(RINSE_DIRECTORY_HEIGHT,top-base-2.40),
+      across=Math.sin(suite.angle-angle)<0,
       target=(reverse)=>((across!==reverse) ? 'WASHROOMS  →' : '←  WASHROOMS');
-    drawRinseSign(mesh,[x,signY,z],angle,2.85,'INFINITE RINSE',target(false),target(true));
-    const underside=buildStorey(model,0,slabThickness).soffit;
+    if (height<.36) continue;
+    drawRinseSign(mesh,[x,top-height,z],angle,width,'INFINITE RINSE',target(false),target(true),height);
     mesh.mark('Infinite_Rinse_Public_Wayfinding_Hangers','Suspended lobby directory');
     for (const side of [-1,1]) {
-      const u=x-side*.97*Math.sin(angle), v=z+side*.97*Math.cos(angle);
-      drawAssemblyMember(mesh,[u,signY+.65,v],[u,underside+.006,v],.044,rgb('#526156'));
+      const u=x-side*.97*s, v=z+side*.97*c, mount=overhead(u,v,.052,.052,angle);
+      drawAssemblyMember(mesh,[u,top-.003,v],[u,mount+.006,v],.044,rgb('#526156'));
     }
   }
 }

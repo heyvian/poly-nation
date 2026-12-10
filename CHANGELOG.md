@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.62 and web
+
+- Fit the suspended Infinite Rinse washroom signs below the lobby beams and attach each hanger to the structure directly above it.
+
 ## Studio 1.0.61 and web
 
 - Recess the four mast downlights at each walkway bearing in sloped pockets, and shift the timber joints to clear the openings.

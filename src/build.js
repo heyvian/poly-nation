@@ -1464,10 +1464,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         layers.slabs ? bridgeLoungeCeiling(model,lounge,floors,slabThickness) : null);
   }
   if (layers.facade) drawLobbyEntrances(mesh, model, slabThickness, cutY, preview.walkthrough);
-  if (layers.slabs) {
-    drawLobbyChandeliers(mesh,model,slabThickness,cutY);
-    drawRinseLobbySigns(mesh,model,slabThickness);
-  }
+  if (layers.slabs) drawLobbyChandeliers(mesh,model,slabThickness,cutY);
   const roofLifts = liftFloors.filter(({ q }) => q.f === model.layers.length);
   if (full && layers.slabs) {
     mark('Assembly_Roof_Deck');
@@ -1632,6 +1629,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       ? dockSlots.filter((slot) => !model.siteWetBays.has(slot.j)) : dockSlots, dockStructure, slabThickness, grid);
 
   if (layers.frame) drawCoreLobbyTransfers(mesh, model, grid, cutY, coreFrame);
+  if (layers.slabs) drawRinseLobbySigns(mesh,model,slabThickness);
 
   // The guard glazing belongs to the walking surfaces, independent of façade visibility.
   if (layers.slabs) {
