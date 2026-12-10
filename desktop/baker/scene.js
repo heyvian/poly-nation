@@ -59,7 +59,7 @@ function desktopFinishResolver(placed, assignments) {
       /Shared_(?:Shelving|Lattice)|Lobby.*Furniture|Module.*Terrace|Boat.*Deck/.test(layer) ? S.timber :
       /^Assembly_(?:Core|Module)_Interior_Process_/.test(layer) ? (layer.endsWith('_Floor') ? S.concrete : F.brushed) :
       /Floor|Public_Walking/.test(layer) && !/Canal|Site|Grass|Walkway/.test(layer) ? F.floor : null;
-    const crossGrain = coreTimberFinish(layer) || ['log-siding','larch-lap','vinyl'].includes(facade),
+    const crossGrain = layer === 'Assembly_Core_Lift_Shaft' || ['log-siding','larch-lap','vinyl'].includes(facade),
       lamp = /Render_Downlights|Lights|Lighting|Downlights|Heaters/.test(layer),
       carriage = /^(Site_Attraction_Coaster_Cars|Site_Attraction_River_Wheel_Gondola)$/.test(layer),
       coreInterior = /^Assembly_Core_Interior_([^_]+)_/.exec(layer),
@@ -156,11 +156,12 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
   const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
   const under = (layer, kind, vertices, i) => {
+    if (layer === 'Assembly_Atrium_Walkway_Glass') return vertices[i+4] > .55;
     if (kind === 'solid' && /_Bridge_Gathering_(?:Table|Tray)$/.test(layer)) return true;
     if (/^(?:Site canal ice|Site_Public_Canal_Ice_Access|Site_Infinite_Rinse_Winter_Practice_Ice)$/.test(layer))
       return vertices[i+4] > 0.55;
     if (ornament.test(layer)) return false;
-    if (kind === 'glass') return /Guard|Glazing|Module_(?:Skin|Windows)|Patio_Enclosure/.test(layer) && Math.abs(vertices[i+4]) < 0.8;
+    if (kind === 'glass') return /Guard|Atrium_Railings|Glazing|Module_(?:Skin|Windows)|Patio_Enclosure/.test(layer) && Math.abs(vertices[i+4]) < 0.8;
     return solidBlock.test(layer) || /^Atrium_(?:Filter_Bed_Media|Bathing_Pool_Ceramic|Mast_Timber)/.test(layer) ||
       /^Site_Infinite_Rinse_(?:Court|Pad|Monument_Towers|Warming_Shelter|Splash_Fixtures)/.test(layer) ||
       walk.test(layer) && vertices[i+4] > 0.55;

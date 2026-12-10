@@ -12,6 +12,7 @@ const ATRIUM_WALK_FINISH_DEPTH = 0.024;
 const ATRIUM_PERIMETER_WALK_WIDTH = 1.25;
 const CORE_DLT_WOOD = rgb('#c1a37b');
 const LIFT_PLANK_WOOD = rgb('#b28f65');
+const ATRIUM_GUARD_WOOD = rgb('#634d3c');
 
 function atriumMaterialSettings(assignments) {
   return Object.fromEntries(Object.entries(ATRIUM_MATERIAL_OPTIONS).map(([field, options]) => {
@@ -293,14 +294,16 @@ function drawAtriumWalkJoints(mesh, point, start, end, acrossA, acrossB, tone, s
   }
 }
 
-function drawAtriumBridgeTimber(mesh, radius, bridge, top, palette) {
+function drawAtriumBridgeTimber(mesh, radius, bridge, top, palette, lights) {
   if (!palette?.timber) return;
   const { heading,offset,width }=bridge, c=Math.cos(heading),s=Math.sin(heading),
     left=offset-width/2+.045,right=offset+width/2-.045,
     bottom=top-atriumBridgeDepth(radius,bridge),
     span=Math.min(Math.sqrt(radius**2-left**2),Math.sqrt(radius**2-right**2))-.06,
     at=(along,across,y)=>[across*c-along*s,y,across*s+along*c];
-  drawAtriumWalkJoints(mesh,(a,b)=>at(a,b,top+.006),-span,span,left,right,palette.boards[3]);
+  const courses = [left,...lights.flat(),right];
+  for (let i=1;i<courses.length;i+=2)
+    drawAtriumWalkJoints(mesh,(a,b)=>at(a,b,top+.006),-span,span,courses[i-1],courses[i],palette.boards[3]);
   mesh.mark('Assembly_Atrium_Timber_Soffit','Laminated timber ribs under the bridge deck');
   const count=Math.ceil(2*span/.72);
   for(let i=0;i<count;i++) {

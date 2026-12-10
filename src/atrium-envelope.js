@@ -513,7 +513,7 @@ const CANAL_ATRIUM_BANK_RAIL = -.10;
 function drawCanalAtriumBankGuards(mesh,model,plan) {
   if (!model.greenhouse || plan.floor-plan.water.level<.50) return;
   const { half, guardHeight } = CANAL_DOCK_LANDING, { banks,portal,otherPortal } = plan.canalAtrium,
-    paint = rgb('#536c68'), [x,z] = plan.position, c = Math.cos(plan.angle), s = Math.sin(plan.angle),
+    paint = ATRIUM_GUARD_WOOD, [x,z] = plan.position, c = Math.cos(plan.angle), s = Math.sin(plan.angle),
     at = ([a,b])=>[x+a*c-b*s,z+a*s+b*c],
     { width, approaches, ringRadius } = model.greenhouse,
     crossings = plan.groundCanalBridge ? approaches.map(segment=>{
@@ -542,7 +542,7 @@ function drawCanalAtriumBankGuards(mesh,model,plan) {
     const spans = holes.reduce((runs,[a,b])=>runs.flatMap(([from,to])=>
       a>=to || b<=from ? [[from,to]] : [[from,Math.max(from,a)],[Math.min(to,b),to]]),[[0,length]]);
     for (const [from,to] of spans)
-      if (to-from>.045) drawGuardPanel(mesh,point(from),point(to),paint,{glazed:true,height:guardHeight});
+      if (to-from>.045) drawGuardPanel(mesh,point(from),point(to),paint,{glazed:true,timber:true,height:guardHeight});
   }
 }
 
@@ -580,7 +580,7 @@ function drawCanalDockLanding(mesh, model, plan, portal, enclosed) {
   drawCanalDockConnector(mesh,model,plan,portal,deck);
   mesh.mark('Site_Canal_Atrium_Landing_Guards', 'Landing guard returns into the rail at the stair head');
   const entry = stair?.side ?? 1, closedSide = -entry*(half-.055),
-    guard = (a,b,endPost=false) => drawGuardPanel(mesh,a,b,metal,{glazed:true,endPost,height:guardHeight});
+    guard = (a,b,endPost=false) => drawGuardPanel(mesh,a,b,ATRIUM_GUARD_WOOD,{glazed:true,timber:true,endPost,height:guardHeight});
   guard(point(closedSide,CANAL_ATRIUM_BANK_RAIL),point(closedSide,railOuter));
   guard(point(closedSide,railOuter),point(entry*half,railOuter),!stair);
   if (stair?.run > .045) {
@@ -652,7 +652,7 @@ function drawCanalAtriumDockStair(mesh, { point, stair }, angle, floor, metal, d
   mesh.mark('Site_Canal_Atrium_Stair_Guards', 'Continuous sloping guards on both sides of the dock stair');
   for (const offset of [railInner,railOuter])
     drawGuardPanel(mesh,point(edge(0),offset,floor),point(edge(risers-1),offset,dockLevel),
-      metal,{glazed:true,endPost:true,height:guardHeight});
+      ATRIUM_GUARD_WOOD,{glazed:true,timber:true,endPost:true,height:guardHeight});
 }
 
 function drawCanalMooringDock(mesh, plan, portal, otherPortal, winter) {

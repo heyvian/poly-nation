@@ -22,7 +22,7 @@ function exploreGround(mesh, visitors = false) {
       /^Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))/,
       /^Site_Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure)/,
       /^Site_Firehall_Roof_(?:Guard|Module_Assembly_Module_(?:Skin|Windows|Interior_Partitions)|Stair)/,
-      /^(?:Assembly_|Infinite_Rinse_|Swing_(?:Tower|Boarding)|Roof_(?:Railings|Lift_Service)|Crane_.*(?:Columns|Piers|Barrier))/,
+      /^(?:Assembly_|Infinite_Rinse_|Swing_(?:Tower|Boarding)|Roof_(?:(?:Atrium_)?Railings|Lift_Service)|Crane_.*(?:Columns|Piers|Barrier))/,
       /^Site_(?:District_Pumphouse|District_Path_Furniture|District_Pedestrian_Bridge_Rails|Canal_Concrete_Walls|Canal_Lookout_Guards)/,
       /^Site_(?:Foundation_(?:Stem_Walls|Runway_Piers|Access_Piers|Bank_Bents)|Gantry_Ride_Lift|Moat_Guards|Access_Handrails|Canal_Atrium_(?:Water_Stair|Public_Landing|Ground_Bridge|(?:Bank|Landing|Stair)_Guards)|Attraction_(?:Canal_Swing_Structure|Swing_Boat_Control)|.*(?:Boarding|Retaining_Walls|Stairs|Dock|Parklet|Plaza|Patio_Enclosure))/
     ],
@@ -33,17 +33,18 @@ function exploreGround(mesh, visitors = false) {
     if (decoration.test(layer) && !/^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/.test(layer)) continue;
     // The lift trip keeps the visitor inside its car. Winter module doors open on approach.
     if (layer === CORE_ROOM_DOOR || /^Assembly_(?:Core_Lift_Cab(?:_Door)?|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
-    const stairs = visitors && /Stair|(?:^|_)Steps(?:_|$)/i.test(layer),
+    const deckGlass = layer === 'Assembly_Atrium_Walkway_Glass',
+      stairs = visitors && /Stair|(?:^|_)Steps(?:_|$)/i.test(layer),
       basin = visitors && /^Atrium_(?:Filter_(?:Water|Bed_Media)|Bathing_(?:Water|Pool_Ceramic))$/.test(layer),
       piers = visitors && /^Site_Foundation_(?:Runway_Piers|Access_Piers|Bank_Bents)$/.test(layer),
       socialWall = visitors && window.polyNationNativeLife && /^(?:Site_District_Pumphouse_Theatre|Site_Firehall_Workshop_Enclosure|Assembly_Core_(?:Facade|Skin|Wall)|Assembly_.*Exterior_Wall)/.test(layer),
-      walks = walkable.some(pattern => pattern.test(layer)),
+      walks = deckGlass || walkable.some(pattern => pattern.test(layer)),
       blocks = basin || stairs || piers || obstacles.some(pattern => pattern.test(layer));
     if (!walks && !blocks) continue;
     for (const kind of ['solid', 'glass']) {
       const vertices = mesh[kind], end = next?.[kind] ?? vertices.length;
       for (let i = group[kind]; i < end; i += 30) {
-        const normalY = Math.abs(vertices[i + 4]), floor = kind === 'solid' && walks && normalY >= 0.60;
+        const normalY = Math.abs(vertices[i + 4]), floor = (kind === 'solid' || deckGlass) && walks && normalY >= 0.60;
         const boundary = blocks && (stairs || basin || !floor && normalY < 0.79 && vertices[i+6] <= 1.1);
         if (!floor && !boundary) continue;
         const pad = boundary ? visitors ? 0.62 : 0.24 : 0;
@@ -99,10 +100,10 @@ function exploreGround(mesh, visitors = false) {
   }
 
   function surface(x, z, y, up = 0.31, down = 0.48, wheels = false) {
-    const a = mesh.solid;
     let height = -Infinity;
-    for (const i of cells.get(key(x,z))?.floors ?? []) {
-      if (wheels && stairFloors.has(i)) continue;
+    for (const offset of cells.get(key(x,z))?.floors ?? []) {
+      if (wheels && stairFloors.has(offset)) continue;
+      const a = offset < 0 ? mesh.glass : mesh.solid, i = offset < 0 ? -offset - 1 : offset;
       if (Math.max(a[i+1], a[i+11], a[i+21]) < y - down ||
           Math.min(a[i+1], a[i+11], a[i+21]) > y + up) continue;
       const u = a[i+10] - a[i], v = a[i+12] - a[i+2], w = a[i+20] - a[i], q = a[i+22] - a[i+2],

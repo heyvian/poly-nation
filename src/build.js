@@ -1070,7 +1070,7 @@ function drawCoreRoomDoor(mesh, name, left, right, height, label, planSymbols) {
 function buildAssemblyMesh(model, layers, levels, preview) {
   const mesh = meshBuilder(),
     { box, quad, line, sector, ringPoint, mark } = mesh,
-    { curvedGlassGuard } = glassGuards(mesh),
+    { curvedGlassGuard } = glassGuards(mesh,true),
     floorHeight = modelFloorPitch(model),
     slabThickness = layers.slabThickness ?? model.slabThickness ?? BUILD_SECTION.slabThickness,
     grid = buildSupportGrid(model), { inside, inner, outer: outside, width: column } = grid,

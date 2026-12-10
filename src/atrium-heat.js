@@ -251,10 +251,17 @@ function drawAtriumFibre(mesh, mark, at, span, seed, diameter, hang = 0) {
   }
 }
 
+const ATRIUM_VINE_FORMS = {
+  spreading: { spread:.78, drop:1.28, density:.077, leaf:.23, taper:.42 },
+  trailing: { spread:.32, drop:2.60, density:.090, leaf:.15, taper:.82 },
+  flowering: { spread:.48, drop:1.69, density:.097, leaf:.16, taper:.60 }
+};
+
 function atriumIrrigatedPlanter(model,floor,climb = planAtriumClimbing(model)) {
   const levels = atriumHeatLayout(model), row = levels[floor], r = model.r;
   if (!row) return null;
-  const preferCascade = floor > 0 && floor%3 !== 0, lower = levels[floor-1],
+  const form = ['spreading','trailing','flowering'][floor%3], profile = ATRIUM_VINE_FORMS[form],
+    preferCascade = floor > 0 && form!=='spreading', lower = levels[floor-1],
     soffitBelow = preferCascade ? buildStorey(model,floor-1).soffit : row.base,
     clearBelow = preferCascade ? atriumHeatClearArcs(model,floor-1) : [],
     servicesBelow = preferCascade ? atriumRoomServiceSpans(model,lower) : [];
@@ -263,9 +270,10 @@ function atriumIrrigatedPlanter(model,floor,climb = planAtriumClimbing(model)) {
     if (!pipes.length) return [];
     const supply = pipes[0], angle = angleAt((supply.left+supply.right)/2),
       width = clamp((supply.right-supply.left)*scale-.28,.66,1.45),
-      half = (width/2+.36)/r;
+      room = Math.min(angle-bay.from,bay.to-angle)*r-width/2-.12,
+      spread = Math.min(profile.spread,Math.max(.17,room)), half = (width/2+spread)/r;
     if (climb && climb.top>row.base+.65 && angDist(angle,climb.pad.angle)<climb.pad.half+half) return [];
-    const spread = .37, halfDrop = (width/2+spread)/r,
+    const halfDrop = half,
       backedBelow = preferCascade && model.rooms.some(room=>room.f === floor-1 && Math.abs(room.r-r)<.002 &&
         [-TAU,0,TAU].some(shift=>angle+shift-halfDrop>=room.start && angle+shift+halfDrop<=room.end)),
       clear = backedBelow && clearBelow.some(([a,b])=>angle-halfDrop>=a && angle+halfDrop<=b) &&
@@ -274,19 +282,21 @@ function atriumIrrigatedPlanter(model,floor,climb = planAtriumClimbing(model)) {
       // Over occupied walls, the shorter cascades can reach into the ceiling
       // zone of the next storey, above its pipe returns and wall grilles.
       limit = clear ? Math.max(soffitBelow-.38,lower.base+3.42) : soffitBelow-.14,
-      drop = below ? 2.88+.12*(seed%4) : preferCascade ? Math.min(2.56,row.base+1.85-limit) :
-        floor === 0 ? 1.67 : 1.86+.09*(seed%3);
-    return [{angle,width,seed,base:row.base,height:1.95,cascade:drop>2.2,drop,spread}];
+      drop = below ? Math.min(3.66+.06*(seed%3),row.base+1.80-(lower.base+2.52)) :
+        preferCascade ? Math.min(profile.drop,row.base+1.85-limit) : profile.drop+.08*(seed%4);
+    return [{angle,width,seed,base:row.base,height:1.95,cascade:drop>2.2,drop,spread,form}];
   });
   return candidates.sort((a,b)=>b.drop-a.drop || b.width-a.width)[0] ?? null;
 }
 
 function drawAtriumIrrigatedPlanter(mesh,model,planter,layer) {
-  const {angle,width,base,height,seed,cascade,drop} = planter, rng = random(seed),
+  const {angle,width,base,height,seed,cascade,drop,spread,form} = planter, rng = random(seed),
     radius = model.r, rim = base+height, depth = .34,
     wood = rgb('#ad7955'), dark = rgb('#7d5742'), soil = rgb('#514237'),
     metal = rgb('#5b7063'), pipe = rgb('#539b90'), brass = rgb('#bca171'),
-    greens = ['#315c39','#628349','#819c57','#3e8058','#8ea65c','#426d49'].map(rgb),
+    greens = (form==='spreading' ? ['#35654a','#64864a','#86aa62','#577e49','#aac17a','#3e724f'] :
+      form==='trailing' ? ['#34583d','#466947','#789252','#457957','#90a75b','#3c694b'] :
+        ['#365943','#578352','#779153','#426c4f','#91a266','#5b7450']).map(rgb),
     at = (x,y,d) => mesh.ringPoint(radius-d,angle+x/radius,y),
     strip = (a,b,inner,outer,y,h,color)=>mesh.sector(radius-outer,radius-inner,
       angle+a/radius,angle+b/radius,y,h,color);
@@ -313,31 +323,47 @@ function drawAtriumIrrigatedPlanter(mesh,model,planter,layer) {
     const x = width*offset;
     drawAtriumServiceTube(mesh,[at(x,rim-.022,.19),at(x,rim-.047,.19)],.034,metal,6);
   }
-  mesh.mark(layer+'_Trailing_Plants',cascade ? 'Full, long cascade below the atrium water line' : 'Trails below the atrium water line');
-  const strands = Math.ceil(width/(cascade ? .065 : .105));
+  mesh.mark(layer+'_Trailing_Plants',`Irrigated ${form} vines`);
+  const profile = ATRIUM_VINE_FORMS[form], strands = Math.ceil(width/profile.density),
+    reach = width/2+spread, shootEnds = [];
   for (let i=0;i<strands;i++) {
-    const x = width*((i+.5)/strands-.5), phase = rng()*TAU, swing = .05+rng()*.12,
-      length = drop*(i%5 === 2 ? 1 : .40+rng()*.57),
-      front = depth+.065+rng()*(cascade ? .23 : .10), crown = .09+rng()*.13,
-      vine = t => at(x+swing*Math.sin(t*7+phase)*t,rim+crown*Math.sin(Math.PI*Math.min(1,t*5))-length*t,
-        front+.06*Math.sin(t*7+phase)),
-      start = at(x,rim-.045,.18), leaves = Math.ceil(length/(cascade ? .11 : .12)),
-      segments = cascade ? 8 : 5;
-    drawAssemblyMember(mesh,start,vine(.018),.013,greens[0]);
-    for (let j=0;j<segments;j++) drawAssemblyMember(mesh,vine(j/segments),vine((j+1)/segments),.008,greens[0]);
+    const u = (i+.5)/strands*2-1, x = width*u*.49, phase = rng()*TAU, swing = .035+rng()*.14,
+      fan = u*spread*(form==='spreading' ? .83 : .49),
+      length = drop*(i%5 === 2 ? 1 : (form==='trailing' ? .58 : .31)+rng()*(form==='trailing' ? .38 : .64)),
+      front = depth+.055+rng()*(form==='spreading' ? .22 : .14), crown = .09+rng()*.18,
+      vine = t => [clamp(x+fan*Math.sin(Math.PI*t*.72)+swing*Math.sin(t*7+phase)*t,-reach,reach),
+        rim+crown*Math.sin(Math.PI*Math.min(1,t*5))-length*t,front+.065*Math.sin(t*7+phase)],
+      position = t => at(...vine(t)), start = at(x,rim-.045,.18),
+      leaves = Math.ceil(length/(form==='spreading' ? .14 : .12)), segments = cascade ? 9 : 6;
+    drawAssemblyMember(mesh,start,position(.018),.013,greens[0]);
+    for (let j=0;j<segments;j++) drawAssemblyMember(mesh,position(j/segments),position((j+1)/segments),.008,greens[0]);
     for (let j=0;j<leaves;j++) {
-      const t = (j+.18+.32*rng())/leaves, [sx,y,sz] = vine(t), side = (i+j)%2 ? -1 : 1,
-        spread = (.096+rng()*(cascade ? .15 : .09))*(1-.44*t), twist = .25+rng()*.75,
-        leaf = (x,h,d) => [sx-x*Math.sin(angle)-d*Math.cos(angle),y+h,sz+x*Math.cos(angle)-d*Math.sin(angle)],
-        narrow = (i+seed)%3 === 0, root = leaf(0,0,0),
-        a = leaf(side*spread*.44,spread*(narrow ? .08 : .29),spread*.34*twist),
-        tip = leaf(side*spread,-spread*(narrow ? .81 : .43),spread*.67*twist),
-        b = leaf(side*spread*.27,-spread*(narrow ? .43 : .57),-spread*.18),
-        rib = leaf(side*spread*.51,-spread*.17,spread*.43*twist);
-      mesh.tri(root,a,rib,greens[(i+j)%greens.length]);
-      mesh.tri(a,tip,rib,greens[(i+j)%greens.length]);
-      mesh.tri(tip,b,rib,greens[(i+j+1)%greens.length]);
-      mesh.tri(b,root,rib,greens[(i+j+1)%greens.length]);
+      const t = (j+.18+.32*rng())/leaves, [sx,y,sd] = vine(t), side = (i+j)%2 ? -1 : 1,
+        size = profile.leaf*(.52+.60*rng())*(1-.40*t), twist = .22+rng()*.78,
+        shape = form==='spreading' && (i+j)%4!==0 ? [[0,0,0],[.23,.36,.2],[.59,.26,.53],[1,-.40,.62],[.51,-.60,.10],[.19,-.39,-.09]] :
+          [[0,0,0],[.38,.11,.29],[1,-profile.taper,.72],[.36,-.48,.14]],
+        leaf = (x,h,d) => at(clamp(sx+side*x*size,-reach,reach), Math.max(rim-drop-.12,y+h*size), sd+d*size*twist),
+        edge = shape.map(point=>leaf(...point)), rib = leaf(.51,-.18,.50), tone = (i*3+j+seed)%greens.length;
+      for (const [k, point] of edge.entries())
+        mesh.tri(point,edge[(k+1)%edge.length],rib,greens[(tone+Number(k>=edge.length/2))%greens.length]);
+    }
+    if (form==='flowering' && i%3===1) shootEnds.push(vine(.22+rng()*.53));
+  }
+  if (shootEnds.length) drawAtriumVineFlowers(mesh,layer,shootEnds,at,reach,rng,greens[0]);
+}
+
+function drawAtriumVineFlowers(mesh,layer,shootEnds,at,reach,rng,stem) {
+  mesh.mark(layer+'_Planter_Flowers','Small flowers among the hanging vines');
+  const petals = ['#ead0ca','#d08a9b','#d8aec4','#f1dcc4'].map(rgb), centre = rgb('#d5a65b');
+  for (const [i,[x,y,d]] of shootEnds.entries()) {
+    const offset = (i%2 ? -.08 : .08), size = .039+rng()*.028, phase = rng()*TAU,
+      point = (a,h,z) => at(clamp(x+offset+a,-reach,reach),y+h,d+.087+z);
+    drawAssemblyMember(mesh,at(x,y,d),point(0,0,0),.007,stem);
+    for (let j=0;j<5;j++) {
+      const a = phase+j*TAU/5, c = Math.cos(a), s = Math.sin(a),
+        petal = (forward,side,relief) => point(size*(c*forward-s*side),size*(s*forward+c*side),size*relief);
+      mesh.quad(petal(.09,0,0),petal(.70,-.37,.19),petal(1,0,.29),petal(.70,.37,.19),petals[i%petals.length]);
+      mesh.tri(petal(0,0,.16),petal(.28,-.20,.10),petal(.28,.20,.10),centre);
     }
   }
 }

@@ -3,7 +3,7 @@
 // The renderer adds world-scale finishes without tessellating the terrain or replacing the selected material colours.
 const RENDER_SURFACE = {
   grass: 1, paving: 2, concrete: 3, timber: 4, steel: 5, roof: 6, snow: 7,
-  water: 8, foliage: 9, glass: 10, masonry: 11, sheet: 12, verticalTimber: 13
+  water: 8, foliage: 9, glass: 10, masonry: 11, sheet: 12, verticalTimber: 13, horizontalTimber: 14
 };
 const RENDER_SURFACE_SIZE = 128;
 const RENDER_SURFACE_ROWS = 16;
@@ -49,11 +49,14 @@ function getRenderSurfaceAtlas() {
           grain = 0.17*Math.sin(3*w) + 0.48*n(9,76,2) + 0.15*spots;
           break;
         }
-        case RENDER_SURFACE.verticalTimber: {
-          const plank = x * 12 / size, seam = Math.min(plank % 1, 1 - plank % 1),
-            growth = n(44,3,1) + .38*n(25,6,2), tone = hash(Math.floor(plank),0,1);
+        case RENDER_SURFACE.verticalTimber:
+        case RENDER_SURFACE.horizontalTimber: {
+          const vertical = id === RENDER_SURFACE.verticalTimber,
+            plank = (vertical ? u : v) * 12, seam = Math.min(plank % 1, 1 - plank % 1),
+            wood = (across,along,seed) => vertical ? n(across,along,seed) : n(along,across,seed),
+            growth = wood(44,3,1) + .38*wood(25,6,2), tone = hash(Math.floor(plank),0,1);
           patch = .39*growth + .36*tone - .44*Math.max(0,1-seam*13);
-          grain = .26*n(76,8,2) + .15*spots;
+          grain = .26*wood(76,8,2) + .15*spots;
           break;
         }
         case RENDER_SURFACE.steel:
@@ -122,9 +125,12 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
       return layer.endsWith('_Floor') ? F.concrete : F.steel;
     if (/Snow|\bice\b|Broken_Ice/i.test(layer)) return F.snow;
     if (/^Atrium_(?:Filter|Bathing)_Water$/.test(layer)) return F.water;
-    if (coreTimberFinish(layer)) return F.verticalTimber;
+    if (layer === 'Assembly_Core_Lift_Shaft') return F.verticalTimber;
+    if (coreTimberFinish(layer)) return F.horizontalTimber;
     if (/^Assembly_Core_Lift_(?:Frame|Leaf|Cab|Cab_Door)$/.test(layer)) return F.steel;
-    if (/^(Atrium_Mast_Timber|Assembly_Atrium_Timber_Soffit|Assembly_.*Interior_(?:rinse_)?sauna)/.test(layer)) return F.timber;
+    if (/^(Atrium_Mast_Timber|Assembly_Atrium_(?:Timber_Soffit|Edge_Railings)|Roof_Atrium_Railings|Site_Canal_Atrium_(?:Bank|Landing|Stair)_Guards|Assembly_.*Interior_(?:rinse_)?sauna)/.test(layer)) return F.timber;
+    if (/_Trailing_Plants$/.test(layer)) return F.foliage;
+    if (/_Planter_Flowers$/.test(layer)) return 0;
     if (/^(Infinite_Rinse_(?:Atrium_Crossing|Perimeter_Walk)|Assembly_Atrium_(?:Bridges|Bearings|(?:Canal_)?Stair)|Site_Canal_Atrium_Ground_Bridge|Atrium_Bathing_Pool_Approach)/.test(layer))
       return atrium.walks==='concrete' ? F.concrete : F.timber;
     if (/^Atrium_.*(?:Gravel|Ceramic|Bed_Media)|^Assembly_.*Interior_(?:rinse_)?steam/.test(layer)) return F.masonry;
@@ -171,7 +177,7 @@ function renderSurfaceUV(x,y,z, nx,ny,nz) {
   return [Math.abs(nx) > Math.abs(nz) ? z : x, y];
 }
 
-const RENDER_SURFACE_TILES = [1, 5.4, 2.6, 3.8, 3.6, 2.3, 2.9, 5.1, 6.7, 3.1, 5.6, 3.5, 2.8, 2.4];
+const RENDER_SURFACE_TILES = [1, 5.4, 2.6, 3.8, 3.6, 2.3, 2.9, 5.1, 6.7, 3.1, 5.6, 3.5, 2.8, 2.4, 2.4];
 
 // Sample the same material atlas for the canvas fallback and the hardware renderer.
 function renderSurfaceDetail(style, vertices, offset, normal, scale) {
@@ -180,16 +186,17 @@ function renderSurfaceDetail(style, vertices, offset, normal, scale) {
   const points = [0,10,20].map(d => renderSurfaceUV(
     vertices[offset+d],vertices[offset+d+1],vertices[offset+d+2],...normal)),
     [[x,y], [bx,by], [cx,cy]] = points,
-    pattern = [RENDER_SURFACE.timber, RENDER_SURFACE.water, RENDER_SURFACE.sheet, RENDER_SURFACE.verticalTimber].includes(style);
+    plank = style === RENDER_SURFACE.verticalTimber || style === RENDER_SURFACE.horizontalTimber,
+    pattern = plank || style === RENDER_SURFACE.timber || style === RENDER_SURFACE.water || style === RENDER_SURFACE.sheet;
   return { data: getRenderSurfaceAtlas(), row: style * RENDER_SURFACE_SIZE, x, y,
-    bx: bx-x, by: by-y, cx: cx-x, cy: cy-y, tile, detail: nearby*nearby*(3-2*nearby), pattern };
+    bx: bx-x, by: by-y, cx: cx-x, cy: cy-y, tile, detail: nearby*nearby*(3-2*nearby), pattern, plank };
 }
 
-function renderSurfaceTone({ data, row, x, y, bx, by, cx, cy, tile, detail, pattern }, u, v) {
+function renderSurfaceTone({ data, row, x, y, bx, by, cx, cy, tile, detail, pattern, plank }, u, v) {
   const a = (x + bx*u + cx*v) / tile, b = (y + by*u + cy*v) / tile,
     first = renderSurfaceTexel(row,a,b), second = renderSurfaceTexel(row,a*1.37+.59,b*1.19+.23),
     grain = .48*data[first+1]+.52*data[second+1]-128,
-    material = pattern ? .48*data[first]+.52*data[second]-128 : 0;
+    material = plank ? data[first]-128 : pattern ? .48*data[first]+.52*data[second]-128 : 0;
   return 1+.20*detail*(grain+material)/255;
 }
 

@@ -178,6 +178,29 @@ with serve_lab(root) as url, sync_playwright() as p:
     }""")
     assert all(wall_joints.values()), wall_joints
 
+    daylight_walk = page.evaluate('''() => {
+      const mesh = meshBuilder(), top = 6, width = 3.2;
+      mesh.guardDetail = true;
+      mesh.mark('Assembly_Atrium_Bridges');
+      drawAtriumBridge(mesh,12,{heading:0,offset:0,width},top,rgb('#c6ab82'));
+      const group = mesh.groups.find(group => group.layer === 'Assembly_Atrium_Walkway_Glass'),
+        block = mesh.glass.slice(group.glass,group.glass+30),
+        point = [0,1,2].map(k=>(block[k]+block[k+10]+block[k+20])/3),
+        ground = exploreGround(mesh), height = ground.surface(point[0],point[2],top,.1,.1),
+        deckSupportsPane = height != null && Math.abs(height-top) < 1e-7;
+      // A transparent strip must have no opaque deck across the light opening.
+      const [x,,z] = point;
+      const blocksLight = mesh.solid.some((_,i,a)=>{
+        if (i%30 || Math.abs(a[i+4]) < .9) return false;
+        const side = (u,v) => (a[i+v]-a[i+u])*(z-a[i+u+2])-(a[i+v+2]-a[i+u+2])*(x-a[i+u]);
+        const signs = [side(0,10),side(10,20),side(20,0)];
+        return signs.every(s=>s>0) || signs.every(s=>s<0);
+      });
+      const darkPosts = mesh.solid.some((_,i,a)=>i%10===6 && ATRIUM_GUARD_WOOD.every((tone,j)=>tone===a[i+j]));
+      return {deckSupportsPane,openBelow:!blocksLight,darkPosts};
+    }''')
+    assert all(daylight_walk.values()), daylight_walk
+
     timber_walk = page.evaluate('''() => {
       const mesh = buildAssemblyMesh(model,{slabs:true},1,{assignments:{},view:state,renderDetail:true}),
         top = buildStorey(model,0).base, {axis,ringRadius,width}=model.greenhouse,
