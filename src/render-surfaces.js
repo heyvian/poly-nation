@@ -6,7 +6,7 @@ const RENDER_SURFACE = {
   water: 8, foliage: 9, glass: 10, masonry: 11, sheet: 12, verticalTimber: 13, horizontalTimber: 14,
   castConcrete: 15, exposedSteel: 16, enamel: 17, textile: 18, ceramic: 19, rammedEarth: 20,
   ribbedMetal: 21, frostedGlass: 22, deckTimber: 23, roofing: 24, brick: 25, lining: 26,
-  fountainSpray: 27, lobbyOpal: 28, atriumAccentWash: 29
+  fountainSpray: 27, lobbyOpal: 28, atriumAccentWash: 29, climbingGrit: 30
 };
 const RENDER_SURFACE_SIZE = 128;
 const RENDER_SURFACE_COLUMNS = 2;
@@ -29,7 +29,8 @@ function getRenderSurfaceAtlas() {
         low = h(0,0) * (1-s) + h(1,0) * s, high = h(0,1) * (1-s) + h(1,1) * s;
       return low * (1-t) + high * t;
     };
-  for (let id = 0; id <= RENDER_SURFACE.lining; id++) {
+  for (let id = 0; id <= RENDER_SURFACE.climbingGrit; id++) {
+    if (id > RENDER_SURFACE.lining && id !== RENDER_SURFACE.climbingGrit) continue;
     const origin = size*(id%RENDER_SURFACE_COLUMNS + width*Math.floor(id/RENDER_SURFACE_COLUMNS)),
       texel = (x,y) => (origin+y*width+x)*4;
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -156,6 +157,14 @@ function getRenderSurfaceAtlas() {
           grain = .49*n(56,63,2)+.17*spots;
           relief = (id === RENDER_SURFACE.roofing ? .45 : .20)*grain;
           break;
+        case RENDER_SURFACE.climbingGrit: {
+          const grit = .78*n(61,61,1) + .37*n(103,103,2),
+            chips = Math.max(0,n(73,73,0)-.18);
+          patch = .21*grit + .35*chips;
+          grain = .87*grit + .22*spots;
+          relief = .23*grit + .09*chips;
+          break;
+        }
       }
       const k = texel(x,y);
       data[k] = Math.round(128 + 245*clamp(patch,-0.50,0.50));
@@ -231,7 +240,8 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     if (/Path_Grain|Paving_Grain/.test(layer)) return 0;
     if (layer === 'Climbing_Atrium_Belay_Deck_Surface') return F.textile;
     if (/^Climbing_.*_Holds$/.test(layer)) return 0;
-    if (/^Climbing_/.test(layer)) return /Frame|Bracket/.test(layer) ? F.exposedSteel : F.verticalTimber;
+    if (/^Climbing_(?:Atrium|L\d+)_Wall$/.test(layer)) return F.climbingGrit;
+    if (/^Climbing_/.test(layer)) return layer === 'Climbing_Ground_Approach' ? F.paving : F.exposedSteel;
     if (/^Site_Firehall_(?:Garage_Door|Roof_Lantern_Frame|Boat_Floor_Plate)/.test(layer)) return F.steel;
     if (/^Assembly_.*(?:Floor|Slab|Shear_Wall)|^Circulation_.*_(?:Approach|Thresholds)/.test(layer)) return F.castConcrete;
     if (/Path|Ring_Walk|Promenade|Climbing_Wall_Public_Plaza|Public_Realm_Terrace|Lobby_Walk|Bridge_Approach/.test(layer)) return F.paving;
@@ -292,11 +302,12 @@ function renderSurfaceUV(x,y,z, nx,ny,nz) {
 }
 
 const RENDER_SURFACE_TILES = [1,5.4,2.6,3.8,3.6,2.3,2.9,5.1,6.7,3.1,5.6,3.5,2.8,2.4,2.4,
-  1.55,.95,.68,.31,.46,1.8,1.32,.23,1.7,.81,1.12,.71];
+  1.55,.95,.68,.31,.46,1.8,1.32,.23,1.7,.81,1.12,.71,0,0,0,.48];
 
 // Sample the same material atlas for the canvas fallback and the hardware renderer.
 function renderSurfaceDetail(style, vertices, offset, normal, scale) {
-  const tile = RENDER_SURFACE_TILES[style], nearby = clamp((scale*tile-14)/46,0,1);
+  const tile = RENDER_SURFACE_TILES[style], grit = style === RENDER_SURFACE.climbingGrit,
+    nearby = grit ? clamp((scale*tile-38)/74,0,1) : clamp((scale*tile-14)/46,0,1);
   if (!nearby) return null;
   const points = [0,10,20].map(d => renderSurfaceUV(
     vertices[offset+d],vertices[offset+d+1],vertices[offset+d+2],...normal)),

@@ -248,6 +248,8 @@ The fit prefers local service overhangs with at least two thirds of the climbing
 
 The designer asked for thicker climbing mats. The model shows 320 mm thick pads with stitched panels and a tapered entry inside the dry belay bay. The thickness is a model dimension.
 
+The climbing faces have a fine, matte abrasive finish. The atrium wall reads as a continuous surface, with coloured holds marking the routes and the service overhangs shaping the profile.
+
 *Figure. Ride, slide and climb are linked to their surroundings, not placed independently as objects. Schematic only.*
 
 *Figure. The basin follows the tube’s exit heading and extends into the receiving room. Its length adjusts with the room geometry. The diagram describes the architectural relationship.*

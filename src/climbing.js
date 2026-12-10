@@ -345,7 +345,7 @@ function drawAtriumClimbing(mesh, model, cutY) {
   if (!wall) return;
   const { pad,top,rows,bands:services } = wall, { mark, quad, tri, ringPoint, box } = mesh,
     visible = rows.filter(q => q.y <= cutY), steel = rgb('#4f6763'),
-    panels = ['#8a9e91', '#aab0a0', '#879b9d', '#a58d78', '#788f8a', '#9ba899'].map(rgb),
+    face = rgb('#9ca294'), backing = rgb('#868e82'),
     point = (q, u, offset = 0) => ringPoint(q.radius + offset - 0.03 * (1 - Math.abs(u)), q.angle + u * q.width / (2 * q.radius), q.y),
     bands = [-1, -0.44, 0, 0.48, 1], anchorColor = rgb('#b39a68'),
     rng = random(model.seed ^ 0x66a21cf);
@@ -359,20 +359,19 @@ function drawAtriumClimbing(mesh, model, cutY) {
   for (let i = 1; i < visible.length; i++) {
     const a = visible[i - 1], b = visible[i];
     for (let j = 0; j < bands.length - 1; j++) {
-      const u = bands[j], v = bands[j + 1], p = point(a, u), q = point(a, v), r = point(b, v), s = point(b, u),
-        tone = (Math.floor((a.y-wall.base)/1.22)+3*j)%panels.length;
-      tri(p, q, s, panels[tone]);
-      tri(q, r, s, panels[tone]);
-      quad(point(a,u,ATRIUM_CLIMB_PANEL),point(b,u,ATRIUM_CLIMB_PANEL),point(b,v,ATRIUM_CLIMB_PANEL),point(a,v,ATRIUM_CLIMB_PANEL), panels[0]);
+      const u = bands[j], v = bands[j + 1], p = point(a, u), q = point(a, v), r = point(b, v), s = point(b, u);
+      tri(p, q, s, face);
+      tri(q, r, s, face);
+      quad(point(a,u,ATRIUM_CLIMB_PANEL),point(b,u,ATRIUM_CLIMB_PANEL),point(b,v,ATRIUM_CLIMB_PANEL),point(a,v,ATRIUM_CLIMB_PANEL),backing);
     }
     for (const side of [-1, 1]) {
       const corners = [point(a, side), point(a,side,ATRIUM_CLIMB_PANEL),point(b,side,ATRIUM_CLIMB_PANEL), point(b, side)];
-      quad(...(side > 0 ? corners : corners.reverse()), panels[2]);
+      quad(...(side > 0 ? corners : corners.reverse()), backing);
     }
   }
   for (const [q, end] of [[visible[0], false], [visible.at(-1), true]]) for (let j = 1; j < bands.length; j++) {
     const u = bands[j - 1], v = bands[j], corners = [point(q, u), point(q, v), point(q,v,ATRIUM_CLIMB_PANEL),point(q,u,ATRIUM_CLIMB_PANEL)];
-    quad(...(end ? corners : corners.reverse()), panels[2]);
+    quad(...(end ? corners : corners.reverse()), backing);
   }
   mark('Climbing_Atrium_Back_Frame','Wall plates and side rails tied to the ring independently of the pipes');
   const clear = atriumClimbClearance(model), r = model.r,

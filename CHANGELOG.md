@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.54 and web
+
+- Give both climbing walls a matte grit finish and a consistent face colour on the atrium wall.
+
 ## Studio 1.0.53 and web
 
 - Extend the warm light channels beneath each bridge. Add low pool-side lights, mast lamps aligned with the storey heads, and brighter interior lighting.

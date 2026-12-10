@@ -576,7 +576,9 @@ function createWebGLRenderer(gl) {
         float id = floor(vFinish+.5);
         float tile = 3.8;
         ${RENDER_SURFACE_TILES.slice(1).map((span,i) => `if (id == ${(i+1).toFixed(1)}) tile = ${span.toFixed(2)};`).join('\n        ')}
-        float detailed = smoothstep(14.,60.,uSurfaceScale*tile/vDistance);
+        bool grit = id == ${RENDER_SURFACE.climbingGrit.toFixed(1)};
+        float tilePixels = uSurfaceScale*tile/vDistance;
+        float detailed = grit ? smoothstep(38.,112.,tilePixels) : smoothstep(14.,60.,tilePixels);
         if (detailed > 0.) {
           bool horizontal = abs(vNormal.y) > .59, side = abs(vNormal.x) > abs(vNormal.z);
           ${coordinatePrecision} vec2 p = horizontal
@@ -590,7 +592,7 @@ function createWebGLRenderer(gl) {
             (id == 4. || id == 8. || id == 12.) ? mix(first.r,second.r,.52)-.502 : 0.;
           ink *= 1. + (id >= 13. ? .38 : .20)*detailed*(grain+pattern);
           if (id >= 13.) {
-            float strength = smoothstep(28.,84.,uSurfaceScale*tile/vDistance);
+            float strength = grit ? smoothstep(62.,144.,tilePixels) : smoothstep(28.,84.,tilePixels);
             vec3 n = normalize(vNormal);
             vec3 u = horizontal ? vec3(.86,0.,.51) : (side ? vec3(0.,0.,1.) : vec3(1.,0.,0.));
             vec3 v = horizontal ? vec3(-.51,0.,.86) : vec3(0.,1.,0.);

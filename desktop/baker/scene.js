@@ -4,7 +4,8 @@ const DESKTOP_FINISH = {
   brushed:13, patina:14, weatheredWood:15, stucco:16, aggregate:17, textile:18, floor:19,
   soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27, rideLens:28, river:29,
   privateWindow:30, moduleLens:31, siteLightPool:32, carriageLens:33, warmPaper:34, waterSpray:35, interiorLightPool:36, coolingMist:37,
-  castConcrete:38, rammedEarth:39, dlt:40, brick:41, deckTimber:42, frostedBlock:43, filterWater:44
+  castConcrete:38, rammedEarth:39, dlt:40, brick:41, deckTimber:42, frostedBlock:43, filterWater:44,
+  climbingGrit:45
 };
 
 // Use the actually fitted finish of each cassette, including generated reuse
@@ -28,7 +29,7 @@ function desktopFinishResolver(placed, assignments) {
       [S.horizontalTimber]:F.dlt,[S.verticalTimber]:F.dlt,[S.castConcrete]:F.castConcrete,[S.exposedSteel]:F.brushed,
       [S.enamel]:F.enamel,[S.textile]:F.textile,[S.ceramic]:F.ceramic,[S.rammedEarth]:F.rammedEarth,
       [S.ribbedMetal]:F.ribs,[S.frostedGlass]:F.frostedBlock,[S.deckTimber]:F.deckTimber,[S.roofing]:S.roof,
-      [S.brick]:F.brick,[S.lining]:F.stucco
+      [S.brick]:F.brick,[S.lining]:F.stucco,[S.climbingGrit]:F.climbingGrit
     },
     finish = id => {
       if (['trailer-aluminum','aluminum','zinc','perforated-aluminum','slide-stainless'].includes(id)) return F.brushed;

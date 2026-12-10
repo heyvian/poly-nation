@@ -136,5 +136,5 @@ void fragment() {
 	ALBEDO = max(tint, vec3(0.001));
 	ROUGHNESS = clamp(roughness, 0.05, 0.99);
 	METALLIC = metallic;
-	SPECULAR = family == 8 || family == 29 ? 0.48 : 0.35;
+	SPECULAR = family == 45 ? 0.20 : (family == 8 || family == 29 ? 0.48 : 0.35);
 }

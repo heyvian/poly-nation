@@ -57,6 +57,7 @@ const PROFILES := [
 	Vector4(1.70, .004, .55, 0),     # fitted timber decking and trim
 	Vector4(.23, .001, .58, 0),      # lightly textured frosted blocks
 	Vector4.ZERO,                    # clear atrium pool surface
+	Vector4(.48, .0008, .94, 0),     # matte grit on climbing walls
 ]
 
 var _materials: Dictionary = {}

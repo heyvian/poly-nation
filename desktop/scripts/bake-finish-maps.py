@@ -71,6 +71,10 @@ def tile(profile, seed):
     elif profile == 'glass_block':
         stipple = noise(59,61)
         tone, bump, rough = .15*cloud, .21*stipple, .53*stipple
+    elif profile == 'climbing_grit':
+        grit = .72*noise(71) + .28*noise(131)
+        chips = np.maximum(0,noise(97)-.36)
+        tone, bump, rough = .27*grit+.18*chips, .58*grit+.18*chips, .25*grit
     elif profile in ('wood', 'weathered_wood'):
         bend = noise(9,4)*2 + noise(3,2)*1.5
         phase = TAU*X*19 + bend + 2*np.sin(TAU*Y)
@@ -121,10 +125,11 @@ def main():
     # Indices match Godot's finish profiles; the first thirteen match the shared GLB surface family.
     profiles = ('neutral','grass','paving','concrete','wood','painted_steel','roof','snow','water','foliage','glass','masonry','sheet',
                 'brushed','patina','weathered_wood','stucco','cork','textile','floor','soil','solar','ice','ribbed','enamel','ceramic','lamp','opal',
-                *('neutral',)*10,'cast_concrete','rammed_earth','dlt','brick','deck_wood','glass_block')
+                *('neutral',)*10,'cast_concrete','rammed_earth','dlt','brick','deck_wood','glass_block',None,'climbing_grit')
     atlas = Image.new('RGB', (SIZE*COLUMNS, SIZE*((len(profiles)+COLUMNS-1)//COLUMNS)))
     for i, profile in enumerate(profiles):
-        atlas.paste(Image.fromarray(tile(profile, 609+i*619)), ((i % COLUMNS)*SIZE, (i//COLUMNS)*SIZE))
+        if profile is not None:
+            atlas.paste(Image.fromarray(tile(profile, 609+i*619)), ((i % COLUMNS)*SIZE, (i//COLUMNS)*SIZE))
     atlas.save(ATLAS, optimize=True)
 
 

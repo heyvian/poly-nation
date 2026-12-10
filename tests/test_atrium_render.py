@@ -336,6 +336,15 @@ with serve_lab(root) as url, sync_playwright() as p:
           stations = [a,b,...rows.filter(q=>q.y>a && q.y<b).map(q=>q.y)];
         return stations.every(y=>model.r-faceAt(y)>depth+ATRIUM_CLIMB_PANEL);
       };
+      prepareRenderSurfaces(full,model,{},false);
+      const styles = layer => {
+        const index = full.groups.findIndex(group=>group.layer === layer), group = full.groups[index];
+        return new Set(full.renderSurfaces.solid.slice(group.solid/10,full.groups[index+1].solid/10));
+      };
+      const finish = (layer,id) => {
+        const values = styles(layer);
+        return values.size === 1 && values.has(id);
+      };
       return {
         paired: fitted?.rows.length > 2 && full.groups.some(g => g.layer === component) &&
           full.groups.some(g => g.layer === 'Climbing_L1_Wall'),
@@ -345,6 +354,9 @@ with serve_lab(root) as url, sync_playwright() as p:
         cut: cutGroup >= 0 && vertices.length > 0 && vertices.every((v, i) =>
           i % 10 !== 1 || v <= buildStorey(model, 0).soffit + 1e-7),
         hidden: hidden.groups.every(g => !g.layer.startsWith('Climbing_')),
+        grit: finish(component,RENDER_SURFACE.climbingGrit) && finish('Climbing_L1_Wall',RENDER_SURFACE.climbingGrit),
+        separateFinishes: finish('Climbing_Atrium_Holds',0) &&
+          finish('Climbing_Atrium_Belay_Deck_Surface',RENDER_SURFACE.textile),
         dryBelay: !planAtriumClimbing(overlapWater)
       };
     }''')
