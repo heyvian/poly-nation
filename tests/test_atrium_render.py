@@ -233,7 +233,7 @@ with serve_lab(root) as url, sync_playwright() as p:
         {stairRise:.18,postBase:([x])=>x>1.5 ? .36 : 0});
       const glass = mesh.glass, low = [];
       for (let i=0;i<glass.length;i+=10)
-        if (glass[i]>1.05 && glass[i]<1.95) low.push(glass[i+1]-(glass[i]-1)*.48);
+        if (glass[i]>1.03 && glass[i]<1.97) low.push(glass[i+1]-(glass[i]-1)*.48);
       return {singlePosts:mesh.timberGuardPosts.size===3,
         treadAnchor:mesh.timberGuardPosts.has('2000/360/0'),
         clearLowerGlass:low.length>0 && Math.min(...low)>.155,
