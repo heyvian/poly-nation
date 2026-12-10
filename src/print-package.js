@@ -134,6 +134,7 @@ function printPlacementJSON(kit) {
     transform: 'world = origin + x * bedX + y * bedY + z * height',
     scale: kit.denominator,
     seed: kit.seed,
+    ...(kit.section ? { section: kit.section } : {}),
     parts: kit.parts.filter(part => !part.guide).map(part => ({
       id: part.id, file: printPartPath(part), placement: part.placement, bounds: part.assemblyBounds
     }))
@@ -220,31 +221,54 @@ function printPackPlates(parts) {
   return { plates, individual };
 }
 
+function printOnPlate({ part, x, y, turn }, [a, b, c]) {
+  return turn ? [x + part.size[1] - b, y + a, c] : [x + a, y + b, c];
+}
+
 function* printPlateTriangles(items) {
-  for (const {part,x,y,turn} of items) {
-    const at = turn ? ([a,b,c]) => [x+part.size[1]-b,y+a,c] : ([a,b,c]) => [x+a,y+b,c];
-    for (const triangle of part.triangles) yield triangle.map(at);
-  }
+  for (const item of items)
+    for (const triangle of item.part.triangles) yield triangle.map(point => printOnPlate(item, point));
+}
+
+function printPlateId(plate, number) {
+  return 'plate-' + String(number).padStart(3, '0') + '-' + plate.material.toLowerCase();
+}
+
+function printPlateSTL(plate, number) {
+  const id = printPlateId(plate, number),
+    count = plate.items.reduce((sum, { part }) => sum + part.triangles.length, 0);
+  return printPartSTL({ id, label: id, triangles: printPlateTriangles(plate.items) }, count);
 }
 
 function printPlates(kit) {
-  const { plates, individual } = printPackPlates(kit.parts), files = [],
+  const { plates, individual } = kit.plateLayout ?? printPackPlates(kit.parts), files = [],
     rows = [['plate', 'file', 'material', 'part_id', 'x_min_mm', 'y_min_mm', 'x_max_mm', 'y_max_mm', 'rotation_degrees', 'phase', 'placement_note']];
   for (const [i, { phase, material, items, centered }] of plates.entries()) {
-    const number = i + 1, id = 'plate-' + String(number).padStart(3, '0') + '-' + material.toLowerCase(),
-      name = 'plates/' + id + '.stl';
+    const number = i + 1, plate = plates[i],
+      name = 'plates/' + printPlateId(plate, number) + '.stl';
     for (const { part, x, y, width, depth, turn } of items) {
       rows.push([number, name, material, part.id, x, y, x + width, y + depth, turn, phase,
         centered ? 'Centered or original X1C bed position' : 'Keep original X1C bed position']);
     }
-    const count = items.reduce((sum,{part})=>sum+part.triangles.length,0);
-    files.push({ name, data: printPartSTL({id,label:id,triangles:printPlateTriangles(items)},count) });
+    files.push({ name, data: printPlateSTL(plate, number) });
   }
   for (const { part, material } of individual)
     rows.push(['', printPartPath(part), material, part.id, '', '', '', '', '', 'Individual placement',
       'Footprint needs manual arrangement around the X1C excluded corner']);
   return { files, count: plates.length, individual,
     csv: rows.map(row => row.map(value => printCSVCell(printNumber(value))).join(',')).join('\r\n') + '\r\n' };
+}
+
+function downloadPrintPlates(kit, filename) {
+  const plates = printPlates(kit);
+  const files = [
+    { name: 'README.txt', data: printPackageREADME(kit, plates, true) },
+    { name: 'plates.csv', data: plates.csv },
+    { name: 'parts.csv', data: printPartsCSV(kit) },
+    ...plates.files,
+    ...plates.individual.map(({ part }) => ({ name: printPartPath(part), data: printPartSTL(part) }))
+  ];
+  downloadBlob(printStoredZIP(files), 'application/zip', filename);
 }
 
 const PRINT_GROUP_COLORS = ['#426957', '#93705a', '#4e7797', '#9072a0', '#aa8143', '#507e82', '#775f58'];
@@ -438,7 +462,7 @@ function printInsertDXF(profiles, height) {
   return [...header, ...layers, 0, 'SECTION', 2, 'ENTITIES', ...paths, 0, 'ENDSEC', 0, 'EOF'].join('\r\n') + '\r\n';
 }
 
-function printPackageREADME(kit, plates) {
+function printPackageREADME(kit, plates, platesOnly = false) {
   const quantities = new Map();
   for (const part of kit.parts) quantities.set(part.group, (quantities.get(part.group) ?? 0) + 1);
   const groups = [...quantities].map(([group, count]) => '  ' + group + ' — ' + count).join('\n'),
@@ -450,20 +474,26 @@ function printPackageREADME(kit, plates) {
     insertFiles = kit.inserts?.length ? 'acrylic/  1:1 cut outlines, printable reference and the insert-to-part schedule\n' : '',
     warnings = Array.isArray(kit.warnings) && kit.warnings.length ? '\nReview before slicing\n' +
       kit.warnings.map(warning => '• ' + warning).join('\n') + '\n' : '',
-    instructions = [kit.instructions ?? []].flat().filter(Boolean).map(line => '• ' + line).join('\n');
-  return `POLY NATION · 3D PRINT KIT
-Scale 1:${kit.denominator} · Design seed ${kit.seed} · ${kit.detail} detail
-${site}
-${levels}${slots}${structure}
-Contents
-parts/           ${kit.parts.length} binary STL files in print orientation, one per numbered piece
+    instructions = [kit.instructions ?? []].flat().filter(Boolean).map(line => '• ' + line).join('\n'),
+    title = platesOnly ? '3D PRINT PLATES' : '3D PRINT KIT',
+    contents = platesOnly
+      ? `plates/          ${plates.count} pre-arranged STL beds, in print order
+plates.csv       Bed numbers, material batches and exact on-bed positions and rotations
+${plates.individual.length ? 'parts/           Individual STLs for pieces requiring manual arrangement\n' : ''}`
+      : `parts/           ${kit.parts.length} binary STL files in print orientation, one per numbered piece
 plates/          ${plates.count} pre-arranged STL beds, in print order, each as a separate import
 plates.csv       Bed numbers, material batches and exact on-bed positions and rotations
 parts.csv        Quantity, print dimensions, assembly extents and overhang review counts
 assembly.svg     Plan and elevation with a numbered part index
 assembly-guide.pdf  Print setup, assembly sequence, numbered views and clear-sheet instructions
 placement.json   Exact transforms from slicer coordinates to assembled model coordinates
-${insertFiles}
+${insertFiles}`;
+  return `POLY NATION · ${title}
+Scale 1:${kit.denominator} · Design seed ${kit.seed} · ${kit.detail} detail
+${site}${kit.section ? ' · ' + kit.section.title : ''}
+${levels}${slots}${structure}
+Contents
+${contents}
 ${groups}
 
 Slicing and fit
@@ -473,12 +503,14 @@ Slicing and fit
 4. The geometry uses ${printNumber(kit.minWall)} mm as the study minimum thickness and ${printNumber(kit.clearance)} mm as the joint clearance setting. Some architectural features are thickened or omitted to suit the output scale. Verify the result with your extrusion width, material and slicer.
 5. ${guide ? 'Start with the Fit samples plates to check the joints and rails. For individual imports, use the sample pieces listed in parts.csv.' : 'Print one small mating pair before committing to the full kit.'} Check the fit after the pieces cool. Adjust your slicer’s horizontal compensation if needed and check another sample before printing the final pieces.
 
-Assembly
+${platesOnly ? `Assembly
+Use the assembly guide and part index from the full kit ZIP to place the printed pieces.
+${warnings}` : `Assembly
 Match the printed STL names to parts.csv and assembly.svg. Dry-fit mating faces as you go. For a digital assembly, apply the coordinate transforms in placement.json to the original STL vertices.
 ${instructions ? '\nDesign-specific assembly notes\n' + instructions + '\n' : ''}${warnings}${kit.inserts?.length ? `
 Acrylic inserts
 Follow acrylic/README.txt. Choose cut-paths.svg or cut-paths.dxf for the cutter and use inserts.csv to match each outline to its receiving part.
-` : ''}
+` : ''}`}
 `;
 }
 
@@ -496,7 +528,8 @@ function buildPrintPackage(kit) {
     ...plates.files,
     ...(kit.inserts?.length ? printInsertSheets(kit.inserts) : [])
   ];
-  const filename = 'poly-nation-3d-print-1-' + kit.denominator + '-' + printFileSlug(kit.seed) + '.zip';
+  const suffix = kit.section ? '-' + kit.section.id : '',
+    filename = 'poly-nation-3d-print-1-' + kit.denominator + '-' + printFileSlug(kit.seed) + suffix + '.zip';
   return { bytes: printStoredZIP(files), filename, files };
 }
 

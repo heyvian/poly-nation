@@ -3,7 +3,9 @@
 // Use the live design as the source of a physical model for inspection and dry fitting.
 const printWorkspace = (() => {
   const phase = $('printPhase'), canvas = $('printCanvas'), scale = $('printScale'), detail = $('printDetail'),
+    modelType = $('printModelType'), direction = $('printSectionDirection'), side = $('printSectionSide'),
     generate = $('printGenerate'), download = $('printDownloadKit'), partSelect = $('printPartList'),
+    plateSelect = $('printPlateList'), downloadPlates = $('printDownloadPlates'), downloadPlate = $('printDownloadPlate'),
     downloadPart = $('printDownloadPart'), guide = $('printDownloadGuide'), laser = $('printDownloadLaser'), status = $('printStatus'),
     readyMessage = 'Kit ready. Review the assembly notes and slicer preview before printing.',
     view = { az: -0.84, el: 0.57, zoom: 1, pan: 0, panX: 0 },
@@ -14,13 +16,14 @@ const printWorkspace = (() => {
     },
     colors = Object.fromEntries(Object.entries({ Core: '#c5b087', Modules: '#80a9a0', 'Dock supports': '#82938a',
       Base: '#cdd6bd', Mast: '#a3694d', Swings: '#c48d72', Atrium: '#88a9b4', Gantry: '#507366', Rail: '#647d6d',
-      'Test pieces': '#9284a4' }).map(([group, color]) => [group, rgb(color)]));
+      'Test pieces': '#9284a4', 'Water slide': '#3681a2', Gardens: '#79965b' }).map(([group, color]) => [group, rgb(color)]));
   let source, geometryInputs, kit, mesh, context, renderer, software, savedPreview, importedPreview,
-    version = 0, onBed = false;
+    version = 0, mode = 'plates';
 
   function syncDownloads(enabled = true) {
     download.disabled = downloadPart.disabled = guide.disabled = !enabled || !kit;
     laser.disabled = !enabled || !kit?.inserts.length;
+    downloadPlates.disabled = downloadPlate.disabled = !enabled || !kit?.plateLayout.plates.length;
   }
 
   function report(text, error = false) {
@@ -36,6 +39,7 @@ const printWorkspace = (() => {
     $('printEmpty').hidden = false;
     syncDownloads();
     generate.disabled = false;
+    $('printSectionSettings').hidden = modelType.value !== 'section';
     $('printDetailHelp').textContent = descriptions[detail.value];
     report(message);
   }
@@ -67,6 +71,9 @@ const printWorkspace = (() => {
   function selectPart() {
     return kit?.parts.find(part => part.id === partSelect.value);
   }
+  const plateIndex = () => Number(plateSelect.value);
+  const selectedPlate = () => kit?.plateLayout.plates[plateIndex()];
+  const previewSettings = () => ({ mode, plate: plateIndex(), part: partSelect.value, onBed: mode === 'part' });
 
   function list(id, items) {
     const root = $(id);
@@ -85,33 +92,54 @@ const printWorkspace = (() => {
   }
 
   function showPreview(fit = true) {
-    const selected = selectPart();
-    if (!selected) return;
-    $('printAssembled').setAttribute('aria-pressed', String(!onBed));
-    $('printOriented').setAttribute('aria-pressed', String(onBed));
-    const width = selected.size.map(value => value.toFixed(1)).join(' × ');
-    $('printPartInfo').textContent = `${width} mm in print orientation · ${selected.overhangFaces ?
-      'Check overhangs and bridges in the slicer' : 'No steep downward faces above the bed detected'}`;
-    list('printPartNotes', selected.notes);
+    if (!kit) return;
+    const part = selectPart(), plate = selectedPlate(), onPlate = mode === 'plates', onBed = mode === 'part';
+    for (const [id, active] of [['printPlates', onPlate], ['printAssembled', mode === 'assembly'], ['printOriented', onBed]])
+      $(id).setAttribute('aria-pressed', String(active));
+    $('printPlateCard').hidden = !onPlate;
+    $('printPartCard').hidden = !onBed;
+    if (onBed && part) {
+      const width = part.size.map(value => value.toFixed(1)).join(' × ');
+      $('printPartInfo').textContent = `${width} mm in print orientation · ${part.overhangFaces ?
+        'Check overhangs and bridges in the slicer' : 'No steep downward faces above the bed detected'}`;
+      list('printPartNotes', part.notes);
+    }
+    if (onPlate && plate) {
+      $('printPreviousPlate').disabled = plateIndex() <= 0;
+      $('printNextPlate').disabled = plateIndex() >= kit.plateLayout.plates.length - 1;
+      $('printPlateInfo').textContent = plate.centered ?
+        'Import as one object. The shaded corner is reserved for the X1 Carbon cutter.' :
+        'Keep the original bed position when importing. Check the reserved cutter corner in your slicer.';
+    }
     if (!renderer && !software) {
       context = canvas.getContext('webgl', { antialias: true, alpha: false });
       renderer = createWebGLRenderer(context);
       if (!renderer) software = createSoftwareRenderer(canvas);
     }
     // Show the same part on the print bed or at its designed place in the assembly.
-    const scene = meshBuilder(), parts = onBed ? [selected] : kit.parts.filter(part => !part.guide),
+    const scene = meshBuilder(),
+      items = onPlate ? plate.items : (onBed ? [part] : kit.parts.filter(part => !part.guide)).map(part => ({ part })),
       low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
-    if (onBed) {
+    if (onPlate || onBed) {
       scene.mark('Reference');
-      const edge = [-4, kit.limit + 4], outline = [[edge[0], 0, -edge[0]], [edge[1], 0, -edge[0]],
+      const edge = [0, PRINT_BED_WIDTH], outline = [[edge[0], 0, -edge[0]], [edge[1], 0, -edge[0]],
         [edge[1], 0, -edge[1]], [edge[0], 0, -edge[1]]];
       for (let i = 0; i < outline.length; i++) scene.line(outline[i], outline[(i + 1) % outline.length], rgb('#a2b4a6'));
+      if (onPlate) {
+        const corner = [[0,-.08,0], [PRINT_X1C_CORNER.x-PRINT_BED_MARGIN,-.08,0],
+          [PRINT_X1C_CORNER.x-PRINT_BED_MARGIN,-.08,-PRINT_X1C_CORNER.y+PRINT_BED_MARGIN],
+          [0,-.08,-PRINT_X1C_CORNER.y+PRINT_BED_MARGIN]];
+        scene.quad(...corner, rgb('#d0a99b'));
+        for (let i = 0; i < corner.length; i++) scene.line(corner[i], corner[(i + 1) % corner.length], rgb('#a37465'));
+      }
     }
-    for (const part of parts) {
+    for (const item of items) {
+      const { part } = item;
       scene.mark(part.group, part.id);
       const { origin, x, y, z } = part.placement, ink = colors[part.group] ?? rgb('#b5b9aa');
       const place = p => {
-        const [east, south, up] = onBed ? p : origin.map((value, i) => value + p[0] * x[i] + p[1] * y[i] + p[2] * z[i]);
+        const [east, south, up] = onPlate ? printOnPlate(item, p) : onBed ? p :
+          origin.map((value, i) => value + p[0] * x[i] + p[1] * y[i] + p[2] * z[i]);
         const point = [east, up, -south];
         for (let i = 0; i < 3; i++) {
           low[i] = Math.min(low[i], point[i]);
@@ -123,13 +151,35 @@ const printWorkspace = (() => {
     }
     mesh = { ...scene, H: high[1] - low[1], extent: Math.max(high[0] - low[0], high[2] - low[2]) / 2,
       orbitPivot: low.map((value, i) => (value + high[i]) / 2) };
+    if (onPlate) {
+      mesh.extent = PRINT_BED_WIDTH / 2;
+      mesh.orbitPivot = [PRINT_BED_WIDTH / 2, 0, -PRINT_BED_WIDTH / 2];
+    }
     if (renderer) uploadWebGLMesh(context, renderer, mesh);
-    if (fit) fitModel(mesh, view, canvas);
+    if (fit) {
+      if (onPlate) Object.assign(view, { az: Math.PI / 2, el: Math.PI / 2, zoom: 1, pan: 0, panX: 0 });
+      else {
+        view.az = resultAzimuth();
+        view.el = mode === 'assembly' && kit.section ? 0.23 : 0.57;
+        fitModel(mesh, view, canvas);
+      }
+    }
     present();
   }
 
+  function resultAzimuth() {
+    return mode === 'assembly' && kit.section ? -kit.section.angle + Math.PI / 2 + 0.22 : -0.84;
+  }
+
   function showKit(result, previous) {
-    kit = result;
+    kit = { ...result, plateLayout: printPackPlates(result.parts) };
+    const { plates, individual } = kit.plateLayout;
+    plateSelect.replaceChildren(...plates.map((plate, i) => new Option(
+      `Plate ${i + 1} · ${plate.material} · ${plate.items.length} ${plate.items.length === 1 ? 'piece' : 'pieces'}` +
+      (plate.phase === 'Fit samples' ? ' · Fit samples' : ''), i
+    )));
+    if (plates[previous?.plate]) plateSelect.value = previous.plate;
+    $('printPlates').disabled = !plates.length;
     const groups = new Map();
     for (const part of result.parts) {
       if (!groups.has(part.group)) {
@@ -141,7 +191,9 @@ const printWorkspace = (() => {
     }
     partSelect.replaceChildren(...groups.values());
     if (result.parts.some(({ id }) => id === previous?.part)) partSelect.value = previous.part;
-    $('printSummary').textContent = `${result.parts.length} parts · 1:${result.denominator}` +
+    $('printSummary').textContent = `${result.parts.length} parts · ${plates.length} print plates · 1:${result.denominator}` +
+      (result.section ? ' · Section model' : '') +
+      (individual.length ? ` · ${individual.length} manual placements` : '') +
       (result.inserts.length ? ` · ${result.inserts.length} clear-sheet cut guides` : '') +
       ` · Assembled ${result.dimensions.map(Math.round).join(' × ')} mm`;
     list('printInstructions', result.instructions);
@@ -149,7 +201,8 @@ const printWorkspace = (() => {
     $('printEmpty').hidden = true;
     $('printResult').hidden = false;
     syncDownloads();
-    onBed = previous?.onBed ?? false;
+    mode = previous?.mode ?? (result.section ? 'assembly' : 'plates');
+    if (mode === 'plates' && !plates.length) mode = 'assembly';
     showPreview(!previous);
   }
 
@@ -169,7 +222,10 @@ const printWorkspace = (() => {
         geometryInputs = printGeometryInputs(assignments);
         // A linked model keeps the terrain and canal relationships of the building being studied.
         const placed = siteWorkspace.designModel(source),
-          result = generatePrintKit(placed, { denominator, detail: quality }, assignments);
+          result = generatePrintKit(placed, {
+            denominator, detail: quality,
+            section: modelType.value === 'section' ? { direction: direction.value, side: side.value } : null
+          }, assignments);
         savedPreview = null;
         showKit(result, previous);
         report(readyMessage);
@@ -185,15 +241,24 @@ const printWorkspace = (() => {
     }
   };
 
-  scale.onchange = detail.onchange = () => clearKit('Generate a kit with the new settings.');
-  $('printAssembled').onclick = () => { if (onBed) { onBed = false; showPreview(); } };
-  $('printOriented').onclick = () => { if (!onBed) { onBed = true; showPreview(); } };
-  partSelect.onchange = () => { onBed = true; showPreview(); };
+  scale.onchange = detail.onchange = modelType.onchange = direction.onchange = side.onchange =
+    () => clearKit('Generate a kit with the new settings.');
+  for (const [id, next] of [['printPlates', 'plates'], ['printAssembled', 'assembly'], ['printOriented', 'part']])
+    $(id).onclick = () => { if (mode !== next) { mode = next; showPreview(); } };
+  partSelect.onchange = () => showPreview();
+  plateSelect.onchange = () => showPreview(false);
+  for (const [id, step] of [['printPreviousPlate', -1], ['printNextPlate', 1]])
+    $(id).onclick = () => { plateSelect.value = plateIndex() + step; showPreview(false); };
   downloadPart.onclick = () => {
     const part = selectPart();
     if (part) downloadBlob(printPartSTL(part), 'model/stl', printPartFilename(part));
   };
-  const downloadName = kind => `poly-nation-${kind}-1-${kit.denominator}-${printFileSlug(kit.seed)}-${kit.detail}`;
+  const downloadName = kind => `poly-nation-${kind}-1-${kit.denominator}-${printFileSlug(kit.seed)}-${kit.detail}` +
+    (kit.section ? '-' + kit.section.id : '');
+  downloadPlate.onclick = () => {
+    const plate = selectedPlate(), number = plateIndex() + 1;
+    if (plate) downloadBlob(printPlateSTL(plate, number), 'model/stl', downloadName(printPlateId(plate, number)) + '.stl');
+  };
   guide.onclick = () => {
     if (!kit) return;
     try {
@@ -211,17 +276,23 @@ const printWorkspace = (() => {
       report(error.message, true);
     }
   };
-  download.onclick = async () => {
+  async function exportKit(button, work) {
     const result = kit;
     if (!result) return;
-    download.disabled = true;
+    button.disabled = true;
     try {
-      await appWork.run('Preparing the print files…', () => downloadPrintPackage(result));
+      await appWork.run('Preparing the print files…', () => work(result));
     } catch (error) {
       report(error.message, true);
     } finally {
-      download.disabled = !kit;
+      syncDownloads();
     }
+  }
+  download.onclick = () => exportKit(download, downloadPrintPackage);
+  downloadPlates.onclick = () => {
+    if (!kit) return;
+    const filename = downloadName('print-plates') + '.zip';
+    return exportKit(downloadPlates, result => downloadPrintPlates(result, filename));
   };
   bindModelCamera({ canvas, getCamera: () => view, getMesh: () => mesh, onChange: present, panLimit: 2000,
     minimumZoom: 0.03, zoomToPointer: true, buttons: { axo: 'printAxo', plan: 'printPlan', fit: 'printFit' } });
@@ -231,19 +302,29 @@ const printWorkspace = (() => {
   return { open,
     exportDesign: () => ({
       scale: scale.value, detail: detail.value, camera: { ...view },
-      preview: kit ? { part: partSelect.value, onBed } : savedPreview ?? importedPreview ?? null
+      modelType: modelType.value, sectionDirection: direction.value, sectionSide: side.value,
+      preview: kit ? previewSettings() : savedPreview ?? importedPreview ?? null
     }),
     restoreDesign(saved) {
       restoreProjectSelect(scale, saved.scale);
       restoreProjectSelect(detail, saved.detail);
+      modelType.value = 'full';
+      direction.value = 'atrium';
+      side.value = 'near';
+      restoreProjectSelect(modelType, saved.modelType);
+      restoreProjectSelect(direction, saved.sectionDirection);
+      restoreProjectSelect(side, saved.sectionSide);
       restoreProjectCamera(view, saved.camera);
       clearKit();
       const { preview } = saved;
-      importedPreview = typeof preview?.part === 'string' ? { part: preview.part, onBed: preview.onBed === true } : null;
+      importedPreview = typeof preview?.part === 'string' ? {
+        part: preview.part, plate: Number.isInteger(preview.plate) ? preview.plate : 0,
+        mode: ['plates', 'part', 'assembly'].includes(preview.mode) ? preview.mode : preview.onBed === true ? 'part' : 'assembly'
+      } : null;
     },
     close() {
       // Remember the chosen part and orientation. Rebuild the printable geometry only when revisited.
-      const previous = kit ? { part: partSelect.value, onBed } : savedPreview;
+      const previous = kit ? previewSettings() : savedPreview;
       clearKit();
       savedPreview = previous;
     }

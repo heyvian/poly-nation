@@ -69,11 +69,12 @@ function printMeshChecks(faces, id) {
   return { components: shellVolumes.size, overhangFaces };
 }
 
-function generatePrintKit(model, { denominator = 200, detail = 'massing' } = {}, assignments = {}) {
+function generatePrintKit(model, { denominator = 200, detail = 'massing', section: cut = null } = {}, assignments = {}) {
   if (!PRINT_SCALES.includes(denominator) || !PRINT_DETAILS.includes(detail)) throw Error('Choose a listed scale and detail level.');
   const limit = PRINT_LIMIT, minWall = 1.2, clearance = 0.35,
-    parts = [], ids = new Set(), warnings = [], instructions = [], inserts = [], mm = metres => metres * 1000 / denominator;
-  function add(id, group, label, triangles, { assembly = p => p, notes = [], guide = false, material } = {}) {
+    parts = [], pendingParts = [], ids = new Set(), warnings = [], instructions = [], inserts = [],
+    identity = p => p, mm = metres => metres * 1000 / denominator;
+  function add(id, group, label, triangles, { assembly = identity, notes = [], guide = false, material, clipped = false } = {}) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || ids.has(id)) throw Error(`Duplicate or invalid print part ID ${id}.`);
     const { min, max } = printBounds(triangles), size = sub(max, min);
     if (size.some(axis => !Number.isFinite(axis) || axis <= 0)) throw Error(`${id} has invalid dimensions.`);
@@ -86,15 +87,48 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing' } = {},
     if (![...origin, ...axes.flat()].every(Number.isFinite) || Math.abs(dot(x, cross(y, z)) - 1) > 1e-5 ||
         axes.some(axis => Math.abs(dot(axis, axis) - 1) > 1e-5)) throw Error(`${id} has invalid assembly axes.`);
     ids.add(id);
-    const part = { id, group, label, triangles: oriented, size, notes, guide, material, placement: { origin, x, y, z },
+    const part = { id, group, label, triangles: oriented, size, notes, guide, material, clipped, placement: { origin, x, y, z },
       assemblyBounds: printBounds(triangles, assembly), ...checks };
     parts.push(part);
     return part;
   }
-  const ctx = { model, denominator, detail, mm, limit, minWall, clearance, add, warnings, instructions, inserts, assignments };
+  const ctx = { model, denominator, detail, mm, limit, minWall, clearance, section: cut,
+    add: cut ? (id, group, label, triangles, options = {}) => {
+      pendingParts.push({ id, group, label, triangles, options, assembly: options.assembly ?? identity });
+    } : add, warnings, instructions, inserts, assignments };
   planPrintBuilding(ctx);
   planPrintAtrium(ctx);
-  planPrintGantry(ctx);
+  planPrintSlide(ctx);
+  let section = null;
+  if (cut) {
+    planPrintMooringDock(ctx);
+    let failure;
+    for (const plane of printSectionPlanes(model, mm, cut, pendingParts)) {
+      try {
+        for (const { id, group, label, triangles, options, assembly } of pendingParts) {
+          const result = printClipSection(triangles, assembly, plane);
+          if (!result) continue;
+          const notes = result.clipped ? [
+            'This piece has a solid face on the section plane. Align it to the neighboring cut faces.',
+            ...(options.notes ?? [])
+          ] : options.notes;
+          add(id, group, label, result.triangles, { ...options, assembly: result.assembly, notes, clipped: result.clipped });
+        }
+        section = { id: plane.id, title: plane.title, angle: plane.angle, offset: plane.offset };
+        break;
+      } catch (error) {
+        failure = error;
+        parts.length = 0;
+        ids.clear();
+      }
+    }
+    if (!section) throw failure;
+    const retained = new Set(parts.filter(part => !part.clipped).map(part => part.id));
+    const uncut = inserts.filter(insert => retained.has(insert.partId));
+    inserts.length = 0;
+    inserts.push(...uncut);
+    instructions.unshift('Align the flat section faces along the cut. Dry-fit the open half before joining its floors.');
+  } else planPrintGantry(ctx);
   if (!parts.length) throw Error('The current design did not generate any parts.');
   const insertIds = new Set();
   for (const insert of inserts) {
@@ -105,7 +139,7 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing' } = {},
   }
   const placedBounds = parts.filter(part => !part.guide).map(part => [part.assemblyBounds.min, part.assemblyBounds.max]),
     overall = printBounds(placedBounds), dimensions = sub(overall.max, overall.min);
-  return { parts, denominator, detail, limit, clearance, minWall, warnings, instructions, inserts, dimensions,
-    seed: state.seed, runway: model.crane?.runway ?? null,
+  return { parts, denominator, detail, section, limit, clearance, minWall, warnings, instructions, inserts, dimensions,
+    seed: state.seed, runway: section ? null : model.crane?.runway ?? null,
     siteLinked: Boolean(model.sitePlan), floors: model.layers.length, slotCount: model.slotN };
 }

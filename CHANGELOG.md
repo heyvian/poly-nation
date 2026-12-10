@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio 1.0.41
+
+- Add printable half-section models with two perpendicular cuts and a choice of retained side. Include the fitted atrium bridges and, where available, the canal stair and dock.
+- Preview pre-filled print plates and download one plate or the plate set directly. Add planter beds to garden trays and divide the fitted waterslide into numbered hollow print pieces.
+- Store captured walk textures with lossless frame differences to fit the update archive under the former 240 MiB downloader limit.
+
 ## Studio 1.0.40
 
 - Route room visits through modeled doorways and shared lobby openings. Identify saved trial comparisons from the previous route model, and skip zone compatibility checks for out-of-range pairs.

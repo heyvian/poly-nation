@@ -286,7 +286,7 @@ function planPrintAtrium(ctx) {
   const ride = ctx.model.feature.ride, mast = printAtriumMast(ctx, ride);
   printAtriumSwings(ctx, ride, mast);
   printClimbingWalls(ctx);
-  if (ctx.detail === 'massing') return;
+  if (ctx.detail === 'massing' && !ctx.section) return;
   for (const bridge of ctx.model.circulation.bridges ?? []) printAtriumBridge(ctx, bridge, mast);
   printAtriumCanopy(ctx, ride, mast);
 }

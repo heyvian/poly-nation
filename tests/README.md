@@ -53,7 +53,7 @@ Run `node --test tests/test_desktop_crowd_routes.js` to exercise the Studio rout
 
 `test_climate.py` exercises the shared envelope settings, the fitted atrium and canal section, both Calgary stress days, the hourly heat and daylight model, the CSV and mobile layout.
 
-`test_print_kit.py` opens the print workspace, downloads two kits and validates their STL shells, dimensions, print-bed contact, packed plate separation, assembly transforms, canal clearance and vector acrylic templates.
+`test_print_kit.py` opens the print workspace, compares a previewed plate download with the complete kit, and validates STL shells, dimensions, print-bed contact, packed plate separation, assembly transforms, canal clearance, section closure and vector acrylic templates.
 
 `test_phase3_drawings.py` checks the assignment register, required view counts, attachment appendix, actual A0 PDF page size and switching to other drawing sets.
 

@@ -8,7 +8,7 @@
 </style>
 <link rel="stylesheet" href="assets/styles/laboratory.css?v=project-credits">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=review-question">
-<link rel="stylesheet" href="assets/styles/climate.css?v=fitted-climate-drawings"><link rel="stylesheet" href="assets/styles/print-kit.css"></head><body>
+<link rel="stylesheet" href="assets/styles/climate.css?v=fitted-climate-drawings"><link rel="stylesheet" href="assets/styles/print-kit.css?v=section-plates"></head><body>
 <div id="appWorking" class="app-working" hidden>
  <div class="app-working-card">
   <span class="app-working-spinner" aria-hidden="true"></span>
@@ -1771,12 +1771,27 @@
   <div><h2 id="printTitle" tabindex="-1">3D Print</h2><p>Generate a model kit for the Bambu Lab X1 Carbon.</p></div>
   <div class="actions">
    <button id="printDownloadKit" class="print-primary" type="button" disabled>Download kit</button>
+   <button id="printDownloadPlates" type="button" disabled>Download print plates</button>
    <button id="printDownloadGuide" type="button" disabled>Assembly guide PDF</button>
    <button id="printDownloadLaser" type="button" disabled>Laser-cut files</button>
   </div>
  </header>
  <div class="print-layout">
   <aside class="print-controls" aria-label="Print settings">
+   <label for="printModelType">Model</label>
+   <select id="printModelType">
+    <option value="full">Full model</option>
+    <option value="section">Section model</option>
+   </select>
+   <div id="printSectionSettings" hidden>
+    <label for="printSectionDirection">Section cut</label>
+    <select id="printSectionDirection">
+     <option value="atrium">Through the atrium</option>
+     <option value="perpendicular">Perpendicular</option>
+    </select>
+    <label for="printSectionSide">Keep</label>
+    <select id="printSectionSide"><option value="near">First half</option><option value="opposite">Opposite half</option></select>
+   </div>
    <label for="printScale">Scale</label>
    <select id="printScale">
     <option value="100">1:100</option><option value="150">1:150</option><option value="200" selected>1:200</option>
@@ -1797,8 +1812,9 @@
    <div id="printResult" hidden>
     <div class="print-preview-heading">
      <div class="actions" aria-label="Preview type">
-      <button id="printAssembled" type="button" aria-pressed="true">Assembled</button>
-      <button id="printOriented" type="button" aria-pressed="false">On print bed</button>
+      <button id="printPlates" type="button" aria-pressed="true">Print plates</button>
+      <button id="printAssembled" type="button" aria-pressed="false">Assembled</button>
+      <button id="printOriented" type="button" aria-pressed="false">Single part</button>
      </div>
      <p id="printSummary"></p>
     </div>
@@ -1809,7 +1825,16 @@
      </div></div>
      <div class="view-bottom"><span class="model-mouse-hint">Orbit: left drag · Pan: right drag · Zoom: scroll</span><span class="model-touch-hint">One finger to orbit · Two fingers to pan or zoom</span></div>
     </div>
-    <div class="print-part-card">
+    <div id="printPlateCard" class="print-part-card">
+     <div class="print-part-toolbar">
+      <label for="printPlateList">Plate <select id="printPlateList"></select></label>
+      <button id="printPreviousPlate" type="button" aria-label="Previous print plate">←</button>
+      <button id="printNextPlate" type="button" aria-label="Next print plate">→</button>
+      <button id="printDownloadPlate" type="button" disabled>Download plate STL</button>
+     </div>
+     <p id="printPlateInfo"></p>
+    </div>
+    <div id="printPartCard" class="print-part-card" hidden>
      <div class="print-part-toolbar">
       <label for="printPartList">Part <select id="printPartList"></select></label>
       <button id="printDownloadPart" type="button" disabled>Download STL</button>
@@ -1905,13 +1930,15 @@
 <script defer src="src/site.js?v=firehall-launch"></script>
 <script defer src="src/materials.js"></script>
 <script defer src="src/climate.js?v=atrium-windows"></script>
-<script defer src="src/print-geometry.js"></script>
+<script defer src="src/print-section.js"></script>
+<script defer src="src/print-slide.js"></script>
+<script defer src="src/print-geometry.js?v=section-model"></script>
 <script defer src="src/print-building.js"></script>
 <script defer src="src/print-atrium.js"></script>
 <script defer src="src/print-gantry.js"></script>
-<script defer src="src/print-package.js?v=fabrication-inserts"></script>
-<script defer src="src/print-guide.js"></script>
-<script defer src="src/print-workspace.js?v=assembly-guide"></script>
+<script defer src="src/print-package.js?v=plate-preview"></script>
+<script defer src="src/print-guide.js?v=section-model"></script>
+<script defer src="src/print-workspace.js?v=plate-preview"></script>
 <script defer src="src/settings-search.js?v=20261204-sheet-formats"></script>
 <script defer src="src/explore-ground.js?v=atrium-canal-joints"></script>
 <script defer src="src/explore-access.js?v=20261204-core-room-openings"></script>

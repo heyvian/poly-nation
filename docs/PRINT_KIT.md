@@ -2,6 +2,10 @@
 
 Use **3D Print** to turn the current design into a physical model. The generator uses the selected core perimeter, actual dock assignments, linked site if present, and gantry support choice. **Massing** prints solid model volumes. **Assembly** opens the core into floor and module pieces and leaves room for clear-sheet glazing at supported openings. **Structure** adds a schematic representation of the load-bearing elements and gantry frame.
 
+Under **Model**, choose **Section model** for a printable half-model. Choose the atrium cut or its perpendicular and select which half to keep. The generator closes the cut faces on the STLs. For the atrium cut, a fitted canal dock helps locate the cut and supplies the canal stair and lower deck. The section is a fixed display and the gantry mechanism is part of the full kit.
+
+Garden trays print with three raised planters on either side of the centre path. Assembly, Structure and Section include fitted internal bridges. The waterslide follows the project's slide path and prints as numbered hollow segments with shared end profiles.
+
 ## Size and bed orientation
 
 The X1 Carbon’s nominal build volume is 256 × 256 × 256 mm. The generator allocates 248 mm per part on each axis. The preview shows the overall assembled size, the orientation of the selected STL and the part's measured dimensions. It flags steep downward faces above the bed for review. Import the STLs as millimetres at 100%. Use the supplied bed layouts or arrange individual parts in Bambu Studio. Confirm that recentering, brims and supports leave the 18 × 28 mm front-left exclusion clear. [Bambu Studio X1 Carbon 0.4 mm nozzle profile](https://github.com/bambulab/BambuStudio/blob/master/resources/profiles/BBL/machine/Bambu%20Lab%20X1%20Carbon%200.4%20nozzle.json)
@@ -10,6 +14,7 @@ The fabrication geometry is derived from the architecture. Thin elements can be 
 
 ## Kit files
 
+- **Print plates** previews the actual arrangement one bed at a time, including the cutter exclusion. **Download plate STL** gives you the previewed bed. **Download print plates** gives you the entire plate set and its schedule.
 - `parts/` has one oriented binary STL for each numbered piece.
 - `plates/` groups parts on shared beds. `plates.csv` lists the pieces and positions on each bed. The fit samples and flexible PETG shoes have their own batches.
 - `parts.csv` maps file names to dimensions, groups and print notes.

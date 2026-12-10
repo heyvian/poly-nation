@@ -264,25 +264,29 @@ function printDockShape(ctx, slot) {
 }
 
 function printDockTray(ctx, slot, id) {
-  const { mm, minWall, detail } = ctx,
+  const { mm, minWall } = ctx,
     { socket, sourceRadius, seat, tongueEnd, low, deck, width, length } = printDockShape(ctx, slot),
-    planted = slot.use === 'garden' && detail !== 'massing',
-    planter = Math.max(minWall, Math.min(width, mm(0.36))),
-    x = [tongueEnd, seat, ...(planted ? [length * 0.23, length * 0.83] : []), length],
+    planted = slot.use === 'garden',
+    planter = Math.max(minWall, Math.min(width * .64, mm(.75))),
+    beds = planted ? [[.18, .4], [.48, .7], [.78, .92]].map(range => range.map(t => length * t)) : [],
+    x = [tongueEnd, seat, ...beds.flat(), length],
     y = printBuildingStations(-width, width, Infinity,
-      [-socket.half, socket.half, ...(planted ? [-width + planter, width - planter] : [])]),
-    z = [0, socket.height, deck, ...(planted ? [deck + Math.max(minWall, mm(0.45))] : [])],
+      [-socket.half, socket.half, ...(planted ? [-width + planter + .45, width - planter - .45] : [])]),
+    z = [0, socket.height, deck, ...(planted ? [deck + Math.max(minWall, mm(0.52))] : [])],
     triangles = printBuildingCells(x.length - 1, y.length - 1, z.length - 1,
       (i, j, k) => [x[i], y[j], z[k]], (i, j, k) => {
         const center = (y[j] + y[j + 1]) / 2;
         if (i === 0) return k === 0 && Math.abs(center) < socket.half;
         if (k < 2) return true;
-        return planted && i === 2 && Math.abs(center) > width - planter;
+        const along = (x[i] + x[i + 1]) / 2;
+        return planted && beds.some(([start, end]) => along > start && along < end) &&
+          Math.abs(center) > width - planter - .45;
       });
-  ctx.add(id, 'Dock supports', `Level ${slot.f + 1} · bay ${slot.j + 1} · ${slot.use === 'garden' ? 'garden deck' : slot.use === 'balcony' || slot.siteCanalLookout ? 'balcony deck' : 'docking tray'}`,
+  ctx.add(id, planted ? 'Gardens' : 'Dock supports', `Level ${slot.f + 1} · bay ${slot.j + 1} · ${planted ? 'garden deck' : slot.use === 'balcony' || slot.siteCanalLookout ? 'balcony deck' : 'docking tray'}`,
     triangles, { assembly: printBuildingLocalAxis(sourceRadius, slot.angle, low),
       notes: ['Print on the flat underside. Slide the narrow tongue into the matching core-rim socket.',
-        'Seat the module on the flat tray. Leave the tongue unglued for removal.'] });
+        planted ? 'The three raised planters on each side print with the deck. The centre stays clear.' :
+          'Seat the module on the flat tray. Leave the tongue unglued for removal.'] });
 }
 
 function printModuleTop(form, normalized, station) {

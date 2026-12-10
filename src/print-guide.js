@@ -35,7 +35,8 @@ function printGuideDocument(pages) {
 function printAssemblyGuidePDF(kit) {
   const entries = printAssemblyParts(kit), pages = [], ink = '0.13 0.22 0.18',
     muted = '0.30 0.39 0.35', rule = '0.77 0.83 0.79', paper = '0.95 0.96 0.94',
-    spec = `1:${kit.denominator}  /  Variation ${kit.seed}  /  ${kit.detail} detail`;
+    spec = `1:${kit.denominator}  /  Variation ${kit.seed}  /  ${kit.detail} detail` +
+      (kit.section ? '  /  ' + kit.section.title : '');
   let commands, cursor, section;
   const text = (value, x, y, size = 10, bold = false, color = ink) => {
     const escaped = printGuideText(value).replace(/[\\()]/g, '\\$&');

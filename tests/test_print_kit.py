@@ -5,7 +5,7 @@ from collections import defaultdict
 from csv import DictReader
 from io import StringIO
 import json
-from math import atan2, isfinite, pi
+from math import atan2, cos, isfinite, pi, sin
 import os
 from pathlib import Path
 import re
@@ -367,6 +367,17 @@ def run():
         generate_kit(page)
         expect(page.locator('#printDownloadLaser')).to_be_disabled()
         expect(page.locator('#printCanvas')).to_be_visible()
+        expect(page.locator('#printPlates')).to_have_attribute('aria-pressed', 'true')
+        expect(page.locator('#printPartCard')).to_be_hidden()
+        expect(page.locator('#printPlateList')).to_have_value('0')
+        page.locator('#printNextPlate').click()
+        expect(page.locator('#printPlateList')).to_have_value('1')
+        page.locator('#printPreviousPlate').click()
+        expect(page.locator('#printPlateList')).to_have_value('0')
+        with page.expect_download(timeout=60_000) as preview_plate:
+            page.locator('#printDownloadPlate').click()
+        with page.expect_download(timeout=60_000) as plate_set:
+            page.locator('#printDownloadPlates').click()
         page.locator('#printOriented').click()
         expect(page.locator('#printOriented')).to_have_attribute('aria-pressed', 'true')
         page.locator('#printPartList').select_option('rail-fit-test')
@@ -377,6 +388,11 @@ def run():
             page.locator('#printDownloadKit').click()
         kit = all_parts.value
         assert kit.suggested_filename == f'poly-nation-3d-print-1-200-{seed}.zip'
+        with ZipFile(kit.path()) as full, ZipFile(plate_set.value.path()) as beds:
+            expected = {name for name in full.namelist() if name.startswith('plates/')}
+            assert expected and expected <= set(beds.namelist())
+            assert all(beds.read(name) == full.read(name) for name in expected)
+            assert preview_plate.value.path().read_bytes() == full.read(sorted(expected)[0])
         parts, assemblies = verify_package(kit.path(), 200, seed, one.value)
         assert len({part['group'] for part in parts}) > 2, page.locator('#printStatus').text_content()
         assert 'rail-fit-test' not in assemblies and 'gantry-clip-fit-test' not in assemblies
@@ -396,6 +412,7 @@ def run():
         with page.expect_download(timeout=60_000) as laser:
             page.locator('#printDownloadLaser').click()
         assert laser.value.suggested_filename == f'poly-nation-laser-cut-1-300-{seed}-structure.zip'
+        page.locator('#printOriented').click()
         with page.expect_download(timeout=60_000) as one:
             page.locator('#printDownloadPart').click()
         with page.expect_download(timeout=60_000) as structural:
@@ -408,8 +425,37 @@ def run():
         _, structural_assemblies = verify_package(structural.value.path(), 300, seed, one.value, acrylic=True)
         verify_modules(structural_assemblies)
         verify_canal_variant(page)
-
         assert page.evaluate(snapshot) == before
+
+        page.evaluate("""() => { state.atriumBridges = 'aligned'; update(); }""")
+        assert page.evaluate('model.circulation.bridges.length') > 0
+        page.locator('#printModelType').select_option('section')
+        expect(page.locator('#printSectionSettings')).to_be_visible()
+        page.locator('#printSectionDirection').select_option('perpendicular')
+        generate_kit(page)
+        expect(page.locator('#printAssembled')).to_have_attribute('aria-pressed', 'true')
+        page.locator('#printPlates').click()
+        expect(page.locator('#printPlateCard')).to_be_visible()
+        with page.expect_download(timeout=60_000) as section:
+            page.locator('#printDownloadKit').click()
+        assert section.value.suggested_filename.endswith('-cross-section.zip')
+        with ZipFile(section.value.path()) as package:
+            placement = json.loads(package.read('placement.json'))
+            assert placement['section']['id'] == 'cross-section'
+            assert 0 < len(placement['parts']) < len(structural_assemblies)
+            assert any(part['id'].startswith('atrium-bridge-') for part in placement['parts'])
+            normal = [-sin(placement['section']['angle']), cos(placement['section']['angle']), 0]
+            offset = placement['section']['offset']
+            touches_cut = False
+            for part in placement['parts']:
+                origin, x, y, z = (part['placement'][key] for key in ('origin', 'x', 'y', 'z'))
+                vertices, *_ = verify_stl(package.read(part['file']), part['id'])
+                nearest = min(dot(origin, normal) + dot([a, b, c],
+                    [dot(axis, normal) for axis in (x, y, z)]) for a, b, c in vertices)
+                assert nearest >= offset - BED_TOLERANCE_MM, (part['id'], nearest, offset)
+                touches_cut |= abs(nearest - offset) < BED_TOLERANCE_MM
+            assert touches_cut
+
         assert not errors, errors
         mobile = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
         mobile.goto(url)

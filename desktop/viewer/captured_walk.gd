@@ -36,7 +36,7 @@ static func load_for(cast: String, layout: PackedByteArray, width: int, rows: in
 	if header_length<100 or header_length>min(1048576,raw.size()-8):
 		return null
 	var meta: Variant=JSON.parse_string(raw.slice(4,header_length+4).get_string_from_utf8())
-	if not meta is Dictionary or int(meta.get("version",0))!=1:
+	if not meta is Dictionary or int(meta.get("version",0)) not in [1,2]:
 		return null
 	if int(meta.get("width",0))!=width or int(meta.get("rows",0))!=rows or int(meta.get("vertices",0))!=vertices:
 		return null
@@ -66,9 +66,24 @@ static func load_for(cast: String, layout: PackedByteArray, width: int, rows: in
 		return null
 	clip.source_member=str(meta.get("member",""))
 	clip.source_sha256=str(meta.get("sourceSha256",""))
-	clip.positions=ImageTexture.create_from_image(Image.create_from_data(width,rows*frames,false,Image.FORMAT_RGBAH,raw.slice(begin,end)))
-	clip.normals=ImageTexture.create_from_image(Image.create_from_data(width,rows*frames,false,Image.FORMAT_RG8,raw.slice(end)))
+	var positions_data := raw.slice(begin,end)
+	var normals_data := raw.slice(end)
+	if int(meta.version) == 2:
+		if (width*rows)%2 != 0:
+			return null
+		positions_data = restore_frame_deltas(positions_data,width*rows*8)
+		normals_data = restore_frame_deltas(normals_data,width*rows*2)
+	clip.positions=ImageTexture.create_from_image(Image.create_from_data(width,rows*frames,false,Image.FORMAT_RGBAH,positions_data))
+	clip.normals=ImageTexture.create_from_image(Image.create_from_data(width,rows*frames,false,Image.FORMAT_RG8,normals_data))
 	return clip
+
+# PackedInt32Array assignment wraps at 32 bits, matching the lossless encoder.
+static func restore_frame_deltas(data: PackedByteArray, stride: int) -> PackedByteArray:
+	var words := data.to_int32_array()
+	var frame_words := stride >> 2
+	for i in range(frame_words, words.size()):
+		words[i] = words[i] + words[i-frame_words]
+	return words.to_byte_array()
 
 func pose(travel: float, walk_weight := 1.0, holding := 0) -> float:
 	var position:=fposmod(travel,distances[-1])

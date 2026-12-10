@@ -4,13 +4,12 @@ import argparse
 import base64
 import hashlib
 import json
-import struct
-import subprocess
 from pathlib import Path
 
 import numpy as np
 
 from pack_comparison import ground_offsets
+from native_motion import decode_capture
 
 
 def normalize(points, root, scale=1.0):
@@ -27,17 +26,8 @@ def normalize(points, root, scale=1.0):
 
 
 def inspect_pack(path):
-    contents = path.read_bytes()
-    raw = subprocess.run(
-        ["zstd", "-dq", "--stdout", "-"], input=contents[4:], capture_output=True, check=True
-    ).stdout
-    if len(raw) != struct.unpack_from("<I", contents)[0]:
-        raise ValueError("Studio pack length differs from its header")
-    header_length = struct.unpack_from("<I", raw)[0]
-    meta = json.loads(raw[4:4 + header_length])
-    positions = np.frombuffer(
-        raw, dtype="<f2", count=meta["frames"] * meta["width"] * meta["rows"] * 4, offset=4 + header_length
-    ).reshape((meta["frames"], -1, 4))
+    meta, data, _ = decode_capture(path.read_bytes())
+    positions = np.frombuffer(data, dtype="<f2").reshape((meta["frames"], -1, 4))
     return meta, positions[:, :meta["vertices"], :3].astype(np.float32)
 
 

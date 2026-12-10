@@ -9,6 +9,7 @@ import subprocess
 import numpy as np
 
 from pack_comparison import ground_offsets
+from native_motion import encode_capture
 
 
 def normals_at(points, triangles):
@@ -72,16 +73,13 @@ def main():
     triangles=pack["faces"].reshape(-1,3)
     for i,frame in enumerate(normalized):
         normals[i,:vertices]=normals_at(frame,triangles)
-    meta={"version":1,"frames":frame_count,"width":width,"rows":rows,"vertices":vertices,
+    meta={"frames":frame_count,"width":width,"rows":rows,"vertices":vertices,
           "layoutSha256":hashlib.sha256(legacy[24:legacy_end]).hexdigest(),"naturalSpeedMps":report["targetNaturalSpeedMps"],
           "distance":advance.tolist(),"archive":asset["archive"],"member":asset["member"],"sourceSha256":asset["sha256"],
           "correctedFloor":args.ground_adapt,"sourceIntervalS":report["interval"],"loopOverlapS":report.get("loopOverlapS",0),
           "alignHeadToPath":report.get("alignHeadToPath",False),"alignGroundAxes":report.get("alignGroundAxes",False)}
-    header=json.dumps(meta,separators=(",",":")).encode("utf-8")
-    raw=struct.pack("<I",len(header))+header+samples.tobytes()+normals.tobytes()
-    packed=subprocess.run(["zstd","-q","-10","--stdout","-"],input=raw,capture_output=True,check=True).stdout
     args.output.parent.mkdir(parents=True,exist_ok=True)
-    args.output.write_bytes(struct.pack("<I",len(raw))+packed)
+    args.output.write_bytes(encode_capture(meta, samples.tobytes(), normals.tobytes()))
 
 
 if __name__=="__main__":
