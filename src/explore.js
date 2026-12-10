@@ -36,7 +36,7 @@ const exploreWorkspace = (() => {
     }
     scene.mesh.renderLighting.roofTransmission = transmission;
     lightRenderScene(scene.mesh, scene.conditions, settings.daylight / 100, settings.interior / 100, cycling);
-    if (!renderer) return paintSoftware(scene.mesh,fallback,orbit,canvas,1);
+    if (!renderer) return fallback && paintSoftware(scene.mesh,fallback,orbit,canvas,1);
     renderer.lengths.swing_companions = 0;
     if (navigation === 'walk' && passenger?.ride.drawCompanions) {
       const people = meshBuilder();
@@ -52,6 +52,12 @@ const exploreWorkspace = (() => {
       cap = resolution.value === 'full' ? 1.8 : resolution.value === 'reduced' ? .8 :
         moving && !recording ? .8 : coarsePointer.matches ? 1 : 1.25,
       dpi = Math.min(cap,devicePixelRatio || 1);
+    const observer = active.eye ?? null, previous = scene.mesh.exploreObserver;
+    if (previous === undefined || Boolean(previous) !== Boolean(observer) ||
+        observer && Math.hypot(...sub(observer,previous)) >= 3) {
+      scene.mesh.exploreObserver = observer?.slice() ?? null;
+      scene.mesh.populationDirty = true;
+    }
     paintWebGL(canvas, context, renderer, active, canvas, dpi);
     recording?.capture?.(performance.now());
   }
@@ -531,24 +537,19 @@ const exploreWorkspace = (() => {
 
   function syncCityContext(district, terrain, winter) {
     if (!renderer) return;
-    if (!district) {
-      if (renderer.city) context.deleteBuffer(renderer.city.buffer);
-      renderer.city = citySource = null;
+    if (!district || !cityToggle.checked) {
+      citySource = null;
+      releaseWebGLCity(context, renderer);
       cityStatus.hidden = true;
       return;
     }
     const registration = siteWorkspace.registration;
-    if (!cityToggle.checked) {
-      cityStatus.hidden = true;
-      if (renderer.city) renderer.city.visible = false;
-      return;
-    }
     if (citySource?.terrain === terrain && citySource.registration === registration && citySource.winter === winter) {
       if (citySource.installed) renderer.city.visible = true;
       return;
     }
     const pending = citySource = { terrain,registration,winter };
-    if (renderer.city) renderer.city.visible = false;
+    releaseWebGLCity(context, renderer);
     cityStatus.textContent = 'Loading Calgary context…';
     cityStatus.hidden = false;
     loadCalgaryMassing().then(stock=>{
@@ -594,6 +595,20 @@ const exploreWorkspace = (() => {
     $('exploreReset').disabled = false;
   }
 
+  function compactGeometry(mesh) {
+    // The finished scene and its animations use fixed vertex offsets. Keep the
+    // same packed arrays for collision, software orbit, and WebGL uploads.
+    const compact = {};
+    for (const [key, value] of Object.entries(mesh)) {
+      if (typeof value !== 'function') compact[key] = value;
+    }
+    for (const kind of ['solid', 'lines', 'glass']) {
+      compact[kind] = new Float32Array(mesh[kind]);
+      mesh[kind].length = 0;
+    }
+    return compact;
+  }
+
   function build(model, materials, next) {
     if (!renderer && !fallback) {
       context = canvas.getContext('webgl',{antialias:true,alpha:false,stencil:true,preserveDrawingBuffer:true});
@@ -610,8 +625,12 @@ const exploreWorkspace = (() => {
       ground = access = graph = feet = start = passenger = queued = liftTrip = null;
       rides = [];
     }
-    scene = buildRenderScene(model,materials,{moduleInteriors:true,walkthrough:true,extent:'district',gpu:Boolean(renderer)});
-    scene.mesh.explorePeople ??= new Map();
+    // Walk and Drone require WebGL. Orbit can use the lighter site and module detail.
+    const walkthrough = Boolean(renderer);
+    scene = buildRenderScene(model,materials,{moduleInteriors:walkthrough,walkthrough,extent:'district',gpu:walkthrough});
+    scene.mesh = compactGeometry(scene.mesh);
+    if (walkthrough) scene.mesh.explorePeople ??= new Map();
+    else scene.mesh.exploreObserver = null;
     const { placed,district } = scene, plan = placed.sitePlan;
     toWorld = district ? ([x,y,z]) => {
       const c = Math.cos(plan.angle), s = Math.sin(plan.angle);
@@ -639,7 +658,6 @@ const exploreWorkspace = (() => {
     syncCityContext(district,plan?.terrain,scene.conditions.winter);
     if (!orbitFitted) fitOrbit();
     setNavigation(renderer ? navigation : 'orbit',false);
-    present();
   }
 
   const modes = [...panel.querySelectorAll('[data-explore-navigation]')],

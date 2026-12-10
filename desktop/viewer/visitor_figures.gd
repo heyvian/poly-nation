@@ -4,6 +4,7 @@ extends RefCounted
 # a crowd can share instanced draws without updating many individual skeletons.
 const SHADER := preload("res://visitor_exposure.gdshader")
 const RIDER_SHADER := preload("res://visitor_rider.gdshader")
+const CapturedWalk = preload("res://captured_walk.gd")
 const ADULT_MESHES := ["short","long","curly","cropped","bald","tied","braided","senior-bob","wavy"]
 const YOUTH_MESHES := ["youth","youth-bob"]
 const COMPANION_HEIGHTS := {"knit":1.753,"halter":1.67}
@@ -182,11 +183,18 @@ func _load_figure(name: String) -> Dictionary:
 	# First resolve the visitor's front surface in depth. The following pass
 	# blends that surface with the scene, so skin and hair never add up like X-rays.
 	material.render_priority = 0
+	var captured = CapturedWalk.load_for(name,bytes.slice(24,pose_offset),width,rows,vertices)
+	if captured != null:
+		material.set_shader_parameter("capture_positions",captured.positions)
+		material.set_shader_parameter("capture_normals",captured.normals)
+		material.set_shader_parameter("capture_frames",captured.distances.size())
 	var depth := material.duplicate() as ShaderMaterial
 	depth.set_shader_parameter("depth_only",true)
 	depth.render_priority = -1
 	depth.next_pass = material
 	var figure := {"mesh":mesh,"material":depth,"frames":frames}
+	if captured != null:
+		figure.captured_walk = captured
 	if COMPANION_HEIGHTS.has(name):
 		var rider_material := material.duplicate() as ShaderMaterial
 		rider_material.shader = RIDER_SHADER
@@ -251,6 +259,11 @@ func _load_figure(name: String) -> Dictionary:
 func activity_pose(cast: String, phase: float, fallback: float) -> float:
 	var frames := int(assets.get(cast,{}).get("content_frames",0))
 	return ACTIVITY_START+phase if frames > ACTIVITY_START else fallback
+
+
+func cross_legged_pose(cast: String) -> float:
+	var frame := 107 if cast == "braided" else 108
+	return float(frame) if int(assets.get(cast,{}).get("content_frames",0)) > frame else PICNIC
 
 func walking_aid_fit(cast: String, phase: float, trail: Vector3) -> PackedVector3Array:
 	var figure: Dictionary = assets.get(cast,{})
@@ -331,6 +344,17 @@ static func companion_look(cast: String) -> Dictionary:
 static func walking_pose(distance: float, scale: float) -> float:
 	return fposmod(distance/(STRIDE*maxf(scale,0.15)),1.0)*WALK_END
 
+func captured_walk(cast: String):
+	return assets.get(cast,{}).get("captured_walk")
+
+
+func casual_walk_pose(cast: String, distance: float, scale: float, weight := 1.0, holding := 0) -> float:
+	var capture = captured_walk(cast)
+	if capture != null:
+		return capture.pose(distance/maxf(.15,scale),weight,holding)
+	var legacy := walking_pose(distance,scale)
+	return holding_hands_pose(legacy,holding) if holding != 0 else legacy
+
 
 static func paced_walk(distance: float, scale: float, speed: float) -> float:
 	if speed < .94:
@@ -338,6 +362,12 @@ static func paced_walk(distance: float, scale: float, speed: float) -> float:
 	if speed > 1.42:
 		return 1024.0 + walking_pose(distance,scale*LONG_STRIDE)
 	return walking_pose(distance,scale)
+
+static func continuous_walk(cycle: float, pace: float, torso_turn: float) -> float:
+	# One channel carries the spine turn, stride-length band and continuous phase.
+	var turn_band := roundf(clampf(torso_turn,-.25,.25)*64.0)+16.0
+	var stride_band := roundf((clampf(pace,.82,1.20)-.82)*100.0)
+	return 4096.0+turn_band*2048.0+stride_band*32.0+fposmod(cycle,1.0)*WALK_END
 
 
 static func holding_hands_pose(walk: float, side: int) -> float:

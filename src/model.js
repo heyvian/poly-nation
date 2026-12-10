@@ -1232,6 +1232,13 @@ function roomLayout(areas, r, R, floors, lobby, circulation, attempt = 0, marine
   circulation.total = circulation.area;
   return { rooms, layers, bandN, circulation };
 }
+function coreRoomCorridorDoor(room) {
+  const r = room.facadeFacing ? room.r : room.R,
+    angle = (room.start + room.end) / 2,
+    half = Math.min(0.6 / r, (room.end - room.start) * 0.28);
+  return { r, angle, half, width: 2 * r * half };
+}
+
 // Use the same furniture and walking dimensions for placement, drawing and navigation.
 function sharedLobbyFit(a, b, corridorWidth, maxTableRadius = 1.18) {
   const passage = 0.8 * corridorWidth,
@@ -1707,15 +1714,8 @@ function formSharedLobbies(layout, slotN, blocked, blockedLimit, prioritize = fa
     ...rooms
       .filter((room) => !room.sharedLobby && room.area > 0.001)
       .map((room) => {
-        const r = room.facadeFacing ? room.r : room.R;
-        return {
-          f: room.f,
-          program: room.id,
-          angle: (room.start + room.end) / 2,
-          r,
-          width: Math.min(1.2, (room.end - room.start) * r * (room.facadeFacing ? 0.6 : 0.68)),
-          kind: 'corridor'
-        };
+        const { r, angle, width } = coreRoomCorridorDoor(room);
+        return { f: room.f, program: room.id, angle, r, width, kind: 'corridor' };
       }),
     ...hubs.flatMap((hub) => hub.doors)
   ];
@@ -3003,8 +3003,8 @@ function moveAllocationBoundary(layout, move, counts, roomsByKey) {
   right.area += area;
   for (const [i, room] of [left, right].entries()) {
     if (!doors[i]) continue;
-    doors[i].angle = (room.start + room.end) / 2;
-    doors[i].width = Math.min(1.2, (room.end - room.start) * room.R * 0.68);
+    const { angle, width } = coreRoomCorridorDoor(room);
+    Object.assign(doors[i], { angle, width });
   }
 
   counts[left.id] += move.count;

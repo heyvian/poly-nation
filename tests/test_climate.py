@@ -27,6 +27,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     expect(page.locator('#climateMetrics')).to_contain_text('Feels like beside the atrium')
     expect(page.locator('#climateInterpretation')).to_contain_text('Peak heating')
     expect(page.locator('#climatePlan')).to_contain_text('Core')
+    expect(page.locator('#climateSection [data-climate-atrium-floor]')).to_have_count(1)
     expect(page.locator('#climateSection [data-level]')).to_have_count(page.evaluate('model.layers.length'))
     expect(page.locator('#climateWeatherSource')).to_have_attribute('href', re.compile('Year=2024'))
     checks = page.evaluate('''() => {
@@ -147,7 +148,8 @@ with serve_lab(root) as url, sync_playwright() as p:
         currentPlacement: Math.abs(context.site.angle*180/Math.PI-104)<.01 && context.floors.length===7 &&
           document.querySelector('#climatePlacement').textContent.includes('104°'),
         actualCut: offset>.1 && document.querySelector('#climatePlan [data-climate-cut]') &&
-          section.querySelector('[data-climate-section-water]'),
+          section.querySelector('[data-climate-section-water]') && context.cutAperture.length>0 &&
+          section.querySelector('[data-climate-atrium-floor]'),
         publicDock: wet.portal.dockLength>10 && document.querySelector('#climatePlan [data-climate-dock]') &&
           document.querySelector('#climatePlan [data-climate-walk]'),
         fittedWindows: count>0 && count===windows[0].length &&

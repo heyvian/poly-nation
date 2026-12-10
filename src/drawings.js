@@ -2923,8 +2923,15 @@ const openDrawingWorkspace = (() => {
     if (settings.document === 'phase3') queueDrawing();
     syncPhase3Photos('Adding photographs…');
     $('phase3ClearEvidence').disabled = true;
-    const results = await Promise.allSettled(files.map(phase3ReadPhoto));
-    const added = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+    const added = [];
+    // Decode one original at a time. Phone photographs can each use tens of megabytes before resizing.
+    for (const file of files) {
+      try {
+        added.push(await phase3ReadPhoto(file));
+      } catch {
+        // Keep valid evidence from the same selection when one file cannot be decoded.
+      }
+    }
     phase3Photos = { ...phase3Photos, [category]: [...(phase3Photos[category] ?? []), ...added] };
     input.disabled = $('phase3EvidenceCategory').disabled = false;
     syncPhase3Photos(added.length === files.length ? '' : `${added.length} of ${files.length} photos could be opened.`);

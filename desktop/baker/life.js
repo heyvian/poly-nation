@@ -267,17 +267,29 @@ function desktopDockTrips(motion, plan, tracks, board) {
 function desktopVisitorFloor(ground, kind) {
   const wheels = kind === 'chair' || kind === 'cycle',
     width = kind === 'pair' ? .67 : kind === 'chair' ? .40 : kind === 'cycle' ? .34 : .255;
-  return waypoints => {
+  return (waypoints, preserveHeights = false) => {
     const points = [];
     for (const [i,to] of waypoints.entries()) {
       const from = waypoints[i-1] ?? to, run = Math.hypot(to[0]-from[0],to[2]-from[2]),
-        steps = Math.max(1,Math.ceil(run/.34));
+        steps = Math.max(1,Math.ceil(run/.22));
       for (let step=i ? 1 : steps;step<=steps;step++) {
         const [x,y,z] = drawingMix(from,to,step/steps),
           level = ground.surface(x,z,y,wheels ? .09 : .26,wheels ? .13 : .39,wheels),
           previous = points.at(-1);
         if (level === null || ground.blocked(x,z,level,width,wheels) ||
-            previous && Math.abs(level-previous[1]) > (wheels ? .043 : .235)) return null;
+            previous && Math.abs(level-previous[1]) > (wheels ? .043 : .235) ||
+            preserveHeights && Math.abs(level-y)>.025) return null;
+        if (kind === 'cycle') {
+          // The wheel centres are about sixty centimetres fore and aft of
+          // the rider. Check support and clearance at both on each fitted leg.
+          const a = i ? from : to, b = i ? to : waypoints[1] ?? to,
+            dx = b[0]-a[0], dz = b[2]-a[2], length = Math.hypot(dx,dz);
+          if (length > .001) for (const offset of [-.61,.62]) {
+            const u = x+offset*dx/length, v = z+offset*dz/length,
+              wheelLevel = ground.surface(u,v,level,.14,.14,true);
+            if (wheelLevel === null || ground.blocked(u,v,wheelLevel,width,true)) return null;
+          }
+        }
         points.push([x,level,z]);
       }
     }
@@ -324,16 +336,16 @@ function desktopVisitorRoute(graph, start, rng, place, legal, distance, kind, gr
         if (safe) { line = safe; break; }
       }
     }
-    let connection = points.length && Math.hypot(...sub(points.at(-1),line[0]))>.002
+    let connection = points.length && Math.hypot(...sub(points.at(-1),line[0]))>1e-6
       ? fit([points.at(-1),line[0]]) : null;
-    if (points.length && !connection && Math.hypot(...sub(points.at(-1),line[0]))>.002) {
+    if (points.length && !connection && Math.hypot(...sub(points.at(-1),line[0]))>1e-6) {
       const centered = fit(edge.path.map(place));
       if (centered) {
         const link = fit([points.at(-1),centered[0]]);
         if (link) { line = centered; connection = link; }
       }
     }
-    if (points.length && Math.hypot(...sub(points.at(-1),line[0]))>.002 && !connection) {
+    if (points.length && Math.hypot(...sub(points.at(-1),line[0]))>1e-6 && !connection) {
       failed++;
       break;
     }
@@ -349,9 +361,9 @@ function desktopVisitorRoute(graph, start, rng, place, legal, distance, kind, gr
 
 // Export one shared set of floor-checked links so pedestrians can choose new
 // destinations in Studio. The scored browser simulation uses its own graph.
-function desktopCrowdNavigation(scene, indoor, place, ground, rides = []) {
+function desktopCrowdNavigation(scene, indoor, place, ground, rides = [], activities = []) {
   const outdoor = scene.mesh.siteVisitorMotion?.walking?.network,
-    totalIndoor = indoor.nodes.length, nodes = [], links = [],
+    totalIndoor = indoor.nodes.length, nodes = [], links = [], junctions = [],
     fit = desktopVisitorFloor(ground,"walk"), fitWheels = desktopVisitorFloor(ground,"chair"),
     omit = /lift|slide|swing|climb/i, pause = /^(room|module|retail|garden|bridgeSeat|lobby|path-room|plaza|gazebo)$/;
   function append(network, world, outside) {
@@ -370,15 +382,30 @@ function desktopCrowdNavigation(scene, indoor, place, ground, rides = []) {
     }
   }
   function addLink(a,b,path,width,canRoll) {
-    const fitted = fit(path);
+    // Consecutive links meet at the same checked point. Otherwise joining two
+    // valid links can introduce a new step between their fitted endpoints.
+    const start = junctions[a], end = junctions[b], candidate = [...path];
+    function snap(anchor,index) {
+      const p = desktopCoordinates(candidate.at(index));
+      if (p[0]!==anchor[0] || p[2]!==anchor[2] || Math.abs(p[1]-anchor[1])>.14) {
+        if (index===0) candidate.unshift(anchor);
+        else candidate.push(anchor);
+      } else candidate[index===0 ? 0 : candidate.length-1] = anchor;
+    }
+    if (start) snap(start,0);
+    if (end) snap(end,-1);
+    const fitted = fit(candidate);
     if (!fitted || fitted.length < 2) return false;
-    const simplified = fitted.filter((p,i) => {
-      if (i===0 || i===fitted.length-1) return true;
-      const before = sub(p,fitted[i-1]), after = sub(fitted[i+1],p);
-      return Math.hypot(...cross(before,after)) > .003;
-    });
-    const roll = canRoll && width >= 1.25 && !!fitWheels(path);
-    links.push([a,b,roll ? 1 : 0,Math.round(width*100),simplified.map(desktopCoordinates).flat()]);
+    const coordinates = fitted.map(desktopCoordinates), first = coordinates[0], last = coordinates.at(-1);
+    if (start && !first.every((value,i)=>value===start[i]) ||
+        end && !last.every((value,i)=>value===end[i])) return false;
+    junctions[a] = first;
+    junctions[b] = last;
+    // The runtime follows this exact chain, including shallow bends and
+    // points where the floor or clearance was checked. Only wheels that can
+    // follow these same points, at these heights, share the link.
+    const roll = canRoll && width >= 1.25 && Boolean(fitWheels(coordinates,true));
+    links.push([a,b,roll ? 1 : 0,Math.round(width*100),coordinates.flat()]);
     return true;
   }
   append(indoor,place,false);
@@ -391,7 +418,7 @@ function desktopCrowdNavigation(scene, indoor, place, ground, rides = []) {
       if (addLink(id,totalIndoor+node.id,[entry,node.p],1.65,true)) break;
     }
   }
-  const rideNodes = {}, features = scene.motion?.features;
+  const rideNodes = {}, canalNodes = {}, features = scene.motion?.features;
   if (outdoor && features) {
     const connected = new Set(links.flatMap(link=>link.slice(0,2))), plan = scene.placed.sitePlan,
       groundPoint = ([x,z])=>[x,siteTerrainHeight(plan.terrain,x,z),z];
@@ -421,13 +448,100 @@ function desktopCrowdNavigation(scene, indoor, place, ground, rides = []) {
         if (tie.some(([x,,z])=>plan.water.overlaps([x,z],.30))) continue;
         const path = [node.p,...tie,...ramp];
         if (!addLink(totalIndoor+node.id,target,path,approach.width,false)) continue;
-        nodes.push([...desktopCoordinates(ramp.at(-1)),0,1]);
+        nodes.push([...junctions[target],0,1]);
         rideNodes[id] = target;
         break;
       }
     }
+    for (const {point:[x,y,z],bearing} of activities.filter(a=>a.kind.startsWith('canal-'))) {
+      const waterLevel = plan.surface.level-plan.terrain.datum;
+      for (const side of [1,-1]) {
+        const edge = siteLine([x,z],bearing,1.42*side), seat = edge(0), walk = edge(-.82),
+          height = ground.surface(...edge(-.20),y,.1,.14), target = nodes.length;
+        if (height===null || height<waterLevel+.55 || !plan.water.overlaps(edge(.54)) ||
+            ground.surface(...edge(.30),height,.21,.63) !== null ||
+            ground.blocked(...seat,height,.24) || ground.blocked(...walk,height,.26)) continue;
+        const anchor = groundPoint(walk), candidates = outdoor.nodes
+          .filter(node=>connected.has(totalIndoor+node.id))
+          .map(node=>({node,gap:Math.hypot(...sub(node.p,anchor))}))
+          .filter(({gap})=>gap>0.4 && gap<23).sort((a,b)=>a.gap-b.gap).slice(0,26);
+        for (const {node,gap} of candidates) {
+          const steps = Math.ceil(gap/.5), tie = Array.from({length:steps},(_,i)=>{
+            const [u,,v] = drawingMix(node.p,anchor,(i+1)/steps);
+            return groundPoint([u,v]);
+          });
+          if (tie.some(([u,,v])=>plan.water.overlaps([u,v],.20))) continue;
+          if (!addLink(totalIndoor+node.id,target,[node.p,...tie],1.18,false)) continue;
+          nodes.push([...junctions[target],0,1]);
+          canalNodes[target] = {point:desktopCoordinates([seat[0],height+.004,seat[1]]),bearing};
+          break;
+        }
+        if (canalNodes[target]) break;
+      }
+    }
   }
-  return {nodes,links,rideNodes};
+  for (const [id,p] of junctions.entries()) if (p) nodes[id].splice(0,3,...p);
+  const rideLandings = new Map(rides.flatMap(ride => rideNodes[ride.id] === undefined
+    ? [] : [[rideNodes[ride.id],ride]]));
+  const swing = indoor.nodes.find(node=>node.kind==='swing' && indoor.reachable?.has(node.id));
+  if (swing) {
+    const anchor = place(swing.p), range = 2.0;
+    let id = -1, closest = range;
+    for (const [node,point] of junctions.entries()) if (point && !rideLandings.has(node)) {
+      const distance = Math.hypot(...sub(point,anchor));
+      if (distance > closest) continue;
+      id = node;
+      closest = distance;
+    }
+    if (id >= 0) {
+      rideNodes['tower-swings'] = id;
+      rideLandings.set(id,{anchor,range});
+    }
+  }
+  const activitySlots = desktopActivitySlots(nodes,links,rideLandings,fit,fitWheels);
+  return {nodes,links,rideNodes,canalNodes,activitySlots};
+}
+
+function desktopActivitySlots(nodes, links, rideLandings, fit, fitWheels) {
+  const candidates = new Map();
+  for (const [id,p] of nodes.entries())
+    if (p[3]===2 || rideLandings.has(id)) candidates.set(id,{legs:[],rolling:false});
+  for (const [a,b,rolling,,path] of links) for (const [id,backwards] of [[a,false],[b,true]]) {
+    const candidate = candidates.get(id);
+    if (!candidate) continue;
+    candidate.rolling ||= Boolean(rolling);
+    const start = node => backwards ? path.length-3-node*3 : node*3, origin = path.slice(start(0),start(0)+3);
+    for (let i=1;i<path.length/3;i++) {
+      const from = path.slice(start(i-1),start(i-1)+3), to = path.slice(start(i),start(i)+3);
+      candidate.legs.push([from,to]);
+      if (Math.hypot(...sub(to,origin))>3.3) break;
+    }
+  }
+  const slots = {};
+  for (const [id,{legs,rolling}] of candidates) {
+    if (!legs.length) continue;
+    const origin = nodes[id].slice(0,3), ride = rideLandings.get(id), found = [];
+    function leavesPassage(p) {
+      const alone = found.every(({point})=>Math.hypot(p[0]-point[0],p[2]-point[2])>.92);
+      return alone && legs.every(([a,b])=>{
+        if (p[1] < Math.min(a[1],b[1])-.35 || p[1] > Math.max(a[1],b[1])+.35) return true;
+        return canalWalkDistance([p[0],p[2]],[[a[0],a[2]],[b[0],b[2]]]).distance>.78;
+      });
+    }
+    for (const radius of [1.16,1.74,2.32]) for (let side=0;side<12 && found.length<4;side++) {
+      const angle = (side/12+(id%29)/29)*TAU,
+        target = [origin[0]+radius*Math.cos(angle),origin[1],origin[2]+radius*Math.sin(angle)];
+      if (!leavesPassage(target) || ride && Math.hypot(...sub(target,ride.anchor))>ride.range-.23) continue;
+      const route = fit([origin,target]);
+      if (!route || route.some(p=>Math.abs(p[1]-origin[1])>.14)) continue;
+      const coordinates = route.map(desktopCoordinates),
+        point = coordinates.at(-1),
+        wheelsClear = rolling && Boolean(fitWheels(coordinates,true));
+      found.push({point,path:coordinates.flat(),rolling:wheelsClear});
+    }
+    if (found.length) slots[id] = found.map(({path,rolling})=>({path,rolling}));
+  }
+  return slots;
 }
 
 function desktopPeople(scene, graph, point, ground) {
@@ -521,10 +635,10 @@ function desktopLife(scene, graph, point, authored, ground) {
     const rink = park.kind === 'splash', [x,z] = siteLine(park.center,park.angle,rink ? -3.2 : .55)(0);
     return { rink, point:[x,park.level+(rink ? .045 : .072),z], bearing:park.angle };
   });
-  const transport = desktopRideMotion(scene,graph,point,authored);
+  const transport = desktopRideMotion(scene,graph,point,authored), activities = desktopPublicActivities(scene,ground);
   return { ...transport, actors: desktopPeople(scene,graph,point,ground),
-    activities:desktopPublicActivities(scene,ground), cattailPairs:desktopCattailPairs(scene,ground),
-    navigation:desktopCrowdNavigation(scene,graph,point,ground,transport.rides),
+    activities, cattailPairs:desktopCattailPairs(scene,ground),
+    navigation:desktopCrowdNavigation(scene,graph,point,ground,transport.rides,activities),
     ...(scene.conditions.winter && {winterCourts:courts}) };
 }
 
@@ -559,36 +673,40 @@ function desktopPublicActivities({mesh, placed, conditions}, ground) {
   const benches = (mesh.nativeBenches ?? []).filter(({ point:[x,,z] })=>nearRing([x,z]))
     .map(bench=>({ ...bench,key:rng()})).sort((a,b)=>a.key-b.key);
   if (!conditions.winter) {
-    for (const {center:[x,z], height, bearing, width} of mesh.nativeVolleyballCourts ?? []) {
-      place('volleyball',[x,height+.006,z],bearing,Math.hypot(width*.5,4),{width});
-    }
     const waterLevel = plan.surface.level-plan.terrain.datum,
       banks = (siteWaterStudy(plan.terrain,plan.surface,1)?.banks ?? [])
         .filter(bank=>bank.kind === 'proposed' && bank.source !== 'garage'),
       edges = banks.flatMap(({line:[a,b],inward}) => {
         const length = Math.hypot(b[0]-a[0],b[2]-a[2]), samples = [];
-        if (length < 2.1) return samples;
-        for (let run=1.05;run<length-.9;run+=3.3) {
+        if (length < 4) return samples;
+        for (let run=1.7;run<length-1.5;run+=3.3) {
           const point = drawingMix(a,b,run/length);
           if (nearRing([point[0],point[2]])) samples.push({point,inward,rank:distance([point[0],point[2]],plan.position)+rng()*12});
         }
         return samples;
       }).sort((a,b)=>a.rank-b.rank);
-    for (const kind of ['canal-pair','canal-trio','canal-pair']) for (const {point,inward} of edges) {
+    const scenes = [['canal-pair','kiss'],['canal-trio','wine'],['canal-pair','chat'],['canal-pair','beer'],['canal-trio','kiss']];
+    for (const [kind,activity] of scenes) for (const {point,inward} of edges) {
       const [x,,z] = point, bearing = Math.atan2(inward[1],inward[0]),
-        near = siteLine([x,z],bearing), dry = near(-.33), wet = near(.47),
+        near = siteLine([x,z],bearing), dry = near(-.43), wet = near(.47),
         level = ground.surface(...dry,siteTerrainHeight(plan.terrain,...dry),.32,.43);
-      if (level === null || level < waterLevel+.32 || !plan.water.overlaps(wet) || !free([x,z],5.5)) continue;
-      const reach = kind === 'canal-trio' ? .69 : .39,
+      if (level === null || level < waterLevel+.57 || !plan.water.overlaps(wet) || !free([x,z],8.5)) continue;
+      const reach = kind === 'canal-trio' ? .90 : .49,
         littleEdge = [-reach,0,reach].every(side => {
-          const at = siteLine([x,z],bearing,side), dry = at(-.30), wet = at(.42);
-          return ground.surface(...dry,level,.09,.13) !== null && plan.water.overlaps(wet)
-            && !ground.blocked(...dry,level,.25) && !ground.blocked(...wet,level,.18);
+          const at = siteLine([x,z],bearing,side), verge = at(-.76), toe = at(.42);
+          return ground.surface(...at(-.28),level,.11,.13) !== null &&
+            ground.surface(...verge,level,.12,.13) !== null && plan.water.overlaps(toe) &&
+            ground.surface(...at(.25),level,.21,.63) === null &&
+            !ground.blocked(...verge,level,.24) && !ground.blocked(...at(-.22),level,.22) &&
+            !ground.blocked(...toe,level,.18);
         });
       if (!littleEdge) continue;
-      const seat = near(-.12);
-      place(kind,[seat[0],level+.012,seat[1]],bearing,5.5);
+      const seat = near(-.13);
+      place(kind,[seat[0],level+.028,seat[1]],bearing,8.5,{activity});
       break;
+    }
+    for (const {center:[x,z], height, bearing, width} of mesh.nativeVolleyballCourts ?? []) {
+      place('volleyball',[x,height+.006,z],bearing,Math.hypot(width*.5,4),{width});
     }
   }
   for (const kind of ['bench','bench','trio-bench','bench','bench-spectators','bench-break']) {

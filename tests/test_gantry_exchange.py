@@ -34,6 +34,21 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         mainBridge = cuts.plan.bridges.find(bridge=>bridge.id === 'route-074-1'),
         shaft = siteFootprintAt(plan.moduleBerth.point,MODULE_FLOAT.width+0.58,MODULE_FLOAT.length+0.75,plan.moduleBerth.heading),
         obstacles = siteDistrictObstacles(registration,plan.originalTerrain,plan.surface);
+      const fitted = siteWorkspace.phase3Plan(model).fitted,
+        features = {wheel:fitted.wheel,coasters:[],swings:[],docks:[],bumpers:[]},
+        airship = siteCargoFlight(m,plan,features,registration),
+        blimp = craneCycleTimetable(craneExchangePlan(m,'idle',true),m.crane,m);
+      check(features.wheel && blimp.refs.has('blimp-hull'),'The rotation test needs a wheel and a crane-managed blimp');
+      $('siteAnimateAttractions').checked = true;
+      for (const exchange of [cycle,blimp]) {
+        const mesh = meshBuilder(), motion = {features,terrain:plan.originalTerrain,airship,exchange,winter:false,
+          phase:40,time:100,starts:{solid:0,glass:0,lines:0}};
+        drawSiteAttractions(mesh,features,motion.terrain,motion.phase,true);
+        const before = mesh.solid.slice();
+        if (!exchange.refs.has('blimp-hull')) drawSiteCargoBlimp(mesh,airship,motion.phase);
+        siteWorkspace.animateSeasonalScene(1400,mesh,motion,null,null);
+        check(before.some((value,i)=>value!==mesh.solid[i]),'The wheel froze during a crane exchange');
+      }
       check(mainBridge && Math.hypot(...sub(mainBridge.midpoint,plan.position))>m.crane.tower+10,
         'The realigned main crossing did not clear the gantry ring');
       check(!obstacles(shaft,plan.moduleBerth.deck,plan.foundation+m.crane.head,false),

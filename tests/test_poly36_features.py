@@ -217,6 +217,19 @@ with serve_lab(root) as url, sync_playwright() as p:
    );
  }''')
  assert flags == ['Major increase', 'Minor increase', 'Minor decrease', 'Major decrease'], flags
+ routing = page.evaluate('''() => {
+   const current = cpHistory[0], settings = JSON.parse(current.signature);
+   delete settings.navigation;
+   const previous = { ...current, signature: JSON.stringify(settings) },
+     entry = renderTrialEntry(current, previous, 0);
+   return {
+     notice: entry.textContent.includes('Trial routing method changed'),
+     before: entry.querySelector('.trial-diff-settings .trial-before')?.textContent,
+     after: entry.querySelector('.trial-diff-settings .trial-after')?.textContent,
+     scoreDelta: Boolean(entry.querySelector('.trial-score-change'))
+   };
+ }''')
+ assert routing == {'notice': True, 'before': 'Room adjacency', 'after': 'Fitted room doorways', 'scoreDelta': False}, routing
  page.locator('#cpClear').click()
  page.evaluate('state.floors=defaults().floors;state.seed=defaults().seed;update()')
  print('both trial controls, pending design edits, five simulated minutes, and cancellation passed',flush=True)

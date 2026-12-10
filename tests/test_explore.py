@@ -80,7 +80,11 @@ def verify_crowd_exposure(page):
       const still = pixel(128,128), cleared = pixel(78,128);
       const styles = Array.from({length:77},(_,i)=>visitorAppearance(i));
       const plantedA = figureStep(0.08,1.68,-1), plantedB = figureStep(0.19,1.68,-1),
-        swing = figureStep(0.19,1.68,1);
+        swing = figureStep(0.19,1.68,1), capturedA = capturedVisitorWalk(0.12,1.70,.60),
+        capturedB = capturedVisitorWalk(.80,1.70,.60), capturedLoop = capturedVisitorWalk(EXPLORER_CASUAL_WALK.distance.at(-1)+.12,1.70,.60),
+        nearVisitor = meshBuilder(), farVisitor = meshBuilder(), visitor = styles[31];
+      lowPolyPerson(nearVisitor,0,0,0,0,{ ...visitor,travel:.52,detail:'near',aid:null });
+      lowPolyPerson(farVisitor,0,0,0,0,{ ...visitor,travel:.52,detail:'far',aid:null });
       releaseModelRenderer(gl,gpu);
       canvas.remove();
       return {background,trail,leading,still,cleared,trailDraws,tones:new Set(styles.map(s=>s.skin)).size,
@@ -88,12 +92,18 @@ def verify_crowd_exposure(page):
         hairstyles:[...new Set(styles.map(s=>s.hairStyle))],
         footContact:plantedA[1] === 0 && plantedB[1] === 0 &&
           Math.abs(plantedA[0]-plantedB[0]-0.11) < 1e-6 && swing[1] > 0,
+        capturedWalk:EXPLORER_CASUAL_WALK.frames.length === 38 &&
+          Math.abs(capturedA.point('hand_l')[0]-capturedB.point('hand_l')[0]) > .08 &&
+          Math.abs(capturedA.point('foot_l')[0]-capturedLoop.point('foot_l')[0]) < 1e-5,
+        capturedDetail:nearVisitor.solid.every(Number.isFinite) && farVisitor.solid.every(Number.isFinite) &&
+          nearVisitor.solid.length > farVisitor.solid.length && visitorViewDetail([0,0,0],[0,0,150]) === 'hidden',
         aids:styles.filter(s=>s.aid).map(s=>s.aid)};
     }""")
     assert abs(result['still'] / result['background'] - .35) < .025, result
     assert result['trail'] < result['background'] == result['leading'] == result['cleared'], result
     assert result['tones'] == 8 and result['shorter'] and result['older'], result
     assert result['trailDraws'] == 1 and result['footContact'], result
+    assert result['capturedWalk'] and result['capturedDetail'], result
     assert {'short','long','bald'} <= set(result['hairstyles']), result
     assert set(result['aids']) == {'cane', 'crutch'}, result
 

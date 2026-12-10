@@ -4,7 +4,7 @@
 const printWorkspace = (() => {
   const phase = $('printPhase'), canvas = $('printCanvas'), scale = $('printScale'), detail = $('printDetail'),
     generate = $('printGenerate'), download = $('printDownloadKit'), partSelect = $('printPartList'),
-    downloadPart = $('printDownloadPart'), status = $('printStatus'),
+    downloadPart = $('printDownloadPart'), guide = $('printDownloadGuide'), laser = $('printDownloadLaser'), status = $('printStatus'),
     readyMessage = 'Kit ready. Review the assembly notes and slicer preview before printing.',
     view = { az: -0.84, el: 0.57, zoom: 1, pan: 0, panX: 0 },
     descriptions = {
@@ -18,6 +18,11 @@ const printWorkspace = (() => {
   let source, geometryInputs, kit, mesh, context, renderer, software, savedPreview, importedPreview,
     version = 0, onBed = false;
 
+  function syncDownloads(enabled = true) {
+    download.disabled = downloadPart.disabled = guide.disabled = !enabled || !kit;
+    laser.disabled = !enabled || !kit?.inserts.length;
+  }
+
   function report(text, error = false) {
     status.textContent = text;
     status.toggleAttribute('data-error', error);
@@ -29,7 +34,7 @@ const printWorkspace = (() => {
     kit = mesh = context = renderer = software = savedPreview = null;
     $('printResult').hidden = true;
     $('printEmpty').hidden = false;
-    download.disabled = downloadPart.disabled = true;
+    syncDownloads();
     generate.disabled = false;
     $('printDetailHelp').textContent = descriptions[detail.value];
     report(message);
@@ -143,7 +148,7 @@ const printWorkspace = (() => {
     list('printWarnings', result.warnings);
     $('printEmpty').hidden = true;
     $('printResult').hidden = false;
-    download.disabled = downloadPart.disabled = false;
+    syncDownloads();
     onBed = previous?.onBed ?? false;
     showPreview(!previous);
   }
@@ -151,7 +156,8 @@ const printWorkspace = (() => {
   generate.onclick = async () => {
     const quality = detail.value, denominator = Number(scale.value), request = ++version,
       previous = savedPreview;
-    generate.disabled = download.disabled = downloadPart.disabled = true;
+    generate.disabled = true;
+    syncDownloads(false);
     report('Checking geometry and orienting parts…');
     try {
       await appWork.run('Generating the 3D print kit…', () => {
@@ -174,7 +180,7 @@ const printWorkspace = (() => {
     } finally {
       if (request === version) {
         generate.disabled = false;
-        download.disabled = downloadPart.disabled = !kit;
+        syncDownloads();
       }
     }
   };
@@ -186,6 +192,24 @@ const printWorkspace = (() => {
   downloadPart.onclick = () => {
     const part = selectPart();
     if (part) downloadBlob(printPartSTL(part), 'model/stl', printPartFilename(part));
+  };
+  const downloadName = kind => `poly-nation-${kind}-1-${kit.denominator}-${printFileSlug(kit.seed)}-${kit.detail}`;
+  guide.onclick = () => {
+    if (!kit) return;
+    try {
+      downloadBlob(printAssemblyGuidePDF(kit), 'application/pdf', downloadName('assembly-guide') + '.pdf');
+    } catch (error) {
+      report(error.message, true);
+    }
+  };
+  laser.onclick = () => {
+    if (!kit?.inserts.length) return;
+    try {
+      const bytes = printStoredZIP(printInsertSheets(kit.inserts));
+      downloadBlob(bytes, 'application/zip', downloadName('laser-cut') + '.zip');
+    } catch (error) {
+      report(error.message, true);
+    }
   };
   download.onclick = async () => {
     const result = kit;

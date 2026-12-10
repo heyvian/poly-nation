@@ -17,6 +17,7 @@ import (
 
 const studioChannel = "https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/"
 const studioReleaseAssets = "https://github.com/heyvian/poly-nation/releases/download/"
+const studioArchiveParts = 8
 
 type releaseChannel struct {
 	manifest, prefix, archiveBase, archive, executable string
@@ -26,7 +27,7 @@ type releaseChannel struct {
 
 var godotRelease = releaseChannel{
 	"windows-package-latest.json", "desktop-v", studioChannel,
-	"Poly-Nation-Studio-Windows-x64.zip", "Poly Nation Studio.exe", 240 << 20, 800 << 20,
+	"Poly-Nation-Studio-Windows-x64.zip", "Poly Nation Studio.exe", studioArchiveParts * 75 << 20, 800 << 20,
 }
 
 // Each engine has its own update channel so a Studio update never silently changes engines.
@@ -110,7 +111,7 @@ func fetchUpdate(installed, storage string, channel releaseChannel, manifestClie
 	if !releaseDigest.MatchString(release.Digest) {
 		return fmt.Errorf("the release feed did not contain a SHA-256 digest")
 	}
-	if release.Parts < 0 || release.Parts > 8 || (release.Parts != 0 && channel.archiveBase != studioChannel) {
+	if release.Parts < 0 || release.Parts > studioArchiveParts || (release.Parts != 0 && channel.archiveBase != studioChannel) {
 		return fmt.Errorf("the release feed contained an invalid archive part count")
 	}
 	target := filepath.Join(storage, "versions", release.Tag)

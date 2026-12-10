@@ -19,6 +19,15 @@ type updateTransport func(*http.Request) (*http.Response, error)
 func (f updateTransport) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
 func TestStudioUpdateStaging(t *testing.T) {
+	for _, parts := range []int{0, 2} {
+		t.Run(fmt.Sprintf("%d-parts", parts), func(t *testing.T) {
+			testStudioUpdateStaging(t, parts)
+		})
+	}
+}
+
+func testStudioUpdateStaging(t *testing.T, parts int) {
+	t.Helper()
 	var bundle bytes.Buffer
 	archive := zip.NewWriter(&bundle)
 	for _, name := range []string{"Poly Nation Studio.exe", "Poly Nation Studio.pck", "poly-nation-baker.exe", "generator/index.html"} {
@@ -33,7 +42,15 @@ func TestStudioUpdateStaging(t *testing.T) {
 	if err := archive.Close(); err != nil {
 		t.Fatal(err)
 	}
-	release := releaseInfo{Tag: "desktop-v1.10.0", Digest: fmt.Sprintf("sha256:%x", sha256.Sum256(bundle.Bytes()))}
+	release := releaseInfo{Tag: "desktop-v1.10.0", Digest: fmt.Sprintf("sha256:%x", sha256.Sum256(bundle.Bytes())), Parts: parts}
+	chunks := map[string][]byte{godotRelease.archive: bundle.Bytes()}
+	if parts == 2 {
+		half := bundle.Len() / 2
+		chunks = map[string][]byte{
+			godotRelease.archive + ".part-01": bundle.Bytes()[:half],
+			godotRelease.archive + ".part-02": bundle.Bytes()[half:],
+		}
+	}
 	downloads := 0
 	client := &http.Client{Transport: updateTransport(func(req *http.Request) (*http.Response, error) {
 		var body io.Reader
@@ -45,7 +62,11 @@ func TestStudioUpdateStaging(t *testing.T) {
 			body = bytes.NewReader(feed)
 		} else {
 			downloads++
-			body = bytes.NewReader(bundle.Bytes())
+			chunk, ok := chunks[filepath.Base(req.URL.Path)]
+			if !ok {
+				return nil, fmt.Errorf("unexpected archive URL %s", req.URL)
+			}
+			body = bytes.NewReader(chunk)
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(body), Request: req}, nil
 	})}
@@ -80,7 +101,7 @@ func TestStudioUpdateStaging(t *testing.T) {
 	if len(status) != 2 {
 		t.Fatalf("Missing progress feedback: %v", status)
 	}
-	if err := run("1.9.0"); err != nil || downloads != 2 {
+	if err := run("1.9.0"); err != nil || downloads != 2*len(chunks) {
 		t.Fatalf("The already staged release was downloaded again: %v", err)
 	}
 }

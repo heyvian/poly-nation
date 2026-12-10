@@ -55,6 +55,7 @@ func close() -> void:
 	if visible_scene != primary:
 		visible_scene.model.hide()
 	_restore_primary()
+	saved.clear()
 	primary = {}
 	visible_scene = {}
 	look = {}
@@ -201,6 +202,11 @@ func sunlight() -> Dictionary:
 		minute = lerpf(minute,float(look.end),minf(elapsed/DUSK_SECONDS,1.0))
 	return {"date":"2026-12-21" if winter else "2026-07-21", "minute":minute,"weather":weather}
 
+func render_population(fraction: float) -> void:
+	if visible_scene.is_empty() or look.get("kind") == "dock_study" or not cycle.is_empty():
+		return
+	visible_scene.population.render_interpolated(fraction,deck.camera.position)
+
 func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: float) -> Dictionary:
 	if visible_scene.is_empty():
 		return {"time":base_time}
@@ -214,6 +220,7 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 	var scene := visible_scene
 	var ride = scene.swing
 	var motion = scene.motion
+	scene.population.player_position = Vector3.INF
 	var refresh_sun := false
 	var shader_time := base_time+elapsed
 	if not cycle.is_empty():
@@ -232,7 +239,7 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 			motion.advance(0.0)
 			_mark_loads(motion)
 			scene.population.advance(0.0,deck.camera.position,people,wildlife,shader_time)
-			var status := "%s · %s · %d / 150 min · %s" % [str(scene.season).capitalize(),format_minutes(sunlight().minute),
+			var status := "Sampled time · %s · %s · %d / 150 min · %s" % [str(scene.season).capitalize(),format_minutes(sunlight().minute),
 				roundi(progress*EXCHANGE_SECONDS/60.0),str(motion.exchange.phase.get("action","Module exchange"))]
 			deck.set_playback_status(status,true)
 			refresh_sun = true
@@ -540,7 +547,8 @@ func _snapshot(context: Dictionary) -> Dictionary:
 	return {"clock":motion.clock,"exchange":motion.exchange.clock,"departures":motion.departures.duplicate(),
 		"swing":{"clock":ride.clock,"seat":ride.seat,"queued":ride.queued,"exiting":ride.exiting,
 			"active":ride.active,"landed":ride.landed,"completed_cycles":ride.completed_cycles},
-		"people_time":crowd.time,"actors":crowd.actors.duplicate(true),"passengers":crowd.passengers.duplicate(true),
+		"people_time":crowd.time,"navigation_time":crowd.navigation.clock,"next_actor_key":crowd.navigation.next_actor_key,
+		"actors":crowd.actors.duplicate(true),"passengers":crowd.passengers.duplicate(true),
 		"companions":crowd.companions.duplicate(true)}
 
 func _restore_primary() -> void:
@@ -556,6 +564,9 @@ func _restore_primary() -> void:
 	if not ride.data.is_empty():
 		ride._animate()
 	population.time = saved.people_time
+	population.navigation.clock = saved.navigation_time
+	population.navigation.next_actor_key = saved.next_actor_key
 	population.actors.assign(saved.actors.duplicate(true))
 	population.passengers.assign(saved.passengers.duplicate(true))
 	population.companions.assign(saved.companions.duplicate(true))
+	population.reset_render_interpolation()

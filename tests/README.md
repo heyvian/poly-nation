@@ -22,9 +22,12 @@ python tests/test_atrium_render.py
 python tests/test_climate.py
 python tests/test_print_kit.py
 python tests/test_phase3_drawings.py
+python tests/test_rationale_presentation.py
 ```
 
 Set `CHROMIUM_PATH` to use a particular Chromium executable. The suites serve the real static app over localhost. Most use software rendering, and the module suite also exercises WebGL. Screenshots go to `tests/output/`. The suites cover workspace and drawing exports, storage, responsive layouts, ride boarding and unloading, outdoor encounters, area caps, topology rules, clustering, Materials and direct programming edits. `test_site_and_plan.py` checks overhead projection, PDF placement, canal excavation, raised foundations and dry-bank supports, approach slopes and vector sections using controlled elevations, map fallback and service failure responses. `test_connections.py` checks all six dock support systems, exterior fitting layers, and visibility behind a thin façade at 1:2000.
+
+Run `node --test tests/test_desktop_crowd_routes.js` to exercise the Studio route exporter with isolated ground fixtures. It checks retained bends around an obstacle, checked junctions at walls, floor support, rolling and bicycle clearance, and distinct off-lane activity positions.
 
 `test_shared_lobbies.py` checks lobby fit for smaller programme pairs, aisle alignment on one- and two-corridor floors, stocked and wall-fitted shelves, furniture clearances, visitor routes, the lobby plan and section presets, lens stops, crop anchoring, black cut fills with open voids, and the contextual lobby drawing set with its local compass, scale, print pages and vector SVG export.
 
@@ -40,7 +43,7 @@ Set `CHROMIUM_PATH` to use a particular Chromium executable. The suites serve th
 
 `test_workspace_memory.py` checks WebGL resource release and canvas size after switching workspaces, drawing preview cleanup, Site plan/terrain switching and preservation of camera and visitor state.
 
-`test_project_portability.py` exports a customized project and imports it into a clean mobile browser profile. It compares the editable workspace settings, module details, site placement data, custom wheel and attached evidence, then checks legacy import and terrain clearing.
+`test_project_portability.py` exports a customized project and imports it into a clean mobile browser profile. It compares the editable workspace settings, module details, site placement data, custom wheel and attached evidence, then checks legacy import, terrain clearing, an import that supersedes a live terrain request, and crane phase restoration after reload.
 
 `test_default_project.py` uses the published 609 starting project. It checks first launch, preservation of returning work, reset confirmation and restored site data, saved Explore position, and the CLT mast's fit and staggered seams. The other suites seed a neutral, unplaced project for their layout fixtures.
 
@@ -48,10 +51,22 @@ Set `CHROMIUM_PATH` to use a particular Chromium executable. The suites serve th
 
 `test_module_crane.py` checks chassis pin fit, the lift and insertion stages, all three support systems, roof and swing clearances, roof-only reaction equilibrium, live positioning, 10 m bascule geometry and interlock, park-in-place, Drawings support and bearing overrides and the vector crane document set.
 
-`test_climate.py` exercises the shared envelope settings, both Calgary stress days, the hourly heat and daylight model, the CSV and mobile layout.
+`test_climate.py` exercises the shared envelope settings, the fitted atrium and canal section, both Calgary stress days, the hourly heat and daylight model, the CSV and mobile layout.
 
 `test_print_kit.py` opens the print workspace, downloads two kits and validates their STL shells, dimensions, print-bed contact, packed plate separation, assembly transforms, canal clearance and vector acrylic templates.
 
 `test_phase3_drawings.py` checks the assignment register, required view counts, attachment appendix, actual A0 PDF page size and switching to other drawing sets.
 
+`test_rationale_presentation.py` checks that saved split views relight both seasons and that an exposure adjustment preserves the active dock study sequence.
+
 `test_explore.py` checks first-person movement and viewpoint, solid walls and gaps, lift travel, ride boarding and unloading, video capture, view cleanup, and mobile controls.
+
+The native Studio locomotion fixtures drive the production population controller at 60 Hz on measured synthetic collision geometry. They cover a straight walk, a stopped 180° reversal, a wider return arc, 45° and 90° changes, mirrored and crossing walks, two visitors requesting the same graph spawn, two widths of portal approach, a closed barrier that reopens, a bicycle passing a walker, cane and wheelchair travel, a drop edge, and separate floors. An oriented capsule follows each actor's plan footprint. The fixtures record centre spacing, footprint gap, sideways travel, idle and turn timing, and accepted stride distance. The animation lab separately compares the source capture and GPU character.
+
+```bash
+godot --headless --path desktop/viewer --script ../../tests/studio_locomotion_scenarios.gd -- --output /tmp/studio-locomotion.json
+```
+
+For a graphical run, omit `--headless` and use `--scenario reversal --frames /tmp/studio-reversal` after the `--` separator to record an opaque numbered view at 12 frames per second. Pass `--baseline` with an earlier Studio worktree to measure its results without enforcing the updated targets. Keep the same seed, fixture version, and command for before and after recordings.
+
+`studio_locomotion_diagnostics.gd` verifies the diagnostic traces and the GPU opacity and trail toggle and restoration. Run it with a graphical Forward+ viewport.

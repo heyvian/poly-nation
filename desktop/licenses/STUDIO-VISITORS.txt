@@ -34,10 +34,16 @@ http://mocap.cs.cmu.edu/
 https://github.com/cyun9601/CMU-MOCAP-Data/blob/2bedcd3b002488f7053d2b8c42690beddbf6620a/data/CMU/asfamc/subjects/02/02_01.amc
 
 Studio also samples walking sections from the designer's supplied
-MotionLibrary_WalkCycles FBX archive. The fitted motion adapts the timing and
-upper-body movement to the cast, adds captured motion of the ankle as each
-foot swings forward, and keeps feet planted along their routes. The CMU
-trial also supplies a reference for knee flex after heel strike.
+MotionLibrary_WalkCycles FBX archive. The ordinary track walk
+20210715_s202_walk_track_tk01_ERJA-mvn325 supplies the torso turn,
+shoulder movement and the directions of both upper arms and forearms.
+The fitted foot contacts keep the shoes on their routes. The CMU trial
+supplies a reference for knee flex after heel strike.
+
+The ordinary visitor walk in Studio and Explorer adapts Adobe Mixamo’s
+Male Standard Walk to Poly Nation’s character rigs. Scene assets contain
+fitted poses. The original FBX stays in the private source library.
+https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html
 
 The standing exchanges adapt Kiss, Kiss(1), Kiss(2), Kiss(3) and Blow A Kiss,
 uploaded by rodgercarr13601 on Sketchfab under CC BY 4.0. Poly Nation aligns
@@ -68,5 +74,7 @@ supplied walk FBX directory, sample-visitor-kiss.py with the supplied kiss
 FBX directory, and sample-visitor-activities.py with the supplied activity
 FBX directory. Pass their output through --walk-profiles, --kiss-profiles
 and --activity-profiles when running bake-visitors.py.
+Pass --update-walks-from with the existing visitor assets directory to
+replace just the locomotion cycles while keeping the other baked poses.
 To include the CMU heel-strike loading curve, append --cmu 02_01.amc to the
 sample-visitor-walks.py arguments using the trial linked above.

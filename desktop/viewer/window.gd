@@ -35,7 +35,7 @@ const FRAME_LIMITS := [30, 45, 60]
 const LINE := "#d9ddd6"
 const INK := Color("#26322f")
 const GREEN := Color("#294e3e")
-enum { OPEN_PROJECT, RECENT_PROJECTS, SAVE_PROJECT }
+enum { OPEN_PROJECT, RECENT_PROJECTS, SAVE_PROJECT, PROJECT_CREDITS }
 const VISITOR_CONTROLS := {
 	"visitor_blur_intensity": {"title":"Blur intensity", "initial":65, "maximum":100,
 		"tip":"How visible the motion trails are. At 0%, people stay sharp."},
@@ -319,6 +319,8 @@ func _build_project_header(rail: VBoxContainer) -> void:
 	files.add_submenu_node_item("Recent projects",recent_menu,RECENT_PROJECTS)
 	files.add_separator()
 	files.add_item("Save project as…",SAVE_PROJECT)
+	files.add_separator()
+	files.add_item("Credits",PROJECT_CREDITS)
 	files.set_item_disabled(files.get_item_index(SAVE_PROJECT),true)
 	files.set_item_disabled(files.get_item_index(RECENT_PROJECTS),true)
 	files.id_pressed.connect(_project_action)
@@ -355,6 +357,31 @@ func _project_action(id: int) -> void:
 	match id:
 		OPEN_PROJECT: open_requested.emit()
 		SAVE_PROJECT: save_requested.emit()
+		PROJECT_CREDITS: _show_project_credits()
+
+func _show_project_credits() -> void:
+	var path := "res://project-credits.json"
+	if not FileAccess.file_exists(path):
+		path = ProjectSettings.globalize_path("res://").path_join("../../assets/project-credits.json")
+	var credits: Variant = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	var dialog := AcceptDialog.new()
+	dialog.title = "Poly Nation credits"
+	var text := RichTextLabel.new()
+	text.bbcode_enabled = true
+	text.meta_clicked.connect(func(url: Variant): OS.shell_open(str(url)))
+	text.custom_minimum_size = Vector2(450,330)
+	dialog.add_child(text)
+	add_child(dialog)
+	if credits is Array:
+		for group: Dictionary in credits:
+			text.append_text("[b]%s[/b]\n" % group.title)
+			for entry: Dictionary in group.entries:
+				text.append_text("%s [url=%s]%s[/url]\n\n" % [entry.note,entry.url,entry.name])
+	else:
+		text.add_text("Credits could not be loaded.")
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	dialog.popup_centered(Vector2i(660,530))
 
 func _sidebar_page(title: String) -> VBoxContainer:
 	var scroll := ScrollContainer.new()

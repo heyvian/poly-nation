@@ -9,6 +9,7 @@ function buildNavigation(m, includeBridgeSeats = true) {
   const nodes = [],
     edges = [],
     cells = [],
+    floorCells = new Map(),
     dest = [],
     liftNodes = [[], []],
     siteEntries = [],
@@ -53,6 +54,8 @@ function buildNavigation(m, includeBridgeSeats = true) {
         cell: c
       });
       c.node = id;
+      if (!floorCells.has(c.f)) floorCells.set(c.f, []);
+      floorCells.get(c.f).push(c);
       cells.push(c);
       ids.push(id);
     }
@@ -94,9 +97,13 @@ function buildNavigation(m, includeBridgeSeats = true) {
     if (q.layout?.axis && ids.length) nodes[ids[0]].p = sharedLobbyPoint(q, 0, 0, yFor(q.f));
     dest.push(...ids);
   }
+  const roomDoors = new Map(),
+    roomPlans = coreProgrammePlans(m);
   for (const q of m.rooms) {
     if (q.id >= 5) continue;
     const ids = addCell(q, 'room');
+    if (ids.length && (!q.sharedLobby || roomPlans.get(q)?.directEntry))
+      roomDoors.set(ids[0], coreRoomCorridorDoor(q));
     dest.push(...ids);
   }
   const l = m.lobby;
@@ -248,16 +255,13 @@ function buildNavigation(m, includeBridgeSeats = true) {
   }
   const servicedHubs = new Map();
   for (const c of cells) if (c.kind === 'hub' && c.layout) servicedHubs.set(c.lobbyId, c);
-  for (let i = 0; i < cells.length; i++)
-    for (let j = i + 1; j < cells.length; j++) {
-      const c = cells[i],
-        d = cells[j];
-      if (c.f !== d.f) continue;
+  for (const c of cells) {
+    if (c.kind === 'room') continue;
+    for (const d of floorCells.get(c.f)) {
+      if (d.node <= c.node || d.kind === 'room') continue;
       // Lobby connections follow the clear aisle and its approaches. Generic sector
       // adjacency would leave corridor shortcuts into the rooms or across the couches.
       if (c.sharedLobby || d.sharedLobby || (c.kind === 'hub' && c.layout) || (d.kind === 'hub' && d.layout)) continue;
-      // Room-to-room connections are prohibited: shared hubs create a separate intermediary.
-      if (c.kind === 'room' && d.kind === 'room') continue;
       // The atrium is accessible through the ground-floor lobby, not arbitrary rooms.
       if (
         (c.kind === 'greenhouse' || d.kind === 'greenhouse') &&
@@ -266,10 +270,7 @@ function buildNavigation(m, includeBridgeSeats = true) {
         d.kind !== 'lobby'
       )
         continue;
-      if ((c.kind === 'room' && d.kind === 'lift') || (d.kind === 'room' && c.kind === 'lift'))
-        continue;
       const radialOverlap = Math.min(c.R, d.R) - Math.max(c.r, d.r);
-      let done = false;
       for (const shift of [-TAU, 0, TAU]) {
         const a = d.start + shift,
           b = d.end + shift,
@@ -281,20 +282,28 @@ function buildNavigation(m, includeBridgeSeats = true) {
             Math.abs(c.end - a) < eps ? c.end : c.start,
             (Math.max(c.r, d.r) + Math.min(c.R, d.R)) / 2
           );
-          done = true;
           break;
         }
         if (overlap > eps && (Math.abs(c.R - d.r) < eps || Math.abs(c.r - d.R) < eps)) {
           const rr = Math.abs(c.R - d.r) < eps ? c.R : c.r;
           if (overlap * rr > 0.21) {
             join(c, d, (Math.max(c.start, a) + Math.min(c.end, b)) / 2, rr);
-            done = true;
             break;
           }
         }
       }
     }
-  const commons = [...coreProgrammePlans(m)].find(([, detail]) => detail.directEntry)?.[0];
+  }
+  // A room is entered through its fitted door. The rest of its boundary is enclosed.
+  for (const [id, { angle, r }] of roomDoors) {
+    const room = nodes[id].cell,
+      corridor = floorCells.get(room.f).find((c) =>
+        c.kind === 'corridor' &&
+        Math.abs((room.facadeFacing ? c.R : c.r) - r) < eps &&
+        [angle, angle - TAU, angle + TAU].some((a) => a >= c.start - eps && a <= c.end + eps)
+      );
+    if (corridor) join(room, corridor, angle, r);
+  }
   for (const c of cells) {
     if (!c.sharedLobby) continue;
     const { id, angle, r, along } = c.sharedLobby,
@@ -302,12 +311,6 @@ function buildNavigation(m, includeBridgeSeats = true) {
     if (hub) {
       const approach = Number.isFinite(along) ? [sharedLobbyPoint(hub, along, 0, yFor(hub.f))] : [];
       connect(c.node, hub.node, [...pathWithin(c, angle, r), ...approach, nodes[hub.node].p]);
-    }
-    if (commons?.f === c.f && commons.start === c.start && commons.end === c.end) {
-      const door = (c.start + c.end) / 2,
-        corridor = cells.find(d => d.kind === 'corridor' && d.f === c.f && Math.abs(d.r - c.R) < eps &&
-          [door, door - TAU, door + TAU].some(a => a >= d.start - eps && a <= d.end + eps));
-      if (corridor) join(c, corridor, door, c.R);
     }
   }
   for (const hub of servicedHubs.values()) {
@@ -1324,13 +1327,18 @@ function scoreSample(s, dt) {
     agents = [...s.people, ...s.animals].filter((a) => a.active),
     zones = agents.map((a) => agentZone(a, s));
   q.personSeconds += agents.length * dt;
-  for (let i = 0; i < agents.length; i++)
+  for (let i = 0; i < agents.length; i++) {
+    const a = agents[i], za = zones[i];
+    if (!za) continue;
+    const [x, y, z] = a.p;
     for (let j = i + 1; j < agents.length; j++) {
-      const a = agents[i],
-        b = agents[j],
-        za = zones[i],
-        zb = zones[j];
-      if (!compatibleZones(za, zb, s.graph) || Math.hypot(...sub(a.p, b.p)) > 2.5) continue;
+      const b = agents[j], zb = zones[j];
+      if (!zb || za.f !== zb.f) continue;
+      const dx = x - b.p[0], dy = y - b.p[1], dz = z - b.p[2];
+      if (
+        Math.abs(dx) > 2.5 || Math.abs(dy) > 2.5 || Math.abs(dz) > 2.5 ||
+        Math.hypot(dx, dy, dz) > 2.5 || !compatibleZones(za, zb, s.graph)
+      ) continue;
       const key = a.kind + ':' + a.i + '|' + b.kind + ':' + b.i,
         category = scoreCategory(za.kind);
       let pair = q.pairs.get(key);
@@ -1365,6 +1373,7 @@ function scoreSample(s, dt) {
       q.points += points;
       q.by[category].points += points;
     }
+  }
   for (const [k, v] of q.pairs) if (s.clock - v.last > 9) q.pairs.delete(k);
 }
 // Use fixed quarter-second movement steps and sample encounters once per simulated second.
@@ -1425,6 +1434,7 @@ function renderCrossScore() {
     .join('');
 }
 const CP_TRIAL_SECONDS = 5 * 60;
+const CP_NAVIGATION_VERSION = 2;
 const CP_OPTIMIZATION_BUTTONS = {
   layout: ['cpOptimize', 'Optimize layout'],
   allocation: ['cpOptimizeAllocation', 'Optimize allocation']
@@ -1437,6 +1447,7 @@ let cpHistory = [],
 // Compare the configured seed, population, scoring and site settings while the layout varies.
 function cpSignature() {
   return JSON.stringify({
+    navigation: CP_NAVIGATION_VERSION,
     seed: state.seed,
     visitors: state.visitorCount,
     weights: state.encounterWeights,
@@ -1452,17 +1463,39 @@ function cpSignature() {
     ]
   });
 }
+
+function trialRoutingMethod(signature) {
+  try {
+    const inputs = JSON.parse(signature);
+    if (!inputs || typeof inputs !== 'object') return null;
+    const version = inputs.navigation ?? 1;
+    if (version === 1) return 'Room adjacency';
+    if (version === 2) return 'Fitted room doorways';
+  } catch {
+    // Some imported records do not identify the routing method.
+  }
+  return null;
+}
+
+function trialRoutingChanged(current, previous) {
+  const method = trialRoutingMethod(current),
+    prior = trialRoutingMethod(previous);
+  return method && prior && method !== prior;
+}
+
 function refreshTrialDashboard() {
   const t = cpHistory[0],
     label = cpTrialActive ? 'Cancel trial' : 'Run Pollination Trial',
     status = cpTrialActive
       ? 'Simulating 5 min · ' + Math.floor((cpTrialActive.clock / CP_TRIAL_SECONDS) * 100) + '%'
-      : cpTrialNotice,
-    result = t
-      ? 'Last trial · ' +
-        t.rate.toFixed(1) +
-        (t.signature === cpSignature() ? '' : ' · different settings')
-      : '';
+      : cpTrialNotice;
+  let result = '';
+  if (t) {
+    const signature = cpSignature();
+    result = 'Last trial · ' + t.rate.toFixed(1);
+    if (t.signature !== signature) result += trialRoutingChanged(signature, t.signature)
+      ? ' · different routing method' : ' · different settings';
+  }
   $('cpQuickTrial').textContent = label;
   $('cpTrial').textContent = label;
   $('cpQuickTrial').disabled = $('cpTrial').disabled = Boolean(cpOptimization);
@@ -1573,7 +1606,8 @@ function trialLogSections(record) {
     'Trial setup': {
       'Variation seed': trialValue(record.seed),
       'Human visitor setting': trialValue(record.visitors),
-      'Trial duration': '5 simulated minutes'
+      'Trial duration': '5 simulated minutes',
+      'Routing method': trialRoutingMethod(record.signature)
     },
     Massing: {
       Floors: trialValue(settings.floors),
@@ -1728,7 +1762,10 @@ function trialThumbnailSource(data) {
 // Flag practical score changes only between trials with matching simulation and scoring inputs.
 function appendTrialScoreChange(result, record, previous) {
   if (record.signature !== previous.signature) {
-    result.append(trialElement('small', 'Trial settings changed'));
+    const label = trialRoutingChanged(record.signature, previous.signature)
+      ? 'Trial routing method changed'
+      : 'Trial settings changed';
+    result.append(trialElement('small', label));
     return;
   }
   const delta = Number(record.rate.toFixed(1)) - Number(previous.rate.toFixed(1));

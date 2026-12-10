@@ -1232,6 +1232,9 @@ body:not(.dr-open) .header-actions > .file-menu { display: block; }
 .settings-search::backdrop { background: #26322c66; }
 .settings-search-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .settings-search-heading h2 { margin: 0; font-size: 16px; }
+#projectCreditsEntries { overflow: auto; min-height: 0; }
+#projectCreditsEntries h3 { font-size: 14px; margin: 12px 0 5px; }
+#projectCreditsEntries p { font-size: 13px; line-height: 1.5; margin: 5px 0 9px; }
 #closeSettingsSearch { font-size: 18px; line-height: 1; width: 33px; height: 32px; padding: 0; }
 #settingsSearchInput {
  width: 100%;

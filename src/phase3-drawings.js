@@ -67,15 +67,16 @@ async function phase3Image(url) {
 }
 
 async function phase3ReadPhoto(file) {
-  const url = URL.createObjectURL(file);
+  const url = URL.createObjectURL(file), canvas = document.createElement('canvas');
   try {
-    const image = await phase3Image(url), canvas = document.createElement('canvas');
+    const image = await phase3Image(url);
     const fit = Math.min(1, 3000 / Math.max(image.naturalWidth, image.naturalHeight));
     canvas.width = Math.max(1, Math.round(image.naturalWidth * fit));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * fit));
     canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
     return { url: canvas.toDataURL('image/webp', 0.9), name: file.name };
   } finally {
+    canvas.width = canvas.height = 1;
     URL.revokeObjectURL(url);
   }
 }

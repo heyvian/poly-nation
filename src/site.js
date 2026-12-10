@@ -63,7 +63,7 @@ const siteWorkspace = (() => {
     design = null,
     lastDesign = null;
   let focusBuilding = false, terrainNeedsFit = true, importedCamera = false, freightPin = null, districtWalk = null;
-  let cutStudy = null, subgradeOffset = null;
+  let cutStudy = null, subgradeOffset = null, terrainRequest = null;
   const initialAttractions = () => ({ wheel:[350,321],coasters:[],swings:[],docks:[],bumpers:[],forests:[],plazas:[] });
   let attractions = initialAttractions(), placementDraft = [], coasterPins = [], attractionNotice = '',
     selectedObject = '', movingObject = null, attractionCache = null,
@@ -492,18 +492,21 @@ const siteWorkspace = (() => {
     districtButton.hidden = mode !== 'terrain';
     cityButton.hidden = mode !== 'terrain' || !renderer;
     if (!renderer) return;
-    if (renderer.city) renderer.city.visible = showCity && mode === 'terrain' && citySource?.installed;
-    if (!showCity || mode !== 'terrain' || !terrain || !renderer) return;
+    if (!showCity || mode !== 'terrain' || !terrain) {
+      citySource = null;
+      releaseWebGLCity(context, renderer);
+      cityButton.removeAttribute('aria-busy');
+      return;
+    }
     const winter = renderConditions().winter;
     if (citySource?.terrain === terrain && citySource.registration === registration && citySource.winter === winter &&
         citySource.renderer === renderer) return;
-    const source = citySource = { terrain,registration,winter,renderer,installed:false };
+    const source = citySource = { terrain,registration,winter,renderer };
+    releaseWebGLCity(context, renderer);
     cityButton.setAttribute('aria-busy','true');
     loadCalgaryMassing().then(stock=>{
       if (source !== citySource || source.renderer !== renderer) return;
       uploadWebGLCity(context,renderer,source.terrain,source.registration,winter,stock);
-      source.installed = true;
-      renderer.city.visible = showCity && mode === 'terrain';
       cityButton.title = 'Mapped Calgary buildings · City of Calgary and OpenStreetMap';
       present();
     }).catch(()=>{
@@ -674,7 +677,7 @@ const siteWorkspace = (() => {
     drawSiteParcelPathRooms(mesh, plan, pathRooms, winter);
     const misting = study ? (study.misting ??= fitSiteMistingTowers(plan,landscape)) : fitSiteMistingTowers(plan,landscape);
     drawSiteMistingTowers(mesh,plan,misting.filter(({point})=>!contextRadius || Math.hypot(...sub(point,plan.position))<contextRadius),winter);
-    if (mesh.nativeLights && !winter) drawSiteVergeGrass(mesh, plan, landscape, placed.seed);
+    if ((mesh.nativeLights || explorePeople) && !winter) drawSiteVergeGrass(mesh,plan,landscape,placed.seed,explorePeople);
     if (winter || attractions.forests.length) {
       drawSiteGroves(mesh, plan, registration, attractions.forests, landscape, winter);
       if (winter) drawSiteSnow(mesh, placed, plan, landscape, assignments, state.seed, snowOptions);
@@ -690,10 +693,7 @@ const siteWorkspace = (() => {
     const motion = { features, airship, terrain, canal:canal.routes, crane:placed.crane, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
       time: 0, phase: staticScene || nativeMotion ? 0 : attractionTime, winter,
       exchange: mesh.craneExchange, dispatch };
-    drawSiteAttractions(mesh, features, terrain, motion.phase, true, wheelOBJ, winter, nativeMotion);
-    motion.firehallRanges = drawSiteFirehallDispatch(mesh,dispatch,motion.phase,nativeMotion);
-    if (!motion.exchange?.refs.has('blimp-hull'))
-      drawSiteCargoBlimp(mesh, airship, motion.phase, nativeMotion);
+    motion.firehallRanges = drawSeasonalAttractionMotion(mesh, motion, nativeMotion);
     if (staticScene) return { mesh, motion: null };
     if (nativeMotion) {
       motion.nativeCanal = districtCanalTravel(motion,160);
@@ -746,7 +746,7 @@ const siteWorkspace = (() => {
     const cue = motion.firehallCue,
       time = cue.start == null ? 0 : Math.min(cue.route.duration,(now-cue.start)/1000);
     if (time === cue.rendered || now-(cue.frame ?? -Infinity)<(gpu ? 50 : 220)) return false;
-    const moving = meshBuilder(), only = cue.rendered == null ? -1 : cue.route.index,
+    const moving = { ...meshBuilder(), exploreDetail:mesh.exploreDetail }, only = cue.rendered == null ? -1 : cue.route.index,
       ranges = drawSiteFirehallDispatch(moving,motion.dispatch,0,false,cue.route,time,only);
     updateFirehallRanges(mesh,motion,gl,gpu,moving,ranges);
     cue.rendered = time;
@@ -757,7 +757,7 @@ const siteWorkspace = (() => {
   function clearFirehallResponse(mesh,motion,gl,gpu) {
     if (!motion?.firehallCue) return;
     motion.firehallCue = null;
-    const moving = meshBuilder(), ranges = drawSiteFirehallDispatch(moving,motion.dispatch,motion.phase);
+    const moving = { ...meshBuilder(), exploreDetail:mesh.exploreDetail }, ranges = drawSiteFirehallDispatch(moving,motion.dispatch,motion.phase);
     updateFirehallRanges(mesh,motion,gl,gpu,moving,ranges);
   }
 
@@ -781,6 +781,7 @@ const siteWorkspace = (() => {
       { network, plan } = walking, count = network.nodes.length ? visitors.valueAsNumber : 0,
       previouslyDrawn = Boolean(mesh.sitePopulation), population = meshBuilder(),
       canal = districtCanalTravel(motion,count);
+    population.exploreDetail = mesh.exploreDetail;
     if (mesh.explorePeople) population.exposure = exposurePeopleMesh();
     if (state.showPeople) drawSiteCanalLife(population,canal,motion.phase);
     const riders = state.showPeople ? drawDistrictRidePassengers(population,motion,plan,Math.floor(count/2)) : 0,
@@ -790,12 +791,14 @@ const siteWorkspace = (() => {
     if (!shared && walkingCount) advanceDistrictVisitors(walking.people,network,elapsed,winter);
     activity.count = count;
     mesh.sitePopulation = count && (state.showPeople || state.showAnimals) ?
-      drawDistrictVisitors(walking.people,visible,population,Boolean(shared)||winter) : null;
+      drawDistrictVisitors(walking.people,visible,population,winter,mesh.exploreObserver) : null;
     return previouslyDrawn || Boolean(mesh.sitePopulation);
   }
 
-  function mirrorSeasonalPopulation(source, target) {
-    if (source.siteVisitorMotion) syncDistrictPopulation(target,0,source.siteVisitorMotion);
+  function mirrorSeasonalPopulation(source, target, motion) {
+    if (!source.siteVisitorMotion || !motion) return;
+    const { walking, visible } = source.siteVisitorMotion;
+    syncDistrictPopulation(target, 0, { walking, visible, motion, winter:motion.winter });
   }
 
   function syncDistrictCounts(publicCount) {
@@ -805,16 +808,20 @@ const siteWorkspace = (() => {
     $('siteDistrictPeople').textContent = publicCount + outside;
   }
 
+  function drawSeasonalAttractionMotion(mesh, { features, terrain, phase, winter, dispatch, exchange, airship }, nativeMotion = false) {
+    drawSiteAttractions(mesh, features, terrain, phase, true, wheelOBJ, winter, nativeMotion);
+    const firehallRanges = drawSiteFirehallDispatch(mesh, dispatch, phase, nativeMotion);
+    if (!exchange?.refs.has('blimp-hull')) drawSiteCargoBlimp(mesh, airship, phase, nativeMotion);
+    return firehallRanges;
+  }
+
   function animateAttractions(now, mesh = scene, motion = attractionMotion, gl = context, gpu = renderer) {
     if (!animationToggle.checked || !motion || !mesh || now - motion.time < (gpu ? 100 : 300)) return false;
-    const { features, starts, airship } = motion,
-      elapsed = motion.time ? Math.min(1.75, (now - motion.time) / 1000) : 0;
+    const { starts } = motion, elapsed = motion.time ? Math.min(1.75, (now - motion.time) / 1000) : 0;
     motion.time = now;
     attractionTime = (motion.phase += elapsed);
-    const moving = meshBuilder();
-    drawSiteAttractions(moving, features, terrain, motion.phase, true, wheelOBJ, motion.winter);
-    drawSiteFirehallDispatch(moving,motion.dispatch,motion.phase);
-    drawSiteCargoBlimp(moving, airship, motion.phase);
+    const moving = { ...meshBuilder(), exploreDetail:mesh.exploreDetail };
+    drawSeasonalAttractionMotion(moving, motion);
     for (const kind of ['solid', 'glass', 'lines']) {
       const vertices = mesh[kind], start = starts[kind];
       if (vertices.length - start !== moving[kind].length) continue;
@@ -1520,11 +1527,15 @@ const siteWorkspace = (() => {
     $('designSiteLoad').disabled = true;
     $('designSiteLoad').textContent = 'Loading terrain…';
     if (!panel.hidden) status.textContent = 'Loading live terrain…';
-    const controller = new AbortController(),
+    const controller = terrainRequest = new AbortController(),
       timeout = setTimeout(() => controller.abort(), 26000);
     try {
       await appWork.run('Loading terrain and updating the building…', async () => {
-        terrain = await loadWestVillageTerrain(controller.signal);
+        if (terrainRequest !== controller) return;
+        const loaded = await loadWestVillageTerrain(controller.signal);
+        if (terrainRequest !== controller) return;
+        controller.signal.throwIfAborted();
+        terrain = loaded;
         saveTerrain();
         directions = null;
         refreshSurface();
@@ -1534,13 +1545,17 @@ const siteWorkspace = (() => {
         changed({ fit: true });
       });
     } catch {
-      terrainError = terrain
-        ? 'Live refresh was unavailable. The previous elevation surface is still shown.'
-        : 'Live elevation providers are unavailable. You can continue placing the building on the plan.';
+      if (terrainRequest === controller)
+        terrainError = terrain
+          ? 'Live refresh was unavailable. The previous elevation surface is still shown.'
+          : 'Live elevation providers are unavailable. You can continue placing the building on the plan.';
     } finally {
       clearTimeout(timeout);
-      load.disabled = false;
-      syncStatus();
+      if (terrainRequest === controller) {
+        terrainRequest = null;
+        load.disabled = false;
+        syncStatus();
+      }
     }
   };
 
@@ -2114,6 +2129,11 @@ const siteWorkspace = (() => {
     },
     restoreDesign(saved, replaceTerrain = false) {
       if (!saved || !validSitePoint(saved.pin)) return;
+      if (terrainRequest) {
+        terrainRequest.abort();
+        terrainRequest = null;
+        load.disabled = false;
+      }
       editorRevision++;
       editorBusy = false;
       applySiteSettings(saved);

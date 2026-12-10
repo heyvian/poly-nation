@@ -67,6 +67,12 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 			"bench-break": activity_cast = ["short"]
 			"picnic": activity_cast = ["cropped"]
 			"soccer-stall": activity_cast = ["wavy"]
+			"canal-pair", "canal-trio":
+				var activity: String = entry.get("activity","chat")
+				if activity in ["wine","beer"]:
+					activity_cast = ["short","braided","wavy"]
+				elif activity == "chat":
+					activity_cast = ["cropped","curly","wavy"]
 		var looks: Array[Dictionary] = []
 		var height := rng.randf_range(1.60, 1.83)
 		var social := kind in ["bench", "bench-lean", "wall", "trio-bench", "trio-wall", "handhold", "cattail", "canal-pair", "canal-trio"]
@@ -91,7 +97,12 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 			looks[1].colour.a = float(5 | (7 << 3) | (2 << 6))/255.0
 		var group := {"kind":kind, "frame":frame, "phase":rng.randf_range(0.0, 32.0), "looks":looks, "styled":social,
 			"active":true, "props":[]}
-		if kind == "handhold":
+		if kind in ["canal-pair","canal-trio"]:
+			group.activity = entry.get("activity","kiss" if kind == "canal-pair" else "chat")
+			if group.activity in ["wine","beer"]:
+				group.drink = _canal_drink(group.activity)
+				group.props = [group.drink]
+		elif kind == "handhold":
 			var path := PackedVector3Array()
 			var lengths := PackedFloat32Array()
 			var total := 0.0
@@ -285,6 +296,34 @@ func _add_lawn_props(group: Dictionary) -> void:
 				_shape(CylinderMesh.new(), frame*Vector3(.14*i-.15,.045,-.18), Vector3(.09,.022,.09), Color("#e1cdb8"))
 
 
+func _canal_drink(kind: String) -> Node3D:
+	var drink := Node3D.new()
+	drink.name = "Wine glass" if kind == "wine" else "Beer can"
+	props.add_child(drink)
+	var parts: Array[MeshInstance3D] = []
+	if kind == "wine":
+		var bowl := CylinderMesh.new()
+		bowl.top_radius = .037
+		bowl.bottom_radius = .020
+		bowl.height = .064
+		var glass := _shape(bowl,Vector3(0,.028,0),Vector3.ONE,Color("#d5ebe66e"))
+		var material := glass.material_override as StandardMaterial3D
+		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		material.roughness = .20
+		parts = [glass,
+			_shape(CylinderMesh.new(),Vector3(0,.018,0),Vector3(.050,.041,.050),Color("#671b34")),
+			_shape(CylinderMesh.new(),Vector3(0,-.029,0),Vector3(.009,.048,.009),Color("#b7cdc7")),
+			_shape(CylinderMesh.new(),Vector3(0,-.055,0),Vector3(.049,.006,.049),Color("#b7cdc7"))]
+	else:
+		parts = [_shape(CylinderMesh.new(),Vector3.ZERO,Vector3(.058,.107,.058),Color("#3a7873")),
+			_shape(CylinderMesh.new(),Vector3(0,.055,0),Vector3(.057,.005,.057),STEEL),
+			_shape(CylinderMesh.new(),Vector3(0,-.055,0),Vector3(.056,.004,.056),STEEL),
+			_shape(CylinderMesh.new(),Vector3(0,-.009,0),Vector3(.059,.020,.059),Color("#dec486"))]
+	for part in parts:
+		part.reparent(drink,false)
+	return drink
+
+
 func set_human_limit(limit: int) -> int:
 	var used := 0
 	for group in groups:
@@ -386,9 +425,9 @@ func _kiss_phase(clock: float) -> float:
 
 
 func _fit_kiss(figures: Figures, group: Dictionary, first_pose: float, second_pose: float, span: float,
-		spacing: Vector3, first_heading: float, second_heading: float) -> Vector3:
-	var first: Dictionary = group.looks[0]
-	var second: Dictionary = group.looks[1]
+		spacing: Vector3, first_heading: float, second_heading: float, first_index := 0, second_index := 1) -> Vector3:
+	var first: Dictionary = group.looks[first_index]
+	var second: Dictionary = group.looks[second_index]
 	var first_lips := figures.lip_centre(first.cast,first_pose+.51*span)
 	var second_lips := figures.lip_centre(second.cast,second_pose+.51*span)
 	if first_lips == Vector3.ZERO or second_lips == Vector3.ZERO:
@@ -410,7 +449,9 @@ func _person(figures: Figures, group: Dictionary, index: int, offset: Vector3, h
 	var look: Dictionary = group.looks[index]
 	var root: Transform3D = group.frame
 	var person := root*Transform3D(Basis(Vector3.UP,-heading).scaled_local(look.size),offset)
-	var styled_pose := pose+128.0 if group.styled or pose >= Figures.ACTIVITY_START else pose
+	var styled_pose := pose
+	if group.styled or pose >= Figures.ACTIVITY_START:
+		styled_pose += -Figures.CapturedWalk.STREET_BAND if pose <= -Figures.CapturedWalk.POSE_OFFSET else 128.0
 	if group.kind in ["cattail","winter-court"]:
 		styled_pose += Figures.PRESENTATION_OPACITY
 	figures.draw(look.cast, person, styled_pose, trail, look.colour,
@@ -471,20 +512,55 @@ func _meet(figures: Figures, group: Dictionary, time: float, observer: Vector3) 
 
 
 func _canal_group(figures: Figures, group: Dictionary, time: float, observer: Vector3) -> void:
-	var attention := sin(time*.39)
-	var left := smoothstep(.12,.82,-attention)
-	var right := smoothstep(.12,.82,attention)
-	var offsets := [-.23,.23]
-	var contact := smoothstep(-.16,.69,sin(time*.57))
-	var turns := [.30+.68*contact,-.30-.68*contact]
-	var poses := [contact,contact]
-	if group.kind == "canal-trio":
-		offsets = [-.43,.018*(right-left),.43]
-		turns = [.36+.58*left,.98*(right-left),-.36-.58*right]
-		poses = [left,maxf(left,right),right]
+	if group.activity == "kiss":
+		if group.looks.size() == 3:
+			_canal_trio(figures,group,time,observer)
+			return
+		# Most of the time the couple is sitting and looking around.
+		var beat := fposmod(time,33.0)
+		var contact := smoothstep(8.4,10.9,beat)*(1.0-smoothstep(13.9,16.4,beat))
+		var angle := lerpf(.37,1.05,contact)
+		var seats := [Vector3(.028*contact,-.029,-.264),Vector3(.028*contact,-.029,.264)]
+		if not group.has("kiss_offset"):
+			group.kiss_offset = _fit_kiss(figures,group,Figures.BENCH_KISS,Figures.BENCH_KISS,0.0,
+				seats[1]-seats[0],1.05,-1.05)
+		seats[1] += group.kiss_offset*contact
+		for i in 2:
+			_person(figures,group,i,seats[i],angle*(1-2*i),lerpf(Figures.BENCH,Figures.BENCH_KISS,contact),observer)
+		return
+	var places := [-.59,0.0,.59] if group.kind == "canal-trio" else [-.34,.34]
 	for i in group.looks.size():
-		_person(figures,group,i,Vector3(.016*poses[i],-.042,offsets[i]),turns[i],
-			lerpf(Figures.BENCH,Figures.BENCH_KISS,poses[i]),observer)
+		var cast: String = group.looks[i].cast
+		var heading := (.34 if i == 0 else -.32 if i == group.looks.size()-1 else 0.0)+.13*sin(time*.58+i)
+		var cross_legged := cast in ["braided","cropped"]
+		var at := Vector3(-.50 if cross_legged else 0.0,-.029,places[i])
+		var pose := figures.cross_legged_pose(cast) if cross_legged else Figures.BENCH
+		if i==0 and group.has("drink"):
+			var beat := fposmod(time,23.0)
+			var progress := clampf((beat-6.0)/5.8,0.0,1.0)
+			var sample := progress*Figures.ACTIVITY_SPAN
+			var actor := _person(figures,group,i,at,heading,figures.activity_pose(cast,sample,pose),observer)
+			var grip := figures.activity_prop(cast,sample)
+			var tilt := .38*smoothstep(.22,.52,progress)*(1.0-smoothstep(.65,.9,progress))
+			group.drink.visible = grip != Vector3.ZERO
+			group.drink.transform = Transform3D(actor.basis.orthonormalized()*Basis(Vector3.FORWARD,tilt),actor*grip)
+		else:
+			_person(figures,group,i,at,heading,pose,observer)
+
+func _canal_trio(figures: Figures, group: Dictionary, time: float, observer: Vector3) -> void:
+	var beat := fposmod(time,51.0)
+	var left := smoothstep(8.4,10.9,beat)*(1.0-smoothstep(13.9,16.4,beat))
+	var right := smoothstep(30.1,32.6,beat)*(1.0-smoothstep(35.6,38.1,beat))
+	var seats := [Vector3(.028*left,-.029,-.53),Vector3(.028*maxf(left,right),-.029,0),Vector3(.028*right,-.029,.53)]
+	if not group.has("trio_left"):
+		group.trio_left = _fit_kiss(figures,group,Figures.BENCH_KISS,Figures.BENCH_KISS,0.0,seats[1]-seats[0],1.05,-1.05)
+		group.trio_right = _fit_kiss(figures,group,Figures.BENCH_KISS,Figures.BENCH_KISS,0.0,seats[2]-seats[1],1.05,-1.05,1,2)
+	seats[1] += group.trio_left*left
+	seats[2] += group.trio_right*right
+	var angles := [lerpf(.34,1.05,left),1.05*(right-left)+.19*sin(time*.55)*(1.0-maxf(left,right)),lerpf(-.34,-1.05,right)]
+	var leaning := [left,maxf(left,right),right]
+	for i in 3:
+		_person(figures,group,i,seats[i],angles[i],lerpf(Figures.BENCH,Figures.BENCH_KISS,leaning[i]),observer)
 
 
 func _volleyball(figures: Figures, group: Dictionary, time: float, observer: Vector3) -> void:
@@ -540,8 +616,8 @@ func _hands(figures: Figures, group: Dictionary, time: float, observer: Vector3)
 		_fit_joined_hands(figures,group)
 	var walked := distance-cycle+(at if cycle <= total else 2.0*total-at)
 	for i in 2:
-		var scale: Vector3 = group.looks[i].size
-		var pose := Figures.holding_hands_pose(Figures.walking_pose(walked,scale.x),1 if i == 0 else -1)
+		var look: Dictionary = group.looks[i]
+		var pose := figures.casual_walk_pose(look.cast,walked,look.size.x,smoothstep(0.0,.52,edge),1 if i == 0 else -1)
 		_person(figures,moving,i,group.hand_offsets[i],0.0,pose,observer,frame.basis.x*.14*smoothstep(0.0,.52,edge))
 
 

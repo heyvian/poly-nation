@@ -12,6 +12,9 @@ global uniform float studio_winter_clothing;
 uniform float rest_top = 1.7;
 uniform sampler2D positions : filter_nearest, repeat_disable;
 uniform sampler2D normals : filter_nearest, repeat_disable;
+uniform sampler2D capture_positions : filter_nearest, repeat_disable;
+uniform sampler2D capture_normals : filter_nearest, repeat_disable;
+uniform int capture_frames = 0;
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform int row_width = 1024;
 uniform int rows_per_pose = 1;
@@ -58,7 +61,24 @@ ivec2 visit_texel(int vertex, int frame) {
 
 void vertex() {
 	float phase = INSTANCE_CUSTOM.w;
+	bool captured = phase <= -512.0 && capture_frames > 1;
+	// Keep in sync with the capture pose encoding in captured_walk.gd.
+	float capture_sample = captured ? -512.0 - phase : 0.0;
+	float capture_style = floor(capture_sample / 49152.0);
+	float capture_hand = mod(floor(capture_sample / 16384.0),3.0);
+	capture_sample = mod(capture_sample,16384.0);
+	float captured_frame = min(mod(capture_sample,256.0),float(capture_frames - 1));
+	float capture_blend = floor(capture_sample / 256.0) / 32.0;
+	if (captured) { phase = 0.0; }
 	float pace = 1.0;
+	float torso_turn = 0.0;
+	if (phase >= 4096.0) {
+		float sample_phase = phase - 4096.0;
+		torso_turn = (floor(sample_phase / 2048.0) - 16.0) / 64.0;
+		sample_phase = mod(sample_phase, 2048.0);
+		pace = 0.82 + 0.01 * floor(sample_phase / 32.0);
+		phase = mod(sample_phase, 32.0);
+	}
 	bool cane = phase >= 2048.0;
 	if (cane) { phase -= 2048.0; }
 	if (phase >= 1024.0) {
@@ -70,10 +90,12 @@ void vertex() {
 	}
 	bool presentation_actor = !authored_companion && phase >= 256.0;
 	if (presentation_actor) { phase -= 256.0; }
-	street_clothes = !authored_companion && phase >= 80.0 ? 1 : 0;
-	if (street_clothes == 1) { phase -= 128.0; }
+	street_clothes = !authored_companion && (phase >= 80.0 || capture_style > 0.0) ? 1 : 0;
+	if (!captured && street_clothes == 1) { phase -= 128.0; }
 	float holding = phase < -22.0 ? 1.0 : (phase < 0.0 ? -1.0 : 0.0);
-	if (holding != 0.0) {
+	if (captured && capture_hand > 0.0) {
+		holding = capture_hand == 1.0 ? -1.0 : 1.0;
+	} else if (holding != 0.0) {
 		phase = -phase - (holding < 0.0 ? 1.0 : 24.0);
 	}
 	bool on_swing = authored_companion && phase >= 50.0;
@@ -82,12 +104,17 @@ void vertex() {
 	float frame = on_swing ? mix(22.0, float(pose_count - 1), floor(seat_sample) / 120.0)
 		: clamp(phase, 0.0, float(pose_count - 1));
 	if (cane) { frame = float(pose_count - 22) + phase; }
-	ivec2 current = visit_texel(VERTEX_ID, int(frame));
-	ivec2 next = current + ivec2(0, frame < float(pose_count - 1) ? rows_per_pose : 0);
-	vec4 animated_vertex = mix(texelFetch(positions, current, 0), texelFetch(positions, next, 0), fract(frame));
+	float active_frame = captured ? captured_frame : frame;
+	int frames = captured ? capture_frames : pose_count;
+	ivec2 current = visit_texel(VERTEX_ID, int(active_frame));
+	ivec2 next = current + ivec2(0, active_frame < float(frames - 1) ? rows_per_pose : 0);
+	vec4 from_position = captured ? texelFetch(capture_positions, current, 0) : texelFetch(positions, current, 0);
+	vec4 to_position = captured ? texelFetch(capture_positions, next, 0) : texelFetch(positions, next, 0);
+	vec4 animated_vertex = mix(from_position,to_position,fract(active_frame));
 	vec3 point = animated_vertex.xyz;
-	vec3 normal = mix(decode_normal(texelFetch(normals, current, 0).rg),
-		decode_normal(texelFetch(normals, next, 0).rg), fract(frame));
+	vec2 from_normal = captured ? texelFetch(capture_normals, current, 0).rg : texelFetch(normals, current, 0).rg;
+	vec2 to_normal = captured ? texelFetch(capture_normals, next, 0).rg : texelFetch(normals, next, 0).rg;
+	vec3 normal = mix(decode_normal(from_normal),decode_normal(to_normal),fract(active_frame));
 	if (on_swing && UV2.x > 2.5) {
 		float lock = UV2.y;
 		float wind = fract(seat_sample) * lock * lock / 0.48;
@@ -113,15 +140,18 @@ void vertex() {
 #endif
 	if (walking) {
 		// Blend the walk toward the planted idle pose as the visitor slows.
-		float stride = smoothstep(0.013, 0.068, length(INSTANCE_CUSTOM.xyz));
+		float stride = captured ? capture_blend : smoothstep(0.013, 0.068, length(INSTANCE_CUSTOM.xyz));
 		ivec2 rest = visit_texel(VERTEX_ID, cane ? pose_count - 1 : (authored_companion ? 21 : 37));
 		vec3 neutral = texelFetch(positions, rest, 0).xyz;
 		point.x = neutral.x + (point.x - neutral.x) * pace;
-		// Absorb vertical motion through the knees and hips while preserving the sole contacts.
-		float upper_body = smoothstep(0.15,0.92,neutral.y);
-		if (!cane) { point.y = mix(point.y,neutral.y,upper_body*0.58); }
 		point = mix(neutral, point, stride);
 		normal = mix(decode_normal(texelFetch(normals, rest, 0).rg), normal, stride);
+		if (torso_turn != 0.0) {
+			float spine = stride * torso_turn * smoothstep(0.86, 1.43, neutral.y);
+			mat2 turn = mat2(vec2(cos(spine), sin(spine)), vec2(-sin(spine), cos(spine)));
+			point.xz = turn * point.xz;
+			normal.xz = turn * normal.xz;
+		}
 	}
 	if (holding != 0.0 && pose_count > 43) {
 		ivec2 joined = visit_texel(VERTEX_ID, holding < 0.0 ? 42 : 43);

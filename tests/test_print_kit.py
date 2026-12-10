@@ -154,16 +154,41 @@ def verify_inserts(package, printable_ids):
         assert svg.get('width', '').endswith('mm') and svg.get('height', '').endswith('mm')
         near_dimensions(viewbox[2:], [svg.attrib[axis][:-2] for axis in ('width', 'height')], 'acrylic 1:1')
     outlines = {path.attrib['id']: path.attrib['d'] for path in cuts.findall('.//{*}path')}
+    sheet_height = float(cuts.get('height').removesuffix('mm'))
+    dxf_lines = package.read('acrylic/cut-paths.dxf').decode().splitlines()
+    assert dxf_lines[dxf_lines.index('$INSUNITS') + 2] == '4'
+    assert 'as a fit sample' in package.read('acrylic/README.txt').decode()
+    dxf_entities = []
+    for code, value in zip(dxf_lines[::2], dxf_lines[1::2]):
+        if (code, value) == ('0', 'LWPOLYLINE'):
+            dxf_entities.append([])
+        elif dxf_entities:
+            dxf_entities[-1].append((code, value))
     rows = list(DictReader(StringIO(package.read('acrylic/inserts.csv').decode())))
     assert len(outlines) == len(rows) > 0 and set(outlines) == {row['id'] for row in rows}
-    for row in rows:
+    assert len(dxf_entities) == len(rows)
+    for row, entity in zip(rows, dxf_entities):
         outline = outlines[row['id']]
         coords = [(float(x), float(y)) for x, y in re.findall(r'[ML](-?[\d.]+) (-?[\d.]+)', outline)]
         assert len(coords) >= 3 and outline.endswith(' Z'), row['id']
         width, height = [max(axis) - min(axis) for axis in zip(*coords)]
         near_dimensions([width, height], [row['width_mm'], row['height_mm']], row['id'])
+        assert ('8', 'CUT') in entity and ('70', '1') in entity
+        dx = [float(value) for code, value in entity if code == '10']
+        dy = [float(value) for code, value in entity if code == '20']
+        near_dimensions(dx, [x for x, _ in coords], row['id'])
+        near_dimensions(dy, [sheet_height - y for _, y in coords], row['id'])
         assert row['receiving_part_id'] in printable_ids and float(row['material_thickness_mm']) > 0, row
     assert any('h20' in path.attrib['d'] for path in reference.findall('.//{*}path'))
+
+
+def verify_guide(pdf, scale, seed, acrylic):
+    assert pdf.startswith(b'%PDF-1.4\n') and pdf.endswith(b'%%EOF\n')
+    offset = int(re.search(rb'startxref\n(\d+)', pdf).group(1))
+    assert pdf[offset:].startswith(b'xref\n')
+    assert f'1:{scale}  /  Variation {seed}'.encode() in pdf
+    assert b'/MediaBox [0 0 612 792]' in pdf and b'Assembled plan' in pdf and b'Assembled elevation' in pdf
+    assert (b'Laser-cut glazing' in pdf) == acrylic
 
 
 def verify_plates(package, parts):
@@ -215,6 +240,7 @@ def verify_package(path, scale, seed, single, acrylic=False):
         assert len(names) == len(set(names)) and package.testzip() is None
         summary = package.read('README.txt').decode()
         assert f'1:{scale}' in summary and '248' in summary
+        verify_guide(package.read('assembly-guide.pdf'), scale, seed, acrylic)
         parts = list(DictReader(StringIO(package.read('parts.csv').decode())))
         assert parts and {part['file'] for part in parts} == {
             name for name in names if name.startswith('parts/') and name.endswith('.stl')
@@ -339,6 +365,7 @@ def run():
         expect(page.locator('#printDetail')).to_have_value('massing')
 
         generate_kit(page)
+        expect(page.locator('#printDownloadLaser')).to_be_disabled()
         expect(page.locator('#printCanvas')).to_be_visible()
         page.locator('#printOriented').click()
         expect(page.locator('#printOriented')).to_have_attribute('aria-pressed', 'true')
@@ -361,12 +388,23 @@ def run():
         page.locator('#printScale').select_option('300')
         page.locator('#printDetail').select_option('structure')
         expect(page.locator('#printDownloadKit')).to_be_disabled()
+        expect(page.locator('#printDownloadGuide')).to_be_disabled()
         generate_kit(page)
+        with page.expect_download(timeout=60_000) as guide:
+            page.locator('#printDownloadGuide').click()
+        assert guide.value.suggested_filename == f'poly-nation-assembly-guide-1-300-{seed}-structure.pdf'
+        with page.expect_download(timeout=60_000) as laser:
+            page.locator('#printDownloadLaser').click()
+        assert laser.value.suggested_filename == f'poly-nation-laser-cut-1-300-{seed}-structure.zip'
         with page.expect_download(timeout=60_000) as one:
             page.locator('#printDownloadPart').click()
         with page.expect_download(timeout=60_000) as structural:
             page.locator('#printDownloadKit').click()
         assert structural.value.suggested_filename == f'poly-nation-3d-print-1-300-{seed}.zip'
+        with ZipFile(structural.value.path()) as package, ZipFile(laser.value.path()) as cuts:
+            assert guide.value.path().read_bytes() == package.read('assembly-guide.pdf')
+            assert set(cuts.namelist()) == {name for name in package.namelist() if name.startswith('acrylic/')}
+            assert all(cuts.read(name) == package.read(name) for name in cuts.namelist())
         _, structural_assemblies = verify_package(structural.value.path(), 300, seed, one.value, acrylic=True)
         verify_modules(structural_assemblies)
         verify_canal_variant(page)

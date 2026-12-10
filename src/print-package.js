@@ -81,13 +81,13 @@ function printPartFilename(part) {
   return printFileSlug(part.id) + '.stl';
 }
 
-function printPartSTL(part) {
+function printPartSTL(part, count = part.triangles?.length) {
   const { triangles } = part;
-  if (!Array.isArray(triangles) || !triangles.length || triangles.length > 0xffffffff)
+  if (!Number.isInteger(count) || count <= 0 || count > 0xffffffff)
     throw new RangeError('No exportable triangles for ' + part.label + '.');
-  const bytes = new Uint8Array(84 + triangles.length * 50), view = new DataView(bytes.buffer);
+  const bytes = new Uint8Array(84 + count * 50), view = new DataView(bytes.buffer);
   bytes.set(PRINT_UTF8.encode('Poly Nation | millimetres | ' + part.id).subarray(0, 80));
-  view.setUint32(80, triangles.length, true);
+  view.setUint32(80, count, true);
   let position = 84;
   for (const [a, b, c] of triangles) {
     if (![a, b, c].every(vertex => vertex?.length === 3 && vertex.every(Number.isFinite)))
@@ -103,6 +103,7 @@ function printPartSTL(part) {
     }
     position += 2; // Attribute byte count remains zero.
   }
+  if (position !== bytes.length) throw new RangeError('Unexpected STL triangle count for ' + part.label + '.');
   return bytes;
 }
 
@@ -219,19 +220,25 @@ function printPackPlates(parts) {
   return { plates, individual };
 }
 
+function* printPlateTriangles(items) {
+  for (const {part,x,y,turn} of items) {
+    const at = turn ? ([a,b,c]) => [x+part.size[1]-b,y+a,c] : ([a,b,c]) => [x+a,y+b,c];
+    for (const triangle of part.triangles) yield triangle.map(at);
+  }
+}
+
 function printPlates(kit) {
   const { plates, individual } = printPackPlates(kit.parts), files = [],
     rows = [['plate', 'file', 'material', 'part_id', 'x_min_mm', 'y_min_mm', 'x_max_mm', 'y_max_mm', 'rotation_degrees', 'phase', 'placement_note']];
   for (const [i, { phase, material, items, centered }] of plates.entries()) {
     const number = i + 1, id = 'plate-' + String(number).padStart(3, '0') + '-' + material.toLowerCase(),
-      name = 'plates/' + id + '.stl', triangles = [];
+      name = 'plates/' + id + '.stl';
     for (const { part, x, y, width, depth, turn } of items) {
       rows.push([number, name, material, part.id, x, y, x + width, y + depth, turn, phase,
         centered ? 'Centered or original X1C bed position' : 'Keep original X1C bed position']);
-      const at = turn ? ([a, b, c]) => [x + part.size[1] - b, y + a, c] : ([a, b, c]) => [x + a, y + b, c];
-      for (const triangle of part.triangles) triangles.push(triangle.map(at));
     }
-    files.push({ name, data: printPartSTL({ id, label: id, triangles }) });
+    const count = items.reduce((sum,{part})=>sum+part.triangles.length,0);
+    files.push({ name, data: printPartSTL({id,label:id,triangles:printPlateTriangles(items)},count) });
   }
   for (const { part, material } of individual)
     rows.push(['', printPartPath(part), material, part.id, '', '', '', '', '', 'Individual placement',
@@ -300,13 +307,17 @@ function printAssemblyView(entries, vertical, title, left, top, width, height) {
     `<text x="${left + width - 14}" y="${top + height - 13}" text-anchor="end" class="note">${printDimension([spanX, spanY])} extent</text>`;
 }
 
+function printAssemblyParts(kit) {
+  const groups = [...new Set(kit.parts.filter(part => !part.guide).map(part => part.group))];
+  return kit.parts.flatMap((part, i) => part.guide ? [] : [{
+    part, number: i + 1, color: PRINT_GROUP_COLORS[groups.indexOf(part.group) % PRINT_GROUP_COLORS.length]
+  }]);
+}
+
 // Index the pieces in assembled plan and elevation so a part can be identified after printing.
 function printAssemblySVG(kit) {
   const width = 1120, viewTop = 103, viewHeight = 420, viewWidth = 526,
-    groups = [...new Set(kit.parts.filter(part => !part.guide).map(part => part.group))],
-    entries = kit.parts.flatMap((part, i) => part.guide ? [] : [{
-      part, number: i + 1, color: PRINT_GROUP_COLORS[groups.indexOf(part.group) % PRINT_GROUP_COLORS.length]
-    }]),
+    entries = printAssemblyParts(kit),
     column = 358, row = 37, indexTop = 591,
     height = indexTop + row * Math.ceil(entries.length / 3) + 40,
     source = kit.siteLinked ? 'Linked site geometry' : 'Standalone building',
@@ -342,6 +353,16 @@ function printAssemblySVG(kit) {
 </svg>\n`;
 }
 
+function printAcrylicSteps() {
+  return [
+    'Find the receiving part and sheet thickness in acrylic/inserts.csv. Measure the sheet with calipers. Keep the insert number with each piece as it comes off the sheet.',
+    'Import cut-paths.svg or cut-paths.dxf into the cutter in millimetres at 100%. Both contain the same closed profiles. Check a known insert dimension against inserts.csv before sending the job.',
+    'Use print-reference.svg to locate the numbered profiles or make a paper pattern. Print it at 100% and measure the 20 mm check bar. Tile at actual size if the sheet is tall.',
+    'Select a single closed profile as a fit sample. Use shop-approved clear acrylic and the shop settings for its measured thickness. Check the cooled piece in its printed seat, then adjust the outside kerf offset if needed before cutting the rest.',
+    'Dry-fit each pane in its rebate. Match roof sectors and courses before mounting them, and fit module glazing while its face is accessible. Apply a small amount of tested acrylic-compatible adhesive only at the seat if needed.'
+  ];
+}
+
 // Pair actual-size clear-sheet templates with a labeled placement guide.
 function printInsertSheets(inserts) {
   const margins = 7, gap = 6, records = inserts.map((insert, i) => {
@@ -353,7 +374,7 @@ function printInsertSheets(inserts) {
       width: Math.max(...shape.map(p => p[0])) - minX, height: Math.max(...shape.map(p => p[1])) - minY };
   });
   const width = Math.max(192, ...records.map(r => r.width + 2 * margins)),
-    patterns = [], annotations = [];
+    patterns = [], annotations = [], profiles = [];
   let left = margins, top = 18, rowHeight = 0;
   for (const { insert, number, minX, minY, labelHeight, width: w, height: h } of records) {
     const cellWidth = Math.max(w, 11);
@@ -362,9 +383,11 @@ function printInsertSheets(inserts) {
       top += rowHeight + gap;
       rowHeight = 0;
     }
-    const outline = insert.shape.map(([x, y], i) => (i ? 'L' : 'M') +
-      printNumber(left + x - minX) + ' ' + printNumber(top + y - minY)).join(' ') + ' Z';
+    const points = insert.shape.map(([x, y]) => [left + x - minX, top + y - minY]);
+    const outline = points.map(([x, y], i) => (i ? 'L' : 'M') +
+      printNumber(x) + ' ' + printNumber(y)).join(' ') + ' Z';
     patterns.push(`<path id="${printXMLText(insert.id)}" d="${outline}"/>`);
+    profiles.push(points);
     annotations.push(`<text x="${printNumber(left)}" y="${printNumber(top + h + 4)}">${number}</text>`);
     left += cellWidth + gap;
     rowHeight = Math.max(rowHeight, h + labelHeight);
@@ -394,9 +417,25 @@ ${cuts}
   const csv = rows.map(row => row.map(value => printCSVCell(printNumber(value))).join(',')).join('\r\n') + '\r\n';
   return [
     { name: 'acrylic/cut-paths.svg', data: cutFile },
+    { name: 'acrylic/cut-paths.dxf', data: printInsertDXF(profiles, height) },
     { name: 'acrylic/print-reference.svg', data: referenceFile },
-    { name: 'acrylic/inserts.csv', data: csv }
+    { name: 'acrylic/inserts.csv', data: csv },
+    { name: 'acrylic/README.txt', data: 'Poly Nation acrylic inserts\n\n' +
+      printAcrylicSteps().map((step, i) => `${i + 1}. ${step}`).join('\n\n') + '\n' }
   ];
+}
+
+function printInsertDXF(profiles, height) {
+  // AutoCAD 2000, model space in millimetres. The SVG sheet has its Y axis pointing down.
+  const header = [0, 'SECTION', 2, 'HEADER', 9, '$ACADVER', 1, 'AC1015',
+    9, '$INSUNITS', 70, 4, 9, '$MEASUREMENT', 70, 1, 0, 'ENDSEC'];
+  const layers = [0, 'SECTION', 2, 'TABLES', 0, 'TABLE', 2, 'LAYER',
+    100, 'AcDbSymbolTable', 70, 1, 0, 'LAYER', 100, 'AcDbSymbolTableRecord',
+    100, 'AcDbLayerTableRecord', 2, 'CUT', 70, 0, 62, 1, 6, 'CONTINUOUS', 0, 'ENDTAB', 0, 'ENDSEC'];
+  const paths = profiles.flatMap(points => [0, 'LWPOLYLINE', 100, 'AcDbEntity', 8, 'CUT',
+    100, 'AcDbPolyline', 90, points.length, 70, 1,
+    ...points.flatMap(([x, y]) => [10, printNumber(x), 20, printNumber(height - y)])]);
+  return [...header, ...layers, 0, 'SECTION', 2, 'ENTITIES', ...paths, 0, 'ENDSEC', 0, 'EOF'].join('\r\n') + '\r\n';
 }
 
 function printPackageREADME(kit, plates) {
@@ -422,6 +461,7 @@ plates/          ${plates.count} pre-arranged STL beds, in print order, each as 
 plates.csv       Bed numbers, material batches and exact on-bed positions and rotations
 parts.csv        Quantity, print dimensions, assembly extents and overhang review counts
 assembly.svg     Plan and elevation with a numbered part index
+assembly-guide.pdf  Print setup, assembly sequence, numbered views and clear-sheet instructions
 placement.json   Exact transforms from slicer coordinates to assembled model coordinates
 ${insertFiles}
 ${groups}
@@ -437,7 +477,7 @@ Assembly
 Match the printed STL names to parts.csv and assembly.svg. Dry-fit mating faces as you go. For a digital assembly, apply the coordinate transforms in placement.json to the original STL vertices.
 ${instructions ? '\nDesign-specific assembly notes\n' + instructions + '\n' : ''}${warnings}${kit.inserts?.length ? `
 Acrylic inserts
-Use acrylic/cut-paths.svg for the cutter. It contains closed outlines at 1:1 in millimetres. Select the cutting operation and kerf compensation in your controller. Use acrylic/print-reference.svg for manual work, print at 100% (tile if needed), then measure the 20 mm check bar. Pair each insert with its printed receiving part using acrylic/inserts.csv. Check sheet thickness and fit a small sample before cutting the full set.
+Follow acrylic/README.txt. Choose cut-paths.svg or cut-paths.dxf for the cutter and use inserts.csv to match each outline to its receiving part.
 ` : ''}
 `;
 }
@@ -449,6 +489,7 @@ function buildPrintPackage(kit) {
     { name: 'README.txt', data: printPackageREADME(kit, plates) },
     { name: 'parts.csv', data: printPartsCSV(kit) },
     { name: 'plates.csv', data: plates.csv },
+    { name: 'assembly-guide.pdf', data: printAssemblyGuidePDF(kit) },
     { name: 'assembly.svg', data: printAssemblySVG(kit) },
     { name: 'placement.json', data: printPlacementJSON(kit) },
     ...kit.parts.map(part => ({ name: printPartPath(part), data: printPartSTL(part) })),

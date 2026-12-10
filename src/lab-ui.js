@@ -2,11 +2,12 @@
 
 // Render the current occupants as separate dynamic geometry so animation does not rebuild the architecture.
 // People, mobility aids, and animals make the building legible as shared habitat and public space.
-function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, expose = false, reservedSwingSeats) {
+function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, expose = false, reservedSwingSeats, view) {
   const b = meshBuilder();
   if (expose) b.exposure = exposurePeopleMesh();
   if (!occupancy) return b;
-  const g = occupancy.graph, swing = renderedSwingPose(occupancy.m.feature.ride);
+  const g = occupancy.graph, swing = renderedSwingPose(occupancy.m.feature.ride), placement = view?.motionPlacement,
+    eye = view?.exploreObserver, c = Math.cos(placement?.angle ?? 0), s = Math.sin(placement?.angle ?? 0);
   for (const a of [...occupancy.people, ...occupancy.animals]) {
     const [x, y, z] = a.p;
     const touring = a.districtTrip && districtExtent !== undefined && (!districtExtent || Math.hypot(x, z) < districtExtent);
@@ -20,14 +21,18 @@ function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, 
       advance = offset && groundTravel && run > 0.01
         ? Math.min(1,(occupancy.stepBalance || 0)*(touring ? a.speed : edge?.speed ?? a.speed)/Math.hypot(...offset)) : 0,
       p = advance ? drawingMix(a.p,travelTarget,advance) : a.p,
-      travel = run > 0.01 && groundTravel ? (a.travel ?? 0)+run*advance : undefined;
+      travel = run > 0.01 && groundTravel ? (a.travel ?? 0)+run*advance : undefined,
+      world = eye && placement ? [placement.position[0]+c*p[0]-s*p[2],placement.foundation+p[1],
+        placement.position[1]+s*p[0]+c*p[2]] : p,
+      detail = visitorViewDetail(eye,world);
+    if (detail === 'hidden') continue;
     if (a.kind === 'human') drawExposurePerson(b,'building-' + a.i,p,figure => {
       const style = a.appearance ??= visitorAppearance(a.i,a.style,a.wheelchair);
       if (a.rideSeat != null) {
         const { at } = swingRiderFrame(swing,a.rideSeat);
         drawDistrictSeatedPerson(figure,(u,v,h)=>at(u,h+0.28,v),a.i,1,style);
-      } else if (a.wheelchair) lowPolyWheelchair(figure,...p,a.angle,style);
-      else lowPolyPerson(figure,...p,a.angle,{ ...style,travel });
+      } else if (a.wheelchair) lowPolyWheelchair(figure,...p,a.angle,{ ...style,detail });
+      else lowPolyPerson(figure,...p,a.angle,{ ...style,travel,detail });
     });
     else if (a.kind === 'dog') lowPolyDog(b,...p,a.angle,{ ...a.style,stride:travel == null ? 0 : Math.sin(travel*9)*0.075 });
     else if (a.kind === 'bird') {
@@ -50,7 +55,7 @@ function refreshPopulation() {
 
 function updateScenePopulation(mesh, context, renderer, cut, roofVisible) {
   mesh.populationDirty = false;
-  const population = makePopulationMesh(cut, roofVisible, mesh.districtExtent, Boolean(mesh.explorePeople), mesh.reservedSwingSeats);
+  const population = makePopulationMesh(cut, roofVisible, mesh.districtExtent, Boolean(mesh.explorePeople), mesh.reservedSwingSeats, mesh);
   mesh.population = population;
   if (mesh.motionPlacement) for (const kind of ['solid', 'lines'])
     placeMotionVertices(population[kind], 0, population[kind].length, mesh.motionPlacement);
@@ -116,18 +121,17 @@ function refreshPopulationReadout() {
 
 // SOFTWARE FALLBACK — same 3D vertices and orbit camera, depth-sorted orthographic drawing.
 function createSoftwareRenderer(target) {
-  let c = target,
-    ctx = null;
-  try {
-    ctx = c.getContext('2d');
-  } catch {}
-  if (!ctx) {
-    c = document.createElement('canvas');
-    c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
-    target.after(c);
-    ctx = c.getContext('2d');
-  }
-  return ctx ? { canvas: c, ctx } : null;
+  const getContext = canvas => {
+    try { return canvas.getContext('2d', { willReadFrequently: true }); }
+    catch { return null; }
+  };
+  const existing = getContext(target);
+  if (existing) return { canvas: target, ctx: existing };
+  const canvas = document.createElement('canvas'), ctx = getContext(canvas);
+  if (!ctx) return null;
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+  target.after(canvas);
+  return { canvas, ctx };
 }
 
 // Keep the canvas element and camera controls while giving back the previous study's buffers and pixels.
@@ -153,10 +157,13 @@ function releaseModelRenderer(canvas, gl, renderer, software) {
       if (pass.ridge) gl.deleteTexture(pass.ridge);
       gl.deleteProgram(pass.program);
     }
-    if (renderer.city) gl.deleteBuffer(renderer.city.buffer);
+    releaseWebGLCity(gl, renderer);
     gl.deleteProgram(renderer.p);
   }
-  if (software && software.canvas !== canvas) software.canvas.remove();
+  if (software && software.canvas !== canvas) {
+    software.canvas.width = software.canvas.height = 1;
+    software.canvas.remove();
+  }
   canvas.width = canvas.height = 1;
 }
 
@@ -178,46 +185,44 @@ const softwareInk = (color, opacity = 1) => `rgba(${color.join(',')},${opacity})
 
 // Detailed furniture needs per-pixel depth in the canvas fallback. A triangle's
 // centre can otherwise sort in front of the adjacent cushion, shelving or rug.
-function paintSoftwareWithDepth(ctx, paint, width, height, scale, lineDraw) {
+function softwareDepthPainter(ctx, width, height, scale, lineDraw) {
   const depth = new Float32Array(width * height).fill(-Infinity);
+  const glass = [];
   let pixels = ctx.getImageData(0, 0, width, height);
   const face = ({ pts: [a, b, c], fill, alpha, detail, opacity, shadow }) =>
     rasterDrawingFace(depth, width, height, a, b, c, pixels.data, fill, null, 0, null, alpha, detail, opacity, shadow);
-  for (const triangle of paint) if (triangle.alpha === 1) face(triangle);
-  ctx.putImageData(pixels, 0, 0);
-
-  for (const {
-    pts: [a, b],
-    stroke
-  } of paint) {
-    if (!stroke) continue;
-    const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
-    let start = null;
-    for (let i = 0; i <= steps; i++) {
-      const point = a.map((value, j) => value + ((b[j] - value) * i) / steps),
-        [x, y, z] = point,
-        col = Math.floor(x),
-        row = Math.floor(y),
-        visible =
-          col >= 0 &&
-          col < width &&
-          row >= 0 &&
-          row < height &&
-          z + 0.7 / scale >= depth[row * width + col];
-      if (visible && !start) start = point;
-      if (start && (!visible || i === steps)) {
-        lineDraw(start, point, softwareInk(stroke));
-        start = null;
+  return {
+    triangle(triangle) {
+      // Opaque faces resolve by pixel depth and can be discarded immediately.
+      if (triangle.alpha === 1) face(triangle);
+      else if (triangle.alpha > 0) glass.push(triangle);
+    },
+    finish(lines) {
+      ctx.putImageData(pixels, 0, 0);
+      for (const { pts: [a, b], stroke } of lines) {
+        const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
+        let start = null;
+        for (let i = 0; i <= steps; i++) {
+          const point = a.map((value, j) => value + ((b[j] - value) * i) / steps),
+            [x, y, z] = point,
+            col = Math.floor(x),
+            row = Math.floor(y),
+            visible = col >= 0 && col < width && row >= 0 && row < height && z + 0.7 / scale >= depth[row * width + col];
+          if (visible && !start) start = point;
+          if (start && (!visible || i === steps)) {
+            lineDraw(start, point, softwareInk(stroke));
+            start = null;
+          }
+        }
       }
+      if (!glass.length) return;
+      // Blend glazing from far to near against the opaque depth, preserving the linework.
+      pixels = lines.length ? ctx.getImageData(0, 0, width, height) : pixels;
+      glass.sort((a, b) => a.z - b.z);
+      for (const triangle of glass) face(triangle);
+      ctx.putImageData(pixels, 0, 0);
     }
-  }
-
-  const glass = paint.filter(({ alpha }) => alpha > 0 && alpha < 1);
-  if (!glass.length) return;
-  // Blend glazing from far to near against the opaque depth. Glass leaves that depth intact.
-  pixels = ctx.getImageData(0, 0, width, height);
-  for (const triangle of glass) face(triangle);
-  ctx.putImageData(pixels, 0, 0);
+  };
 }
 
 function paintSoftware(
@@ -249,6 +254,7 @@ function paintSoftware(
   ctx.fillRect(0, 0, w, h);
   const { back, right, up, target, half } = modelProjection(m, camera, w / h),
     scale = h / (half * 2);
+  const paint = [], useDepth = m.siteLighting || m.groups.some(({ layer }) => layer.endsWith('_Shared_Furniture'));
   function point(a, i) {
     const x = a[i] - target[0],
       y = a[i + 1] - target[1],
@@ -273,19 +279,25 @@ function paintSoftware(
       Math.round(255 * (a[i + offset] * shade * (1 - highlight) + highlight));
     return [channel(6), channel(7), channel(8)];
   }
-  const paint = [],
-    sun = m.siteLighting?.direction ?? unit([-0.4, 1, 0.65]),
+  const sun = m.siteLighting?.direction ?? unit([-0.4, 1, 0.65]),
     reflection = unit(sun.map((value, i) => value + back[i]));
   function tris(a, start = 0, end = a.length) {
-    const finishes = a === m.solid ? m.renderSurfaces?.solid : a === m.glass ? m.renderSurfaces?.glass : null;
+    const finishes = a === m.solid ? m.renderSurfaces?.solid : a === m.glass ? m.renderSurfaces?.glass : null,
+      normal = [0, 0, 0];
     for (let i = start; i < end; i += 30) {
-      const normal = [a[i + 3], a[i + 4], a[i + 5]];
+      normal[0] = a[i + 3];
+      normal[1] = a[i + 4];
+      normal[2] = a[i + 5];
       if (a[i + 9] >= 1 && dot(normal, back) < 0.00001) continue;
       const p = point(a, i),
         q = point(a, i + 10),
-        r = point(a, i + 20);
-      if (Math.max(p[0], q[0], r[0]) < -2 || Math.min(p[0], q[0], r[0]) > w + 2 ||
-          Math.max(p[1], q[1], r[1]) < -2 || Math.min(p[1], q[1], r[1]) > h + 2) continue;
+        r = point(a, i + 20),
+        left = Math.min(p[0], q[0], r[0]), right = Math.max(p[0], q[0], r[0]),
+        top = Math.min(p[1], q[1], r[1]), bottom = Math.max(p[1], q[1], r[1]);
+      if (right < -2 || left > w + 2 || bottom < -2 || top > h + 2) continue;
+      // The depth raster samples pixel centres, so these faces cannot contribute to the image.
+      if (useDepth && (Math.ceil(left - .5) > Math.floor(right - .5) ||
+          Math.ceil(top - .5) > Math.floor(bottom - .5))) continue;
       const incidence = dot(normal,sun), facing = Math.max(0,incidence), shade = 0.74 + 0.26 * Math.abs(incidence);
       const finish = finishes?.[i/10], surfaceSpec = finish === RENDER_SURFACE.water ? 0.27
         : finish === RENDER_SURFACE.glass ? 0.13 : finish === RENDER_SURFACE.steel || finish === RENDER_SURFACE.sheet ? 0.14 : 0,
@@ -325,7 +337,7 @@ function paintSoftware(
         triangle.detail = renderSurfaceDetail(finish,a,i,normal,scale);
       if (m.renderSunMap && !m.dockStudy && !emissive && direct > 0.014)
         triangle.shadow = renderShadowTriangle(m.renderSunMap,a,i,facing,direct/(district.ambient+direct));
-      paint.push(triangle);
+      addTriangle(triangle);
     }
   }
   function lineDraw(p, q, col) {
@@ -347,6 +359,8 @@ function paintSoftware(
       paint.push({ z: (p[2] + q[2]) / 2 + 0.02, pts: [p, q], stroke: color(m.lines, i) });
     }
   }
+  const depthPainter = useDepth ? softwareDepthPainter(ctx, w, h, scale, lineDraw) : null,
+    addTriangle = depthPainter ? depthPainter.triangle : triangle => paint.push(triangle);
   // Placed meshes start with real site geometry and omit the standalone reference quad.
   if (m.dockStudy) {
     for (const kind of ['solid','glass']) for (const [start,end] of m.dockStudy.ranges[kind])
@@ -367,12 +381,12 @@ function paintSoftware(
   }
   if (weather?.precipitation) siteWeatherDrops(m,target,half,w/h,false,seconds,(head,tail,weight)=>{
     const a=point(head,0), b=tail ? point(tail,0) : [a[0]-.8,a[1]-.8,a[2]];
-    paint.push({ pts:[a,b,[b[0]+1.2,b[1]+.6,b[2]]],z:a[2],
+    addTriangle({ pts:[a,b,[b[0]+1.2,b[1]+.6,b[2]]],z:a[2],
       alpha:(.21+.22*weight)*(.47+.53*weather.daylight),fill:[207,224,245] });
   });
   paint.sort((a, b) => a.z - b.z);
-  if (m.siteLighting || m.groups.some(({ layer }) => layer.endsWith('_Shared_Furniture'))) {
-    paintSoftwareWithDepth(ctx, paint, w, h, scale, lineDraw);
+  if (depthPainter) {
+    depthPainter.finish(paint);
     return;
   }
   for (const t of paint) {
@@ -662,9 +676,10 @@ function uploadWebGLMesh(gl, renderer, mesh) {
     }
   }
   for (const kind of ['solid', 'lines', 'glass']) {
+    const vertices = mesh[kind];
     gl.bindBuffer(gl.ARRAY_BUFFER, renderer.buffers[kind]);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mesh[kind]), gl.STATIC_DRAW);
-    renderer.lengths[kind] = mesh[kind].length / 10;
+    gl.bufferData(gl.ARRAY_BUFFER, vertices instanceof Float32Array ? vertices : new Float32Array(vertices), gl.STATIC_DRAW);
+    renderer.lengths[kind] = vertices.length / 10;
   }
 }
 // Ride animation uses only the rotating crown and seat vertex ranges. Static model and exported geometry remain unchanged.
@@ -805,8 +820,10 @@ function animateSwingFrame(now) {
       target.mesh.weatherFrame = now;
       changed = true;
     }
-    if (target?.mesh.populationDirty)
+    if (target?.mesh.populationDirty) {
       updateScenePopulation(target.mesh,target.context,target.renderer,target.cut,!Number.isFinite(target.cut));
+      changed = true;
+    }
     if (changed) {
       const start = performance.now();
       target.present();
@@ -1223,6 +1240,15 @@ function draw() {
     return;
   }
   paintWebGL(canvas, gl, gpu, camera);
+}
+
+function releaseWebGLCity(gl, renderer) {
+  if (!renderer.city) return;
+  const { buffer } = renderer.city;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, 0, gl.STATIC_DRAW);
+  gl.deleteBuffer(buffer);
+  renderer.city = null;
 }
 
 // The static city uses its own packed buffer, so site edits and animated rides
@@ -1887,6 +1913,11 @@ for (const k of ['roof', 'grid', 'supports', 'showModules', 'showPeople', 'showA
 const PROJECT_SCHEMA_VERSION = 20;
 let projectNavigation;
 
+function exportCraneMotion() {
+  const { angle, elapsed, exchangeTime, dwell, boarding, paused } = craneAnimation;
+  return { angle, elapsed, exchangeTime, dwell, boarding, paused };
+}
+
 // A portable save includes framing without depending on the viewport or GPU of the next instance.
 function restoreProjectCamera(target, saved) {
   if (!saved || !['az', 'el', 'zoom', 'pan'].every(key => Number.isFinite(saved[key])) || saved.zoom <= 0)
@@ -1923,8 +1954,7 @@ function exportProjectData() {
         explore: exploreWorkspace.exportDesign(),
         climate: climateWorkspace.exportDesign(),
         print: printWorkspace.exportDesign(),
-        craneMotion: { angle: craneAnimation.angle, elapsed: craneAnimation.elapsed, exchangeTime: craneAnimation.exchangeTime,
-          dwell: craneAnimation.dwell, boarding: craneAnimation.boarding, paused: craneAnimation.paused },
+        craneMotion: exportCraneMotion(),
         navigation: projectNavigation.exportDesign()
       },
       crossPollination: {
@@ -2071,8 +2101,8 @@ function saveNow() {
   if (!model) return;
   try {
     const crossPollination = { comparisons: cpHistory },
-      workspaces = { explore: exploreWorkspace.exportDesign() };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ schemaVersion: 18, state, camera, crossPollination, workspaces }));
+      workspaces = { explore: exploreWorkspace.exportDesign(), craneMotion: exportCraneMotion() };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ schemaVersion: PROJECT_SCHEMA_VERSION, state, camera, crossPollination, workspaces }));
     $('saveStatus').textContent = 'Saved locally';
   } catch (e) {
     $('saveStatus').textContent = 'Local save unavailable — use JSON';

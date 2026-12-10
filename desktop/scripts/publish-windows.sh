@@ -9,6 +9,15 @@ if [[ $# != 1 ]]; then
 fi
 source_root=$(cd "$(dirname "$0")/../.." && pwd)
 archive=$(realpath "$1")
+# Keep these limits aligned with the Studio updater's release channel.
+part_mib=75
+max_parts=8
+archive_bytes=$(wc -c < "$archive")
+if (( archive_bytes == 0 || archive_bytes > part_mib * max_parts * 1024 * 1024 )); then
+  printf 'The Studio archive must be nonempty and fit in %d parts of %d MiB. Got %d bytes.\n' \
+    "$max_parts" "$part_mib" "$archive_bytes" >&2
+  exit 1
+fi
 branch=desktop-distribution
 version=$(tr -d '\r\n' < "$source_root/desktop/viewer/version.txt")
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -40,9 +49,8 @@ if git -C "$area" cat-file -e "$parent:$tag" 2>/dev/null; then
   printf 'Version %s was already published. Use a new version.\n' "$version" >&2
   exit 1
 fi
-test "$(wc -c < "$archive")" -le $((240*1024*1024))
 mkdir -p "$area/$tag"
-split -b 75M -a 2 --numeric-suffixes=1 "$archive" "$area/$tag/$name.part-"
+split -b "${part_mib}M" -a 2 --numeric-suffixes=1 "$archive" "$area/$tag/$name.part-"
 files=("$area/$tag/$name.part-"*)
 test "$(cat "${files[@]}" | sha256sum | cut -d ' ' -f1)" = "$digest"
 cp "$install" "$area/$tag/$setup"

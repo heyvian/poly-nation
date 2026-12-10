@@ -190,14 +190,24 @@ function siteMoatFootprint(moat, [x, z]) {
   return triangles;
 }
 
+// The two openings share the same registered footprint for the life of the foundation plan.
+const siteCanalOpeningIndices = new WeakMap();
+
 // Cut the assembly around the water footprint, with an atrium-only mode where the ground crossing can span it.
 function siteCanalOpening(plan, atriumOnly = false) {
   if (!plan?.anchor) return null;
   const { terrain, surface } = plan, soffit = atriumOnly ? plan.atriumSoffit : plan.crossingSoffit,
-    cells = Math.max(terrain.count - 1, 32), study = siteWaterStudy(terrain, surface, cells),
+    cells = Math.max(terrain.count - 1, 32),
     cell = (coordinate) => clamp(Math.floor((0.5 - coordinate / terrain.size) * cells), 0, cells - 1),
     roof = { x: 0, y: 1, z: 0, level: soffit },
-    interior = atriumOnly ? siteDiskPlanes(plan.position, plan.atriumRadius - 0.035) : [];
+    // The opening is inscribed inside the wall. Terrain's tangent polygon
+    // extends past the circular wall between tangencies and cuts vertical slits.
+    interior = atriumOnly ? plan.canalAtrium?.planes ?? canalAtriumOpeningPlanes(plan) : [];
+  let index = siteCanalOpeningIndices.get(plan);
+  if (!index) {
+    index = siteWaterStudy(terrain, surface, cells).index;
+    siteCanalOpeningIndices.set(plan, index);
+  }
   function dryParts(points, stripMast = false) {
     if (points.every((p) => p[1] >= soffit)) return [points];
     if (stripMast) {
@@ -208,9 +218,15 @@ function siteCanalOpening(plan, atriumOnly = false) {
     const columns = points.map((p) => cell(p[0])), rows = points.map((p) => cell(p[2])), candidates = new Set();
     for (let i = Math.min(...rows); i <= Math.max(...rows); i++)
       for (let j = Math.min(...columns); j <= Math.max(...columns); j++)
-        for (const planes of study.index[i * cells + j]) candidates.add(planes);
+        for (const planes of index[i * cells + j]) candidates.add(planes);
     if (!candidates.size) return [points];
-    const volumes = [...candidates].map((planes) => [...planes, roof, ...interior]);
+    const rim = [];
+    for (const plane of interior) {
+      const outside = points.filter(p=>drawingDistance(p,plane)>1e-7).length;
+      if (outside === points.length) return [points];
+      if (outside) rim.push(plane);
+    }
+    const volumes = [...candidates].map((planes) => [...planes, roof, ...rim]);
     if (points.length === 3) return terrainOutsideSiteWater(points, volumes);
     let segments = [points];
     for (const volume of volumes) segments = segments.flatMap(([a, b]) => {
@@ -292,6 +308,7 @@ function siteAssemblyMesh(
     graffitiSite = canalWallDetail && canalGraffiti && registration
       ? { registration, position, radius: model?.R ?? 35, coaster: muralCoaster, swing: muralSwing } : null;
   mesh.moduleLightingEnabled = assembly.moduleLightingEnabled;
+  mesh.exploreDetail = assembly.exploreDetail;
   if (assembly.nativeLights) mesh.nativeLights = [...assembly.nativeLights];
   let districtPaths = null;
   // Clip water to the view extent and leave openings in the bank where recessed access cuts meet it.
@@ -305,10 +322,10 @@ function siteAssemblyMesh(
       }),
       banks = bounds ? uncut.flatMap(bank => {
         const line = clipDrawingLine(...bank.line, bounds);
-        return line ? [{ ...bank, line }] : [];
+        return line ? [{ ...bank, line, wallLine:bank.line }] : [];
       }) : uncut;
     // Scope the authored pieces to the same banks at every zoom and render extent.
-    return { ...study, faces, banks, artBanks: graffitiSite ? uncut.filter(bank => bank.source === 'proposed') : null };
+    return { ...study, faces, banks, wallBanks:uncut, artBanks: graffitiSite ? uncut.filter(bank => bank.source === 'proposed') : null };
   }
   if (terrain && (includeTerrain || includeCanalBanks || includeFoundations && siteMoat)) {
     const { size, elevations, datum } = terrain,

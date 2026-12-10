@@ -1,5 +1,13 @@
 # Simulation and scoring — V3.6
 
+## Studio visitor motion
+
+Studio routes human visitors along the fitted site and building graph. Its movement controller reads actor positions together at each physics tick and commits one accepted position for each walker, wheelchair user or cyclist. It checks predicted encounters, body clearance and floor support before accepting steps. The bicycle clearance includes its wheelbase and room for the handlebars during a turn. Visitors can stop entirely, with waiting time and stable ordering resolving competing requests. Wider returns use a checked curve. A confined reversal slows to a stop before reorienting.
+
+Visitors keep their destinations during brief avoidance. Fitted activity and ride positions keep stationary visitors clear of passages. After a sustained blockage, a visitor can retrace part of its fitted route to a junction and take another route. Accepted travel advances the captured pose, and Studio interpolates the displayed position and pose between ticks. Explore records the live simulation. Authored exchanges identify sampled people in their playback controls.
+
+The movement controller uses schematic body and clearance dimensions. The rehearsals cover controlled cases and a reconstructed 609 glazed façade view. Confined turns use a stationary reorientation with the idle blend. Captured pivots, captured starts and stops, and arbitrary stair foot placement remain separate animation work.
+
 ## Research intent
 The user wants to compare how architectural distributions affect opportunities for cross-pollination across people and non-human occupants, rather than optimizing a static count of lobbies. Shared lobbies have highest encounter value, room co-occupation next, public gathering higher than passing. Room memories and recent fun should increase value. The implemented numerical model is an experimental hypothesis, not empirically validated social interaction, accessibility, crowd flow or animal behavior.
 
@@ -13,6 +21,8 @@ A furnished shared lobby connects its two programme rooms and routes the local c
 The crane installation stages, unloaded travel and Caterpillar motion preview use a fixed module inventory. The ride preview runs independently of the occupancy trial. For the elevated runway, the public network extends the two lobby walks past the track to the outer forecourts. Walking and gathering there use the existing public-space weights.
 
 At occupied docks the route follows the center of the rendered sill from the outer corridor to the module or public deck. The route uses the same finished floor level as the threshold.
+
+Core room routes use the same fitted doorway as the rendered room partition. Shared lobby rooms keep their side-door approaches, and the fitted care commons can also open onto its corridor. Saved trials from before this routing correction remain in the log. Their scores are only compared with trials using the same routing method.
 
 When West Village is linked, live visitors enter along the modeled grade walks and use the available docks. Ground-level links over the canal opening are removed. Comparison trials and optimization use the same site-adapted layout and routes. The trial signature includes the placement and site study inputs so comparisons retain their site context.
 

@@ -884,12 +884,14 @@ function initCraneControls() {
       } else craneAnimation.paused = !craneAnimation.paused;
       craneAnimation.last = 0;
       refreshCraneControls(model);
+      queueSave();
       return;
     }
     if (craneRideStage(state.craneStage)) {
       craneAnimation.paused = !craneAnimation.paused;
       craneAnimation.last = 0;
       refreshCraneControls(model);
+      queueSave();
       return;
     }
     $('craneBearing').value = String(craneDegrees(requested));

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Poly Nation · Motion laboratory</title>
+<link rel="stylesheet" href="lab.css">
+<script defer src="catalog.js"></script>
+<script defer src="mesh-view.js"></script>
+<script defer src="lab.js"></script>
+</head>
+<body>
+<header><h1>Motion laboratory</h1><p>Inspect the source capture, Studio retarget and previous gait at a shared playback time.</p></header>
+<main>
+  <section class="controls" aria-label="Playback controls">
+    <label class="clip">Animation<select id="clip"></select></label>
+    <label>Speed <output id="rateLabel">1×</output><input id="rate" type="range" min=".1" max="2" value="1" step=".1"></label>
+    <label>Travel speed (m/s)<input id="travel" type="number" min="0" max="6" step=".05" value="1.25"></label>
+    <label>View<select id="view"><option value="three-quarter">Three-quarter</option><option value="front">Front</option><option value="side">Side</option><option value="rear">Rear</option></select></label>
+    <label>Camera<select id="camera"><option value="ortho">Orthographic</option><option value="perspective">Perspective</option></select></label>
+    <label>Movement<select id="movement"><option value="original">Original travel</option><option value="inplace">In place</option><option value="adjusted">Adjusted travel</option></select></label>
+  </section>
+  <section class="transport" aria-label="Animation timeline">
+    <button id="back" aria-label="Previous source frame">←</button>
+    <button id="play">Play</button>
+    <button id="forward" aria-label="Next source frame">→</button>
+    <input id="timeline" type="range" min="0" max="1" step="1" value="0" aria-label="Source frame">
+    <output id="time"></output>
+  </section>
+  <section class="toggles" aria-label="Display options">
+    <label><input type="checkbox" id="loop"> Loop</label>
+    <label><input type="checkbox" id="skeleton" checked> Skeleton</label>
+    <label><input type="checkbox" id="axes"> Joint axes</label>
+    <label><input type="checkbox" id="feet"> Foot paths</label>
+    <label><input type="checkbox" id="rootPath"> Root path</label>
+    <label><input type="checkbox" id="contact" checked> Ground contact</label>
+    <label><input type="checkbox" id="compareCycle"> Comparison interval</label>
+    <label><input type="checkbox" id="groundAdapt"> Ground-adapt target</label>
+  </section>
+  <p id="status" role="status"></p>
+  <section class="panels" aria-label="Synchronized playback">
+    <article><h2>A. Original capture</h2><canvas id="sourceFrame" width="500" height="375"></canvas></article>
+    <article><h2>B. Poly Nation retarget</h2><canvas id="targetFrame" width="500" height="375"></canvas></article>
+    <article><h2>C. Previous Studio walk</h2><canvas id="previousFrame" width="500" height="375"></canvas></article>
+  </section>
+  <section class="evidence" aria-label="Diagnostics">
+    <article><h2>Motion measurements</h2><dl id="measurements"></dl></article>
+    <article><h2>Foot contact and trajectory error</h2><canvas id="plot" width="820" height="235"></canvas><p id="plotNote"></p></article>
+  </section>
+  <details><summary>Rig and clip information</summary><p id="rigInfo"></p><p><a href="animation-manifest.json">Read the asset manifest</a></p></details>
+</main>
+</body>
+</html>

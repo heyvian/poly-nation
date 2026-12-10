@@ -13,7 +13,15 @@ The fabrication geometry is derived from the architecture. Thin elements can be 
 - `parts/` has one oriented binary STL for each numbered piece.
 - `plates/` groups parts on shared beds. `plates.csv` lists the pieces and positions on each bed. The fit samples and flexible PETG shoes have their own batches.
 - `parts.csv` maps file names to dimensions, groups and print notes.
+- `assembly-guide.pdf` is a US Letter guide for the generated kit. It has print setup, a dry-fit sequence, numbered plan and elevation drawings, and notes for the joints and inserts in that kit. Download it separately with **Assembly guide PDF**, or find it inside the kit ZIP.
 - `assembly.svg` shows how the parts locate in plan and elevation. `placement.json` holds their exact assembly transforms in millimetres.
-- When clear-sheet seats fit, `acrylic/` has 1:1 closed cut paths, a printable reference with a scale check, and the insert schedule. Use the cut-only SVG in the cutter, confirm material thickness, and adjust for kerf after checking a sample.
+- When clear-sheet seats fit, `acrylic/` has actual-size closed paths in SVG and DXF, a labeled printable reference, an insert schedule and fitting instructions. **Laser-cut files** downloads that folder on its own.
+
+## Laser-cut inserts
+
+1. Match the receiving STL in `acrylic/inserts.csv`. Measure the clear acrylic sheet and check its thickness against that row.
+2. Import either `cut-paths.svg` or `cut-paths.dxf` in millimetres. Compare one imported outline with its listed dimensions before cutting. If using the paper reference, print `print-reference.svg` at 100% and measure its 20 mm check bar.
+3. Cut one closed profile using the shop settings for the selected sheet. Check the cooled insert in the printed rebate and adjust the cutter's outside kerf compensation if needed.
+4. Keep the insert numbers with the cut pieces and dry-fit them into their receiving STLs. Fit module panes while the front rebate is accessible and roof panes before seating their cassettes in the atrium.
 
 The kit is intended for an architectural exhibit model. Physical fit depends on printer calibration, filament and slice settings. The fabrication geometry and joints have been checked in software. A sample print is needed to confirm the working fit on a specific machine.

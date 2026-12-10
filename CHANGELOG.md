@@ -1,5 +1,33 @@
 # Changelog
 
+## Studio 1.0.40
+
+- Route room visits through modeled doorways and shared lobby openings. Identify saved trial comparisons from the previous route model, and skip zone compatibility checks for out-of-range pairs.
+- Keep Studio visitors yielding through a retreat, preserve live swing seats during presentation sampling, and return riders near a cleared landing. Reuse navigation queries and skip unused spawn reservations.
+- Reduce browser rendering work for software Orbit views and release city geometry when city context is disabled. Keep the wheel and other moving attractions animating during a gantry blimp exchange.
+- Preserve imported terrain when an earlier live refresh completes, and restore the crane's paused phase after a browser reload.
+- Match lighting and weather across both presentation seasons, keep winter canal activities on the winter side, and preserve active ride and transfer beats when refreshing their surroundings.
+- Align precast canal corner profiles where connected moat banks meet. Prefer localized climbing overhangs when a mostly wall-mounted fit finishes within one storey of the taller fit. Reduce print export memory while preserving the generated STL.
+- Rebuild an unreadable Studio scene cache on open, let failed presentation views retry, and keep the Low shadow range through changes in daylight. Support releases larger than 240 MiB with the existing split-package format.
+- Keep facial comparison playback synchronized through speed changes. Accept sparse coefficient CSV rows and release webcam capture on setup failure.
+- Drive Studio visitors from accepted movement on fixed physics ticks. Give them room to pass, let them stop at occupied paths, and fit an arc where a reversal has enough space. Keep the full captured stride and interpolate the displayed poses.
+- Preserve the fitted points in Studio route exports. Check shared junctions, assign distinct activity positions, and replan through checked links after a sustained blockage. Add opaque locomotion inspection with F8.
+- Fit multiple atrium-facing windows to the rooms and their services. Add splayed and square bays with glazed sides, boxed sills and head panels, and give selected Infinite Rinse planters much fuller, longer trails.
+- Use one inscribed edge for the canal opening so the site cut leaves the curved room walls intact. Close the dock landing corner and join the quay stair guards to the open atrium bank.
+- Rotate the Studio cyclists' cranks forward in step with their foot poses and roll the wheels at the distance travelled.
+- Use the complete Mixamo Male Standard Walk cycle across all 15 Studio walking rigs and fit the same capture to Explorer’s walkers.
+- Add close-up detail to Explorer’s visitors, boats, atrium windows, doors and summer verges. Simplify distant figures and skip crowd geometry beyond the view’s pedestrian detail range.
+- Add a locomotion lab with original FBX playback, retargeted Studio walks, a prior walk comparison, and contact and loop measurements.
+- Correct wrist orientation in walking captures whose skeleton ends at the wrists.
+- Centre the private Studio walk's head direction on the route while preserving the captured head movement.
+- Keep the capture floor level when transferring the private Studio walk between rigs, so the shoe contact alternates more evenly.
+- Add an isolated facial capture and rigging study for the striped-knit rider. Compare a recorded performance with the previous rider take and inspect individual and combined ARKit channels.
+- Retarget shoulder, arm and torso motion from the supplied ordinary walk capture. Preserve the fitted foot contacts and let the upper body lead into turns.
+- Interpolate the Studio walk camera between physics updates and smooth acceleration, stair rises and changes of direction. Match visitor stride length to their movement and ease their pace around sharp turns.
+- Let Studio visitors remember recent stops, queue in arrival order and wait before choosing another ride. Add two fitted walking routes to canal seats in the saved variation 609 summer layout and show seated conversations, drinks and occasional kisses along the canal.
+- Fit canal stems, footings and coping to shared corner joints. Keep the 4 m stock panels on straight runs and use shorter closures at turns.
+- Add a shared credits list to Studio and the web app.
+
 ## Studio 1.0.39
 
 - Grade the Bow River banks down to a continuous riverbed and fill the missing strips of surrounding terrain.
@@ -1358,3 +1386,4 @@
 
 ## V2.x
 - Core/module allocation, cap, dynamic circular room packing, topology, vacancies, entrance and circulation, roof, slide and swing, opaque façade, room minimum, cutaways, avatar placeholders, persistence and Rhino interchange. See COPILOT.md for exact version notes and docs/DESIGN_HISTORY.md for student direction.
+- Include a downloadable PDF assembly guide and actual-size SVG and DXF acrylic cutting files in eligible 3D Print kits.

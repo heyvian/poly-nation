@@ -29,6 +29,14 @@ function drawExposurePerson(mesh, key, point, draw) {
   layer.people.push({ key, point: [...point], start, end: layer.solid.length });
 }
 
+function visitorViewDetail(eye, point) {
+  if (eye === undefined) return undefined;
+  if (!eye) return 'far';
+  const range = (eye[0]-point[0])**2+(eye[1]-point[1])**2+(eye[2]-point[2])**2;
+  if (range > 140**2) return 'hidden';
+  return range < 18**2 ? 'near' : range < 46**2 ? 'middle' : 'far';
+}
+
 const FIGURE_CHAMFER = [[-1,-0.56],[-0.56,-1],[0.56,-1],[1,-0.56],
   [1,0.56],[0.56,1],[-0.56,1],[-1,0.56]],
   FIGURE_SQUARE = [[-1,-1],[1,-1],[1,1],[-1,1]];
@@ -57,13 +65,13 @@ function figureVolume(mesh, at, [u,y,v], [d,h,w], color) {
     [u,y+h/2,v,d*0.70,w*0.70]],color);
 }
 
-function figureLimb(mesh, at, a, b, top, tip, paint) {
+function figureLimb(mesh, at, a, b, top, tip, paint, section = FIGURE_SQUARE) {
   const up = unit(sub(b,a)), across = unit(cross(up,Math.abs(up[2]) > 0.95 ? [1,0,0] : [0,0,1])),
     side = cross(across,up), end = Math.hypot(...sub(b,a));
   if (end < 0.001) return;
   const ring = (u,y,v) => at(...a.map((p,i) => p+across[i]*u+up[i]*y+side[i]*v));
   const inset = Math.min(0.026,end*0.16);
-  figureShell(mesh,ring,[[0,-inset,0,top,top],[0,end+inset,0,tip,tip]],paint,FIGURE_SQUARE);
+  figureShell(mesh,ring,[[0,-inset,0,top,top],[0,end+inset,0,tip,tip]],paint,section);
 }
 
 function figureHead(mesh, at, [u,y,v], size, appearance) {
@@ -73,12 +81,20 @@ function figureHead(mesh, at, [u,y,v], size, appearance) {
       [u+size*f,y+size*(h-t/2),v+size*s,d*size,w*size],
       [u+size*f,y+size*(h+t/2),v+size*s,d*size,w*size]],color,FIGURE_SQUARE);
   figureShell(mesh,at,[[-0.018,-0.50,0.62,0.58],[0.015,-0.24,0.83,0.88],
-    [0,0.30,0.91,0.86],[-0.05,0.50,0.62,0.68]].map(([x,h,d,w])=>[u+x*size,y+h*size,v,d*size,w*size]),skin);
+    [0,0.30,0.91,0.86],[-0.05,0.50,0.62,0.68]].map(([x,h,d,w])=>[u+x*size,y+h*size,v,d*size,w*size]),skin,
+    appearance.detail === 'far' ? FIGURE_SQUARE : FIGURE_CHAMFER);
+  const near = appearance.detail === 'near';
   for (const side of [-1,1]) {
+    if (appearance.detail === 'far') break;
     block(-0.06,-0.07,side*0.43,0.18,0.24,0.13,skin);
-    block(0.439,0.060,side*0.17,0.024,0.031,appearance.lenses ? 0.19 : 0.075,ink);
+    if (near && !appearance.lenses) {
+      block(.457,.064,side*.173,.019,.027,.115,rgb('#e1d6c9'));
+      block(.470,.064,side*.169,.018,.029,.044,ink);
+      block(.450,.125,side*.173,.020,.019,.119,hair.map(c=>c*.78));
+    } else block(0.439,0.060,side*0.17,0.024,0.031,appearance.lenses ? 0.19 : 0.075,ink);
   }
-  block(0.43,-0.09,0,0.16,0.15,0.115,skin.map(c=>c*0.93));
+  if (appearance.detail !== 'far') block(0.43,-0.09,0,0.16,0.15,0.115,skin.map(c=>c*0.93));
+  if (near) block(.432,-.228,0,.022,.019,.145,skin.map((c,i)=>c*(i===0 ? .87 : .69)));
   if (kind === 'bald') return;
   const crown = kind === 'curly' ? 0.72 : kind === 'cropped' ? 0.53 : 0.60;
   figureShell(mesh,at,[
@@ -213,38 +229,95 @@ function figureKnee(hip, ankle, h) {
   return [hip[0]+(dx*along-dy*bend)/length,hip[1]+(dy*along+dx*bend)/length,ankle[2]];
 }
 
+const CASUAL_WALK_POINT = Object.fromEntries(EXPLORER_CASUAL_WALK.points.map((name,index) => [name,index*3]));
+
+function capturedVisitorWalk(travel, height, width) {
+  const { distance, frames, soles, height:referenceHeight } = EXPLORER_CASUAL_WALK,
+    scale = height/referenceHeight, stride = distance.at(-1), along = mod(travel/scale,stride);
+  let a = 0, b = distance.length-1;
+  while (b-a > 1) {
+    const middle = (a+b)>>1;
+    if (distance[middle] <= along) a = middle;
+    else b = middle;
+  }
+  const blend = (along-distance[a])/Math.max(.000001,distance[b]-distance[a]),
+    lerp = i => frames[a][i]+(frames[b][i]-frames[a][i])*blend,
+    vector = name => {
+      const i = CASUAL_WALK_POINT[name];
+      return [lerp(i),lerp(i+1),lerp(i+2)];
+    };
+  return { vector,
+    point: name => {
+      const [x,y,z] = vector(name);
+      return [x*scale,y*scale,z*scale*width/.60];
+    },
+    sole: side => scale*(soles[a][side]+(soles[b][side]-soles[a][side])*blend)
+  };
+}
+
+function visitorJointFrame(at, centre, forward, up) {
+  const right = unit(cross(forward,up)), upright = unit(cross(right,forward));
+  return (u,y,v) => at(...centre.map((p,i)=>p+forward[i]*u+upright[i]*y+right[i]*v));
+}
+
+function drawCapturedShoe(mesh, at, walk, suffix, side, ankle, h, width, leather) {
+  const forward = unit(walk.vector('shoeForward'+suffix)), up = walk.vector('shoeUp'+suffix),
+    fit = visitorJointFrame((...p)=>p,ankle,forward,up),
+    length = h*.151, sole = [[.018*h,-.045*h,0,length,width*.25]],
+    bottom = Math.min(...FIGURE_CHAMFER.map(([u,v]) => fit(sole[0][0]+u*length/2,sole[0][1],v*width*.125)[1])),
+    clearance = walk.sole(side)-bottom,
+    shoe = (u,y,v)=>{ const [x,h,z] = fit(u,y,v); return at(x,h+clearance,z); };
+  figureShell(mesh,shoe,[...sole,[.018*h,-.032*h,0,length,width*.25]],rgb('#6f6a60'));
+  figureShell(mesh,shoe,[[.018*h,-.032*h,0,length,width*.25],[-.004*h,.004*h,0,length*.72,width*.22]],leather);
+}
+
 function lowPolyPerson(mesh, x, y, z, angle, opt = {}) {
   const h = opt.h || 1.68, w = opt.w || 0.56, travel = opt.travel,
     at = figureFrame(x,y,z,angle), wool = Boolean(opt.winter), jacket = wool || opt.jacket,
     coat = rgb(opt.cloth || '#7e97b8').map(c=>c*(wool ? .67 : 1)), skin = rgb(opt.skin || '#d9b28b'),
     pants = rgb(opt.dark || '#474e53'), shoes = rgb('#34383b'), seam = coat.map(c=>c*0.78),
+    walk = travel != null && !opt.aid ? capturedVisitorWalk(travel,h,w) : null,
     hipY = h*(travel == null ? 0.539 : 0.507+0.019*Math.cos(2*TAU*(travel/(h*0.70)-0.31))),
-    chest = hipY+h*0.203, shoulderY = chest+h*0.087, width = w*0.68, depth = h*(wool ? .158 : .142);
-  figureShell(mesh,at,[[0,hipY-h*0.055,0,depth*0.91,width*0.78],
-    [0,hipY+h*0.033,0,depth*0.95,width*0.79]],pants,FIGURE_SQUARE);
-  figureShell(mesh,at,[[0,hipY+h*(wool ? -.038 : .025),0,depth,width*0.79],
-    [0,chest,0,depth*1.04,width],[0.012,shoulderY,0,depth*0.76,width*0.88]],coat);
-  figureShell(mesh,at,[[0.014,shoulderY-h*0.022,0,h*0.12,h*0.125],
-    [0.021,shoulderY+h*0.022,0,h*0.079,h*0.085]],jacket ? seam : skin,FIGURE_SQUARE);
-  figureHead(mesh,at,[0.025,shoulderY+h*0.093,0],h*0.134,opt);
-  if (jacket) figureLimb(mesh,at,[depth*0.477,hipY+h*0.04,0],[depth*0.45,chest+h*0.024,0],0.015,0.014,seam);
+    pelvis = walk?.point('pelvis') ?? [0,hipY,0], chest = walk?.point('spine_03') ?? [0,hipY+h*.203,0],
+    neck = walk?.point('neck_01') ?? [.012,chest[1]+h*.087,0], width = w*.68, depth = h*(wool ? .158 : .142),
+    near = opt.detail === 'near', far = opt.detail === 'far', bodySection = far ? FIGURE_SQUARE : FIGURE_CHAMFER,
+    limbSection = near ? FIGURE_CHAMFER : FIGURE_SQUARE;
+  const shell = (point,offset,d,w) => [point[0],point[1]+offset,point[2],d,w];
+  figureShell(mesh,at,[shell(pelvis,-h*.055,depth*.91,width*.78),shell(pelvis,h*.033,depth*.95,width*.79)],pants,FIGURE_SQUARE);
+  figureShell(mesh,at,[shell(pelvis,h*(wool ? -.038 : .025),depth,width*.79),shell(chest,0,depth*1.04,width),
+    shell(neck,0,depth*.76,width*.88)],coat,bodySection);
+  figureShell(mesh,at,[shell(neck,-h*.022,h*.12,h*.125),shell(neck,h*.022,h*.079,h*.085)],jacket ? seam : skin,FIGURE_SQUARE);
+  if (walk) {
+    const head = walk.point('head'), forward = unit(walk.vector('headForward')), up = walk.vector('headUp'),
+      centre = head.map((p,i)=>p+h*(up[i]*.050+forward[i]*.014));
+    figureHead(mesh,visitorJointFrame(at,centre,forward,up),[0,0,0],h*.134,opt);
+  } else figureHead(mesh,at,[.025,neck[1]+h*.093,0],h*.134,opt);
+  if (jacket && !far) figureLimb(mesh,at,[pelvis[0]+depth*.477,pelvis[1]+h*.04,pelvis[2]],
+    [chest[0]+depth*.45,chest[1]+h*.024,chest[2]],.015,.014,seam);
   for (const side of [-1,1]) {
-    const [step,lift,swing] = figureStep(travel,h,side), v = side*width*0.235,
-      hip = [0,hipY,v], ankle = [step,h*0.045+lift,v], knee = figureKnee(hip,ankle,h),
+    const suffix = side < 0 ? '_l' : '_r', [step,lift,swing] = walk ? [0,0,0] : figureStep(travel,h,side), v = side*width*.235,
+      hip = walk?.point('thigh'+suffix) ?? [0,hipY,v], ankle = walk?.point('foot'+suffix) ?? [step,h*.045+lift,v],
+      knee = walk?.point('calf'+suffix) ?? figureKnee(hip,ankle,h),
       foot = at(step+h*0.040,lift,v), sole = h*0.022;
-    figureLimb(mesh,at,hip,knee,width*0.39,width*0.30,pants);
-    figureLimb(mesh,at,knee,ankle,width*0.30,width*0.23,pants);
-    mesh.box(...foot,width*0.26,sole+h*0.021,h*0.144,angle,shoes);
-    mesh.box(...foot,width*0.27,sole*0.62,h*0.147,angle,rgb('#6f6a60'));
-    const shoulder = [0.006,shoulderY-h*0.034,side*width*0.51],
+    figureLimb(mesh,at,hip,knee,width*.39,width*.30,pants,limbSection);
+    figureLimb(mesh,at,knee,ankle,width*.30,width*.23,pants,limbSection);
+    if (walk && !far) drawCapturedShoe(mesh,at,walk,suffix,side<0 ? 0 : 1,ankle,h,width,shoes);
+    else if (walk) mesh.box(...at(ankle[0]+h*.038,walk.sole(side<0 ? 0 : 1),ankle[2]),width*.26,sole+h*.021,h*.144,angle,shoes);
+    else {
+      mesh.box(...foot,width*.26,sole+h*.021,h*.144,angle,shoes);
+      mesh.box(...foot,width*.27,sole*.62,h*.147,angle,rgb('#6f6a60'));
+    }
+    const shoulder = walk?.point('upperarm'+suffix) ?? [.006,neck[1]-h*.034,side*width*.51],
       aid = side < 0 ? opt.aid : null,
       arm = aid ? -0.12*swing : -0.32*swing,
-      elbow = [Math.sin(arm)*h*0.158,shoulder[1]-Math.cos(arm)*h*0.158,side*width*0.57],
+      elbow = walk?.point('lowerarm'+suffix) ?? [Math.sin(arm)*h*.158,shoulder[1]-Math.cos(arm)*h*.158,side*width*.57],
       bend = arm+(aid ? 0.75 : 0.28),
-      hand = [elbow[0]+Math.sin(bend)*h*0.14,elbow[1]-Math.cos(bend)*h*0.14,side*width*0.55];
-    figureLimb(mesh,at,shoulder,elbow,width*0.25,width*0.20,coat);
-    figureLimb(mesh,at,elbow,hand,width*0.20,width*0.145,jacket ? coat : skin);
-    figureLimb(mesh,at,hand,[hand[0]+0.01,hand[1]-h*0.04,hand[2]],width*0.14,width*0.12,skin);
+      hand = walk?.point('hand'+suffix) ?? [elbow[0]+Math.sin(bend)*h*.14,elbow[1]-Math.cos(bend)*h*.14,side*width*.55],
+      palm = walk?.point('middle_01'+suffix) ?? [hand[0]+.01,hand[1]-h*.04,hand[2]];
+    figureLimb(mesh,at,shoulder,elbow,width*.25,width*.20,coat,limbSection);
+    figureLimb(mesh,at,elbow,hand,width*.20,width*.145,jacket ? coat : skin,limbSection);
+    figureLimb(mesh,at,hand,palm,width*.14,width*.12,skin,limbSection);
+    if (near) figureLimb(mesh,at,palm,palm.map((v,i)=>v+(v-hand[i])*.73),width*.115,width*.085,skin,limbSection);
     if (aid) {
       const ground = [hand[0]+0.13,0.012,side*width*0.73],
         top = aid === 'crutch' ? [hand[0]-0.10,shoulder[1]-0.06,hand[2]] : hand,

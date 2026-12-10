@@ -172,8 +172,10 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
       faces('proposed', winter ? (moat ? 'Site moat ice' : 'Site canal ice') : (moat ? 'Site moat water' : 'Site canal water'),
         winter ? '#bdcfd3' : waterColour ?? '#578f9e');
   }
-  drawSiteCanalWalls(mesh, terrain, study.banks.filter(({ kind }) => kind === 'proposed'), proposedBed,
-    { canalWallDetail, canalGraffiti, graffitiSite, artBanks: study.artBanks, cleanBanks });
+  const banks = study.banks.filter(({ kind }) => kind === 'proposed'),
+    wallBanks = (study.wallBanks ?? banks).filter(({ kind }) => kind === 'proposed');
+  drawSiteCanalWalls(mesh, terrain, banks, proposedBed,
+    { canalWallDetail, canalGraffiti, graffitiSite, artBanks: study.artBanks, cleanBanks, wallBanks });
   if (banksOnly || moat) return;
   mesh.mark('Site water banks');
   const clay = rgb('#9d9d81'),
@@ -196,12 +198,44 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
 
 const SITE_CANAL_PANEL_WIDTH = 4;
 const SITE_CANAL_PANEL_HEIGHTS = [1.2, 2.4, 3.6, 4.8, 6];
+const SITE_CANAL_FOOTING_BACK = -.70;
+
+const siteCanalVertexKey = point => point.map(value=>Math.round(value*1000)).join('/');
+const siteCanalMiterLength = length => Math.min(2.6,length*.45);
+
+// Adjacent banks share one offset at the corner. Reduce the backing depth at
+// very short or acute turns so the inner ends cannot cross the next panel.
+function siteCanalBankJoints(banks) {
+  const ends = new Map(), joints = new Map();
+  for (const {line:[a,b],inward} of banks) {
+    const dx=b[0]-a[0], dz=b[2]-a[2], length=Math.hypot(dx,dz);
+    if (length<.015) continue;
+    const axis=[dx/length,dz/length], normal=inward ?? [-axis[1],axis[0]];
+    for (const [point,start] of [[a,true],[b,false]]) {
+      const key=siteCanalVertexKey(point), at=ends.get(key) ?? [];
+      at.push({point,start,axis,normal,length});
+      ends.set(key,at);
+    }
+  }
+  for (const [key,incident] of ends) {
+    if (incident.length!==2 || incident[0].start===incident[1].start) continue;
+    const [a,b]=incident, alignment=dot(a.normal,b.normal), divisor=1+alignment;
+    if (divisor<1e-5) continue;
+    const bisector=a.normal.map((component,i)=>(component+b.normal[i])/divisor),
+      shift=Math.max(Math.abs(dot(a.axis,bisector)),Math.abs(dot(b.axis,bisector)))*-SITE_CANAL_FOOTING_BACK,
+      fit=shift>0 ? Math.min(1,.72*siteCanalMiterLength(Math.min(a.length,b.length))/shift) : 1,
+      length=Math.hypot(...bisector);
+    joints.set(key,{point:a.point,offset:bisector.map(v=>v*fit),
+      across:[-bisector[1]/length,bisector[0]/length],corner:alignment<.84});
+  }
+  return joints;
+}
 
 // Keep the precast grid measured from the original bank so site crops and
 // access cuts do not change the panel sizes or the location of their joints.
-function siteCanalPanels(terrain, banks, proposedBed) {
+function siteCanalPanels(terrain, banks, proposedBed, joints = siteCanalBankJoints(banks)) {
   const panels = [];
-  for (const { line, originalLine = line, inward } of banks) {
+  for (const { line, originalLine = line, wallLine = line, inward } of banks) {
     const [[x, level, z], [u, , v]] = originalLine, length = Math.hypot(u - x, v - z);
     if (length < 0.015) continue;
     const
@@ -209,21 +243,56 @@ function siteCanalPanels(terrain, banks, proposedBed) {
       [nx, nz] = inward ?? [-dz, dx],
       along = ([px, , pz]) => (px - x) * dx + (pz - z) * dz,
       at = (station, height, offset = 0) => [x + station * dx + offset * nx, height, z + station * dz + offset * nz],
-      [start, end] = line.map(along),
+      [start, end] = line.map(along), [wallStart,wallEnd]=wallLine.map(along),
+      entering=joints.get(siteCanalVertexKey(wallLine[0])), leaving=joints.get(siteCanalVertexKey(wallLine[1])),
+      taper=siteCanalMiterLength(wallEnd-wallStart),
       runSeed = Math.imul(Math.round(x * 100), 0x45d9f3b) ^ Math.imul(Math.round(z * 100), 0x119de1f3) ^
         Math.imul(Math.round(u * 100 + v), 0x1b873593),
       grade = s => { const [px, , pz] = at(s, level); return siteTerrainHeight(terrain, px, pz); },
       run = { key: [x,z,u,v].join('/'), length, level, seed: runSeed, reverse: dx * nz - dz * nx < 0, grade, at };
-    for (let i = 0, station = 0; station < end - 0.015; i++) {
-      const a = station, b = Math.min(length,a+SITE_CANAL_PANEL_WIDTH),
-        from = Math.max(start, a), to = Math.min(end, b), complete = to-from >= SITE_CANAL_PANEL_WIDTH-1e-6;
-      station = b;
-      if (to - from < 0.015) continue;
+    const profile = (s, height, offset=0) => {
+      const nearStart=entering && s-wallStart<taper, nearEnd=leaving && wallEnd-s<taper,
+        joint=nearStart ? entering : nearEnd ? leaving : null,
+        center=at(s,height), outward=[nx,nz];
+      if (joint) {
+        const edge=nearStart ? wallStart : wallEnd, weight=1-clamp(Math.abs(s-edge)/taper,0,1), anchor=at(edge,height);
+        center[0]+=(joint.point[0]-anchor[0])*weight;
+        center[2]+=(joint.point[2]-anchor[2])*weight;
+        outward[0]+=(joint.offset[0]-nx)*weight;
+        outward[1]+=(joint.offset[1]-nz)*weight;
+      }
+      // Keep the complete cross-section on its own side of both joint planes.
+      // This lets the footing follow a tight turn without either bank doubling back.
+      let scale=1;
+      for (const endJoint of [entering,leaving]) {
+        if (!endJoint?.corner) continue;
+        const across=dot(outward,endJoint.across);
+        if (Math.abs(across)<1e-7) continue;
+        const room=Math.abs(dot([center[0]-endJoint.point[0],center[2]-endJoint.point[2]],endJoint.across));
+        scale=Math.min(scale,room*.94/(Math.abs(across)*-SITE_CANAL_FOOTING_BACK));
+      }
+      return [center[0]+outward[0]*offset*scale,height,center[2]+outward[1]*offset*scale];
+    };
+    const head=entering?.corner && Math.abs(wallStart)<1e-5 ? .72 : 0,
+      tail=leaving?.corner && Math.abs(wallEnd-length)<1e-5 ? .72 : 0,
+      count=Math.max(0,Math.floor((length-head-tail+1e-6)/SITE_CANAL_PANEL_WIDTH)),
+      lead=head && tail ? (length-count*SITE_CANAL_PANEL_WIDTH)/2 : count ? head : 0,
+      stations=[0];
+    if (lead>0) stations.push(lead);
+    for (let i=1;i<=count;i++) stations.push(Math.min(length,lead+i*SITE_CANAL_PANEL_WIDTH));
+    if (length-stations.at(-1)>1e-6) stations.push(length);
+    for (let i=0;i+1<stations.length;i++) {
+      const a=stations[i], b=stations[i+1], from=Math.max(start,a), to=Math.min(end,b),
+        complete=to-from>=SITE_CANAL_PANEL_WIDTH-1e-6;
+      if (to-from<1e-6) continue;
       const slope = (first, last) => s => first + (last - first) * (s - a) / (b - a);
       const bed = slope(proposedBed(at(a, level))[1], proposedBed(at(b, level))[1]),
         top = slope(Math.max(level + 0.32, grade(a) + 0.025), Math.max(level + 0.32, grade(b) + 0.025));
       const seed = (runSeed ^ Math.imul(i + 1, 0x27d4eb2d)) >>> 0;
-      panels.push({ from, to, at, top, bed, level, seed, run, width: complete ? SITE_CANAL_PANEL_WIDTH : null });
+      const startJoint=Math.abs(from-wallStart)<1e-6 ? entering : null,
+        endJoint=Math.abs(to-wallEnd)<1e-6 ? leaving : null;
+      panels.push({ from,to,at,profile,top,bed,level,seed,run,width:complete ? SITE_CANAL_PANEL_WIDTH : null,
+        startJoint, capStart:from<=start+1e-6 && !startJoint, capEnd:to>=end-1e-6 && !endJoint });
     }
   }
   return panels;
@@ -243,16 +312,18 @@ function siteCanalPanelCourses(panel, copingDepth) {
 }
 
 // Each canal bank is a retaining stem with a landward base and a coping following the local grade.
-function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail, canalGraffiti, graffitiSite, artBanks, cleanBanks = [] }) {
-  const copingDepth = 0.13, panels = siteCanalPanels(terrain, banks, proposedBed)
+function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail, canalGraffiti, graffitiSite, artBanks,
+  cleanBanks = [], wallBanks = banks }) {
+  const copingDepth = 0.13, copingFront = .022, copingBack = -.42,
+    joints = siteCanalBankJoints(wallBanks), panels = siteCanalPanels(terrain,banks,proposedBed,joints)
     .map(panel => ({ ...panel, courses:canalWallDetail ? siteCanalPanelCourses(panel,copingDepth) : [] }));
   if (!panels.length) return;
-  const concrete = rgb('#bcc1c2'), closure = rgb('#adb4b3'), footing = rgb('#939e9f'), coping = rgb('#d2d5d0'),
+  const concrete = rgb('#bcc1c2'), closure = rgb('#b3b9b8'), footing = rgb('#939e9f'), coping = rgb('#d2d5d0'),
     joint = rgb('#798687'), tie = rgb('#798588'), splash = rgb('#8d9ca2');
-  const face = ({ from, to, at }, low, high, color) =>
+  const face = ({ from, to, profile:at }, low, high, color) =>
     mesh.quad(at(from, low(from)), at(to, low(to)), at(to, high(to)), at(from, high(from)), color);
   function volume(panel, low, high, front, back, color, waterline = null) {
-    const { from, to, at } = panel,
+    const { from, to, profile:at, capStart, capEnd } = panel,
       a = at(from, low(from), front), b = at(to, low(to), front),
       c = at(to, low(to), back), d = at(from, low(from), back),
       e = at(from, high(from), front), f = at(to, high(to), front),
@@ -264,53 +335,40 @@ function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail
     mesh.quad(d, h, g, c, color);
     mesh.quad(e, f, g, h, color);
     mesh.quad(a, d, c, b, color);
-    mesh.quad(a, e, h, d, color);
-    mesh.quad(b, c, g, f, color);
+    if (capStart) mesh.quad(a, e, h, d, color);
+    if (capEnd) mesh.quad(b, c, g, f, color);
   }
   const stemTop = (panel) => (s) => panel.top(s) - copingDepth;
   mesh.mark('Site_Canal_Concrete_Walls', 'Standard precast panels and cast-in-place closures');
   for (const panel of panels) {
-    const { top, bed, seed, level, courses } = panel, variation = (seed % 19 - 9) * 0.0015,
+    const { top, bed, seed, level } = panel, variation = panel.width ? (seed % 19 - 9) * 0.0015 : 0,
       shade = (panel.width ? concrete : closure).map(value => value + variation);
     if (!canalWallDetail) {
       face(panel, bed, top, shade);
       continue;
     }
-    const high = stemTop(panel);
-    const stem = (low,top) => {
-      const waterline = level + 0.095,
-        split = Math.max(low(panel.from),low(panel.to)) < waterline && Math.min(top(panel.from),top(panel.to)) > waterline;
-      volume(panel,low,top,0,-0.32,top(panel.from)<=waterline && top(panel.to)<=waterline ? splash : shade,
-        split ? () => waterline : null);
-    };
-    if (!courses.length) {
-      stem(bed,high);
-      continue;
-    }
-    for (const course of courses) stem(() => course.bottom,() => course.top);
+    const high = stemTop(panel), waterline = level + .095,
+      split = Math.max(bed(panel.from),bed(panel.to))<waterline && Math.min(high(panel.from),high(panel.to))>waterline;
+    volume(panel,bed,high,0,-.32,shade,split ? () => waterline : null);
   }
   if (!canalWallDetail) return;
 
   mesh.mark('Site_Canal_Concrete_Footings', 'Landward footing below the canal bed');
-  for (const panel of panels) {
-    const base = panel.courses.at(-1)?.bottom,
-      bearing = base === undefined ? panel.bed : () => base;
-    volume(panel, s => bearing(s) - 0.34, bearing, 0.09, -0.70, footing);
-  }
+  for (const panel of panels)
+    volume(panel,s => panel.bed(s)-.34,panel.bed,.09,SITE_CANAL_FOOTING_BACK,footing);
 
   mesh.mark('Site_Canal_Concrete_Details', 'Concrete coping, panel joints and formwork ties');
   for (const panel of panels) {
-    const { from, to, at, top, level, courses } = panel,
-      high = courses.length ? () => courses[0].top : stemTop(panel),
-      edge = s => top(s)+.005, reveal = Math.min(from+.058,(from+to)/2);
-    volume(panel, high, top, 0.042, -0.50, coping);
-    mesh.line(at(from, high(from), 0.044), at(to, high(to), 0.044), joint);
-    // Carry the vertical joint across the top so the separate precast runs read in plan.
-    mesh.quad(at(from,edge(from),.041),at(reveal,edge(reveal),.041),
-      at(reveal,edge(reveal),-.49),at(from,edge(from),-.49),joint);
-    const faceJoint = Math.min(from+.034,reveal);
-    mesh.quad(at(from,panel.bed(from),.008),at(faceJoint,panel.bed(faceJoint),.008),
-      at(faceJoint,high(faceJoint),.008),at(from,high(from),.008),joint);
+    const { from,to,profile:at,top,level,courses,startJoint } = panel, high = stemTop(panel);
+    volume(panel,high,top,copingFront,copingBack,coping);
+    if (!startJoint) {
+      // Express the joints at the 4 m panels and either side of the corner closure.
+      const edge=s=>top(s)+.006, reveal=Math.min(from+.036,(from+to)/2), faceJoint=Math.min(from+.026,reveal);
+      mesh.quad(at(from,edge(from),copingFront),at(reveal,edge(reveal),copingFront),
+        at(reveal,edge(reveal),copingBack),at(from,edge(from),copingBack),joint);
+      mesh.quad(at(from,panel.bed(from),.008),at(faceJoint,panel.bed(faceJoint),.008),
+        at(faceJoint,high(faceJoint),.008),at(from,high(from),.008),joint);
+    }
     if (!courses.length) continue;
     for (const {top:y} of courses.slice(1))
       mesh.quad(at(from,y-.008,.008),at(to,y-.008,.008),at(to,y+.008,.008),at(from,y+.008,.008),joint);
@@ -326,7 +384,7 @@ function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail
   if (canalGraffiti) {
     // The Firehall has a managed service basin and interior walls, separate from the public canal faces.
     const publicBanks = lines => lines.filter(bank => bank.source !== 'garage').flatMap(bank => siteBankOpenings(bank, cleanBanks)),
-      paintedPanels = lines => siteCanalPanels(terrain, publicBanks(lines), proposedBed).map(panel => ({
+      paintedPanels = lines => siteCanalPanels(terrain,publicBanks(lines),proposedBed,joints).map(panel => ({
         ...panel, top: stemTop(panel), bottom: s => Math.max(panel.level + 0.10, panel.bed(s))
       })),
       art = graffitiSite && artBanks ? siteParcelCanalArt(paintedPanels(artBanks), graffitiSite) : [];
@@ -335,15 +393,24 @@ function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail
 }
 
 function siteDryBankParts(bank, water) {
-  const [a, b] = bank.line;
-  const length = Math.hypot(b[0] - a[0], b[2] - a[2]);
+  const [a, b] = bank.wallLine ?? bank.line,
+    dx = b[0] - a[0], dz = b[2] - a[2], length = Math.hypot(dx, dz);
   if (length < 0.01) return [];
   const point = (station) => drawingMix(a, b, station / length),
+    [visibleStart, visibleEnd] = bank.wallLine
+      ? bank.line.map(([x, , z]) => ((x - a[0]) * dx + (z - a[2]) * dz) / length)
+      : [0, length],
     wet = water.spans((station) => { const [x, , z] = point(station); return [x, z]; }, 0, length),
     dry = [];
   let start = 0;
   for (const [from, to] of [...wet, [length, length]]) {
-    if (from - start > 0.01) dry.push({ ...bank, line: [point(start), point(from)] });
+    const first = Math.max(start, visibleStart), last = Math.min(from, visibleEnd);
+    if (last - first > 0.01) {
+      const piece = { ...bank, line: [point(first), point(last)] };
+      // Keep the physical wall ends for corner joints after applying the view crop.
+      if (bank.wallLine) piece.wallLine = [point(start), point(from)];
+      dry.push(piece);
+    }
     start = to;
   }
   return dry;
@@ -353,7 +420,9 @@ function siteDryBankParts(bank, water) {
 function addSiteMoat(mesh, terrain, moat, annulus, district, water, { showWater, canalDepth, includeTerrain,
   includeCanalBanks, color, winter, iceOpening, canalWallDetail, canalGraffiti, graffitiSite, cleanBanks }) {
   const depth = moat.connected ? canalDepth : MOAT_BED_DEPTH,
-    banks = moat.connected ? annulus.banks.flatMap((bank) => siteDryBankParts(bank, water)) : annulus.banks;
+    banks = moat.connected ? annulus.banks.flatMap((bank) => siteDryBankParts(bank, water)) : annulus.banks,
+    atMoat = lines => moat.connected ? lines.flatMap(bank=>siteDryBankParts(bank,moat.footprint)) : lines,
+    wallBanks = moat.connected && district ? [...atMoat(district.wallBanks ?? district.banks),...banks] : null;
   let faces = annulus.faces;
   if (moat.connected && district && includeTerrain) {
     const cells = Math.sqrt(district.index.length),
@@ -367,10 +436,10 @@ function addSiteMoat(mesh, terrain, moat, annulus, district, water, { showWater,
     });
   }
   if ((includeTerrain || includeCanalBanks) && district) addSiteWater(mesh, terrain, {
-    ...district, banks: moat.connected ? district.banks.flatMap((bank) => siteDryBankParts(bank, moat.footprint)) : district.banks,
-    artBanks: moat.connected ? district.artBanks?.flatMap(bank => siteDryBankParts(bank, moat.footprint)) : district.artBanks
+    ...district, banks:atMoat(district.banks), wallBanks:wallBanks ?? district.wallBanks,
+    artBanks:district.artBanks ? atMoat(district.artBanks) : null
   }, { showWater, canalDepth, waterColour: moat.connected ? color : undefined, winter, iceOpening,
     banksOnly: !includeTerrain, canalWallDetail, canalGraffiti, graffitiSite, cleanBanks });
-  addSiteWater(mesh, terrain, { banks, faces }, { showWater, canalDepth: depth, waterColour: color, moat: true, winter,
+  addSiteWater(mesh, terrain, { banks, faces, wallBanks }, { showWater, canalDepth: depth, waterColour: color, moat: true, winter,
     canalWallDetail, canalGraffiti: canalGraffiti && moat.connected });
 }

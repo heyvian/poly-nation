@@ -85,21 +85,22 @@ function rationaleSiteViews(scene, site, slide) {
     timber = inside('Laminated mast and timber bridge soffits',
       [placed.r*.32*Math.cos(climbAngle+1),firstFloor+1.64,placed.r*.32*Math.sin(climbAngle+1)],
       [0,firstFloor+(placed.roofPlan.y-firstFloor)*.41,0],78),
-    planting = slide === 'dr11' && [2,1,3,4,0,5].map(f=>atriumIrrigatedPlanter(placed,f,climb)).find(Boolean),
+    planting = slide === 'dr11' && placed.layers.map((_,f)=>atriumIrrigatedPlanter(placed,f,climb))
+      .filter(Boolean).sort((a,b)=>b.drop-a.drop)[0],
     plantedWall = planting && inside('Atrium wall · timber, clay and irrigated planting',
-      polar(placed.r-5.2,planting.angle-.27,planting.base+2.24),
-      polar(placed.r-.14,planting.angle-.035,planting.base+1.84),64),
+      polar(placed.r-3.6,planting.angle-.08,planting.base+1.76),
+      polar(placed.r-.43,planting.angle,planting.base+planting.height-planting.drop*.40),68),
     glazedRoom = slide === 'dr11' && placed.rooms.map(room=>{
       const detail = coreProgrammePlans(placed).get(room), storey = buildStorey(placed,room.f),
         entry = room.facadeFacing && (!room.sharedLobby || detail?.directEntry) ?
           Math.min(.6/room.r,(room.end-room.start)*.28) : 0,
-        window = coreRoomWindow(placed,room,detail?.use,storey,entry,climb);
-      return window && {window,base:storey.base};
-    }).find(room=>room?.window.style === 'bay'),
+        window = coreRoomWindows(placed,room,detail?.use,storey,entry,climb).find(w=>w.projection);
+      return window && {window,base:storey.base,library:detail.use==='library'};
+    }).filter(Boolean).sort((a,b)=>Number(b.library)-Number(a.library) || b.window.projection-a.window.projection)[0],
     bayWindow = glazedRoom && (() => {
       const {window,base} = glazedRoom, angle = (window.start+window.end)/2;
       return inside('Projected window bay · view into a core room',
-        polar(placed.r-5.4,angle+.23,base+1.73),polar(placed.r-.32,angle,base+1.60),68);
+        polar(placed.r-3.9,angle+.10,base+1.63),polar(placed.r-.54,angle,base+1.60),67);
     })(),
     backRing = shot('Rear elevation and module stacks',world([0,placed.roofPlan.y*.48,0]),
       placed.R+13,placed.lobby.angle+bearing+2.78,.38,false),
@@ -319,7 +320,8 @@ function initRationalePresentation(root, inputs) {
       if (winter.renderer) paintWebGL(winterCanvas,winter.context,winter.renderer,view,winterCanvas,.80);
       else if (winter.fallback) {
         winter.scene.mesh.orbitPivot = mesh.orbitPivot;
-        paintSoftware(winter.scene.mesh,winter.fallback,camera,winterCanvas,1);
+        const zoom = half/baseViewHalf(winter.scene.mesh,camera,aspect());
+        paintSoftware(winter.scene.mesh,winter.fallback,{...camera,zoom},winterCanvas,1);
       }
       frameSplit();
     }
@@ -366,38 +368,54 @@ function initRationalePresentation(root, inputs) {
     if (fallback) fallback.canvas.style.clipPath = '';
   }
 
-  function setupLook(look = {}) {
+  function setupLook(look = {}, restartCue = true) {
     const compare = Boolean(look.season_compare && site?.plan), master = compare ? {...look,season:'summer'} : look,
-      conditions = siteWorkspace.renderConditions(undefined,master), {model,assignments} = inputs(),
+      conditions = siteWorkspace.renderConditions(undefined,master),
       {daylight,interior} = openRenderWorkspace.exportDesign();
-    const extent = compare ? 'parcel' : 'district';
-    if (scene.conditions.winter !== conditions.winter || scene.presentationExtent !== extent) {
+    const extent = compare ? 'parcel' : 'district',
+      lighting = [conditions.date,conditions.minutes,conditions.weather,conditions.winter,daylight,interior].join('/'),
+      rebuild = scene.conditions.winter !== conditions.winter || scene.presentationExtent !== extent,
+      relight = rebuild || lighting !== lightKey;
+    if (!restartCue && !relight) return;
+    if (rebuild) {
+      const {model,assignments} = inputs(), pivot = modelViewPivot(scene.mesh),
+        half = modelProjection(scene.mesh,camera,aspect()).half;
       scene = buildRenderScene(model,assignments,{extent,gpu:Boolean(renderer),conditions,presentationStudy:true});
       scene.presentationExtent = extent;
       scene.districtWide = true;
+      scene.mesh.orbitPivot = pivot;
+      camera.zoom = half/baseViewHalf(scene.mesh,camera,aspect());
       prepareCompanionMotion(scene.mesh,scene.placed,context,renderer,scene.cut,scene.district);
     }
-    scene.conditions = conditions;
     const light = (target, climate) => {
+      target.conditions = climate;
       target.mesh.renderLighting.roofTransmission = renderRoofTransmission(climateEnvelope(target.placed,climate.winter),climate.light);
       lightRenderScene(target.mesh,climate,daylight/100,interior/100);
     };
-    light(scene,conditions);
-    if (compare && !winter) {
-      adjust.hidden = winterPane.hidden = seasonTags.hidden = false;
-      const gl = winterCanvas.getContext('webgl',{antialias:false,alpha:false}), winterRenderer = createWebGLRenderer(gl),
-        winterConditions = siteWorkspace.renderConditions(undefined,{...master,season:'winter'}),
-        winterScene = buildRenderScene(model,assignments,{extent,gpu:Boolean(winterRenderer),conditions:winterConditions});
-      winter = {scene:winterScene,context:gl,renderer:winterRenderer,fallback:winterRenderer ? null : createSoftwareRenderer(winterCanvas),
-        crowdSource:scene.mesh.sitePopulation};
-      winterScene.mesh.siteVisitorMotion = null;
-      siteWorkspace.mirrorSeasonalPopulation(scene.mesh,winterScene.mesh);
-      prepareCompanionMotion(winterScene.mesh,winterScene.placed,gl,winterRenderer,winterScene.cut,winterScene.district);
-      light(winterScene,winterConditions);
-    } else if (!compare) releaseWinter();
-    conditionsLabel.textContent = compare ? 'Matched time · Shared crowd and camera' : scene.district
-      ? `${conditions.winter ? 'Winter' : 'Summer'} · ${conditions.clock} · ${siteWeatherLabel(conditions.weather,conditions.winter)}`
-      : 'Current building · site terrain unavailable';
+    if (relight) light(scene,conditions);
+    if (compare) {
+      const winterConditions = siteWorkspace.renderConditions(undefined,{...master,season:'winter'});
+      if (!winter) {
+        const {model,assignments} = inputs(), gl = winterCanvas.getContext('webgl',{antialias:false,alpha:false}),
+          winterRenderer = createWebGLRenderer(gl), winterScene = buildRenderScene(model,assignments,
+            {extent,gpu:Boolean(winterRenderer),conditions:winterConditions,presentationStudy:true});
+        winter = {scene:winterScene,context:gl,renderer:winterRenderer,fallback:winterRenderer ? null : createSoftwareRenderer(winterCanvas),
+          crowdSource:scene.mesh.sitePopulation};
+        winterScene.mesh.siteVisitorMotion = null;
+        siteWorkspace.mirrorSeasonalPopulation(scene.mesh,winterScene.mesh,winterScene.motion);
+        prepareCompanionMotion(winterScene.mesh,winterScene.placed,gl,winterRenderer,winterScene.cut,winterScene.district);
+        adjust.hidden = winterPane.hidden = seasonTags.hidden = false;
+        light(winterScene,winterConditions);
+      } else if (relight) {
+        light(winter.scene,winterConditions);
+      }
+    } else if (winter) releaseWinter();
+    lightKey = lighting;
+    if (!scene.mesh.dockStudy || restartCue)
+      conditionsLabel.textContent = compare ? 'Matched time · Shared crowd and camera' : scene.district
+        ? `${conditions.winter ? 'Winter' : 'Summer'} · ${conditions.clock} · ${siteWeatherLabel(conditions.weather,conditions.winter)}`
+        : 'Current building · site terrain unavailable';
+    if (!restartCue && !rebuild) return;
     scene.mesh.dockStudy = null;
     if (scene.motion) {
       const route = look.firehall_response && scene.motion.dispatch && fitFirehallResponse(scene.placed.sitePlan,scene.motion.features);
@@ -571,23 +589,25 @@ function initRationalePresentation(root, inputs) {
       const rebuild = source !== model || key !== next || !scene;
       if (rebuild) {
         releaseWinter();
-        const selectedLook = published.slides[id]?.views?.[0]?.look ?? looks[id] ?? {};
-        const extent = selectedLook.season_compare ? 'parcel' : 'district';
+        lightKey = null;
+        site = siteWorkspace.phase3Plan(model);
+        const savedLook = published.slides[id]?.views?.[0],
+          selectedLook = savedLook ? {...looks[id],...savedLook.look} :
+            id === 'drParcel4' && site.plan ? looks.seasonComparison : looks[id],
+          compare = selectedLook?.season_compare && site.plan,
+          extent = compare ? 'parcel' : 'district';
         scene = buildRenderScene(model,assignments,{extent,gpu:Boolean(renderer),presentationStudy:true,
-          conditions:siteWorkspace.renderConditions(undefined,selectedLook)});
+          conditions:siteWorkspace.renderConditions(undefined,compare ? {...selectedLook,season:'summer'} : selectedLook)});
         scene.presentationExtent = extent;
         scene.districtWide = true;
         source = model;
         key = next;
-        site = siteWorkspace.phase3Plan(model);
         prepareCompanionMotion(scene.mesh,scene.placed,context,renderer,scene.cut,scene.district);
       }
       panel.dataset.liveState = 'ready';
       if (rebuild || id !== slideId) chooseTopic(id,!rebuild);
       else {
-        const conditions = siteWorkspace.renderConditions(undefined,current?.look), {daylight,interior} = openRenderWorkspace.exportDesign(),
-          lighting = [conditions.date,conditions.minutes,conditions.weather,daylight,interior].join('/');
-        if (lighting !== lightKey && !travel) { lightKey = lighting; setupLook(current?.look); }
+        if (!travel) setupLook(current?.look,false);
         present();
       }
     } catch (error) {
@@ -671,7 +691,7 @@ function initRationalePresentation(root, inputs) {
         siteWorkspace.animateSeasonalScene(now,winter.scene.mesh,winter.scene.motion,winter.context,winter.renderer,winter.scene.cut);
         if (winter.crowdSource !== scene.mesh.sitePopulation) {
           winter.crowdSource = scene.mesh.sitePopulation;
-          siteWorkspace.mirrorSeasonalPopulation(scene.mesh,winter.scene.mesh);
+          siteWorkspace.mirrorSeasonalPopulation(scene.mesh,winter.scene.mesh,winter.scene.motion);
           updateScenePopulation(winter.scene.mesh,winter.context,winter.renderer,winter.scene.cut,true);
         }
       }

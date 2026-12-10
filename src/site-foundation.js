@@ -1199,7 +1199,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
   }
   mesh.guardDetail = true;
   if (plan.groundCanalBridge) drawGroundCanalBridge(mesh, model, plan, atrium);
-  drawCanalAtriumEnclosure(mesh, plan, winter);
+  drawCanalAtriumEnclosure(mesh, model, plan, winter);
   drawSiteModuleBerth(mesh, plan, winter, !movingBarge);
   drawPumphousePlaza(mesh, plan, winter);
   drawSiteRinseWells(mesh, plan);

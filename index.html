@@ -6,7 +6,7 @@
 /* Keep inactive views out of the layout, including with a cached app stylesheet. */
 .drawing-workspace[hidden], .live-project-views > [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="assets/styles/laboratory.css?v=explore-navigation">
+<link rel="stylesheet" href="assets/styles/laboratory.css?v=project-credits">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=review-question">
 <link rel="stylesheet" href="assets/styles/climate.css?v=fitted-climate-drawings"><link rel="stylesheet" href="assets/styles/print-kit.css"></head><body>
 <div id="appWorking" class="app-working" hidden>
@@ -67,6 +67,7 @@
   <button id="exportRhinoScript" title="Offline alternative: run this generated Python script inside Rhino">Rhino script</button>
   <div class="menu-label">Desktop app</div>
   <a id="windowsStudioDownload" href="https://github.com/heyvian/poly-nation/tree/desktop-distribution" target="_blank" rel="noopener">Download Windows Studio</a>
+  <button id="openProjectCredits" type="button" aria-haspopup="dialog" aria-controls="projectCredits">Credits</button>
  </div>
 </details><span aria-live="polite" id="exportStatus" role="status"></span><span class="credit" id="saveStatus" style="align-self:center"></span></div></header>
 <dialog id="settingsSearchDialog" class="settings-search" aria-labelledby="settingsSearchTitle">
@@ -77,6 +78,13 @@
  <input id="settingsSearchInput" type="search" aria-label="Search settings" placeholder="Solar panels, winter, dock structure…" autocomplete="off" autofocus>
  <p id="settingsSearchStatus" role="status"></p>
  <ul id="settingsSearchResults" aria-label="Matching settings"></ul>
+</dialog>
+<dialog id="projectCredits" class="settings-search" aria-labelledby="projectCreditsTitle">
+ <div class="settings-search-heading">
+  <h2 id="projectCreditsTitle">Credits</h2>
+  <form method="dialog"><button type="submit">Close</button></form>
+ </div>
+ <div id="projectCreditsEntries" aria-live="polite"></div>
 </dialog>
 <!-- The topology map keeps spatial relationships visible while the designer tests the annular plan. -->
 <div class="layout" id="massingPhase"><aside id="design-panel"><div class="topology-persistent" id="program-panel-0">
@@ -1761,7 +1769,11 @@
 <section id="printPhase" aria-labelledby="printTitle" hidden>
  <header class="print-heading">
   <div><h2 id="printTitle" tabindex="-1">3D Print</h2><p>Generate a model kit for the Bambu Lab X1 Carbon.</p></div>
-  <button id="printDownloadKit" class="print-primary" type="button" disabled>Download kit</button>
+  <div class="actions">
+   <button id="printDownloadKit" class="print-primary" type="button" disabled>Download kit</button>
+   <button id="printDownloadGuide" type="button" disabled>Assembly guide PDF</button>
+   <button id="printDownloadLaser" type="button" disabled>Laser-cut files</button>
+  </div>
  </header>
  <div class="print-layout">
   <aside class="print-controls" aria-label="Print settings">
@@ -1807,6 +1819,7 @@
     </div>
     <details id="printAssemblyGuide" class="print-guide">
      <summary>Assembly and print notes</summary>
+     <p>The kit ZIP includes the assembly guide PDF. Assembly and Structure also include cutter files when the printed openings can take clear-sheet inserts.</p>
      <ol id="printInstructions"></ol>
      <ul id="printWarnings" hidden></ul>
     </details>
@@ -1818,9 +1831,10 @@
 <script defer src="src/app-working.js"></script>
 <script defer src="src/model.js?v=closer-slide"></script>
 <script defer src="src/geometry.js?v=waterslide-shell"></script>
-<script defer src="src/population-geometry.js?v=20261204-swings"></script>
-<script defer src="src/atrium-heat.js?v=atrium-materials"></script>
-<script defer src="src/atrium-landscape.js?v=20261204-core-room-openings"></script>
+<script defer src="src/casual-walk.js?v=mixamo-standard-walk"></script>
+<script defer src="src/population-geometry.js?v=explorer-visitor-detail"></script>
+<script defer src="src/atrium-heat.js?v=atrium-windows"></script>
+<script defer src="src/atrium-landscape.js?v=atrium-windows"></script>
 <script defer src="src/climbing.js"></script>
 <script defer src="src/module-crane.js"></script>
 <script defer src="src/crane-cycle-rig.js"></script>
@@ -1840,6 +1854,7 @@
 <script defer src="src/render-shadows.js"></script>
 <script defer src="src/site-weather.js"></script>
 <script defer src="src/lab-ui.js?v=clear-bow-materials"></script>
+<script defer src="src/project-credits.js"></script>
 <script defer src="src/materials-catalog.js"></script>
 <script defer src="src/drawing-geometry.js?v=20261204-material-intensity"></script>
 <script defer src="src/connection-details.js"></script>
@@ -1850,9 +1865,9 @@
 <script defer src="src/rationale-origins.js"></script>
 <script defer src="src/dock-study.js"></script>
 <script defer src="src/rationale.js?v=review-question"></script>
-<script defer src="src/rationale-presentation.js?v=review-question"></script>
+<script defer src="src/rationale-presentation.js?v=atrium-windows"></script>
 <script defer src="src/drawings.js?v=20261204-material-intensity"></script>
-<script defer src="src/build.js?v=atrium-materials"></script>
+<script defer src="src/build.js?v=atrium-windows"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/site/calgary-bow-near.js?v=connected-reaches"></script>
 <script defer src="assets/data/west-village-circulation.js"></script>
@@ -1861,10 +1876,10 @@
 <script defer src="src/site-canal-graffiti.js"></script>
 <script defer src="src/site-canal-murals.js"></script>
 <script defer src="src/site-canal-street-art.js"></script>
-<script defer src="src/site-water.js?v=four-metre-panels"></script>
+<script defer src="src/site-water.js?v=canal-corner-joints"></script>
 <script defer src="src/site-circulation.js?v=20261204-path-joints"></script>
 <script defer src="src/calgary-context.js?v=clear-bow-materials"></script>
-<script defer src="src/site-terrain.js?v=clean-grades"></script>
+<script defer src="src/site-terrain.js?v=atrium-canal-joints"></script>
 <script defer src="src/site-boat-hall.js?v=firehall-launch"></script>
 <script defer src="src/site-module-berth.js"></script>
 <script defer src="src/site-gantry-boarding.js"></script>
@@ -1884,20 +1899,21 @@
 <script defer src="src/site-rinse-parks.js"></script>
 <script defer src="src/site-canal-life.js"></script>
 <script defer src="src/site-placed-plazas.js"></script>
-<script defer src="src/site-foundation.js?v=20261204-section-arrows"></script>
+<script defer src="src/site-foundation.js?v=atrium-canal-joints"></script>
 <script defer src="src/site-subgrade.js"></script>
-<script defer src="src/atrium-envelope.js?v=20261204-solar-fins"></script>
+<script defer src="src/atrium-envelope.js?v=atrium-canal-joints"></script>
 <script defer src="src/site.js?v=firehall-launch"></script>
 <script defer src="src/materials.js"></script>
-<script defer src="src/climate.js?v=fitted-climate-drawings"></script>
+<script defer src="src/climate.js?v=atrium-windows"></script>
 <script defer src="src/print-geometry.js"></script>
 <script defer src="src/print-building.js"></script>
 <script defer src="src/print-atrium.js"></script>
 <script defer src="src/print-gantry.js"></script>
-<script defer src="src/print-package.js"></script>
-<script defer src="src/print-workspace.js"></script>
+<script defer src="src/print-package.js?v=assembly-guide"></script>
+<script defer src="src/print-guide.js"></script>
+<script defer src="src/print-workspace.js?v=assembly-guide"></script>
 <script defer src="src/settings-search.js?v=20261204-sheet-formats"></script>
-<script defer src="src/explore-ground.js?v=explore-cameras"></script>
+<script defer src="src/explore-ground.js?v=atrium-canal-joints"></script>
 <script defer src="src/explore-access.js?v=20261204-core-room-openings"></script>
 <script defer src="src/explore-rides.js?v=20261204-swings"></script>
 <script defer src="src/explore-video.js?v=20261204-hyperlapse-review"></script>

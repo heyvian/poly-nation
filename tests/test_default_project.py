@@ -36,6 +36,53 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         }''')
 
     check_defaults()
+    atrium = page.evaluate('''() => {
+      const {model:placed,plan,bearing} = siteWorkspace.phase3Plan(model),
+        windows = climateRoomWindows(placed).flat(), outline = coreOutline(placed),
+        plants = placed.layers.map((_,f)=>atriumIrrigatedPlanter(placed,f)).filter(Boolean),
+        floor = buildStorey(placed,0), wall = {...meshBuilder(),extent:placed.R,H:floor.soffit};
+      wall.mark('Assembly_Room_Partitions_1');
+      wall.sector(placed.r,placed.r+.12,0,TAU,floor.base,floor.soffit-floor.base,rgb('#c4b7a1'));
+      const options = {position:plan.position,bearing,water:plan.water,
+          model:placed,supportPlan:plan,includeTerrain:false,includeFoundations:false,includeDistrictPaths:false,
+          includeContextBuildings:false,showWater:false},
+        placedMesh = siteAssemblyMesh(wall,plan.terrain,{...options,buildingCoordinates:true}),
+        walk = {...meshBuilder(),extent:placed.R,H:floor.soffit};
+      drawGreenhouseGround(walk,placed,floor.base);
+      const landing = siteAssemblyMesh(walk,plan.terrain,options), canal = plan.canalAtrium,
+        {point,stair,approach,dry} = canal.portal,
+        {half,railInner,railOuter} = CANAL_DOCK_LANDING;
+      drawCanalAtriumEnclosure(landing,placed,plan);
+      const guard = exploreGround(landing),
+        blocks = (along,across) => {
+          const [x,y,z] = point(along,across);
+          return guard.blocked(x,z,y);
+        },
+        atCorner = point(stair.side*(half-.14),-.72);
+      const solidCorner = guard.surface(atCorner[0],atCorner[2],atCorner[1]);
+      const bays = windows.filter(w=>w.projection), connectorIndex = landing.groups.findIndex(g=>
+        g.layer==='Site_Canal_Atrium_Walk_Connector'),
+        connector = landing.solid.slice(landing.groups[connectorIndex].solid,landing.groups[connectorIndex+1].solid);
+      return {
+        intactWalls: wall.solid.length>0 && placedMesh.solid.length===wall.solid.length,
+        openCanal: canal.residualOpenArea>10 && canal.banks.length>0,
+        flush: connector.every((v,i)=>i%10!==1 || v===plan.floor) &&
+          [[approach[0],plan.floor,approach[1]],[dry[0],plan.floor,dry[1]],point(0,-.72)].every(([x,y,z])=>{
+            const surface = guard.surface(x,z,y);
+            return surface!==null && Math.abs(surface-y)<1e-6;
+          }),
+        solidCorner: solidCorner!==null && Math.abs(solidCorner-plan.floor)<.02,
+        guards: ['Bank','Landing','Stair'].every(kind=>landing.groups.some(g=>g.layer==='Site_Canal_Atrium_'+kind+'_Guards')) &&
+          blocks(stair.side*half,railInner) && blocks(stair.side*half,railOuter) &&
+          !blocks(stair.side*(half-.16),(railInner+railOuter)/2),
+        windows: windows.length>=35 && new Set(windows.map(w=>w.style)).size===6 &&
+          bays.length>=5 && new Set(bays.map(w=>w.shape)).size===2 &&
+          bays.every(w=>coreRoomBayFaces(w.radius,w,outline?.point ?? wall.ringPoint).length===4),
+        plants: plants.filter(p=>p.cascade).length>=2 && plants.some(p=>p.drop>3) && plants.some(p=>p.drop<2)
+      };
+    }''')
+    assert all(atrium.values()), atrium
+
     assert page.evaluate('''() => {
       const site = siteWorkspace.phase3Plan(model), parks = site.fitted.rinseParks,
         [main, smaller] = parks;
@@ -108,6 +155,18 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
             courses.at(-1).bottom <= -8 && courses.every(c => SITE_CANAL_PANEL_HEIGHTS.includes(c.height));
         }) && closed.length === 1 && closed[0][0] === 1;
     }'''), 'Canal stems use one 4 m stock width and keep their joints aligned through crops and access cuts'
+    assert page.evaluate('''() => {
+      const line = [[0,0,0],[12,0,0]], bank = {line},
+        cropped = {line:[[1,0,0],[10,0,0]],originalLine:line,wallLine:line},
+        water = siteFoundationWater({proposed:[[[8,-3],[15,-3],[15,3]],[[8,-3],[15,3],[8,3]]]},[0,0],20),
+        adjacent = {line:[[8,0,0],[8,0,4]]},
+        joints = siteCanalBankJoints([...siteDryBankParts(bank,water),adjacent]),
+        terrain = {size:100,count:2,datum:0,elevations:[2,2,2,2]}, bed = ([x,,z]) => [x,-2,z],
+        panel = siteCanalPanels(terrain,siteDryBankParts(cropped,water),bed,joints).at(-1),
+        neighbour = siteCanalPanels(terrain,[adjacent],bed,joints)[0];
+      return panel.to === 8 && !panel.capEnd && !neighbour.capStart &&
+        Math.hypot(...sub(panel.profile(panel.to,0,-.7),neighbour.profile(neighbour.from,0,-.7))) < 1e-8;
+    }'''), 'Cropped retaining walls keep a shared corner profile at a connected moat'
     assert page.evaluate('''() => {
       const { fitted, plan } = siteWorkspace.phase3Plan(model), mesh = meshBuilder();
       if (!fitted?.wheel) return false;

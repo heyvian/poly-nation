@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Poly Nation · Facial motion lab</title>
+<link rel="stylesheet" href="lab.css">
+<script defer src="mesh-view.js"></script>
+<script type="module" src="capture.mjs"></script></head>
+<body>
+<header><h1>Facial motion lab</h1><p>Capture on this computer and inspect the original timing and channels.</p></header>
+<main>
+<section class="controls">
+  <label>Performance file <input id="file" type="file" accept="video/*,.json,.csv"></label>
+  <button id="sample">Load recording sample</button>
+  <button id="camera">Record webcam</button>
+  <button id="capture">Track video</button>
+  <button id="save" disabled>Save motion JSON</button>
+  <label>Analysis rate <input type="number" id="fps" min="10" max="60" value="30"></label>
+  <label>Neutral interval (s) <input type="number" id="neutral" min="0" max="8" step=".1" value="0"></label>
+  <label><input id="mirrored" type="checkbox"> Input is mirrored</label>
+</section>
+<p role="status" id="status"></p>
+<section class="transport">
+  <button id="back" aria-label="Previous capture frame">←</button><button id="play">Play</button><button id="next" aria-label="Next capture frame">→</button>
+  <input id="timeline" type="range" min="0" max="0" value="0" aria-label="Capture frame"><output id="time"></output>
+  <label>Speed <select id="speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+</section>
+<section class="panels">
+  <article><h2>A. Source recording</h2><div class="overlay"><video id="video" playsinline></video><canvas id="landmark"></canvas></div>
+    <label><input id="landmarks" type="checkbox" checked> Landmarks</label></article>
+  <article><h2>B. Poly Nation study</h2><canvas id="target" width="640" height="520"></canvas>
+    <p id="targetNote"></p></article>
+  <article><h2>C. Previous Studio expression</h2><canvas id="legacy" width="640" height="520"></canvas><p id="legacyNote"></p></article>
+</section>
+<section class="controls" aria-label="Face inspection">
+  <label>Camera angle <select id="angle"><option value="0">Front</option><option value="35">Three-quarter</option><option value="90">Profile</option></select></label>
+  <label>Projection <select id="projection"><option value="ortho">Orthographic</option><option value="perspective">Perspective</option></select></label>
+  <label>Light <input id="light" type="range" min=".65" max="1.35" value="1" step=".05"></label>
+  <label>Mesh view <select id="inspect"><option value="skin">Textured skin</option><option value="wire">Wireframe</option><option value="pivots">Anatomical pivots</option></select></label>
+  <label>Expression study <select id="expression"><option value="capture">Recorded performance</option><option value="individual">Individual controls</option></select></label>
+</section>
+<details id="shapeDetails"><summary>Blendshape controls</summary><div class="controls" id="shapes"></div><button id="resetShapes">Reset shapes</button></details>
+<section class="evidence">
+  <article><h2>Capture channels</h2><dl id="quality"></dl></article>
+  <article><h2>Blendshape coefficients</h2><label>Channel <select id="channel"></select></label>
+    <canvas id="graph" width="760" height="200"></canvas><p>Gray shows capture data. Green shows calibrated data.</p></article>
+</section>
+</main>
+</body>
+</html>

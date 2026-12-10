@@ -220,6 +220,7 @@ function planAtriumClimbing(model) {
     corners = Math.ceil(TAU*r/0.80), margin = 0.13;
   if (height < 2.1) return null;
   let best = null, score = -Infinity;
+  const localOverhangs = [];
   for (const width of widths) {
     const half = (width/2+0.24)/(r-1.8), count = Math.ceil(height/0.28),
       samples = Array.from({length:count+1},(_,i)=>base+height*i/count);
@@ -265,14 +266,23 @@ function planAtriumClimbing(model) {
         pipeBonus = nearby.some(({kind})=>kind==='main') ? 2.35 : nearby.some(({kind})=>kind==='branch') ? 1.45 : 0;
       if (reach<2.1 || coverage<0.67) continue;
       const rank = reach+width*0.73+coverage*1.8+pipeBonus+faceLength*0.20;
+      const fit = { pad,rows,base,top,width,bands:nearby };
       if (rank>score) {
-        best = { pad,rows,base,top,width,bands:nearby };
+        best = fit;
         score = rank;
       }
+      if (nearby.length && faceLength >= 2*reach/3) localOverhangs.push({ fit, rank });
     }
   }
-  atriumClimbs.set(model,best);
-  return best;
+  // Keep the overhangs local when that profile can reach to within one storey of the taller fit.
+  let selected = best, overhangScore = -Infinity;
+  for (const { fit, rank } of localOverhangs) {
+    if (fit.top < best.top-pitch || rank <= overhangScore) continue;
+    selected = fit;
+    overhangScore = rank;
+  }
+  atriumClimbs.set(model,selected);
+  return selected;
 }
 
 // Cut only the ends of bed rows that touch the new belay pad.

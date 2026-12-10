@@ -157,8 +157,10 @@ function siteLandscapeFit(model, plan, features, registration) {
 
 // Add small sunlit and dry blades at eye level along planted verges. Sampling
 // after the paths and banks have fitted keeps the walking surface clear.
-function drawSiteVergeGrass(mesh, plan, layout, seed) {
+function drawSiteVergeGrass(mesh, plan, layout, seed, explore = false) {
   const sample = random(seed ^ 0xa53c9e47), tones = ['#657c48','#809255','#929c59','#a49d69'].map(rgb);
+  const stems = rgb('#787c50'), seedheads = rgb('#b8a97a'), leaves = rgb('#68834e');
+  let budget = explore ? 7400 : Infinity;
   mesh.mark('Site_Verge_Grass','Sparse summer grass on the dry edges of the public path');
   for (const path of siteDistrictReroutedVectors(layout.network,plan.reroute).paths) {
     const route = siteDistrictRoute(path.points);
@@ -168,8 +170,12 @@ function drawSiteVergeGrass(mesh, plan, layout, seed) {
       for (const side of [-1,1]) {
         const edge = side*(path.width/2 + 0.75 + sample()*0.95);
         for (let clump = 0; clump < 3; clump++) {
+          if (budget <= 0) return;
           const p = route.at(station+sample()*0.85,edge+side*sample()*0.64);
           if (!layout.clear(p,0.19)) continue;
+          const close = explore && Math.hypot(p[0]-plan.position[0],p[1]-plan.position[1]) < 67,
+            stalk = close && sample() < .18;
+          budget -= stalk ? 9 : 5;
           for (let i = 0; i < 5; i++) {
             const angle = sample()*TAU, x = p[0]+(sample()-.5)*.24, z = p[1]+(sample()-.5)*.24,
               y = siteTerrainHeight(plan.terrain,x,z)-0.017, width = .016+sample()*.018, height = .09+sample()*.17,
@@ -177,6 +183,13 @@ function drawSiteVergeGrass(mesh, plan, layout, seed) {
               shade = tones[Math.floor(sample()*tones.length)];
             mesh.tri([x-dz*width,y,z+dx*width],[x+dz*width,y,z-dx*width],
               [x+dx*lean,y+height,z+dz*lean],shade);
+          }
+          if (stalk) {
+            const [x,z] = p, y = siteTerrainHeight(plan.terrain,x,z), h = .29+sample()*.18, lean = .05;
+            mesh.tri([x-.007,y,z],[x+.007,y,z],[x+lean,y+h,z+.032],stems);
+            mesh.tri([x,y+h*.35,z],[x+.033,y+h*.44,z+.015],[x+.087,y+h*.46,z+.06],leaves);
+            mesh.tri([x+.043,y+h-.033,z+.026],[x+.075,y+h-.011,z+.040],[x+.066,y+h+.043,z+.036],seedheads);
+            mesh.tri([x+.053,y+h-.033,z+.008],[x+.058,y+h-.01,z+.050],[x+.066,y+h+.043,z+.036],seedheads);
           }
         }
       }

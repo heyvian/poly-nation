@@ -52,7 +52,8 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     expect(circulation).to_contain_text('Bridge-end stairs')
     expect(circulation.locator('[data-circulation-role="module"]').first).to_have_attribute('fill', '#eef0eb')
     expect(circulation.locator('[data-circulation-role="lobby"]').first).to_be_attached()
-    expect(sheets.locator('img[data-project-image="atrium-section"]')).to_have_attribute('data-project-source', 'live')
+    for section in ['atrium-canal-section.webp', 'atrium-canal-cross-section.webp']:
+        expect(sheets.locator(f'img[src$="/{section}"]')).to_have_count(1)
     for prefix, count in [('2D2 /', 2), ('3B2 / EX', 2), ('3B2 / INT 0', 2), ('3B3 /', 4)]:
         assert sum(code.startswith(prefix) for code in codes) == count
     expect(sheets.first).to_contain_text('Awaiting photographs')
@@ -65,8 +66,12 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     expect(sheets.locator('xpath=self::*[@data-phase3-code="3C / PANEL"]').locator('image[data-project-source]')).to_have_attribute('data-project-source', 'plan')
 
     page.locator('#phase3EvidenceCategory').select_option('materials')
-    page.locator('#phase3EvidenceFiles').set_input_files(ROOT / 'assets/rationale/design-sketches.webp')
-    expect(page.locator('#phase3EvidenceStatus')).to_contain_text('1 photo in this category')
+    sketch = ROOT / 'assets/rationale/design-sketches.webp'
+    page.locator('#phase3EvidenceFiles').set_input_files([
+        {'name': 'invalid.webp', 'mimeType': 'image/webp', 'buffer': b'not an image'},
+        {'name': sketch.name, 'mimeType': 'image/webp', 'buffer': sketch.read_bytes()},
+    ])
+    expect(page.locator('#phase3EvidenceStatus')).to_contain_text('1 of 2 photos could be opened.')
     expect(sheets).to_have_count(0)
     expect(print_button).to_be_disabled()
     expect(generate_button).to_be_enabled()

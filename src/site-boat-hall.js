@@ -1025,6 +1025,17 @@ function drawSiteFireboat(mesh, bay, center, offset, hullLevel, winter = false) 
     part(-2.78,0,.65,.76,.03,1.00,deck);
     part(-4.68,0,.61,1.05,.058,.52,dark);
     for (const cross of [-.36,-.18,0,.18,.36]) part(-4.68,cross,.67,.035,.017,.43,steel);
+    if (mesh.exploreDetail) {
+      for (const side of [-1,1]) {
+        // Coiled hose on an open deck reel and the textured side step.
+        const reel = (i,r) => [-3.25+Math.cos(i*TAU/10)*r,side*.87,.96+Math.sin(i*TAU/10)*r];
+        for (let i=0;i<10;i++) tube(reel(i,.151),reel(i+1,.151),.036,signal);
+        for (const s of [-.88,-.79,-.70,-.61,-.52]) part(s,side*1.54,.634,.23,.018,.026,dark);
+        for (const h of [1.08,1.16,1.24]) tube([-.18,side*1.343,h],[.19,side*1.343,h],.024,dark);
+        tube([1.91,side*.17,2.86],[1.91,side*.17,3.09],.022,steel);
+      }
+      for (const s of [-2.99,-2.61]) tube([s,-.11,.688],[s,.11,.688],.023,steel);
+    }
 }
 
 // Cut the roof plate around glazed lanterns. The sloping opaque half sheds

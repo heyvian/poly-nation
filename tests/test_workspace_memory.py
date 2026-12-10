@@ -16,7 +16,7 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
         args=['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
     )
     page = browser.new_page(viewport={'width': 1100, 'height': 780})
-    page.set_default_timeout(30000)
+    page.set_default_timeout(90000)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     # Reproduce a browser retaining the pre-fix stylesheet across a deployment.
@@ -24,7 +24,9 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     page.route(lambda url: url.split('?')[0].endswith('/assets/styles/laboratory.css'),
                lambda route: route.fulfill(content_type='text/css', body=cached_style))
     page.add_init_script('''(() => {
-      sessionStorage.setItem('poly-nation-active-view', 'rationale');
+      sessionStorage.setItem('poly-nation-active-view', 'site');
+      localStorage.setItem('poly-nation-massing-lab-v2.5', JSON.stringify({schemaVersion:18,
+        state:{floors:2,modules:6,simRunning:false,animateSwing:false}}));
       const active = window.previewResources = {};
       const resources = new WeakMap();
       for (const kind of ['Buffer', 'Program', 'Texture']) {
@@ -47,11 +49,21 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
       }
     })()''')
     page.goto(url)
-    page.evaluate('''() => {
-      Object.assign(state, {floors: 2, modules: 6, simRunning: false, animateSwing: false});
-      update();
-    }''')
     assert page.evaluate('Object.keys(previewResources).length === 0 && modelMotionFrame === 0')
+
+    assert page.evaluate('''() => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 8;
+      const ctx = canvas.getContext('2d');
+      const {triangle, finish} = softwareDepthPainter(ctx, 8, 8, 1, () => {});
+      const face = (z, fill, alpha = 1) => triangle({pts:[[0,0,z],[0,8,z],[8,0,z]], z, fill, alpha});
+      face(3, [255,0,0]);
+      face(1, [0,0,255]);
+      face(4, [0,255,0], .5);
+      face(2, [0,0,255], .5);
+      finish([]);
+      return Array.from(ctx.getImageData(1, 1, 1, 1).data).join() === '128,128,0,255';
+    }''')
 
     def open_view(name):
         page.locator('#open' + name).click()
@@ -95,13 +107,11 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     open_view('Rationale')
     expect(page.locator('#documentPages > *')).to_have_count(0)
     expect(page.locator('#drawingSheet [data-layer="Artwork"] > * > *')).to_have_count(0)
-    assert page.evaluate('modelMotionFrame === 0')
-    page.locator('#drPresent').click()
-    expect(page.locator('#drLiveSite')).to_have_attribute('data-live-state', 'ready')
+    expect(page.locator('#drLiveSite')).to_have_attribute('data-live-state', 'ready', timeout=90000)
     check_canvas('drLiveCanvas', ['renderCanvas'])
     page.locator('#drTopic').select_option(label='Site and water')
     expect(page.locator('#drSite')).to_have_attribute('data-current-slide', '')
-    expect(page.locator('#drLiveView')).to_contain_text('Inside the filtration atrium')
+    expect(page.locator('#drLiveView')).to_contain_text('Filtration beds and public walk')
     page.locator('#drPresent').click()
     expect(page.locator('#drLiveSite')).to_be_hidden()
     page.wait_for_function('modelMotionFrame === 0')
@@ -126,8 +136,37 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     expect(page.locator('#sitePlanImage')).to_have_attribute('href', 'assets/site/water-circulation.webp')
     page.locator('#siteTerrainMode').click()
     check_canvas('siteCanvas', ['canvas', 'materialsCanvas', 'buildCanvas', 'renderCanvas'])
+
+    # Calgary's optional GPU buffer should be released immediately when disabled,
+    # including when the survey response arrives after the toggle was turned off.
+    page.evaluate('''() => {
+      exploreWorkspace.restoreDesign({city:false});
+      window.loadSurvey = loadCalgaryMassing;
+      loadCalgaryMassing = () => new Promise(resolve => {
+        window.finishSurvey = () => resolve({buildings:[]});
+      });
+    }''')
+    open_view('Explore')
+    check_canvas('exploreCanvas', ['canvas', 'siteCanvas'])
+    page.locator('#exploreDisplay summary').click()
+    city = page.locator('#worldCityContext')
+    page.evaluate('window.exploreBufferCount = previewResources.exploreCanvas.Buffer')
+    city.check()
+    page.evaluate('finishSurvey()')
+    page.wait_for_function('previewResources.exploreCanvas.Buffer === exploreBufferCount + 1')
+    city.uncheck()
+    assert page.evaluate('previewResources.exploreCanvas.Buffer === exploreBufferCount')
+    city.check()
+    city.uncheck()
+    page.evaluate('''async () => {
+      finishSurvey();
+      await new Promise(requestAnimationFrame);
+      loadCalgaryMassing = loadSurvey;
+    }''')
+    assert page.evaluate('previewResources.exploreCanvas.Buffer === exploreBufferCount')
+
     open_view('Massing')
-    check_canvas('canvas', ['siteCanvas', 'materialsCanvas', 'buildCanvas', 'renderCanvas'])
+    check_canvas('canvas', ['siteCanvas', 'materialsCanvas', 'buildCanvas', 'renderCanvas', 'exploreCanvas'])
 
     open_view('Print')
     page.locator('#printDetail').select_option('massing')

@@ -1,0 +1,11 @@
+:root{color:#20332e;background:#f4f5ef;font:16px/1.45 system-ui,sans-serif;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0}header,main{max-width:1600px;margin:auto;padding:1rem 1.6rem}
+header{padding-bottom:.1rem}h1,h2,p{margin:0 0 .45rem}h1{font-size:clamp(1.7rem,3vw,2.65rem)}h2{font-size:1rem}header p,#status,#rigInfo,#plotNote{color:#476059}
+.controls,.transport,.toggles{display:flex;align-items:end;flex-wrap:wrap;gap:.6rem 1rem;margin-bottom:.8rem}
+.controls label{font-weight:600;font-size:.88rem;display:grid;gap:.2rem}.controls .clip{flex:1 1 30rem}.controls select{width:100%;min-width:9rem}
+button,select,input[type=number]{font:inherit;color:inherit;background:#fff;border:1px solid #b9c6be;border-radius:.3rem;min-height:2.25rem;padding:.25rem .5rem}
+input[type=number]{width:9rem}button{cursor:pointer}input{accent-color:#275e51}#timeline{flex:1;min-width:8rem}#time{font-variant-numeric:tabular-nums;min-width:7.25rem}
+.panels,.evidence{display:grid;gap:.8rem;margin-bottom:1rem}.panels{grid-template-columns:repeat(3,minmax(0,1fr))}.evidence{grid-template-columns:minmax(15rem,2fr) minmax(0,3fr)}
+article,details{padding:.75rem;background:#fff;border:1px solid #d4ddd6;border-radius:.4rem}details{margin-bottom:1.2rem}canvas{display:block;width:100%;height:auto;background:#e7ede8;border-radius:.2rem}dl{display:grid;grid-template-columns:1fr auto;gap:.25rem 1rem;margin:0;font-size:.9rem}dd{margin:0;font-variant-numeric:tabular-nums;text-align:right}dt{color:#405c52}a{color:#235d4c}
+@media(max-width:780px){header,main{padding:.75rem}.panels{grid-template-columns:1fr}.evidence{grid-template-columns:1fr}}

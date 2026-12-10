@@ -327,7 +327,7 @@ function drawAtriumRoomFinish(mesh,model,floor,storey,palette,massingRooms=false
       spans=room.facadeFacing ? [[room.start+gap,k-door],[k+door,room.end-gap]] :
         [[room.start+gap,room.end-gap]];
     const surface=massingRooms && model.bandN===2 && !room.facadeFacing ? r+.13 : r;
-    const window=windows.get(room), outline=massingRooms ? null : coreOutline(model);
+    const openings=windows.get(room) ?? [], outline=massingRooms ? null : coreOutline(model);
     function finish(u,v,low,high) {
       if(v-u<1e-7 || high-low<1e-7) return;
       if(high>wainscot) {
@@ -352,15 +352,7 @@ function drawAtriumRoomFinish(mesh,model,floor,storey,palette,massingRooms=false
     for(const [a,b] of spans) for(const [lo,hi] of walls) for(const delta of [-TAU,0,TAU]) {
       const u=Math.max(a+delta,lo),v=Math.min(b+delta,hi);
       if((v-u)*r<.21) continue;
-      const first=window && Math.max(u,window.start+delta), last=window && Math.min(v,window.end+delta);
-      if(!window || last<=first) {
-        finish(u,v,bottom,top);
-        continue;
-      }
-      finish(u,first,bottom,top);
-      finish(last,v,bottom,top);
-      finish(first,last,bottom,Math.min(top,window.bottom));
-      finish(first,last,Math.max(bottom,window.top),top);
+      coreRoomWallCourses(u,v,bottom,top,openings,finish,delta);
     }
   }
 }

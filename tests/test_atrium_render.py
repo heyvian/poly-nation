@@ -27,7 +27,16 @@ with serve_lab(root) as url, sync_playwright() as p:
       state.simRunning = state.animateSwing = false;
       update();
       const { stairs, bridges, hubs } = model.circulation;
-      const { edges, nodes, reachable } = buildNavigation(model);
+      const graph = buildNavigation(model), { edges, nodes, reachable } = graph;
+      const roomPaths = nodes.filter(n => ['room', 'slideStart', 'slideEnd'].includes(n.kind))
+        .map(n => {
+          const { r, angle } = coreRoomCorridorDoor(n.cell);
+          const links = edges[n.id].filter(edge => nodes[edge.to].kind !== 'hub');
+          return shortestPath(graph, graph.entry, n.id, 'human')?.length > 0 &&
+            (n.cell.sharedLobby ? links.length <= 1 : links.length === 1) &&
+            links.every(edge => nodes[edge.to].kind === 'corridor' && edge.path.some(([x, , z]) =>
+              Math.abs(Math.hypot(x, z) - r) < 1e-6 && angDist(Math.atan2(z, x), angle) < 1e-6));
+        });
       const lifts = new Set(nodes.filter(n => n.kind === 'lift').map(n => n.f));
       const stairRoutes = edges.flatMap((choices, from) =>
         choices.filter(e => e.kind === 'stairs' && nodes[from].f - nodes[e.to].f === 1)
@@ -99,6 +108,7 @@ with serve_lab(root) as url, sync_playwright() as p:
       });
       return {
         accounted: model.total <= state.areaCap && model.circulation.stairArea > 0,
+        roomDoors: roomPaths.length > 0 && roomPaths.every(Boolean),
         stairs: stairs.length === bridges.length && stairRoutes.length === stairs.length && stairRoutes.every(Boolean),
         separated,
         clear: stairs.every(s => s.going >= 0.28 && s.going < 0.43 && modelFloorPitch(model) / s.risers < 0.18),
@@ -202,15 +212,24 @@ with serve_lab(root) as url, sync_playwright() as p:
         component = 'Climbing_Atrium_Wall', cutGroup = cut.groups.findIndex(g => g.layer === component),
         vertices = cut.solid.slice(cut.groups[cutGroup]?.solid, cut.groups[cutGroup + 1]?.solid),
         overlapWater = { ...model, sitePlan: { position: [0, 0], angle: 0, water: { overlaps: () => true } } };
-      const direct = fitted?.rows.filter(q=>q.attached && model.r-q.radius <= 0.28).length,
-        branch = fitted?.bands.find(b=>b.kind==='branch'),
-        profile = fitted?.rows.filter(q=>q.y>=branch?.low && q.y<=branch?.high),
+      const rows = fitted?.rows ?? [], nearWall = q => q.attached && model.r-q.radius <= 0.28,
+        direct = rows.slice(1).reduce((sum,q,i) => sum + (q.y-rows[i].y) *
+          (Number(nearWall(q))+Number(nearWall(rows[i])))/2,0),
         elbow = atriumPipeElbows([[0,0,0],[1,0,0],[1,0,1]],0.25);
+      function faceAt(y) {
+        const i = rows.findIndex(q=>q.y>=y), a = rows[i-1], b = rows[i];
+        return a ? a.radius+(b.radius-a.radius)*(y-a.y)/(b.y-a.y) : b?.radius;
+      }
+      const clearsPipe = ({low,high,depth}) => {
+        const a = Math.max(low,rows[0].y), b = Math.min(high,rows.at(-1).y),
+          stations = [a,b,...rows.filter(q=>q.y>a && q.y<b).map(q=>q.y)];
+        return stations.every(y=>model.r-faceAt(y)>depth+ATRIUM_CLIMB_PANEL);
+      };
       return {
         paired: fitted?.rows.length > 2 && full.groups.some(g => g.layer === component) &&
           full.groups.some(g => g.layer === 'Climbing_L1_Wall'),
-        attached: direct/fitted?.rows.length > 0.65 && fitted.rows.every(q=>angDist(q.angle,fitted.pad.angle)<1e-7),
-        overhang: profile?.length > 0 && profile.every(q=>model.r-q.radius>branch.depth+ATRIUM_CLIMB_PANEL),
+        attached: direct/(fitted?.top-fitted?.base) >= 2/3 && rows.every(q=>angDist(q.angle,fitted.pad.angle)<1e-7),
+        overhang: fitted?.bands.length > 0 && fitted.bands.every(clearsPipe),
         elbows: elbow.length > 4 && elbow[1][0] === 0.75 && Math.abs(elbow.at(-2)[2]-0.25)<1e-7,
         cut: cutGroup >= 0 && vertices.length > 0 && vertices.every((v, i) =>
           i % 10 !== 1 || v <= buildStorey(model, 0).soffit + 1e-7),

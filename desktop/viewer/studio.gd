@@ -6,6 +6,7 @@ const Daylight = preload("res://daylight.gd")
 const Swing = preload("res://tower_swing.gd")
 const SiteMotion = preload("res://site_motion.gd")
 const Population = preload("res://site_population.gd")
+const LocomotionDiagnostics = preload("res://locomotion_diagnostics.gd")
 const ModulePresentation = preload("res://module_presentation.gd")
 const Presentation = preload("res://presentation.gd")
 const PresentationPlayback = preload("res://presentation_playback.gd")
@@ -21,7 +22,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-09-graded-bow"
+const SCENE_CACHE_EPOCH = "2026-12-10-canal-joints"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -34,6 +35,9 @@ const WALK_SPEEDS := [1,2,3,5]
 var ui: StudioWindow
 var view: Camera3D
 var walker: CharacterBody3D
+var walk_from := Vector3.INF
+var walk_to := Vector3.INF
+var walk_eye_height := INF
 var world: Node3D
 var floor_study := FloorStudy.new()
 var sky: Environment
@@ -52,6 +56,8 @@ var editor_session := ""
 var editor_rebuild := false
 var source_file := ""
 var pending_source_file := ""
+var scene_baker := -1
+var scene_draft := ""
 var cache := ""
 var active_cache := ""
 var recent: Array[String] = []
@@ -62,6 +68,7 @@ var restored_draft_view_key := ""
 var scene_meta: Dictionary = {}
 var authored: Dictionary = {}
 var thread: Thread
+var preparing_models: Array[Node3D] = []
 var baked_nodes: Dictionary = {}
 var finishes := Finishes.new()
 var lamps: Array[SpotLight3D] = []
@@ -84,6 +91,7 @@ var presentation_loading := false
 var presentation_loading_status := ""
 var presentation_site_loading := ""
 var presentation_baker := -1
+var presentation_draft := ""
 var presentation_thread: Thread
 var presentation_preview: Dictionary = {}
 var exchange_shadows := false
@@ -98,6 +106,7 @@ var sprint := 0
 var water_seconds := 0.0
 var door_target: Dictionary = {}
 var population := Population.new()
+var locomotion_debug := LocomotionDiagnostics.new()
 var module_presentation := ModulePresentation.new()
 var visitor_preferences := ConfigFile.new()
 var visitor_save_timer := Timer.new()
@@ -186,6 +195,8 @@ func _ready() -> void:
 		if not files.is_empty():
 			_open_project(files[0]))
 	_make_world()
+	add_child(locomotion_debug)
+	locomotion_debug.configure(population)
 	add_child(presentation)
 	presentation.build(ui,view)
 	presentation.fullscreen_requested.connect(_toggle_fullscreen)
@@ -248,12 +259,21 @@ func _exit_tree() -> void:
 	_clear_editor_files()
 	if video.active():
 		video.finish()
+	if scene_baker > 0 and OS.is_process_running(scene_baker):
+		OS.kill(scene_baker)
+	_remove_scene_draft()
 	if presentation_baker > 0 and OS.is_process_running(presentation_baker):
 		OS.kill(presentation_baker)
-	if presentation_thread != null:
-		var result: Dictionary = presentation_thread.wait_to_finish()
-		if result.has("model"):
-			result.model.free()
+	if not presentation_draft.is_empty():
+		DirAccess.remove_absolute(presentation_draft)
+	for worker in [thread, presentation_thread]:
+		if worker != null and worker.is_started():
+			var result: Dictionary = worker.wait_to_finish()
+			if result.has("model"):
+				result.model.free()
+	for replacement in preparing_models:
+		replacement.free()
+	preparing_models.clear()
 	# Cached seasonal scenes are detached from the tree, so normal scene teardown
 	# does not own their collision bodies or GPU resources.
 	for inactive in seasonal_scenes.values():
@@ -285,7 +305,6 @@ func _make_world() -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 310.0
 	sun.light_angular_distance = 0.7
 	add_child(sun)
 	sun.look_at(Vector3(-0.5, -0.8, -0.3))
@@ -435,7 +454,7 @@ func _start_video(path: String, speed: int) -> void:
 		ui.set_status("The video could not be created at that location.")
 		return
 	video_title = get_window().title
-	get_window().title = ("Recording walk" if speed == 1 else "Recording %d× hyperlapse" % speed) + "  ·  F9 to stop"
+	get_window().title = ("Recording live walk" if speed == 1 else "Recording live %d× hyperlapse" % speed) + "  ·  F9 to stop"
 	frame_layer.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	RenderingServer.frame_post_draw.connect(_record_video_frame)
@@ -586,15 +605,20 @@ func _clear_editor_files() -> void:
 	editor_session = ""
 
 func _open_draft(draft: Dictionary) -> void:
-	var path := "user://design-draft.json"
+	var path := ProjectSettings.globalize_path("user://design-draft-%d.json" % OS.get_process_id())
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file == null:
-		editor_rebuild = false
-		ui.set_status("The local project draft could not be written.")
+		_fail("The local project draft could not be written.")
 		return
 	file.store_string(JSON.stringify(draft))
 	file.close()
-	_open_project(ProjectSettings.globalize_path(path), true)
+	scene_draft = path
+	_open_project(path, true)
+
+func _remove_scene_draft() -> void:
+	if not scene_draft.is_empty():
+		DirAccess.remove_absolute(scene_draft)
+		scene_draft = ""
 
 func _daylight_changed(date: String, minutes: float) -> void:
 	if authored.is_empty() or editor_process >= 0:
@@ -706,7 +730,7 @@ func _open_project(path: String, draft := false) -> void:
 	_finish_video()
 	var digest := FileAccess.get_sha256(path)
 	if digest.is_empty():
-		ui.set_status("The selected project could not be read.")
+		_fail("The selected project could not be read.")
 		return
 	pending_source_file = "" if draft else path
 	if requested_season.is_empty():
@@ -715,46 +739,61 @@ func _open_project(path: String, draft := false) -> void:
 	cache = ProjectSettings.globalize_path("user://scenes/" + SCENE_CACHE_EPOCH + "-" + cache_key)
 	working = true
 	if FileAccess.file_exists(cache.path_join("ready")):
-		_start_loading(cache)
+		_start_loading(cache,path)
 		return
+	_bake_scene(path,cache)
+
+func _bake_scene(source: String, target: String) -> void:
 	var generator := _baker()
 	if not FileAccess.file_exists(generator):
 		_fail("The project generator is missing. Extract the entire Studio download.")
 		return
-	DirAccess.make_dir_recursive_absolute(cache)
-	DirAccess.remove_absolute(cache.path_join("error.txt"))
-	var process := OS.create_process(generator, PackedStringArray([path,cache,"--live"]), false)
-	if process < 0:
+	if DirAccess.make_dir_recursive_absolute(target) != OK:
+		_fail("The scene cache could not be created.")
+		return
+	DirAccess.remove_absolute(target.path_join("error.txt"))
+	scene_baker = OS.create_process(generator, PackedStringArray([source,target,"--live"]), false)
+	if scene_baker < 0:
 		_fail("The local project generator could not start.")
 		return
 	var notice := "Fitting the project and preparing native materials…" if requested_season.is_empty() else "Preparing the " + requested_season + " site…"
 	ui.set_status(notice, true)
-	while OS.is_process_running(process) and not FileAccess.file_exists(cache.path_join("ready")):
+	while OS.is_process_running(scene_baker):
 		await get_tree().create_timer(0.30).timeout
-	if FileAccess.file_exists(cache.path_join("ready")):
-		_start_loading(cache)
+	scene_baker = -1
+	if FileAccess.file_exists(target.path_join("ready")):
+		_start_loading(target)
 	else:
-		var message := FileAccess.get_file_as_string(cache.path_join("error.txt")).strip_edges()
+		var message := FileAccess.get_file_as_string(target.path_join("error.txt")).strip_edges()
 		_fail("Could not open the project. " + message.split("\n")[0])
 
-func _start_loading(path: String) -> void:
+func _start_loading(path: String, rebuild_source := "") -> void:
 	ui.set_status("Loading geometry into the native renderer…", true)
 	thread = Thread.new()
-	thread.start(_read_scene.bind(path))
+	if thread.start(_read_scene.bind(path)) != OK:
+		thread = null
+		restoring = {}
+		_fail("The native scene loader could not start.")
+		return
 	while thread.is_alive():
 		await get_tree().create_timer(0.17).timeout
 	var result: Dictionary = thread.wait_to_finish()
 	thread = null
 	if not result.has("model"):
+		if not smoke:
+			DirAccess.remove_absolute(path.path_join("ready"))
 		if not restoring.is_empty():
 			var snapshot := restoring
 			restoring = {}
 			working = false
-			DirAccess.remove_absolute(path.path_join("ready"))
 			_open_draft(snapshot)
+			return
+		if not rebuild_source.is_empty():
+			await _bake_scene(rebuild_source,path)
 			return
 		_fail(str(result.get("error","The native scene could not be loaded.")))
 		return
+	_remove_scene_draft()
 	if not restoring.is_empty():
 		result.project = restoring
 		restoring = {}
@@ -804,6 +843,9 @@ func _verify_native_scene() -> void:
 		if moved != (atrium_fins.mode != "open") or not day_blade.origin.is_equal_approx(night_blade.origin):
 			_fail("The daylight control did not pose the atrium fins at their fixed hinges.")
 			return
+	# Test the door leaves with the avatar alone. Visitors can open doors from either side.
+	set_physics_process(false)
+	population.advance(0.0,focus,false,false)
 	var module_doors := move_doors.filter(func(door): return not door.get("lobby",false) and not door.has("room"))
 	if not module_doors.is_empty():
 		var door: Dictionary = module_doors[0]
@@ -831,13 +873,15 @@ func _verify_native_scene() -> void:
 			_fail("The glazed lobby doorway did not open across the public approach.")
 			return
 	var checked_rooms := 0
-	set_physics_process(false)
 	for door in move_doors.filter(func(leaf): return leaf.has("room")):
 		var along := Vector3(cos(door.yaw),0,sin(door.yaw))
 		walker.position = vec(door.sill) - along * 0.60 + Vector3.UP * 0.04
 		_update_doors(0.0)
-		if door_target != door or not walker.test_move(walker.transform, along*1.32):
-			_fail("A core programme door did not start closed and collidable: " + str(door.room))
+		if door_target != door:
+			_fail("A core programme door could not be selected at its threshold: " + str(door.room))
+			return
+		if not walker.test_move(walker.transform,along*1.32):
+			_fail("A core programme door did not block its threshold: %s (opening %.2f)." % [door.room,float(door.amount)])
 			return
 		_action()
 		_update_doors(1.0)
@@ -1332,6 +1376,7 @@ func _verify_photo() -> bool:
 		return false
 	photo.set_playing(true)
 	_process(0.25)
+	_physics_process(0.25)
 	if water_seconds <= seconds or site_motion.clock <= time:
 		_fail("Play time did not resume scene motion.")
 		return false
@@ -1339,6 +1384,7 @@ func _verify_photo() -> bool:
 	photo.show_review(test_image)
 	time = site_motion.clock
 	_process(0.25)
+	_physics_process(0.25)
 	if photo.review_image != test_image or site_motion.clock != time or not photo._review.visible or photo._panel.visible or photo._bar.visible:
 		_fail("Photo review did not display the capture and hold the scene.")
 		return false
@@ -1389,8 +1435,16 @@ func _verify_module_lights() -> bool:
 func _read_scene(path: String) -> Dictionary:
 	var info: Variant = JSON.parse_string(FileAccess.get_file_as_string(path.path_join("scene.json")))
 	var config: Variant = JSON.parse_string(FileAccess.get_file_as_string(path.path_join("project.json")))
-	if not info is Dictionary or int(info.get("version",0)) != 1 or not config is Dictionary:
-		return {"error":"The project scene cache could not be read."}
+	var invalid := {"error":"The project scene cache could not be read."}
+	if not info is Dictionary or info.get("version") != 1 or not config is Dictionary:
+		return invalid
+	if (not config.get("state") is Dictionary or not config.get("site") is Dictionary
+		or not info.get("district") is bool or not info.get("winter") is bool):
+		return invalid
+	for name in ["start","forward","focus","sunlight"]:
+		var coordinates: Variant = info.get(name)
+		if not coordinates is Array or coordinates.size() != 3:
+			return invalid
 	var gltf := GLTFDocument.new()
 	var parsed := GLTFState.new()
 	var err := gltf.append_from_file(path.path_join("scene.glb"), parsed)
@@ -1408,6 +1462,8 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 	var finish_data: Dictionary = result.metadata.get("finishes", {})
 	var city_ranges: Dictionary = result.metadata.get("cityContext",{}).get("ranges",{})
 	var meshes := replacement.find_children("*", "MeshInstance3D", true, false)
+	if not prepared:
+		preparing_models.append(replacement)
 	var deadline := Time.get_ticks_usec() + PRESENTATION_PREP_SLICE_USEC
 	for i in range(meshes.size()):
 		var mesh: MeshInstance3D = meshes[i]
@@ -1440,7 +1496,9 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 		if not prepared and (i % 35 == 34 if collision else Time.get_ticks_usec() >= deadline):
 			await get_tree().process_frame
 			deadline = Time.get_ticks_usec() + PRESENTATION_PREP_SLICE_USEC
-	replacement.set_meta("studio_prepared",true)
+	if not prepared:
+		preparing_models.erase(replacement)
+		replacement.set_meta("studio_prepared",true)
 	return nodes
 
 func _install_scene(result: Dictionary) -> void:
@@ -1533,6 +1591,7 @@ func _install_scene(result: Dictionary) -> void:
 	ride_access.configure(life.get("rides",[]),site_motion)
 	population.configure(world,life.get("actors",[]),people,site_motion,swing,bool(scene_meta.winter),keep_view,scene_meta)
 	population.set_human_count(visitor_count)
+	locomotion_debug.configure(population)
 	module_presentation.configure(world,scene_meta.get("cassettes",{}),baked_nodes,scene_meta.get("frameworkContext",[]),
 		scene_meta.get("floorSections",[]))
 	for door in scene_meta.get("move", []):
@@ -1648,7 +1707,6 @@ func _apply_sun() -> void:
 	# Use a fixed-width shadow filter for the timelapse. A varying contact
 	# penumbra can leave visible sampling patterns on the distant terrain.
 	sun.light_angular_distance = 0.0 if exchange_shadows else lerpf(.70,3.60,cloud)
-	sun.directional_shadow_max_distance = 350.0 if current_quality == 2 else 185.0
 	sky.ambient_light_energy = lerpf(0.16,0.72,twilight)*float(weather.preset.get("diffuse",1.0))
 	_light_atrium_bounce(direction,cloud)
 	sky.fog_enabled = current_quality>0 or haze>.20
@@ -1682,6 +1740,7 @@ func _apply_sun() -> void:
 	last_light_center = Vector3.INF
 
 func _fail(message: String) -> void:
+	_remove_scene_draft()
 	working = false
 	editor_rebuild = false
 	pending_source_file = ""
@@ -1753,7 +1812,12 @@ func _select_floor(index: int) -> void:
 	ui.cut_select.select(floor_study.selected)
 	_orbit_view()
 
-func _walk_view() -> void:
+func _walk_view(feet := Vector3.INF) -> void:
+	if not feet.is_finite():
+		walk_from = Vector3.INF
+		walk_to = Vector3.INF
+		walk_eye_height = INF
+		feet = walker.position
 	if not ride_access.ride.is_empty():
 		var seat := ride_access.eye()
 		var along := seat[1].rotated(seat[2],-yaw)
@@ -1768,7 +1832,18 @@ func _walk_view() -> void:
 		var forward := Vector3(cos(heading),0,sin(heading)).rotated(up,-yaw)
 		_set_walking_pov(swing.eye(),forward.rotated(forward.cross(up).normalized(),pitch),up)
 		return
-	_set_walking_pov(walker.position + Vector3(0,EYE,0),Vector3(cos(yaw)*cos(pitch),sin(pitch),sin(yaw)*cos(pitch)))
+	_set_walking_pov(feet + Vector3(0,EYE,0),Vector3(cos(yaw)*cos(pitch),sin(pitch),sin(yaw)*cos(pitch)))
+
+func _render_walk(delta: float) -> void:
+	if not walk_to.is_finite():
+		return
+	var feet := walk_from.lerp(walk_to,Engine.get_physics_interpolation_fraction())
+	if not is_finite(walk_eye_height) or absf(feet.y-walk_eye_height)>.48 or not walker.is_on_floor():
+		walk_eye_height = feet.y
+	else:
+		walk_eye_height = lerpf(walk_eye_height,feet.y,1.0-exp(-delta*23.0))
+	feet.y = walk_eye_height
+	_walk_view(feet)
 
 func _set_walking_pov(eye: Vector3, forward: Vector3, up := Vector3.UP) -> void:
 	var pov := Transform3D(Basis.looking_at(forward,up),eye)
@@ -1788,6 +1863,10 @@ func _release_exchange_previews() -> void:
 func _open_presentation() -> void:
 	if working or world == null or presentation.slides.is_empty() or presentation.active or photo.active or video.active():
 		return
+	locomotion_debug.set_enabled(false)
+	if presentation_playback.alternate_failed:
+		presentation_playback.set_alternate({})
+	presentation_playback.exchange_failures.clear()
 	presentation_playback.open(presentation,{"model":world,"metadata":scene_meta,
 		"season":"winter" if scene_meta.winter else "summer","swing":swing,
 		"motion":site_motion,"population":population,"fins":atrium_fins,"lighting":module_lighting,
@@ -1807,7 +1886,7 @@ func _close_presentation() -> void:
 	weather.configure(scene_meta.get("weather",{}))
 	RenderingServer.global_shader_parameter_set("studio_seconds",water_seconds)
 	_apply_sun()
-	population.advance(0.0,view.position,show_people,show_wildlife)
+	_advance_live_population(0.0)
 
 func _presentation_shot(look: Dictionary, resume_time := 0.0) -> void:
 	if presentation_playback.primary.is_empty():
@@ -1879,6 +1958,7 @@ func _prepare_presentation_scene() -> void:
 			draft.state.craneStage = "idle"
 		var file := FileAccess.open(path,FileAccess.WRITE) if FileAccess.file_exists(generator) else null
 		if file != null:
+			presentation_draft = path
 			file.store_string(JSON.stringify(draft))
 			file.close()
 			DirAccess.make_dir_recursive_absolute(preview_path)
@@ -1887,6 +1967,7 @@ func _prepare_presentation_scene() -> void:
 				await get_tree().create_timer(.30).timeout
 			presentation_baker = -1
 			DirAccess.remove_absolute(path)
+			presentation_draft = ""
 	var result := {}
 	if presentation.active and FileAccess.file_exists(preview_path.path_join("ready")) and source_world == world.get_instance_id():
 		presentation_loading_status = "Loading the saved %s geometry…" % view_name
@@ -1895,6 +1976,8 @@ func _prepare_presentation_scene() -> void:
 			while presentation_thread.is_alive():
 				await get_tree().create_timer(.16).timeout
 			result = presentation_thread.wait_to_finish()
+			if not result.has("model"):
+				DirAccess.remove_absolute(preview_path.path_join("ready"))
 		presentation_thread = null
 	if exchange and result.has("model") and result.metadata.get("life",{}).get("exchange",{}).is_empty():
 		result.model.queue_free()
@@ -1982,6 +2065,11 @@ func _toggle_fullscreen() -> void:
 func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.keycode==KEY_F11 and event.pressed and not event.echo:
 		_toggle_fullscreen()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.keycode==KEY_F8 and event.pressed and not event.echo \
+		and world != null and not presentation.active:
+		locomotion_debug.toggle(view)
 		get_viewport().set_input_as_handled()
 		return
 	if presentation.active:
@@ -2126,11 +2214,13 @@ func _load_visitor_preferences() -> void:
 		var spec: Dictionary = StudioWindow.VISITOR_CONTROLS[setting]
 		var stored = visitor_preferences.get_value("appearance",setting,spec.initial)
 		var percent := clampi(stored,0,spec.maximum) if stored is int else int(spec.initial)
-		RenderingServer.global_shader_parameter_set(setting,percent/100.0)
+		if not locomotion_debug.set_visitor_appearance(setting,percent/100.0):
+			RenderingServer.global_shader_parameter_set(setting,percent/100.0)
 		ui.set_visitor_appearance(setting,percent)
 
 func _visitor_appearance_changed(setting: String, percent: int) -> void:
-	RenderingServer.global_shader_parameter_set(setting,percent/100.0)
+	if not locomotion_debug.set_visitor_appearance(setting,percent/100.0):
+		RenderingServer.global_shader_parameter_set(setting,percent/100.0)
 	visitor_preferences.set_value("appearance",setting,percent)
 	visitor_preferences_dirty = true
 	visitor_save_timer.start()
@@ -2159,33 +2249,49 @@ func _process(delta: float) -> void:
 		photo.adjust(delta,flight,Input.is_physical_key_pressed(KEY_SHIFT))
 		_update_lights(view.position)
 	if presentation.active:
-		var waiting_for_exchange: bool = presentation_loading and presentation_playback.look.get("kind") == "gantry" \
-			and presentation_playback.cycle.is_empty()
-		var waiting_for_site: bool = not presentation_site_loading.is_empty() \
-			and presentation_playback.needs_alternate()
+		var waiting_for_exchange := _waiting_for_presentation_exchange()
+		var waiting_for_site := not presentation_site_loading.is_empty() and presentation_playback.needs_alternate()
 		presentation.hold_view_while_loading(waiting_for_exchange)
 		if (waiting_for_exchange or waiting_for_site) and not presentation_loading_status.is_empty():
 			presentation.set_playback_status(presentation_loading_status)
 		if presentation.holding_view:
 			return
-		var sample := presentation_playback.step(delta,rides_running,show_people,show_wildlife,water_seconds)
-		if sample.get("scene_changed",false):
-			weather.configure(presentation_playback.visible_scene.metadata.get("weather",{}))
 		presentation.update(delta)
-		RenderingServer.global_shader_parameter_set("studio_seconds",sample.time)
-		if sample.get("sun",false):
-			_apply_sun()
+		presentation_playback.render_population(Engine.get_physics_interpolation_fraction())
 		weather.follow(presentation.camera.position)
 		return
+	if mode == "Explore" and not photo.active:
+		_render_walk(delta)
 	weather.follow(view.position)
 	if world == null or photo.active and not photo.playing:
 		return
+	population.render_interpolated(Engine.get_physics_interpolation_fraction(),view.position)
+
+func _waiting_for_presentation_exchange() -> bool:
+	return presentation_loading and presentation_playback.look.get("kind") == "gantry" \
+		and presentation_playback.cycle.is_empty()
+
+func _advance_presentation_physics(delta: float) -> void:
+	var sample := presentation_playback.step(delta,rides_running,show_people,show_wildlife,water_seconds)
+	if sample.get("scene_changed",false):
+		weather.configure(presentation_playback.visible_scene.metadata.get("weather",{}))
+	RenderingServer.global_shader_parameter_set("studio_seconds",sample.time)
+	if sample.get("sun",false):
+		_apply_sun()
+	var scene := presentation_playback.visible_scene
+	if not scene.is_empty():
+		_animate_doors(delta,scene.get("doors",[]),scene.get("meshes",{}),scene.motion,scene.population,Vector3.INF)
+	_update_lights(presentation.camera.position)
+
+func _advance_live_site(delta: float) -> void:
 	_advance_daylight(delta)
 	water_seconds += delta
 	RenderingServer.global_shader_parameter_set("studio_seconds",water_seconds)
 	if rides_running or photo.active or not ride_access.ride.is_empty() or not ride_access.waiting.is_empty():
 		var walker_feet := walker.position if mode == "Explore" and ride_access.ride.is_empty() and swing.seat < 0 else Vector3.INF
 		site_motion.advance(delta,walker_feet)
+
+func _advance_live_population(delta: float) -> void:
 	population.player_position = walker.position if mode == "Explore" and not photo.active and swing.seat < 0 \
 		and ride_access.ride.is_empty() else Vector3.INF
 	population.advance(delta,view.position,show_people,show_wildlife)
@@ -2198,17 +2304,16 @@ func _physics_process(delta: float) -> void:
 			_walk_view()
 		return
 	if presentation.active:
-		if not presentation.holding_view:
-			_update_lights(presentation.camera.position)
-			var scene := presentation_playback.visible_scene
-			if not scene.is_empty():
-				_animate_doors(delta,scene.get("doors",[]),scene.get("meshes",{}),scene.motion,scene.population,Vector3.INF)
+		if not presentation.holding_view and not _waiting_for_presentation_exchange():
+			_advance_presentation_physics(delta)
 		return
+	_advance_live_site(delta)
 	var on_swing := swing.seat >= 0
 	if rides_running or photo.active or on_swing or swing.queued or swing.active and smoke:
 		swing.advance(delta,walker.position,(rides_running or photo.active) and not smoke)
 	if mode != "Explore":
 		_animate_doors(delta,move_doors,baked_nodes,site_motion,population,Vector3.INF)
+		_advance_live_population(delta)
 		_update_lights(view.position if photo.active else focus)
 		return
 	if swing.landed:
@@ -2229,9 +2334,15 @@ func _physics_process(delta: float) -> void:
 	if not trip.is_empty():
 		_advance_trip(delta)
 	elif not photo.active and swing.seat < 0 and ride_access.ride.is_empty():
+		walk_from = walker.position
 		_walk(delta)
+		walk_to = walker.position
+		if walk_from.distance_squared_to(walk_to) > 1.0:
+			walk_from = walk_to
+			walk_eye_height = walk_to.y
 		_find_landing()
 	_update_doors(delta)
+	_advance_live_population(delta)
 	var action := ""
 	if trip.is_empty() and not working:
 		if not door_target.is_empty() and ride_access.ride.is_empty() and swing.seat < 0:
@@ -2244,7 +2355,8 @@ func _physics_process(delta: float) -> void:
 	ui.show_action(action)
 	if not action.is_empty() or not ride_access.ride.is_empty():
 		ui.show_lift([], -1)
-	_walk_view()
+	if photo.active or not trip.is_empty() or swing.seat >= 0 or not ride_access.ride.is_empty() or not walk_to.is_finite():
+		_walk_view()
 	_update_lights(view.position)
 
 func _board_ride() -> void:
@@ -2298,7 +2410,9 @@ func _walk(delta: float) -> void:
 			int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),
 			int(Input.is_physical_key_pressed(KEY_W))-int(Input.is_physical_key_pressed(KEY_S))).normalized()
 	var speed := 2.5*float(WALK_SPEEDS[sprint])
-	var direction := (Vector3(cos(yaw),0,sin(yaw))*motion.y + Vector3(-sin(yaw),0,cos(yaw))*motion.x)*speed
+	var desired := (Vector3(cos(yaw),0,sin(yaw))*motion.y + Vector3(-sin(yaw),0,cos(yaw))*motion.x)*speed
+	var horizontal := Vector3(walker.velocity.x,0,walker.velocity.z)
+	var direction := horizontal.move_toward(desired,delta*(29.0 if motion == Vector2.ZERO else 23.0))
 	walker.velocity.x = direction.x
 	walker.velocity.z = direction.z
 	walker.velocity.y = maxf(-24.0,walker.velocity.y - delta*14.0)
@@ -2492,7 +2606,12 @@ func _update_lights(at: Vector3) -> void:
 	last_light_center = at
 	var near_inside := []
 	var near_outside := []
+	var just_walk := mode == "Explore"
+	var light_outside := darkness > 0.035
 	for point in live.get("metadata",{}).get("fields",lamp_locations):
+		var outside := bool(point.get("outside",false))
+		if outside and not light_outside:
+			continue
 		var position := vec(point.position)
 		if point.has("circuit"):
 			if float(lighting.levels.get(int(point.circuit),0.0)) < .025:
@@ -2500,8 +2619,6 @@ func _update_lights(at: Vector3) -> void:
 			if point.has("part") and position.distance_squared_to(motion.transform_for(point.part)*position) > .0025:
 				continue
 		var delta := position - at
-		var outside := bool(point.get("outside",false))
-		var just_walk := mode == "Explore"
 		var limit := (48.0 if outside else 27.0) if just_walk else (125.0 if outside else 55.0)
 		if delta.length_squared() >= limit*limit:
 			continue
@@ -2516,7 +2633,7 @@ func _update_lights(at: Vector3) -> void:
 	var outside_budget := (16 if high else 9) if mode != "Explore" else (11 if high else 6)
 	var inside_budget := 13 if high else 7
 	var nearby := near_inside.slice(0,inside_budget)
-	if darkness > 0.035:
+	if light_outside:
 		nearby.append_array(near_outside.slice(0,outside_budget))
 	nearby.sort_custom(func(a,b): return a[0]<b[0])
 	var count := nearby.size()

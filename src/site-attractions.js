@@ -556,6 +556,8 @@ function drawSiteSmallBoat(mesh, point, y, angle, length, color, wood, pitch = 0
     mesh.tri(at(b[0], b[1], gunwale - 0.04), at(a[0], a[1], gunwale - 0.04),
       at(0, 0, kind === 'kayak' ? 0.18 : electric ? 0.19 : 0.02), liner);
     mesh.line(at(a[0],a[1],gunwale + 0.01),at(b[0],b[1],gunwale + 0.01),wood);
+    if (mesh.exploreDetail) drawAssemblyMember(mesh,at(a[0],a[1],gunwale),at(b[0],b[1],gunwale),.025,
+      liner.map(value=>value*.79),.020);
   }
   if (electric) {
     // A shallow electric launch has a square transom, stern drive and a compact helm.
@@ -564,12 +566,23 @@ function drawSiteSmallBoat(mesh, point, y, angle, length, color, wood, pitch = 0
     drawAssemblyMember(mesh, at(-1.70,0,0.05), at(-1.70,0,0.47), 0.25, motor, 0.19);
     drawAssemblyMember(mesh, at(0.31,0.22,0.22), at(0.31,0.22,0.63), 0.30, color, 0.25);
     const pane = [at(0.43,-0.10,0.56), at(0.43,0.49,0.56), at(0.24,0.44,0.85), at(0.24,-0.04,0.85)];
-    if (clearScreen) mesh.quad(...pane,screen,mesh.glass,0.40);
+    if (clearScreen || mesh.exploreDetail) mesh.quad(...pane,screen,mesh.glass,0.40);
     else {
       mesh.quad(...pane,screen);
       mesh.quad(...pane.reverse(),screen);
     }
     drawAssemblyMember(mesh, at(0.24,-0.04,0.85), at(0.24,0.44,0.85), 0.027, trim);
+    if (mesh.exploreDetail) {
+      for (let i=0;i<pane.length;i++) drawAssemblyMember(mesh,pane[i],pane[(i+1)%pane.length],.021,motor);
+      for (const side of [-1,1]) {
+        const v=side*beam*.81;
+        drawAssemblyMember(mesh,at(-.85,v,.37),at(-.85,v,.55),.025,trim);
+        drawAssemblyMember(mesh,at(.91,v,.37),at(.91,v,.55),.025,trim);
+        drawAssemblyMember(mesh,at(-.85,v,.55),at(.91,v,.55),.021,trim);
+        drawAssemblyMember(mesh,at(-1.38,side*.30,.403),at(-1.21,side*.30,.403),.043,motor);
+      }
+      drawAssemblyMember(mesh,at(.311,.16,.615),at(.311,.32,.66),.034,motor);
+    }
     return;
   }
   if (kind === 'kayak') {

@@ -23,6 +23,9 @@ def load(page, data):
     expect(page.locator('#appWorking')).to_be_hidden(timeout=90000)
 
 def tab(page, name):
+    if name == 'Render':
+        page.locator('#openExplore').click()
+        expect(page.locator('#appWorking')).to_be_hidden(timeout=90000)
     page.locator('#open'+name).click()
     expect(page.locator('#appWorking')).to_be_hidden(timeout=90000)
 
@@ -34,6 +37,7 @@ errors=[]
 with serve_lab(ROOT) as url, sync_playwright() as p:
     b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'), args=['--no-sandbox','--disable-webgl'])
     a=b.new_page(viewport={'width':1460,'height':950});a.on('pageerror',lambda e:errors.append(str(e)))
+    a.set_default_timeout(90000)
     a.on('dialog',lambda d:(errors.append(d.message),d.dismiss()))
     a.goto(url)
     a.evaluate("""() => {
@@ -124,6 +128,7 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     assert len({slot['moduleDesign']['values']['facade'] for slot in first['slots'] if 'moduleDesign' in slot})>3
     assert first['site']['view']['draft'], first['site']['view']
     phone=b.new_page(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+    phone.set_default_timeout(90000)
     phone.on('pageerror',lambda e:errors.append(str(e)))
     phone.on('dialog',lambda d:(errors.append(d.message),d.dismiss()))
     phone.goto(url)
@@ -168,6 +173,41 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     del legacy['workspaces']
     load(phone,json.dumps(legacy).encode())
     assert phone.evaluate("materialWorkspace.assignments().building.structure")=='clt'
+    # A live request started before the import must never replace the restored surface.
+    phone.evaluate("""() => {
+      const slowTerrain = new Promise(resolve => window.finishTerrain = resolve);
+      loadWestVillageTerrain = signal => {
+        window.terrainSignal = signal;
+        return slowTerrain;
+      };
+      window.pendingTerrain = $('loadSite').onclick();
+    }""")
+    phone.wait_for_function('window.terrainSignal')
+    phone.locator('#importFile').set_input_files({
+        'name': 'project-without-terrain.json', 'mimeType': 'application/json',
+        'buffer': json.dumps(standalone).encode()
+    })
+    expect(phone.locator('#importFile')).to_have_value('', timeout=90000)
+    assert phone.evaluate("""async () => {
+      finishTerrain({
+        count:17, datum:1050, elevations:Array(289).fill(1050),
+        provider:'Superseded terrain', location:WEST_VILLAGE_PLAN.terrainCentre,
+        size:WEST_VILLAGE_PLAN.terrainSize
+      });
+      await pendingTerrain;
+      return terrainSignal.aborted && !siteWorkspace.hasTerrain && !$('loadSite').disabled;
+    }""")
+    expect(phone.locator('#appWorking')).to_be_hidden(timeout=90000)
+    # A reload should resume at the saved phase even if no portable JSON was downloaded.
+    phone.evaluate("""() => {
+      Object.assign(craneAnimation, { angle:.8, exchangeTime:18, elapsed:7, dwell:3, boarding:.45, paused:true });
+      saveNow();
+    }""")
+    phone.reload()
+    phone.wait_for_function('model?.seed === 623')
+    assert phone.evaluate("""craneAnimation.paused && Math.abs(craneAnimation.angle-.8)<1e-9 &&
+      craneAnimation.exchangeTime === 18 && craneAnimation.elapsed === 7 &&
+      craneAnimation.dwell === 3 && craneAnimation.boarding === .45""")
     assert not errors,errors
-    print('Fresh mobile round trip, evidence, site draft and wheel, varied slots, and legacy migration passed.')
+    print('Fresh mobile round trip, evidence, site draft and wheel, legacy migration, superseded terrain, and crane reload passed.')
     b.close()

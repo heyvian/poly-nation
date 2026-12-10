@@ -15,7 +15,7 @@ import numpy as np
 FPS = 30
 POSES = 20
 JOINTS = ("Hips", "Neck", *(side + joint for side in ("Left", "Right") for joint in
-          ("UpLeg", "Knee", "Foot", "ToeBase", "Arm", "ForeArm", "Hand")))
+          ("UpLeg", "Knee", "Foot", "ToeBase", "Shoulder", "Arm", "ForeArm", "Hand")))
 
 
 def capture(path):
@@ -43,7 +43,7 @@ def unit(values):
     return values / np.maximum(np.linalg.norm(values, axis=1, keepdims=True), 1e-8)
 
 
-def walking_segment(joints):
+def walking_segments(joints):
     hips = joints["Hips"][:, :2]
     velocity = smooth(np.gradient(hips, axis=0), 7)
     direction = unit(velocity)
@@ -74,22 +74,28 @@ def walking_segment(joints):
         choices.append((quality,start,end,opposite))
     if not choices:
         raise ValueError("No two-step walking section with stable heading")
-    _, start, end, opposite = min(choices)
-    return start, end, opposite
+    return sorted(choices)
+
+
+def sample_joints(joints, start, end, opposite):
+    index = np.arange(start,end+1)
+    clocks = np.interp(np.linspace(0,1,POSES+1),[0,.5,1],[start,opposite,end])
+    return {name:np.stack([np.interp(clocks,index,column) for column in points[start:end+1].T],axis=1)
+            for name, points in joints.items()}
+
+
+def travel_axes(joints, start, end):
+    front = joints["Hips"][end,:2] - joints["Hips"][start,:2]
+    front /= np.linalg.norm(front)
+    return front,np.array([front[1],-front[0]])
 
 
 def profile(joints, start, end, opposite):
     # The bake advances by distance. Remove travel and align the source to the
     # fitted route, keeping the measured sway and timing of both sides.
-    index = np.arange(start,end+1)
-    phase = np.arange(POSES)/POSES
-    clocks = np.interp(phase,[0,.5,1],[start,opposite,end])
-    sample = {name:np.stack([np.interp(clocks,index,column) for column in points[start:end+1].T],axis=1)
-              for name, points in joints.items()}
+    sample = {name:points[:-1] for name,points in sample_joints(joints,start,end,opposite).items()}
     hips = sample["Hips"]
-    front = joints["Hips"][end,:2]-joints["Hips"][start,:2]
-    front /= np.linalg.norm(front)
-    lateral = np.array([front[1],-front[0]])
+    front,lateral = travel_axes(joints,start,end)
     centre = hips[:,:2] - np.linspace(joints["Hips"][start,:2],joints["Hips"][end,:2],POSES,endpoint=False)
     hip_axis = unit(sample["RightUpLeg"] - sample["LeftUpLeg"])
     chest_axis = unit(sample["RightArm"] - sample["LeftArm"])
@@ -111,6 +117,48 @@ def profile(joints, start, end, opposite):
     data = np.column_stack(columns)
     # Ease tiny closures where two measured strikes do not match exactly.
     return np.round(.16*np.roll(data,1,axis=0)+.68*data+.16*np.roll(data,-1,axis=0),5).tolist()
+
+
+def ordinary_walk_body(joints, segments):
+    # Choose the part of the ordinary track where the chest faces the travel
+    # direction. The same file includes walking obliquely around the bends.
+    def alignment(segment):
+        quality,start,end,_ = segment
+        front,lateral = travel_axes(joints,start,end)
+        shoulders = unit((joints["RightArm"]-joints["LeftArm"])[start:end])
+        yaw = np.arctan2(shoulders[:,:2]@front,shoulders[:,:2]@lateral)
+        return quality + abs(np.median(yaw))*.85
+
+    _,start,end,opposite = min(segments,key=alignment)
+    sample = sample_joints(joints,start,end,opposite)
+    front,lateral = travel_axes(joints,start,end)
+    shoulders = unit(sample["RightArm"]-sample["LeftArm"])
+    yaw = np.unwrap(np.arctan2(shoulders[:,:2]@front,shoulders[:,:2]@lateral))
+    heading = np.median(yaw)
+    front,lateral = (np.cos(heading)*front-np.sin(heading)*lateral,
+                     np.cos(heading)*lateral+np.sin(heading)*front)
+
+    def direction(first, second):
+        vector = unit(sample[second]-sample[first])
+        return np.column_stack((vector[:,:2]@front,vector[:,:2]@lateral,vector[:,2]))
+
+    def loop(values):
+        # Match the next same-foot strike without suppressing swing mid-stride.
+        blend = np.linspace(-.5,.5,POSES+1)[:,None]
+        return np.round((values-blend*(values[-1]-values[0]))[:-1],5).tolist()
+
+    roll = np.arcsin(shoulders[:,2])
+    lean = direction("Hips","Neck")
+    pitch = np.arctan2(lean[:,0],lean[:,2])
+    torso = np.column_stack((yaw-heading,roll-np.median(roll),pitch-np.median(pitch)))
+    rig = {"torso":loop(torso)}
+    for side in ("Left","Right"):
+        collar = direction(side+"Shoulder",side+"Arm")
+        rig[side] = {"collar":loop(collar-np.median(collar,axis=0)),
+                     "upper_arm":loop(direction(side+"Arm",side+"ForeArm")),
+                     "forearm":loop(direction(side+"ForeArm",side+"Hand"))}
+    print(f"Ordinary walk upper body: {start/FPS:.2f} to {end/FPS:.2f} s",flush=True)
+    return rig
 
 
 def cmu_loading_response(path):
@@ -151,12 +199,15 @@ for path in sorted(folder.glob("*.fbx")):
         raise ValueError(f"Duplicate capture identifier {take}")
     joints = capture(path)
     try:
-        start, end, opposite = walking_segment(joints)
+        segments = walking_segments(joints)
     except ValueError as error:
         print(f"{path.name}: {error}",flush=True)
         continue
+    _,start,end,opposite = segments[0]
     profiles[take] = profile(joints,start,end,opposite)
     print(f"{path.name}: {start/FPS:.2f} to {end/FPS:.2f} s",flush=True)
+    if take == "mvn325":
+        profiles["ordinary_walk_body"] = ordinary_walk_body(joints,segments)
 if not profiles:
     raise SystemExit("No usable walk profiles were found.")
 if options.cmu:

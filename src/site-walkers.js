@@ -210,13 +210,15 @@ function advanceDistrictVisitors(people, network, elapsed, winter) {
   }
 }
 
-function drawDistrictVisitors(people, visible, mesh = meshBuilder(), winter = false) {
+function drawDistrictVisitors(people, visible, mesh = meshBuilder(), winter = false, eye) {
   for (const a of people) {
     const p = a.pose ?? a.p;
     if (!visible(p)) continue;
+    const detail = visitorViewDetail(eye,p);
+    if (detail === 'hidden') continue;
     if (state.showPeople) drawExposurePerson(mesh,'district-'+a.i,p,figure => {
       const style = a.appearance ??= visitorAppearance(a.i+37,a.style);
-      lowPolyPerson(figure,p[0],p[1]+0.022,p[2],a.angle,{ ...style,winter,travel:a.pause > 0 ? undefined : a.travel });
+      lowPolyPerson(figure,p[0],p[1]+0.022,p[2],a.angle,{ ...style,winter,detail,travel:a.pause > 0 ? undefined : a.travel });
     });
     if (a.dog && state.showAnimals) {
       const facing = [Math.cos(a.angle),Math.sin(a.angle)];

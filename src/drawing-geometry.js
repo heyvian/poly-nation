@@ -661,7 +661,10 @@ function drawingCutFills(cuts, clips, { optics, depth, width, height, frontDepth
         visible[i * 4 + 3] = 255;
     }
   }
-  if (visible) for (const { d } of traceDrawingFills(visible, width, height, 1)) fills.push(d);
+  if (visible) {
+    mask.canvas.width = mask.canvas.height = 1;
+    for (const { d } of traceDrawingFills(visible, width, height, 1)) fills.push(d);
+  }
   return fills;
 }
 
@@ -1129,6 +1132,7 @@ function renderDrawing(
       ctx.putImageData(foregroundPaint,0,0);
       foregroundWash = image.toDataURL('image/png');
     }
+    image.width = image.height = 1;
   }
   function joinPaths({ ink, texture, ...lines }) {
     const paths = Object.fromEntries(

@@ -424,7 +424,7 @@ function planPrintBuilding(ctx) {
       : 'Docking trays share the indexed bay numbers on each floor. Trial-fit the tongue before attaching the module to its tray.',
     'Adjacent core sectors meet at flat seams. Use removable tape to register a level during dry fit.',
     'The core kit thickens thin slab edges and support details to the selected printable wall thickness.');
-  if (glazed.size) instructions.push('Flat acrylic inserts are provided for one representative enclosed module per available programme. The roof atrium stays open.');
+  if (glazed.size) instructions.push('Flat acrylic inserts are provided for one representative enclosed module per available programme. Fit the panes into their front rebates while the modules are accessible.');
   else if (detail !== 'massing' && slots.some((slot) => slot.p !== EMPTY || slot.use === 'retail'))
     warnings.push('The modules are too small at this scale for a 1 mm acrylic insert with printable edges.');
 }

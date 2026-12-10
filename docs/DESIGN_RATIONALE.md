@@ -60,6 +60,8 @@ The glazed atrium is an enclosed, semi-conditioned public room. The exposed gall
 
 The two presentation sections use the enclosed variation 609 study in Parcel 4. The first follows the public stair from the glazed atrium threshold down to the open-air mooring dock. The second cuts at 90° through the dock to show the banks and canal beneath the galleries.
 
+In the open-canal view, the aperture follows the inside of the curved wall. A solid corner joins the wider stair landing to the atrium walk, and the glazed bank guard meets the rails at the head of the stair.
+
 ### Opposing lobby atriums
 
 Two ground-floor lobbies face each other on an axis perpendicular to the lift cores. Straight paths lead from the plaza through the biofiltration greenhouse and join a ring around the swing mast. The designer proposed the crossing to create more opportunities for indoor and outdoor visitors to meet. Upper galleries cross both lobby voids.
@@ -236,6 +238,8 @@ Climbers start and finish at the public promenade. The slide bows outward at a c
 
 The designer asked for a second wall inside the atrium, with a dry belay bay beside the perimeter walk. An early version wandered into the atrium and carried pipes that followed the climb. The designer revised it so most panels mount close to the room wall. The Infinite Rinse pipework takes its route from the rooms and building structure. At a crossing, the climbing face projects over the service run and returns to the wall above it. The resulting overhang makes that part of the climb more demanding. Short brackets and side rails transfer the panels back to the core. Pipe clamps have their own attachment. Stairs, bridges and lookouts still govern what fits. The modeled route and clearances are schematic study assumptions.
 
+The fit prefers local service overhangs with at least two thirds of the climbing height close to the wall when it can retain all but one storey of the available height.
+
 *Figure. Ride, slide and climb are linked to their surroundings, not placed independently as objects. Schematic only.*
 
 *Figure. The basin follows the tube’s exit heading and extends into the receiving room. Its length adjusts with the room geometry. The diagram describes the architectural relationship.*
@@ -352,7 +356,7 @@ The dock projects 18.65 m in the model. In the reference gravity study a fitted-
 
 ## A changing exterior and a calm interior.
 
-The designer leaves the appearance of the plug-ins open to their builders and occupants. Visible steel trusses, frames and receivers bring the varied skins and silhouettes together along the industrial edge. The shared atrium follows a consistent material direction. Timber, earth plaster, glazed clay and plants soften the interior. Large panes, smaller room windows and projecting glazed bays give views between occupied rooms and the atrium. Clay troughs below selected Infinite Rinse service runs carry long trailing plants. A treated-water drip line is shown feeding them.
+The designer leaves the appearance of the plug-ins open to their builders and occupants. Visible steel trusses, frames and receivers bring the varied skins and silhouettes together along the industrial edge. The shared atrium follows a consistent material direction. Timber, earth plaster, glazed clay and plants soften the interior. Picture windows, tall lights, ribbons and projecting bays give views into occupied rooms. Obscured clerestories admit light to rooms needing privacy. The splayed and square bays have glazed returns, lined sills and head panels. Some clay troughs below the Infinite Rinse supply form dense cascades where the wall and services below have room. A treated-water drip line is shown feeding them.
 
 ### Core and outer leaf
 

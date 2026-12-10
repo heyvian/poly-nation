@@ -27,12 +27,18 @@ parser.add_argument("cast", nargs="*")
 parser.add_argument("--walk-profiles", type=Path)
 parser.add_argument("--kiss-profiles", type=Path)
 parser.add_argument("--activity-profiles", type=Path)
+parser.add_argument("--update-walks-from", type=Path, help="Replace the first walking cycle in an existing asset set")
+parser.add_argument("--retarget-trial", type=Path, help="Export an isolated skeletal retarget study from a motion catalogue")
+parser.add_argument("--face-trial", type=Path, help="Export an isolated facial rig and recorded performance study")
 options = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
 MPFB, SYSTEM, DRESSES, OUT = options.mpfb, options.system, options.dresses, options.out
 requested_cast = set(options.cast)
 WALK_PROFILES = json.loads(options.walk_profiles.read_text()) if options.walk_profiles else {}
 KISS_PROFILES = json.loads(options.kiss_profiles.read_text()) if options.kiss_profiles else {}
 ACTIVITY_PROFILES = json.loads(options.activity_profiles.read_text()) if options.activity_profiles else {}
+WALK_BODY = WALK_PROFILES.get("ordinary_walk_body")
+if options.update_walks_from and not WALK_BODY:
+    parser.error("--update-walks-from requires the ordinary walk body capture in --walk-profiles")
 sys.path.insert(0, str(MPFB))
 # A source checkout uses Blender's ordinary add-on loader.
 extension_path = bpy.utils.extension_path_user
@@ -57,6 +63,7 @@ PUSH = 6
 STRIDE = 1.24
 CANE_STRIDE = .86
 CANE_CAST = {"short", "curly", "bald", "senior-bob"}
+CROSS_LEGGED_CAST = {"braided", "cropped"}
 STANCE = 0.62
 HEEL_ROLL = 0.19
 TOE_ROLL = -0.37
@@ -142,6 +149,8 @@ def load_cell(atlas, tile, path):
 
 
 def image_file(atlas, name):
+    if options.update_walks_from:
+        return
     image = bpy.data.images.new(name, width=ATLAS, height=ATLAS, alpha=True)
     image.colorspace_settings.name = "Non-Color"
     image.pixels.foreach_set(atlas.ravel())
@@ -203,6 +212,46 @@ def captured_walk(name):
     # Keep the gait rhythm within the clearances of the fitted public routes.
     data[:,1:6] -= np.median(data[:,1:6],axis=0)
     return data, amount
+
+
+def walk_body_sample(phase):
+    if not WALK_BODY:
+        return None
+    return {"torso":sample_cycle(np.asarray(WALK_BODY["torso"]),phase),
+            **{side:{joint:sample_cycle(np.asarray(curve),phase) for joint,curve in WALK_BODY[side].items()}
+               for side in ("Left","Right")}}
+
+
+def motion_direction(vector):
+    front, lateral, height = vector
+    return FRONT*front + RIGHT*lateral + UP*height
+
+
+def retarget_walk_arm(bones, suffix, side, capture):
+    collar = bones["clavicle"+suffix]
+    aim(collar,(collar.tail-collar.head).normalized()+motion_direction(capture["collar"])*.8)
+    upper = motion_direction(capture["upper_arm"])
+    # Keep the elbow clear of the wider target bodies during the swing.
+    upper += RIGHT*side*max(0.0,.045-side*upper.dot(RIGHT))
+    aim(bones["upperarm"+suffix],upper)
+    forearm = motion_direction(capture["forearm"])
+    aim(bones["lowerarm"+suffix],forearm)
+    aim(bones["hand"+suffix],forearm-FRONT*.045)
+    curl_fingers(bones,suffix,-RIGHT*side,.40)
+
+
+def replace_walk_frames(name, magic, vertices, index_count, rows, geometry, positions, normals):
+    source = (options.update_walks_from / f"{name}.vat.zst").read_bytes()
+    original = subprocess.run(["zstd","-dq","--stdout","-"],input=source[4:],
+                              capture_output=True,check=True).stdout
+    *layout, total_frames = struct.unpack("<4s5I",original[:24])
+    pose_start = 24+len(geometry)
+    normal_start = pose_start+total_frames*WIDTH*rows*8
+    if (layout != [magic,vertices,index_count,WIDTH,rows] or original[24:pose_start] != geometry
+            or len(original) != normal_start+total_frames*WIDTH*rows*2 or total_frames <= WALK):
+        raise ValueError(f"{name} walking cycle does not match the original visitor layout")
+    return b"".join((original[:pose_start],positions,original[pose_start+len(positions):normal_start],
+                     normals,original[normal_start+len(normals):]))
 
 
 def shoe_soles(coords):
@@ -322,10 +371,11 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
     profile = KISS_PROFILES.get(kind)
     kiss = np.asarray(profile[round(t*(len(profile)-1))]) if profile is not None else None
     activity = ACTIVITY_PROFILES[kind][round(t*(len(ACTIVITY_PROFILES[kind])-1))] if kind in ACTIVITY_PROFILES else None
-    social = kind in ACTIVITY_POSES or kind in KISS_FRAMES or activity is not None
-    social_seat = kind in ("bench", "bench_kiss", "bench_lean", "picnic", "sitting_drinking", "sitting_clap", "sitting_cheer")
+    social = kind in ACTIVITY_POSES or kind in KISS_FRAMES or kind == "cross_legged" or activity is not None
+    social_seat = kind in ("bench", "bench_kiss", "bench_lean", "picnic", "cross_legged", "sitting_drinking", "sitting_clap", "sitting_cheer")
     standing = walking or kind in ("idle", "cane_idle") or (social and not social_seat)
     capture = sample_cycle(walk_curve,t) if walking and walk_curve is not None else None
+    walk_body = walk_body_sample(t) if kind == "walk" else None
     hip_turn = sway = chest_yaw = chest_roll = chest_pitch = 0.0
     rise = -0.015
     if walking:
@@ -353,7 +403,7 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
     if seat:
         forward, rise = {
             "seat": (0, 0.105), "chair": (-0.13, 0.745), "pedal": (-0.18, 1.045), "swing": (-0.052, 0.109),
-            "bench": (-.014,.125),"bench_kiss": (.014,.125),"bench_lean": (-.022,.125),"picnic": (0,.145),
+            "bench": (-.014,.125),"bench_kiss": (.014,.125),"bench_lean": (-.022,.125),"picnic": (0,.145),"cross_legged": (0,.145),
             "sitting_drinking": (-.014,.125),"sitting_clap": (-.014,.125),"sitting_cheer": (-.014,.125)
         }[kind]
         rise = rise / scale - pelvis.z
@@ -373,11 +423,16 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
     offset = FRONT * (forward / scale) + UP * rise + RIGHT * sway
     root.location = root.bone.matrix_local.to_3x3().inverted() @ offset
     set_rotation(bones["pelvis"], UP, hip_turn)
+    if walk_body is not None:
+        absolute_yaw, chest_roll, chest_pitch = walk_body["torso"]
+        chest_yaw = absolute_yaw-hip_turn
     set_rotation(bones["spine_01"], UP, chest_yaw)
     if walking:
         set_rotation(bones["spine_02"], RIGHT, -0.047 - chest_pitch)
         set_rotation(bones["spine_03"], FRONT, -chest_roll)
         set_rotation(bones["neck_01"], UP, -(hip_turn + chest_yaw) * .62)
+        if walk_body is not None:
+            set_rotation(bones["head"], FRONT, chest_roll*.48)
     if kind in ("pedal", "glide", "swing"):
         set_rotation(bones["spine_02"], RIGHT, {"pedal": -.36+.025*math.cos(2*cycle), "glide": 0.19, "swing": 0.13}[kind])
     if kind == "pedal":
@@ -498,20 +553,28 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
         elif kind == "swing":
             ankle = FRONT * (0.36 + side * .052 + .027 * breath) - UP * (.379 - side * .034) + RIGHT * (side * .116)
             pitch = -.17 + side * .115 + .038 * breath
+        elif kind == "cross_legged":
+            ankle = FRONT * (.285 + .087 * side) + UP * (.083+.029*side) - RIGHT * (.152 * side)
+            pitch = -.07
         elif social_seat:
             ankle = FRONT * (.43 + side*.061) + UP * (.075 if kind=="picnic" else -.414) + RIGHT * (side * .119)
             pitch = .18 if kind=="picnic" else .02
         else:
             ankle = FRONT * 0.335 - UP * 0.265 + RIGHT * (side * 0.109)
-        solve_chain(upper, lower, ankle / scale, FRONT + RIGHT * (side * .11 if standing else 0))
+        knee = FRONT + RIGHT * (side * (.96 if kind == "cross_legged" else .11 if standing else 0))
+        solve_chain(upper, lower, ankle / scale, knee)
         rest_matrix = foot.bone.matrix_local
-        rotation = ((turn if standing else Quaternion(RIGHT, pitch)).to_matrix() @ rest_matrix.to_3x3()).to_4x4()
+        turn = Quaternion(UP,-.80*side) @ Quaternion(RIGHT,pitch) if kind == "cross_legged" else turn if standing else Quaternion(RIGHT,pitch)
+        rotation = (turn.to_matrix() @ rest_matrix.to_3x3()).to_4x4()
         rotation.translation = foot.head
         foot.matrix = rotation
 
         shoulder = bones["upperarm" + suffix]
         forearm = bones["lowerarm" + suffix]
         hand = bones["hand" + suffix]
+        if walk_body is not None:
+            retarget_walk_arm(bones,suffix,side,walk_body["Left" if side < 0 else "Right"])
+            continue
         if with_cane and side > 0:
             tip = cane_tip(kind,t)
             wrist = (tip - FRONT*.098 - RIGHT*.061 + UP*.84) / scale
@@ -519,7 +582,7 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
             u,v,w = activity[9:12] if side < 0 else activity[12:15]
             wrist = shoulder.head + (FRONT*np.clip(u,-.15,.57) + UP*np.clip(v,-.55,.59) + RIGHT*np.clip(w,-.31,.31))/scale
         elif social:
-            wrist = activity_wrist(kind,shoulder.head,side,scale,contact,kiss)
+            wrist = activity_wrist("picnic" if kind == "cross_legged" else kind,shoulder.head,side,scale,contact,kiss)
         elif standing:
             # The arm opposes the leg on its side, with an easy bend on the forward swing.
             travel, flex = walk_reference(step)[6:] if walking else (.044, 17.0)
@@ -853,7 +916,7 @@ def bake(cast):
             wide = TargetService.load_target(body, str(face / f"eye-{side}-opened-up.target.gz"),
                                              name=f"Swing lifted eyelid {side}")
             face_controls[side.capitalize()] = (closure, slit, slit.value, cheek, wide)
-    arm = HumanService.add_builtin_rig(body, "game_engine")
+    arm = HumanService.add_builtin_rig(body, "default" if options.face_trial else "game_engine")
 
     def garment(path, kind):
         return HumanService.add_mhclo_asset(str(path), body, asset_type=kind, subdiv_levels=0, material_type="NO_MATERIAL")
@@ -900,6 +963,11 @@ def bake(cast):
         teeth = garment(tooth_path.with_suffix(".mhclo"), "Teeth")
         parts.append(Part(teeth, 7))
         tiles.append(diffuse(tooth_path.parent / "teeth.mhmat"))
+        if options.face_trial:
+            tongue_path = source("tongue", "tongue01")
+            tongue = garment(tongue_path.with_suffix(".mhclo"), "Tongue")
+            parts.append(Part(tongue, 8))
+            tiles.append(diffuse(tongue_path.with_suffix(".mhmat")))
     for i, path in enumerate(tiles):
         load_cell(atlas, i, path)
     if name == "knit":
@@ -936,6 +1004,16 @@ def bake(cast):
     attributes = np.asarray(attributes, dtype="<f4")
     rest, _ = parts[0].sample(graph)
     scale = 1.70 / rest[:, 2].max()
+    if options.retarget_trial:
+        sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"animation-lab"))
+        from retarget import bake_trial
+        bake_trial(options.retarget_trial,arm,parts,graph,scale,OUT/f"{name}.png",WIDTH,indices,texcoords,attributes)
+        return
+    if options.face_trial:
+        sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"face-lab"))
+        from facial_rig import bake_face
+        bake_face(options.face_trial,arm,body,parts,graph,scale,indices,texcoords,name)
+        return
     if name == "knit":
         # A soft dark base on the covered scalp keeps the skin from flashing
         # between root cards. It follows the fitted head and leaves the face and ears clear.
@@ -969,6 +1047,10 @@ def bake(cast):
         frame_list += [(activity_kind,i/max(1,activity_samples-1)) for i in range(activity_samples)]
     if name in CANE_CAST:
         frame_list += [("cane", i/WALK) for i in range(WALK+1)] + [("cane_idle",0)]
+    if name in CROSS_LEGGED_CAST:
+        frame_list.append(("cross_legged",0))
+    if options.update_walks_from:
+        frame_list = frame_list[:WALK+1]
     positions = np.zeros((len(frame_list), rows * WIDTH, 4), dtype="<f2")
     normals = np.zeros((len(frame_list), rows * WIDTH, 2), dtype=np.uint8)
     if name in ACTIVITY_CAST:
@@ -1117,14 +1199,18 @@ def bake(cast):
         for start_frame, end_frame in ((0,21),(21,28),(29,36)):
             bits[start_frame+1:end_frame] ^= bits[start_frame:end_frame-1].copy()
             normals[start_frame+1:end_frame] ^= normals[start_frame:end_frame-1].copy()
-    raw = b"".join((
-        struct.pack("<4s5I", magic, start, len(indices), WIDTH, rows, len(frame_list)),
+    geometry = b"".join((
         np.asarray(texcoords, dtype="<f4").tobytes(),
         attributes.tobytes(),
         np.asarray(indices, dtype="<i4").tobytes(),
-        positions.tobytes(), normals.tobytes(),
     ))
-    compressed = subprocess.run(["zstd", "-q", "-16" if dress else "-20", "--ultra", "--stdout", "-"], input=raw, capture_output=True, check=True).stdout
+    if options.update_walks_from:
+        raw = replace_walk_frames(name,magic,start,len(indices),rows,geometry,positions.tobytes(),normals.tobytes())
+    else:
+        raw = b"".join((struct.pack("<4s5I",magic,start,len(indices),WIDTH,rows,len(frame_list)),
+                        geometry,positions.tobytes(),normals.tobytes()))
+    level = "-16" if dress or options.update_walks_from else "-20"
+    compressed = subprocess.run(["zstd","-q",level,"--ultra","--stdout","-"],input=raw,capture_output=True,check=True).stdout
     (OUT / f"{name}.vat.zst").write_bytes(struct.pack("<I", len(raw)) + compressed)
 
 

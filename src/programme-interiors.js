@@ -215,10 +215,11 @@ function coreProgrammePlans(model) {
 }
 
 function additionalProgrammeDoors(model) {
-  return [...coreProgrammePlans(model)].flatMap(([room, detail]) => detail.directEntry ? [{
-    f: room.f, r: room.R, angle: (room.start + room.end) / 2,
-    program: room.id, kind: 'separate', width: 1.2
-  }] : []);
+  return [...coreProgrammePlans(model)].flatMap(([room, detail]) => {
+    if (!detail.directEntry) return [];
+    const { r, angle, width } = coreRoomCorridorDoor(room);
+    return [{ f: room.f, r, angle, program: room.id, kind: 'separate', width }];
+  });
 }
 
 // A canal wing, laundry or suite in the schedule refers to a fitted space

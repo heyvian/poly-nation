@@ -817,47 +817,91 @@ function drawDockWeatherScreen(mesh, model, slot, storey, enclosed) {
 const CORE_ROOM_DOOR = 'Assembly_Core_Room_Door';
 const CORE_ROOM_DOOR_SYMBOL = 'Assembly_Core_Room_Door_Symbol';
 
-function coreRoomWindow(model, room, use, storey, entryHalf, climbing) {
-  if (!model.greenhouse || Math.abs(room.r-model.r) > .002) return null;
-  const large = ['play','art','commons','lounge','reception','dining'].includes(use),
-    ribbon = ['kitchen','classroom','library','grow','exhibit'].includes(use),
-    small = ['dispatch','cubbies'].includes(use);
-  if (!large && !ribbon && !small || PROGRAMS[room.id]?.id === 'love' && use !== 'reception') return null;
+const CORE_ROOM_WINDOW_PROFILES = {
+  bay:       { width:3.75, minimum:2.65, sill:.55, head:2.66 },
+  picture:   { width:3.65, minimum:1.85, sill:.48, head:2.76 },
+  tall:      { width:1.38, minimum:.86,  sill:.51, head:2.71 },
+  ribbon:    { width:2.84, minimum:1.32, sill:1.04, head:2.31 },
+  punched:   { width:1.18, minimum:.76,  sill:.91, head:2.33 },
+  clerestory:{ width:1.78, minimum:.88,  sill:1.94, head:2.69 }
+};
+
+function coreRoomWindows(model, room, use, storey, entryHalf, climbing) {
+  if (!model.greenhouse || Math.abs(room.r-model.r) > .002) return [];
+  const publicRoom = ['art','play','commons','lounge','reception','water-play','exhibit'].includes(use),
+    shared = PROGRAMS[room.id]?.id !== 'love' || use === 'reception',
+    bayRoom = shared && ['art','play','commons','lounge','reception','classroom','library','exhibit','cubbies'].includes(use),
+    workroom = ['kitchen','classroom','library','grow','lab','repair','filters','pumps','dispatch','slide-pool','slide-launch'].includes(use),
+    privateLight = ['laundry','linen','nap','consult','gear'].includes(use),
+    styles = !shared ? privateLight ? ['clerestory'] : [] :
+      publicRoom ? ['picture','tall','ribbon'] :
+        workroom ? ['ribbon','tall','punched'] : privateLight ? ['clerestory'] : use === 'cubbies' ? ['tall','punched'] : [];
   const ceiling = storey.soffit-storey.base, r = room.r,
-    center = (room.start+room.end)/2, margin = .48/r,
-    spans = entryHalf ? [[room.start+margin,center-entryHalf-margin],[center+entryHalf+margin,room.end-margin]] :
+    center = (room.start+room.end)/2, margin = .50/r, pier = .48/r,
+    spans = entryHalf ? [[room.start+margin,center-entryHalf-.30/r],[center+entryHalf+.30/r,room.end-margin]] :
       [[room.start+margin,room.end-margin]], excludes = [];
-  if (ceiling < 2.4) return null;
+  if (!styles.length || ceiling < 2.4) return [];
   if (climbing && climbing.top > storey.base) excludes.push([climbing.pad.angle,climbing.pad.half+.3/r]);
+  const heat = atriumHeatLayout(model);
   if (room.id === 0) {
-    // Leave room for the exposed equipment and the connecting water and heat services.
-    const heat = atriumHeatLayout(model)[room.f];
-    for (const bay of heat.bays) if (bay.room === room)
-      excludes.push([bay.angle,(bay.to-bay.from)/2+.26/r]);
-    for (const {pipes:[main]} of heat.links) excludes.push([(main.start+main.end)/2,(main.end-main.start)/2+.26/r]);
-    for (const row of [heat,atriumHeatLayout(model)[room.f-1]])
-      for (const {angle,diameter} of row?.risers ?? []) excludes.push([angle,(diameter/2+.29)/r]);
+    // Work between the actual pipe runs and grilles, including their end connections.
+    excludes.push(...atriumRoomServiceSpans(model,heat[room.f],room));
+  }
+  for (const floor of [room.f,room.f+1]) {
+    const planter = atriumIrrigatedPlanter(model,floor,climbing);
+    if (planter && planter.base+planter.height-planter.drop-.13 < Math.min(storey.soffit-.18,storey.base+2.76))
+      excludes.push([planter.angle,(planter.width/2+planter.spread)/r]);
   }
   const candidates = [];
   for (const [low,high] of intersectRoomArcs(atriumHeatClearArcs(model,room.f),openArcs(excludes)))
     for (const [a,b] of spans) for (const shift of [-TAU,0,TAU]) {
       const start = Math.max(low+shift,a), end = Math.min(high+shift,b);
-      if ((end-start)*r >= (large ? 1.70 : .86)) candidates.push([start,end]);
+      if ((end-start)*r >= .76) candidates.push([start,end]);
     }
   candidates.sort((a,b) => (b[1]-b[0])-(a[1]-a[0]));
-  if (!candidates.length) return null;
-  const [low,high] = candidates[0], mid = (low+high)/2,
-    bay = ['play','commons','lounge','library'].includes(use) && room.f>0 && !room.facadeFacing && (high-low)*r>=2.8,
-    style = bay ? 'bay' : large ? 'picture' : ribbon ? 'ribbon' : 'punched',
-    width = {bay:3.55,picture:4.45,ribbon:2.40,punched:1.16}[style],
-    sill = {bay:.57,picture:.43,ribbon:1.16,punched:.88}[style],
-    head = {bay:2.56,picture:2.80,ribbon:2.15,punched:2.29}[style],
-    half = Math.min((high-low)/2,width/(2*r));
-  return { start:mid-half,end:mid+half,bottom:storey.base+sill,top:storey.base+Math.min(head,ceiling-.18),style };
+  const windows = [], frontage = (room.end-room.start)*r,
+    count = Math.min(styles.length === 1 ? 2 : 4, Math.max(1,Math.floor((frontage+1)/3.6))),
+    vision = styles.length === 1 ? 'obscured' : 'clear';
+  let bay = bayRoom && room.f > 0 && r >= 6;
+  for (const [from,to] of candidates) {
+    const length = (to-from)*r, remaining = count-windows.length;
+    if (!remaining) break;
+    const useBay = bay && length >= CORE_ROOM_WINDOW_PROFILES.bay.minimum,
+      pieces = Math.min(remaining, useBay && length < 5.3 ? 1 : Math.max(1,Math.floor((length+.48)/2.65))),
+      pitch = (to-from)/pieces;
+    for (let i=0;i<pieces;i++) {
+      const available = (pitch-pier)*r,
+        preferred = useBay && !i ? 'bay' : styles[windows.length%styles.length],
+        style = [preferred,...styles].find(key=>CORE_ROOM_WINDOW_PROFILES[key].minimum<=available) ??
+          (vision === 'clear' && available>=.76 ? 'punched' : null);
+      if (!style) continue;
+      const {width,sill,head} = CORE_ROOM_WINDOW_PROFILES[style], mid = from+(i+.5)*pitch,
+        half = Math.min(width,available)/(2*r),
+        shape = (room.f+Math.floor(mod(center,TAU)*6))%3 === 0 ? 'box' : 'splayed',
+        projection = style === 'bay' ? Math.min(shape === 'box' ? .68 : .95,r*.09) : 0;
+      windows.push({start:mid-half,end:mid+half,bottom:storey.base+sill,top:storey.base+Math.min(head,ceiling-.18),
+        style,vision,projection,shape});
+      if (projection) bay = false;
+    }
+  }
+  return windows.sort((a,b)=>a.start-b.start);
 }
 
 function intersectRoomArcs(arcs, clear) {
   return arcs.flatMap(([a,b]) => clear.map(([c,d]) => [Math.max(a,c),Math.min(b,d)]).filter(([c,d]) => d>c));
+}
+
+function coreRoomWallCourses(from,to,bottom,top,openings,draw,shift=0) {
+  let cursor = from;
+  for (const opening of openings) {
+    const a = Math.max(cursor,opening.start+shift), b = Math.min(to,opening.end+shift);
+    if (b <= a) continue;
+    draw(cursor,a,bottom,top);
+    draw(a,b,bottom,Math.min(top,opening.bottom));
+    draw(a,b,Math.max(bottom,opening.top),top);
+    cursor = b;
+  }
+  draw(cursor,to,bottom,top);
 }
 
 // The room fit can leave short residual intervals between neighboring walls.
@@ -881,26 +925,71 @@ function coreRoomWallJoints(rooms, radius) {
   return joints;
 }
 
-function drawCoreRoomWindow(mesh, outline, low, high, window, name) {
-  const {start,end,bottom,top,style} = window,
-    bay = style === 'bay', timber = rgb('#b48d65'), frame = rgb('#49605a'),
-    line = bay ? low-.48 : (low+high)/2, half = .03/line,
-    point = outline?.point ?? mesh.ringPoint,
-    bar = (a,b,y,h,color=frame) => mesh.sector(line-.047,line+.046,a,b,y,h,color,null,false,null,outline),
-    glass = (a,b,c,d) => mesh.quad(a,b,c,d,rgb('#b0ceca'),mesh.glass,.17),
-    divisions = style === 'picture' ? [0,.24,1] : style === 'punched' ? [0,1] : [0,.5,1],
-    edges = divisions.map(f=>start+(end-start)*f), jamb = .052/low,
-    head = top-.065, sill = bottom+.073;
-  if (bay) {
-    mesh.mark('Assembly_Core_Atrium_Window_Bays',name);
-    mesh.sector(line-.047,high,start,end,bottom-.10,.17,timber,null,false,null,outline);
-    mesh.sector(line-.047,high,start,end,top-.053,.105,timber,null,false,null,outline);
-    for (const arc of [start,end]) {
-      const a = point(line,arc,sill), b = point(low+.015,arc,sill);
-      drawAssemblyMember(mesh,a,b,.055,frame);
-      drawAssemblyMember(mesh,point(line,arc,head),point(low+.015,arc,head),.055,frame);
+function coreRoomBayFaces(radius, {start,end,projection,shape}, point) {
+  const angle = (start+end)/2, back = [point(radius,start,0),point(radius,end,0)],
+    inward = [-Math.cos(angle),0,-Math.sin(angle)],
+    taper = shape === 'splayed' ? .135 : 0,
+    front = [taper,1-taper].map(t=>drawingMix(...back,t).map((n,i)=>n+inward[i]*projection));
+  return [back[0],...front,back[1]];
+}
+
+function drawCoreRoomBay(mesh,point,low,high,window,name) {
+  const {start,end,bottom,top,shape} = window, [left,frontLeft,frontRight,right] = coreRoomBayFaces(low,window,point),
+    shell = [point(high,start,0),frontLeft,frontRight,point(high,end,0)],
+    sill = bottom+.074, head = top-.093, timber = rgb('#b28b62'), wood = rgb('#82664e'),
+    lining = rgb('#d1ac80'), frame = rgb('#415653'), seal = rgb('#283e3b'),
+    at = ([x,,z],y) => [x,y,z],
+    face = (a,b,y,z,color,glass=false) => mesh.quad(at(a,y),at(b,y),at(b,z),at(a,z),color,
+      glass ? mesh.glass : mesh.solid,glass ? .22 : 1),
+    member = (a,b,y,z,width,color,depth=width) => drawAssemblyMember(mesh,at(a,y),at(b,z),width,color,depth);
+  function slab(y,h) {
+    mesh.quad(...shell.map(p=>at(p,y+h)),lining);
+    mesh.quad(...[...shell].reverse().map(p=>at(p,y)),wood);
+    for (let i=0;i<shell.length;i++) face(shell[i],shell[(i+1)%shell.length],y,y+h,timber);
+  }
+  mesh.mark('Assembly_Core_Atrium_Window_Bays',name);
+  slab(bottom-.16,.23);
+  slab(head,.145);
+  const fascia = [left,frontLeft,frontRight,right];
+  for (const t of [.20,.80]) {
+    const a = drawingMix(left,right,t), b = drawingMix(frontLeft,frontRight,t);
+    member(a,b,bottom-.36,bottom-.175,.05,frame,.07);
+    member(a,a,bottom-.37,bottom-.16,.089,wood,.044);
+  }
+  mesh.mark('Assembly_Core_Atrium_Window_Frames',name);
+  const panes = [];
+  for (let i=0;i<3;i++) {
+    const a = fascia[i], b = fascia[i+1],
+      divisions = i === 1 ? shape === 'box' ? [0,.5,1] : [0,.25,.75,1] : [0,1],
+      edges = divisions.map(t=>drawingMix(a,b,t)),
+      facing = unit(cross(sub(b,a),[0,1,0]));
+    member(a,b,sill,sill,.085,lining,.055);
+    member(a,b,head,head,.072,wood,.053);
+    if (!i) member(a,a,sill,head,.070,frame);
+    for (const p of edges.slice(1)) member(p,p,sill,head,.070,frame);
+    for (let j=1;j<edges.length;j++) {
+      const p = edges[j-1], q = edges[j], trim = .043/Math.hypot(...sub(q,p)),
+        left = drawingMix(p,q,trim), right = drawingMix(q,p,trim),
+        glassLine = p=>p.map((v,k)=>v+.018*facing[k]);
+      for (const y of [sill+.030,head-.027]) member(glassLine(left),glassLine(right),y,y,.017,seal);
+      panes.push([glassLine(left),glassLine(right)]);
     }
   }
+  mesh.mark('Assembly_Core_Atrium_Window_Glazing',name);
+  for (const [a,b] of panes) face(a,b,sill+.029,head-.028,rgb('#bddad4'),true);
+}
+
+function drawCoreRoomWindow(mesh, outline, low, high, window, name) {
+  const {start,end,bottom,top,style,vision,projection} = window, point = outline?.point ?? mesh.ringPoint;
+  if (projection) return drawCoreRoomBay(mesh,point,low,high,window,name);
+  const timber = rgb('#b48d65'), frame = rgb('#49605a'),
+    line = (low+high)/2, half = .03/line,
+    bar = (a,b,y,h,color=frame) => mesh.sector(line-.047,line+.046,a,b,y,h,color,null,false,null,outline),
+    tint = rgb(vision === 'obscured' ? '#c4d6cb' : '#b0ceca'), alpha = vision === 'obscured' ? .72 : .17,
+    divisions = style === 'picture' ? [0,.23,.77,1] : style === 'ribbon' ? [0,.34,.67,1] :
+      style === 'clerestory' ? [0,.5,1] : [0,1],
+    edges = divisions.map(f=>start+(end-start)*f), jamb = .052/low,
+    head = top-.065, sill = bottom+.073;
   mesh.mark('Assembly_Core_Atrium_Window_Frames',name);
   bar(start,end,bottom,.073,timber);
   bar(start,end,head,.065,timber);
@@ -908,17 +997,24 @@ function drawCoreRoomWindow(mesh, outline, low, high, window, name) {
     bar(Math.max(start,angle-half),Math.min(end,angle+half),sill,head-sill);
   for (const arc of [start,end])
     mesh.sector(low-.028,high,Math.max(start,arc-jamb),Math.min(end,arc+jamb),sill,head-sill,timber,null,false,null,outline);
+  if (style === 'tall') bar(start,end,sill+.65*(head-sill),.049);
+  if (mesh.exploreDetail) {
+    const seal = rgb('#353e37');
+    for (let i=1;i<edges.length;i++) {
+      const a=edges[i-1]+half,b=edges[i]-half;
+      if (b <= a) continue;
+      for (const y of [sill,head-.016])
+        mesh.sector(line-.018,line+.017,a,b,y,.016,seal,null,false,null,outline);
+    }
+    mesh.sector(line-.072,line+.018,start,end,bottom-.009,.030,timber,null,false,null,outline);
+  }
   mesh.mark('Assembly_Core_Atrium_Window_Glazing',name);
   for (let i=1;i<edges.length;i++) {
     const cuts = coreBoundaryAngles(outline,edges[i-1]+half,edges[i]-half);
     for (let j=0; j<cuts.length-1; j++) {
       const a = cuts[j], b = cuts[j+1];
-      glass(point(line,a,sill),point(line,b,sill),point(line,b,head),point(line,a,head));
+      mesh.quad(point(line,a,sill),point(line,b,sill),point(line,b,head),point(line,a,head),tint,mesh.glass,alpha);
     }
-  }
-  if (bay) for (const [a,b] of [[line,low],[low,line]]) {
-    const angle = a<b ? start : end;
-    glass(point(a,angle,sill),point(b,angle,sill),point(b,angle,head),point(a,angle,head));
   }
 }
 
@@ -934,12 +1030,21 @@ function drawCoreRoomDoor(mesh, name, left, right, height, label, planSymbols) {
   mesh.mark('Assembly_Core_Room_Door_Frame',name);
   for (const side of [-1,1]) box(side*(width-jamb)/2,0,0,jamb,height,.105,trim);
   box(0,0,height-.042,width,.042,.105,trim);
+  if (mesh.exploreDetail) {
+    const charcoal = rgb('#3b453e');
+    for (const side of [-1,1]) box(side*(width/2-.028),-.047,.025,.012,height-.065,.015,charcoal);
+    box(0,-.052,.007,width-.024,.016,.137,brass);
+  }
   const hinge = at(left,jamb+.006,0,0);
   mesh.mark(CORE_ROOM_DOOR,name,{ roomDoor:{ hinge,sill:center,yaw,width:leafWidth,label } });
   box(0,0,.012,leafWidth,height-.064,.046,timber);
   for (const face of [-1,1]) {
     box(leafWidth/2-.105,face*.026,.93,.036,.142,.014,trim);
     box(leafWidth/2-.151,face*.046,.995,.128,.028,.031,brass);
+    if (mesh.exploreDetail) {
+      box(0,face*.025,.145,leafWidth-.165,height-.375,.009,rgb('#b49574'));
+      box(0,face*.025,.038,leafWidth-.040,.073,.010,trim);
+    }
   }
   for (const y of [.25,1.04,height-.29]) box(-leafWidth/2+.01,.018,y,.023,.10,.039,brass);
   if (!planSymbols) return;
@@ -965,6 +1070,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   mesh.atriumPalette = atrium;
   mesh.moduleLightingEnabled = Boolean(preview.moduleLighting);
   mesh.guardDetail = true;
+  mesh.exploreDetail = Boolean(preview.walkthrough && !preview.nativeMotion);
   const coreValues = materialValues(preview.assignments, 'core'),
     coreSystem = STRUCTURAL_SYSTEMS[coreValues.structure],
     coreFrame = rgb(coreSystem.color);
@@ -1194,29 +1300,18 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       for (const [index,room] of model.rooms.entries()) {
         if (room.f !== f || room.R - room.r < 0.16) continue;
         markProgrammeRoom(partitionLayer, room);
-        const wall = Math.min(0.12,(room.R-room.r)/4), door = (room.start+room.end)/2,
-          doorSide = room.facadeFacing ? room.r : room.R,
-          doorway = Math.min(0.6/doorSide,(room.end-room.start)*0.28),
+        const wall = Math.min(0.12,(room.R-room.r)/4), { angle: door, half: doorway } = coreRoomCorridorDoor(room),
           [low,high] = room.facadeFacing ? [room.r,room.r+wall] : [room.R-wall,room.R],
           detail = roomUses.get(room), directEntry = !room.sharedLobby || detail?.directEntry,
           doorHead = Math.min(2.15,clearHeight-.08),
-          window = coreRoomWindow(model,room,detail?.use,storey,room.facadeFacing && directEntry ? doorway : 0,atriumClimbing),
+          openings = coreRoomWindows(model,room,detail?.use,storey,room.facadeFacing && directEntry ? doorway : 0,atriumClimbing),
           wallColor = preview.programColors && PROGRAMS[room.id] ? rgb(PROGRAMS[room.id].color) : partition,
           floorEdge = layers.slabs ? y : base,
           leaf = (a,b,from,to,bottom,top) => {
             if (b>a && to>from && top>bottom) sector(a,b,from,to,bottom,top-bottom,wallColor,null,false,null,outline);
           },
-          wallSpan = (a,b,from,to,bottom,opening) => {
-            if (!opening) {
-              leaf(a,b,from,to,bottom,soffit);
-              return;
-            }
-            const {start,end,top,bottom:sill} = opening;
-            leaf(a,b,from,start,bottom,soffit);
-            leaf(a,b,end,to,bottom,soffit);
-            leaf(a,b,start,end,bottom,sill);
-            leaf(a,b,start,end,top,soffit);
-          };
+          wallSpan = (a,b,bottom,cuts) => coreRoomWallCourses(room.start,room.end,bottom,soffit,cuts,
+            (from,to,sill,head)=>leaf(a,b,from,to,sill,head));
         const atriumEdge = Math.abs(room.r-model.r)<.002;
         for (const [wallRadius, side] of [[room.r, 'inner'], ...(!room.facadeFacing ? [[room.R, 'outer']] : [])]) {
           const key = side + '/' + wallRadius.toFixed(4);
@@ -1226,14 +1321,13 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         // Extend the backing into the floor joint, including the strip underneath
         // door openings. Keep the room and shared-lobby passages at their fitted sizes.
         if (!room.facadeFacing)
-          wallSpan(room.r,room.r+wall,room.start,room.end,room.r<=model.r+.001 ? floorEdge : base,window);
+          wallSpan(room.r,room.r+wall,room.r<=model.r+.001 ? floorEdge : base,openings);
         const opening = directEntry ? { start:door-doorway,end:door+doorway,bottom:base,top:base+doorHead } : null,
-          corridorBase = room.facadeFacing && room.r<=model.r+.001 ? floorEdge : base;
-        if (room.facadeFacing && window && opening) {
-          const split = window.end < opening.start ? (window.end+opening.start)/2 : (opening.end+window.start)/2;
-          wallSpan(low,high,room.start,split,corridorBase,window.end < split ? window : opening);
-          wallSpan(low,high,split,room.end,corridorBase,window.start > split ? window : opening);
-        } else wallSpan(low,high,room.start,room.end,corridorBase,opening ?? (room.facadeFacing ? window : null));
+          corridorBase = room.facadeFacing && room.r<=model.r+.001 ? floorEdge : base,
+          corridorOpenings = room.facadeFacing ? openings.slice() : [];
+        if (opening) corridorOpenings.push(opening);
+        corridorOpenings.sort((a,b)=>a.start-b.start);
+        wallSpan(low,high,corridorBase,corridorOpenings);
         if (opening) {
           const radius = (low+high)/2, ends = [opening.start,opening.end];
           if (!room.facadeFacing) ends.reverse();
@@ -1266,9 +1360,10 @@ function buildAssemblyMesh(model, layers, levels, preview) {
             detail?.name ?? PROGRAMS[room.id]?.name,preview.planSymbols);
           markProgrammeRoom(partitionLayer, room);
         }
-        if (window) {
-          windows.set(room,window);
-          drawCoreRoomWindow(mesh,outline,room.r,room.r+wall,window,`L${f+1} · ${detail.name} · ${window.style}`);
+        if (openings.length) {
+          windows.set(room,openings);
+          for (const [i,window] of openings.entries()) drawCoreRoomWindow(mesh,outline,room.r,room.r+wall,window,
+            `L${f+1} · ${detail.name} · ${window.projection ? window.shape+' bay' : window.style} ${i+1}`);
         }
       }
       mark(partitionLayer, 'Opaque backing at room wall joints');

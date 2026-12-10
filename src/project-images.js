@@ -80,7 +80,7 @@ function clearProjectImages() {
 function projectImageSet(model, assignments, site = siteWorkspace.phase3Plan(model)) {
   const conditions = siteWorkspace.renderConditions(), { dockStructure, slabThickness } = buildViewLayers(),
     key = JSON.stringify([siteWorkspace.revision, siteWorkspace.renderRevision, conditions.date, conditions.clock,
-      conditions.winter, dockStructure, slabThickness, assignments]);
+      conditions.winter, conditions.weather, dockStructure, slabThickness, assignments]);
   if (cachedProjectImages?.model === model && cachedProjectImages.key === key) return cachedProjectImages;
   const images = new Map(), selected = site.model, meshes = new Map();
   const reference = kind => ({
