@@ -40,7 +40,10 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       const {model:placed,plan,bearing} = siteWorkspace.phase3Plan(model),
         windows = climateRoomWindows(placed).flat(), outline = coreOutline(placed),
         plants = placed.layers.map((_,f)=>atriumIrrigatedPlanter(placed,f)).filter(Boolean),
-        floor = buildStorey(placed,0), wall = {...meshBuilder(),extent:placed.R,H:floor.soffit};
+        floor = buildStorey(placed,0), wall = {...meshBuilder(),extent:placed.R,H:floor.soffit},
+        top = dockWalkLevel(floor), {cells} = atriumFilterLayout(placed,atriumFilterMode()),
+        pipes = atriumPoolCircuit(placed,cells,top), axis = placed.greenhouse.axis,
+        across = ([x,z])=>z*Math.cos(axis)-x*Math.sin(axis);
       wall.mark('Assembly_Room_Partitions_1');
       wall.sector(placed.r,placed.r+.12,0,TAU,floor.base,floor.soffit-floor.base,rgb('#c4b7a1'));
       const options = {position:plan.position,bearing,water:plan.water,
@@ -77,6 +80,11 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
             return surface!==null && Math.abs(surface-y)<1e-6;
           }),
         solidCorner: solidCorner!==null && Math.abs(solidCorner-plan.floor)<.02,
+        poolPipes: pipes.length===2 && pipes[0].index!==pipes[1].index &&
+          across(pipes[0].tip)*across(pipes[1].tip)<0 &&
+          pipes.every(({index,tip:[x,z],drop})=>drop[1]-top>.20+2.82 &&
+            siteDistrictRegion(atriumPoolRimInset(cells[index].outline,.70)).planes.every(plane=>
+              plane.x*x+plane.z*z<=plane.level)),
         closedLandingReturn: floorReturn.length>0 && railMid &&
           [0.05,0.45,0.95].every(offset=>{
             const x = railMid[0]-wet[0]*offset, z = railMid[2]-wet[1]*offset;

@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.58 and web
+
+- Move the blue Infinite Rinse pipe to a filtration pool across the atrium lobby. Keep the yellow pipe in its original pool.
+
 ## Studio 1.0.57 and web
 
 - Fit the closed end of the atrium's canal stair landing to the curved floor edge and return its timber-and-glass guard to the wall.
