@@ -1356,6 +1356,7 @@
    <summary>Display</summary><div class="explore-group-content">
     <label class="check"><input id="worldCityContext" type="checkbox" checked> Calgary context</label>
     <label class="drawing-view-field">Resolution <select id="exploreResolution"><option value="auto">Automatic</option><option value="full">High</option><option value="reduced">Reduced</option></select></label>
+    <label class="drawing-view-field">Frame rate limit <select id="exploreFrameRate"><option value="30">30 FPS</option><option value="60">60 FPS</option></select></label>
    </div>
   </details>
   <details class="explore-group" id="exploreCapture">
@@ -1853,12 +1854,13 @@
 </section>
 <!-- Ordered, deferred scripts keep the shared model available without a build step. -->
 <script defer src="src/app-working.js"></script>
+<script defer src="src/web-frame-rate.js?v=frame-rate-limit"></script>
 <script defer src="src/model.js?v=closer-slide"></script>
-<script defer src="src/geometry.js?v=atrium-staggered-glass"></script>
+<script defer src="src/geometry.js?v=rounded-timber-guards"></script>
 <script defer src="src/casual-walk.js?v=mixamo-standard-walk"></script>
-<script defer src="src/population-geometry.js?v=explorer-visitor-detail"></script>
-<script defer src="src/atrium-heat.js?v=atrium-daylight-timber"></script>
-<script defer src="src/atrium-landscape.js?v=atrium-staggered-glass"></script>
+<script defer src="src/population-geometry.js?v=atrium-wildlife"></script>
+<script defer src="src/atrium-heat.js?v=atrium-pipe-stand-offs"></script>
+<script defer src="src/atrium-landscape.js?v=atrium-soffit-glass"></script>
 <script defer src="src/climbing.js"></script>
 <script defer src="src/module-crane.js"></script>
 <script defer src="src/crane-cycle-rig.js"></script>
@@ -1873,11 +1875,13 @@
 <script defer src="src/module-lighting.js"></script>
 <script defer src="src/module-mesh.js?v=20261204-geometry-review"></script>
 <script defer src="src/module-hangings.js?v=20261204-garment-seams"></script>
-<script defer src="src/simulation.js?v=explore-realtime"></script>
+<script defer src="src/visitor-lifts.js?v=fitted-lift-trips"></script>
+<script defer src="src/atrium-wildlife.js?v=atrium-wildlife"></script>
+<script defer src="src/simulation.js?v=atrium-wildlife"></script>
 <script defer src="src/render-surfaces.js?v=atrium-daylight-timber"></script>
 <script defer src="src/render-shadows.js"></script>
 <script defer src="src/site-weather.js"></script>
-<script defer src="src/lab-ui.js?v=atrium-daylight-timber"></script>
+<script defer src="src/lab-ui.js?v=atrium-wildlife"></script>
 <script defer src="src/project-credits.js"></script>
 <script defer src="src/materials-catalog.js"></script>
 <script defer src="src/drawing-geometry.js?v=dlt-and-lift-glazing"></script>
@@ -1889,14 +1893,14 @@
 <script defer src="src/rationale-origins.js"></script>
 <script defer src="src/dock-study.js"></script>
 <script defer src="src/rationale.js?v=review-question"></script>
-<script defer src="src/rationale-presentation.js?v=dlt-and-lift-glazing"></script>
+<script defer src="src/rationale-presentation.js?v=frame-rate-limit"></script>
 <script defer src="src/drawings.js?v=20261204-material-intensity"></script>
 <script defer src="src/build.js?v=atrium-daylight-timber"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/site/calgary-bow-near.js?v=connected-reaches"></script>
 <script defer src="assets/data/west-village-circulation.js"></script>
 <script defer src="src/site-plan.js?v=connected-reaches"></script>
-<script defer src="src/render.js?v=dock-study"></script>
+<script defer src="src/render.js?v=frame-rate-limit"></script>
 <script defer src="src/site-canal-graffiti.js"></script>
 <script defer src="src/site-canal-murals.js"></script>
 <script defer src="src/site-canal-street-art.js"></script>
@@ -1925,7 +1929,7 @@
 <script defer src="src/site-placed-plazas.js"></script>
 <script defer src="src/site-foundation.js?v=atrium-canal-joints"></script>
 <script defer src="src/site-subgrade.js"></script>
-<script defer src="src/atrium-envelope.js?v=atrium-daylight-timber"></script>
+<script defer src="src/atrium-envelope.js?v=rounded-timber-guards"></script>
 <script defer src="src/site.js?v=firehall-launch"></script>
 <script defer src="src/materials.js?v=dlt-and-lift-glazing"></script>
 <script defer src="src/climate.js?v=atrium-windows"></script>
@@ -1940,10 +1944,10 @@
 <script defer src="src/print-workspace.js?v=fitted-assembly"></script>
 <script defer src="src/settings-search.js?v=20261204-sheet-formats"></script>
 <script defer src="src/explore-ground.js?v=atrium-daylight-timber"></script>
-<script defer src="src/explore-access.js?v=dlt-and-lift-glazing"></script>
+<script defer src="src/explore-access.js?v=fitted-lift-trips"></script>
 <script defer src="src/explore-rides.js?v=20261204-swings"></script>
 <script defer src="src/explore-video.js?v=20261204-hyperlapse-review"></script>
-<script defer src="src/explore.js?v=explore-realtime"></script>
+<script defer src="src/explore.js?v=fitted-lift-trips"></script>
 <script defer src="assets/data/default-project.js?v=fixed-open-fins"></script>
 <script defer src="src/workspaces.js?v=dock-study"></script>
 </body></html>

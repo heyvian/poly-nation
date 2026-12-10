@@ -2281,6 +2281,7 @@ func _advance_presentation_physics(delta: float) -> void:
 	var scene := presentation_playback.visible_scene
 	if not scene.is_empty():
 		_animate_doors(delta,scene.get("doors",[]),scene.get("meshes",{}),scene.motion,scene.population,Vector3.INF)
+		scene.population.lifts.apply(scene.get("meshes",{}),scene.metadata.get("moving",{}))
 	_update_lights(presentation.camera.position)
 
 func _advance_live_site(delta: float) -> void:
@@ -2295,6 +2296,8 @@ func _advance_live_population(delta: float) -> void:
 	population.player_position = walker.position if mode == "Explore" and not photo.active and swing.seat < 0 \
 		and ride_access.ride.is_empty() else Vector3.INF
 	population.advance(delta,view.position,show_people,show_wildlife)
+	var cab_in_use := int(trip.from.bank) if not trip.is_empty() and not trip.get("waiting",false) else -1
+	population.lifts.apply(baked_nodes,scene_meta.get("moving",{}),cab_in_use)
 
 func _physics_process(delta: float) -> void:
 	if background_idle or world == null or photo.review_image != null:
@@ -2450,7 +2453,8 @@ func _take_lift(id: int) -> void:
 		if nearest.is_empty():
 			return
 		trip = {"from":nearest, "to":{}, "seconds":0.0, "start":walker.position,
-			"start_y":lift_heights[int(nearest.bank)], "selecting":false,"called":false,"exiting":false}
+			"start_y":lift_heights[int(nearest.bank)], "selecting":false,"called":false,"exiting":false,"waiting":true}
+		population.lifts.reserved = int(nearest.bank)
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		ui.show_lift([], -1)
 		ui.set_status("Calling the lift")
@@ -2484,6 +2488,12 @@ func _cab(stop: Dictionary,height: float) -> void:
 
 func _advance_trip(delta: float) -> void:
 	var start: Dictionary = trip.from
+	if trip.get("waiting",false):
+		var id := int(start.bank)
+		if population.lifts.busy(id):
+			return
+		trip.start_y = population.lifts.height_at(id,float(lift_heights[id]))
+		trip.waiting = false
 	var end: Dictionary = trip.to
 	var start_y: float = start.seat[1]
 	trip.seconds += delta
@@ -2534,9 +2544,12 @@ func _advance_trip(delta: float) -> void:
 
 func _end_trip(return_to_origin := true) -> void:
 	if not trip.is_empty():
-		_opening(trip.from,0)
-		if not trip.to.is_empty():
-			_opening(trip.to,0)
+		var id := int(trip.from.bank)
+		if not trip.get("waiting",false):
+			_opening(trip.from,0)
+			if not trip.to.is_empty():
+				_opening(trip.to,0)
+		population.lifts.release(id,population.lifts.height_at(id,float(lift_heights[id])) if trip.get("waiting",false) else float(lift_heights[id]))
 		if return_to_origin:
 			walker.position = vec(trip.from.landing)
 		trip.clear()

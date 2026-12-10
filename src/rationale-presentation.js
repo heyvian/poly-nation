@@ -301,7 +301,8 @@ function initRationalePresentation(root, inputs) {
   const isVisible = ()=>active && !root.hidden;
   const aspect = ()=>Math.max(.1,canvas.clientWidth/Math.max(1,canvas.clientHeight));
 
-  function present() {
+  const present = limitWebPaint(paintPresentation);
+  function paintPresentation() {
     if (!scene || !isVisible()) return;
     const {mesh} = scene, projection = modelProjection(mesh,camera,aspect()), {target,half,back,right,up} = projection;
     const fov = camera.fov, distance = half/Math.tan(fov*Math.PI/360),

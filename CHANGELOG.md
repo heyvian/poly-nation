@@ -5,10 +5,20 @@
 - Apply the supplied Studio export for the web slide sequence, camera views and seasonal settings.
 - Replace the atrium wall tile bands with horizontal dowel-laminated timber. Add vertical shaft cladding, glass-block strips and aligned windows on the moving lift cabs.
 - Set frosted, walk-on glass blocks into the atrium bridges in staggered bands with scattered blocks between them. Frame the glazed guards in dark timber. Vary irrigated plants with spreading foliage, long trails and flowers.
+- Carry the glass block pattern through to the bridge soffits and stop the timber ribs at the glazing.
 
 ## Web Explore
 
+- Limit web 3D views to 30 FPS by default, with a saved 60 FPS option in Explore Display.
 - Run building visitors in real time in Explore so their distance-driven walk cycles play at normal pedestrian pace.
+
+## Studio 1.0.43 and web atrium
+
+- Use warm horizontal DLT on atrium rooms, vertical timber on lift shafts, and dark timber on the glazed guards. Carry the frosted bridge blocks and their staggered pattern through to the underside.
+- Round the atrium handrails and carve shallow flutes into their timber posts. Join the stair and landing handrails through the slope changes.
+- Increase the separation of the exposed heat runs from the room walls and deepen their visible wall sleeves. Vary hanging plants with spreading, trailing and flowering forms.
+- Route visitors through the fitted lift landings. Web visitors share a queue per shaft, and Studio has lift passengers on fitted floor-to-floor routes. Both let an active passenger finish before the viewer takes the car.
+- Give atrium birds flight paths between elevated perches on rails, bays and pipes. Add dedicated squirrel routes on the walls, mast and railings.
 
 ## Studio 1.0.42
 

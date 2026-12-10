@@ -434,7 +434,10 @@ function lowPolyBird(mesh, x, y, z, a, opt = {}) {
 }
 
 function drawSmallMammal(mesh, x, y, z, a, opt, hare) {
-  const scale = opt.s || 1, at = figureFrame(x,y,z,a,scale), fur = rgb(opt.col || (hare ? '#aa9178' : '#997450')),
+  const scale = opt.s || 1, up = opt.surfaceNormal, forward = opt.direction ?? [0,1,0],
+    sideAxis = up && unit(cross(forward,up)), origin = [x,y,z],
+    at = sideAxis ? (u,h,v) => origin.map((n,i)=>n+scale*(u*forward[i]+h*up[i]+v*sideAxis[i])) : figureFrame(x,y,z,a,scale),
+    fur = rgb(opt.col || (hare ? '#aa9178' : '#997450')),
     light = rgb(hare ? '#d8c8b6' : '#c5a481'), dark = rgb('#423833'),
     moving = opt.travel != null, wave = moving ? Math.sin(opt.travel*(hare ? 10 : 15)) : 0,
     lift = Math.max(0,wave)*(hare ? 0.098 : 0.055),

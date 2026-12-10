@@ -11,7 +11,7 @@ function buildNavigation(m, includeBridgeSeats = true) {
     cells = [],
     floorCells = new Map(),
     dest = [],
-    liftNodes = [[], []],
+    liftNodes = [[], []], liftFloors = new Map(coreLiftFloors(m).map(lift => [lift.name,lift])),
     siteEntries = [],
     outdoor = [],
     roofWild = [],
@@ -61,12 +61,25 @@ function buildNavigation(m, includeBridgeSeats = true) {
     }
     return ids;
   }
+  function addLift(q) {
+    const lift = liftFloors.get(q.block+'/'+q.f);
+    if (!lift) return;
+    const id = addCell(q,'lift')[0];
+    if (id == null) return;
+    const stop = nodes[id];
+    stop.p = lift.landing;
+    stop.lift = lift;
+    liftNodes[q.block].push(stop);
+    return stop;
+  }
   const bridgeLandings = new Map();
   for (const q of m.circulation.regions) {
     if (q.kind === 'lobbyDivider') continue;
-    const kind = q.kind === 'elevator' ? 'lift' : 'corridor',
-      ids = addCell(q, kind, kind === 'corridor' && q.kind !== 'bridgeAccess');
-    if (kind === 'lift' && ids.length) liftNodes[q.block].push({ f: q.f, id: ids[0] });
+    if (q.kind === 'elevator') {
+      addLift(q);
+      continue;
+    }
+    const ids = addCell(q, 'corridor', q.kind !== 'bridgeAccess');
     if (q.kind === 'bridgeAccess' && ids.length) {
       if (!bridgeLandings.has(q.f)) bridgeLandings.set(q.f, []);
       bridgeLandings.get(q.f).push(ids[0]);
@@ -162,15 +175,15 @@ function buildNavigation(m, includeBridgeSeats = true) {
   dest.push(...roofLoop.filter((_, i) => i % 4 === 0));
   roofWild.push(...roofLoop);
   for (const q of roof.lifts) {
-    const id = addCell({ ...q, f: roofLevel }, 'lift')[0];
-    if (id == null) continue;
-    liftNodes[q.block].push({ f: roofLevel, id });
-    const a = (q.start + q.end) / 2,
+    const stop = addLift({ ...q, f: roofLevel });
+    if (!stop) continue;
+    const a = Math.atan2(stop.p[2],stop.p[0]),
       link = addCell(
         { f: roofLevel, r: q.R, R: m.R - walk, start: a - 0.045, end: a + 0.045 },
         'roofLink',
         true
       );
+    if (link.length) connect(stop.id,link[0]);
   }
   // Roof greenery and pavilions are destinations beside, rather than inside, the walking ring.
   for (const q of roof.garden) {
@@ -256,9 +269,9 @@ function buildNavigation(m, includeBridgeSeats = true) {
   const servicedHubs = new Map();
   for (const c of cells) if (c.kind === 'hub' && c.layout) servicedHubs.set(c.lobbyId, c);
   for (const c of cells) {
-    if (c.kind === 'room') continue;
+    if (c.kind === 'room' || c.kind === 'lift') continue;
     for (const d of floorCells.get(c.f)) {
-      if (d.node <= c.node || d.kind === 'room') continue;
+      if (d.node <= c.node || d.kind === 'room' || d.kind === 'lift') continue;
       // Lobby connections follow the clear aisle and its approaches. Generic sector
       // adjacency would leave corridor shortcuts into the rooms or across the couches.
       if (c.sharedLobby || d.sharedLobby || (c.kind === 'hub' && c.layout) || (d.kind === 'hub' && d.layout)) continue;
@@ -357,6 +370,13 @@ function buildNavigation(m, includeBridgeSeats = true) {
   }
   for (const list of liftNodes) {
     list.sort((a, b) => a.f - b.f);
+    for (const stop of list) {
+      if (stop.f === roofLevel) continue;
+      const [x,,z] = stop.p, radius = Math.hypot(x,z), angle = mod(Math.atan2(z,x),TAU),
+        corridor = floorCells.get(stop.f).find(cell => cell.kind === 'corridor' &&
+          cell.r <= radius && cell.R >= radius && [angle,angle-TAU,angle+TAU].some(a=>a>=cell.start-eps && a<=cell.end+eps));
+      if (corridor) connect(corridor.node,stop.id,[...pathWithin(corridor,angle,radius),stop.p]);
+    }
     for (let i = 1; i < list.length; i++) connect(list[i - 1].id, list[i].id, null, 'lift');
   }
   function dockCorridor(floor, angle, radius) {
@@ -612,7 +632,8 @@ function buildNavigation(m, includeBridgeSeats = true) {
     floorHeight: floorH,
     walkingBase,
     roofLevel,
-    reachable
+    reachable,
+    liftNodes
   };
 }
 
@@ -766,6 +787,7 @@ function makeOccupancy(m, seed = state.seed, graph = buildNavigation(m)) {
     rng,
     people,
     animals,
+    lifts: visitorLiftBanks(graph),
     gather: 0,
     fun: 0,
     entries: 0,
@@ -778,6 +800,7 @@ function makeOccupancy(m, seed = state.seed, graph = buildNavigation(m)) {
 }
 function makeLiveOccupancy(placed) {
   const sim = makeOccupancy(placed);
+  seedAtriumWildlife(sim);
   if (placed.sitePlan && sim.graph.siteEntries.length)
     sim.district = () => siteWorkspace.districtNetwork(placed);
   return sim;
@@ -882,17 +905,16 @@ function routeAgent(a, target, sim) {
   if (!path || !path.length) return false;
   rememberDeparture(a, sim);
   let from = a.node;
-  a.path = path.flatMap((e) => {
-    const start = from;
+  a.path = [];
+  for (let i=0;i<path.length;i++) {
+    let e = path[i];
+    if (e.kind === 'lift') {
+      // Consecutive vertical edges describe one journey in the same car.
+      while (path[i+1]?.kind === 'lift') e = path[++i];
+      a.path.push({p:sim.graph.nodes[e.to].p,speed:a.speed,kind:'lift',from,to:e.to});
+    } else for (const p of e.path.slice(1)) a.path.push({p,speed:a.speed,kind:e.kind,from,to:e.to});
     from = e.to;
-    return e.path.slice(1).map((p) => ({
-      p,
-      speed: e.kind === 'lift' ? 1.5 : a.speed,
-      kind: e.kind,
-      from: start,
-      to: e.to
-    }));
-  });
+  }
   a.path.unshift({
     p: [...sim.graph.nodes[a.node].p],
     speed: a.speed,
@@ -1111,7 +1133,12 @@ function advanceOccupancy(s, dt) {
   if (!s) return;
   s.clock = (s.clock || 0) + dt;
   advanceRide(s);
+  for (const bank of s.lifts.values()) advanceVisitorLift(bank,dt);
   for (const a of [...s.people, ...s.animals]) {
+    if (a.atriumWildlife) {
+      advanceAtriumWildlife(a,s,dt);
+      continue;
+    }
     if (a.rideSeat != null || a.rideQueued) continue;
     if (!a.active) {
       const tour = a.districtTrip;
@@ -1149,8 +1176,12 @@ function advanceOccupancy(s, dt) {
     }
     let remain = dt;
     while (a.path && remain > 0) {
-      const target = a.path[a.step],
-        d = sub(target.p, a.p),
+      const target = a.path[a.step];
+      if (target.kind === 'lift') {
+        requestVisitorLift(s,a,s.graph.nodes[target.from].lift,s.graph.nodes[target.to].lift);
+        break;
+      }
+      const d = sub(target.p, a.p),
         len = Math.hypot(...d),
         time = len / target.speed;
       const horizontal = Math.hypot(d[0],d[2]);
@@ -1262,6 +1293,7 @@ function scoreCategory(k) {
 // Use each visitor's destination or current route segment to identify their space.
 // Shared geometry and floor checks keep proximity across walls or levels from scoring on its own.
 function agentZone(a, s) {
+  if (a.atriumWildlife) return null;
   const g = s.graph;
   if (!a.path) return g.nodes[a.node];
   const t = a.path[a.step];

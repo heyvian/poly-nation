@@ -197,9 +197,10 @@ const openRenderWorkspace = (() => {
   let cut = Infinity, importedCamera = false, retainedLevel = 0;
   let cutStudy, cutStudySource, subgradeOffset = null, cutStudyRevision;
   const belowGrade = () => level.value === '-1';
+  const present = limitWebPaint(paintRender);
   registerModelMotion(panel, () => assembly && !belowGrade() ? { mesh: assembly, context, renderer, cut, present,
     tick: (now) => siteWorkspace.animateSeasonalScene(now, assembly, motion, context, renderer, cut) } : null);
-  function present() {
+  function paintRender() {
     if (!assembly || panel.hidden) return;
     if (!belowGrade()) lightRenderScene(assembly, conditions, Number(daylight.value) / 100, Number(interior.value) / 100);
     $('renderDaylightValue').textContent = daylight.value + '%';

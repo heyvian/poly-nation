@@ -182,8 +182,10 @@ with serve_lab(root) as url, sync_playwright() as p:
       const mesh = meshBuilder(), top = 6, width = 3.2, bridge = {heading:0,offset:0,width};
       mesh.guardDetail = true;
       mesh.mark('Assembly_Atrium_Bridges');
-      drawAtriumBridge(mesh,12,bridge,top,rgb('#c6ab82'));
+      const palette = atriumMaterialPalette({});
+      drawAtriumBridge(mesh,12,bridge,top,rgb('#c6ab82'),[],palette);
       const group = mesh.groups.find(group => group.layer === 'Assembly_Atrium_Walkway_Glass'),
+        soffit = mesh.groups.find(group => group.layer === 'Assembly_Atrium_Walkway_Glass_Soffit'),
         block = mesh.glass.slice(group.glass,group.glass+30),
         point = [0,1,2].map(k=>(block[k]+block[k+10]+block[k+20])/3),
         ground = exploreGround(mesh), height = ground.surface(point[0],point[2],top,.1,.1),
@@ -195,19 +197,49 @@ with serve_lab(root) as url, sync_playwright() as p:
         hasScatteredBlocks = pattern.slice(3,-3).some(row=>coverage(row) > 0) &&
           pattern.slice(3,-3).every(row=>coverage(row) < .4),
         stablePattern = JSON.stringify(pattern) === JSON.stringify(atriumBridgeGlazing(bridge,-width/2,width/2,span)),
-        frostedBlocks = block[9] >= .8 && block[9] < 1;
-      // A transparent strip must have no opaque deck across the light opening.
-      const [x,,z] = point;
-      const blocksLight = mesh.solid.some((_,i,a)=>{
-        if (i%30 || Math.abs(a[i+4]) < .9) return false;
+        soffitY = top-atriumBridgeDepth(12,bridge)+.14,
+        opacity = 1-(1-block[9])*(1-mesh.glass[soffit.glass+9]),
+        frostedBlocks = opacity >= .85 && opacity < .95,
+        panes = (from,to) => Array.from({length:(to-from)/30},(_,j)=>mesh.glass.slice(from+j*30,from+(j+1)*30)),
+        upper = panes(group.glass,soffit.glass), lower = panes(soffit.glass,mesh.glass.length),
+        key = face => [0,10,20].map(i=>[face[i],face[i+2]].join('/')).sort().join(':');
+      // Compare each pane as a quadrilateral because winding reverses the diagonal.
+      const footprints = faces => new Set(faces.filter((_,i)=>i%2===0)
+        .map((face,i)=>[...new Set((key(face)+':'+key(faces[i*2+1])).split(':'))].sort().join(':')));
+      const deckPrints = footprints(upper), soffitPrints = footprints(lower),
+        through = lower.every(face=>face[4]<-.99 && face[1]===soffitY) &&
+          deckPrints.size===soffitPrints.size && [...soffitPrints].every(key=>deckPrints.has(key));
+      const ribs = mesh.groups.findIndex(group => group.layer === 'Assembly_Atrium_Timber_Soffit'),
+        ribStart = mesh.groups[ribs].solid, ribEnd = mesh.groups[ribs+1].solid;
+      function covers(a,i,x,z) {
+        if (Math.abs(a[i+4]) < .9) return false;
         const side = (u,v) => (a[i+v]-a[i+u])*(z-a[i+u+2])-(a[i+v+2]-a[i+u+2])*(x-a[i+u]);
         const signs = [side(0,10),side(10,20),side(20,0)];
-        return signs.every(s=>s>0) || signs.every(s=>s<0);
+        return signs.every(s=>s>1e-9) || signs.every(s=>s<-1e-9);
+      }
+      const openBelow = lower.every(face=>{
+        const [x,,z] = [0,1,2].map(k=>(face[k]+face[k+10]+face[k+20])/3);
+        for (let i=ribStart;i<ribEnd;i+=30) if (covers(mesh.solid,i,x,z)) return false;
+        return true;
       });
       const darkPosts = mesh.solid.some((_,i,a)=>i%10===6 && ATRIUM_GUARD_WOOD.every((tone,j)=>tone===a[i+j]));
-      return {deckSupportsPane,openBelow:!blocksLight,darkPosts,hasBands,hasScatteredBlocks,stablePattern,frostedBlocks};
+      return {deckSupportsPane,through,openBelow,darkPosts,hasBands,hasScatteredBlocks,stablePattern,frostedBlocks};
     }''')
     assert all(daylight_walk.values()), daylight_walk
+
+    stair_guard = page.evaluate('''() => {
+      const mesh = meshBuilder(), paint = ATRIUM_GUARD_WOOD;
+      drawTimberGuardRun(mesh,[[0,0,0],[1,0,0],[2,.48,0]],1.1,true,
+        {stairRise:.18,postBase:([x])=>x>1.5 ? .36 : 0});
+      const glass = mesh.glass, low = [];
+      for (let i=0;i<glass.length;i+=10)
+        if (glass[i]>1.05 && glass[i]<1.95) low.push(glass[i+1]-(glass[i]-1)*.48);
+      return {singlePosts:mesh.timberGuardPosts.size===3,
+        treadAnchor:mesh.timberGuardPosts.has('2000/360/0'),
+        clearLowerGlass:low.length>0 && Math.min(...low)>.155,
+        finite:mesh.solid.every(Number.isFinite), timber:mesh.solid.slice(6,9).every((v,i)=>v===paint[i])};
+    }''')
+    assert all(stair_guard.values()), stair_guard
 
     timber_walk = page.evaluate('''() => {
       const mesh = buildAssemblyMesh(model,{slabs:true},1,{assignments:{},view:state,renderDetail:true}),

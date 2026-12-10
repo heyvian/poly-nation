@@ -137,6 +137,8 @@ At a core room threshold, press **E** to open or close its hinged door. Drawings
 
 Set **Daylight cycle** in Explore to play a 24-hour loop in 30 seconds, 1 minute, 2 minutes or 5 minutes. **Paused** holds that view’s current time. For video, select **Normal** or a 2×, 4×, 8× or 16× hyperlapse under **Recording speed**, then record and choose **Stop recording → Save video**. Normal recordings use the browser video format. Hyperlapses save as MJPEG AVI at 24 fps, up to 720p. Closing Explore stops an active recording and keeps the clip available in the current tab. Save JSON carries the viewpoint between instances. The video is a separate download.
 
+Web 3D views start with a 30 FPS limit. Change **Explore → Display → Frame rate limit** to try 60 FPS. The browser remembers the setting on this device.
+
 Explore gives visitors the appearance of a long-exposure architectural photograph. A shader fades a short directional trail from each figure at up to 65% opacity using one pose per frame. Children, adults and older visitors have varied features, hair and mobility aids. The ordinary walk uses fitted samples from the same Male Standard Walk capture as Studio, indexed by the distance the visitor covers. Near the camera, the browser draws more detail on visitors, with simpler geometry as they move into the distance. Recessed window seals, door hardware, fitted boat details and summer verge planting give the public routes more detail at walking height.
 
 At night, warm recessed fixtures make paths, entries, bridge landings, terraces and ride boarding areas legible. Cutoff hoods hide the emitter from above. The glow fades across the walking surface and away from the canal. This is a qualitative lighting study.

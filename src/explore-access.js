@@ -172,7 +172,7 @@ function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
       banks.set(q.block, bank);
     }
     if (!node || !graph.reachable.has(node.id) || !graph.edges[node.id].some(edge => edge.kind === 'lift')) continue;
-    const floor = ground.surface(landing[0], landing[2], landing[1], 0.24, 0.22);
+    const floor = ground ? ground.surface(landing[0], landing[2], landing[1], 0.24, 0.22) : landing[1];
     if (floor == null) continue;
     landing[1] = floor;
     const stop = { kind: 'lift', id: node.id, f: q.f, bank, name, landing, seat,
@@ -197,7 +197,7 @@ function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
       hinge:toWorld(door.hinge), sill:toWorld(door.sill), yaw:door.yaw+angle, amount:0, open:false,
       part:parts.get(CORE_ROOM_DOOR+'/'+group.name) }] : [];
   });
-  ground.roomDoors = roomDoors;
+  if (ground) ground.roomDoors = roomDoors;
   function rotateRoomDoor(door, amount) {
     const [x,,z] = door.hinge, c = Math.cos(amount*1.56), s = Math.sin(amount*1.56);
     for (const { kind, start, original, moved } of door.part.buffers) {
@@ -241,6 +241,28 @@ function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
     shift('Core_Lift_Cab', bank.id, 0, y - bank.base, 0);
     for (const side of [-1,1]) shift('Core_Lift_Cab_Door', bank.id + '/' + side, 0, y - bank.base, 0);
   }
+  const byName = new Map(stops.map(stop=>[stop.name,stop]));
+  function updateVisitorLifts(sim, skippedBank) {
+    let changed = false;
+    for (const [id, bank] of banks) {
+      const lift = sim?.lifts.get(id);
+      if (!lift || id === skippedBank) continue;
+      const pose = visitorLiftPose(lift,sim.stepBalance), height = toWorld([0,pose.y,0])[1],
+        stop = pose.door && byName.get(pose.door.name), open = stop ? pose.open : 0;
+      if (bank.visitorDoor && bank.visitorDoor !== stop) moveDoor(bank.visitorDoor,0);
+      if (height !== bank.y) {
+        moveCab(bank,height);
+        changed = true;
+      }
+      if (stop !== bank.visitorDoor || open !== bank.visitorOpening) {
+        if (stop) moveDoor(stop,open);
+        bank.visitorDoor = stop;
+        bank.visitorOpening = open;
+        changed = true;
+      }
+    }
+    return changed;
+  }
   function updateEntryDoors(feet, seconds) {
     let changed = false;
     for (const door of doors) {
@@ -265,5 +287,5 @@ function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
     }
     return changed;
   }
-  return { stops, moveDoor, moveCab, updateEntryDoors, nearestRoomDoor };
+  return { stops, roomDoors, moveDoor, moveCab, updateVisitorLifts, updateEntryDoors, nearestRoomDoor };
 }

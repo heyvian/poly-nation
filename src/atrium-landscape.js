@@ -242,6 +242,12 @@ function drawAtriumBathingCourt(mesh, model, top, pool, palette) {
   }
 }
 
+function atriumMastWrapRadius(model) {
+  const inner = model.feature.ride.towerRadius + .025, {ringRadius,width} = model.greenhouse,
+    bridgeEdges = (model.circulation.bridges ?? []).map(bridge=>Math.abs(bridge.offset)-bridge.width/2-.10);
+  return Math.min(inner+.21,ringRadius-width/2-.025,...bridgeEdges);
+}
+
 // Three curved CLT panels form each course around the fixed steel. Alternate
 // courses rotate by half a panel to stagger their vertical joints.
 function drawAtriumMastTimber(mesh, model, cut, palette) {
@@ -251,9 +257,7 @@ function drawAtriumMastTimber(mesh, model, cut, palette) {
     canopy = (ride.roofPitch?.ridgeGlazingY ?? model.roofPlan.y) - 0.46,
     top = Math.min(cut, canopy),
     inner = ride.towerRadius + 0.025,
-    walkway = greenhouse.ringRadius - greenhouse.width / 2,
-    bridges = (model.circulation.bridges ?? []).map(bridge => Math.abs(bridge.offset) - bridge.width / 2),
-    outer = Math.min(inner + 0.21, walkway - 0.025, ...bridges.map(edge => edge - 0.10));
+    outer = atriumMastWrapRadius(model);
   if (top <= base || outer <= inner) return;
   const courseCount = Math.max(1, Math.round((canopy - base) / 1.4)),
     courseHeight = (canopy - base) / courseCount,
@@ -301,24 +305,29 @@ function drawAtriumBridgeTimber(mesh, radius, bridge, top, palette, courses) {
     bottom=top-atriumBridgeDepth(radius,bridge),
     span=Math.min(Math.sqrt(radius**2-left**2),Math.sqrt(radius**2-right**2))-.06,
     at=(along,across,y)=>[across*c-along*s,y,across*s+along*c];
+  function acrossTimber(along, padding, draw) {
+    let start = left;
+    for (const {a,b,openings} of courses) {
+      if (!openings.some(({from,to}) => along+padding >= from && along-padding <= to)) continue;
+      if (a-start > .004) draw(start,a);
+      start = b;
+    }
+    if (right-start > .004) draw(start,right);
+  }
   const joints = Math.ceil(2*span/.22), jointY = top+.006;
   for (let i=1;i<joints;i++) {
     const along = -span+2*span*i/joints;
-    let start = left;
-    for (const {a,b,openings} of courses) {
-      if (!openings.some(({from,to}) => along >= from && along <= to)) continue;
-      if (a-start > .004) mesh.textureLine(at(along,start,jointY),at(along,a,jointY),palette.boards[3]);
-      start = b;
-    }
-    if (right-start > .004) mesh.textureLine(at(along,start,jointY),at(along,right,jointY),palette.boards[3]);
+    acrossTimber(along,0,(a,b)=>mesh.textureLine(at(along,a,jointY),at(along,b,jointY),palette.boards[3]));
   }
   mesh.mark('Assembly_Atrium_Timber_Soffit','Laminated timber ribs under the bridge deck');
   const count=Math.ceil(2*span/.72);
   for(let i=0;i<count;i++) {
-    const along=-span+(i+.5)*2*span/count;
-    drawAssemblyMember(mesh,at(along,left,bottom+.06),at(along,right,bottom+.06),.13,palette.boards[i%3],.115);
+    const along=-span+(i+.5)*2*span/count, width=.13;
+    acrossTimber(along,width/2,(a,b)=>{
+      drawAssemblyMember(mesh,at(along,a,bottom+.06),at(along,b,bottom+.06),width,palette.boards[i%3],.115);
+    });
   }
-  for(const cross of [left+.17,right-.17]) {
+  for(const cross of [left+.12,right-.12]) {
     drawAssemblyMember(mesh,at(-span,cross,bottom+.09),at(span,cross,bottom+.09),.095,palette.boards[3],.12);
   }
 }

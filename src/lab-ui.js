@@ -9,18 +9,23 @@ function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, 
   const g = occupancy.graph, swing = renderedSwingPose(occupancy.m.feature.ride), placement = view?.motionPlacement,
     eye = view?.exploreObserver, c = Math.cos(placement?.angle ?? 0), s = Math.sin(placement?.angle ?? 0);
   for (const a of [...occupancy.people, ...occupancy.animals]) {
-    const [x, y, z] = a.p;
+    const wildlife = a.atriumWildlife, wildlifeTarget = wildlife?.path?.[wildlife.step],
+      wildlifePosition = wildlifeTarget && drawingMix(a.p,wildlifeTarget,Math.min(1,
+        occupancy.stepBalance*atriumWildlifeSpeed(a)/Math.max(1e-6,Math.hypot(...sub(wildlifeTarget,a.p))))),
+      bank = a.lift && occupancy.lifts.get(a.lift.from.q.block),
+      liftPose = a.lift && bank?.trip?.request === a.lift ? visitorLiftPose(bank,occupancy.stepBalance) : null,
+      [x, y, z] = wildlifePosition ?? (liftPose?.riding ? [a.p[0],liftPose.y,a.p[2]] : a.p);
     const touring = a.districtTrip && districtExtent !== undefined && (!districtExtent || Math.hypot(x, z) < districtExtent);
     if ((!a.active && !touring) || (a.kind === 'human' ? !state.showPeople : !state.showAnimals)) continue;
     if (reservedSwingSeats?.has(a.rideSeat)) continue;
     if (y >= cut || (!roofVisible && y >= g.roofLevel * g.floorHeight)) continue;
-    const travelTarget = touring && !(a.districtTrip.dwell > 0)
+    const travelTarget = a.lift ? a.lift.walkTo : touring && !(a.districtTrip.dwell > 0)
       ? a.districtTrip.points[a.districtTrip.step] : a.wait <= 0 ? a.path?.[a.step]?.p : null,
-      edge = a.path?.[a.step], groundTravel = !a.onClimb && !a.onSlide && edge?.kind !== 'lift',
+      edge = a.path?.[a.step], groundTravel = !a.onClimb && !a.onSlide && (edge?.kind !== 'lift' || Boolean(a.lift?.walkTo)),
       offset = travelTarget && sub(travelTarget,a.p), run = offset ? Math.hypot(offset[0],offset[2]) : 0,
       advance = offset && groundTravel && run > 0.01
         ? Math.min(1,(occupancy.stepBalance || 0)*(touring ? a.speed : edge?.speed ?? a.speed)/Math.hypot(...offset)) : 0,
-      p = advance ? drawingMix(a.p,travelTarget,advance) : a.p,
+      p = advance ? drawingMix(a.p,travelTarget,advance) : [x,y,z],
       travel = run > 0.01 && groundTravel ? (a.travel ?? 0)+run*advance : undefined,
       world = eye && placement ? [placement.position[0]+c*p[0]-s*p[2],placement.foundation+p[1],
         placement.position[1]+s*p[0]+c*p[2]] : p,
@@ -36,12 +41,15 @@ function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, 
     });
     else if (a.kind === 'dog') lowPolyDog(b,...p,a.angle,{ ...a.style,stride:travel == null ? 0 : Math.sin(travel*9)*0.075 });
     else if (a.kind === 'bird') {
-      const flight = a.path ? 0.90+Math.sin(occupancy.clock*1.9+a.i)*0.33 : 0;
-      lowPolyBird(b,p[0],p[1]+flight,p[2],a.angle,{
-        ...a.style,magpie:a.i%3 !== 1,flight:flight ? (occupancy.clock+(occupancy.stepBalance || 0))*22+a.i : undefined
+      const airborne = Boolean(a.atriumWildlife?.path ?? a.path),
+        bob = !a.atriumWildlife && airborne ? .90+Math.sin(occupancy.clock*1.9+a.i)*.33 : 0;
+      lowPolyBird(b,p[0],p[1]+bob,p[2],a.angle,{
+        ...a.style,magpie:a.i%3 !== 1,flight:airborne ? (occupancy.clock+(occupancy.stepBalance || 0))*22+a.i : undefined
       });
     } else if (a.kind === 'rabbit') lowPolyRabbit(b,...p,a.angle,{ ...a.style,travel });
-    else lowPolySquirrel(b,...p,a.angle,{ ...a.style,travel });
+    else lowPolySquirrel(b,...p,a.angle,{ ...a.style,
+      travel:a.atriumWildlife ? a.atriumWildlife.path ? a.travel : undefined : travel,
+      surfaceNormal:a.atriumWildlife?.route.normal,direction:a.atriumWildlife?.direction });
   }
   return b;
 }
@@ -757,6 +765,7 @@ function rotateSwingMesh(mesh, context, renderer) {
   if (info)
     info.textContent = `${pose.phase} · ${Math.round(pose.speed)} km/h · ${Math.round(pose.t)} s / ${SWING_CYCLE_TOTAL} s`;
 }
+const allowModelMotionFrame = createWebFramePacer();
 function animateSwingFrame(now) {
   modelMotionFrame = 0;
   const mesh = software ? softwareMesh : gpu?.mesh;
@@ -764,6 +773,10 @@ function animateSwingFrame(now) {
   const companion = showingModel ? null : companionMotionViews.find(({ phase }) => !phase.hidden)?.scene();
   // Keep the same simulation across model views and let it pause when the project is being read or drawn.
   if (document.hidden || !(showingModel ? mesh : companion)) return;
+  if (!allowModelMotionFrame(now)) {
+    startModelMotion();
+    return;
+  }
   const dt = swingLast ? Math.max(0, Math.min(0.6, (now - swingLast) / 1000)) : 0;
   swingLast = now;
   const target = showingModel && mesh ? { mesh, context: gl, renderer: gpu, present: draw, massing: true } :
@@ -1234,7 +1247,8 @@ function upload(m) {
   draw();
   startModelMotion();
 }
-function draw() {
+const draw = limitWebPaint(paintMassing);
+function paintMassing() {
   if ($('massingPhase').hidden) return;
   if (software) {
     drawSoftware();

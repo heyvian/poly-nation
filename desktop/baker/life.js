@@ -549,11 +549,11 @@ function desktopPeople(scene, graph, point, ground) {
     rng = random((placed.seed ^ 0x52c7ef51) >>> 0), position = placed.sitePlan?.position,
     walking = mesh.siteVisitorMotion?.walking,
     outdoor = walking?.network, pick = pool => pool[Math.floor(rng()*pool.length)],
-    stride = (kind,speed,path,loop = false, outdoors = false) => {
+    stride = (kind,speed,path,loop = false, outdoors = false, detail = {}) => {
       if (path.length < 2) return;
       const style = Math.floor(rng()*256), appearance = ['walk','chair','cycle'].includes(kind)
         ? visitorAppearance(actors.length+137,{},kind !== 'walk') : undefined;
-      actors.push({ kind, speed, loop, style, appearance, outdoors, path: path.map(desktopCoordinates) });
+      actors.push({ kind, speed, loop, style, appearance, outdoors, path: path.map(desktopCoordinates), ...detail });
     },
     human = (a,b,edge) => !/lift|slide|swing|climb/i.test(edge.kind),
     publicRoute = (a,b,edge) => human(a,b,edge) && ['path','bridge','tie','approach','atrium'].includes(a.kind) &&
@@ -564,9 +564,49 @@ function desktopPeople(scene, graph, point, ground) {
     occupied = zone(graph), interiorWalks = new WeakMap(), interiorChairs = new WeakMap(),
     atGroundAtrium = node => Math.hypot(node.p[0],node.p[2]) < placed.r+.4 && node.p[1] < buildStorey(placed,0).base+.82,
     indoorWander = (a,b,edge) => atGroundAtrium(a) && atGroundAtrium(b) && edge.len>1.35 && rng()<.54 ? 1.2+rng()*2.8 : 0;
+  function liftStop(stop) {
+    const approach = graph.edges[stop.id].find(edge=>edge.kind==='walk')?.path ?? [stop.p];
+    let porch = stop.p, distance = 1.65;
+    for (const p of approach.slice(1)) {
+      const length = Math.hypot(...sub(p,porch));
+      if (length>distance) { porch = drawingMix(porch,p,distance/length); break; }
+      porch = p;
+      distance -= length;
+    }
+    return {name:stop.lift.name, landing:desktopCoordinates(point(stop.p)), approach:desktopCoordinates(point(porch))};
+  }
+  for (const [bank,stops] of graph.liftNodes.entries()) {
+    const served = stops.filter(stop=>graph.reachable.has(stop.id) && graph.edges[stop.id].some(edge=>edge.kind==='walk'));
+    if (served.length<2) continue;
+    const home = liftStop(served[0]), away = liftStop(served[bank ? Math.floor(served.length/2) : served.length-1]);
+    if ([home,away].some(stop=>Math.hypot(...sub(stop.landing,stop.approach))<.25)) continue;
+    stride(bank ? 'chair' : 'walk',bank ? .98 : 1.2,[home.approach,home.landing],false,false,{liftJourney:[home,away]});
+  }
+  const liftPassengers = actors.length;
+  const wildlife = atriumWildlifeLayout(placed);
+  if (wildlife) {
+    for (const kind of ['railing','window bay','pipe','railing']) {
+      const from = pick(wildlife.perches.filter(perch=>perch.kind===kind));
+      if (!from) continue;
+      const destinations = wildlife.perches.filter(to=>to!==from && Math.abs(to.p[1]-from.p[1])>3.8);
+      for (const to of destinations.slice(rng()*destinations.length).concat(destinations)) {
+        const route = planAtriumFlight(wildlife,from,to);
+        if (!route) continue;
+        stride('magpie',3.4+rng()*.8,route.map(point),false,false,{perchPause:4+rng()*6});
+        break;
+      }
+    }
+    for (const kind of ['wall','mast','railing']) {
+      const route = pick(wildlife.climbs.filter(route=>route.kind===kind));
+      if (!route) continue;
+      const angle = placed.sitePlan?.angle ?? 0, c = Math.cos(angle), s = Math.sin(angle),
+        normal = route.normal && [c*route.normal[0]-s*route.normal[2],0,s*route.normal[0]+c*route.normal[2]];
+      stride('squirrel',1.35+rng()*.27,route.points.map(point),false,false,{perchPause:1.4+rng()*2,climbNormal:normal});
+    }
+  }
   // Bake a reusable route pool. Studio chooses how many actors to draw live.
   const routeLimit = 400, indoorLimit = outdoor?.nodes.length ? 160 : routeLimit;
-  for (let i=0; occupied.length && i<indoorLimit; i++) {
+  for (let i=liftPassengers; occupied.length && i<indoorLimit; i++) {
     const chair = i%13===8, kind = chair ? 'chair' : 'walk',
       legal = chair ? (a,b,edge)=>human(a,b,edge) && !/stair/i.test(edge.kind) : human,
       options = {checked:chair ? interiorChairs : interiorWalks, wander:indoorWander};

@@ -36,7 +36,7 @@ function atriumHeatServiceBays(model, floor, wallArcs = atriumHeatClearArcs(mode
 const atriumHeatLayouts = new WeakMap();
 const ATRIUM_HEAT_PALETTE = ['#208a9a', '#326caa', '#8b77b2', '#d89c53', '#cc766e', '#6e9d82'].map(rgb);
 const ATRIUM_HEAT_STEEL = rgb('#4e6866');
-const ATRIUM_HEAT_FLANGE = rgb('#b99e77');
+const ATRIUM_HEAT_FLANGE = rgb('#68756b');
 
 // The fitter and renderer share the service projections off the atrium wall.
 const ATRIUM_HEAT_MAIN = { height: 2.67, returnHeight: 3.13, depth: 1.03 };
@@ -53,9 +53,9 @@ function atriumHeatRoomAssembly(model, floor, index, bay) {
   // The supply and return share a wall offset. Bend them in opposite directions
   // at staggered stations before bringing each through its own sleeve.
   const pipes = clearOfRiser(-2.13,0.49) && clearOfMain(-2.04,0.27) ? [
-    { left:-1.79, right:-0.04, height:2.70, exit:3.04, depth:0.46, diameter:0.15+(seed%3)*0.02,
+    { left:-1.79, right:-0.04, height:2.70, exit:3.04, depth:0.62, diameter:0.15+(seed%3)*0.02,
       paint:ATRIUM_HEAT_PALETTE[seed%ATRIUM_HEAT_PALETTE.length] },
-    { left:-1.58, right:-0.49, height:2.39, exit:2.12, depth:0.46, diameter:0.11+(seed%3)*0.016,
+    { left:-1.58, right:-0.49, height:2.39, exit:2.12, depth:0.62, diameter:0.11+(seed%3)*0.016,
       paint:ATRIUM_HEAT_PALETTE[(seed+3)%ATRIUM_HEAT_PALETTE.length] }
   ] : [];
   return { scale,seed,angleAt,pipes,register:clearOfRiser(0.24,1.84) && clearOfMain(0.17,1.84) };
@@ -177,7 +177,7 @@ function atriumPipeElbows(points, radius) {
   return path;
 }
 
-function drawAtriumServiceTube(mesh, points, diameter, color, steps = 10) {
+function drawAtriumServiceTube(mesh, points, diameter, color, steps = 10, profile = null) {
   if (points.length < 2) return;
   let side;
   const radius = diameter / 2, rings = points.map((point,i) => {
@@ -188,7 +188,7 @@ function drawAtriumServiceTube(mesh, points, diameter, color, steps = 10) {
     const normal = cross(axis,side);
     return Array.from({length:steps}, (_,j) => {
       const angle = j*TAU/steps;
-      return point.map((x,k) => x + radius * (side[k]*Math.cos(angle) + normal[k]*Math.sin(angle)));
+      return point.map((x,k) => x + radius*(profile?.[i] ?? 1)*(side[k]*Math.cos(angle) + normal[k]*Math.sin(angle)));
     });
   });
   for (let i=1; i<rings.length; i++) for (let j=0; j<steps; j++) {
@@ -380,7 +380,7 @@ function drawAtriumHeatServices(mesh, model, floor, { base, soffit }, visibleFlo
     wall = climbing ? planAtriumClimbing(model) : null,
     textileClear = (angle,y,half) => !wall || y > wall.top || angDist(angle,wall.pad.angle) > wall.width/(2*(r-1.6))+half;
   const sleeve = (angle,y,diameter,lip) =>
-    tube([around(angle,y,-0.03),around(angle,y,0.10)],diameter+lip,flange);
+    tube([around(angle,y,-0.045),around(angle,y,0.19)],diameter+lip,flange);
   function bracket(a,b,y,depth,diameter) {
     const left = around(a,y,depth), right = around(b,y,depth),
       middle = drawingMix(left,right,0.5), drop = Math.min(0.07,diameter*0.36),

@@ -14,7 +14,7 @@ const exploreWorkspace = (() => {
   let navigation = 'orbit', orbitFitted = false, previousWalk, fallback, lightStamp, transmission, movingUntil = 0,
     context, renderer, scene, citySource, ground, graph, toWorld, start, feet, rides = [],
     source, signature, opening = 0, queued, passenger, nearby, displayedAction, requestedView, access, liftTrip,
-    yaw = 0, pitch = 0, lastTick = 0, lastPaint = 0, lastCanvasPaint = 0,
+    yaw = 0, pitch = 0, lastTick = 0,
     viewDirty = false, drag, recording, lastClip, daylightMinutes, roofEnvelope;
 
   const heading = (a, e = 0) => [Math.cos(a)*Math.cos(e), Math.sin(e), Math.sin(a)*Math.cos(e)];
@@ -22,9 +22,9 @@ const exploreWorkspace = (() => {
   const around = (p, q, range) => Math.abs(p[1]-q[1]) <= 1.15 &&
     Math.hypot(p[0]-q[0],p[2]-q[2]) <= range;
 
-  function present() {
+  const present = limitWebPaint(paintExplore);
+  function paintExplore() {
     if (!scene || world.hidden || panel.hidden) return;
-    lastCanvasPaint = performance.now();
     const settings = openRenderWorkspace.exportDesign();
     const cycling = Number(daylight.value) > 0;
     if (daylightMinutes !== undefined) scene.conditions = siteWorkspace.renderConditions(daylightMinutes);
@@ -195,16 +195,41 @@ const exploreWorkspace = (() => {
       return;
     }
     const from = nearby, { bank } = from;
-    liftTrip = { from, start: [...feet], initial: bank.y, time: 0,
-      call: Math.abs(bank.y - from.seat[1]) / 3.4 };
+    const shared = occupancy?.lifts.get(bank.id);
+    if (shared) shared.reserved = true;
+    liftTrip = { from, start: [...feet], shared, waiting:true, time:0 };
     delete liftLevel.dataset.lift;
     yaw = from.yaw + Math.PI;
     pitch = 0;
     status.textContent = 'Calling the lift…';
   }
 
+  function releaseLift() {
+    if (!liftTrip) return;
+    const {from,to,shared,waiting} = liftTrip;
+    if (shared) {
+      if (!waiting) shared.y = from.bank.y-(scene.district ? scene.placed.sitePlan.foundation : 0);
+      shared.reserved = false;
+    }
+    if (!waiting) {
+      access.moveDoor(from,0);
+      if (to) access.moveDoor(to,0);
+    }
+    liftTrip = null;
+  }
+
   function advanceLift(seconds) {
-    const trip = liftTrip, { from, to, initial, call, travel } = trip, { bank } = from;
+    const trip = liftTrip, { from, to, shared } = trip, { bank } = from;
+    if (trip.waiting) {
+      if (shared?.trip) {
+        if (!state.simRunning) advanceVisitorLift(shared,seconds);
+        return;
+      }
+      trip.waiting = false;
+      trip.initial = bank.y;
+      trip.call = Math.abs(bank.y-from.seat[1])/3.4;
+    }
+    const { initial,call,travel } = trip;
     trip.time += seconds;
     const t = trip.time - call, doorTime = 0.36, stepTime = 0.83, boarding = 2 * doorTime + stepTime,
       easing = fraction => {
@@ -252,7 +277,7 @@ const exploreWorkspace = (() => {
       }
       feet = drawingMix(to.seat,to.landing,easing((u - doorTime) / stepTime));
       if (u >= boarding) {
-        liftTrip = null;
+        releaseLift();
         status.textContent = 'Arrived at ' + to.label + '.';
       }
     }
@@ -286,11 +311,7 @@ const exploreWorkspace = (() => {
 
   function returnToEntrance() {
     if (!start) return;
-    if (liftTrip) {
-      access.moveDoor(liftTrip.from,0);
-      if (liftTrip.to) access.moveDoor(liftTrip.to,0);
-      liftTrip = null;
-    }
+    releaseLift();
     passenger = queued = null;
     clearSwingSeats();
     feet = [...start.feet];
@@ -330,6 +351,7 @@ const exploreWorkspace = (() => {
       pitch = clamp(pitch+tilt*dt*1.38,-1.39,1.39);
     }
     const lifting = Boolean(liftTrip);
+    const npcLiftsMoving = access?.updateVisitorLifts(occupancy,liftTrip && !liftTrip.waiting ? liftTrip.from.bank.id : null);
     if (liftTrip) advanceLift(dt);
     else if (passenger) {
       passenger.elapsed += dt;
@@ -357,22 +379,15 @@ const exploreWorkspace = (() => {
       syncCamera();
       updateAction();
     }
-    if (now-lastPaint < 32) return false;
-    lastPaint = now;
     const settled = movingUntil > 0 && now >= movingUntil;
     if (settled) movingUntil = 0;
-    const changed = settled || duration > 0 || viewDirty || animated || doorsMoving || lifting || Boolean(passenger || recording);
+    const changed = settled || duration > 0 || viewDirty || animated || doorsMoving || npcLiftsMoving || lifting || Boolean(passenger || recording);
     viewDirty = false;
     return changed;
   }
 
-  function paintMotion() {
-    if (performance.now()-lastCanvasPaint >= (coarsePointer.matches && !recording ? 44 : 24)) present();
-    else viewDirty = true;
-  }
-
   registerModelMotion(world, () => scene && !panel.hidden ?
-    { mesh:scene.mesh,context,renderer,cut:Infinity,present:paintMotion,tick,simulationRate:1 } : null);
+    { mesh:scene.mesh,context,renderer,cut:Infinity,present,tick,simulationRate:1 } : null);
 
   function look(dx,dy) {
     if (navigation === 'drone') {
@@ -572,8 +587,7 @@ const exploreWorkspace = (() => {
     if (!ground) {
       const { placed } = scene;
       ground = exploreGround(scene.mesh);
-      graph = buildNavigation(placed);
-      access = prepareExploreAccess(scene,graph,toWorld,ground,context,renderer);
+      ground.roomDoors = access.roomDoors;
       const entry = graph.nodes[graph.entry] ?? graph.nodes.find(node=>node.kind==='lobby' && node.f===0),
         landing = toWorld(entry?.p ?? [placed.R+4,0,0]), toward = entry && graph.edges[entry.id][0]?.path.at(-1);
       landing[1] = ground.surface(landing[0],landing[2],landing[1],.75,1.4) ?? landing[1];
@@ -620,6 +634,7 @@ const exploreWorkspace = (() => {
     if (scene) {
       stopRecording();
       if (feet) previousWalk = {feet:liftTrip?.from.landing ?? passenger?.landing ?? feet,yaw,pitch};
+      releaseLift();
       scene = null;
       if (renderer) renderer.mesh = null;
       ground = access = graph = feet = start = passenger = queued = liftTrip = null;
@@ -654,6 +669,8 @@ const exploreWorkspace = (() => {
     roofEnvelope = climateEnvelope(placed,scene.conditions.winter);
     lightStamp = null;
     prepareCompanionMotion(scene.mesh,placed,context,renderer,Infinity,district);
+    graph = buildNavigation(placed);
+    access = prepareExploreAccess(scene,graph,toWorld,null,context,renderer);
     if (renderer) scene.mesh.perspectiveRanges = exploreDrawRanges(scene.mesh,scene.motion);
     syncCityContext(district,plan?.terrain,scene.conditions.winter);
     if (!orbitFitted) fitOrbit();
@@ -770,9 +787,10 @@ const exploreWorkspace = (() => {
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     keys.clear();
     touch.clear();
-    lastTick = lastPaint = lastCanvasPaint = movingUntil = 0;
-    if (renderer || fallback) releaseModelRenderer(canvas,context,renderer,fallback);
+    lastTick = movingUntil = 0;
     if (feet) previousWalk = {feet:[...(liftTrip?.from.landing ?? passenger?.landing ?? feet)],yaw,pitch};
+    releaseLift();
+    if (renderer || fallback) releaseModelRenderer(canvas,context,renderer,fallback);
     scene = ground = graph = source = start = feet = toWorld = context = renderer = fallback = queued = passenger = nearby = drag = null;
     access = liftTrip = roofEnvelope = citySource = null;
     cityStatus.hidden = true;

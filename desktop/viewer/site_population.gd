@@ -8,6 +8,7 @@ const SiteMotion = preload("res://site_motion.gd")
 const TowerSwing = preload("res://tower_swing.gd")
 const VisitorNavigation = preload("res://visitor_navigation.gd")
 const VisitorMotor = preload("res://visitor_motor.gd")
+const VisitorLifts = preload("res://visitor_lifts.gd")
 const COATS := [Color("#a46150"),Color("#617798"),Color("#9c8757"),Color("#527963"),Color("#88697c"),Color("#c5ae80")]
 const SHADE := Color("#414846")
 const BLACK := Color("#252e33")
@@ -17,6 +18,8 @@ const FIGURE_DETAIL_DISTANCE := 36.0
 const MAX_HUMANS := 400
 const WALKER_CELL := 2.1
 var actors: Array[Dictionary] = []
+var lift_visitors: Array[Dictionary] = []
+var lifts := VisitorLifts.new()
 var walking_roster: Array[int] = []
 var swing_roster: Array[int] = []
 var human_limit := MAX_HUMANS
@@ -58,6 +61,8 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 		root.remove_child(old)
 		old.queue_free()
 	actors.clear()
+	lift_visitors.clear()
+	lifts.configure(metadata.get("lift",[]))
 	walking_roster.clear()
 	batches.clear()
 	passengers.clear()
@@ -99,11 +104,21 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 		equipment_count += int(entry.kind != "walk" or appearance.get("aid") != null)
 		if human:
 			capacities[look.cast] = int(capacities.get(look.cast,0)) + 1
-		actors.append({ "points": points, "lengths": distance, "total": total, "loop": entry.loop,
+		var actor := { "points": points, "lengths": distance, "total": total, "loop": entry.loop,
 			"kind": entry.kind, "style": style, "speed": minf(float(entry.speed),.98) if aid != null else float(entry.speed),
 			"origin": total*style/257.0, "heading": NAN, "aid": aid, "human": human, "look": look,
 			"companion": not companion.is_empty(), "outdoors":entry.get("outdoors",false),
-			"stride_distance": total*style/257.0 })
+			"stride_distance": total*style/257.0, "perch_pause":entry.get("perchPause",0.0) }
+		if entry.has("climbNormal"):
+			actor.climb_normal = SiteMotion.point(entry.climbNormal).normalized()
+		if entry.has("liftJourney") and entry.liftJourney.all(func(stop): return lifts.stops.has(stop.name)):
+			actor.lift_journey = entry.liftJourney
+			actor.last_position = points[0]
+			actor.heading = atan2(points[1].z-points[0].z,points[1].x-points[0].x)
+			actor.velocity = Vector3.ZERO
+			actor.locomotion = "idle"
+			lift_visitors.append(actor)
+		actors.append(actor)
 	_order_walkers()
 	var filled_seats := {}
 	for seat in seats:
@@ -240,7 +255,7 @@ func set_human_count(value: int) -> void:
 		var id := walking_roster[i]
 		var actor := actors[id]
 		actor.active = i < walking_count
-		if actor.active and actor.kind == "walk" and actor.aid == null and not actor.companion:
+		if actor.active and actor.kind == "walk" and actor.aid == null and not actor.companion and not actor.has("lift_journey"):
 			swing_roster.append(id)
 
 func _advance_swing_visitors(delta: float, observer: Vector3, people: bool, authored: bool) -> Dictionary:
@@ -518,7 +533,9 @@ func _ground_animal(frame: Transform3D, kind: String, gait: float, style: int) -
 		_body(frame,back_paw+Vector3(0.028,0,0),Vector3(0.130 if hare else 0.089,0.056,0.060),fur)
 		_body(frame,front_paw+Vector3(0.016,0,0),Vector3(0.074,0.039,0.042),light)
 
-func _bird(frame: Transform3D, goose: bool, gait: float) -> void:
+func _bird(frame: Transform3D, goose: bool, gait: float, perched := false) -> void:
+	if perched:
+		frame.origin += frame.basis.y*.15
 	var size := 1.0 if goose else 0.59
 	var back := HAZEL if goose else Color("#324950")
 	_body(frame,Vector3.ZERO,Vector3(0.67,0.27,0.36)*size,back)
@@ -533,6 +550,10 @@ func _bird(frame: Transform3D, goose: bool, gait: float) -> void:
 	if goose:
 		_body(frame,head+Vector3(0,-0.017,0),Vector3(0.109,0.054,0.117),OAT)
 	for side in [-1,1]:
+		if perched:
+			_body(frame,Vector3(-.022,-.012,.093*side),Vector3(.29,.071,.087),back,.14)
+			_limb(frame,Vector3(.009,-.058,.041*side),Vector3(.038,-.144,.044*side),.018,BLACK)
+			continue
 		var flap := sin(gait*(0.69 if goose else 1.0))*0.82
 		var root := Vector3(0.10,0.03,0.12*side)*size
 		var wing := Basis(Vector3.RIGHT,-float(side)*flap)
@@ -556,6 +577,14 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 	var lengths: PackedFloat32Array = actor.lengths
 	var total: float = actor.total
 	var travelled: float = actor.origin+time*actor.speed
+	var pause := float(actor.perch_pause)
+	actor.perched = false
+	if pause>0.0:
+		var running := total/float(actor.speed)
+		var phase := fposmod(time+float(actor.origin)/float(actor.speed),2.0*(running+pause))
+		var leg := fmod(phase,running+pause)
+		actor.perched = leg>=running
+		travelled = minf(leg,running)*float(actor.speed)+(total if phase>=running+pause else 0.0)
 	if not sampled:
 		travelled -= float(actor.get("spacing_delay",0.0))
 	var cycle := fposmod(travelled,total if actor.loop else 2.0*total)
@@ -598,6 +627,10 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 		heading = 0.0
 	actor.heading = heading
 	var size: Vector3 = actor.look.size if actor.human else Vector3.ONE
+	if actor.has("climb_normal"):
+		var up: Vector3 = actor.climb_normal
+		var along := Vector3.DOWN if returning else Vector3.UP
+		return Transform3D(Basis(along,up,along.cross(up)),p)
 	return Transform3D(Basis(Vector3.UP,-heading).scaled_local(size),p)
 
 func _advance_passengers(delta: float, observer: Vector3, people: bool, show_companions: bool, sampled: bool, expression_time: float) -> Dictionary:
@@ -706,9 +739,11 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 		actor.previous_heading = actor.heading
 		actor.previous_stride = actor.stride_distance
 		actor.previous_weight = actor.get("capture_weight",0.0)
-		if not sampled and people and actor.human and actor.active and not riding.has(id) and not actor.has("boarded") \
+		if not sampled and people and actor.human and actor.active and not actor.has("lift_journey") and not riding.has(id) and not actor.has("boarded") \
 				and not (companions_seated and actor.companion):
 			live.append(id)
+	if not sampled:
+		lifts.advance(lift_visitors,delta,people)
 	var space: PhysicsDirectSpaceState3D
 	if is_instance_valid(route_root) and route_root.is_inside_tree():
 		space = route_root.get_world_3d().direct_space_state
@@ -719,9 +754,12 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 		if not (people and actor.active if actor.human else wildlife) or (companions_seated and actor.companion) \
 				or riding.has(id) or (not sampled and actor.has("boarded")):
 			if not sampled:
-				actor.erase("last_position")
-				actor.erase("velocity")
+				if not actor.has("lift_journey"):
+					actor.erase("last_position")
+					actor.erase("velocity")
 				actor.erase("trail")
+			continue
+		if sampled and actor.has("lift_journey"):
 			continue
 		actor.erase("ambient_swing_slot")
 		var root: Vector3 = actor.get("last_position",Vector3.INF)
@@ -833,7 +871,7 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 					actor.render_index = index
 					actor.render_equipment = equipment_frames
 		elif actor.kind in ["magpie","goose"]:
-			_bird(frame,actor.kind == "goose",gait)
+			_bird(frame,actor.kind == "goose",gait,actor.get("perched",false))
 		else:
 			_ground_animal(frame,actor.kind,gait,style)
 	for shape in batches:
