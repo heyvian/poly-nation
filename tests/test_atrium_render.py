@@ -126,9 +126,10 @@ with serve_lab(root) as url, sync_playwright() as p:
     assert all(result.values()), result
 
     wall_joints = page.evaluate("""() => {
-      const lift = coreLiftFloors(model).find(stop=>stop.q.f===1), {q,base,underside,radius,opening} = lift,
-        shell = meshBuilder(), {soffit} = buildStorey(model,1);
+      const lift = coreLiftFloors(model).find(stop=>stop.q.f===1), {q,base,underside,radius,opening,window} = lift,
+        shell = meshBuilder(), cab = meshBuilder(), {soffit} = buildStorey(model,1);
       drawCoreLiftLanding(shell,lift,soffit-base,false);
+      drawCoreLiftCab(cab,lift);
       const geometry = shell.solid.slice(0,shell.groups.find(g=>g.layer==='Assembly_Core_Lift_Leaf').solid),
         assembly = buildAssemblyMesh(model,{slabs:true},2,{assignments:{},view:state}),
         edge = assembly.groups.findIndex(g=>g.layer==='Assembly_Atrium_Slab_Edge'),
@@ -155,9 +156,18 @@ with serve_lab(root) as url, sync_playwright() as p:
         radial=(r,y,angle=a)=>[r*Math.cos(angle),y,r*Math.sin(angle)],
         atEdge=angle=>hits(radial(model.r-0.1,joint,angle),radial(model.r+0.2,joint,angle),fascia),
         room=model.rooms.find(room=>room.f===1 && room.r===model.r),
-        lobby=lobbyHoles(model.lobby,1)[0];
+        lobby=lobbyHoles(model.lobby,1)[0], jamb=(q.start+window.start)/2,
+        course = (soffit-underside)/Math.ceil((soffit-underside)/.24),
+        lightY = underside + (Math.floor((base+1.48-underside)/course)+.5)*course,
+        lightAngle = window.start + (window.end-window.start)*.13,
+        throughBlocks = [radial(q.r-.15,lightY,lightAngle),radial(q.r+.20,lightY,lightAngle)],
+        aligned = q.r*Math.sin(lightAngle-q.end),
+        throughCab = [point(q.r+.05,aligned,lightY),point(radius-.08,aligned,lightY)];
       return {
-        curvedSide:hits(radial(q.r-0.15,joint),radial(q.r+0.23,joint)),
+        curvedSide:hits(radial(q.r-0.15,joint,jamb),radial(q.r+0.23,joint,jamb)),
+        glassBlocks:hits(...throughBlocks,shell.glass) && !hits(...throughBlocks),
+        glazedCab:hits(...throughCab,cab.glass) && !hits(...throughCab,cab.solid),
+        glazingWidth:Math.abs(q.r*(Math.sin(window.end-q.end)-Math.sin(window.start-q.end))-window.width)<1e-6,
         sill:frameRay(radius,joint),
         doorway:!frameRay(radius,base+1.07),
         fixedJamb:frameRay(radius+opening/2+0.20,base+1.07),

@@ -1,4 +1,2386 @@
 {
-  "schemaVersion": 1,
-  "slides": {}
+	"order": [
+		"drTitle",
+		"drWaterCity",
+		"drSite",
+		"dr01",
+		"dr02",
+		"dr03",
+		"dr04",
+		"drAtrium",
+		"dr05",
+		"dr06",
+		"drParcel4",
+		"dr08",
+		"dr09",
+		"dr10",
+		"drStructure",
+		"dr11",
+		"drEvolution",
+		"dr12",
+		"drClosing"
+	],
+	"schemaVersion": 1,
+	"seasonSplit": {
+		"angle": 0.0,
+		"position": 0.5
+	},
+	"slides": {
+		"dr01": {
+			"arrival": "fly",
+			"departure": "arrival",
+			"views": [
+				{
+					"camera": {
+						"back": [
+							0.571790456771851,
+							0.528811693191528,
+							-0.627227127552032
+						],
+						"eye": [
+							536.493469238281,
+							100.575584411621,
+							-440.8330078125
+						],
+						"right": [
+							-0.739010453224182,
+							0.0,
+							-0.673693954944611
+						],
+						"up": [
+							-0.356257230043411,
+							0.848739206790924,
+							0.39079737663269
+						]
+					},
+					"fov": 52.0,
+					"label": "Saved view",
+					"look": {
+						"kind": "framework",
+						"minute": 575.0,
+						"season": "summer",
+						"weather": "clear"
+					}
+				},
+				{
+					"az": -1.05,
+					"el": 0.61,
+					"half": 71.479492683064,
+					"label": "The permanent ring and its modules",
+					"look": {
+						"kind": "framework",
+						"minute": 575.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						16.8977815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": 2.5451424220741,
+					"el": 0.34,
+					"half": 12.0,
+					"label": "Removable module and dock",
+					"look": {
+						"kind": "framework",
+						"minute": 575.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": true,
+					"target": [
+						435.304737155603,
+						19.4217815397382,
+						-304.548138399198
+					]
+				},
+				{
+					"az": -0.91,
+					"el": 0.82,
+					"half": 36.2962018503889,
+					"label": "Public roof and atrium canopy",
+					"look": {
+						"kind": "framework",
+						"minute": 575.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": true,
+					"target": [
+						444.288797502621,
+						35.1617815397382,
+						-340.581236344753
+					]
+				}
+			]
+		},
+		"dr02": {
+			"arrival": "fly",
+			"departure": "arrival",
+			"views": [
+				{
+					"camera": {
+						"back": [
+							-0.716134786605835,
+							0.695848226547241,
+							0.0542787052690983
+						],
+						"eye": [
+							341.445739746094,
+							110.572044372559,
+							-332.299530029297
+						],
+						"right": [
+							0.0755772069096565,
+							0.0,
+							0.997139990329742
+						],
+						"up": [
+							0.69385814666748,
+							0.718188881874084,
+							-0.0525902695953846
+						]
+					},
+					"fov": 52.0,
+					"label": "Saved view",
+					"look": {
+						"minute": 922,
+						"module_colours": true,
+						"season": "summer",
+						"slide_overrides": {
+							"minute": 922,
+							"season": "summer",
+							"weather": "precipitation"
+						},
+						"weather": "precipitation"
+					}
+				},
+				{
+					"az": -0.0974919106801866,
+					"el": 0.68,
+					"half": 52.8213662574745,
+					"label": "Programme allocation · ring overview",
+					"look": {
+						"minute": 650.0,
+						"module_colours": true,
+						"season": "summer",
+						"weather": "overcast"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						19.3329815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": 2.5451424220741,
+					"el": 0.34,
+					"half": 12.0,
+					"label": "Removable module and dock",
+					"look": {
+						"minute": 650.0,
+						"module_colours": true,
+						"season": "summer",
+						"weather": "overcast"
+					},
+					"mark": true,
+					"target": [
+						435.304737155603,
+						19.4217815397382,
+						-304.548138399198
+					]
+				}
+			]
+		},
+		"dr03": {
+			"arrival": "fly",
+			"departure": "arrival",
+			"views": [
+				{
+					"az": -0.91,
+					"el": 0.82,
+					"half": 36.2962018503889,
+					"label": "Public roof and atrium canopy",
+					"look": {
+						"minute": 860.0,
+						"season": "summer",
+						"weather": "partly"
+					},
+					"mark": true,
+					"target": [
+						444.288797502621,
+						35.1617815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": -1.05,
+					"el": 0.61,
+					"half": 49.2962018503889,
+					"label": "The permanent ring and its modules",
+					"look": {
+						"minute": 860.0,
+						"season": "summer",
+						"weather": "partly"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						16.8977815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": -2.53749191068019,
+					"el": 0.25,
+					"half": 14.0,
+					"label": "Lobby threshold and public approach",
+					"look": {
+						"minute": 860.0,
+						"season": "summer",
+						"weather": "partly"
+					},
+					"mark": true,
+					"target": [
+						413.884643477845,
+						7.38178153973824,
+						-348.803045697816
+					]
+				}
+			]
+		},
+		"dr04": {
+			"arrival": "fly",
+			"departure": "arrival",
+			"views": [
+				{
+					"camera": {
+						"back": [
+							-0.947435617446899,
+							0.0103995325043797,
+							0.319777578115463
+						],
+						"eye": [
+							414.676086425781,
+							15.5958604812622,
+							-338.6298828125
+						],
+						"right": [
+							0.319794863462448,
+							0.0,
+							0.947486817836761
+						],
+						"up": [
+							0.00985341984778643,
+							0.999945938587189,
+							-0.00332571705803275
+						]
+					},
+					"fov": 60.0,
+					"label": "Saved view",
+					"look": {
+						"minute": 152,
+						"season": "winter",
+						"slide_overrides": {
+							"minute": 152
+						},
+						"weather": "clear"
+					}
+				},
+				{
+					"az": -2.73749191068019,
+					"el": 0.32,
+					"half": 49.2962018503889,
+					"label": "Across the canal to the building entrances",
+					"look": {
+						"minute": 910.0,
+						"season": "winter",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						9.98178153973824,
+						-340.581236344753
+					]
+				},
+				{
+					"az": 2.8916174418627,
+					"el": 0.0326809128951783,
+					"fov": 71.2028198789474,
+					"half": 2.19117002674099,
+					"interior": true,
+					"label": "Bridge landing · table light",
+					"look": {
+						"minute": 910.0,
+						"season": "winter",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						423.97134952712,
+						15.1717815397382,
+						-345.042136108723
+					]
+				},
+				{
+					"az": 4.69420351041123,
+					"el": 0.08,
+					"half": 3.15,
+					"interior": true,
+					"label": "Furnished shared lobby",
+					"look": {
+						"minute": 910.0,
+						"season": "winter",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						433.861173387137,
+						6.50178153973824,
+						-360.909518316166
+					]
+				},
+				{
+					"az": -1.3724513582627,
+					"el": -0.563620732032464,
+					"fov": 84.0,
+					"half": 21.9942802302852,
+					"interior": true,
+					"label": "Ground-level atrium · climbing wall, bridges and roof",
+					"look": {
+						"minute": 910.0,
+						"season": "winter",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						447.3846516851,
+						19.8719815397382,
+						-331.391718218931
+					]
+				},
+				{
+					"az": -1.50749191068019,
+					"el": 0.48,
+					"half": 40.2962018503889,
+					"label": "Roof promenade and occupied deck",
+					"look": {
+						"minute": 910.0,
+						"season": "winter",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						36.1617815397382,
+						-340.581236344753
+					]
+				}
+			]
+		},
+		"dr05": {
+			"arrival": "fly",
+			"departure": "arrival",
+			"views": [
+				{
+					"camera": {
+						"back": [
+							0.582796216011047,
+							0.80138111114502,
+							-0.134673699736595
+						],
+						"eye": [
+							458.581756591797,
+							35.1100273132324,
+							-348.922698974609
+						],
+						"right": [
+							-0.225148811936378,
+							0.0,
+							-0.974324405193329
+						],
+						"up": [
+							-0.780805110931396,
+							0.598154127597809,
+							0.180429995059967
+						]
+					},
+					"fov": 52.0,
+					"label": "Saved view",
+					"look": {
+						"minute": 795.0,
+						"season": "summer",
+						"weather": "precipitation"
+					}
+				},
+				{
+					"az": -0.735899257090393,
+					"el": 0.62,
+					"half": 11.0,
+					"label": "Pumphouse forecourt",
+					"look": {
+						"minute": 795.0,
+						"season": "summer",
+						"weather": "precipitation"
+					},
+					"mark": true,
+					"target": [
+						476.837784252886,
+						6.43853998994048,
+						-324.0100442253
+					]
+				},
+				{
+					"az": -2.53749191068019,
+					"el": 0.25,
+					"half": 14.0,
+					"label": "Lobby threshold and public approach",
+					"look": {
+						"minute": 795.0,
+						"season": "summer",
+						"weather": "precipitation"
+					},
+					"mark": true,
+					"target": [
+						413.884643477845,
+						7.38178153973824,
+						-348.803045697816
+					]
+				},
+				{
+					"az": -1.50749191068019,
+					"el": 0.48,
+					"half": 40.2962018503889,
+					"label": "Roof promenade and occupied deck",
+					"look": {
+						"minute": 795.0,
+						"season": "summer",
+						"weather": "precipitation"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						36.1617815397382,
+						-340.581236344753
+					]
+				}
+			]
+		},
+		"dr06": {
+			"arrival": "fly",
+			"departure": "arrival",
+			"views": [
+				{
+					"az": 1.12042940076212,
+					"el": 0.85,
+					"half": 26.0,
+					"label": "Tower swings · clear summer night",
+					"look": {
+						"kind": "swing",
+						"minute": 1425.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						504.621013043965,
+						3.88034744341815,
+						-347.218456164523
+					]
+				},
+				{
+					"az": 1.12042940076212,
+					"el": 0.85,
+					"half": 26.0,
+					"label": "Gantry and barge transfer",
+					"look": {
+						"minute": 995.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": true,
+					"target": [
+						504.621013043965,
+						3.88034744341815,
+						-347.218456164523
+					]
+				},
+				{
+					"az": -0.91,
+					"el": 0.3,
+					"half": 32.76,
+					"label": "Tower swings and boarding level",
+					"look": {
+						"minute": 995.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						94.8117815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": -1.12,
+					"el": 0.72,
+					"half": 44.0,
+					"label": "Coaster alignment",
+					"look": {
+						"minute": 995.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": true,
+					"target": [
+						478.444356287997,
+						10.3158756307323,
+						-248.300383116721
+					]
+				},
+				{
+					"az": 1.62211122825445,
+					"el": 0.33,
+					"half": 28.0,
+					"label": "Ferris wheel and river bank",
+					"look": {
+						"minute": 995.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": true,
+					"target": [
+						468.125288027475,
+						37.5603474434182,
+						-129.049695694134
+					]
+				}
+			]
+		},
+		"dr08": {
+			"arrival": "fly",
+			"departure": "fade",
+			"views": [
+				{
+					"camera": {
+						"back": [
+							-0.0379139631986618,
+							0.0494363382458687,
+							-0.998057425022125
+						],
+						"eye": [
+							433.732940673828,
+							7.01790714263916,
+							-367.954559326172
+						],
+						"right": [
+							-0.999279260635376,
+							0.0,
+							0.0379603803157806
+						],
+						"up": [
+							0.00187662208918482,
+							0.998777270317078,
+							0.0494007058441639
+						]
+					},
+					"fov": 60.5,
+					"label": "Saved view",
+					"look": {
+						"minute": 1260.0,
+						"season": "summer",
+						"weather": "clear"
+					}
+				},
+				{
+					"az": 4.69420351041123,
+					"el": 0.08,
+					"half": 3.15,
+					"interior": true,
+					"label": "Furnished shared lobby",
+					"look": {
+						"minute": 1260.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						433.861173387137,
+						6.50178153973824,
+						-360.909518316166
+					]
+				},
+				{
+					"az": 0.418856912914119,
+					"el": 0.103171482259525,
+					"fov": 76.0,
+					"half": 12.137825367168,
+					"interior": true,
+					"label": "Filtration beds and public walk",
+					"look": {
+						"minute": 1260.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						438.803473470467,
+						6.28178153973824,
+						-340.384232649885
+					]
+				}
+			]
+		},
+		"dr09": {
+			"arrival": "fly",
+			"departure": "fade",
+			"views": [
+				{
+					"az": -4.35749191068019,
+					"el": 0.84,
+					"half": 60.2962018503889,
+					"label": "Dock placement study",
+					"look": {
+						"kind": "dock_study",
+						"minute": 720.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						14.1817815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": -4.35749191068019,
+					"el": 1.02,
+					"half": 42.2962018503889,
+					"label": "Galleries, bridges and entrances in plan",
+					"look": {
+						"kind": "dock_study",
+						"minute": 720.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						14.1817815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": -0.0974919106801866,
+					"el": 0.38,
+					"half": 43.2962018503889,
+					"label": "Rear elevation and module stacks",
+					"look": {
+						"kind": "dock_study",
+						"minute": 720.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						19.3329815397382,
+						-340.581236344753
+					]
+				}
+			]
+		},
+		"dr10": {
+			"arrival": "fly",
+			"departure": "fade",
+			"views": [
+				{
+					"camera": {
+						"back": [
+							-0.963477671146393,
+							-0.230863898992538,
+							-0.135693252086639
+						],
+						"eye": [
+							411.621124267578,
+							0.876946926116943,
+							-367.579864501953
+						],
+						"right": [
+							-0.139460638165474,
+							0.0,
+							0.99022763967514
+						],
+						"up": [
+							-0.228607803583145,
+							0.972986102104187,
+							-0.0321964249014854
+						]
+					},
+					"fov": 52.0,
+					"label": "Saved view",
+					"look": {
+						"firehall_response": true,
+						"minute": 910.0,
+						"season": "summer",
+						"weather": "overcast"
+					}
+				},
+				{
+					"az": 0.95614055157367,
+					"el": 0.0198571026948409,
+					"fov": 76.0,
+					"half": 9.05003648010179,
+					"label": "Canal level · emergency departure",
+					"look": {
+						"firehall_response": true,
+						"minute": 910.0,
+						"season": "summer",
+						"weather": "overcast"
+					},
+					"mark": false,
+					"target": [
+						455.559124459492,
+						0.70034744341815,
+						-367.88483517141
+					]
+				},
+				{
+					"az": -6.29380053794218,
+					"el": 0.57,
+					"half": 19.0,
+					"label": "Marine Firehall and launch",
+					"look": {
+						"firehall_response": true,
+						"minute": 910.0,
+						"season": "summer",
+						"weather": "overcast"
+					},
+					"mark": true,
+					"target": [
+						464.875601409618,
+						9.76178153973824,
+						-374.224825884162
+					]
+				},
+				{
+					"az": -0.0974919106801866,
+					"el": 0.38,
+					"half": 43.2962018503889,
+					"label": "Rear elevation and module stacks",
+					"look": {
+						"firehall_response": true,
+						"minute": 910.0,
+						"season": "summer",
+						"weather": "overcast"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						19.3329815397382,
+						-340.581236344753
+					]
+				}
+			]
+		},
+		"dr11": {
+			"arrival": "fade",
+			"departure": "fade",
+			"views": [
+				{
+					"camera": {
+						"back": [
+							-0.426213890314102,
+							-0.735104322433472,
+							0.527222335338593
+						],
+						"eye": [
+							433.757507324219,
+							6.82178115844727,
+							-327.423217773438
+						],
+						"right": [
+							0.777666807174683,
+							0.0,
+							0.62867671251297
+						],
+						"up": [
+							-0.46214297413826,
+							0.677954018115997,
+							0.571666240692139
+						]
+					},
+					"fov": 84.8,
+					"label": "Saved view",
+					"look": {
+						"minute": 770,
+						"season": "winter",
+						"slide_overrides": {
+							"minute": 770,
+							"weather": "partly"
+						},
+						"weather": "partly"
+					}
+				},
+				{
+					"az": -2.83588748014812,
+					"el": 0.312376660099484,
+					"fov": 68.0,
+					"half": 2.42744903651524,
+					"interior": true,
+					"label": "Atrium wall · dowel-laminated timber and irrigated planting",
+					"look": {
+						"minute": 790.0,
+						"season": "winter",
+						"weather": "overcast"
+					},
+					"mark": false,
+					"target": [
+						462.137443757106,
+						14.3957815397382,
+						-341.373066781847
+					]
+				},
+				{
+					"az": -1.39610199434903,
+					"el": 0.00806280067568425,
+					"fov": 67.0,
+					"half": 2.4627648354455,
+					"interior": true,
+					"label": "Projected window bay · view into a core room",
+					"look": {
+						"minute": 790.0,
+						"season": "winter",
+						"weather": "overcast"
+					},
+					"mark": false,
+					"target": [
+						434.687775394778,
+						19.6217815397382,
+						-325.6446008924
+					]
+				},
+				{
+					"az": 2.4551424220741,
+					"el": 0.035,
+					"half": 15.7,
+					"label": "Exterior · trusses, docks and mixed module skins",
+					"look": {
+						"minute": 790.0,
+						"season": "winter",
+						"weather": "overcast"
+					},
+					"mark": false,
+					"target": [
+						434.695093978692,
+						18.7417815397382,
+						-302.102993168982
+					]
+				},
+				{
+					"az": 2.24584844715642,
+					"el": -1.06822023135708,
+					"fov": 78.0,
+					"half": 9.842769056652,
+					"interior": true,
+					"label": "Laminated mast and timber bridge soffits",
+					"look": {
+						"minute": 790.0,
+						"season": "winter",
+						"weather": "overcast"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						17.4735815397382,
+						-340.581236344753
+					]
+				}
+			]
+		},
+		"dr12": {
+			"arrival": "fly",
+			"departure": "arrival",
+			"views": [
+				{
+					"camera": {
+						"back": [
+							0.333913058042526,
+							-0.15657764673233,
+							0.929508209228516
+						],
+						"eye": [
+							503.064239501953,
+							5.29554557800293,
+							-119.39005279541
+						],
+						"right": [
+							0.941116273403168,
+							0.0,
+							-0.33808308839798
+						],
+						"up": [
+							0.0529362559318542,
+							0.98766565322876,
+							0.147357776761055
+						]
+					},
+					"fov": 52.0,
+					"label": "Saved view",
+					"look": {
+						"minute": 1266,
+						"season": "summer",
+						"slide_overrides": {
+							"minute": 1266
+						},
+						"weather": "clear"
+					}
+				},
+				{
+					"az": -1.50749191068019,
+					"el": 0.48,
+					"half": 40.2962018503889,
+					"label": "Roof promenade and occupied deck",
+					"look": {
+						"minute": 1240.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						36.1617815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": -0.94,
+					"el": 0.65,
+					"half": 218.274165313482,
+					"label": "Parcel 4",
+					"look": {
+						"minute": 1240.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						463.440382976031,
+						15.1817815397382,
+						-333.302050499327
+					]
+				}
+			]
+		},
+		"drAtrium": {
+			"arrival": "fade",
+			"departure": "arrival",
+			"views": [
+				{
+					"az": -1.3724513582627,
+					"el": -0.563620732032464,
+					"fov": 84.0,
+					"half": 21.9942802302852,
+					"interior": true,
+					"label": "Ground-level atrium · climbing wall, bridges and roof",
+					"look": {
+						"minute": 735.0,
+						"season": "winter",
+						"weather": "overcast"
+					},
+					"mark": false,
+					"target": [
+						447.3846516851,
+						19.8719815397382,
+						-331.391718218931
+					]
+				},
+				{
+					"az": 0.418856912914119,
+					"el": 0.103171482259525,
+					"fov": 76.0,
+					"half": 12.137825367168,
+					"interior": true,
+					"label": "Filtration beds and public walk",
+					"look": {
+						"minute": 735.0,
+						"season": "winter",
+						"weather": "overcast"
+					},
+					"mark": false,
+					"target": [
+						438.803473470467,
+						6.28178153973824,
+						-340.384232649885
+					]
+				},
+				{
+					"az": -0.91,
+					"el": 0.82,
+					"half": 36.2962018503889,
+					"label": "Public roof and atrium canopy",
+					"look": {
+						"minute": 735.0,
+						"season": "winter",
+						"weather": "overcast"
+					},
+					"mark": true,
+					"target": [
+						444.288797502621,
+						35.1617815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": -0.91,
+					"el": 0.3,
+					"half": 32.76,
+					"label": "Tower swings and boarding level",
+					"look": {
+						"minute": 735.0,
+						"season": "winter",
+						"weather": "overcast"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						94.8117815397382,
+						-340.581236344753
+					]
+				}
+			]
+		},
+		"drClosing": {
+			"arrival": "fly",
+			"departure": "arrival",
+			"views": [
+				{
+					"az": -1.05,
+					"el": 0.61,
+					"half": 49.2962018503889,
+					"label": "The permanent ring and its modules",
+					"look": {
+						"minute": 665.0,
+						"season": "summer",
+						"weather": "partly"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						16.8977815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": -0.94,
+					"el": 0.65,
+					"half": 218.274165313482,
+					"label": "Parcel 4",
+					"look": {
+						"minute": 665.0,
+						"season": "summer",
+						"weather": "partly"
+					},
+					"mark": false,
+					"target": [
+						463.440382976031,
+						15.1817815397382,
+						-333.302050499327
+					]
+				}
+			]
+		},
+		"drEvolution": {
+			"arrival": "fly",
+			"departure": "arrival",
+			"views": [
+				{
+					"camera": {
+						"back": [
+							0.962198078632355,
+							-0.0471833236515522,
+							0.268232524394989
+						],
+						"eye": [
+							830.962097167969,
+							54.6628456115723,
+							-155.832244873047
+						],
+						"right": [
+							0.26853159070015,
+							0.0,
+							-0.963270902633667
+						],
+						"up": [
+							0.0454503186047077,
+							0.998886287212372,
+							0.012670211493969
+						]
+					},
+					"fov": 58.7,
+					"label": "Saved view",
+					"look": {
+						"minute": 1217,
+						"season": "summer",
+						"slide_overrides": {
+							"minute": 1217,
+							"season": "summer",
+							"weather": "clear"
+						},
+						"weather": "clear"
+					}
+				},
+				{
+					"az": 1.72858440547033,
+					"el": 0.38,
+					"half": 73.2962018503889,
+					"label": "The civic ring in its river district",
+					"look": {
+						"minute": 665.0,
+						"season": "summer",
+						"weather": "partly"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						16.1817815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": -0.94,
+					"el": 0.65,
+					"half": 218.274165313482,
+					"label": "Parcel 4",
+					"look": {
+						"minute": 665.0,
+						"season": "summer",
+						"weather": "partly"
+					},
+					"mark": false,
+					"target": [
+						463.440382976031,
+						15.1817815397382,
+						-333.302050499327
+					]
+				},
+				{
+					"az": -0.0974919106801866,
+					"el": 0.38,
+					"half": 43.2962018503889,
+					"label": "Rear elevation and module stacks",
+					"look": {
+						"minute": 665.0,
+						"season": "summer",
+						"weather": "partly"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						19.3329815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": 1.62211122825445,
+					"el": 0.33,
+					"half": 28.0,
+					"label": "Ferris wheel and river bank",
+					"look": {
+						"minute": 665.0,
+						"season": "summer",
+						"weather": "partly"
+					},
+					"mark": true,
+					"target": [
+						468.125288027475,
+						37.5603474434182,
+						-129.049695694134
+					]
+				}
+			]
+		},
+		"drParcel4": {
+			"arrival": "fly",
+			"departure": "fade",
+			"views": [
+				{
+					"camera": {
+						"back": [
+							0.198920994997025,
+							0.0347927697002888,
+							-0.979397773742676
+						],
+						"eye": [
+							529.967102050781,
+							10.8548746109009,
+							-319.502044677734
+						],
+						"right": [
+							-0.97999107837677,
+							0.0,
+							-0.199041500687599
+						],
+						"up": [
+							-0.00692520476877689,
+							0.999394536018372,
+							0.0340966023504734
+						]
+					},
+					"fov": 59.2,
+					"label": "Saved view",
+					"look": {
+						"minute": 740.0,
+						"season": "summer",
+						"season_compare": true,
+						"slide_overrides": {
+							"weather": "partly"
+						},
+						"weather": "partly"
+					}
+				},
+				{
+					"az": -3.17761771356863,
+					"el": 0.27,
+					"half": 12.0,
+					"label": "Summer and winter · split view",
+					"look": {
+						"minute": 740.0,
+						"season": "summer",
+						"season_compare": true,
+						"weather": "partly"
+					},
+					"mark": false,
+					"target": [
+						527.633012676253,
+						5.24391816848396,
+						-298.105659324083
+					]
+				},
+				{
+					"az": -3.17761771356863,
+					"el": 0.51,
+					"half": 12.0,
+					"label": "Summer splash courts",
+					"look": {
+						"minute": 835.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": true,
+					"target": [
+						527.633012676253,
+						5.24391816848396,
+						-298.105659324083
+					]
+				},
+				{
+					"az": -2.59593765551831,
+					"el": 0.51,
+					"half": 11.0,
+					"label": "Neighbourhood snow-play court",
+					"look": {
+						"minute": 835.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": true,
+					"target": [
+						428.088501173051,
+						4.80513518426341,
+						-259.823072790532
+					]
+				},
+				{
+					"az": 4.41046393440647,
+					"el": 0.91,
+					"half": 751.805309057576,
+					"label": "West Village north-bank in-pipe line",
+					"look": {
+						"minute": 835.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"pins": [
+						{
+							"color": "#a76478",
+							"point": [
+								862.112624824863,
+								18.9620049107595,
+								-279.572515544152
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								831.150771372052,
+								14.2573727333484,
+								-288.110579632312
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								759.027519265726,
+								13.0228544947902,
+								-288.995375341436
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								740.316361704994,
+								15.2230635830446,
+								-287.284632457745
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								650.908366748139,
+								10.8823153474463,
+								-266.601621746621
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								626.717332706582,
+								18.9258839111063,
+								-253.333619674918
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								596.211370772992,
+								13.0565065360718,
+								-237.887244305537
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								561.198934851991,
+								15.5642611918819,
+								-219.399117174407
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								527.945428318645,
+								11.4174450952564,
+								-201.567268882604
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								500.603914051598,
+								18.3980966287761,
+								-171.267089210614
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								471.49883491247,
+								12.5751420771904,
+								-146.714526899934
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								436.73306046352,
+								15.1108857214765,
+								-131.704676493041
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								398.801823697486,
+								10.5707817886695,
+								-122.09650677246
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								367.864769107133,
+								18.7767640390308,
+								-116.008788898796
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								322.611106473543,
+								12.3280486782371,
+								-111.798725475866
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								283.418116350873,
+								15.1351475748487,
+								-111.677241007609
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								244.37349208588,
+								10.5337209772233,
+								-112.430960804943
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								205.396246081127,
+								17.9006546453197,
+								-114.58807740999
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								150.846644085348,
+								11.6743524894915,
+								-120.575179523752
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								123.227496270992,
+								13.3326136412178,
+								-123.017790375684
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								87.9565643863564,
+								8.86379332031886,
+								-124.147050271563
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								48.7229173067234,
+								16.9460559089626,
+								-124.96328143393
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								10.0695740082334,
+								10.9818906419202,
+								-128.353106204783
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								-28.5515223782852,
+								13.3944521114766,
+								-134.772581700382
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								-68.1653777059779,
+								8.11015039337774,
+								-136.196136962129
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								-185.736938557377,
+								13.2775107715701,
+								-133.861416591588
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								-223.996794696206,
+								8.71551077157007,
+								-138.449649678485
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								-263.429904703183,
+								16.1771744849045,
+								-141.265084839686
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								-357.84292419759,
+								13.0727967515688,
+								-146.495747834283
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								-385.140719297373,
+								8.37544448190272,
+								-147.313367137151
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								-420.247621953464,
+								16.6031830116422,
+								-148.969309681841
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								-459.156888290088,
+								10.4522527190836,
+								-151.895819472791
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								-498.595151697628,
+								13.1051432975515,
+								-152.482496425498
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								-536.888171877655,
+								8.40359983687151,
+								-147.317015270533
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								-576.240423228169,
+								16.7101537452576,
+								-144.682060090482
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								-615.398200136724,
+								10.956232779394,
+								-138.234443214442
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								-654.791984860999,
+								12.7782861256589,
+								-132.368393046028
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								-692.870203629184,
+								8.22367981166333,
+								-122.010438906041
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								-730.415020611805,
+								16.4633204920245,
+								-112.377694449083
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								-767.173152050365,
+								10.5812213217006,
+								-96.0268161503569
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								-827.452139757563,
+								10.139996014872,
+								-73.8963124504429
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								-839.634708310986,
+								7.14234537126156,
+								-55.6157323849849
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								-866.537869532611,
+								15.3533850231123,
+								-33.7796112137398
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								-900.437670634199,
+								9.13896854655696,
+								-14.7749956379707
+							]
+						}
+					],
+					"target": [
+						-22.6922115603245,
+						5.29427154248326,
+						-144.825660670986
+					]
+				},
+				{
+					"az": 1.62211122825445,
+					"el": 0.33,
+					"half": 28.0,
+					"label": "Ferris wheel and river bank",
+					"look": {
+						"minute": 835.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": true,
+					"target": [
+						468.125288027475,
+						37.5603474434182,
+						-129.049695694134
+					]
+				},
+				{
+					"az": -3.17761771356863,
+					"el": 0.51,
+					"half": 12.0,
+					"label": "Winter play · snowfall",
+					"look": {
+						"minute": 740.0,
+						"season": "winter",
+						"weather": "precipitation",
+						"winter_court": true
+					},
+					"mark": false,
+					"target": [
+						527.633012676253,
+						5.24391816848396,
+						-298.105659324083
+					]
+				}
+			]
+		},
+		"drSite": {
+			"arrival": "fly",
+			"departure": "arrival",
+			"views": [
+				{
+					"camera": {
+						"back": [
+							0.958921849727631,
+							-0.12487355619669,
+							-0.254706829786301
+						],
+						"eye": [
+							675.500427246094,
+							6.94260597229004,
+							-266.243804931641
+						],
+						"right": [
+							-0.256716221570969,
+							0.0,
+							-0.966486871242523
+						],
+						"up": [
+							0.120688647031784,
+							0.992172658443451,
+							-0.0320570655167103
+						]
+					},
+					"fov": 52.0,
+					"label": "Saved view",
+					"look": {
+						"cattail_pair": true,
+						"minute": 960.0,
+						"season": "summer",
+						"weather": "windy"
+					}
+				},
+				{
+					"az": 3.91398039904108,
+					"el": 0.29,
+					"half": 17.0,
+					"label": "Paired cattail in-pipes and river edge",
+					"look": {
+						"cattail_pair": true,
+						"minute": 960.0,
+						"season": "summer",
+						"weather": "windy"
+					},
+					"mark": false,
+					"target": [
+						520.846375947826,
+						9.30464509525645,
+						-195.071250419811
+					]
+				},
+				{
+					"az": 4.41046393440647,
+					"el": 0.91,
+					"half": 751.805309057576,
+					"label": "West Village north-bank in-pipe line",
+					"look": {
+						"cattail_pair": true,
+						"minute": 960.0,
+						"season": "summer",
+						"weather": "windy"
+					},
+					"mark": false,
+					"pins": [
+						{
+							"color": "#a76478",
+							"point": [
+								862.112624824863,
+								18.9620049107595,
+								-279.572515544152
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								831.150771372052,
+								14.2573727333484,
+								-288.110579632312
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								759.027519265726,
+								13.0228544947902,
+								-288.995375341436
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								740.316361704994,
+								15.2230635830446,
+								-287.284632457745
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								650.908366748139,
+								10.8823153474463,
+								-266.601621746621
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								626.717332706582,
+								18.9258839111063,
+								-253.333619674918
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								596.211370772992,
+								13.0565065360718,
+								-237.887244305537
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								561.198934851991,
+								15.5642611918819,
+								-219.399117174407
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								527.945428318645,
+								11.4174450952564,
+								-201.567268882604
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								500.603914051598,
+								18.3980966287761,
+								-171.267089210614
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								471.49883491247,
+								12.5751420771904,
+								-146.714526899934
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								436.73306046352,
+								15.1108857214765,
+								-131.704676493041
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								398.801823697486,
+								10.5707817886695,
+								-122.09650677246
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								367.864769107133,
+								18.7767640390308,
+								-116.008788898796
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								322.611106473543,
+								12.3280486782371,
+								-111.798725475866
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								283.418116350873,
+								15.1351475748487,
+								-111.677241007609
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								244.37349208588,
+								10.5337209772233,
+								-112.430960804943
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								205.396246081127,
+								17.9006546453197,
+								-114.58807740999
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								150.846644085348,
+								11.6743524894915,
+								-120.575179523752
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								123.227496270992,
+								13.3326136412178,
+								-123.017790375684
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								87.9565643863564,
+								8.86379332031886,
+								-124.147050271563
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								48.7229173067234,
+								16.9460559089626,
+								-124.96328143393
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								10.0695740082334,
+								10.9818906419202,
+								-128.353106204783
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								-28.5515223782852,
+								13.3944521114766,
+								-134.772581700382
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								-68.1653777059779,
+								8.11015039337774,
+								-136.196136962129
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								-185.736938557377,
+								13.2775107715701,
+								-133.861416591588
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								-223.996794696206,
+								8.71551077157007,
+								-138.449649678485
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								-263.429904703183,
+								16.1771744849045,
+								-141.265084839686
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								-357.84292419759,
+								13.0727967515688,
+								-146.495747834283
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								-385.140719297373,
+								8.37544448190272,
+								-147.313367137151
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								-420.247621953464,
+								16.6031830116422,
+								-148.969309681841
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								-459.156888290088,
+								10.4522527190836,
+								-151.895819472791
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								-498.595151697628,
+								13.1051432975515,
+								-152.482496425498
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								-536.888171877655,
+								8.40359983687151,
+								-147.317015270533
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								-576.240423228169,
+								16.7101537452576,
+								-144.682060090482
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								-615.398200136724,
+								10.956232779394,
+								-138.234443214442
+							]
+						},
+						{
+							"color": "#a76478",
+							"point": [
+								-654.791984860999,
+								12.7782861256589,
+								-132.368393046028
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								-692.870203629184,
+								8.22367981166333,
+								-122.010438906041
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								-730.415020611805,
+								16.4633204920245,
+								-112.377694449083
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								-767.173152050365,
+								10.5812213217006,
+								-96.0268161503569
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								-827.452139757563,
+								10.139996014872,
+								-73.8963124504429
+							]
+						},
+						{
+							"color": "#b28254",
+							"point": [
+								-839.634708310986,
+								7.14234537126156,
+								-55.6157323849849
+							]
+						},
+						{
+							"color": "#7a649d",
+							"point": [
+								-866.537869532611,
+								15.3533850231123,
+								-33.7796112137398
+							]
+						},
+						{
+							"color": "#6f948b",
+							"point": [
+								-900.437670634199,
+								9.13896854655696,
+								-14.7749956379707
+							]
+						}
+					],
+					"target": [
+						-22.6922115603245,
+						5.29427154248326,
+						-144.825660670986
+					]
+				},
+				{
+					"az": -0.94,
+					"el": 0.62,
+					"half": 16.0,
+					"label": "North injection wellheads",
+					"look": {
+						"cattail_pair": true,
+						"minute": 960.0,
+						"season": "summer",
+						"weather": "windy"
+					},
+					"mark": true,
+					"target": [
+						484.308251047912,
+						5.66211534078366,
+						-336.547064433526
+					]
+				},
+				{
+					"az": 0.418856912914119,
+					"el": 0.103171482259525,
+					"fov": 76.0,
+					"half": 12.137825367168,
+					"interior": true,
+					"label": "Filtration beds and public walk",
+					"look": {
+						"cattail_pair": true,
+						"minute": 960.0,
+						"season": "summer",
+						"weather": "windy"
+					},
+					"mark": false,
+					"target": [
+						438.803473470467,
+						6.28178153973824,
+						-340.384232649885
+					]
+				}
+			]
+		},
+		"drStructure": {
+			"arrival": "fly",
+			"departure": "fade",
+			"views": [
+				{
+					"camera": {
+						"back": [
+							0.512433588504791,
+							0.548563301563263,
+							0.660674095153809
+						],
+						"eye": [
+							525.342163085938,
+							98.3164672851563,
+							-234.68522644043
+						],
+						"right": [
+							0.790176928043365,
+							0.0,
+							-0.612878918647766
+						],
+						"up": [
+							-0.33620285987854,
+							0.836109101772308,
+							-0.433461993932724
+						]
+					},
+					"fov": 70.0,
+					"label": "Saved view · module timelapse",
+					"look": {
+						"kind": "gantry",
+						"minute": 540,
+						"saved_camera": true,
+						"season": "winter",
+						"weather": "clear"
+					}
+				},
+				{
+					"az": 2.5551424220741,
+					"el": 0.45,
+					"half": 10.3,
+					"label": "Module exchange · seasonal timelapse",
+					"look": {
+						"kind": "gantry",
+						"minute": 540,
+						"season": "winter",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						436.088564097346,
+						17.6217815397382,
+						-307.691896552332
+					]
+				},
+				{
+					"az": 2.5551424220741,
+					"el": 0.45,
+					"half": 10.3,
+					"label": "Dock jamb, module frame and support",
+					"look": {
+						"minute": 540.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": true,
+					"target": [
+						436.088564097346,
+						17.6217815397382,
+						-307.691896552332
+					]
+				},
+				{
+					"az": 1.12042940076212,
+					"el": 0.85,
+					"half": 26.0,
+					"label": "Gantry and barge transfer",
+					"look": {
+						"minute": 540.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": true,
+					"target": [
+						504.621013043965,
+						3.88034744341815,
+						-347.218456164523
+					]
+				},
+				{
+					"az": -0.0974919106801866,
+					"el": 0.38,
+					"half": 43.2962018503889,
+					"label": "Rear elevation and module stacks",
+					"look": {
+						"minute": 540.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						19.3329815397382,
+						-340.581236344753
+					]
+				}
+			]
+		},
+		"drTitle": {
+			"arrival": "fly",
+			"departure": "arrival",
+			"views": [
+				{
+					"az": -0.94,
+					"el": 0.65,
+					"half": 218.274165313482,
+					"label": "Parcel 4",
+					"look": {
+						"minute": 780.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						463.440382976031,
+						15.1817815397382,
+						-333.302050499327
+					]
+				},
+				{
+					"az": -1.05,
+					"el": 0.61,
+					"half": 49.2962018503889,
+					"label": "The permanent ring and its modules",
+					"look": {
+						"minute": 780.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						444.288797502621,
+						16.8977815397382,
+						-340.581236344753
+					]
+				},
+				{
+					"az": -0.94,
+					"el": 0.65,
+					"half": 218.274165313482,
+					"label": "Day into night",
+					"look": {
+						"end": 1380,
+						"kind": "dusk",
+						"minute": 1215,
+						"season": "summer",
+						"weather": "partly"
+					},
+					"mark": false,
+					"target": [
+						463.440382976031,
+						15.1817815397382,
+						-333.302050499327
+					]
+				}
+			]
+		},
+		"drWaterCity": {
+			"arrival": "fly",
+			"departure": "arrival",
+			"views": [
+				{
+					"az": 3.91398039904108,
+					"el": 0.29,
+					"half": 17.0,
+					"label": "Paired cattail in-pipes and river edge",
+					"look": {
+						"minute": 960.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						520.846375947826,
+						9.30464509525645,
+						-195.071250419811
+					]
+				},
+				{
+					"az": 0.418856912914119,
+					"el": 0.103171482259525,
+					"fov": 76.0,
+					"half": 12.137825367168,
+					"interior": true,
+					"label": "Filtration beds and public walk",
+					"look": {
+						"minute": 960.0,
+						"season": "summer",
+						"weather": "clear"
+					},
+					"mark": false,
+					"target": [
+						438.803473470467,
+						6.28178153973824,
+						-340.384232649885
+					]
+				}
+			]
+		}
+	}
 }

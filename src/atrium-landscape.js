@@ -5,12 +5,13 @@
 const ATRIUM_MATERIAL_OPTIONS = {
   mast: { clt: 'Curved CLT rings', steel: 'Exposed steel' },
   walks: { larch: 'Larch decking', oak: 'Smoked oak decking', concrete: 'Brushed concrete' },
-  walls: { clay: 'Earth plaster and glazed clay', limestone: 'Lime plaster and matte ceramic', concrete: 'Board-formed concrete' },
   filter: { marsh: 'Planted marsh and dark soil', gravel: 'Gravel beds and rushes' },
   pool: { planted: 'Planted beds only', bathing: 'Bathing pool where it fits' }
 };
 const ATRIUM_WALK_FINISH_DEPTH = 0.024;
 const ATRIUM_PERIMETER_WALK_WIDTH = 1.25;
+const CORE_DLT_WOOD = rgb('#c1a37b');
+const LIFT_PLANK_WOOD = rgb('#b28f65');
 
 function atriumMaterialSettings(assignments) {
   return Object.fromEntries(Object.entries(ATRIUM_MATERIAL_OPTIONS).map(([field, options]) => {
@@ -24,10 +25,7 @@ function atriumMaterialPalette(assignments, detail = 1) {
     walk = settings.walks === 'larch' ? ['#b99b70','#c6aa82','#a48966','#8c724e'] :
       settings.walks === 'oak' ? ['#8b6c52','#a18365','#7d644f','#684f40'] :
         ['#aaa99e','#afaea4','#a29f94','#838d86'];
-  return { ...settings, detail, timber: settings.walks !== 'concrete',
-    boards: walk.map(rgb), earth: rgb(settings.walls === 'limestone' ? '#d4cbb6' : '#ae8c70'),
-    tiles: (settings.walls === 'limestone' ? ['#828c80','#a9b0a1','#919e91','#bdbeac'] :
-      ['#91755b','#688c83','#a6aa82','#547a76','#c4a777']).map(rgb) };
+  return { ...settings, detail, timber: settings.walks !== 'concrete', boards: walk.map(rgb) };
 }
 
 function atriumDryFootprint(model) {
@@ -160,7 +158,7 @@ function drawAtriumFilterLandscape(mesh, model, top, beds, palette) {
   const { pool,cells }=atriumFilterCells(model,beds,top,palette),
     marsh=palette.filter==='marsh', rng=random((model.seed ?? 606)^0x344f21d),
     soil=(marsh ? ['#605348','#6c5948','#81705b'] : ['#a3997b','#9c927e','#8c8374']).map(rgb),
-    water=rgb('#4b7468'), ceramic=palette.tiles[2], leaf=['#3e644d','#698154','#839769','#96a372','#ad995b'].map(rgb);
+    water=rgb('#4b7468'), ceramic=rgb('#a6aa82'), leaf=['#3e644d','#698154','#839769','#96a372','#ad995b'].map(rgb);
   for (const [index,{frame,length,width,connects}] of cells.entries()) {
     const point=(u,v,y)=>{ const [x,z]=frame(u,v); return [x,y,z]; },
       shape=(scale,y)=>atriumOval(frame,length*scale,width*scale,3.45).map(([x,z])=>[x,y,z]),
@@ -314,45 +312,22 @@ function drawAtriumBridgeTimber(mesh, radius, bridge, top, palette) {
   }
 }
 
-// The low ceramic band keeps its own joints at the workshop edge. Earth or
-// lime plaster sits above it between the actual room doors and stairs.
-function drawAtriumRoomFinish(mesh,model,floor,storey,palette,massingRooms=false,windows=new Map()) {
-  if (!palette || palette.walls==='concrete') return;
+// Show the same timber finish in the simplified room masses used by studies.
+function drawAtriumRoomFinish(mesh,model,floor,storey) {
   const r=model.r,bottom=storey.base+.022,top=storey.soffit-.026,
-    walls=atriumHeatClearArcs(model,floor), wainscot=Math.min(top-.1,bottom+1.08);
+    walls=atriumHeatClearArcs(model,floor);
+  mesh.mark('Atrium_Room_Timber','Dowel-laminated timber on the atrium room walls');
   for(const room of model.rooms) {
     if(room.f!==floor || Math.abs(r-room.r)>.002 || room.R-r<.2) continue;
-    const k=(room.start+room.end)/2,gap=Math.min((massingRooms ? .16 : .008)/r,(room.end-room.start)*.17),
+    const k=(room.start+room.end)/2,gap=Math.min(.16/r,(room.end-room.start)*.17),
       door=Math.min(.60/r,(room.end-room.start)*.28)+.07/r,
       spans=room.facadeFacing ? [[room.start+gap,k-door],[k+door,room.end-gap]] :
         [[room.start+gap,room.end-gap]];
-    const surface=massingRooms && model.bandN===2 && !room.facadeFacing ? r+.13 : r;
-    const openings=windows.get(room) ?? [], outline=massingRooms ? null : coreOutline(model);
-    function finish(u,v,low,high) {
-      if(v-u<1e-7 || high-low<1e-7) return;
-      if(high>wainscot) {
-        const y=Math.max(low,wainscot);
-        mesh.mark('Atrium_Earth_Plaster','Mineral plaster on the atrium room wall');
-        mesh.sector(surface-.019,surface+.007,u,v,y,high-y,palette.earth,null,false,null,outline);
-      }
-      const end=Math.min(high,wainscot);
-      if(end<=low) return;
-      mesh.mark('Atrium_Wainscot_Mortar','Continuous backing at the ceramic joints');
-      mesh.sector(surface-.021,surface+.004,u,v,low,end-low,rgb('#8c8271'),null,false,null,outline);
-      mesh.mark('Atrium_Ceramic_Wainscot','Glazed clay around the atrium');
-      const n=Math.ceil((v-u)*r/.36), count=4, h=(wainscot-bottom)/count;
-      for(let i=0;i<n;i++) for(let j=0;j<count;j++) {
-        const s=u+(v-u)*i/n+.001/r,t=u+(v-u)*(i+1)/n-.001/r;
-        const y=Math.max(low,bottom+j*h)+.005,z=Math.min(end,bottom+(j+1)*h)-.005,face=surface-.037,
-          point=outline?.point ?? mesh.ringPoint;
-        if(t>s && z>y) mesh.quad(point(face,s,y),point(face,t,y),point(face,t,z),point(face,s,z),
-          palette.tiles[(i*3+j*7+floor)%palette.tiles.length]);
-      }
-    }
+    const surface=model.bandN===2 && !room.facadeFacing ? r+.13 : r;
     for(const [a,b] of spans) for(const [lo,hi] of walls) for(const delta of [-TAU,0,TAU]) {
       const u=Math.max(a+delta,lo),v=Math.min(b+delta,hi);
-      if((v-u)*r<.21) continue;
-      coreRoomWallCourses(u,v,bottom,top,openings,finish,delta);
+      if((v-u)*r>=.21 && top>bottom)
+        mesh.sector(surface-.019,surface+.007,u,v,bottom,top-bottom,CORE_DLT_WOOD,null,false,null,coreOutline(model));
     }
   }
 }

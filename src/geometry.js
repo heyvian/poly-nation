@@ -4102,7 +4102,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
       line(ringPoint(rb, room.start + gap, y + 0.25), ringPoint(rb, room.start + gap, top), seam);
     }
     if (atrium && !preview?.structureView && (exporting || view.showRooms && !view.xray))
-      drawAtriumRoomFinish(b,m,f,buildStorey(m,f),atrium,true);
+      drawAtriumRoomFinish(b,m,f,buildStorey(m,f));
     if (exporting || (preview && view.showRooms && !view.xray && !view.programEditing))
       drawAtriumHeatServices(b, m, f, buildStorey(m, f), cut ? view.inspect : view.floors);
   }
@@ -4113,7 +4113,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
     if (q.kind === 'lobbyDivider') {
       const { base, soffit } = buildStorey(m, q.f);
       mark(`Circulation_L${q.f + 1}_Shared_Lobby_Divider`);
-      sector(q.r, q.R, q.start, q.end, base, !exporting && view.xray ? 0.2 : soffit - base, rgb('#a89e8e'));
+      sector(q.r, q.R, q.start, q.end, base, !exporting && view.xray ? 0.2 : soffit - base, CORE_DLT_WOOD);
       continue;
     }
     const y = dockWalkLevel(buildStorey(m, q.f)) - 0.075,
@@ -4142,7 +4142,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
       if (isHub && q.layout) {
         drawSharedLobby(b, q, y + 0.075, view.seed);
         const { base, soffit } = buildStorey(m, q.f);
-        drawSharedLobbyScreens(b, q, base, !exporting && view.xray ? 0.2 : soffit - base, rgb('#a89e8e'));
+        drawSharedLobbyScreens(b, q, base, !exporting && view.xray ? 0.2 : soffit - base, CORE_DLT_WOOD);
       }
       else if (isHub) drawSavedSharedLobby(b, q, y);
       const col = rgb(isHub ? '#5e3c77' : '#bfc3b9');

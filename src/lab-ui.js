@@ -530,7 +530,8 @@ function createWebGLRenderer(gl) {
           ${coordinatePrecision} vec2 surface = p/tile;
           vec2 first = finishSample(surface,id), second = finishSample(surface*vec2(1.37,1.19)+vec2(.59,.23),id);
           float grain = mix(first.g,second.g,.52)-.502;
-          float pattern = (id == 4. || id == 8. || id == 12.) ? mix(first.r,second.r,.52)-.502 : 0.;
+          float pattern = id == ${RENDER_SURFACE.verticalTimber.toFixed(1)} ? first.r-.502 :
+            (id == 4. || id == 8. || id == 12.) ? mix(first.r,second.r,.52)-.502 : 0.;
           ink *= 1. + .20*detailed*(grain+pattern);
         }
         if (id == 1.) ink *= vec3(.86,.94,.81);

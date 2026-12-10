@@ -1078,7 +1078,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     outline = coreOutline(model),
     liftFloors = coreLiftFloors(model, slabThickness),
     concrete = rgb('#c7c8bd'),
-    partition = rgb('#e1dacc');
+    partition = CORE_DLT_WOOD;
   const atrium = atriumMaterialPalette(preview.assignments, preview.renderDetail ? 2 : 1);
   mesh.atriumPalette = atrium;
   mesh.moduleLightingEnabled = Boolean(preview.moduleLighting);
@@ -1086,7 +1086,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   mesh.exploreDetail = Boolean(preview.walkthrough && !preview.nativeMotion);
   const coreValues = materialValues(preview.assignments, 'core'),
     coreSystem = STRUCTURAL_SYSTEMS[coreValues.structure],
-    coreFrame = rgb(coreSystem.color);
+    coreFrame = rgb(coreSystem.group === 'Metal' ? '#5b6468' : coreSystem.color);
   const full = !levels,
     floors = levels || model.layers.length,
     roomUses = layers.walls ? coreProgrammePlans(model) : null,
@@ -1302,13 +1302,20 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       }
     }
     if (layers.facade) {
+      const facade = coreFacadeSpans(model, f, storey, slidePortals);
       mark('Assembly_Exterior_Walls_' + (f + 1));
-      for (const wall of coreFacadeSpans(model, f, storey, slidePortals))
+      for (const wall of facade)
         drawMaterialFacade(mesh, model, f, wall.span, wall.y, wall.height, preview);
       if (layers.slabs) drawCoreSlabEdge(base,y,coreFacadeTallOpenings(model,f,slidePortals));
+      if (layers.walls && !preview.structureView && !preview.programColors) {
+        const face = model.R - facadeThickness(model);
+        mark('Assembly_Core_Facade_Lining');
+        for (const {span,y,height} of facade)
+          if (height > 0) sector(face-.018,face,...span,y,height,partition,null,false,null,outline);
+      }
     }
     if (layers.walls) {
-      const partitionLayer = 'Assembly_Room_Partitions_' + (f + 1), returns = new Set(), windows = new Map(), wallRuns = new Map(),
+      const partitionLayer = 'Assembly_Room_Partitions_' + (f + 1), returns = new Set(), wallRuns = new Map(),
         point = outline?.point ?? ringPoint;
       for (const [index,room] of model.rooms.entries()) {
         if (room.f !== f || room.R - room.r < 0.16) continue;
@@ -1372,7 +1379,6 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           markProgrammeRoom(partitionLayer, room);
         }
         if (openings.length) {
-          windows.set(room,openings);
           for (const [i,window] of openings.entries()) drawCoreRoomWindow(mesh,outline,room.r,room.r+wall,window,
             `L${f+1} · ${detail.name} · ${window.projection ? window.shape+' bay' : window.style} ${i+1}`);
         }
@@ -1384,7 +1390,6 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         for (const [a,b] of edge ? intersectRoomArcs(joints,reserved) : joints)
           sector(inner ? radius : radius-.12,inner ? radius+.12 : radius,a,b,bottom,soffit-bottom,partition,null,false,null,outline);
       }
-      drawAtriumRoomFinish(mesh,model,f,storey,atrium,false,windows);
       drawAtriumHeatServices(mesh, model, f, storey, floors, layers.climbing !== false);
       for (const lift of lifts) drawCoreLiftLanding(mesh, lift, clearHeight - DOCK_ENTRY.finish, false);
     }

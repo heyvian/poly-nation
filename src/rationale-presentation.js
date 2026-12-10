@@ -87,7 +87,7 @@ function rationaleSiteViews(scene, site, slide) {
       [0,firstFloor+(placed.roofPlan.y-firstFloor)*.41,0],78),
     planting = slide === 'dr11' && placed.layers.map((_,f)=>atriumIrrigatedPlanter(placed,f,climb))
       .filter(Boolean).sort((a,b)=>b.drop-a.drop)[0],
-    plantedWall = planting && inside('Atrium wall · timber, clay and irrigated planting',
+    plantedWall = planting && inside('Atrium wall · dowel-laminated timber and irrigated planting',
       polar(placed.r-3.6,planting.angle-.08,planting.base+1.76),
       polar(placed.r-.43,planting.angle,planting.base+planting.height-planting.drop*.40),68),
     glazedRoom = slide === 'dr11' && placed.rooms.map(room=>{

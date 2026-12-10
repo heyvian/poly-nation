@@ -57,7 +57,7 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
     first = groups.findIndex((group) => group.layer !== 'Reference'),
     parts = groups.map((group) => include(group) ? component(group.layer) : null),
     surfaceFinish = groups.map(({ layer }) => /^Site_(?:Canal_Graffiti|District_Path_(?:Grain|Joints)|Public_Path_Grain|District_Pedestrian_Bridge_Deck_Joints)/.test(layer)),
-    textureLayers = groups.map(({ layer }) => /^(Atrium_Ceramic_Wainscot|Assembly_Module_Interior_(?:Finish|Process_Floor))$/.test(layer)),
+    textureLayers = groups.map(({ layer }) => /^Assembly_Module_Interior_(?:Finish|Process_Floor)$/.test(layer)),
     points = [],
     faces = [],
     edges = new Map(),

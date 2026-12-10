@@ -1,5 +1,10 @@
 # Changelog
 
+## Web presentation
+
+- Apply the supplied Studio export for the web slide sequence, camera views and seasonal settings.
+- Replace the atrium wall tile bands with dowel-laminated timber. Add vertical shaft cladding, glass-block strips and aligned windows on the moving lift cabs.
+
 ## Web Explore
 
 - Run building visitors in real time in Explore so their distance-driven walk cycles play at normal pedestrian pace.

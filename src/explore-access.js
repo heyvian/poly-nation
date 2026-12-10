@@ -16,16 +16,19 @@ function coreLiftFloors(model, thickness) {
       underside = storey?.underside ?? model.roofPlan.y - (thickness ?? model.slabThickness ?? BUILD_SECTION.slabThickness),
       frame = craneFrame(null, q.end);
     if (depth < 1.25 || width < 1.24) return [];
-    return [{ q, depth, width, radius, base, underside, opening: Math.min(1.34, width - 0.28),
+    const along = -depth / 2 - 0.04, paneWidth = Math.min(1, depth - 0.22),
+      window = { along, width: paneWidth, start: q.end + Math.asin((along - paneWidth / 2) / q.r),
+        end: q.end + Math.asin((along + paneWidth / 2) / q.r) };
+    return [{ q, depth, width, radius, base, underside, window, opening: Math.min(1.34, width - 0.28),
       name: q.block + '/' + q.f, landing: frame.point(radius, 0.87, base),
       seat: frame.point(radius, -depth * 0.55, base), yaw: q.end + Math.PI / 2 }];
   });
 }
 
 function drawCoreLiftLanding(mesh, lift, height, rooftop) {
-  const { q, radius, base, underside, opening, name } = lift,
+  const { q, radius, base, underside, opening, name, window } = lift,
     { sector, mark } = mesh, { point } = craneFrame(mesh, q.end),
-    wall = rgb('#c1c5bb'), frame = rgb('#536d67'), leaf = rgb('#82928e'), light = rgb('#f3cf8b'),
+    wall = LIFT_PLANK_WOOD, frame = rgb('#555b5c'), leaf = rgb('#82928e'), light = rgb('#f3cf8b'),
     half = opening / 2, head = 2.22, skirt = underside-base, shaftHeight = height-skirt;
   const panel = (start, end, bottom, h, color, offset = 0, thickness = 0.16) => {
     const [x, y, z] = point((start + end) / 2, offset, base + bottom);
@@ -36,12 +39,16 @@ function drawCoreLiftLanding(mesh, lift, height, rooftop) {
   // slab, with a solid apron under each landing sill.
   const back = craneFrame(mesh,q.start).point((q.r+q.R)/2,0,underside);
   mesh.box(...back,0.15,shaftHeight,q.R-q.r,q.start,wall);
-  sector(q.r,q.r+0.14,q.start,q.end,underside,shaftHeight,wall);
+  for (const [start, end] of [[q.start,window.start],[window.end,q.end]])
+    sector(q.r,q.r+0.14,start,end,underside,shaftHeight,wall);
   sector(q.R-0.14,q.R,q.start,q.end,underside,shaftHeight,wall);
   panel(q.r,radius-half,skirt,shaftHeight,wall,0.05);
   panel(radius+half,q.R,skirt,shaftHeight,wall,0.05);
   panel(radius-half,radius+half,skirt,-skirt,wall,0.05);
   panel(radius - half, radius + half, head, height - head, wall, 0.05);
+  if (rooftop) sector(q.r, q.R, q.start, q.end, base + height, 0.18, frame);
+  drawLiftGlassBlocks(mesh, lift, shaftHeight);
+  mark('Assembly_Core_Lift_Frame', name);
   panel(radius - half - 0.08, radius + half + 0.08, head, 0.095, frame, 0.144, 0.066);
   for (const side of [-1, 1]) {
     const stop = radius + side * (half + 0.039);
@@ -51,7 +58,6 @@ function drawCoreLiftLanding(mesh, lift, height, rooftop) {
   panel(radius + half + 0.208, radius + half + 0.264, 1.13, 0.053, light, 0.19, 0.022);
   panel(radius - 0.21, radius + 0.21, 2.39, 0.11, frame, 0.15, 0.063);
   panel(radius - 0.11, radius + 0.11, 2.42, 0.048, light, 0.185, 0.015);
-  if (rooftop) sector(q.r, q.R, q.start, q.end, base + height, 0.18, frame);
   for (const side of [-1, 1]) {
     mark('Assembly_Core_Lift_Leaf', name + '/' + side);
     const a = radius + (side < 0 ? -half : 0), b = a + half;
@@ -61,8 +67,26 @@ function drawCoreLiftLanding(mesh, lift, height, rooftop) {
   }
 }
 
+function drawLiftGlassBlocks(mesh, { q, name, window, underside }, height) {
+  const { start, end } = window, course = .24, joint = .012, r = q.r + .072,
+    columns = 4, pitch = (end - start) / columns, rows = Math.ceil(height / course),
+    ring = (a,y) => mesh.ringPoint(r,a,underside+y),
+    tint = ['#bed3ca','#b5cec6','#c5d7d0'].map(rgb), mortar = rgb('#a0afa8');
+  mesh.mark('Assembly_Core_Lift_Glass_Block',name);
+  const face = (a,b,y,z,color,out,alpha) => mesh.quad(ring(a,y),ring(b,y),ring(b,z),ring(a,z),color,out,alpha);
+  for (let i=0;i<columns;i++) {
+    const a = start+i*pitch, b = a+pitch, seam = joint/r;
+    face(a,a+seam,0,height,mortar);
+    for (let j=0;j<rows;j++) {
+      const y = j*height/rows, top = (j+1)*height/rows;
+      face(a+seam,b,y,y+joint,mortar);
+      face(a+seam,b,y+joint,top,tint[(i+2*j)%tint.length],mesh.glass,.56);
+    }
+  }
+}
+
 function drawCoreLiftCab(mesh, lift) {
-  const { q, radius, depth, width, base } = lift, { point } = craneFrame(mesh, q.end),
+  const { q, radius, depth, width, base, window } = lift, { point } = craneFrame(mesh, q.end),
     floor = rgb('#a49379'), lining = rgb('#a9b6ae'), trim = rgb('#4d665d'), lamp = rgb('#f1d5a2'),
     height = 2.38;
   const panel = (offset, along, bottom, span, h, thickness, color) => {
@@ -74,7 +98,19 @@ function drawCoreLiftCab(mesh, lift) {
   panel(0, -depth / 2 - 0.04, height, width, 0.13, depth - 0.08, trim);
   panel(0, -depth + 0.05, 0, width, height, 0.10, lining);
   for (const side of [-1, 1]) {
-    panel(side * (width / 2 - 0.04), -depth / 2 - 0.04, 0, 0.08, height, depth - 0.08, lining);
+    const edge = side * (width / 2 - .04), wallDepth = depth - .08;
+    if (side > 0) panel(edge,window.along,0,.08,height,wallDepth,lining);
+    else {
+      const sill = .94, head = 2.12, pane = window.width, jamb = (wallDepth - pane) / 2,
+        face = radius + edge, a = window.along - pane / 2, b = window.along + pane / 2;
+      panel(edge,window.along,0,.08,sill,wallDepth,lining);
+      panel(edge,window.along,head,.08,height-head,wallDepth,lining);
+      for (const offset of [-1,1]) panel(edge,window.along+offset*(pane+jamb)/2,sill,.08,head-sill,jamb,lining);
+      for (const y of [sill,head-.035]) panel(edge,window.along,y,.095,.035,pane,trim);
+      for (const t of [a+.0175,b-.0175]) panel(edge,t,sill,.095,head-sill,.035,trim);
+      mesh.quad(point(face,a+.035,base+sill+.035),point(face,b-.035,base+sill+.035),
+        point(face,b-.035,base+head-.035),point(face,a+.035,base+head-.035),rgb('#c9dfd8'),mesh.glass,.19);
+    }
     panel(side * (width / 2 - 0.11), -depth / 2 - 0.17, 0.99, 0.055, 0.053, depth * 0.70, trim);
     panel(side * (width + lift.opening) / 4, -0.16, 0, (width - lift.opening) / 2, height, 0.11, trim);
   }

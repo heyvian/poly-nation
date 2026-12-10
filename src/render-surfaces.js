@@ -3,7 +3,7 @@
 // The renderer adds world-scale finishes without tessellating the terrain or replacing the selected material colours.
 const RENDER_SURFACE = {
   grass: 1, paving: 2, concrete: 3, timber: 4, steel: 5, roof: 6, snow: 7,
-  water: 8, foliage: 9, glass: 10, masonry: 11, sheet: 12
+  water: 8, foliage: 9, glass: 10, masonry: 11, sheet: 12, verticalTimber: 13
 };
 const RENDER_SURFACE_SIZE = 128;
 const RENDER_SURFACE_ROWS = 16;
@@ -47,6 +47,13 @@ function getRenderSurfaceAtlas() {
           const w = v*TAU*19 + n(4,7)*3.4 + n(12,13,1)*0.55;
           patch = 0.29*Math.sin(w) + n(5,18,2)*0.48;
           grain = 0.17*Math.sin(3*w) + 0.48*n(9,76,2) + 0.15*spots;
+          break;
+        }
+        case RENDER_SURFACE.verticalTimber: {
+          const plank = x * 12 / size, seam = Math.min(plank % 1, 1 - plank % 1),
+            growth = n(44,3,1) + .38*n(25,6,2), tone = hash(Math.floor(plank),0,1);
+          patch = .39*growth + .36*tone - .44*Math.max(0,1-seam*13);
+          grain = .26*n(76,8,2) + .15*spots;
           break;
         }
         case RENDER_SURFACE.steel:
@@ -115,10 +122,12 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
       return layer.endsWith('_Floor') ? F.concrete : F.steel;
     if (/Snow|\bice\b|Broken_Ice/i.test(layer)) return F.snow;
     if (/^Atrium_(?:Filter|Bathing)_Water$/.test(layer)) return F.water;
+    if (coreTimberFinish(layer)) return F.verticalTimber;
+    if (/^Assembly_Core_Lift_(?:Frame|Leaf|Cab|Cab_Door)$/.test(layer)) return F.steel;
     if (/^(Atrium_Mast_Timber|Assembly_Atrium_Timber_Soffit|Assembly_.*Interior_(?:rinse_)?sauna)/.test(layer)) return F.timber;
     if (/^(Infinite_Rinse_(?:Atrium_Crossing|Perimeter_Walk)|Assembly_Atrium_(?:Bridges|Bearings|(?:Canal_)?Stair)|Site_Canal_Atrium_Ground_Bridge|Atrium_Bathing_Pool_Approach)/.test(layer))
       return atrium.walks==='concrete' ? F.concrete : F.timber;
-    if (/^Atrium_.*(?:Earth_Plaster|Gravel|Ceramic|Bed_Media)|^Assembly_.*Interior_(?:rinse_)?steam/.test(layer)) return F.masonry;
+    if (/^Atrium_.*(?:Gravel|Ceramic|Bed_Media)|^Assembly_.*Interior_(?:rinse_)?steam/.test(layer)) return F.masonry;
     if (/^Site (Bow River|canal|moat).*water|Wheel_Opening|Moat_Water|Open_Water|Fountain_Water|Bow River wheel opening/i.test(layer)) return F.water;
     if (/Site water banks/i.test(layer)) return mesh.groups.some(({ layer }) => layer === 'Site_Canal_Concrete_Walls') ? F.concrete : F.masonry;
     if (/Juniper|Medians|Planting|Roof_Gardens|Grove/.test(layer) && !/Depot/.test(layer)) return F.foliage;
@@ -152,13 +161,17 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
   mesh.renderSurfaces = styles;
 }
 
+function coreTimberFinish(layer) {
+  return /^(?:Assembly_(?:Room_Partitions_|Core_Lift_Shaft$|Core_Facade_Lining$)|Atrium_Room_Timber$|Circulation_L\d+_Shared_Lobby_(?:Divider|Screen)$)/.test(layer);
+}
+
 // Use the principal plane of the face, so grain runs along walls as well as horizontal surfaces.
 function renderSurfaceUV(x,y,z, nx,ny,nz) {
   if (Math.abs(ny) > 0.59) return [x * 0.86 + z * 0.51, z * 0.86 - x * 0.51];
   return [Math.abs(nx) > Math.abs(nz) ? z : x, y];
 }
 
-const RENDER_SURFACE_TILES = [1, 5.4, 2.6, 3.8, 3.6, 2.3, 2.9, 5.1, 6.7, 3.1, 5.6, 3.5, 2.8];
+const RENDER_SURFACE_TILES = [1, 5.4, 2.6, 3.8, 3.6, 2.3, 2.9, 5.1, 6.7, 3.1, 5.6, 3.5, 2.8, 2.4];
 
 // Sample the same material atlas for the canvas fallback and the hardware renderer.
 function renderSurfaceDetail(style, vertices, offset, normal, scale) {
@@ -167,7 +180,7 @@ function renderSurfaceDetail(style, vertices, offset, normal, scale) {
   const points = [0,10,20].map(d => renderSurfaceUV(
     vertices[offset+d],vertices[offset+d+1],vertices[offset+d+2],...normal)),
     [[x,y], [bx,by], [cx,cy]] = points,
-    pattern = style === RENDER_SURFACE.timber || style === RENDER_SURFACE.water || style === RENDER_SURFACE.sheet;
+    pattern = [RENDER_SURFACE.timber, RENDER_SURFACE.water, RENDER_SURFACE.sheet, RENDER_SURFACE.verticalTimber].includes(style);
   return { data: getRenderSurfaceAtlas(), row: style * RENDER_SURFACE_SIZE, x, y,
     bx: bx-x, by: by-y, cx: cx-x, cy: cy-y, tile, detail: nearby*nearby*(3-2*nearby), pattern };
 }

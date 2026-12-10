@@ -544,7 +544,7 @@ const materialWorkspace = (() => {
     $('cranePaintHex').setCustomValidity('');
     $('resetCranePaint').hidden = !paintHex(study.assignments.mast?.paintHex);
   }
-  const atriumFields = { mast: 'atriumMastMaterial', walks: 'atriumWalkMaterial', walls: 'atriumWallMaterial',
+  const atriumFields = { mast: 'atriumMastMaterial', walks: 'atriumWalkMaterial',
     filter: 'atriumFilterMaterial', pool: 'atriumPoolMaterial' };
   for (const [field,id] of Object.entries(atriumFields)) {
     const input = $(id);

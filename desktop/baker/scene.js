@@ -50,8 +50,8 @@ function desktopFinishResolver(placed, assignments) {
       layer === 'Site_Infinite_Rinse_Mist_Tower' ? F.enamel :
       /^Site_Infinite_Rinse_(?:Hydronic_Supply_and_Return|Buried_Heat_Loop)$/.test(layer) ? F.brushed :
       /^(Assembly_Module_Private_Door|Assembly_Core_Room_Door)$/.test(layer) ? S.timber :
-      /^Atrium_(?:Ceramic_Wainscot|Bathing_Pool_Ceramic|Filter_Bed_Ceramic)$/.test(layer) ? F.ceramic :
-      /^Atrium_Earth_Plaster$/.test(layer) ? F.stucco :
+      coreTimberFinish(layer) ? S.timber :
+      /^Atrium_(?:Bathing_Pool_Ceramic|Filter_Bed_Ceramic)$/.test(layer) ? F.ceramic :
       /^Atrium_Filter_Bed_(?:Media|Gravel)$/.test(layer) ? F.soil :
       /Solar_Panel/.test(layer) ? F.solar : fabric ? F.textile : /Gravel|Soil|Mulch/.test(layer) ? F.soil :
       layer === 'Site_Verge_Grass' ? S.foliage :
@@ -59,7 +59,7 @@ function desktopFinishResolver(placed, assignments) {
       /Shared_(?:Shelving|Lattice)|Lobby.*Furniture|Module.*Terrace|Boat.*Deck/.test(layer) ? S.timber :
       /^Assembly_(?:Core|Module)_Interior_Process_/.test(layer) ? (layer.endsWith('_Floor') ? S.concrete : F.brushed) :
       /Floor|Public_Walking/.test(layer) && !/Canal|Site|Grass|Walkway/.test(layer) ? F.floor : null;
-    const crossGrain = ['log-siding','larch-lap','vinyl'].includes(facade),
+    const crossGrain = coreTimberFinish(layer) || ['log-siding','larch-lap','vinyl'].includes(facade),
       lamp = /Render_Downlights|Lights|Lighting|Downlights|Heaters/.test(layer),
       carriage = /^(Site_Attraction_Coaster_Cars|Site_Attraction_River_Wheel_Gondola)$/.test(layer),
       coreInterior = /^Assembly_Core_Interior_([^_]+)_/.exec(layer),
