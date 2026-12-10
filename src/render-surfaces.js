@@ -6,11 +6,12 @@ const RENDER_SURFACE = {
   water: 8, foliage: 9, glass: 10, masonry: 11, sheet: 12, verticalTimber: 13, horizontalTimber: 14,
   castConcrete: 15, exposedSteel: 16, enamel: 17, textile: 18, ceramic: 19, rammedEarth: 20,
   ribbedMetal: 21, frostedGlass: 22, deckTimber: 23, roofing: 24, brick: 25, lining: 26,
-  fountainSpray: 27, lobbyOpal: 28, atriumAccentWash: 29, climbingGrit: 30
+  fountainSpray: 27, lobbyOpal: 28, atriumAccentWash: 29, climbingGrit: 30, joinery: 31
 };
 const RENDER_SURFACE_SIZE = 128;
 const RENDER_SURFACE_COLUMNS = 2;
 const RENDER_SURFACE_ROWS = 16;
+const JOINERY_TILE = .85;
 let renderSurfaceAtlas;
 
 // Tile channels carry tint, roughness grain and the two components of a tangent-space normal.
@@ -29,8 +30,8 @@ function getRenderSurfaceAtlas() {
         low = h(0,0) * (1-s) + h(1,0) * s, high = h(0,1) * (1-s) + h(1,1) * s;
       return low * (1-t) + high * t;
     };
-  for (let id = 0; id <= RENDER_SURFACE.climbingGrit; id++) {
-    if (id > RENDER_SURFACE.lining && id !== RENDER_SURFACE.climbingGrit) continue;
+  for (let id = 0; id <= RENDER_SURFACE.joinery; id++) {
+    if (id > RENDER_SURFACE.lining && id < RENDER_SURFACE.climbingGrit) continue;
     const origin = size*(id%RENDER_SURFACE_COLUMNS + width*Math.floor(id/RENDER_SURFACE_COLUMNS)),
       texel = (x,y) => (origin+y*width+x)*4;
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -165,6 +166,13 @@ function getRenderSurfaceAtlas() {
           relief = .23*grit + .09*chips;
           break;
         }
+        case RENDER_SURFACE.joinery: {
+          const grainAlong = n(33,4,1) + .31*n(61,8,2);
+          patch = .38*grainAlong + .12*n(7,5,2);
+          grain = .24*grainAlong + .12*spots;
+          relief = .064*grainAlong;
+          break;
+        }
       }
       const k = texel(x,y);
       data[k] = Math.round(128 + 245*clamp(patch,-0.50,0.50));
@@ -196,18 +204,20 @@ function renderFacadeSurface(finish) {
 }
 
 // Named assembly and district layers identify receiving surfaces, including the user-assigned cladding of each cassette.
-function prepareRenderSurfaces(mesh, model, assignments, winter) {
+function prepareRenderSurfaces(mesh, model, assignments, winter, webCoordinates = true) {
   const F = RENDER_SURFACE, core = materialValues(assignments,'core'), atrium = atriumMaterialSettings(assignments),
     coreFrame = /wood|timber/i.test(STRUCTURAL_SYSTEMS[core.structure]?.group) ? F.timber :
       /metal/i.test(STRUCTURAL_SYSTEMS[core.structure]?.group) ? F.steel : F.concrete,
     moduleFinish = new Map(model.slots.map(slot => [
       `${slot.f + 1}/Slot_${slot.j}`, renderFacadeSurface(materialValues(assignments,'module',slot.p,materialSlotKey(model,slot)).facade)
     ]));
-  function material(layer, name) {
+  function material(layer, name, {finishMap:map,surfaceFacade:facade,finishMaterial} = {}) {
     if (layer === 'Assembly_Lobby_Chandelier_Lights') return F.lobbyOpal;
     if (layer === 'Assembly_Atrium_Accent_Lenses') return F.lobbyOpal;
     if (layer === 'Assembly_Atrium_Accent_Wash') return F.atriumAccentWash;
     if (layer === 'Assembly_Atrium_Accent_Housings') return F.enamel;
+    if (map?.wood) return F.joinery;
+    if (finishMaterial) return F[finishMaterial];
     if (layer === 'Reference' || /Graffiti|Lights|Lighting|Joints|Cracks|Ripples|Visitors|Downlights|Foundation_Grid/i.test(layer)) return 0;
     if (layer === 'Site_Cargo_Blimp_Envelope') return 0;
     if (layer === 'Atrium_Filter_Bench_Timber') return F.deckTimber;
@@ -247,8 +257,8 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     if (/Path|Ring_Walk|Promenade|Climbing_Wall_Public_Plaza|Public_Realm_Terrace|Lobby_Walk|Bridge_Approach/.test(layer)) return F.paving;
     if (/Bank_Retaining|Concrete|Footings|Abutments|Foundation|Shear_Wall/.test(layer)) return F.concrete;
     if (/Bridge_Deck|Deck_Chair|Canal_Dock|Gantry_Ride_Boarding|Module_Terrace|_Open_|_Gazebo/.test(layer)) return F.deckTimber;
-    if (layer.startsWith('Assembly_Exterior_Walls')) return renderFacadeSurface(core.facade);
-    if (layer === 'Assembly_Module_Skin') return moduleFinish.get(name) ?? F.ribbedMetal;
+    if (layer.startsWith('Assembly_Exterior_Walls')) return renderFacadeSurface(facade ?? core.facade);
+    if (layer === 'Assembly_Module_Skin') return facade ? renderFacadeSurface(facade) : moduleFinish.get(name) ?? F.ribbedMetal;
     if (/^Site_Firehall_Roof_Module_Assembly_Module_Skin$/.test(layer)) return name === 'Crew ready room' ? F.verticalTimber : F.ribbedMetal;
     if (/^Assembly_(?:Module_Roof|Roof_Deck)/.test(layer)) return F.roofing;
     if (/Module_Roof|Solar_Panel/.test(layer)) return F.roof;
@@ -263,11 +273,17 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     return F.concrete;
   }
   const styles = { solid: new Uint8Array(mesh.solid.length / 10), glass: new Uint8Array(mesh.glass.length / 10) };
+  const mapped = webCoordinates && mesh.groups.some(({pick})=>pick?.finishMap);
+  const coordinates = mapped ? new Float32Array(mesh.solid.length / 5) : null;
+  // The sentinel lets the GPU keep the usual projection for all other materials.
+  coordinates?.fill(-4096);
   mesh.animatedAtriumWater = false;
-  for (const [i, { layer, name, solid, glass }] of mesh.groups.entries()) {
-    const next = mesh.groups[i+1], id = material(layer,name),
+  for (const [i, { layer, name, solid, glass, pick }] of mesh.groups.entries()) {
+    const next = mesh.groups[i+1], map = pick?.finishMap, id = material(layer,name,pick ?? undefined),
       end = next?.solid ?? mesh.solid.length, glassEnd = next?.glass ?? mesh.glass.length;
     styles.solid.fill(id,solid / 10,end / 10);
+    if (coordinates && map && id) for (let p = solid; p < end; p += 30)
+      coordinates.set(mappedFinishUV(map,mesh.solid,p),p/5);
     if (id === F.atriumAccentWash) {
       styles.glass.fill(id,glass / 10,glassEnd / 10);
       continue;
@@ -289,6 +305,30 @@ function prepareRenderSurfaces(mesh, model, assignments, winter) {
     }
   }
   mesh.renderSurfaces = styles;
+  mesh.finishCoordinates = coordinates;
+}
+
+function mappedFinishUV({ kind, heading = 0, origin = [0,0,0], radius, wood }, vertices, offset) {
+  const c = Math.cos(heading), s = Math.sin(heading), nx = vertices[offset+3], ny = vertices[offset+4],
+    nz = vertices[offset+5], along = c*nx+s*nz, across = -s*nx+c*nz, floor = Math.abs(ny)>.59,
+    local = i => {
+      const x = vertices[i]-origin[0], z = vertices[i+2]-origin[2];
+      return [x*c+z*s,-x*s+z*c,vertices[i+1]-origin[1]];
+    },
+    points = [0,10,20].map(d=>local(offset+d));
+  if (kind === 'panel') return points.flatMap(([x,z,y])=>floor ? [x,z] : [Math.abs(along)>Math.abs(across) ? z : x,y]);
+  if (kind === 'linear') return points.flatMap(([x,z,y])=>floor ? [z,x] : [y,Math.abs(along)>.85 ? z : x]);
+  // Close the circumference on a tile boundary. Keep every triangle continuous across the angular seam.
+  const arcRadius = wood ? Math.max(1,Math.round(TAU*radius/JOINERY_TILE))*JOINERY_TILE/TAU : radius,
+    center = points.reduce(([x,z],[u,v])=>[x+u,z+v],[0,0]), reference = Math.atan2(center[1],center[0]),
+    radialNormal = Math.abs(along*Math.cos(reference)+across*Math.sin(reference));
+  return points.flatMap(([x,z,y])=>{
+    const angle = Math.atan2(z,x), arc = arcRadius*(reference+Math.atan2(Math.sin(angle-reference),Math.cos(angle-reference))),
+      distance = Math.hypot(x,z);
+    if (kind === 'ringCladding') return floor ? [arc,distance] : [radialNormal>.7 ? arc : distance,y];
+    if (kind === 'radialDeck') return floor ? [arc,distance] : [y,arc];
+    return floor ? [distance,arc] : [y,radialNormal>.7 ? arc : distance];
+  });
 }
 
 function coreTimberFinish(layer) {
@@ -302,17 +342,18 @@ function renderSurfaceUV(x,y,z, nx,ny,nz) {
 }
 
 const RENDER_SURFACE_TILES = [1,5.4,2.6,3.8,3.6,2.3,2.9,5.1,6.7,3.1,5.6,3.5,2.8,2.4,2.4,
-  1.55,.95,.68,.31,.46,1.8,1.32,.23,1.7,.81,1.12,.71,0,0,0,.48];
+  1.55,.95,.68,.31,.46,1.8,1.32,.23,1.7,.81,1.12,.71,0,0,0,.48,JOINERY_TILE];
 
 // Sample the same material atlas for the canvas fallback and the hardware renderer.
-function renderSurfaceDetail(style, vertices, offset, normal, scale) {
+function renderSurfaceDetail(style, vertices, offset, normal, scale, coordinates) {
   const tile = RENDER_SURFACE_TILES[style], grit = style === RENDER_SURFACE.climbingGrit,
     nearby = grit ? clamp((scale*tile-38)/74,0,1) : clamp((scale*tile-14)/46,0,1);
   if (!nearby) return null;
-  const points = [0,10,20].map(d => renderSurfaceUV(
-    vertices[offset+d],vertices[offset+d+1],vertices[offset+d+2],...normal)),
+  const points = [0,10,20].map(d => coordinates?.[(offset+d)/5] > -4000
+    ? coordinates.subarray((offset+d)/5,(offset+d)/5+2)
+    : renderSurfaceUV(vertices[offset+d],vertices[offset+d+1],vertices[offset+d+2],...normal)),
     [[x,y], [bx,by], [cx,cy]] = points,
-    plank = [RENDER_SURFACE.verticalTimber,RENDER_SURFACE.horizontalTimber,RENDER_SURFACE.deckTimber].includes(style),
+    plank = [RENDER_SURFACE.verticalTimber,RENDER_SURFACE.horizontalTimber,RENDER_SURFACE.deckTimber,RENDER_SURFACE.joinery].includes(style),
     pattern = style>=RENDER_SURFACE.verticalTimber || style === RENDER_SURFACE.timber || style === RENDER_SURFACE.water || style === RENDER_SURFACE.sheet;
   return { data: getRenderSurfaceAtlas(), style, x, y,
     bx: bx-x, by: by-y, cx: cx-x, cy: cy-y, tile, detail: nearby*nearby*(3-2*nearby), pattern, plank };
@@ -321,7 +362,7 @@ function renderSurfaceDetail(style, vertices, offset, normal, scale) {
 function renderSurfaceTone({ data, style, x, y, bx, by, cx, cy, tile, detail, pattern, plank }, u, v) {
   const a = (x + bx*u + cx*v) / tile, b = (y + by*u + cy*v) / tile,
     first = renderSurfaceTexel(style,a,b), second = renderSurfaceTexel(style,a*1.37+.59,b*1.19+.23),
-    grain = .48*data[first+1]+.52*data[second+1]-128,
+    grain = (style === RENDER_SURFACE.joinery ? data[first+1] : .48*data[first+1]+.52*data[second+1])-128,
     material = plank ? data[first]-128 : pattern ? .48*data[first]+.52*data[second]-128 : 0;
   return 1+.20*detail*(grain+material)/255;
 }

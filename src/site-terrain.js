@@ -487,7 +487,14 @@ function siteAssemblyMesh(
     if (supportPlan && /^(Assembly_Foundation$|Core_Foundation$|Crane_Cantilever_Pile_Caps$|(?:Public|Entrance|Opposite_Lobby)_Plaza_|Opposite_Lobby_Promenade|Climbing_Ground_Approach)/.test(group.layer)) continue;
     if (extendRunway && group.layer === 'Crane_Elevated_Runway_Columns') continue;
     if (siteMoat && /^(Crane_Moat|Crane_Moat_Water|Crane_Moat_Runway_Piers|Crane_Moat_Guards)$/.test(group.layer)) continue;
-    mesh.mark(group.layer, group.name, group.pick);
+    const finishMap = group.pick?.finishMap;
+    let pick = group.pick;
+    if (finishMap && !buildingCoordinates) {
+      const [x,y,z] = finishMap.origin ?? [0,0,0];
+      pick = {...pick,finishMap:{...finishMap,heading:(finishMap.heading ?? 0)+angle,
+        origin:[cos*x-sin*z+keepX,y+keepY,sin*x+cos*z+keepZ]}};
+    }
+    mesh.mark(group.layer, group.name, pick);
     if (group.studioSection) mesh.groups.at(-1).studioSection = true;
     if (group.presentationProgramme) mesh.groups.at(-1).presentationProgramme = group.presentationProgramme;
     if (group.presentationCassette) mesh.groups.at(-1).presentationCassette = group.presentationCassette;

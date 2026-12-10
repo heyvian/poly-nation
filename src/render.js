@@ -155,7 +155,7 @@ function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel',
   result.mesh.renderLighting = lighting;
   result.mesh.renderShadowRadius = Math.max(district ? 168 : 55, placed.R + MODULE.depth + (district ? 114 : 13));
   if (!result.mesh.moduleLights) prepareModuleLights(result.mesh);
-  prepareRenderSurfaces(result.mesh, placed, assignments, conditions.winter);
+  prepareRenderSurfaces(result.mesh, placed, assignments, conditions.winter, !nativeLighting);
   const cut = visible ? (plan?.foundation ?? 0) + buildStorey(placed, visible - 1, layers.slabThickness).soffit : Infinity;
   return { ...result, placed, conditions, cut, district };
 }

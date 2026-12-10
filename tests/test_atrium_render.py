@@ -261,7 +261,22 @@ with serve_lab(root) as url, sync_playwright() as p:
         return true;
       });
       const darkPosts = mesh.solid.some((_,i,a)=>i%10===6 && ATRIUM_GUARD_WOOD.every((tone,j)=>tone===a[i+j]));
-      return {deckSupportsPane,through,openBelow,darkPosts,hasBands,hasScatteredBlocks,stablePattern,frostedBlocks};
+      prepareRenderSurfaces(mesh,model,{},false);
+      const uvMatches = (from,to,grainAlongZ) => {
+        const close=(a,b)=>Math.abs(a-b)<.00002;
+        for (let i=from;i<to;i+=30) {
+          if (Math.abs(mesh.solid[i+4])<.9) continue;
+          return [0,10,20].every(d=>{
+            const offset=i+d, [x,,z]=mesh.solid.slice(offset,offset+3),
+              [u,v]=mesh.finishCoordinates.slice(offset/5,offset/5+2);
+            return close(u,grainAlongZ ? -x : z) && close(v,grainAlongZ ? z : x);
+          });
+        }
+        return false;
+      };
+      const mappedGrain = uvMatches(0,ribStart,false) && uvMatches(ribStart,ribEnd,false) &&
+        uvMatches(ribEnd,mesh.groups[ribs+2].solid,true);
+      return {deckSupportsPane,through,openBelow,darkPosts,hasBands,hasScatteredBlocks,stablePattern,frostedBlocks,mappedGrain};
     }''')
     assert all(daylight_walk.values()), daylight_walk
 

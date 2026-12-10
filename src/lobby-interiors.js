@@ -129,7 +129,9 @@ function drawRinsePathroom(mesh,model,suite,storey) {
     markAngle=clamp(angle+toward*5.2/front,suite.corridor.start+.025,suite.corridor.end-.025);
   mesh.mark('Infinite_Rinse_Public_Pathroom_Inlay','Ring corridor inlay to the washroom threshold');
   mesh.sector(front+.23,front+.31,Math.min(angle,markAngle),Math.max(angle,markAngle),base+.010,.012,bronze);
-  mesh.mark('Infinite_Rinse_Public_Pathroom_Partitions','Timber partitions enclose two private all-gender washrooms');
+  mesh.mark('Infinite_Rinse_Public_Pathroom_Partitions','Timber partitions enclose two private all-gender washrooms',{
+    finishMap:{kind:'ringWall',radius:front,heading:angle,wood:true}
+  });
   for (const wall of rinseSuiteWalls(suite,storey))
     mesh.sector(wall.r,wall.R,wall.start,wall.end,wall.bottom,wall.head-wall.bottom,wood);
   const entryHead = Math.min(2.55,storey.soffit-base-.16);

@@ -250,6 +250,8 @@ The designer asked for thicker climbing mats. The model shows 320 mm thick pads 
 
 The climbing faces have a fine, matte abrasive finish. The atrium wall reads as a continuous surface, with coloured holds marking the routes and the service overhangs shaping the profile.
 
+The timber grain follows the assembled pieces. It runs across the bridge deck and its transverse ribs, along the lengthwise edge members, and outwards along the radial boards on the ground floor. Fine grain follows the curved room walls and mast between their modeled joints. The bridge openings use a quieter frosted glass palette.
+
 *Figure. Ride, slide and climb are linked to their surroundings, not placed independently as objects. Schematic only.*
 
 *Figure. The basin follows the tube’s exit heading and extends into the receiving room. Its length adjusts with the room geometry. The diagram describes the architectural relationship.*

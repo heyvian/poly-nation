@@ -1061,7 +1061,8 @@ function drawCoreRoomDoor(mesh, name, left, right, height, label, planSymbols) {
     box(0,-.052,.007,width-.024,.016,.137,brass);
   }
   const hinge = at(left,jamb+.006,0,0);
-  mesh.mark(CORE_ROOM_DOOR,name,{ roomDoor:{ hinge,sill:center,yaw,width:leafWidth,label } });
+  mesh.mark(CORE_ROOM_DOOR,name,{ roomDoor:{ hinge,sill:center,yaw,width:leafWidth,label },
+    finishMap:{kind:'panel',heading:yaw,origin:center} });
   box(0,0,.012,leafWidth,height-.064,.046,timber);
   for (const face of [-1,1]) {
     box(leafWidth/2-.105,face*.026,.93,.036,.142,.014,trim);
@@ -1177,7 +1178,9 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       sector(model.R-0.16,model.R+0.020,start,end,underside-0.002,level-underside+0.004,concrete,null,false,null,outline);
   }
   function markProgrammeRoom(layer, room) {
-    mark(layer);
+    const finishMap = !preview.structureView && !preview.programColors && layer.startsWith('Assembly_Room_Partitions_')
+      ? {kind:'ringWall',radius:room.r,wood:true} : null;
+    mark(layer,undefined,finishMap ? {finishMap} : null);
     if (preview.nativeMotion && PROGRAMS[room.id])
       mesh.groups.at(-1).presentationProgramme = PROGRAMS[room.id].id;
   }
@@ -1327,7 +1330,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       if (layers.slabs) drawCoreSlabEdge(base,y,coreFacadeTallOpenings(model,f,slidePortals));
       if (layers.walls && !preview.structureView && !preview.programColors) {
         const face = model.R - facadeThickness(model);
-        mark('Assembly_Core_Facade_Lining');
+        mark('Assembly_Core_Facade_Lining',undefined,{finishMap:{kind:'ringWall',radius:face,wood:true}});
         for (const {span,y,height} of facade)
           if (height > 0) sector(face-.018,face,...span,y,height,partition,null,false,null,outline);
       }
@@ -1406,9 +1409,10 @@ function buildAssemblyMesh(model, layers, levels, preview) {
             `L${f+1} · ${detail.name} · ${window.projection ? window.shape+' bay' : window.style} ${i+1}`);
         }
       }
-      mark(partitionLayer, 'Opaque backing at room wall joints');
       const reserved = atriumHeatClearArcs(model,f);
       for (const {radius,side,atrium:edge,rooms} of wallRuns.values()) {
+        mark(partitionLayer,'Opaque backing at room wall joints',!preview.structureView && !preview.programColors
+          ? {finishMap:{kind:'ringWall',radius,wood:true}} : null);
         const joints = coreRoomWallJoints(rooms,radius), inner = side === 'inner', bottom = edge && layers.slabs ? y : base;
         for (const [a,b] of edge ? intersectRoomArcs(joints,reserved) : joints)
           sector(inner ? radius : radius-.12,inner ? radius+.12 : radius,a,b,bottom,soffit-bottom,partition,null,false,null,outline);

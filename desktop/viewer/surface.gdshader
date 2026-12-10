@@ -8,6 +8,7 @@ uniform int family = 0;
 uniform vec4 finish = vec4(2.6, 0.003, 0.85, 0.0); // Repeat in metres, relief, roughness, metalness
 uniform float sheen = 0.0;
 uniform bool horizontal_grain = false;
+uniform bool mapped_finish = false;
 uniform float lamp_output = 0.0;
 uniform sampler2D water_current : filter_linear, repeat_disable;
 uniform vec4 water_frame;
@@ -60,7 +61,8 @@ void fragment() {
 	} else if (family != 0) {
 		vec3 n = normalize(surface_normal);
 		bool horizontal = abs(n.y) > 0.68;
-		vec2 uv = horizontal ? surface_point.xz : vec2(abs(n.x) > abs(n.z) ? surface_point.z : surface_point.x, surface_point.y);
+		vec2 uv = mapped_finish ? UV : (horizontal ? surface_point.xz :
+			vec2(abs(n.x) > abs(n.z) ? surface_point.z : surface_point.x, surface_point.y));
 		if (horizontal_grain) { uv = uv.yx; }
 		vec2 material_uv = (uv + vec2(0.31, 0.13)) / finish.x;
 		bool water = family == 8 || family == 29;

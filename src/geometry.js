@@ -1593,7 +1593,7 @@ function drawLobbyEntrances(mesh, model, slabThickness, cutY, walkthrough = fals
 }
 
 function drawMaterialFacade(b, model, floor, span, y, height, preview) {
-  const outline = coreOutline(model);
+  const outline = coreOutline(model), group = b.groups.at(-1);
   for (const { start: a, end: z, program } of coreFacadeSegments(model, floor, span)) {
     const { structure, facade } = materialValues(preview.assignments, 'core', program);
     const system = STRUCTURAL_SYSTEMS[structure],
@@ -1608,6 +1608,9 @@ function drawMaterialFacade(b, model, floor, span, y, height, preview) {
     if (preview.structureView && system.frame !== 'solid') {
       drawStructureBays(system, length, height, point, b.line);
     } else {
+      b.mark(group?.layer ?? 'Assembly_Exterior_Walls',group?.name,{surfaceFacade:facade,
+        finishMap:!preview.structureView && !preview.programColors
+          ? {kind:'ringCladding',radius:model.R,heading:(a+z)/2} : null});
       const color = preview.structureView
         ? rgb(system.color)
         : finishColor(finish, program, preview);
@@ -1990,11 +1993,15 @@ function drawGreenhouseGround(mesh, model, top, palette = null) {
       if (seating) drawAtriumPoolRimSeat(mesh,outline,top+.49,i);
     }
   }
-  mark('Infinite_Rinse_Perimeter_Walk');
+  mark('Infinite_Rinse_Perimeter_Walk',undefined,palette?.timber ? {
+    finishMap:{kind:'radialDeck',radius:(perimeter+model.r)/2,wood:true}
+  } : null);
   sector(perimeter,model.r,0,TAU,surface,ATRIUM_WALK_FINISH_DEPTH,palette?.boards[0] ?? rgb('#d6dfce'));
   if (palette?.timber) drawAtriumWalkJoints(mesh,(q,r)=>ringPoint(r,q,top+.006),0,TAU,
     perimeter+.015,model.r-.015,palette.boards[3],.22/model.r);
-  mark('Infinite_Rinse_Atrium_Crossing');
+  mark('Infinite_Rinse_Atrium_Crossing',undefined,palette?.timber ? {
+    finishMap:{kind:'radialDeck',radius:ringRadius,wood:true}
+  } : null);
   const crossing = palette?.boards[1] ?? rgb('#e9d6ae');
   const edge = ([x, z], side) => [
     x - (Math.sin(axis) * side * width) / 2, top,
@@ -2006,6 +2013,9 @@ function drawGreenhouseGround(mesh, model, top, palette = null) {
       ringRadius-width/2+.015,hub-.015,palette.boards[3],.20/ringRadius);
   }
   const paths = approaches ?? points.slice(1).map((point, i) => [points[i], point]);
+  if (palette?.timber) mark('Infinite_Rinse_Atrium_Crossing',undefined,{
+    finishMap:{kind:'linear',heading:axis+Math.PI/2,wood:true}
+  });
   for (const [a, b] of paths) {
     const forward = (b[0] - a[0]) * Math.cos(axis) + (b[1] - a[1]) * Math.sin(axis),
       first = forward > 0 ? b : a, last = forward > 0 ? a : b;
@@ -2075,6 +2085,11 @@ function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = [], palett
     point = (across,along,y) => [across*cos-along*sin,y,across*sin+along*cos],
     limit = across => Math.sqrt(radius**2-across**2), span = Math.min(limit(left),limit(right))-.72,
     courses = atriumBridgeGlazing(bridge,left,right,span), inset = .006;
+  if (palette?.timber) {
+    const group = mesh.groups.at(-1), finishMap = {kind:'linear',heading,wood:true};
+    if (group) group.pick = {...group.pick,finishMap};
+    else mesh.mark('Assembly_Atrium_Bridges',undefined,{finishMap});
+  }
   function edge(across, end, y) {
     return point(across,end*limit(across),y);
   }
@@ -2125,7 +2140,7 @@ function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = [], palett
   drawAtriumBridgeTimber(mesh,radius,bridge,top,palette,courses);
   if (accents) drawAtriumBridgeAccents(mesh,bridge,limit,point,bottom,palette?.timber);
   if (!courses.some(({openings}) => openings.length)) return;
-  const joint = .012, mortar = rgb('#a6ada3'), blocks = ['#becfc7','#a8c2be','#c8d8cf','#bacac5'].map(rgb),
+  const joint = .012, mortar = rgb('#b0b3a5'), blocks = ['#c5cdc6','#c9cfc8','#c8cec5','#c4ccc5'].map(rgb),
     seed = 881+Math.round(top*120)+Math.round(heading*900);
   // Matched faces sit flush on both sides of the deep deck. The two frosted
   // skins combine to about 90% opacity when viewed through the full insert.
@@ -2242,8 +2257,12 @@ function drawAtriumBridgeBearing(mesh, radius, bridge, top, color, palette = nul
     point = (r, along, y) => [
       r * Math.cos(heading) - along * Math.sin(heading), y,
       r * Math.sin(heading) + along * Math.cos(heading)
-    ];
+    ], layer = mesh.groups.at(-1)?.layer ?? 'Assembly_Atrium_Bearings';
+  mesh.mark(layer,'Fixed steel bridge bearing collar',{finishMaterial:'exposedSteel'});
   mesh.sector(mast - 0.035, mast + 0.19, 0, TAU, bottom - 0.93, 1.12, color);
+  if (palette?.timber) mesh.mark(layer,'Timber corbels under the bridge',{
+    finishMap:{kind:'linear',heading,wood:true}
+  });
   for (const along of [-0.33, 0.33]) {
     const end = point(support, along, bottom - 0.12);
     if (palette?.timber) {
@@ -2255,6 +2274,7 @@ function drawAtriumBridgeBearing(mesh, radius, bridge, top, color, palette = nul
     drawAssemblyMember(mesh, point(mast + 0.070, along, bottom - 0.12), end, 0.22, palette?.timber ? palette.boards[2] : color);
   }
   const [x, y, z] = point(support - 0.06, 0, bottom - 0.13);
+  mesh.mark(layer,'Steel bridge bearing saddle',{finishMaterial:'exposedSteel'});
   mesh.box(x, y, z, 1.05, 0.15, 0.58, heading, color);
 }
 
@@ -2285,6 +2305,11 @@ function drawAtriumStair(mesh, r, stair, high, low, deck, palette = null, ground
     point = (rad, i, dy = 0) =>
       ringPoint(rad, start + flightAngle * i / (risers - 1), high - rise * (i + 0.5) + dy);
 
+  if (palette?.timber) {
+    const group=mesh.groups.at(-1), finishMap = {kind:'radialDeck',radius:(inner+outer)/2,wood:true};
+    if (group) group.pick = {...group.pick,finishMap};
+    else mesh.mark('Assembly_Atrium_Stair',undefined,{finishMap});
+  }
   for (const [angle, y] of [[top, high], [bottom, low]]) {
     const shared = groundWalk && y === low;
     sectorSpan(angle-half,angle+half,y,0.24,r+0.012,shared);

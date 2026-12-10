@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.55 and web
+
+- Map timber grain to the fitted bridge decks, soffit ribs, stair treads, radial walks and curved wall panels. Soften the colour variation of frosted glass blocks.
+- Keep exterior cladding aligned to the core and cassettes. Use the specified finish for each fitted facade segment.
+
 ## Studio 1.0.54 and web
 
 - Give both climbing walls a matte grit finish and a consistent face colour on the atrium wall.

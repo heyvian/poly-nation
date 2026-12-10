@@ -371,7 +371,7 @@ function paintSoftware(
       }
       if (!rideLens && !accent && !opal && finish && finish !== RENDER_SURFACE.fountainSpray &&
           Math.abs((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])) > 4)
-        triangle.detail = renderSurfaceDetail(finish,a,i,normal,scale);
+        triangle.detail = renderSurfaceDetail(finish,a,i,normal,scale,a === m.solid ? m.finishCoordinates : null);
       if (m.renderSunMap && !m.dockStudy && !accent && !emissive && direct > 0.014)
         triangle.shadow = renderShadowTriangle(m.renderSunMap,a,i,facing,direct/(district.ambient+direct));
       addTriangle(triangle);
@@ -450,12 +450,14 @@ function paintSoftware(
 // Set up reusable depth-tested rendering for the massing and Materials canvases.
 function createWebGLRenderer(gl) {
   if (!gl) return null;
-  const coordinatePrecision = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT)?.precision ? 'highp' : 'mediump';
+  const coordinatePrecision = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT)?.precision ? 'highp' : 'mediump',
+    derivatives = gl.getExtension('OES_standard_derivatives');
   const v = `
     attribute vec3 aPosition;
     attribute vec3 aNormal;
     attribute vec4 aColor;
     attribute float aFinish;
+    attribute vec2 aMappedUV;
     uniform vec3 uTarget,uRight,uUp,uBack;
     uniform vec2 uScale;
     uniform float uDepth;
@@ -468,6 +470,7 @@ function createWebGLRenderer(gl) {
     varying ${coordinatePrecision} vec3 vModuleLight;
     varying vec4 vColor;
     varying ${coordinatePrecision} vec3 vWorld;
+    varying ${coordinatePrecision} vec2 vMappedUV;
     varying mediump vec3 vNormal;
     varying mediump float vFinish, vDirect, vDistance;
     void main() {
@@ -478,6 +481,7 @@ function createWebGLRenderer(gl) {
         backEdge = 1.-smoothstep(-.24,.10,along);
       }
       vWorld = aPosition - uCrowd.xyz*backEdge;
+      vMappedUV = aMappedUV;
       vec3 p = vWorld - uTarget;
       float distance = -dot(p,uBack);
       vDistance = uLens.x > .5 ? max(1.,distance) : 1.;
@@ -527,10 +531,11 @@ function createWebGLRenderer(gl) {
       float fade = 1.-.83*smoothstep(.30,1.,backEdge)*smoothstep(.025,.20,trailLength);
       vColor = vec4(mix(mix(base, vec3(1.), highlight), uTint.rgb, uTint.a), opacity*uCrowd.w*fade);
     }`;
-  const f = `
+  const f = `${derivatives ? '#extension GL_OES_standard_derivatives : enable' : ''}
     precision mediump float;
     varying vec4 vColor;
     varying ${coordinatePrecision} vec3 vWorld;
+    varying ${coordinatePrecision} vec2 vMappedUV;
     varying mediump vec3 vNormal;
     varying mediump float vFinish, vDirect, vDistance;
     varying ${coordinatePrecision} vec3 vModuleLight;
@@ -581,12 +586,14 @@ function createWebGLRenderer(gl) {
         float detailed = grit ? smoothstep(38.,112.,tilePixels) : smoothstep(14.,60.,tilePixels);
         if (detailed > 0.) {
           bool horizontal = abs(vNormal.y) > .59, side = abs(vNormal.x) > abs(vNormal.z);
-          ${coordinatePrecision} vec2 p = horizontal
+          bool mapped = vMappedUV.x > -4000.;
+          ${coordinatePrecision} vec2 p = mapped ? vMappedUV : horizontal
             ? vec2(.86*vWorld.x+.51*vWorld.z,.86*vWorld.z-.51*vWorld.x)
             : vec2(side ? vWorld.z : vWorld.x,vWorld.y);
           if (id == 8. && uWeather.y > .65) p += vec2(uWeather.z,uWeather.z*.44);
           ${coordinatePrecision} vec2 surface = p/tile;
-          vec4 first = finishSample(surface,id), second = finishSample(surface*vec2(1.37,1.19)+vec2(.59,.23),id);
+          vec4 first = finishSample(surface,id);
+          vec4 second = id == ${RENDER_SURFACE.joinery.toFixed(1)} ? first : finishSample(surface*vec2(1.37,1.19)+vec2(.59,.23),id);
           float grain = mix(first.g,second.g,.52)-.502;
           float pattern = id >= ${RENDER_SURFACE.verticalTimber.toFixed(1)} ? first.r-.502 :
             (id == 4. || id == 8. || id == 12.) ? mix(first.r,second.r,.52)-.502 : 0.;
@@ -596,6 +603,16 @@ function createWebGLRenderer(gl) {
             vec3 n = normalize(vNormal);
             vec3 u = horizontal ? vec3(.86,0.,.51) : (side ? vec3(0.,0.,1.) : vec3(1.,0.,0.));
             vec3 v = horizontal ? vec3(-.51,0.,.86) : vec3(0.,1.,0.);
+            if (mapped) {
+              ${derivatives ? `
+                vec3 dx = dFdx(vWorld), dy = dFdy(vWorld);
+                vec2 tx = dFdx(vMappedUV), ty = dFdy(vMappedUV);
+                float det = tx.x*ty.y - tx.y*ty.x;
+                if (abs(det) > 1e-8) {
+                  u = normalize((dx*ty.y-dy*tx.y)*sign(det));
+                  v = normalize((dy*tx.x-dx*ty.x)*sign(det));
+                } else strength = 0.;` : 'strength = 0.;'}
+            }
             vec3 tangent = normalize(u-n*dot(n,u));
             vec3 across = normalize(v-n*dot(n,v)-tangent*dot(tangent,v));
             vec2 slope = (first.ba-.502)*1.8*strength;
@@ -681,7 +698,7 @@ function createWebGLRenderer(gl) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
     gl.useProgram(p);
     const at = {};
-    for (const name of ['aPosition', 'aNormal', 'aColor', 'aFinish']) at[name] = gl.getAttribLocation(p, name);
+    for (const name of ['aPosition', 'aNormal', 'aColor', 'aFinish', 'aMappedUV']) at[name] = gl.getAttribLocation(p, name);
     const u = {};
     for (const name of ['uTarget', 'uRight', 'uUp', 'uBack', 'uScale', 'uDepth', 'uLens', 'uTint', 'uCrowd', 'uCrowdPivot',
       'uLightField', 'uLightGeometry', 'uLightData', 'uLightControls', 'uLightOrigin', 'uLightFrame', 'uSiteSun', 'uSiteLight', 'uSiteColor',
@@ -761,6 +778,11 @@ function uploadWebGLMesh(gl, renderer, mesh) {
       gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
       gl.bufferData(gl.ARRAY_BUFFER,mesh.renderSurfaces[kind],gl.STATIC_DRAW);
     }
+  }
+  if (mesh.finishCoordinates) {
+    const buffer = renderer.surfaceBuffers.uv ??= gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,mesh.finishCoordinates,gl.STATIC_DRAW);
   }
   for (const kind of ['solid', 'lines', 'glass']) {
     const vertices = mesh[kind];
@@ -1519,6 +1541,14 @@ function paintWebGL(
   gl.uniform4f(u.uTint, 0, 0, 0, 0);
   gl.uniform4f(u.uCrowd,0,0,0,1);
   function bindBatch(k,buffer = gpu.buffers[k]) {
+    if (k === 'solid' && gpu.mesh.finishCoordinates) {
+      gl.bindBuffer(gl.ARRAY_BUFFER,gpu.surfaceBuffers.uv);
+      gl.enableVertexAttribArray(gpu.at.aMappedUV);
+      gl.vertexAttribPointer(gpu.at.aMappedUV,2,gl.FLOAT,false,0,0);
+    } else {
+      gl.disableVertexAttribArray(gpu.at.aMappedUV);
+      gl.vertexAttrib2f(gpu.at.aMappedUV,-4096,0);
+    }
     const finish = gpu.mesh.renderSurfaces && gpu.surfaceBuffers[k];
     if (finish) {
       gl.bindBuffer(gl.ARRAY_BUFFER,finish);
@@ -1560,6 +1590,8 @@ function paintWebGL(
   if (city) {
     gl.uniform4f(u.uLightControls,0,0,0,1);
     gl.uniform4f(u.uShadowData,0,0,0,0);
+    gl.disableVertexAttribArray(gpu.at.aMappedUV);
+    gl.vertexAttrib2f(gpu.at.aMappedUV,-4096,0);
     gl.bindBuffer(gl.ARRAY_BUFFER,city.buffer);
     for (const [name,size,type,normalized,offset] of [
       ['aPosition',3,gl.FLOAT,false,0], ['aNormal',3,gl.BYTE,true,12],

@@ -5,7 +5,7 @@ const DESKTOP_FINISH = {
   soil:20, solar:21, ice:22, ribs:23, enamel:24, ceramic:25, light:26, opal:27, rideLens:28, river:29,
   privateWindow:30, moduleLens:31, siteLightPool:32, carriageLens:33, warmPaper:34, waterSpray:35, interiorLightPool:36, coolingMist:37,
   castConcrete:38, rammedEarth:39, dlt:40, brick:41, deckTimber:42, frostedBlock:43, filterWater:44,
-  climbingGrit:45
+  climbingGrit:45, joinery:46
 };
 
 // Use the actually fitted finish of each cassette, including generated reuse
@@ -29,7 +29,7 @@ function desktopFinishResolver(placed, assignments) {
       [S.horizontalTimber]:F.dlt,[S.verticalTimber]:F.dlt,[S.castConcrete]:F.castConcrete,[S.exposedSteel]:F.brushed,
       [S.enamel]:F.enamel,[S.textile]:F.textile,[S.ceramic]:F.ceramic,[S.rammedEarth]:F.rammedEarth,
       [S.ribbedMetal]:F.ribs,[S.frostedGlass]:F.frostedBlock,[S.deckTimber]:F.deckTimber,[S.roofing]:S.roof,
-      [S.brick]:F.brick,[S.lining]:F.stucco,[S.climbingGrit]:F.climbingGrit
+      [S.brick]:F.brick,[S.lining]:F.stucco,[S.climbingGrit]:F.climbingGrit,[S.joinery]:F.joinery
     },
     finish = id => {
       if (['trailer-aluminum','aluminum','zinc','perforated-aluminum','slide-stainless'].includes(id)) return F.brushed;
@@ -43,10 +43,10 @@ function desktopFinishResolver(placed, assignments) {
       const surface = renderFacadeSurface(id);
       return nativeSurface[surface] ?? surface;
     };
-  return (layer, name) => {
+  return (layer, name, pick) => {
     const cassette = cassettes.get(name), shell = layer === 'Assembly_Module_Skin',
-      facade = shell ? cassette?.facade : layer.startsWith('Assembly_Exterior_Walls') ? core :
-        layer.startsWith('Slide_') && !/Support|Frame|Bracket|Platform|Guard/i.test(layer) ? slide : null,
+      facade = pick?.surfaceFacade ?? (shell ? cassette?.facade : layer.startsWith('Assembly_Exterior_Walls') ? core :
+        layer.startsWith('Slide_') && !/Support|Frame|Bracket|Platform|Guard/i.test(layer) ? slide : null),
       profile = facade ? finish(facade) : null;
     const fabric = /Awnings?|Fabric|Curtains?|Umbrellas?|^Studio_Cassette_(?:Cloth|Banner)$|_(?:Rugs?|Yarn|Fibre)$/.test(layer),
       pools = /Grass|Water|Graffiti|Snow|Ice|Plaza/.test(layer),
@@ -95,7 +95,7 @@ function desktopFinishResolver(placed, assignments) {
       const modeled = room?.find(([[r,g,b]]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.012)?.[1];
       const surface = lamp && red > 0.80 ? F.light : modeled ?? profile ??
         (style >= S.verticalTimber ? nativeSurface[style] : layerProfile) ?? layerProfile ?? style;
-      return [surface, surface === F.light ? 0 : Math.round(clamp(gloss,0,0.8)*8)/8,crossGrain];
+      return [surface, surface === F.light ? 0 : Math.round(clamp(gloss,0,0.8)*8)/8,crossGrain && style !== S.joinery];
     };
   };
 }
@@ -197,8 +197,8 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       {x:0,y:-1,z:0,level:-bottom},{x:0,y:1,z:0,level:top}
     ]),
     pitch = floorSections.length > 1 ? floorSections[1].bottom - floorSections[0].bottom : 4;
-  const cutSource = (key, kind, floor) => {
-    if (!cutSources.has(key)) cutSources.set(key,{a:[], kind, floor});
+  const cutSource = (key, kind, floor, finishMap) => {
+    if (!cutSources.has(key)) cutSources.set(key,{a:[],kind,floor,finishMap});
     return cutSources.get(key).a;
   };
   for (const [mesh,kind] of meshes.flatMap(mesh=>[[mesh,'solid'],[mesh,'glass']])) {
@@ -218,7 +218,8 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
           group.cyclePart?.startsWith(GANTRY_CYCLE_MODULE) || group.cyclePart?.startsWith(GANTRY_CYCLE_GATE),
         occupied = /^(?:Site_Attraction|Site_Canal)_Passengers$/.test(layer) ? 'passenger' :
           layer === 'Site_Canal_Public_Travel' ? 'travel' : '';
-      const finishFor = finishResolver(layer,name), city = layer === 'Desktop_Calgary_Context';
+      const finishFor = finishResolver(layer,name,group.pick), city = layer === 'Desktop_Calgary_Context',
+        finishMap = kind === 'solid' ? group.pick?.finishMap : null, sourceIndex = sources.length;
       const cassette = group.presentationCassette,
         shell = cassette && kind === 'solid' && /^(?:Assembly_Module_(?:Roof|Skin|Chassis|Frame|Terrace)|Site_Snow_On_Top_Modules)$/.test(localLayer),
         presentationPart = live && dockStudyFixture(layer) ? 'study' : cassette ? `${cassette.id}/${shell ? 'shell' : 'fittings'}` :
@@ -249,17 +250,18 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
           collides = physical && !rideLens && under(layer, kind, a, i);
         const finish = circuit === undefined ? finishFor(style,blend,rideLens,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0) :
           [lens ? DESKTOP_FINISH.moduleLens : moduleLightOpacity(a[i+9]) >= .99 ? DESKTOP_FINISH.privateWindow : RENDER_SURFACE.glass,0,false];
-        if (isolated >= 0) return ['cut',style,blend,false,'',...finish,'','','',isolated].join('|');
+        if (isolated >= 0) return ['cut',style,blend,false,'',...finish,'','','',isolated,'','','',
+          finishMap ? sourceIndex : ''].join('|');
         const section = inspect ? whollyInside(...spans(i)) : -1;
         return [tile, style, blend, collides, binding, ...finish, occupied, cycleDoor, circuit, section, presentationPart,
-          frameworkContext ? 'context' : '', allocationPart].join('|');
+          frameworkContext ? 'context' : '',allocationPart,finishMap ? 'uv' : ''].join('|');
       };
-      sources.push({ a, kind, from, end, keyFor, layer, name });
+      sources.push({ a, kind, from, end, keyFor, layer, name, finishMap });
       for (let i = from; i+29 < end; i += 30) {
         if (!hasFace(a, i)) continue;
         const key = keyFor(i);
         if (!bins.has(key)) bins.set(key, { key, name: label, occupied, cycleDoor, city, cityRange: group.cityRange, programme: cassette?.programme,
-          count: 0, min: [Infinity,Infinity,Infinity], max: [-Infinity,-Infinity,-Infinity] });
+          count:0,stride:finishMap ? 36 : 28,min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity] });
         bins.get(key).count += 3;
         if (!inspect) continue;
         const [low,high] = spans(i);
@@ -272,7 +274,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
           const [bottom,top] = planes[f];
           const polygon = clipDrawingPolygon(clipDrawingPolygon(triangle,bottom),top);
           if (polygon.length < 3) continue;
-          const cut = cutSource(keyFor(i,f),kind,f);
+          const cut = cutSource(keyFor(i,f),kind,f,finishMap);
           for (let j=1; j+1<polygon.length; j++) cut.push(...polygon[0],...polygon[j],...polygon[j+1]);
           if (capGroup && low < top.level - 1e-6 && high > top.level + 1e-6)
             collectDrawingCut(triangle.map(vertex=>vertex.slice(0,3)),top,capCuts,f);
@@ -284,7 +286,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       }
     }
   }
-  for (const [key,{a,kind,floor}] of cutSources) {
+  for (const [key,{a,kind,floor,finishMap}] of cutSources) {
     // Clipping can leave degenerate slivers. Compact before reserving GLB bytes.
     let count = 0;
     for (let i=0; i+29<a.length; i+=30) if (hasFace(a,i)) {
@@ -293,9 +295,9 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
     }
     a.length = count;
     if (!count) continue;
-    bins.set(key,{key,name:floorSections[floor].label,onlyFloor:true,count:count/10,
+    bins.set(key,{key,name:floorSections[floor].label,onlyFloor:true,count:count/10,stride:finishMap ? 36 : 28,
       min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity]});
-    sources.push({a,kind,from:0,end:count,keyFor:()=>key,layer:'Floor section',name:floorSections[floor].label});
+    sources.push({a,kind,from:0,end:count,keyFor:()=>key,layer:'Floor section',name:floorSections[floor].label,finishMap});
   }
   const doc = { asset: { version:'2.0', generator:'Poly Nation' }, scene:0,
     scenes:[{nodes:[]}], nodes:[], meshes:[], materials:[], buffers:[{byteLength:0}], bufferViews:[], accessors:[] };
@@ -304,16 +306,17 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
   for (const bin of bins.values()) {
     bin.offset = size;
     bin.write = size;
-    size += bin.count * 28;
+    size += bin.count * bin.stride;
   }
   const bytes = new ArrayBuffer(size), payload = new DataView(bytes),
     linear = Array.from({length:256}, (_, i) => Math.round((i/255 <= .04045 ?
       (i/255)/12.92 : ((i/255 + .055)/1.055)**2.4) * 255));
   const byte = x => Math.round(clamp(x,0,1)*255);
   const colorEncoder = x => linear[byte(x)];
-  for (const { a, from, end, keyFor, kind, layer, name } of sources) for (let i = from; i+29 < end; i += 30) {
+  for (const { a, from, end, keyFor, kind, layer, name, finishMap } of sources) for (let i = from; i+29 < end; i += 30) {
     if (!hasFace(a, i)) continue;
     const bin = bins.get(keyFor(i));
+    const uv = finishMap ? mappedFinishUV(finishMap,a,i) : null;
     for (const j of [i, i+10, i+20]) {
       const pos = bin.write;
       for (let axis=0; axis<3; axis++) {
@@ -327,7 +330,12 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       }
       for (let c=0; c<3; c++) payload.setUint8(pos+24+c,colorEncoder(a[j+6+c]));
       payload.setUint8(pos+27,kind === 'glass' ? byte(moduleLightOpacity(a[j+9])) : 255);
-      bin.write += 28;
+      if (uv) {
+        const k = (j-i)/5;
+        payload.setFloat32(pos+28,uv[k],true);
+        payload.setFloat32(pos+32,uv[k+1],true);
+      }
+      bin.write += bin.stride;
     }
   }
   const moving = {}, finishes = {}, occupied = [], litNodes = {}, cityNodes = [], cityRanges = {},
@@ -341,18 +349,20 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
         alphaMode:alpha === 'true' ? 'BLEND':'OPAQUE',
         pbrMetallicRoughness:{metallicFactor:0,roughnessFactor:0.85}});
     }
-    const view = doc.bufferViews.push({buffer:0,byteOffset:bin.offset,byteLength:bin.count*28,byteStride:28,target:34962})-1;
+    const view = doc.bufferViews.push({buffer:0,byteOffset:bin.offset,
+      byteLength:bin.count*bin.stride,byteStride:bin.stride,target:34962})-1;
     const accessor = (offset, type, componentType, extra={}) => doc.accessors.push({bufferView:view,
       byteOffset:offset,count:bin.count,type,componentType,...extra})-1;
     const attributes = { POSITION:accessor(0,'VEC3',5126,{min:bin.min,max:bin.max}), NORMAL:accessor(12,'VEC3',5126),
       COLOR_0:accessor(24,'VEC4',5121,{normalized:true}) };
+    if (bin.stride > 28) attributes.TEXCOORD_0 = accessor(28,'VEC2',5126);
     const shape = doc.meshes.push({primitives:[{attributes,material:materialIds.get(material)}]})-1,
       name = 'PN_' + (bin.onlyFloor ? 'Cut_' : solid === 'true' ? 'Solid_' : 'Visual_') + doc.nodes.length,
       node = doc.nodes.push({mesh:shape,name})-1;
     doc.scenes[0].nodes.push(node);
     if (Number(section) >= 0) floorSections[Number(section)].nodes.push(name);
-    if (detailed !== profile || sheen !== '0' || crossGrain === 'true')
-      finishes[name] = [Number(detailed),Number(sheen),crossGrain === 'true'];
+    if (detailed !== profile || sheen !== '0' || crossGrain === 'true' || attributes.TEXCOORD_0 !== undefined)
+      finishes[name] = [Number(detailed),Number(sheen),crossGrain === 'true',attributes.TEXCOORD_0 !== undefined];
     if (binding) (moving[binding + '/' + bin.name] ??= []).push(name);
     if (bin.cycleDoor) (moving[bin.cycleDoor] ??= []).push(name);
     if (presentationPart === 'study') studyFixtures.push(name);

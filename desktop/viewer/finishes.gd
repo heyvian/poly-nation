@@ -58,6 +58,7 @@ const PROFILES := [
 	Vector4(.23, .001, .58, 0),      # lightly textured frosted blocks
 	Vector4.ZERO,                    # clear atrium pool surface
 	Vector4(.48, .0008, .94, 0),     # matte grit on climbing walls
+	Vector4(.85, .0012, .72, 0),     # fine grain on fitted joinery and laminated timber
 ]
 
 var _materials: Dictionary = {}
@@ -108,11 +109,12 @@ func for_surface(original: Material, detail: Array) -> Material:
 	var profile := clampi(authored, 0, PROFILES.size()-1)
 	var sheen := float(detail[1]) if detail.size() > 1 else 0.0
 	var cross_grain := detail.size() > 2 and bool(detail[2])
+	var mapped := detail.size() > 3 and bool(detail[3])
 	var glass := tags[2] == "true"
 	# Translucent artwork, canopy fabrics, and water-edge decals keep their authored alpha.
 	if glass and profile not in [10,27,30,31,43,44]:
 		return original
-	var key := "%d/%s/%.2f/%s" % [profile, glass, sheen, cross_grain]
+	var key := "%d/%s/%.2f/%s/%s" % [profile, glass, sheen, cross_grain, mapped]
 	if not _materials.has(key):
 		var mat := ShaderMaterial.new()
 		if glass:
@@ -128,6 +130,7 @@ func for_surface(original: Material, detail: Array) -> Material:
 			mat.set_shader_parameter("finish", PROFILES[profile])
 			mat.set_shader_parameter("sheen", sheen)
 			mat.set_shader_parameter("horizontal_grain", cross_grain)
+			mat.set_shader_parameter("mapped_finish",mapped)
 			if profile in [8,29]:
 				mat.set_shader_parameter("water_current",WaterCurrent)
 				mat.set_shader_parameter("water_frame",_water_frame)

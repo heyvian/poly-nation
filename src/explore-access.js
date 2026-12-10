@@ -34,7 +34,7 @@ function drawCoreLiftLanding(mesh, lift, height, rooftop) {
     const [x, y, z] = point((start + end) / 2, offset, base + bottom);
     mesh.box(x, y, z, thickness, h, end - start, q.end, color);
   };
-  mark('Assembly_Core_Lift_Shaft', name);
+  mark('Assembly_Core_Lift_Shaft',name,{finishMap:{kind:'ringCladding',radius:q.r,heading:(q.start+q.end)/2}});
   // The slab stops at the shaft. Its walls continue across the depth of the
   // slab, with a solid apron under each landing sill.
   const back = craneFrame(mesh,q.start).point((q.r+q.R)/2,0,underside);

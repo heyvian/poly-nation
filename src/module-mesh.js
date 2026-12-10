@@ -126,7 +126,8 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
     if (assembly) mesh.mark('Assembly_Module_Terrace', reference);
     drawFittedModuleTerrace(mesh, slot, x, y, z, plan);
   }
-  if (assembly) mesh.mark(enclosure ? 'Assembly_Module_Skin' : 'Assembly_Module_Frame', reference);
+  if (assembly) mesh.mark(enclosure ? 'Assembly_Module_Skin' : 'Assembly_Module_Frame', reference,
+    enclosure ? {surfaceFacade:values.facade,finishMap:{kind:'panel',heading:slot.angle,origin:[x,y,z]}} : null);
   const circuits = options.lighting && enclosure ? plan.zones.map((zone,i)=>moduleLightCircuit(slot,plan,zone,i,preview.view.seed)) : null,
     windows = circuits?.map(()=>[]),
     elevation = (side, sign, apertures) => drawModuleElevation(mesh, plan, point, box, slot.angle, appearance, {

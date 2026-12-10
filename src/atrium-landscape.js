@@ -648,7 +648,9 @@ function drawAtriumMastTimber(mesh, model, cut, palette) {
     if (height <= 0) break;
     for (let panel = 0; panel < 3; panel++) {
       const start = rotation + panel * panelAngle;
-      mesh.mark('Atrium_Mast_Timber_CLT', `Course ${course + 1} · Panel ${panel + 1}`);
+      mesh.mark('Atrium_Mast_Timber_CLT', `Course ${course + 1} · Panel ${panel + 1}`,{
+        finishMap:{kind:'ringWall',heading:start+panelAngle/2,radius:outer,wood:true}
+      });
       mesh.sector(inner, outer, start + halfJoint, start + panelAngle - halfJoint, bottom, height,
         tones[(course * 3 + panel) % tones.length]);
     }
@@ -689,7 +691,9 @@ function drawAtriumBridgeTimber(mesh, radius, bridge, top, palette, courses) {
     const along = -span+2*span*i/joints;
     acrossTimber(along,0,(a,b)=>mesh.textureLine(at(along,a,jointY),at(along,b,jointY),palette.boards[3]));
   }
-  mesh.mark('Assembly_Atrium_Timber_Soffit','Laminated timber ribs under the bridge deck');
+  mesh.mark('Assembly_Atrium_Timber_Soffit','Laminated timber ribs under the bridge deck',{
+    finishMap:{kind:'linear',heading,wood:true}
+  });
   const count=Math.ceil(2*span/.72);
   for(let i=0;i<count;i++) {
     const along=-span+(i+.5)*2*span/count, width=.13;
@@ -697,6 +701,9 @@ function drawAtriumBridgeTimber(mesh, radius, bridge, top, palette, courses) {
       drawAssemblyMember(mesh,at(along,a,bottom+.06),at(along,b,bottom+.06),width,palette.boards[i%3],.115);
     });
   }
+  mesh.mark('Assembly_Atrium_Timber_Soffit','Longitudinal timber members at the soffit edges',{
+    finishMap:{kind:'linear',heading:heading+Math.PI/2,wood:true}
+  });
   for(const cross of [left+.12,right-.12]) {
     drawAssemblyMember(mesh,at(-span,cross,bottom+.09),at(span,cross,bottom+.09),.095,palette.boards[3],.12);
   }
@@ -706,7 +713,9 @@ function drawAtriumBridgeTimber(mesh, radius, bridge, top, palette, courses) {
 function drawAtriumRoomFinish(mesh,model,floor,storey) {
   const r=model.r,bottom=storey.base+.022,top=storey.soffit-.026,
     walls=atriumHeatClearArcs(model,floor);
-  mesh.mark('Atrium_Room_Timber','Dowel-laminated timber on the atrium room walls');
+  mesh.mark('Atrium_Room_Timber','Dowel-laminated timber on the atrium room walls',{
+    finishMap:{kind:'ringWall',radius:r,wood:true}
+  });
   for(const room of model.rooms) {
     if(room.f!==floor || Math.abs(r-room.r)>.002 || room.R-r<.2) continue;
     const k=(room.start+room.end)/2,gap=Math.min(.16/r,(room.end-room.start)*.17),
