@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.45
+
+- Rebuild existing scene caches so saved projects pick up the building finishes, fitted geometry and wildlife behaviour.
+
 ## Studio 1.0.44 and web
 
 - Give the building its own surface relief profiles for horizontal DLT, vertical shaft boards, deck and railing timber, exposed steel, formed concrete, rammed earth, cladding and the composite waterslide. WebGL uses one shared normal atlas. Studio uses baked height and roughness maps.
