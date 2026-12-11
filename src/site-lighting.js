@@ -114,28 +114,46 @@ function drawSiteFirehallLights(mesh, bay) {
 
 function drawSiteCanalDockLights(mesh, plan, portal, otherPortal) {
   const { point, dockLength, near, stair: { side, dockLevel } } = portal;
-  mesh.mark('Site_Canal_Atrium_Dock_Downlights', 'Shielded light on the mooring dock and stair approaches');
+  const {half,railOuter}=CANAL_DOCK_LANDING;
+  mesh.mark('Site_Canal_Atrium_Dock_Downlights', 'Tread-edge guide lights below the guard glazing');
+  function guide(point,station,y,angle,surface,accepts,inset=0) {
+    const at=(along,across,height)=>point(station+along,railOuter+across+inset,y+height),
+      [x,,z]=at(0,-.115,0), [u,,v]=at(0,-.17,.028),
+      [tx,,tz]=point(station,.82);
+    // Keep the housing and visor below the guard glazing.
+    mesh.box(x,y+.004,z,.085,.053,.19,angle,SITE_LAMP_FRAME);
+    const [hx,,hz]=at(0,-.138,0);
+    mesh.box(hx,y+.043,hz,.103,.017,.193,angle,SITE_LAMP_FRAME);
+    mesh.quad(at(-.070,-.160,.014),at(.070,-.160,.014),
+      at(.070,-.160,.040),at(-.070,-.160,.040),SITE_LAMP_AMBER);
+    const target=[tx,tz], opacity=.29, length=1.11, width=.48;
+    if (mesh.nativeLights) {
+      mesh.nativeLights.push({position:[u,y+.03,v],target:[tx,surface(tx,tz),tz],
+        reach:1.65,intensity:opacity,outside:false,
+        footprint:siteLightFootprint(target,angle,surface,length,width,accepts,.012)});
+    } else {
+      const footprint=siteLightFootprint(target,angle,surface,length,width,accepts,.012);
+      if (footprint) drawSiteLightFootprint(mesh,footprint,opacity);
+    }
+  }
   for (const entrance of [portal, otherPortal].filter(Boolean)) {
-    const { stair: { side, run, drop }, point } = entrance,
+    const { stair: { side, run, drop, risers }, point } = entrance,
       [x,,z] = point(0,0.80), [a,,b] = point(side,0.80), angle = Math.atan2(b-z,a-x),
       along = ([u,v]) => (u-x)*Math.cos(angle)+(v-z)*Math.sin(angle),
       cross = ([u,v]) => (v-z)*Math.cos(angle)-(u-x)*Math.sin(angle),
-      stairHeight = s => plan.floor - drop * clamp((s-1.31)/Math.max(0.29,run),0,1);
-    for (let t = 0.22; t < 1.31+run; t += 2.65) {
-      const [lx,,lz] = point(side*t,1.53), [tx,,tz] = point(side*t,0.78);
-      drawSiteCutoffLight(mesh,[lx,stairHeight(t)-0.095,lz],[tx,tz],{
-        angle,height:0.76,width:0.59,length:1.50,opacity:0.45,inside:true,
-        surface:(u,v) => stairHeight(along([u,v])), accepts:p =>
-          Math.abs(cross(p)) < 0.60 && along(p) > -1.3 && along(p) < 1.31+run });
-    }
+      stairHeight = s => plan.floor-drop*(s<=half ? 0 :
+        clamp(Math.floor((s-half)/.29)+1,1,risers))/risers,
+      stations = [.38,...Array.from({length:Math.floor((risers-1)/8)},(_,i)=>half+.29*(4.5+i*8))
+        .filter(t=>t<half+run-.09)];
+    for (const t of stations) guide(point,side*t,stairHeight(t),angle,
+      (u,v)=>stairHeight(along([u,v])),p=>Math.abs(cross(p))<.60 && along(p)>-1.3 && along(p)<half+run);
   }
   const [x,,z] = point(near*side,0.8), [a,,b] = point((near+1)*side,0.8), angle = Math.atan2(b-z,a-x),
     along = ([u,v]) => (u-x)*Math.cos(angle)+(v-z)*Math.sin(angle),
     cross = ([u,v]) => (v-z)*Math.cos(angle)-(u-x)*Math.sin(angle);
   for (let t = 0.88; t < dockLength-0.55; t += 3.15) {
-    const s = (near+t)*side, [lx,,lz] = point(s,1.45), [tx,,tz] = point(s,0.80);
-    drawSiteCutoffLight(mesh,[lx,dockLevel,lz],[tx,tz],{ angle,height:0.80,width:0.62,length:1.76,opacity:0.47,inside:true,
-      accepts:p => Math.abs(cross(p)) < 0.70 && along(p) > 0 && along(p) < dockLength });
+    guide(point,(near+t)*side,dockLevel,angle,()=>dockLevel,
+      p=>Math.abs(cross(p))<.70 && along(p)>0 && along(p)<dockLength,.108);
   }
 }
 

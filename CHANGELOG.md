@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.66 and web
+
+- Replace the dock-stair bollards with low tread-edge lights that clear the timber and glass guards.
+
 ## Studio 1.0.65 and web
 
 - Narrow the lift shaft glazing to a 0.5 m strip, two glass blocks across, with a matching opening in each moving cab.
