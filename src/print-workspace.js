@@ -11,7 +11,7 @@ const printWorkspace = (() => {
     view = { az: -0.84, el: 0.57, zoom: 1, pan: 0, panX: 0 },
     descriptions = {
       massing: 'Solid architectural volumes with separate atrium wall parts, simplified docks, mast and crane.',
-      assembly: 'Separate atrium wall parts with fitted openings, room partitions, projecting bays and exposed heat pipes.',
+      assembly: 'Integrated dock and module cassettes, fitted room partitions, separate atrium walls, projecting bays and exposed heat pipes.',
       structure: 'More of the docks, rail supports and structural elements, thickened where needed to print.'
     },
     colors = Object.fromEntries(Object.entries({ Core: '#c5b087', Modules: '#80a9a0', 'Dock supports': '#82938a',

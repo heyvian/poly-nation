@@ -2,7 +2,7 @@
 
 // Both outlines run counter-clockwise. Each wall is lofted independently so the
 // wall around a bore or a glazing rebate remains a single closed solid.
-function printAtriumSleeve(outer, inner) {
+function printAtriumSleeve(outer, inner, { bottom = true, top = true } = {}) {
   const triangles = [];
   const quad = (a, b, c, d) => triangles.push([a, b, c], [a, c, d]);
   const ring = ([z, points]) => points.map(([x, y]) => [x, y, z]);
@@ -19,6 +19,7 @@ function printAtriumSleeve(outer, inner) {
   walls(outer, false);
   walls(inner, true);
   for (const i of [0, -1]) {
+    if (i === 0 ? !bottom : !top) continue;
     const a = ring(outer.at(i)), b = ring(inner.at(i));
     for (let j = 0; j < a.length; j++) {
       const k = (j + 1) % a.length;
@@ -34,6 +35,112 @@ function printAtriumCircle(radius, stations, profile = (_, r) => r) {
     const angle = i * TAU / stations, r = profile(angle, radius);
     return [r * Math.cos(angle), r * Math.sin(angle)];
   });
+}
+
+// Join the clipped pieces of a flat slab before extruding it. A canal edge
+// can divide a neighbor's side, so both pieces share the same subdivisions.
+function printAtriumSlabFaces(polygons, bottom, top) {
+  const key = ([x,y]) => `${x}/${y}`;
+  const area = points => points.reduce((sum,[x,y],i)=>{
+    const [u,v]=points[(i+1)%points.length];
+    return sum+x*v-u*y;
+  },0);
+  const patches = polygons.map(polygon=>{
+    const snapped=polygon.map(([x,,y])=>[printSectionSnap(x),printSectionSnap(y)]);
+    return snapped.filter((p,i)=>key(p)!==key(snapped[(i+snapped.length-1)%snapped.length]));
+  }).filter(p=>p.length>=3 && Math.abs(area(p))>1e-7)
+    .map(p=>area(p)>0 ? p : p.reverse());
+  const all = [...new Map(patches.flatMap(p=>p.map(q=>[key(q),q]))).values()],
+    sides = new Map(), triangles = [], at = ([x,y],z) => [x,y,z];
+  for (const points of patches) {
+    const centre = points.reduce(([x,y],[u,v])=>[x+u/points.length,y+v/points.length],[0,0]),
+      cap = points.flatMap((a,i)=>{
+        const b=points[(i+1)%points.length], dx=b[0]-a[0],dy=b[1]-a[1],span=Math.hypot(dx,dy);
+        const divisions=all.flatMap(p=>{
+          const x=p[0]-a[0], y=p[1]-a[1], t=(x*dx+y*dy)/span;
+          return t>.00015 && t<span-.00015 && Math.abs(x*dy-y*dx)<.00013*span ? [{p,t}] : [];
+        }).sort((u,v)=>u.t-v.t);
+        return [a,...divisions.map(({p})=>p)];
+      });
+    for (const [i,a] of cap.entries()) {
+      const b=cap[(i+1)%cap.length];
+      triangles.push([at(a,top),at(b,top),at(centre,top)],[at(b,bottom),at(a,bottom),at(centre,bottom)]);
+      const pair=[key(a),key(b)].sort().join('|');
+      if (sides.has(pair)) sides.delete(pair);
+      else sides.set(pair,[a,b]);
+    }
+  }
+  for (const [a,b] of sides.values()) triangles.push([at(a,bottom),at(b,bottom),at(b,top)],
+    [at(a,bottom),at(b,top),at(a,top)]);
+  return triangles;
+}
+
+function printAtriumGroundFloor(ctx, mast) {
+  const { model, mm, minWall, clearance, limit, add }=ctx, plan=model.sitePlan,
+    {top,bottom}=printFloorBounds(ctx,0), radius=mm(model.r)-clearance/2,
+    outline=coreOutline(model), rim=coreBoundaryAngles(outline,0,TAU).slice(0,-1).map(angle=>{
+      const [x,y]=printPolar(mm(coreBoundaryRadius(model,radius/mm(1),angle)),angle);
+      return [x,0,y];
+    }), {min,max}=printBounds([rim]), grid=Math.ceil(Math.max(max[0]-min[0],max[2]-min[2])/(limit-4)),
+    wet=plan?.canalAtrium ? siteWaterStudy(plan.terrain,plan.surface,1).faces : [],
+    canal=wet.map(({polygon})=>siteDistrictRegion(polygon.map(point=>printPlacedPoint(plan,mm,point).slice(0,2))))
+      .filter(region=>region && region.minX<max[0] && region.maxX>min[0] && region.minZ<max[2] && region.maxZ>min[2])
+      .map(region=>region.planes),
+    mastOpening=siteDistrictRegion(printAtriumCircle(mast.shaft+clearance/2,36)).planes,
+    station=(axis,i)=>min[axis]+(max[axis]-min[axis])*i/grid;
+  for (let y=0;y<grid;y++) for (let x=0;x<grid;x++) {
+    const tile=siteDistrictRegion([[station(0,x),station(2,y)],[station(0,x+1),station(2,y)],
+      [station(0,x+1),station(2,y+1)],[station(0,x),station(2,y+1)]]).planes,
+      dry=outsideDrawingRegions(trimDrawingFace(rim,tile),[...canal,mastOpening]),
+      triangles=printAtriumSlabFaces(dry,bottom,top);
+    if (triangles.length) add(`atrium-floor-${y+1}-${x+1}`,'Atrium floor',`Atrium floor tile ${y+1}.${x+1}`,triangles,
+      { material:'wood', notes:['Print with the whole floor plane flat against the bed.',
+        'Align the outer arc to the core floor. Line up the central mast seat and the open canal edges.'] });
+  }
+  if (!plan?.groundCanalBridge) return;
+  const c=Math.cos(plan.angle), s=Math.sin(plan.angle), [e,n]=plan.position,
+    place=([x,y])=>[e+x*c-y*s,n+x*s+y*c], width=mm(model.greenhouse.width), height=1.3*minWall;
+  for (const [i,route] of (model.greenhouse.approaches ?? []).entries()) {
+    const [a,b]=route.map(place), dx=b[0]-a[0], dz=b[1]-a[1], length=Math.hypot(dx,dz);
+    if (length<.04) continue;
+    const line=siteLine(a,Math.atan2(dz,dx)), origin=printPlacedPoint(plan,mm,[a[0],plan.floor,a[1]]),
+      tip=printPlacedPoint(plan,mm,[b[0],plan.floor,b[1]]), [ux,uy]=unit(sub(tip,origin));
+    for (const [j,[from,to]] of plan.water.spans(line,0,length).entries()) {
+      const start=mm(Math.max(0,from-.25)), end=mm(Math.min(length,to+.25));
+      if (end-start<minWall) continue;
+      add(`atrium-floor-crossing-${i+1}-${j+1}`,'Atrium floor',`Atrium canal footbridge ${i+1}.${j+1}`,
+        printBox(0,-width/2,0,end-start,width/2,height),
+        { assembly:([x,y,z])=>[origin[0]+ux*(start+x)-uy*y,origin[1]+uy*(start+x)+ux*y,top+z],
+          material:'wood', notes:['Set the short footbridge over its matching span of the open canal.'] });
+    }
+  }
+}
+
+function printAtriumPools(ctx) {
+  const { model, mm, minWall, add, assignments }=ctx, { top }=printFloorBounds(ctx,0),
+    {pool,cells}=atriumFilterLayout(model,atriumMaterialSettings(assignments).pool),
+    basins=cells.map(({frame,length,width,seating,satellite},i)=>({frame,length,width,shape:3.45,
+      lip:(seating ? .21 : .41)+(2-(satellite ? 2 : i%3))*.021+.16,label:`Filtration basin ${i+1}`}));
+  if (pool) basins.push({frame:pool.frame,length:pool.length,width:pool.breadth,shape:3.7,lip:.63,label:'Bathing basin'});
+  for (const [i,{frame,length,width,shape,lip,label}] of basins.entries()) {
+    const profile=(l,w)=>atriumOval(frame,l,w,shape,ATRIUM_POOL_SIDES).map(([x,y])=>[mm(x),-mm(y)]).reverse(),
+      outer=profile(length,width), height=Math.max(mm(lip),2*minWall), high=top+height,
+      recess=mm(Math.min(length,width))>2*minWall+.60,
+      at=([x,y],z)=>[x,y,z], triangles=recess ? [] : printExtrude(outer,top,high);
+    if (recess) {
+      const inner=profile(length-2*minWall/mm(1),width-2*minWall/mm(1)), floor=top+minWall,
+        [x,y]=frame(0,0), centre=[mm(x),-mm(y)];
+      triangles.push(...printAtriumSleeve([[top,outer],[high,outer]],[[floor,inner],[high,inner]],{bottom:false}));
+      for (let j=0;j<outer.length;j++) {
+        const k=(j+1)%outer.length;
+        triangles.push([at(centre,top),at(outer[k],top),at(outer[j],top)],
+          [at(centre,floor),at(inner[j],floor),at(inner[k],floor)]);
+      }
+    }
+    add(`atrium-pool-${i+1}`,'Atrium floor',label,triangles,
+      { material:'wood', notes:[recess ? 'Print flat with the basin recess up.' : 'Print on the flat basin underside.',
+        'Seat it on the atrium floor in its indexed position.'] });
+  }
 }
 
 function printMastTrussProfiles({ start, end, shaft, bore, minWall, stations }) {
@@ -74,8 +181,14 @@ function printAtriumMast(ctx, ride) {
       if (mode === 'shaft') return radius - relief * (1 - Math.cos(6 * angle)) / 2;
       return radius;
     }),
-    cuts = Math.ceil(height / Math.min(limit - insertion - 2, 24 * shaft)),
-    socket = spigot + clearance;
+    roof = Math.max(mm(ride.roofPitch?.ridgeGlazingY ?? ride.roofLevel) + minWall + 1,
+      mm(ride.roofPitch?.canopyRidgeY ?? ride.roofLevel)),
+    lattice = ctx.filamentKit && detail === 'assembly' && shaft >= 6.5 * minWall && height - roof >= 16 * minWall,
+    lowerHeight = lattice ? roof : height,
+    cuts = Math.ceil(lowerHeight / Math.min(limit - insertion - 2, 24 * shaft)),
+    socket = spigot + clearance, lowerGroup = lattice ? 'Atrium' : 'Mast',
+    lowerOptions = lattice ? { keepWhole: true, material: 'wood' } : {},
+    receiverShape = (radius, exposed) => profile(radius, exposed ? 'round' : 'key');
   if (shaft > nominal + 0.1) warnings.push('The sensor mast has been widened to preserve the bore and keyed sockets at this scale.');
   if (!(firstInsertion > minWall) || well < socket + minWall - 0.01)
     throw Error('The central mast receiver needs more print clearance at this scale.');
@@ -83,31 +196,39 @@ function printAtriumMast(ctx, ride) {
     mouth = [0, profile(socket, 'key')],
     receiver = socketFloor - baseDatum >= minWall
       ? [[baseDatum, profile(bore)], [socketFloor, profile(bore)], [socketFloor, profile(socket, 'key')], mouth]
-      : [[baseDatum, profile(socket, 'key')], mouth];
-  add('mast-foundation-key', 'Mast', 'Central mast foundation receiver', printAtriumSleeve(
-    [[baseDatum, profile(well, 'square')], [0, profile(well, 'square')]],
-    receiver
-  ), { notes: ['Place in the square base opening. The horizontal face is at atrium ground datum.',
+      : [[baseDatum, profile(socket, 'key')], mouth],
+    floorSeat = ctx.filamentKit && detail === 'assembly' && model.greenhouse ? printFloorBounds(ctx,0).bottom : 0,
+    baseRing = profile(well,'square'),
+    baseProfiles = floorSeat < 0 ? [[baseDatum,baseRing],[floorSeat,baseRing],
+      [floorSeat,profile(shaft)],[0,profile(shaft)]] : [[baseDatum,baseRing],[0,baseRing]];
+  add('mast-foundation-key', lowerGroup, 'Central mast foundation receiver', printAtriumSleeve(
+    baseProfiles, receiver
+  ), { ...lowerOptions, notes: [floorSeat < 0
+    ? 'Seat the square receiver under the atrium floor. Its round neck fits through the circular opening.'
+    : 'Place in the square base opening. The horizontal face is at atrium ground datum.',
     'The larger opening faces up. Align the flat of the mast foot with the flat in the socket.'] });
   for (let i = 0; i < cuts; i++) {
-    const start = height * i / cuts, end = height * (i + 1) / cuts,
+    const start = lowerHeight * i / cuts, end = lowerHeight * (i + 1) / cuts,
       label = String(i + 1).padStart(2, '0'),
       foot = i ? insertion : firstInsertion,
       shoulder = shaft - spigot + 0.12,
-      bracing = detail === 'assembly' ? printMastTrussProfiles({ shaft, bore, minWall, stations,
+      bracing = detail === 'assembly' && !lattice ? printMastTrussProfiles({ shaft, bore, minWall, stations,
         start: Math.max(start + shoulder + keyDepth, mm(ride.roofLevel)) + minWall,
         end: end - (i < cuts - 1 ? insertion + clearance : 0) - minWall }) : [],
       outer = [[start - foot, profile(spigot, 'key')], [start, profile(spigot, 'key')],
         [start + shoulder + keyDepth, profile(shaft, 'shaft')], ...bracing, [end, profile(shaft, 'shaft')]],
       inner = [[start - foot, profile(bore)]];
-    if (i < cuts - 1) inner.push([end - insertion - clearance, profile(bore)],
-      [end - insertion - clearance, profile(socket, 'key')], [end, profile(socket, 'key')]);
+    if (i < cuts - 1 || lattice) {
+      const mouth = receiverShape(socket, lattice && i === cuts - 1);
+      inner.push([end - insertion - clearance, profile(bore)], [end - insertion - clearance, mouth], [end, mouth]);
+    }
     else inner.push([end, profile(bore)]);
-    add(`mast-section-${label}`, 'Mast', `Sensor mast section ${i + 1} of ${cuts}`, printAtriumSleeve(outer, inner),
-      { notes: ['Print upright with a 6–8 mm brim. The bore remains open through the stack.',
+    add(`mast-section-${label}`, lowerGroup, `${lattice ? 'Internal wood mast' : 'Sensor mast'} section ${i + 1} of ${cuts}`, printAtriumSleeve(outer, inner),
+      { ...lowerOptions, notes: ['Print upright with a 6–8 mm brim. The bore remains open through the stack.',
         ...(bracing.length ? ['The exposed upper shaft carries raised X-bracing on a continuous printable sleeve.'] : []),
         'Fit the lower flat-sided key into its receiver. Work from the base up and clear brim residue before assembly.'] });
   }
+  if (lattice) printUpperMast(ctx, roof, height, shaft, bore, spigot, socket, insertion);
   instructions.push('Dry-fit the mast sections in numerical order. Fit the boarding deck and swing crown onto their own sections before joining the sections above them.');
   return { shaft, profile, stations };
 }
@@ -183,19 +304,23 @@ function printAtriumBridge(ctx, bridge, mast) {
         [[b + splice - clearance, -depth], [b + splice - clearance, -half - clearance],
           [b - splice - clearance, -half - clearance], [b - splice - clearance, minWall]],
       outline = [...left, ...right, [left[0][0], minWall]],
-      id = `atrium-bridge-l${level}-${i + 1}`;
-    add(id, 'Atrium', `Level ${level} atrium bridge · bay ${i + 1} of ${pieces}`,
-      printExtrude(outline, -far, -near), { assembly: ([along, y, across]) =>
-        [-c * across - s * along, s * across - c * along, top + y],
+      id = `atrium-bridge-l${level}-${i + 1}`,
+      flat=ctx.filamentKit, stock=printExtrude(outline,-far,-near),
+      triangles=flat ? printTransform(stock,([along,y,across])=>[along,-across,y]) : stock,
+      position=([along,y,across])=>[-c*across-s*along,s*across-c*along,top+y];
+    add(id, 'Atrium', `Level ${level} atrium bridge · bay ${i + 1} of ${pieces}`, triangles,
+      { assembly:flat ? ([along,across,y])=>position([along,y,-across]) : position,
+        material:flat ? 'wood' : undefined,
         notes: [pieces > 1 ? 'Join the stepped laps on a flat surface before placing the bridge. Check the center support height.' :
-          'The end shoes sit on the printed floor ledge.', 'Print on its long edge as supplied.'] });
+          'The end shoes sit on the printed floor ledge.', flat ? 'Print with the deck horizontal.' : 'Print on its long edge as supplied.'] });
   }
   const support = Math.max(mast.shaft + 2 * minWall, near + 1.9 * minWall), seat = top - depth,
     bore = mast.shaft + clearance, skin = Math.min(support - bore, Math.max(minWall, mm(0.30))),
     ring = (radius) => printAtriumCircle(radius, mast.stations);
   add(`atrium-bridge-l${level}-collar`, 'Atrium', `Level ${level} bridge mast bearing`, printAtriumSleeve(
     [[seat - skin, ring(support)], [seat, ring(support)]], [[seat - skin, ring(bore)], [seat, ring(bore)]]
-  ), { notes: [`Slide onto the mast and set the top at ${seat.toFixed(1)} mm above the atrium ground datum.`,
+  ), { material:ctx.filamentKit ? 'wood' : undefined,
+    notes: [`Slide onto the mast and set the top at ${seat.toFixed(1)} mm above the atrium ground datum.`,
     'Use the bridge itself to set the bearing height before fixing the collar.' ] });
 }
 
@@ -226,7 +351,8 @@ function printAtriumStair(ctx, stair, index) {
       }, true);
   add(`atrium-stair-l${stair.f + 1}-${index + 1}`, 'Atrium stairs',
     `Levels ${stair.f}–${stair.f + 1} · ${stair.canal ? 'canal-side' : 'curved'} atrium stair`, triangles,
-    { assembly: printBuildingRotate(heading), notes: ['Check support under the flight in your slicer. Seat the landings against the edges of the two numbered floors.'] });
+    { assembly: printBuildingRotate(heading), material:ctx.filamentKit ? 'wood' : undefined,
+      notes: ['Check support under the flight in your slicer. Seat the landings against the edges of the two numbered floors.'] });
 }
 
 function printAtriumGuards(ctx) {
@@ -244,7 +370,8 @@ function printAtriumGuards(ctx) {
           rim = (r, points) => points.map(angle => printPolar(mm(coreBoundaryRadius(model, r / mm(1), angle)), angle)),
           outline = [...rim(radius, angles), ...rim(radius + minWall, angles.slice().reverse())];
         add(`atrium-guard-l${f + 1}-${i + 1}-${j + 1}`, 'Atrium guards', `Level ${f + 1} · atrium edge guard ${i + 1}.${j + 1}`,
-          printExtrude(outline, base, base + mm(1.1)), { notes: ['Print on its flat lower edge. Register the curved guard to the matching gallery edge.'] });
+          printExtrude(outline, base, base + mm(1.1)), { material:ctx.filamentKit ? 'wood' : undefined,
+            notes: ['Print on its flat lower edge. Register the curved guard to the matching gallery edge.'] });
       }
     }
   }
@@ -252,6 +379,7 @@ function printAtriumGuards(ctx) {
 
 function printAtriumCanopy(ctx, ride, mast) {
   const { model, mm, limit, minWall, clearance, add, warnings, instructions, inserts } = ctx,
+    metal = ctx.filamentKit ? { material: 'silver-silk', keepPrintOrientation: true } : {},
     pitch = ride.roofPitch, innerRadius = mm(ride.platformRadius), openingRadius = mm(model.r),
     outerRadius = openingRadius + minWall * 1.8, acrylic = 1.0, frame = minWall + acrylic,
     inner = mast.shaft + clearance;
@@ -282,7 +410,7 @@ function printAtriumCanopy(ctx, ride, mast) {
     [[deckBottom, ring(deckRadius)], [ridge - minWall * 1.1, ring(lipRadius)], [ridge - 0.04, ring(lipRadius)],
       [ridge - 0.04, ring(deckRadius)], [deckTop, ring(deckRadius)]],
     [[deckBottom, ring(inner)], [deckTop, ring(inner)]]
-  ), { notes: ['The outer lip carries the inner end of the glazing frames.',
+  ), { ...metal, notes: ['The outer lip carries the inner end of the glazing frames.',
     `Dry-fit its bearing ledge at ${ridge.toFixed(1)} mm above the atrium ground before attaching the roof panels.`] });
   for (let i = 0; i < sectorCount; i++) {
     const angle = i * TAU / sectorCount, c = Math.cos(angle), s = Math.sin(angle);
@@ -299,7 +427,7 @@ function printAtriumCanopy(ctx, ride, mast) {
       add(id, 'Atrium', `Roof glazing cassette ${i + 1}${radialCount > 1 ? ` · course ${j + 1}` : ''}`,
         printAtriumSleeve([[0, outer], [frame, outer]],
           [[0, opening], [minWall, opening], [minWall, pocket], [frame, pocket]]),
-        { assembly: ([u, v, z]) => {
+        { ...metal, assembly: ([u, v, z]) => {
           const r = innerChord + v * run + z * lean;
           return [c * r - s * u, -s * r - c * u, ridge - v * lean + z * run];
         }, notes: ['Print flat with the acrylic pocket facing up. Insert from the recessed face.',
@@ -433,6 +561,11 @@ function planPrintAtrium(ctx) {
   printAtriumSwings(ctx, ride, mast);
   printClimbingWalls(ctx);
   if (ctx.detail === 'assembly') {
+    if (ctx.filamentKit && ctx.model.greenhouse) {
+      printAtriumGroundFloor(ctx,mast);
+      printAtriumPools(ctx);
+      ctx.instructions.push('Join the numbered wood atrium floor tiles with their canal edges aligned. Seat the matching wood basins on the dry floor before closing the levels above.');
+    }
     printAtriumHeat(ctx);
     printAtriumGuards(ctx);
   }

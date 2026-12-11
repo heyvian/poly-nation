@@ -1,5 +1,11 @@
 # Changelog
 
+## Web print kit
+
+- Publish prepared 1:200 section and full 609 kits for the Prusa MINI, with three filament groups, floor-down core sectors, a canal-cut atrium floor and pools.
+- Join the dock and module in Assembly. Use four cassette shapes and widen the sliding tongue to 95% of the dock width.
+- Provide a hollow silver truss mast and separately printed gantry, tracks and glazing frames. Include a two-piece mast option for taller beds.
+
 ## Studio 1.0.69
 
 - Use the lighter FSR spatial upscaler with temporal antialiasing in Ultra live views.

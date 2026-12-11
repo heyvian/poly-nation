@@ -109,9 +109,14 @@ function printGantryPier(ctx, id, label, angle, radius, base, top, width) {
     points = [[-ledge, 0], [ledge, 0], [ledge, stem * 0.28], [core, stem],
       [core, upper], [ledge, tall], [-ledge, tall], [-core, upper], [-core, stem],
       [-ledge, stem * 0.28]],
-    solid = printExtrude(points, 0, width);
-  ctx.add(id, 'Rail', label, solid, {
-    assembly: ([u, h, t]) => printGantryFrame(angle, radius + u, t - width / 2, base + h),
+    solid = printExtrude(points, 0, width),
+    assembly = ([u, h, t]) => printGantryFrame(angle, radius + u, t - width / 2, base + h),
+    plane = ctx.gantryCutPlane,
+    // A pier meeting the section keeps its broadest surviving side on the bed.
+    flip = plane && plane.project(assembly([0, 0, width]))[2] > plane.project(assembly([0, 0, 0]))[2],
+    reverse = ([u, h, t]) => [-u, h, width - t];
+  ctx.add(id, 'Rail', label, flip ? printTransform(solid, reverse) : solid, {
+    assembly: flip ? point => assembly(reverse(point)) : assembly,
     notes: ['Print the pier on its broad side. Glue the cap to the rail flange and the foot to the roof, base or separate pad.']
   });
 }
@@ -304,28 +309,44 @@ function printGantryPierStations(stations, radius, stride, keep = () => false) {
   return [...chosen].sort((a, b) => a - b);
 }
 
+function printGantryBearing(ctx, crane, plane) {
+  const { model, mm } = ctx,
+    authored = moduleCranePose(model, crane, state).angle;
+  if (!plane) return authored;
+  // Keep the silk lattice on its two flat sides and position it wholly in the retained half.
+  const radius = mm(crane.roofInner), halfWidth = mm(crane.width) / 2,
+    setback = Math.max(Math.PI / 10, Math.asin(Math.min(.99, (halfWidth + 3) / radius)));
+  if (plane.project([...printPolar(radius, authored), 0])[2] > halfWidth + 3) return authored;
+  return mod(-plane.angle - setback, TAU);
+}
+
 // Translate the chosen runway and its supports into a hand-movable study when
 // the scaled rail gauge fits the clips, or a fixed display where space is tight.
 function planPrintGantry(ctx) {
-  const { model, mm } = ctx, crane = model.crane;
+  const { model, mm, filamentKit } = ctx, crane = model.crane;
   if (!crane) {
     ctx.warnings.push('The current massing cannot fit a gantry and its roof runway. No gantry kit is included.');
     return;
   }
-  const angle = moduleCranePose(model, crane, state).angle,
+  const plane = filamentKit && ctx.section ? printSectionPlanes(model, mm, ctx.section, [])[0] : null,
+    print = filamentKit ? { ...ctx, gantryCutPlane: plane, add(id, group, label, triangles, options) {
+      return ctx.add(id, group, label, triangles,
+        { ...options, material: 'silver-silk', keepPrintOrientation: true });
+    } } : ctx,
+    angle = printGantryBearing(ctx, crane, plane),
     roofHeight = mm(crane.roofRail), roofBase = mm(model.roofPlan.y), primary = mm(crane.roofOuter),
     { clearance, guideClearance } = PRINT_RUNNER, outboard = crane.runway !== 'cantilever',
     roofGauge = mm(crane.roofOuter - crane.roofInner), outboardGauge = outboard ? mm(crane.groundGauge) : Infinity,
-    functional = roofGauge >= (outboard ? 7.3 : 9) && outboardGauge >= 7.3,
-    massing = ctx.detail === 'massing',
+    functional = !filamentKit && roofGauge >= (outboard ? 7.3 : 9) && outboardGauge >= 7.3,
+    selectPiers = filamentKit || ctx.detail === 'massing',
     fixedWidth = functional ? 0 : Math.max(ctx.minWall, Math.min(3, Math.min(roofGauge, outboardGauge) - 0.60));
   for (const [kind, title, radius] of [['inner', 'Inner roof rail', mm(crane.roofInner)], ['outer', 'Outer roof rail', primary]]) {
-    const undersideAt = printRailParts(ctx, `roof-${kind}`, title, radius, roofHeight, angle, fixedWidth),
+    const undersideAt = printRailParts(print, `roof-${kind}`, title, radius, roofHeight, angle, fixedWidth),
       bearings = runwayRoofBents(crane, model).filter(bent => bent[kind]).map(bent => bent.angle),
-      positions = massing ? printGantryPierStations(bearings, radius, 2) : bearings;
+      positions = selectPiers ? printGantryPierStations(bearings, radius, 2) : bearings;
     for (const [i, at] of positions.entries()) {
       const section = Math.max(2.8, mm(crane.runway === 'cantilever' ? 0.85 : 0.51));
-      printGantryPier(ctx, `rail-roof-${kind}-pier-${i + 1}`, `${title} pier ${i + 1}`,
+      printGantryPier(print, `rail-roof-${kind}-pier-${i + 1}`, `${title} pier ${i + 1}`,
         at, radius, roofBase, undersideAt(at, section), section);
     }
   }
@@ -338,19 +359,24 @@ function planPrintGantry(ctx) {
       const radius = crane.tower + side * crane.groundGauge / 2,
         id = side < 0 ? 'inner' : 'outer', label = elevated ? 'Elevated runway' : 'Moat runway',
         gateSupport = (at) => elevated && (crane.gateAngles ?? []).some((gate) => angDist(gate, at) * crane.tower < 7),
-        positions = massing ? printGantryPierStations(supports, mm(radius), elevated ? 2 : 3, gateSupport) : supports,
-        undersideAt = printRailParts(ctx, `ground-${id}`, `${label} ${id} rail`, mm(radius), runwayHeight, angle, fixedWidth);
+        positions = selectPiers ? printGantryPierStations(supports, mm(radius), elevated ? 2 : 3, gateSupport) : supports,
+        undersideAt = printRailParts(print, `ground-${id}`, `${label} ${id} rail`, mm(radius), runwayHeight, angle, fixedWidth);
       for (const [i, at] of positions.entries()) {
         const [x, z] = [radius * Math.cos(at), radius * Math.sin(at)],
           width = Math.max(3, mm(elevated ? 0.64 : 0.48)), top = undersideAt(at, width),
           grade = elevated ? mm(model.siteGroundAt?.(x, z) ?? 0) :
             Math.min(mm(MOAT_WATER_LEVEL - MOAT_BED_DEPTH), top - 2.4);
-        printGantryPier(ctx, `rail-ground-${id}-pier-${i + 1}`, `${label} ${id} pier ${i + 1}`,
+        printGantryPier(print, `rail-ground-${id}-pier-${i + 1}`, `${label} ${id} pier ${i + 1}`,
           at, mm(radius), grade, top, width);
       }
     }
   }
-  printGantrySideFrames(ctx, crane, angle, functional);
+  printGantrySideFrames(print, crane, angle, functional);
+  if (filamentKit) {
+    ctx.instructions.push('Print the gantry side frames, rails and piers in silver silk. Join the side frames with their numbered crossbars and use the flat bogie seats to rest the display gantry on its rails.',
+      'Join the static tracks at the numbered arc seams with the narrow saddles underneath. Dry-fit the piers at their scheduled locations before gluing.');
+    return;
+  }
   if (!functional) {
     ctx.warnings.push('The selected scale and rail spacing leave too little room for clip flanges. This kit uses a fixed display gantry on narrow rails. Increase the print size to enable the sliding version.');
     ctx.instructions.push('Glue the fixed gantry crossbars to the roof and outboard rails, or leave them unglued for display placement.');

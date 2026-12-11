@@ -531,6 +531,8 @@ def run():
                 assert nearest >= offset - BED_TOLERANCE_MM, (part['id'], nearest, offset)
                 touches_cut |= abs(nearest - offset) < BED_TOLERANCE_MM
                 notes = part_rows[part['id']]['notes']
+                if part['id'].startswith(('core-level-', 'core-roof-', 'atrium-wall-', 'atrium-floor-')):
+                    assert z[2] > 0.9999, (part['id'], 'floor underside must be on the bed', z)
                 if 'Use the flat cut face as the print bed contact' in notes:
                     flat_sections += 1
                     assert abs(nearest - offset) < BED_TOLERANCE_MM and dot(z, normal) > 0.9999, part['id']

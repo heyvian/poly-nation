@@ -8,7 +8,7 @@
 </style>
 <link rel="stylesheet" href="assets/styles/laboratory.css?v=lift-wait-hud">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=topology-circles">
-<link rel="stylesheet" href="assets/styles/climate.css?v=fitted-climate-drawings"><link rel="stylesheet" href="assets/styles/print-kit.css?v=section-plates"></head><body>
+<link rel="stylesheet" href="assets/styles/climate.css?v=fitted-climate-drawings"><link rel="stylesheet" href="assets/styles/print-kit.css?v=609-fabrication-kit"></head><body>
 <div id="appWorking" class="app-working" hidden>
  <div class="app-working-card">
   <span class="app-working-spinner" aria-hidden="true"></span>
@@ -1775,7 +1775,7 @@
 <!-- The physical kit separates the model so the core, docks and overhead equipment can be inspected. -->
 <section id="printPhase" aria-labelledby="printTitle" hidden>
  <header class="print-heading">
-  <div><h2 id="printTitle" tabindex="-1">3D Print</h2><p>Generate a model kit for the Bambu Lab X1 Carbon.</p></div>
+  <div><h2 id="printTitle" tabindex="-1">3D Print</h2><p>Download the prepared 609 kit or generate a kit from your current project.</p></div>
   <div class="actions">
    <button id="printDownloadKit" class="print-primary" type="button" disabled>Download kit</button>
    <button id="printDownloadPlates" type="button" disabled>Download print plates</button>
@@ -1783,6 +1783,15 @@
    <button id="printDownloadLaser" type="button" disabled>Laser-cut files</button>
   </div>
  </header>
+ <section class="print-ready-kit" aria-labelledby="printReadyTitle">
+  <div><h3 id="printReadyTitle">609 · 1:200 print kit</h3><p>Prusa MINI plates organized by ring, wood and silver silk filament.</p></div>
+  <div class="print-ready-actions">
+   <a class="print-primary" href="assets/print-kits/poly-nation-609-1-200-section.zip" download>Download section kit</a>
+   <a href="assets/print-kits/poly-nation-609-1-200-full.zip" download>Download full kit</a>
+   <a href="assets/print-kits/poly-nation-609-1-200-section-preview.webp">Preview section assembly</a>
+   <a href="assets/print-kits/poly-nation-609-1-200-mast-tall-bed.zip" download>Two-piece mast · 210 mm Z</a>
+  </div>
+ </section>
  <div class="print-layout">
   <aside class="print-controls" aria-label="Print settings">
    <label for="printModelType">Model</label>
@@ -1944,15 +1953,16 @@
 <script defer src="src/site.js?v=scene-sound"></script>
 <script defer src="src/materials.js?v=dlt-and-lift-glazing"></script>
 <script defer src="src/climate.js?v=atrium-windows"></script>
-<script defer src="src/print-section.js?v=section-bed-contact"></script>
+<script defer src="src/print-section.js?v=609-fabrication-kit"></script>
 <script defer src="src/print-slide.js"></script>
-<script defer src="src/print-geometry.js?v=section-bed-contact"></script>
-<script defer src="src/print-building.js?v=separate-atrium-walls"></script>
-<script defer src="src/print-atrium.js?v=fitted-assembly"></script>
-<script defer src="src/print-gantry.js"></script>
-<script defer src="src/print-package.js?v=separate-atrium-walls"></script>
-<script defer src="src/print-guide.js?v=separate-atrium-walls"></script>
-<script defer src="src/print-workspace.js?v=separate-atrium-walls"></script>
+<script defer src="src/print-geometry.js?v=609-fabrication-kit"></script>
+<script defer src="src/print-building.js?v=609-fabrication-kit"></script>
+<script defer src="src/print-mast.js?v=609-fabrication-kit"></script>
+<script defer src="src/print-atrium.js?v=609-fabrication-kit"></script>
+<script defer src="src/print-gantry.js?v=609-fabrication-kit"></script>
+<script defer src="src/print-package.js?v=609-fabrication-kit"></script>
+<script defer src="src/print-guide.js?v=609-fabrication-kit"></script>
+<script defer src="src/print-workspace.js?v=609-fabrication-kit"></script>
 <script defer src="src/settings-search.js?v=20261204-sheet-formats"></script>
 <script defer src="src/explore-ground.js?v=lift-cab-lights"></script>
 <script defer src="src/explore-access.js?v=lift-cab-lights"></script>

@@ -108,23 +108,36 @@ function printAssemblyGuidePDF(kit) {
   }
 
   page('Assembly guide');
-  const dimensions = kit.dimensions.map(value => printNumber(value)).join(' x ');
+  const dimensions = kit.dimensions.map(value => printNumber(value)).join(' x '),
+    bed = PRINT_BED_PROFILES[kit.bed ?? 'x1c'],
+    upperOnly = kit.parts.every(part=>part.id.startsWith('mast-section-upper-'));
   note('Kit at a glance', `${kit.parts.length} STLs / ${dimensions} mm assembled / ${kit.siteLinked ? 'Linked West Village' : 'Standalone building'}. ${kit.inserts?.length ?? 0} clear-sheet inserts.`);
   note('1. Prepare the print beds',
-    'Import each supplied plate as one object in millimetres at 100% using the X1 Carbon profile. Plates are grouped by assembly and material. Check the cutter exclusion and use the positions and clearance in plates.csv to verify brims and supports.');
+    `Import each supplied plate as one object in millimetres at 100% using the ${bed.name} profile. Plates are grouped by assembly and filament. ` +
+    (kit.filamentKit ? 'Keep floor pieces flat with their walls pointing up. Print the mast tubes upright on their keyed ends with a brim.' :
+      'Check the cutter exclusion and use plates.csv to verify brims and supports.'));
   note('2. Check the fit before printing the set',
-    `Start with the fit samples when supplied, or print one mating pair. The model uses a ${printNumber(kit.minWall)} mm minimum wall and ${printNumber(kit.clearance)} mm joint clearance. Check fit after cooling. Use PETG for spring shoes when listed in plates.csv.`);
-  note('3. Register the base and core',
-    'Lay the numbered base tiles on a flat surface. Dry-fit each core level by its sector seams and align the floor stack. Leave the mast receiver accessible. Use assembly.svg and parts.csv to identify each piece.' +
-      (kit.parts.some(part=>part.group==='Atrium walls') ?
-        ' Print the Atrium walls plates in your wall filament. Fit those parts to the inner edge of their numbered floors before stacking.' : ''));
-  note('4. Fit the docks, modules and atrium',
-    kit.inserts?.length
-      ? 'Match trays and modules by level and bay. Cut and fit the selected clear panes while their seats are accessible. Dry-fit the roof, boarding deck and mast in their numbered positions.' +
-        (kit.detail === 'assembly' ? ' Fit the window bays, heat pipes, curved stairs and atrium guards before stacking the next floors.' : '')
-      : 'Match the modules or trays by level and bay. Dry-fit the mast and any supplied roof or ride parts before fastening tiers together.');
-  note('5. Check the overhead parts',
-    'Fit rails and their supports where supplied. Run the test shoe across the joints before mounting the gantry. Keep adhesive clear of all running surfaces and removable parts.');
+    `Use the fit samples or print one small mating pair. The model uses a ${printNumber(kit.minWall)} mm minimum wall and nominal ${printNumber(kit.clearance)} mm joint clearance. Check the fit after cooling.` +
+    (kit.filamentKit ? '' : ' Use PETG for spring shoes when listed in plates.csv.'));
+  if (upperOnly) note('3. Join the complete tubes',
+    'Seat the lowest silver tube on the keyed wood mast at the atrium roof, then fit the second tube. Clear brim residue from the plug and let the parts cool before testing the joints.');
+  else {
+    if (kit.filamentKit) note('Print the three filament groups',
+      'Use ring filament for the floors, outer walls and dock cassettes. Use wood for the atrium floor, wall liners, bridges, pools and lower mast. Use silver silk for the upper truss, gantry, tracks and glazing frames.');
+    note('3. Register the base and core',
+      'Lay the numbered base tiles on a flat surface. Dry-fit each core level by its sector seams and align the floor stack. Leave the mast receiver accessible. Use assembly.svg and parts.csv to identify each piece.' +
+        (kit.parts.some(part=>part.group==='Atrium walls') ?
+          ' Fit the atrium walls to the inner edges of their numbered floors before stacking.' : ''));
+    note('4. Fit the docks, modules and atrium',
+      (kit.detail === 'assembly' ? 'Slide each integrated dock and module cassette into its matching numbered facade bay. ' :
+        'Match the modules or trays by level and bay. ') +
+      (kit.filamentKit ? 'Align the wood floor to the canal opening and seat the labeled pools on their matching floor stations. ' : '') +
+      (kit.inserts?.length ? 'Fit the selected clear panes while their seats are accessible. ' : '') +
+      'Dry-fit the mast and roof parts before fastening the tiers together.');
+    note('5. Check the overhead parts',
+      kit.filamentKit ? 'Fit the rail supports and both tracks. Join the gantry truss panels and set the assembly on the fitted track position. Join the silver mast tubes upright above the wood mast.' :
+        'Fit rails and their supports where supplied. Run the test shoe across the joints before mounting the gantry. Keep adhesive clear of all running surfaces and removable parts.');
+  }
   note('Before committing to the kit',
     'Inspect the sliced supports, isolated islands and mating surfaces. Confirm clearance with a physical sample on your printer before making the complete model.');
 

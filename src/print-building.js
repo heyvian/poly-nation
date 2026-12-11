@@ -53,11 +53,18 @@ function printBuildingLocalAxis(radius, angle, elevation) {
   };
 }
 
-// Use one print-scale socket so a tray or one-piece module can be removed from its numbered bay.
+const printDockHalfWidth = ({ mm, clearance }) => (mm(MODULE.width) - clearance) / 2;
+
+// The assembly cassette seats on a near-full-width tongue. Keep the narrower
+// connection in the other studies, which show the individual construction pieces.
 function printKitSocket(ctx) {
   const { minWall, clearance } = ctx;
-  return { depth: 2.8 * minWall, half: 1.8 * minWall, height: minWall,
+  return { depth: 2.8 * minWall, half: ctx.detail === 'assembly' ? .95 * printDockHalfWidth(ctx) : 1.8 * minWall, height: minWall,
     roof: minWall, allowance: clearance / 2 };
+}
+
+function printDockSocketRim({ model, mm, minWall, clearance }, socket) {
+  return Math.max(mm(model.r) + minWall, mm(model.R) - socket.depth - clearance);
 }
 
 function printFloorBounds(ctx, floor) {
@@ -229,7 +236,7 @@ function printCoreInterior(ctx, floor, roof, top, next, roomUses, climbing, slid
       wallRuns.get(key).rooms.push(room);
     }
     for (const [windowIndex, window] of windows.entries())
-      if (window.projection) bays.push({ index, windowIndex, room, window,
+      if (window.projection || ctx.filamentKit) bays.push({ index, windowIndex, room, window,
         sill: keepHeight(window.bottom), head: keepHeight(window.top) });
   }
   const clearArcs = atriumHeatClearArcs(model, floor);
@@ -263,7 +270,7 @@ function printAtriumWallPanels(ctx, floor, suffix, angles, levels, mask, wrapped
     const triangles = printBuildingCells(1,angles.length-1,heights,point,
       (_,row,level)=>groups[row][level]===index,true,wrapped);
     ctx.add(`atrium-wall-l${floor+1}-s${suffix}-${part}`,'Atrium walls',
-      `Level ${floor+1} · atrium wall ${suffix}.${part}`,triangles,{assembly,
+      `Level ${floor+1} · atrium wall ${suffix}.${part}`,triangles,{assembly, material: ctx.filamentKit ? 'wood' : undefined,
         notes:['Print this piece in the atrium wall filament. Match its level and sector to the core.',
           'Seat the base on the floor slab. Dry-fit the face and neighboring pieces before stacking the next level.']});
   }
@@ -282,7 +289,7 @@ function printBuildingRing(ctx, floor, active, cuts, grid, roomUses, climbing, s
     lining = !roof && detail!=='structure',
     wallBack = inner+minWall, linerSeat = wallBack+clearance/2,
     linerHead = next-Math.min(clearance/2,Math.max(0,next-top-minWall)),
-    rim = Math.max(inner + minWall, outer - socket.depth - clearance),
+    rim = printDockSocketRim(ctx, socket),
     supportZones = grid.axes.flatMap((axis) => ['inner', 'outer'].flatMap((side) => {
       if (!axis.active[side] && !(axis.lintel[side] && floor + 1 >= model.lobby.levels)) return [];
       const radius = mm(grid[side]), half = Math.max(minWall, mm(coreColumnSize(grid, model.crane, axis, side))) / 2,
@@ -367,7 +374,7 @@ function printBuildingRing(ctx, floor, active, cuts, grid, roomUses, climbing, s
       const tag = roof ? 'roof' : `level-${floor + 1}`,
         suffix = `${segment + 1}${slices > 1 ? '-' + (stripe + 1) : ''}`;
       ctx.add(`core-${tag}-${suffix}`, 'Core', `${roof ? 'Roof ring' : 'Level ' + (floor + 1)} · sector ${suffix}`, triangles,
-        { assembly: printBuildingRotate(heading),
+        { assembly: printBuildingRotate(heading), material: ctx.filamentKit ? 'ring' : undefined,
           notes: ['Lay the floor slab on the bed. Dry fit adjacent sector edges before joining.',
             ...(roof ? ['The atrium opening stays clear of printed glazing.'] : ['Use the numbered floor and sector for assembly.'])] });
       if (lining && stripe===0) {
@@ -387,7 +394,39 @@ function printBuildingRing(ctx, floor, active, cuts, grid, roomUses, climbing, s
   for (const bay of bays) printCoreWindowBay(ctx, bay);
 }
 
-function printCoreWindowBay(ctx, { index, windowIndex, room, window, sill, head }) {
+function printCoreWindowFrame(ctx, { index, windowIndex, room, window, sill, head }) {
+  const { model, mm, minWall, clearance, add } = ctx,
+    point = coreOutline(model)?.point ?? ((r, a, y) => [r * Math.cos(a), y, r * Math.sin(a)]),
+    [left, right] = [window.start, window.end].map(a => point(room.r, a, 0)).map(([x, y, z]) => [mm(x), -mm(z), mm(y)]),
+    across = unit(sub(right, left)), inward = cross(across, [0, 0, 1]), back = drawingMix(left, right, .5),
+    w = Math.hypot(...sub(right, left)), h = head - sill, trim = .40, bar = minWall,
+    rx = w / 2 + trim, ry = h / 2 + trim,
+    divisions = window.style === 'picture' ? [.23, .77] : window.style === 'ribbon' ? [.34, .67]
+      : window.style === 'clerestory' ? [.5] : [],
+    vertical = divisions.map(fraction => (fraction - .5) * w).filter(x => Math.abs(x) < rx - 2 * bar),
+    transom = window.style === 'tall' && h > 6 ? h * .15 : null,
+    x = printBuildingStations(-rx, rx, Infinity, [-rx + bar, rx - bar, ...vertical.flatMap(u => [u - bar / 2, u + bar / 2])]),
+    y = printBuildingStations(-ry, ry, Infinity, [-ry + bar, ry - bar,
+      ...(transom == null ? [] : [transom - bar / 2, transom + bar / 2])]),
+    id = `atrium-frame-l${room.f + 1}-r${index + 1}-${windowIndex + 1}`;
+  if (w < 2 * bar || h < 2 * bar) return;
+  const triangles = printBuildingCells(x.length - 1, y.length - 1, 1,
+    (i, j, k) => [x[i], y[j], k * minWall], (i, j) => {
+      const u = (x[i] + x[i + 1]) / 2, v = (y[j] + y[j + 1]) / 2;
+      return i === 0 || i === x.length - 2 || j === 0 || j === y.length - 2 ||
+        vertical.some(at => Math.abs(u - at) < bar / 2) || transom != null && Math.abs(v - transom) < bar / 2;
+    });
+  add(id, 'Atrium window frames', `Level ${room.f + 1} · ${window.style} atrium window · room ${index + 1}`, triangles, {
+    material: 'silver-silk', keepPrintOrientation: true,
+    assembly: ([u, v, w]) => [back[0] + u * across[0] + (w + clearance / 2) * inward[0],
+      back[1] + u * across[1] + (w + clearance / 2) * inward[1], (sill + head) / 2 + v],
+    notes: ['Print flat. Tack the top and jambs to the atrium face of the matching numbered opening.']
+  });
+}
+
+function printCoreWindowBay(ctx, opening) {
+  const { index, windowIndex, room, window, sill, head } = opening;
+  if (!window.projection) return printCoreWindowFrame(ctx, opening);
   const { model, minWall, mm, clearance, inserts, add } = ctx,
     point = coreOutline(model)?.point ?? ((r, a, y) => [r * Math.cos(a), y, r * Math.sin(a)]),
     [left, frontLeft, frontRight, right] = coreRoomBayFaces(room.r, window, point).map(([x, y, z]) => [mm(x), -mm(z), mm(y)]),
@@ -416,6 +455,7 @@ function printCoreWindowBay(ctx, { index, windowIndex, room, window, sill, head 
     notes.push('Seat the front pane in the 1 mm acrylic rebate.');
   } else inner.push([depth, rect(shift, face - 2 * minWall, height - 2 * minWall)]);
   add(id, 'Atrium window bays', label, printAtriumSleeve(outer, inner), { notes,
+    ...(ctx.filamentKit ? { material: 'silver-silk', keepPrintOrientation: true } : {}),
     assembly: ([u, v, w]) => [back[0] + u * across[0] + w * inward[0], back[1] + u * across[1] + w * inward[1],
       (sill + head) / 2 + v] });
 }
@@ -424,11 +464,11 @@ function printDockShape(ctx, slot) {
   const { model, mm, minWall, clearance } = ctx, socket = printKitSocket(ctx),
     sourceRadius = mm(dockFootRadius(model)),
     face = mm(coreBoundaryRadius(model, model.R, slot.angle)) - sourceRadius,
-    rim = Math.max(mm(model.r) + minWall, mm(model.R) - socket.depth - clearance),
+    rim = printDockSocketRim(ctx, socket),
     tongueEnd = mm(coreBoundaryRadius(model, rim / mm(1), slot.angle)) - sourceRadius + clearance / 2,
     floor = printFloorBounds(ctx, slot.f), low = floor.socketBottom + socket.allowance;
   return { socket, sourceRadius, seat: face + 0.06, tongueEnd, low, deck: floor.top - low,
-    width: mm(MODULE.width) / 2 - clearance / 2, length: mm(MODULE.depth) };
+    width: printDockHalfWidth(ctx), length: mm(MODULE.depth) };
 }
 
 function printDockTray(ctx, slot, id) {
@@ -451,10 +491,38 @@ function printDockTray(ctx, slot, id) {
           Math.abs(center) > width - planter - .45;
       });
   ctx.add(id, planted ? 'Gardens' : 'Dock supports', `Level ${slot.f + 1} · bay ${slot.j + 1} · ${planted ? 'garden deck' : slot.use === 'balcony' || slot.siteCanalLookout ? 'balcony deck' : 'docking tray'}`,
-    triangles, { assembly: printBuildingLocalAxis(sourceRadius, slot.angle, low),
-      notes: ['Print on the flat underside. Slide the narrow tongue into the matching core-rim socket.',
+    triangles, { assembly: printBuildingLocalAxis(sourceRadius, slot.angle, low), material: ctx.filamentKit ? 'ring' : undefined,
+      notes: ['Print on the flat underside. Slide the tongue into the matching core-rim socket.',
         planted ? 'The three raised planters on each side print with the deck. The centre stays clear.' :
-          'Seat the module on the flat tray. Leave the tongue unglued for removal.'] });
+          'Leave the tongue unglued for removal.'] });
+}
+
+// Reproduce the assembled socket, including its curved or faceted sides, on a
+// small part so bridge sag and elephant's foot can be checked before a floor.
+function printDockFitSample(ctx, slot) {
+  const { model, mm, minWall, clearance, add } = ctx,
+    { socket, width, deck, seat, tongueEnd } = printDockShape(ctx, slot),
+    rim = printDockSocketRim(ctx, socket), outer = mm(model.R),
+    half = Math.atan((socket.half + socket.allowance) / rim), side = 1.6 * minWall / rim,
+    angles = printBuildingStations(-half - side, half + side, Math.min(.065, 7 / outer), [-half, half]),
+    radii = [rim - minWall * 1.8, rim, outer],
+    levels = [0, minWall, minWall + socket.height + clearance, minWall + socket.height + clearance + socket.roof],
+    female = printBuildingCells(2, angles.length - 1, 3, (i, j, k) => {
+      const angle = angles[j], radius = mm(coreBoundaryRadius(model, radii[i] / mm(1), slot.angle + angle));
+      return [radius * Math.cos(angle) - outer, radius * Math.sin(angle), levels[k]];
+    }, (i, j, k) => !(i === 1 && k === 1 && Math.abs((angles[j] + angles[j + 1]) / 2) < half)),
+    length = [tongueEnd, seat, seat + 6], across = [-width, -socket.half, socket.half, width],
+    heights = [0, socket.height, deck],
+    male = printBuildingCells(2, 3, 2, (i, j, k) => [length[i], across[j], heights[k]],
+      (i, j, k) => i === 1 || j === 1 && k === 0),
+    fit = `The ${(2 * socket.half).toFixed(2)} × ${socket.height} mm tongue has ${clearance} mm total fit clearance.`;
+  add('dock-socket-fit-test', 'Test pieces', 'Dock socket fit sample', female,
+    { guide: true, material: 'ring', notes: [fit,
+      'Print both samples on their supplied flat faces with the core filament and layer settings.',
+      'After cooling, slide the tongue into the rim. Remove bridge strands and correct elephant’s foot before printing full floors.'] });
+  add('dock-tongue-fit-test', 'Test pieces', 'Dock tongue fit sample', male,
+    { guide: true, material: 'ring', notes: [fit,
+      'After cooling, slide the broad tongue into the socket sample. It should move with light hand pressure.'] });
 }
 
 function printModuleTop(form, normalized, station) {
@@ -483,14 +551,39 @@ function printModulePane(ctx, form) {
     height: head - sill - clearance, seat: mm(front) - rebate, recess: mm(front) - rebate - relief };
 }
 
-// Combine the dock and shell for a simpler model while keeping the same removable tongue.
-function printMassingModule(ctx, slot, id, form, label) {
+const PRINT_MODULE_FORMS = {
+  flat: 'flat', bevel: 'flat', sawtooth: 'flat', stepped: 'flat',
+  gable: 'gable', cabin: 'gable', gambrel: 'gable', hip: 'gable',
+  shed: 'shed', saltbox: 'shed', butterfly: 'shed', clerestory: 'shed', lantern: 'shed', folded: 'shed',
+  vault: 'vault', streamliner: 'vault'
+};
+
+function printAssemblyModuleForm(model, slot, material) {
+  const seed = dockDesignSeed(model.seed ?? state.seed, slot),
+    source = material.unique ? material.form.kind : PROGRAM_MODULE_FORM[material.program],
+    kind = PRINT_MODULE_FORMS[source] ?? 'flat';
+  return moduleEnvelope(kind, material.form.length, random(seed ^ 0x71023be3), true,
+    random(seed ^ 0xc12c3703)() < .5 ? -1 : 1);
+}
+
+function printModuleInsert(ctx, id, label, pane) {
+  ctx.inserts.push({ id: `insert-${id}`, label: `${label} · front panel`, partId: id,
+    shape: [[0, 0], [pane.width, 0], [pane.width, pane.height], [0, pane.height]], thickness: 1,
+    notes: 'Flat acrylic. The printed rebate includes the selected clearance. Test a cut against its matching module before batch cutting.' });
+}
+
+// Share the chassis and enclosure faces so the whole cassette exports as one solid.
+function printDockModule(ctx, slot, id, form, label, pane) {
   const { mm, minWall } = ctx,
     { socket, sourceRadius, seat, tongueEnd, low, deck, width, length } = printDockShape(ctx, slot),
-    x = printBuildingStations(tongueEnd, length, Infinity, [seat, ...form.stations.map(mm)]),
+    bodyLength = mm(form.length),
+    x = printBuildingStations(tongueEnd, length, Infinity,
+      [seat, ...form.stations.map(mm), ...(pane ? [pane.seat, pane.recess] : [])]),
     key = socket.half / width,
-    y = printBuildingStations(-1, 1, Infinity, [-key, key, ...form.profile.map(([across]) => across)]),
-    levels = [0, socket.height, deck, deck + minWall],
+    y = printBuildingStations(-1, 1, Infinity, [-key, key, ...form.profile.map(([across]) => across),
+      ...(pane ? [-pane.outer, -pane.inner, pane.inner, pane.outer] : [])]),
+    levels = [0, socket.height, deck, ...(pane ? [pane.low, pane.innerLow, pane.innerHigh, pane.high] : [minWall])
+      .map(height => deck + height)],
     triangles = printBuildingCells(x.length - 1, y.length - 1, levels.length,
       (i, j, k) => {
         const station = clamp(x[i] / mm(1), 0, form.length),
@@ -500,26 +593,35 @@ function printMassingModule(ctx, slot, id, form, label) {
       }, (i, j, k) => {
         if (i === 0) return k === 0 && Math.abs((y[j] + y[j + 1]) / 2) < key;
         if (k < 2) return true;
-        const center = (x[i] + x[i + 1]) / 2;
-        return center > 0 && center < mm(form.length);
+        const center = (x[i] + x[i + 1]) / 2, across = Math.abs((y[j] + y[j + 1]) / 2);
+        if (center <= 0 || center >= bodyLength) return false;
+        if (!pane) return true;
+        if (center > pane.seat && across < pane.outer && k >= 3 && k <= 5) return false;
+        return !(center > pane.recess && across < pane.inner && k === 4);
       });
+  const notes = ['Print on the flat underside. The module, dock and tongue are one piece.',
+    'Slide the tongue into the matching numbered core bay. Leave it unglued for removal.'];
+  if (pane) {
+    notes.push('Dry-fit the matching 1 mm acrylic panel in the front rebate.');
+    printModuleInsert(ctx, id, label, pane);
+  }
   ctx.add(id, 'Modules', label, triangles, { assembly: printBuildingLocalAxis(sourceRadius, slot.angle, low),
-    notes: ['Print on the flat underside. The module, chassis and docking tongue are one piece.',
-      'Slide the tongue into the matching numbered core bay. Leave it unglued for removal.'] });
+    material: ctx.filamentKit ? 'ring' : undefined, notes });
 }
 
 function printBuildingModule(ctx, slot, id, usePane) {
   const { model, mm, assignments } = ctx,
-    material = moduleMaterialSelection(model, slot, assignments ?? {}, state.seed),
-    { form } = material,
+    material = moduleMaterialSelection(model, slot, assignments ?? {}, model.seed ?? state.seed),
+    assembly = ctx.detail === 'assembly',
+    form = assembly ? printAssemblyModuleForm(model, slot, material) : material.form,
     program = slot.p === EMPTY ? 'Commercial / retail' : P[slot.p].name,
-    label = `Level ${slot.f + 1} · bay ${slot.j + 1} · ${program}`;
-  if (ctx.detail === 'massing') {
-    printMassingModule(ctx, slot, id, form, label);
-    return false;
+    label = `Level ${slot.f + 1} · bay ${slot.j + 1} · ${program}${assembly ? ` · ${form.kind} dock cassette` : ''}`,
+    pane = usePane ? printModulePane(ctx, form) : null;
+  if (ctx.detail !== 'structure') {
+    printDockModule(ctx, slot, id, form, label, pane);
+    return Boolean(pane);
   }
-  const pane = usePane ? printModulePane(ctx, form) : null,
-    x = printBuildingStations(0, mm(form.length), Infinity, [...form.stations.map(mm), ...(pane ? [pane.seat, pane.recess] : [])]),
+  const x = printBuildingStations(0, mm(form.length), Infinity, [...form.stations.map(mm), ...(pane ? [pane.seat, pane.recess] : [])]),
     y = printBuildingStations(-1, 1, Infinity,
       [...form.profile.map(([point]) => point), ...(pane ? [-pane.outer, -pane.inner, pane.inner, pane.outer] : [])]),
     z = pane ? [0, pane.low, pane.innerLow, pane.innerHigh, pane.high] : [0],
@@ -537,9 +639,7 @@ function printBuildingModule(ctx, slot, id, usePane) {
     notes = ['Print on the solid flat underside. Place on the matching docking tray.'];
   if (pane) {
     notes.push('Fit the matching flat 1 mm acrylic panel in the shallow front rebate. The deeper recess reads as the interior opening.');
-    ctx.inserts.push({ id: `insert-${id}`, label: `${label} · front panel`, partId: id,
-      shape: [[0, 0], [pane.width, 0], [pane.width, pane.height], [0, pane.height]], thickness: 1,
-      notes: 'Flat acrylic. The printed rebate includes the selected clearance. Test a cut against its matching module before batch cutting.' });
+    printModuleInsert(ctx, id, label, pane);
   }
   ctx.add(id, 'Modules', label, triangles,
     { assembly: printBuildingLocalAxis(mm(dockFootRadius(model)), slot.angle, printFloorBounds(ctx, slot.f).top),
@@ -589,15 +689,19 @@ function planPrintBuilding(ctx) {
   for (const slot of slots) {
     const key = `l${slot.f + 1}-b${slot.j + 1}`,
       enclosed = slot.p !== EMPTY || slot.use === 'retail';
-    if (!enclosed || detail !== 'massing') printDockTray(ctx, slot, `dock-${key}`);
+    if (!enclosed || detail === 'structure') printDockTray(ctx, slot, `dock-${key}`);
     if (!enclosed) continue;
     const canGlaze = detail !== 'massing' && !glazed.has(slot.p);
     if (printBuildingModule(ctx, slot, `module-${key}`, canGlaze)) glazed.add(slot.p);
   }
+  if (ctx.filamentKit && detail === 'assembly' && slots.length) {
+    printDockFitSample(ctx, slots[0]);
+    instructions.push('Print the dock tongue and socket samples first in the core filament. Cool, clear loose bridge strands, and dry-fit before printing complete floor sectors.');
+  }
   instructions.push('Join the numbered base tiles, then assemble core sectors by level. Leave the mast receiver opening clear.',
-    detail === 'massing'
-      ? 'Trial-fit each one-piece module in its matching indexed bay before gluing the core tiers together.'
-      : 'Docking trays share the indexed bay numbers on each floor. Trial-fit the tongue before attaching the module to its tray.',
+    detail === 'structure'
+      ? 'Docking trays share the indexed bay numbers on each floor. Trial-fit the tongue before attaching the module to its tray.'
+      : 'Slide each one-piece module and dock cassette into its numbered core bay. Trial-fit a tongue before joining the core tiers.',
     'Adjacent core sectors meet at flat seams. Use removable tape to register a level during dry fit.',
     'The core kit thickens thin slab edges and support details to the selected printable wall thickness.');
   if (roomUses) instructions.push('Fit the numbered atrium window bays, exposed heat pipes and climbing panels while the inside faces are accessible. The smallest bays print as openings.');

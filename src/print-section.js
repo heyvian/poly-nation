@@ -18,7 +18,7 @@ function printSectionPlanes(model, mm, { direction, side }, parts) {
   // Keep the cut within 0.08 print mm of the requested plane, between mesh
   // vertices. A vertex exactly on the plane can leave a pinched cut boundary.
   for (const { triangles, assembly, options } of parts) {
-    if (options.guide) continue;
+    if (options.guide || options.keepWhole) continue;
     for (const face of triangles) for (const vertex of face) {
       const signed = dot(assembly(vertex), normal);
       if (Math.abs(signed) < nominal) near.add(signed);
@@ -93,10 +93,10 @@ function printSectionCap(edges, polygons) {
   return fill;
 }
 
-function printClipSection(triangles, assembly, section) {
+function printClipSection(triangles, assembly, section, keepPrintOrientation = false, limit = PRINT_LIMIT, remnant = 0) {
   const points = printTransform(triangles, p => section.project(assembly(p))),
     { min, max } = printBounds(points);
-  if (max[2] <= 0) return null;
+  if (max[2] <= remnant) return null;
   if (min[2] >= 0) return { triangles, assembly, clipped: false };
   const edges = [], polygons = [];
   for (const face of points) {
@@ -116,10 +116,10 @@ function printClipSection(triangles, assembly, section) {
     if (seam.length && !printSamePoint(seam[0], seam[1])) edges.push(seam);
   }
   const clipped = printSectionCap(edges, polygons), bounds = printBounds(clipped);
-  if (sub(bounds.max, bounds.min).every(axis => axis <= PRINT_LIMIT + 1e-6))
+  if (!keepPrintOrientation && sub(bounds.max, bounds.min).every(axis => axis <= limit + 1e-6))
     return { triangles: clipped, assembly: section.place, clipped: true, cutFaceOnBed: true };
-  // Large tiles can exceed their bed envelope when rotated onto the section
-  // face. Their original orientation keeps the flat underside on the bed.
+  // Keep fitted assemblies in their original bed orientation. Large pieces
+  // can also exceed their envelope when rotated to the cut face.
   const origin = assembly([0, 0, 0]), axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(p => sub(assembly(p), origin));
   return { triangles: printTransform(clipped, p => axes.map(axis => dot(sub(section.place(p), origin), axis))),
     assembly, clipped: true };

@@ -2,6 +2,7 @@
 
 // Keep parts within a 248 mm envelope that leaves room inside the X1 Carbon build volume.
 const PRINT_LIMIT = 248;
+const PRINT_MINI_LIMIT = 174;
 const PRINT_DETAILS = ['massing', 'assembly', 'structure'];
 const PRINT_SCALES = [100, 150, 200, 250, 300, 400, 500];
 const printPolar = (radius, angle) => [radius * Math.cos(angle), -radius * Math.sin(angle)];
@@ -69,9 +70,10 @@ function printMeshChecks(faces, id) {
   return { components: shellVolumes.size, overhangFaces };
 }
 
-function generatePrintKit(model, { denominator = 200, detail = 'massing', section: cut = null } = {}, assignments = {}) {
+function generatePrintKit(model, { denominator = 200, detail = 'massing', section: cut = null,
+  filamentKit = false, bedLimit: limit = PRINT_LIMIT } = {}, assignments = {}) {
   if (!PRINT_SCALES.includes(denominator) || !PRINT_DETAILS.includes(detail)) throw Error('Choose a listed scale and detail level.');
-  const limit = PRINT_LIMIT, minWall = 1.2, clearance = 0.35,
+  const minWall = 1.2, clearance = 0.35,
     parts = [], pendingParts = [], ids = new Set(), warnings = [], instructions = [], inserts = [],
     identity = p => p, mm = metres => metres * 1000 / denominator;
   function add(id, group, label, triangles, { assembly = identity, notes = [], guide = false, material,
@@ -88,12 +90,14 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
     if (![...origin, ...axes.flat()].every(Number.isFinite) || Math.abs(dot(x, cross(y, z)) - 1) > 1e-5 ||
         axes.some(axis => Math.abs(dot(axis, axis) - 1) > 1e-5)) throw Error(`${id} has invalid assembly axes.`);
     ids.add(id);
+    if (filamentKit && !material) material = ['Atrium', 'Atrium walls', 'Atrium stairs', 'Atrium guards'].includes(group)
+      ? 'wood' : ['Gantry', 'Rail'].includes(group) ? 'silver-silk' : 'ring';
     const part = { id, group, label, triangles: oriented, size, notes, guide, material, clipped, cutFaceOnBed, placement: { origin, x, y, z },
       assemblyBounds: printBounds(triangles, assembly), ...checks };
     parts.push(part);
     return part;
   }
-  const ctx = { model, denominator, detail, mm, limit, minWall, clearance, section: cut,
+  const ctx = { model, denominator, detail, mm, limit, minWall, clearance, section: cut, filamentKit,
     add: cut ? (id, group, label, triangles, options = {}) => {
       pendingParts.push({ id, group, label, triangles, options, assembly: options.assembly ?? identity });
     } : add, warnings, instructions, inserts, assignments };
@@ -103,11 +107,17 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
   let section = null;
   if (cut) {
     planPrintMooringDock(ctx);
+    if (filamentKit) planPrintGantry(ctx);
     let failure;
     for (const plane of printSectionPlanes(model, mm, cut, pendingParts)) {
       try {
         for (const { id, group, label, triangles, options, assembly } of pendingParts) {
-          const result = printClipSection(triangles, assembly, plane);
+          const floorDown = filamentKit || options.keepPrintOrientation ||
+            /^(?:core-(?:level-|roof-)|atrium-(?:wall-|floor(?:-|$)))/.test(id),
+            // A tiny edge of a tiled floor can fall inside the half-plane without a printable bed face.
+            remnant = filamentKit && /^atrium-floor-\d/.test(id) ? .10 : 0,
+            result = options.keepWhole || options.guide && filamentKit ? { triangles, assembly, clipped: false }
+              : printClipSection(triangles, assembly, plane, floorDown, limit, remnant);
           if (!result) continue;
           const originalNotes = options.notes ?? [], printNotes = result.cutFaceOnBed
             ? originalNotes.map(note => note.replace(/^(?:Print (?:the crown flat|on|flat|upright)|Lay .+? on the bed)[^.]*\.\s*/, '')).filter(Boolean)
@@ -148,6 +158,7 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
   const placedBounds = parts.filter(part => !part.guide).map(part => [part.assemblyBounds.min, part.assemblyBounds.max]),
     overall = printBounds(placedBounds), dimensions = sub(overall.max, overall.min);
   return { parts, denominator, detail, section, limit, clearance, minWall, warnings, instructions, inserts, dimensions,
+    filamentKit, bed: limit === PRINT_MINI_LIMIT ? 'mini' : 'x1c',
     seed: model.seed ?? state.seed, runway: section ? null : model.crane?.runway ?? null,
     siteLinked: Boolean(model.sitePlan), floors: model.layers.length, slotCount: model.slotN };
 }
