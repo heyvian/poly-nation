@@ -82,6 +82,7 @@ function desktopFinishResolver(placed, assignments) {
       if (layer==='Assembly_Lobby_Chandelier_Lights') return [F.warmPaper,0,false];
       if (layer==='Assembly_Atrium_Accent_Wash') return [F.interiorLightPool,0,false];
       if (layer==='Assembly_Atrium_Accent_Lenses') return [F.warmPaper,0,false];
+      if (layer==='Assembly_Core_Lift_Cab_Light') return [F.warmPaper,0,false];
       if (layer==='Assembly_Atrium_Accent_Housings') return [F.brushed,0,false];
       if (layer==='Climbing_Atrium_Belay_Deck_Surface') return [F.textile,0,false];
       if (/_Bridge_Gathering_(?:Table|Hood)$/.test(layer)) return [F.brushed,0,false];
@@ -212,7 +213,8 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
           (layer === 'Reference' && kind !== 'solid')) continue;
       const movement = /^(Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|Core_Room_Door|Module_Private_Door|(?:Module|Lobby)_Auto_Door)|Desktop_Swing_(?:Crown|Chain|Seat))$/.exec(layer),
         part = group.cyclePart ?? group.nativeMotion,
-        binding = part ? 'Desktop_Motion' : movement?.[1] ?? '',
+        binding = part ? 'Desktop_Motion' : layer === 'Assembly_Core_Lift_Cab_Light'
+          ? 'Assembly_Core_Lift_Cab' : movement?.[1] ?? '',
         label = part ?? name, cycleDoor = group.cyclePart && layer === 'Assembly_Module_Private_Door'
           ? `${layer}/${name}/${part}` : '',
         physical = !binding || binding === 'Assembly_Module_Private_Door' || binding === CORE_ROOM_DOOR ||
@@ -554,6 +556,9 @@ async function bakeDesktopProject() {
       weather:{...exportSiteWeather(mesh),...(district && {terrainDatum:plan.terrain.datum})},
       ...(soundscape && {soundscape}),
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
+      liftLights:mesh.groups.filter(group=>group.layer==='Assembly_Core_Lift_Cab').map(({name,pick})=>({
+        binding:'Assembly_Core_Lift_Cab/'+name, position:point(pick.liftCabLight)
+      })),
       move:move.concat(roomDoors), moving, swing, ...(swingStair && {swingStair}), finishes, occupied,
       people:mesh.nativePeople ?? [], ...(life && {life}),
       ...(placed.greenhouse && placed.feature.ride?.roofPitch && { atriumDaylight: {

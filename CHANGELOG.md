@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.68 and web
+
+- Fit warm ceiling diffusers in both lift cabs. The light follows the moving cab and illuminates its lining, floor and doors.
+- Use temporal upscaling and half-resolution global illumination in Ultra. Limit distant low-rise blocks and the sun-shadow range in Ultra Explore, and keep moving geometry out of the indirect light bake.
+
 ## Studio 1.0.67 and web
 
 - Rebuild the tower-swing stair tread and riser as one surface. Give Studio's walking controller a continuous floor across each flight and its landings.

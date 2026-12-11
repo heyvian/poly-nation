@@ -77,7 +77,9 @@ func start(summer: Node3D, winter: Node3D) -> void:
 			child.layers = season_layer
 	base.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	for pane in panes:
+		pane.scaling_3d_mode = base.scaling_3d_mode
 		pane.scaling_3d_scale = minf(.90,base.scaling_3d_scale)
+		pane.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if base.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2 else Viewport.SCREEN_SPACE_AA_FXAA
 		pane.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	laid_out = Vector2i.ZERO
 	show()

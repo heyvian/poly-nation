@@ -715,6 +715,7 @@ func open() -> void:
 	viewport.use_taa = main.use_taa
 	viewport.msaa_3d = main.msaa_3d
 	viewport.screen_space_aa = main.screen_space_aa
+	viewport.scaling_3d_mode = main.scaling_3d_mode
 	viewport.scaling_3d_scale = main.scaling_3d_scale
 	main.disable_3d = true
 	main_screen.hide()
@@ -827,6 +828,7 @@ func reset_playback_camera() -> void:
 	viewport.use_taa = main_view.get_viewport().use_taa
 	viewport.msaa_3d = main_view.get_viewport().msaa_3d
 	viewport.screen_space_aa = main_view.get_viewport().screen_space_aa
+	viewport.scaling_3d_mode = main_view.get_viewport().scaling_3d_mode
 	viewport.scaling_3d_scale = main_view.get_viewport().scaling_3d_scale
 	set_programme_legend([])
 	for tag in exchange_tags:

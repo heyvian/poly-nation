@@ -513,7 +513,7 @@ function siteAssemblyMesh(
     if (group.cyclePart) mesh.groups.at(-1).cyclePart = group.cyclePart;
     // Preserve the fitted crossing and attachment geometry. The floor and
     // structure still get the canal cut, including the inscribed atrium rim.
-    const fittedAtriumDetail = /^(?:Infinite_Rinse_(?:Atrium_Heat_|Pool_(?:Supply|Return)$)|(?:Assembly_)?Atrium_(?:Edge_Railings_|Canal_Stair_)|Assembly_(?:Atrium_Sconce_Timber_Shades|Core_Lift_(?:Glass_Block|Frame|Leaf|Cab(?:_Door)?))$)/.test(group.layer);
+    const fittedAtriumDetail = /^(?:Infinite_Rinse_(?:Atrium_Heat_|Pool_(?:Supply|Return)$)|(?:Assembly_)?Atrium_(?:Edge_Railings_|Canal_Stair_)|Assembly_(?:Atrium_Sconce_Timber_Shades|Core_Lift_(?:Glass_Block|Frame|Leaf|Cab(?:_Door|_Light)?))$)/.test(group.layer);
     const protectElevatedParts = (group.layer.startsWith('Atrium_Solar_Fin') ||
       supportPlan?.groundCanalBridge && group.layer === 'Infinite_Rinse_Atrium_Crossing' ||
       fittedAtriumDetail ||

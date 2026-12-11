@@ -32,7 +32,7 @@ function exploreGround(mesh, visitors = false) {
     if (group.cyclePart && !group.cyclePart.startsWith(GANTRY_CYCLE_MODULE)) continue;
     if (decoration.test(layer) && !/^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/.test(layer)) continue;
     // The lift trip keeps the visitor inside its car. Winter module doors open on approach.
-    if (layer === CORE_ROOM_DOOR || /^Assembly_(?:Core_Lift_Cab(?:_Door)?|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
+    if (layer === CORE_ROOM_DOOR || /^Assembly_(?:Core_Lift_Cab(?:_Door|_Light)?|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
     const deckGlass = layer === 'Assembly_Atrium_Walkway_Glass',
       stairs = visitors && /Stair|(?:^|_)Steps(?:_|$)/i.test(layer),
       basin = visitors && /^Atrium_(?:Filter_(?:Water|Bed_Media)|Bathing_(?:Water|Pool_Ceramic))$/.test(layer),

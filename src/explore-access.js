@@ -88,12 +88,12 @@ function drawLiftGlassBlocks(mesh, { q, name, window, underside }, height) {
 function drawCoreLiftCab(mesh, lift) {
   const { q, radius, depth, width, base, window } = lift, { point } = craneFrame(mesh, q.end),
     floor = rgb('#a49379'), lining = rgb('#a9b6ae'), trim = rgb('#4d665d'), lamp = rgb('#f1d5a2'),
-    height = 2.38;
+    height = 2.38, light = point(radius, window.along, base + height - .065);
   const panel = (offset, along, bottom, span, h, thickness, color) => {
     const [x, y, z] = point(radius + offset, along, base + bottom);
     mesh.box(x, y, z, thickness, h, span, q.end, color);
   };
-  mesh.mark('Assembly_Core_Lift_Cab', String(q.block));
+  mesh.mark('Assembly_Core_Lift_Cab', String(q.block), { liftCabLight: light });
   panel(0, -depth / 2 - 0.04, -0.13, width, 0.13, depth - 0.08, floor);
   panel(0, -depth / 2 - 0.04, height, width, 0.13, depth - 0.08, trim);
   panel(0, -depth + 0.05, 0, width, height, 0.10, lining);
@@ -118,11 +118,13 @@ function drawCoreLiftCab(mesh, lift) {
   panel(width / 2 - 0.117,-0.47,1.02,0.07,0.57,0.25,trim);
   for (let i = 0; i < 6; i++) panel(width / 2 - 0.157,-0.51+(i%2)*0.076,
     1.10+Math.floor(i/2)*0.105,0.013,0.036,0.043,lamp);
-  panel(0, -depth / 2, height - 0.047, width * 0.51, 0.048, depth * 0.39, lamp);
   // These steel leaves travel with the cab. The separate shaft doors stay at each landing.
   panel(0, -0.19, 2.22, lift.opening, height - 2.22, 0.11, trim);
+  panel(0, window.along, height - .044, width * .64, .044, depth * .51, trim);
+  mesh.mark('Assembly_Core_Lift_Cab_Light', String(q.block));
+  panel(0, window.along, height - .047, width * .60, .012, depth * .47, rgb('#fff3db'));
   for (const side of [-1, 1]) {
-    mesh.mark('Assembly_Core_Lift_Cab_Door', q.block + '/' + side);
+    mesh.mark('Assembly_Core_Lift_Cab_Door', q.block + '/' + side, { liftCabLight: light });
     panel(side * lift.opening / 4, -0.205, 0.008, lift.opening / 2 - 0.007, 2.207, 0.066, lining);
     panel(side * 0.048, -0.244, 0.09, 0.018, 2.06, 0.015, trim);
   }
@@ -134,7 +136,7 @@ function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
   const { mesh, placed } = scene, parts = new Map();
   for (const [i, group] of mesh.groups.entries()) {
     const { layer, name } = group;
-    if (layer !== CORE_ROOM_DOOR && !/^Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Door)|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
+    if (layer !== CORE_ROOM_DOOR && !/^Assembly_(?:Core_Lift_(?:Leaf|Cab|Cab_Light|Cab_Door)|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
     const buffers = ['solid','glass'].flatMap(kind => {
       const start = group[kind], end = mesh.groups[i + 1]?.[kind] ?? mesh[kind].length;
       if (start === end) return [];
@@ -239,6 +241,7 @@ function prepareExploreAccess(scene, graph, toWorld, ground, gl, renderer) {
   function moveCab(bank, y) {
     bank.y = y;
     shift('Core_Lift_Cab', bank.id, 0, y - bank.base, 0);
+    shift('Core_Lift_Cab_Light', bank.id, 0, y - bank.base, 0);
     for (const side of [-1,1]) shift('Core_Lift_Cab_Door', bank.id + '/' + side, 0, y - bank.base, 0);
   }
   const byName = new Map(stops.map(stop=>[stop.name,stop]));

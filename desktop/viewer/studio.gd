@@ -23,12 +23,13 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-10-swing-stair"
+const SCENE_CACHE_EPOCH = "2026-12-10-lift-cab-lights"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
 const BACKGROUND_FPS := 12
 const SMOOTH_PIXELS := 1100000.0
+const ULTRA_PIXELS := 2350000.0
 const SMOOTH_CROWD_STEP := 1.0/30.0
 const PRESENTATION_PREP_SLICE_USEC := 4000
 const EYE = 1.64
@@ -300,7 +301,7 @@ func _make_world() -> void:
 	sky.ssao_intensity = 1.5
 	sky.ssil_radius = 1.85
 	sky.ssil_intensity = 0.74
-	sky.ssr_max_steps = 52
+	sky.ssr_max_steps = 44
 	sky.ssr_depth_tolerance = 0.26
 	# A subtle depth haze ties the river terrain and distant skyline together.
 	sky.fog_density = 0.00068
@@ -344,7 +345,6 @@ func _quality(setting: int) -> void:
 	sky.glow_enabled = setting > 0
 	sky.glow_intensity = 0.19
 	sky.fog_enabled = setting > 0 or float(weather.preset.get("haze",0)) > .20
-	_camera_antialiasing()
 	_update_render_scale()
 	_apply_shadow_profile()
 	_apply_city_ranges()
@@ -376,10 +376,24 @@ func _toggle_sound() -> void:
 func _update_render_scale() -> void:
 	var size := get_window().size
 	var pixels := maxf(float(size.x)*float(size.y),1.0)
-	var scale := clampf(sqrt(SMOOTH_PIXELS/pixels),.25,.82) if current_quality == 0 else 1.0
-	get_viewport().scaling_3d_scale = scale
+	var smooth := current_quality == 0
+	var upscale := current_quality == 2 and not photo.active and RenderingServer.get_rendering_device() != null
+	var scale := 1.0
+	if smooth:
+		scale = clampf(sqrt(SMOOTH_PIXELS/pixels),.25,.82)
+	elif upscale:
+		scale = clampf(sqrt(ULTRA_PIXELS/pixels),.35,.85)
+	var viewport := get_viewport()
+	viewport.use_taa = not smooth and not upscale
+	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if upscale else Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.scaling_3d_scale = scale
+	viewport.msaa_3d = Viewport.MSAA_DISABLED
+	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if smooth else Viewport.SCREEN_SPACE_AA_DISABLED
 	if presentation.active:
+		presentation.viewport.scaling_3d_mode = viewport.scaling_3d_mode
 		presentation.viewport.scaling_3d_scale = scale
+		presentation.viewport.use_taa = viewport.use_taa
+		presentation.viewport.screen_space_aa = viewport.screen_space_aa
 
 func _refresh_window_budget() -> void:
 	var window := get_window()
@@ -396,12 +410,6 @@ func _refresh_window_budget() -> void:
 	if render_suspended != suspend:
 		render_suspended = suspend
 		RenderingServer.render_loop_enabled = not suspend
-
-func _camera_antialiasing() -> void:
-	var smooth := current_quality == 0
-	get_viewport().use_taa = not smooth
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if smooth else Viewport.SCREEN_SPACE_AA_DISABLED
 
 func _dialog(title: String, ending: String, select: Callable, saving := false, directory := "") -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -527,12 +535,16 @@ func _toggle_photo() -> void:
 	if photo.active:
 		photo.finish()
 		frame_layer.show()
+		_update_render_scale()
+		_apply_shadow_profile()
 		_apply_city_ranges()
 		return
 	if mode == "Explore":
 		_walk_view()
 	frame_layer.hide()
 	photo.start()
+	_update_render_scale()
+	_apply_shadow_profile()
 	_apply_city_ranges()
 
 func _take_photo() -> void:
@@ -969,6 +981,8 @@ func _verify_native_scene() -> void:
 		if absf(leaf.position.y-(float(top.seat[1])-float(top.base))) > 0.03:
 			_fail("The cabin door did not travel with its car.")
 			return
+	if not _verify_lift_cab_lights():
+		return
 	if not swing.data.is_empty() and swing.data.anchor != null:
 		_change_mode("Explore")
 		walker.position = swing.anchor
@@ -1045,11 +1059,32 @@ func _verify_native_scene() -> void:
 				return
 			_weather_changed(summer_weather)
 	if (not _verify_explore_daylight() or not _verify_photo() or not _verify_module_lights()
-		or not _verify_site_light_pools() or not _verify_weather() or not _verify_city_context()):
+		or not _verify_site_light_pools() or not _verify_weather() or not _verify_city_context() or not _verify_ultra_profile()):
 		return
 	print("NATIVE_READY seed=%d floors=%d modules=%d meshes=%d lifts=%d" % [
 		int(scene_meta.seed), int(scene_meta.floors), int(scene_meta.modules), baked_nodes.size(), access.size()])
 	get_tree().quit(0)
+
+func _verify_lift_cab_lights() -> bool:
+	var fixtures: Array = scene_meta.get("liftLights", [])
+	var moving: Dictionary = scene_meta.moving
+	var cab_bindings := moving.keys().filter(func(key): return str(key).begins_with("Assembly_Core_Lift_Cab/"))
+	if fixtures.size() != cab_bindings.size():
+		_fail("A native lift cab is missing its ceiling light.")
+		return false
+	for fixture: Dictionary in fixtures:
+		var body: MeshInstance3D = baked_nodes[moving[fixture.binding].front()]
+		var light := body.get_node_or_null("LiftCabDownlight") as SpotLight3D
+		if light == null or not light.is_visible_in_tree() or not light.shadow_enabled \
+			or light.spot_range < 2.4 or not (-light.basis.z).is_equal_approx(Vector3.DOWN):
+			_fail("A native lift ceiling light could not light the cabin below it.")
+			return false
+		if light.global_position.distance_to(vec(fixture.position)+body.position) > .001:
+			_fail("A native ceiling light did not follow its lift cab.")
+			return false
+	if not fixtures.is_empty():
+		print("NATIVE_LIFT_LIGHTS %d fitted ceiling lights verified" % fixtures.size())
+	return true
 
 func _verify_swing_stair() -> bool:
 	var stations: Array = scene_meta.get("swingStair", [])
@@ -1146,7 +1181,7 @@ func _verify_city_context() -> bool:
 			_fail("Calgary context could not be hidden or added a collision body.")
 			return false
 		var full_range := float(ranges.get(id,0.0))
-		var walk_range := 2700.0 if current_quality == 0 and full_range in [5700.0,7100.0] else full_range
+		var walk_range: float = [2700.0,full_range,3400.0][current_quality] if full_range in [5700.0,7100.0] else full_range
 		if (walk_range > 0.0 and mesh.visibility_range_end != walk_range
 			or mesh.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF):
 			_fail("Calgary context did not receive its distance limit and shadow settings.")
@@ -1162,6 +1197,27 @@ func _verify_city_context() -> bool:
 		_fail("Calgary context did not restore as visible distant massing.")
 		return false
 	print("NATIVE_CALGARY_CONTEXT %d buildings in %d spatial batches" % [int(context.count),context.nodes.size()])
+	return true
+
+func _verify_ultra_profile() -> bool:
+	var previous_quality := current_quality
+	var previous_mode := mode
+	_change_mode("Explore")
+	_quality(2)
+	var viewport := get_viewport()
+	var live_ok := RenderingServer.get_rendering_device() == null or (
+		viewport.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2 and viewport.scaling_3d_scale <= .851 and not viewport.use_taa)
+	var effects_ok := sky.sdfgi_enabled and sky.ssr_enabled and sun.directional_shadow_max_distance == 175.0
+	_toggle_photo()
+	var photo_ok := photo.active and viewport.scaling_3d_scale == 1.0 and viewport.use_taa \
+		and sun.directional_shadow_max_distance == 350.0
+	_toggle_photo()
+	_quality(previous_quality)
+	_change_mode(previous_mode)
+	if not live_ok or not effects_ok or not photo_ok:
+		_fail("Ultra did not preserve lighting, reflections and native-resolution photography.")
+		return false
+	print("NATIVE_ULTRA indirect light, reflections, live budgets and full resolution photo verified")
 	return true
 
 func _verify_weather() -> bool:
@@ -1574,9 +1630,40 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 	if not prepared:
 		if collision:
 			_add_swing_stair_floor(replacement, result.metadata.get("swingStair", []))
+		# Animated cabs, rides and module exchanges receive ambient light without
+		# contributing transient geometry to the indirect lighting volume.
+		for binding: Array in result.metadata.get("moving",{}).values():
+			for id in binding:
+				var mesh: MeshInstance3D = nodes.get(id)
+				if mesh != null and mesh.gi_mode == GeometryInstance3D.GI_MODE_STATIC:
+					mesh.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
+		_add_lift_cab_lights(nodes,result.metadata)
 		preparing_models.erase(replacement)
 		replacement.set_meta("studio_prepared",true)
 	return nodes
+
+func _add_lift_cab_lights(nodes: Dictionary, metadata: Dictionary) -> void:
+	for fixture: Dictionary in metadata.get("liftLights", []):
+		var cab_nodes: Array = metadata.moving.get(fixture.binding, [])
+		if cab_nodes.is_empty() or not nodes.has(cab_nodes.front()):
+			continue
+		var light := SpotLight3D.new()
+		light.name = "LiftCabDownlight"
+		light.position = vec(fixture.position)
+		light.rotation_degrees.x = -90.0
+		light.light_color = Color("#fff0d8")
+		light.light_energy = 2.3
+		light.light_specular = .23
+		light.spot_range = 2.95
+		light.spot_angle = 64.0
+		light.shadow_enabled = true
+		light.shadow_bias = .07
+		light.shadow_normal_bias = .35
+		light.distance_fade_enabled = true
+		light.distance_fade_begin = 6.0
+		light.distance_fade_shadow = 5.0
+		light.distance_fade_length = 2.0
+		nodes[cab_nodes.front()].add_child(light)
 
 func _add_swing_stair_floor(root: Node3D, stations: Array) -> void:
 	if stations.size() < 2:
@@ -1872,7 +1959,7 @@ func _change_mode(id: String) -> void:
 	floor_study.visible = cut
 	if cut:
 		_select_floor(floor_study.selected)
-	_camera_antialiasing()
+	_apply_shadow_profile()
 	_apply_city_ranges()
 	ui.show_mode(id)
 	ui.display_clock(daylight_preview if mode == "Explore" and daylight_preview >= 0.0 else float(authored.site.sunTime))
@@ -1972,6 +2059,7 @@ func _open_presentation() -> void:
 	world.show()
 	floor_study.hide()
 	presentation.open()
+	_apply_shadow_profile()
 	_apply_city_ranges()
 
 func _close_presentation() -> void:
@@ -1980,6 +2068,7 @@ func _close_presentation() -> void:
 	_set_exchange_shadows(false)
 	if world == null:
 		return
+	_apply_shadow_profile()
 	_apply_city_ranges()
 	world.visible = mode != "Floor cuts"
 	floor_study.visible = mode == "Floor cuts"
@@ -2026,7 +2115,8 @@ func _apply_shadow_profile() -> void:
 	# The camera holds one orthographic work area, so the full atlas can cover it.
 	var cascades := DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if current_quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if exchange_shadows else cascades
-	sun.directional_shadow_max_distance = [95.0,185.0,350.0][current_quality]
+	sun.directional_shadow_max_distance = 175.0 if current_quality == 2 and _live_walk_view() \
+		else [95.0,185.0,350.0][current_quality]
 	sun.shadow_normal_bias = .75 if exchange_shadows else 2.0
 	sun.shadow_blur = 5.0 if exchange_shadows else 1.0
 
@@ -2349,14 +2439,18 @@ func _show_city(enabled: bool) -> void:
 func _apply_city_ranges() -> void:
 	# Keep the tall skyline and terrain. At walking height, distant low-rise blocks
 	# contribute little on screen and don't need the large aerial viewing range.
-	var reduced := current_quality == 0 and mode == "Explore" and not photo.active and not presentation.active
+	var reduced := current_quality != 1 and _live_walk_view()
+	var walk_limit := 2700.0 if current_quality == 0 else 3400.0
 	var ranges: Dictionary = scene_meta.get("cityContext",{}).get("ranges",{})
 	for id in ranges:
 		var mesh: MeshInstance3D = baked_nodes.get(id)
 		if mesh == null:
 			continue
 		var distance := float(ranges[id])
-		mesh.visibility_range_end = minf(distance,2700.0) if reduced and distance in [5700.0,7100.0] else distance
+		mesh.visibility_range_end = walk_limit if reduced and distance in [5700.0,7100.0] else distance
+
+func _live_walk_view() -> bool:
+	return mode == "Explore" and not photo.active and not presentation.active
 
 func _process(delta: float) -> void:
 	_refresh_window_budget()

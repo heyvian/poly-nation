@@ -6,7 +6,8 @@ const RENDER_SURFACE = {
   water: 8, foliage: 9, glass: 10, masonry: 11, sheet: 12, verticalTimber: 13, horizontalTimber: 14,
   castConcrete: 15, exposedSteel: 16, enamel: 17, textile: 18, ceramic: 19, rammedEarth: 20,
   ribbedMetal: 21, frostedGlass: 22, deckTimber: 23, roofing: 24, brick: 25, lining: 26,
-  fountainSpray: 27, lobbyOpal: 28, atriumAccentWash: 29, climbingGrit: 30, joinery: 31
+  fountainSpray: 27, lobbyOpal: 28, atriumAccentWash: 29, climbingGrit: 30, joinery: 31,
+  liftCabLit: 32, liftCabLens: 33
 };
 const RENDER_SURFACE_SIZE = 128;
 const RENDER_SURFACE_COLUMNS = 2;
@@ -211,6 +212,29 @@ function renderFacadeSurface(finish) {
 }
 
 // Named assembly and district layers identify receiving surfaces, including the user-assigned cladding of each cassette.
+// The cabinet faces receive light in the cab's reference pose. Explore moves
+// these vertices and the diffuser together so the wash stays put as the cab travels.
+function bakeLiftCabLight(vertices, styles, start, end, source, placement) {
+  const [x,y,z] = source, light = placement ? [
+    placement.origin[0]+x*placement.cos-z*placement.sin, y+placement.origin[1],
+    placement.origin[2]+x*placement.sin+z*placement.cos
+  ] : source;
+  for (let i = start; i < end; i += 30) {
+    const toward = light.map((v,axis)=>v-(vertices[i+axis]+vertices[i+10+axis]+vertices[i+20+axis])/3),
+      normal = vertices.slice(i+3,i+6);
+    if (dot(normal,toward) <= .02) continue;
+    styles.fill(RENDER_SURFACE.liftCabLit,i/10,i/10+3);
+    for (const j of [i,i+10,i+20]) {
+      const ray = light.map((v,axis)=>v-vertices[j+axis]), distance = dot(ray,ray),
+        incidence = clamp(dot(normal,ray)/Math.sqrt(Math.max(.01,distance)),0,1),
+        wash = .50+(.25+.35*incidence)/(1+.20*distance);
+      vertices[j+6] = Math.min(1,1.10*wash*vertices[j+6]);
+      vertices[j+7] *= wash;
+      vertices[j+8] *= .89*wash;
+    }
+  }
+}
+
 function prepareRenderSurfaces(mesh, model, assignments, winter, webCoordinates = true) {
   const F = RENDER_SURFACE, core = materialValues(assignments,'core'), atrium = atriumMaterialSettings(assignments),
     coreFrame = /wood|timber/i.test(STRUCTURAL_SYSTEMS[core.structure]?.group) ? F.timber :
@@ -220,6 +244,7 @@ function prepareRenderSurfaces(mesh, model, assignments, winter, webCoordinates 
     ]));
   function material(layer, name, {finishMap:map,surfaceFacade:facade,finishMaterial} = {}) {
     if (layer === 'Assembly_Lobby_Chandelier_Lights') return F.lobbyOpal;
+    if (layer === 'Assembly_Core_Lift_Cab_Light') return F.liftCabLens;
     if (layer === 'Assembly_Atrium_Accent_Lenses') return F.lobbyOpal;
     if (layer === 'Assembly_Atrium_Accent_Wash') return F.atriumAccentWash;
     if (layer === 'Assembly_Atrium_Accent_Housings') return F.enamel;
@@ -289,6 +314,8 @@ function prepareRenderSurfaces(mesh, model, assignments, winter, webCoordinates 
     const next = mesh.groups[i+1], map = pick?.finishMap, id = material(layer,name,pick ?? undefined),
       end = next?.solid ?? mesh.solid.length, glassEnd = next?.glass ?? mesh.glass.length;
     styles.solid.fill(id,solid / 10,end / 10);
+    if (webCoordinates && pick?.liftCabLight)
+      bakeLiftCabLight(mesh.solid,styles.solid,solid,end,pick.liftCabLight,mesh.renderLighting?.placement);
     if (coordinates && map && id) for (let p = solid; p < end; p += 30)
       coordinates.set(mappedFinishUV(map,mesh.solid,p),p/5);
     if (id === F.atriumAccentWash) {

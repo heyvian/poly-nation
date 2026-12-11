@@ -21,6 +21,7 @@ renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 anti_aliasing/quality/use_taa=true
 textures/default_filters/anisotropic_filtering_level=4
+global_illumination/gi/use_half_resolution=true
 
 [shader_globals]
 studio_winter_clothing = {

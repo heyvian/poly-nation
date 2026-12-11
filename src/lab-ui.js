@@ -330,6 +330,7 @@ function paintSoftware(
       const incidence = dot(normal,sun), facing = Math.max(0,incidence), shade = 0.74 + 0.26 * Math.abs(incidence);
       const finish = finishes?.[i/10], opal = finish === RENDER_SURFACE.lobbyOpal,
         accent = finish === RENDER_SURFACE.atriumAccentWash,
+        cabLit = finish === RENDER_SURFACE.liftCabLit, cabLens = finish === RENDER_SURFACE.liftCabLens,
         surfaceSpec = finish === RENDER_SURFACE.water ? 0.27
         : finish === RENDER_SURFACE.glass ? 0.13 : finish === RENDER_SURFACE.steel || finish === RENDER_SURFACE.sheet ? 0.14 : 0,
         district = m.siteLighting, rideLens = a[i+9] === RIDE_LENS, emissive = district && (a[i + 6] > 1.1 || rideLens),
@@ -340,7 +341,7 @@ function paintSoftware(
         district ? (emissive ? 0.21 + 0.79 * district.darkness : district.ambient + direct) : shade,highlight);
       if (district && !emissive) fill = fill.map((channel, j) => Math.round(clamp(channel * district.color[j], 0, 255)));
       if (finish === RENDER_SURFACE.grass) fill = [fill[0]*0.80,fill[1]*0.90,fill[2]*0.73];
-      if (accent) {
+      if (accent || cabLit || cabLens) {
         fill = color(a,i,1,0);
       } else if (opal) {
         const dimmer = clamp(m.renderLighting?.interior ?? 1,0,1);
@@ -374,10 +375,10 @@ function paintSoftware(
         const flight=clamp(((a[i+9]+a[i+19]+a[i+29])/3-.08)/.84,0,1);
         triangle.alpha=.16+.47*Math.max(0,Math.sin(flight*52-performance.now()*.018));
       }
-      if (!rideLens && !accent && !opal && finish && finish !== RENDER_SURFACE.fountainSpray &&
+      if (!rideLens && !accent && !opal && !cabLens && finish && finish !== RENDER_SURFACE.fountainSpray &&
           Math.abs((q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])) > 4)
-        triangle.detail = renderSurfaceDetail(finish,a,i,normal,scale,a === m.solid ? m.finishCoordinates : null);
-      if (m.renderSunMap && !m.dockStudy && !accent && !emissive && direct > 0.014)
+        triangle.detail = renderSurfaceDetail(cabLit ? RENDER_SURFACE.exposedSteel : finish,a,i,normal,scale,a === m.solid ? m.finishCoordinates : null);
+      if (m.renderSunMap && !m.dockStudy && !accent && !cabLit && !cabLens && !emissive && direct > 0.014)
         triangle.shadow = renderShadowTriangle(m.renderSunMap,a,i,facing,direct/(district.ambient+direct));
       addTriangle(triangle);
     }
@@ -518,7 +519,7 @@ function createWebGLRenderer(gl) {
         base = aColor.rgb * mix(.82,1.,shade);
         vDirect = 0.;
       }
-      if (accent) {
+      if (accent || aFinish == ${RENDER_SURFACE.liftCabLit.toFixed(1)} || aFinish == ${RENDER_SURFACE.liftCabLens.toFixed(1)}) {
         base = aColor.rgb;
         vDirect = 0.;
       }
@@ -591,8 +592,10 @@ function createWebGLRenderer(gl) {
       bool fountain = vFinish == ${RENDER_SURFACE.fountainSpray.toFixed(1)};
       bool opal = abs(vFinish - ${RENDER_SURFACE.lobbyOpal.toFixed(1)}) < .45;
       bool accent = abs(vFinish - ${RENDER_SURFACE.atriumAccentWash.toFixed(1)}) < .45;
-      if (!fountain && !opal && !accent && vFinish > 0.5 && uSurfaceScale > 0.) {
-        float id = floor(vFinish+.5);
+      bool cabLit = abs(vFinish - ${RENDER_SURFACE.liftCabLit.toFixed(1)}) < .45;
+      bool cabLens = abs(vFinish - ${RENDER_SURFACE.liftCabLens.toFixed(1)}) < .45;
+      if (!fountain && !opal && !accent && !cabLens && vFinish > 0.5 && uSurfaceScale > 0.) {
+        float id = cabLit ? ${RENDER_SURFACE.exposedSteel.toFixed(1)} : floor(vFinish+.5);
         float tile = 3.8;
         ${RENDER_SURFACE_TILES.slice(1).map((span,i) => `if (id == ${(i+1).toFixed(1)}) tile = ${span.toFixed(2)};`).join('\n        ')}
         bool grit = id == ${RENDER_SURFACE.climbingGrit.toFixed(1)};
@@ -646,7 +649,7 @@ function createWebGLRenderer(gl) {
       if (opal) {
         float dimmer = uLightControls.x > 0. ? clamp(uLightControls.z,0.,1.) : 1.;
         ink *= .32+.54*dimmer;
-      } else if (!accent && uLightControls.x > 0.) {
+      } else if (!accent && !cabLit && !cabLens && uLightControls.x > 0.) {
         vec3 translated = vWorld - uLightOrigin;
         vec2 local = vec2(dot(translated.xz, uLightFrame.xy), dot(translated.xz, vec2(-uLightFrame.y, uLightFrame.x)));
         float r = length(local);
