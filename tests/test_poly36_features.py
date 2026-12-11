@@ -379,8 +379,8 @@ with serve_lab(root) as url, sync_playwright() as p:
    const pitch = ride.roofPitch, canopyAt = (r) => pitch.canopyEaveY +
       (pitch.ridgeGlazingY - pitch.canopyEaveY) * (base.r - r) / (base.r - ride.platformRadius);
    const floor = swingBoardingFloorLayout(ride, base.circulation);
-   const glassTop = layers('Swing_Boarding_Platform_Glazing').glass,
-     glassSoffit = layers('Swing_Boarding_Platform_Glazing_Soffit').glass;
+   const glassTop = layers('Swing_Boarding_Platform_Panes').glass,
+     glassSoffit = layers('Swing_Boarding_Platform_Panes_Soffit').glass;
    const ground = exploreGround(assembly);
    const onDeck = (radius, angle) => {
      const x = radius * Math.cos(angle), z = radius * Math.sin(angle);
@@ -424,7 +424,7 @@ with serve_lab(root) as url, sync_playwright() as p:
        geometry.some(object => object.layer === 'Swing_Boarding_Platform_Railing_Glazing'),
      boardingGlass: floor.glazedArea > .65 * Math.PI * (ride.platformRadius ** 2 - ride.towerRadius ** 2) &&
        eachGlassFace(glassTop, floor.top, 1) && eachGlassFace(glassSoffit, floor.top - floor.depth, -1) &&
-       geometry.some(object => object.layer === 'Swing_Boarding_Platform_Glazing') &&
+       geometry.some(object => object.layer === 'Swing_Boarding_Platform_Panes_Glazing') &&
        onDeck((landing.r + landing.R) / 2, base.circulation.bridgeAngle) &&
        floor.panes.filter(pane => pane.r > ride.towerRadius + .5 && pane.R < ride.platformRadius - .3)
          .every(pane => [pane.a, (pane.a + pane.b) / 2, pane.b].every(angle => onDeck((pane.r + pane.R) / 2, angle))),

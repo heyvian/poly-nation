@@ -2365,7 +2365,7 @@ function drawSwingBoardingFloor(b, ride, circulation, landingColor) {
     sector(part.r, part.R, part.a, part.b, top - part.depth, part.depth, part.landing ? landingColor : frame);
   for (const underside of [false, true]) {
     const y = underside ? top - depth : top;
-    mark(underside ? 'Swing_Boarding_Platform_Glazing_Soffit' : 'Swing_Boarding_Platform_Glazing',
+    mark(underside ? 'Swing_Boarding_Platform_Panes_Soffit' : 'Swing_Boarding_Platform_Panes',
       underside ? 'Diffusing underside of the boarding deck glazing' : 'Flush frosted boarding deck panels');
     for (const { r, R, a, b } of panes) {
       // Use the frame's arc stations so every glass edge shares the same chords.
