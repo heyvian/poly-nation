@@ -12,6 +12,13 @@ const RENDER_SURFACE_SIZE = 128;
 const RENDER_SURFACE_COLUMNS = 2;
 const RENDER_SURFACE_ROWS = 16;
 const JOINERY_TILE = .85;
+// Use model-space phases so variation continues across both panel boundaries and
+// the UV wrap on a curved wall. The offsets are small across the grain.
+const JOINERY_PHASES = [
+  [.73,1.67,.93,0],
+  [-1.83,2.83,.87,1.2],
+  [2.17,.74,-1.57,.51]
+];
 let renderSurfaceAtlas;
 
 // Tile channels carry tint, roughness grain and the two components of a tangent-space normal.
@@ -355,14 +362,28 @@ function renderSurfaceDetail(style, vertices, offset, normal, scale, coordinates
     [[x,y], [bx,by], [cx,cy]] = points,
     plank = [RENDER_SURFACE.verticalTimber,RENDER_SURFACE.horizontalTimber,RENDER_SURFACE.deckTimber,RENDER_SURFACE.joinery].includes(style),
     pattern = style>=RENDER_SURFACE.verticalTimber || style === RENDER_SURFACE.timber || style === RENDER_SURFACE.water || style === RENDER_SURFACE.sheet;
+  const phases = style === RENDER_SURFACE.joinery ? JOINERY_PHASES.map(([x,y,z,start])=>{
+    const at = d => start+x*vertices[offset+d]+y*vertices[offset+d+1]+z*vertices[offset+d+2],
+      a = at(0);
+    return [a,at(10)-a,at(20)-a];
+  }) : null;
   return { data: getRenderSurfaceAtlas(), style, x, y,
-    bx: bx-x, by: by-y, cx: cx-x, cy: cy-y, tile, detail: nearby*nearby*(3-2*nearby), pattern, plank };
+    bx: bx-x, by: by-y, cx: cx-x, cy: cy-y, tile, detail: nearby*nearby*(3-2*nearby), pattern, plank, phases };
 }
 
-function renderSurfaceTone({ data, style, x, y, bx, by, cx, cy, tile, detail, pattern, plank }, u, v) {
-  const a = (x + bx*u + cx*v) / tile, b = (y + by*u + cy*v) / tile,
-    first = renderSurfaceTexel(style,a,b), second = renderSurfaceTexel(style,a*1.37+.59,b*1.19+.23),
-    grain = (style === RENDER_SURFACE.joinery ? data[first+1] : .48*data[first+1]+.52*data[second+1])-128,
+function renderSurfaceTone({ data, style, x, y, bx, by, cx, cy, tile, detail, pattern, plank, phases }, u, v) {
+  const a = (x + bx*u + cx*v) / tile, b = (y + by*u + cy*v) / tile;
+  if (phases) {
+    const wave = ([start,edge,next]) => Math.sin(start+edge*u+next*v),
+      p = wave(phases[0]), q = wave(phases[1]), r = wave(phases[2]),
+      across = .050*p+.034*q, along = .27*p+.15*r,
+      first = renderSurfaceTexel(style,a+across,b+along),
+      second = renderSurfaceTexel(style,a+.37-.79*across,-b+.58+.65*along+.12*q),
+      variation = .56*(data[first]+data[first+1])+.44*(data[second]+data[second+1])-256;
+    return 1+.20*detail*variation/255;
+  }
+  const first = renderSurfaceTexel(style,a,b), second = renderSurfaceTexel(style,a*1.37+.59,b*1.19+.23),
+    grain = .48*data[first+1]+.52*data[second+1]-128,
     material = plank ? data[first]-128 : pattern ? .48*data[first]+.52*data[second]-128 : 0;
   return 1+.20*detail*(grain+material)/255;
 }

@@ -560,6 +560,15 @@ function createWebGLRenderer(gl) {
       return texture2D(uFinishAtlas,(tileOrigin+.5+fract(p)*(size-1.))/
         vec2(size*columns,size*${RENDER_SURFACE_ROWS.toFixed(1)}));
     }
+    vec4 joinerySample(${coordinatePrecision} vec2 uv, float id) {
+      // Crossfade two aligned samples with continuously changing offsets.
+      ${JOINERY_PHASES.map(([x,y,z,start],i)=>`float w${i} = sin(dot(vWorld, vec3(${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)})) + ${start.toFixed(2)});`).join('\n      ')}
+      vec2 shift = vec2(.050*w0+.034*w1,.27*w0+.15*w2);
+      vec4 first = finishSample(uv+shift,id);
+      vec4 second = finishSample(vec2(uv.x,-uv.y)+vec2(.37-.79*shift.x,.58+.65*shift.y+.12*w1),id);
+      second.a = 1.004-second.a; // End-for-end sampling also reverses the along-grain slope.
+      return mix(first,second,.44);
+    }
     float blocksSun(${coordinatePrecision} vec2 uv, ${coordinatePrecision} float depth) {
       return step(depth,dot(texture2D(uSunDepth,uv).ra,vec2(1.,.00390625)));
     }
@@ -596,8 +605,9 @@ function createWebGLRenderer(gl) {
             : vec2(side ? vWorld.z : vWorld.x,vWorld.y);
           if (id == 8. && uWeather.y > .65) p += vec2(uWeather.z,uWeather.z*.44);
           ${coordinatePrecision} vec2 surface = p/tile;
-          vec4 first = finishSample(surface,id);
-          vec4 second = id == ${RENDER_SURFACE.joinery.toFixed(1)} ? first : finishSample(surface*vec2(1.37,1.19)+vec2(.59,.23),id);
+          bool joinery = id == ${RENDER_SURFACE.joinery.toFixed(1)};
+          vec4 first = joinery ? joinerySample(surface,id) : finishSample(surface,id);
+          vec4 second = joinery ? first : finishSample(surface*vec2(1.37,1.19)+vec2(.59,.23),id);
           float grain = mix(first.g,second.g,.52)-.502;
           float pattern = id >= ${RENDER_SURFACE.verticalTimber.toFixed(1)} ? first.r-.502 :
             (id == 4. || id == 8. || id == 12.) ? mix(first.r,second.r,.52)-.502 : 0.;

@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.63 and web
+
+- Vary fitted timber grain across the atrium so the small texture tile is less visible on long walls and the curved mast.
+
 ## Studio 1.0.62 and web
 
 - Fit the suspended Infinite Rinse washroom signs below the lobby beams and attach each hanger to the structure directly above it.

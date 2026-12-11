@@ -45,6 +45,17 @@ vec3 water_pattern(vec2 uv, vec2 velocity) {
 	return mix(a,b,abs(phase*2.0-1.0));
 }
 
+vec3 joinery_pattern(vec2 uv, vec3 point) {
+	// Same model-space variation as the Web finish. Grain still follows the fitted UVs.
+	float a = sin(dot(point,vec3(.73,1.67,.93)));
+	float b = sin(dot(point,vec3(-1.83,2.83,.87))+1.2);
+	float c = sin(dot(point,vec3(2.17,.74,-1.57))+.51);
+	vec2 shift = vec2(.050*a+.034*b,.27*a+.15*c);
+	vec3 first = texture(finish_maps,vec3(uv+shift,46.0)).rgb;
+	vec3 second = texture(finish_maps,vec3(vec2(uv.x,-uv.y)+vec2(.37-.79*shift.x,.58+.65*shift.y+.12*b),46.0)).rgb;
+	return mix(first,second,.44);
+}
+
 void fragment() {
 	vec3 tint = COLOR.rgb;
 	float roughness = finish.z;
@@ -69,6 +80,8 @@ void fragment() {
 		vec3 grain;
 		if (water) {
 			grain = water_pattern(material_uv,current_at(surface_point,family == 29));
+		} else if (family == 46) {
+			grain = joinery_pattern(material_uv,surface_point);
 		} else {
 			grain = texture(finish_maps,vec3(material_uv,float(family))).rgb;
 		}
