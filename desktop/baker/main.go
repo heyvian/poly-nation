@@ -18,11 +18,22 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
 const maxProject = 384 << 20
 const maxScene = 800 << 20
+const bakeTimeout = 12 * time.Minute
+
+var bakeStages = map[string]string{
+	"layout":       "fitting the building and site",
+	"routes":       "routing visitors and wildlife",
+	"context":      "preparing the city context",
+	"geometry":     "packing the native geometry",
+	"presentation": "preparing plans and presentation views",
+	"save":         "writing the scene cache",
+}
 
 var windowsSetup string
 
@@ -116,6 +127,10 @@ func bake(project, out string, live, exchange bool) error {
 	}
 	finished := make(chan error, 1)
 	opened := make(chan struct{}, 1)
+	var phase atomic.Pointer[string]
+	progress := filepath.Join(out, "progress.txt")
+	_ = os.Remove(progress)
+	defer os.Remove(progress)
 	complete := func(err error) {
 		select {
 		case finished <- err:
@@ -162,6 +177,17 @@ func bake(project, out string, live, exchange bool) error {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.Copy(w, f)
 	}))
+	mux.HandleFunc("/__stage", private("POST", func(w http.ResponseWriter, r *http.Request) {
+		name, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 32))
+		label, known := bakeStages[string(name)]
+		if err != nil || !known {
+			http.Error(w, "Unknown build stage", http.StatusBadRequest)
+			return
+		}
+		phase.Store(&label)
+		_ = os.WriteFile(progress, []byte(label), 0600)
+		w.WriteHeader(http.StatusNoContent)
+	}))
 	save := func(name string, limit int64) http.HandlerFunc {
 		return private("POST", func(w http.ResponseWriter, r *http.Request) {
 			err := receive(filepath.Join(out, name), http.MaxBytesReader(w, r.Body, limit))
@@ -193,9 +219,16 @@ func bake(project, out string, live, exchange bool) error {
 		return err
 	}
 	defer os.RemoveAll(viewDir)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), bakeTimeout)
 	defer cancel()
-	return waitForProject(ctx, exe, viewDir, "http://"+listener.Addr().String()+"/?key="+key, opened, finished)
+	err = waitForProject(ctx, exe, viewDir, "http://"+listener.Addr().String()+"/?key="+key, opened, finished)
+	if errors.Is(err, context.DeadlineExceeded) {
+		if stage := phase.Load(); stage != nil {
+			return fmt.Errorf("Generation timed out while %s.", *stage)
+		}
+		return errors.New("Generation timed out while reading the project.")
+	}
+	return err
 }
 
 func receive(path string, source io.Reader) error {

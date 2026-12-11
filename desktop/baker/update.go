@@ -85,13 +85,15 @@ func fetchUpdate(installed, storage string, channel releaseChannel, manifestClie
 	if err != nil {
 		return err
 	}
+	// A manual check should bypass a CDN response cached before the release landed.
+	req.URL.RawQuery = "check=" + strconv.FormatInt(time.Now().Unix(), 10)
 	req.Header.Set("Cache-Control", "no-cache")
 	response, err := manifestClient.Do(req)
 	if err != nil {
 		return err
 	}
 	defer response.Body.Close()
-	if response.StatusCode == 404 {
+	if response.StatusCode == 404 && channel.prefix == unrealRelease.prefix {
 		return nil
 	}
 	if response.StatusCode != 200 {

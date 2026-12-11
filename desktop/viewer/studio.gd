@@ -23,7 +23,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-10-atrium-joinery"
+const SCENE_CACHE_EPOCH = "2026-12-10-bird-flight"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -766,6 +766,8 @@ func _bake_scene(source: String, target: String) -> void:
 		_fail("The scene cache could not be created.")
 		return
 	DirAccess.remove_absolute(target.path_join("error.txt"))
+	var progress := target.path_join("progress.txt")
+	DirAccess.remove_absolute(progress)
 	scene_baker = OS.create_process(generator, PackedStringArray([source,target,"--live"]), false)
 	if scene_baker < 0:
 		_fail("The local project generator could not start.")
@@ -773,13 +775,20 @@ func _bake_scene(source: String, target: String) -> void:
 	var notice := "Fitting the project and preparing native materials…" if requested_season.is_empty() else "Preparing the " + requested_season + " site…"
 	ui.set_status(notice, true)
 	while OS.is_process_running(scene_baker):
+		if FileAccess.file_exists(progress):
+			var stage := FileAccess.get_file_as_string(progress).strip_edges()
+			var update := stage.capitalize() + "…"
+			if not stage.is_empty() and notice != update:
+				notice = update
+				ui.set_status(notice,true)
 		await get_tree().create_timer(0.30).timeout
 	scene_baker = -1
 	if FileAccess.file_exists(target.path_join("ready")):
 		_start_loading(target)
 	else:
 		var message := FileAccess.get_file_as_string(target.path_join("error.txt")).strip_edges()
-		_fail("Could not open the project. " + message.split("\n")[0])
+		_fail("Could not open the project. " + (message.split("\n")[0] if not message.is_empty()
+			else "The local project generator closed before saving the scene."))
 
 func _start_loading(path: String, rebuild_source := "") -> void:
 	ui.set_status("Loading geometry into the native renderer…", true)

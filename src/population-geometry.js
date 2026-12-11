@@ -486,7 +486,11 @@ function lowPolyDog(mesh, x, y, z, a, opt = {}) {
 }
 
 function lowPolyBird(mesh, x, y, z, a, opt = {}) {
-  const at = figureFrame(x,y,z,a,opt.s || 1), magpie = opt.magpie !== false,
+  const frame=figureFrame(x,y,z,a,opt.s || 1), direction=opt.direction,
+    pitch=opt.flight!=null && direction
+      ? clamp(Math.atan2(direction[1],Math.hypot(direction[0],direction[2])),-.48,.56) : 0,
+    c=Math.cos(pitch), s=Math.sin(pitch),
+    at=(u,h,v)=>frame(c*u-s*h,s*u+c*h,v), magpie = opt.magpie !== false,
     black = rgb('#263038'), white = rgb('#dfdcd2'),
     back = magpie ? rgb('#3b535e') : rgb(opt.col || '#858679');
   figureVolume(mesh,at,[-0.012,0.133,0],[0.28,0.151,0.13],back);

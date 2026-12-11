@@ -53,21 +53,28 @@ function atriumWildlifeLayout(model) {
     storeys = model.layers.map((_,f)=>buildStorey(model,f)),
     flight = [], perches = [], climbs = [],
     clearances = bridges.map(bridge=>({ ...bridge, y:dockWalkLevel(storeys[bridge.f]), depth:atriumBridgeDepth(r,bridge) })),
-    railHeight = 1.143;
+    railHeight = 1.143, ceiling = model.roofPlan.y-.64, floor = storeys[0].base+.48,
+    bridgeVolumes = clearances.map(q=>{
+      const x=Math.cos(q.heading), z=Math.sin(q.heading), half=q.width/2+.45;
+      return [{x,y:0,z,level:q.offset+half},{x:-x,y:0,z:-z,level:half-q.offset},
+        {x:0,y:-1,z:0,level:-q.y+q.depth+.44},{x:0,y:1,z:0,level:q.y+railHeight+.40}];
+    });
   function clear(a,b) {
-    const steps = Math.ceil(Math.hypot(...sub(b,a))/.32);
-    for (let i=0;i<=steps;i++) {
-      const [x,y,z] = drawingMix(a,b,i/Math.max(1,steps)), rad = Math.hypot(x,z);
-      if (rad < mast+.44 || rad > r+.02 || clearances.some(q=>
-        y >= q.y-q.depth-.38 && y <= q.y+railHeight+.31 &&
-        Math.abs(x*Math.cos(q.heading)+z*Math.sin(q.heading)-q.offset) < q.width/2+.32)) return false;
-    }
-    return true;
+    if ([a,b].some(([x,y,z])=>y<floor || y>ceiling || Math.hypot(x,z)>r-.16)) return false;
+    const dx=b[0]-a[0], dz=b[2]-a[2],
+      nearest=clamp(-(a[0]*dx+a[2]*dz)/Math.max(1e-9,dx*dx+dz*dz),0,1);
+    return Math.hypot(a[0]+nearest*dx,a[2]+nearest*dz)>mast+.50 &&
+      !bridgeVolumes.some(planes=>clipDrawingLine(a,b,planes));
   }
-  const rings = [mast+(r-mast)*.32,mast+(r-mast)*.67,r-.82], stations = 16,
+  const rings = [mast+(r-mast)*.32,mast+(r-mast)*.66,r-1.35], stations = 16,
+    rng=random((model.seed ?? 606)^0x597d7825),
     id = (floor,ring,station) => (floor*rings.length+ring)*stations+station;
   for (const [f,storey] of storeys.entries()) for (const [k,radius] of rings.entries()) {
-    for (let i=0;i<stations;i++) flight.push({p:onRing(radius,(i+.31)*TAU/stations,storey.base+2.78),links:[]});
+    for (let i=0;i<stations;i++) {
+      const azimuth=(i+.22+(f%3)*.18+(k%2)*.24+(rng()-.5)*.24)*TAU/stations,
+        height=clamp(storey.base+2.68+(rng()-.5)*1.56,floor+.24,ceiling-.24);
+      flight.push({p:onRing(radius+(rng()-.5)*.76,azimuth,height),links:[]});
+    }
   }
   function link(a,b) {
     if (!clear(flight[a].p,flight[b].p)) return;
@@ -77,12 +84,16 @@ function atriumWildlifeLayout(model) {
   for (let f=0;f<storeys.length;f++) for (let k=0;k<rings.length;k++) for (let i=0;i<stations;i++) {
     const a = id(f,k,i);
     link(a,id(f,k,(i+1)%stations));
-    if (k+1<rings.length) link(a,id(f,k+1,i));
-    if (f+1<storeys.length) link(a,id(f+1,k,i));
+    for (const offset of [-1,0,1]) {
+      const next=mod(i+offset,stations);
+      if (k+1<rings.length) link(a,id(f,k+1,next));
+      if (f+1<storeys.length && offset) link(a,id(f+1,k,next));
+    }
   }
-  function perch(p,kind) {
+  function perch(p,kind,away = null) {
     const facing = Math.atan2(p[2],p[0]), c = Math.cos(facing), s = Math.sin(facing),
-      lead = [p[0]-.64*c,p[1]+.30,p[2]-.64*s], distance = v => Math.hypot(...sub(v,lead));
+      [x,z]=away ?? [-c,-s], lead = [p[0]+.82*x,p[1]+.52,p[2]+.82*z],
+      distance = v => Math.hypot(...sub(v,lead));
     const candidates = flight.map(({p},id)=>({id,p,d:distance(p)})).filter(({d})=>d<9.5).sort((a,b)=>a.d-b.d);
     const target = candidates.find(n=>clear(lead,n.p));
     if (target) perches.push({p,lead,node:target.id,kind,facing:facing+Math.PI});
@@ -95,7 +106,7 @@ function atriumWildlifeLayout(model) {
       const {heading,offset,width} = bridge, c = Math.cos(heading), s = Math.sin(heading),
         u = offset+width/2, extent = Math.sqrt(r*r-u*u),
         rail = t => [u*c-t*s,base+railHeight,u*s+t*c];
-      for (const t of [-extent*.59,extent*.65]) perch(rail(t),'railing');
+      for (const t of [-extent*.59,extent*.65]) perch(rail(t),'railing',[c,s]);
       const ends = [.20,.59].map(fraction=>rail(extent*fraction));
       climbs.push({kind:'railing',points:ends});
     }
@@ -130,13 +141,49 @@ function atriumWildlifeLayout(model) {
     const trail = atriumMastTrail(model,mast,storeys[0].base,clearances);
     if (trail) climbs.push(trail);
   }
-  const layout = {flight,perches,climbs,departures:new Map()};
+  const layout = {flight,perches,climbs,clear,departures:new Map()};
   atriumWildlifeLayouts.set(model,layout);
   return layout;
 }
 
+function roundBirdFlight(points,clear) {
+  const path=[points[0]];
+  for (let i=1;i<points.length-1;i++) {
+    const a=points[i-1], b=points[i], c=points[i+1],
+      before=Math.hypot(...sub(b,a)), after=Math.hypot(...sub(c,b));
+    let arc=null;
+    for (const ratio of [.32,.17,.073]) {
+      const cut=Math.min(1.35,before*ratio,after*ratio);
+      if (cut<.035) break;
+      const start=drawingMix(b,a,cut/before), end=drawingMix(b,c,cut/after);
+      const curve=Array.from({length:8},(_,k)=>{
+        const t=k/7;
+        return drawingMix(drawingMix(start,b,t),drawingMix(b,end,t),t);
+      });
+      if (curve.every((p,j)=>!j || clear(curve[j-1],p))) { arc=curve; break; }
+    }
+    path.push(...(arc ?? [b]));
+  }
+  path.push(points.at(-1));
+  return path;
+}
+
 function planAtriumFlight(layout, from, to) {
-  const {flight} = layout, previous = new Map([[from.node,null]]), queue = [from.node];
+  const {flight,clear} = layout, a=from.lead, b=to.lead,
+    [dx,dy,dz]=sub(b,a), span=Math.hypot(dx,dz), lift=Math.min(1.62,.24*span),
+    width=Math.min(2.45,.24*span), turn=from.node%2 ? 1 : -1;
+  // In open air, arc laterally on departure and change altitude before landing.
+  // Crossing two different bends keeps even same-height perches from sharing a plane.
+  if (span>2.3) for (const side of [turn,-turn]) for (const up of [1,-1]) {
+    const bend=(t,offset,y)=>{
+      const [x,h,z]=drawingMix(a,b,t);
+      return [x-dz/span*offset*side,h+up*y,z+dx/span*offset*side];
+    };
+    const arc=[a,bend(.30,width,lift),bend(.69,width*.42,-lift*.44),b];
+    if (arc.every((p,i)=>!i || clear(arc[i-1],p)))
+      return [from.p,...roundBirdFlight(arc,clear),to.p];
+  }
+  const previous = new Map([[from.node,null]]), queue = [from.node];
   for (let i=0;i<queue.length && !previous.has(to.node);i++) for (const next of flight[queue[i]].links) {
     if (previous.has(next)) continue;
     previous.set(next,queue[i]);
@@ -145,7 +192,20 @@ function planAtriumFlight(layout, from, to) {
   if (!previous.has(to.node)) return null;
   const waypoints = [];
   for (let node = to.node; node != null; node = previous.get(node)) waypoints.push(flight[node].p);
-  return [from.p,from.lead,...waypoints.reverse(),to.lead,to.p];
+  const stations=[a,...waypoints.reverse(),b], route=[a];
+  for (let i=0;i<stations.length-1;) {
+    let next=stations.length-1;
+    while (next>i+1 && !clear(stations[i],stations[next])) next--;
+    route.push(stations[next]);
+    i=next;
+  }
+  // A short clear flight still gets a rise and a curved approach.
+  if (route.length===2) {
+    const rise=drawingMix(a,b,.47);
+    rise[1]+=dy>.7 ? -.64 : .84;
+    if (clear(a,rise) && clear(rise,b)) route.splice(1,0,rise);
+  }
+  return [from.p,...roundBirdFlight(route,clear),to.p];
 }
 
 function atriumPerchDepartures(layout, from) {
@@ -189,7 +249,12 @@ function siteWildlifeTerritories(walking, radius, seed) {
     if (kind==='bird') {
       const a = {p:points[0],kind:'lawn',facing:angle},
         b = {p:points.at(-1),kind:'lawn',facing:angle+Math.PI},
-        flight = points.map(([u,y,v],j)=>[u,y+Math.sin(j*Math.PI/15)*3.2,v]),
+        sweep=(rng()<.5 ? -1 : 1)*size*.34,
+        flight = points.map(([u,y,v],j)=>{
+          const t=j/15, rise=Math.sin(t*Math.PI),
+            side=sweep*rise*Math.sin(TAU*t+.34);
+          return [u-side*Math.sin(angle),y+rise*(2.4+1.20*Math.sin(Math.PI*t+.72)),v+side*Math.cos(angle)];
+        }),
         departures = new Map([[a,[{to:b,path:flight}]],[b,[{to:a,path:[...flight].reverse()}]]]);
       territories.push({kind,centre:[x,z],perch:a,flight,layout:{departures}});
     } else territories.push({kind,centre:[x,z],route:{kind:'turf',points}});
@@ -324,7 +389,8 @@ function drawSiteWildlife(mesh, walking, elapsed, model, observer, visible, step
     if (step && elapsed>0) advanceAtriumWildlife(a,sim,elapsed);
     if (!visible(a.p) || observer && visitorViewDetail(observer,a.p)==='hidden') continue;
     const moving = a.atriumWildlife.path;
-    if (a.kind==='bird') lowPolyBird(mesh,...a.p,a.angle,{magpie:true,flight:moving ? a.travel*13 : undefined});
+    if (a.kind==='bird') lowPolyBird(mesh,...a.p,a.angle,{magpie:true,flight:moving ? a.travel*13 : undefined,
+      direction:a.atriumWildlife.direction});
     else (a.kind==='squirrel' ? lowPolySquirrel : lowPolyRabbit)(mesh,...a.p,a.angle,{travel:moving ? a.travel : undefined});
   }
 }

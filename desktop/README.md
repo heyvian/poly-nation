@@ -84,7 +84,7 @@ Map data © OpenStreetMap contributors under ODbL 1.0. Contains information lice
 
 ## Project and release handling
 
-The native renderer, controls and physics run in Godot. The bundled Poly Nation generator runs the existing solver in the Windows WebView2 Runtime, with a temporary headless browser as a fallback. It uses an authenticated loopback connection while the scene is prepared, applies the saved project’s materials and site placement, then writes a local GLB cache. It closes before rendering begins. The first opening of a large site can take longer than opening its cached scene.
+The native renderer, controls and physics run in Godot. The bundled Poly Nation generator runs the existing solver in the Windows WebView2 Runtime, with a temporary headless browser as a fallback. It uses an authenticated loopback connection while the scene is prepared, applies the saved project’s materials and site placement, then writes a local GLB cache. It closes before rendering begins. Studio shows the current build stage and allows up to 12 minutes to generate a large scene. Later openings can reuse the saved cache.
 
 Studio checks the official GitHub distribution feed at launch and hourly while open. The bottom of the sidebar shows the installed version, download progress and **Check for updates**. Studio verifies the release archive against the published SHA-256 digest, then stages it in the Windows user data folder. **Restart to update** carries the open project into the new version. A staged update also starts the next time you open Studio. The prior executable remains available and project files stay where you saved them. Windows binaries are unsigned.
 

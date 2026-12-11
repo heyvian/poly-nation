@@ -43,7 +43,8 @@ func runProjectEditor(url, profile, owner string, finished <-chan struct{}) erro
 // Generate the project in the Windows WebView2 Runtime with an invisible host
 // window. A separate process keeps COM and the renderer out of Studio itself.
 func runEmbedded(url, profile string) error {
-	if err := os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--disable-gpu --disable-background-timer-throttling"); err != nil {
+	if err := os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+		"--disable-gpu --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows"); err != nil {
 		return err
 	}
 	user32 := windows.NewLazySystemDLL("user32.dll")

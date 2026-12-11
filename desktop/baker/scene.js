@@ -164,7 +164,7 @@ function desktopAllocationPart({ layer, presentationProgramme, presentationCasse
 }
 
 function desktopScene(meshes, center, finishResolver, live = false, floorSections = []) {
-  const bins = new Map(), bounds = (x,y,z) => {
+  const bins = new Map(), indexedBins = [null], bounds = (x,y,z) => {
     const u = x-center[0], v = z-center[2], distance = Math.max(Math.abs(u),Math.abs(v)),
       size = distance < 140 ? 30 : distance < 400 ? 105 : 230;
     return [size,Math.floor(u/size),Math.floor(y/35),Math.floor(v/size)].join('_');
@@ -256,13 +256,23 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
         return [tile, style, blend, collides, binding, ...finish, occupied, cycleDoor, circuit, section, presentationPart,
           frameworkContext ? 'context' : '',allocationPart,finishMap ? 'uv' : ''].join('|');
       };
-      sources.push({ a, kind, from, end, keyFor, layer, name, finishMap });
+      // Keep the bin index from the counting pass. Packing no longer has to
+      // repeat finish classification, section tests and key allocation.
+      const ids = new Uint32Array((end-from)/30);
+      sources.push({ a, kind, from, end, ids, layer, name, finishMap });
       for (let i = from; i+29 < end; i += 30) {
         if (!hasFace(a, i)) continue;
         const key = keyFor(i);
-        if (!bins.has(key)) bins.set(key, { key, name: label, occupied, cycleDoor, city, cityRange: group.cityRange, programme: cassette?.programme,
-          count:0,stride:finishMap ? 36 : 28,min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity] });
-        bins.get(key).count += 3;
+        let bin = bins.get(key);
+        if (!bin) {
+          bin = { key, id:indexedBins.length, name:label, occupied, cycleDoor, city, cityRange:group.cityRange,
+            programme:cassette?.programme,count:0,stride:finishMap ? 36 : 28,min:[Infinity,Infinity,Infinity],
+            max:[-Infinity,-Infinity,-Infinity] };
+          bins.set(key,bin);
+          indexedBins.push(bin);
+        }
+        bin.count += 3;
+        ids[(i-from)/30]=bin.id;
         if (!inspect) continue;
         const [low,high] = spans(i);
         if (whollyInside(low,high) >= 0) continue;
@@ -295,9 +305,10 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
     }
     a.length = count;
     if (!count) continue;
-    bins.set(key,{key,name:floorSections[floor].label,onlyFloor:true,count:count/10,stride:finishMap ? 36 : 28,
-      min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity]});
-    sources.push({a,kind,from:0,end:count,keyFor:()=>key,layer:'Floor section',name:floorSections[floor].label,finishMap});
+    const bin={key,name:floorSections[floor].label,onlyFloor:true,count:count/10,stride:finishMap ? 36 : 28,
+      min:[Infinity,Infinity,Infinity],max:[-Infinity,-Infinity,-Infinity]};
+    bins.set(key,bin);
+    sources.push({a,kind,from:0,end:count,bin,layer:'Floor section',name:floorSections[floor].label,finishMap});
   }
   const doc = { asset: { version:'2.0', generator:'Poly Nation' }, scene:0,
     scenes:[{nodes:[]}], nodes:[], meshes:[], materials:[], buffers:[{byteLength:0}], bufferViews:[], accessors:[] };
@@ -313,9 +324,9 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       (i/255)/12.92 : ((i/255 + .055)/1.055)**2.4) * 255));
   const byte = x => Math.round(clamp(x,0,1)*255);
   const colorEncoder = x => linear[byte(x)];
-  for (const { a, from, end, keyFor, kind, layer, name, finishMap } of sources) for (let i = from; i+29 < end; i += 30) {
-    if (!hasFace(a, i)) continue;
-    const bin = bins.get(keyFor(i));
+  for (const { a, from, end, ids, bin:cutBin, kind, layer, name, finishMap } of sources) for (let i = from; i+29 < end; i += 30) {
+    const bin = cutBin ?? indexedBins[ids[(i-from)/30]];
+    if (!bin) continue;
     const uv = finishMap ? mappedFinishUV(finishMap,a,i) : null;
     for (const j of [i, i+10, i+20]) {
       const pos = bin.write;
@@ -467,11 +478,13 @@ function desktopSwing(scene, graph, point, angle) {
 async function bakeDesktopProject() {
   const api = new URLSearchParams(location.search).get('key');
   const endpoint = name => './' + name + '?key=' + encodeURIComponent(api);
+  const stage = phase => fetch(endpoint('__stage'),{method:'POST',body:phase}).catch(()=>{});
   try {
     const response = await fetch(endpoint('__project'));
     if (!response.ok) throw new Error('The selected project could not be opened.');
     const authored = await response.json();
     if (!authored?.state || typeof authored.state !== 'object') throw new Error('Choose a Poly Nation project JSON file.');
+    await stage('layout');
     restoreProjectInputs(authored);
     const assignments = materialWorkspace.assignments(), live = window.polyNationNativeLife === true,
       scene = buildRenderScene(model,assignments,{walkthrough:true,moduleInteriors:true,gpu:true,nativeLighting:true,
@@ -482,13 +495,16 @@ async function bakeDesktopProject() {
       next = graph.edges[graph.entry]?.[0]?.path.at(-1),
       entry = graph.nodes[graph.entry]?.p ?? [placed.R+4,0.4,0], toward = next ?? [0,0,0],
       swing = desktopSwing(scene,graph,point,angle),
-      ground = exploreGround(mesh,live),
-      life = live ? desktopLife(scene,graph,point,authored,ground) : null,
+      ground = exploreGround(mesh,live);
+    await stage('routes');
+    const life = live ? desktopLife(scene,graph,point,authored,ground) : null,
       soundscape = live ? {...sceneAudioLayout(scene,graph),settings:SCENE_SOUNDS,samples:SCENE_SOUND_SAMPLE} : null,
-      floorSections = live ? desktopFloorSections(placed,point) : [],
-      city = live && district ? desktopCalgaryMeshes(plan.terrain,siteWorkspace.registration,conditions.winter,
-        await loadCalgaryMassing('studio').catch(()=>({buildings:[],rivers:[]}))) : {meshes:[],count:0},
-      exteriorLights = desktopLightFields(mesh,live),
+      floorSections = live ? desktopFloorSections(placed,point) : [];
+    await stage('context');
+    const city = live && district ? desktopCalgaryMeshes(plan.terrain,siteWorkspace.registration,conditions.winter,
+        await loadCalgaryMassing('studio').catch(()=>({buildings:[],rivers:[]}))) : {meshes:[],count:0};
+    await stage('geometry');
+    const exteriorLights = desktopLightFields(mesh,live),
       {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,cassetteNodes,frameworkContext,allocationNodes,studyFixtures,geometry} =
         desktopScene([mesh,...city.meshes],point([0,0,0]),desktopFinishResolver(placed,assignments),live,floorSections),
       lights = mesh.renderLighting;
@@ -517,6 +533,7 @@ async function bakeDesktopProject() {
       }
       return {nodes,sill:point(transform.point(foot,0,floor)), yaw, side:Number(side)};
     });
+    await stage('presentation');
     const siteStudy = live ? siteWorkspace.phase3Plan(model) : null,
       dockPlan = live ? dockComparisonPlan(placed,assignments) : null,
       drawings = live ? await Promise.all([
@@ -557,6 +574,7 @@ async function bakeDesktopProject() {
         return [];
       }))
     };
+    await stage('save');
     const notes = await fetch(endpoint('__metadata'),{method:'POST',body:JSON.stringify(metadata)});
     if (!notes.ok) throw new Error('Could not write the native scene description.');
     const updated = exportProjectData();

@@ -52,6 +52,7 @@ func sceneRunners(exe, profiles, url string) []sceneRunner {
 func browserRunner(path, profile, url string) sceneRunner {
 	args := []string{"--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run",
 		"--disable-background-networking", "--no-default-browser-check", "--disable-background-timer-throttling",
+		"--disable-renderer-backgrounding",
 		"--remote-debugging-port=0", "--user-data-dir=" + profile, url}
 	if runtime.GOOS != "windows" {
 		args = append([]string{"--disable-dev-shm-usage"}, args...)
@@ -116,6 +117,9 @@ func runSceneRenderer(ctx context.Context, runner sceneRunner, opened <-chan str
 			startup.Stop()
 		case err := <-exited:
 			exited = nil
+			if ctx.Err() != nil {
+				return true, ctx.Err()
+			}
 			if runner.embedded || err != nil {
 				select {
 				case result := <-finished:
@@ -134,7 +138,7 @@ func runSceneRenderer(ctx context.Context, runner sceneRunner, opened <-chan str
 		case <-startup.C:
 			return false, errors.New("the engine did not start reading the project")
 		case <-ctx.Done():
-			return true, errors.New("The project took too long to generate.")
+			return true, ctx.Err()
 		}
 	}
 }

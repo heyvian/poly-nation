@@ -600,12 +600,18 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 		var animal: Dictionary = actor.wild
 		var forward: Vector3 = animal.direction
 		var up := _animal_up(actor,animal.p)
+		var climb := forward.dot(up)
 		forward = (forward-up*forward.dot(up)).normalized()
 		if forward.length_squared() < .5:
 			forward = animal.get("facing",Vector3.RIGHT)
 		animal.facing = forward
-		var body := Basis(forward,up,forward.cross(up))
 		actor.perched = animal.path.is_empty()
+		var right := forward.cross(up)
+		if actor.kind == "magpie" and not actor.perched:
+			var pitch := clampf(asin(clampf(climb,-1.0,1.0)),-.48,.56)
+			forward = forward.rotated(right,pitch)
+			up = right.cross(forward)
+		var body := Basis(forward,up,right)
 		return Transform3D(body.scaled_local(Vector3.ONE*.60 if actor.kind == "squirrel" else Vector3.ONE),animal.p)
 	var points: PackedVector3Array = actor.points
 	var lengths: PackedFloat32Array = actor.lengths

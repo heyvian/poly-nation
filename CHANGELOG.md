@@ -1,5 +1,10 @@
 # Changelog
 
+## Studio 1.0.64 and web
+
+- Give atrium birds curved flights with changes in altitude and direct approaches to clear perches. Vary outdoor magpie flights and angle the birds as they climb or descend.
+- Speed up Studio's native geometry packing. Show the active build stage, allow more time for large saved sites, and refresh the updater's release feed on every check.
+
 ## Studio 1.0.63 and web
 
 - Vary fitted timber grain across the atrium so the small texture tile is less visible on long walls and the curved mast.

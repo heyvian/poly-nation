@@ -59,7 +59,8 @@ function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, 
       const airborne = Boolean(a.atriumWildlife?.path ?? a.path),
         bob = !a.atriumWildlife && airborne ? .90+Math.sin(occupancy.clock*1.9+a.i)*.33 : 0;
       lowPolyBird(b,p[0],p[1]+bob,p[2],a.angle,{
-        ...a.style,magpie:a.i%3 !== 1,flight:airborne ? (occupancy.clock+(occupancy.stepBalance || 0))*22+a.i : undefined
+        ...a.style,magpie:a.i%3 !== 1,flight:airborne ? (occupancy.clock+(occupancy.stepBalance || 0))*22+a.i : undefined,
+        direction:wildlife?.direction
       });
     } else if (a.kind === 'rabbit') lowPolyRabbit(b,...p,a.angle,{ ...a.style,travel });
     else {
