@@ -783,10 +783,13 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
           if (girder) drawAssemblyMember(mesh, ...girder, 0.13, beam, depth);
         }
       }
-      for (const [index, span] of spans.entries()) {
-        const next = spans[index + 1];
-        drawGuardPanel(mesh, ...span, rail, { endPost: !next || Math.hypot(...sub(span[1], next[0])) > 1e-6 });
+      const runs = [];
+      for (const [start, end] of spans) {
+        const previous = runs.at(-1);
+        if (previous && Math.hypot(...sub(start, previous.at(-1))) < 1e-6) previous.push(end);
+        else runs.push([start, end]);
       }
+      for (const points of runs) drawGuardRun(mesh, points, rail);
     }
     mesh.mark('Site_District_Pedestrian_Bridge_Abutments', id);
     const pier = (station, footing, size, across = 0) => {

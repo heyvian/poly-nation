@@ -306,18 +306,18 @@ function drawModuleSkylight(mesh, skylight, profile, roofPoint, atEave, trim) {
 
 // Turn unused cassette length into guarded outdoor living space reached from the room.
 function drawFittedModuleTerrace(mesh, slot, x, y, z, plan) {
-  const { box } = moduleParts(mesh, slot, x, y, z),
+  const { box, point } = moduleParts(mesh, slot, x, y, z),
     { length, broad } = plan, depth = MODULE.depth - length, mid = length + depth / 2,
-    deck = rgb(broad < 0.5 ? '#bfa27b' : '#a9aca0'), rail = rgb('#5c726c');
+    deck = rgb(broad < 0.5 ? '#bfa27b' : '#a9aca0'), rail = rgb('#5c726c'),
+    half = MODULE.width / 2 - 0.10, shell = Math.min(half,moduleHalfAt(plan.form,length)),
+    end = MODULE.depth - 0.08, at = (across,along)=>point(across,along,DOCK_ENTRY.finish),
+    path = [at(-half,length),at(-half,end),at(half,end),at(half,length)];
   box(0, mid, -0.027, MODULE.width - 0.06, depth, 0.03, deck, true);
-  for (const side of [-1, 1]) {
-    box(side * 2.16, mid, 1.06, 0.065, depth - 0.02, 0.065, rail);
-    const sections = Math.ceil(depth / 1.4);
-    for (let i = 0; i <= sections; i++)
-      box(side * 2.16, length + 0.13 + (depth - 0.25) * i / sections, 0, 0.065, 0.065, 1.06, rail);
-    box(side * 2.16, mid, 0.16, 0.045, depth - 0.04, 0.77, rgb('#a7b6a6'));
+  if (half-shell > .045) {
+    path.unshift(at(-shell,length));
+    path.push(at(shell,length));
   }
-  box(0, MODULE.depth - 0.10, 0.12, 4.36, 0.065, 0.94, rail);
+  drawModuleDeckGuard(mesh,path,rail,{spacing:1.4,screen:rgb('#a7b6a6')});
   box(1.43, length + 1.45, 0, 0.54, 1.50, 0.47, deck);
   if (broad > 0.36) {
     box(1.43, MODULE.depth - 1.1, 0, 0.64, 1.20, 0.35, deck);
@@ -426,18 +426,12 @@ function drawModuleDoorSymbols(mesh,{ point },plan,reference) {
 function drawVariedDockDeck(mesh, slot, x, y, z, seed) {
   const depth = MODULE.depth, angle = slot.angle, floor = y + DOCK_ENTRY.finish,
     footX = x - Math.cos(angle) * depth / 2, footZ = z - Math.sin(angle) * depth / 2,
-    { box } = moduleParts(mesh, slot, footX, floor, footZ),
+    { box, point } = moduleParts(mesh, slot, footX, floor, footZ),
     rng = random(dockDesignSeed(seed, slot)), garden = slot.use === 'garden',
     deck = rgb(rng() < 0.5 ? '#beb49b' : '#aeb4aa'), rail = rgb('#697f76'),
     timber = rgb('#b69873'), plants = ['#92a67b', '#6a885e', '#9db294'];
   box(0, depth / 2, -MODULE_CASSETTE_DEPTH, MODULE.width, depth, MODULE_CASSETTE_DEPTH, deck, true);
-  for (const side of [-1, 1]) {
-    box(side * 2.17, depth / 2, 1.06, 0.07, depth, 0.065, rail);
-    box(side * 2.17, depth / 2, 0.14, 0.042, depth, 0.8, rgb('#a6b4a4'));
-    for (let along = 0.14; along < depth; along += 1.49)
-      box(side * 2.17, along, 0, 0.067, 0.065, 1.08, rail);
-  }
-  box(0, depth - 0.11, 0.15, 4.34, 0.06, 0.97, rail);
+  drawOpenDockDeckGuard(mesh,point,rail,{spacing:1.49,screen:rgb('#a6b4a4')});
   const seedSide = rng() < 0.5 ? -1 : 1, count = garden ? 4 : 2 + Number(rng() > 0.45);
   for (let i = 0; i < count; i++) {
     const side = i % 2 ? seedSide : -seedSide, along = 3 + i * 3.55, size = 1.45 + rng() * 1.24,

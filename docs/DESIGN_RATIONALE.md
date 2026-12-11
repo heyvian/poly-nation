@@ -70,7 +70,7 @@ Large chandeliers hang within the double-height openings. Their two steel rings 
 
 ### Radial and vertically aligned bridges
 
-Optional bridges pass close to the mast and connect the upper corridors. They let the designer compare whether shorter routes change encounter patterns. Stacking the bridges keeps the crossings on one axis. A radial arrangement changes the view and orientation of each crossing. Glazed guards line the bridges, upper lobby galleries and open atrium edges to preserve views into the greenhouse.
+Optional bridges pass close to the mast and connect the upper corridors. They let the designer compare whether shorter routes change encounter patterns. Stacking the bridges keeps the crossings on one axis. A radial arrangement changes the view and orientation of each crossing. The designer asked for the guards to read as continuous lines through the building and site. Timber and glass follow the bridge and stair edges into the galleries while preserving views into the greenhouse. Returns follow the exposed landing edges. Roof, balcony and site rails use the same continuous cap geometry and keep openings at the fitted routes and gates.
 
 The designer proposed deeper bridge decks with a midspan bearing at the fixed mast sleeve. A curved stair follows the atrium wall down one floor where both landings fit. Separating flights on successive levels distributes routes and views through the atrium. The solid atrium floor edges and lift enclosures meet through the slab depth. The edges follow the fitted floor and stop at deliberate gallery and lobby openings. The mast, bearings, foundations and egress remain schematic.
 

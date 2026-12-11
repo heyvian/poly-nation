@@ -32,13 +32,21 @@ function siteRideAccess(terrain, water, start, finish, high, width, clear = () =
     n = stair ? Math.ceil(Math.abs(rise) / 0.168) : 1, usable = run - land,
     breaks = Math.floor((n - 1) / 12), flight = Math.min(0.46, (usable - breaks * 1.25) / n);
   if (usable < 0.65 || stair && flight < 0.28) return null;
-  const levels = [[0, startLevel], [land, startLevel]];
+  const levels = [[0, startLevel], [land, startLevel]], guardLevels = [...levels];
   if (stair) for (let i = 0; i < n; i++) {
-    const offset = Math.floor(i / 12) * 1.25 + land + i * flight, top = startLevel + rise * i / n;
-    if (i && i % 12 === 0) levels.push([offset, top]);
-    levels.push([offset + flight, top], [offset + flight, startLevel + rise * (i + 1) / n]);
+    const offset = Math.floor(i / 12) * 1.25 + land + i * flight, top = startLevel + rise * i / n,
+      next = [offset + flight, startLevel + rise * (i + 1) / n];
+    if (i && i % 12 === 0) {
+      levels.push([offset, top]);
+      guardLevels.push([offset, top]);
+    }
+    levels.push([offset + flight, top], next);
+    if (i === n - 1 || (i + 1) % 12 === 0) guardLevels.push(next);
   }
-  if (levels.at(-1)[0] < run - 1e-6) levels.push([run, high]);
+  if (levels.at(-1)[0] < run - 1e-6) {
+    levels.push([run, high]);
+    guardLevels.push([run, high]);
+  }
   const checks = levels.every(([s, h], i) => {
     const a = levels[i - 1] ?? levels[i], count = Math.ceil(Math.abs(s - a[0]) / 0.32);
     return Array.from({length:count + 1}, (_, k) => count ? k / count : 1).every(t => {
@@ -73,7 +81,7 @@ function siteRideAccess(terrain, water, start, finish, high, width, clear = () =
       // Cut the full depth of the precast coping and stem, including oblique bank intersections.
       wallOpening:siteDistrictRegion(siteFootprintAt(cutCenter,width+1.18,cutLength+1.12,axis))
     }] : [];
-  return { at, width, axis, levels, stair, cuts, terrain: bankCut ? terrain : null, water };
+  return { at, width, axis, levels, guardLevels, stair, cuts, terrain: bankCut ? terrain : null, water };
 }
 
 function siteWaterRideAccessFootprint(start, finish, width) {
@@ -479,25 +487,25 @@ function siteBoarding(mesh, a, b, low, high, width, wood, steel) {
   }
 }
 
+function siteRideEdge({ at, width, axis }, [station, y], side, raise = 0) {
+  const [x, z] = at(station);
+  return [x - Math.sin(axis) * side * width / 2, y + raise, z + Math.cos(axis) * side * width / 2];
+}
+
 function drawSiteRideAccess(mesh, access, wood, steel, winter = false) {
   if (!access) return;
   const { at, width, axis, levels, stair, terrain, water } = access,
     pathAcross = access.path ? dot(sub(access.path[1],at(0)),[-Math.sin(axis),Math.cos(axis)]) : 0,
     entrySide = Math.abs(pathAcross) > width/2 ? Math.sign(pathAcross) : 0, landingEnd = levels[1][0],
-    edge = ([station, y], side, raise = 0) => {
-      const [x,z] = at(station);
-      return [x - Math.sin(axis) * side * width / 2, y + raise, z + Math.cos(axis) * side * width / 2];
-    };
+    edge = (node, side, raise = 0) => siteRideEdge(access, node, side, raise);
   mesh.mark(terrain ? 'Site_Attraction_Cut_Bank_Stairs' : stair ? 'Site_Attraction_Fitted_Stairs' : 'Site_Attraction_Fitted_Gangway',
     terrain ? 'Recessed access following the bank cut' : 'Site-fitted access and guardrails');
   for (let i = 1; i < levels.length; i++) {
     const previous = levels[i - 1], next = levels[i];
     mesh.quad(edge(previous, -1), edge(previous, 1), edge(next, 1), edge(next, -1), wood);
     if (next[0] - previous[0] < 1e-5) continue;
-    for (const side of [-1, 1]) {
+    for (const side of [-1, 1])
       drawAssemblyMember(mesh, edge(previous, side, -0.12), edge(next, side, -0.12), 0.13, steel);
-
-    }
   }
   if (access.path && terrain) {
     const [from, to] = access.path, axis = Math.atan2(to[1] - from[1], to[0] - from[0]),
@@ -532,10 +540,10 @@ function drawSiteRideAccess(mesh, access, wood, steel, winter = false) {
     }
   }
   for (const side of [-1, 1]) {
-    const hand = levels.filter(([station], i) => side === entrySide && station <= landingEnd ? station === landingEnd :
-      i === 0 || i === levels.length - 1 || i % 4 === 0);
-    for (let i = 1; i < hand.length; i++)
-      drawGuardPanel(mesh,edge(hand[i-1],side),edge(hand[i],side),steel,{endPost:i===hand.length-1});
+    const hand = (access.guardLevels ?? levels).filter(([station]) => side !== entrySide || station >= landingEnd),
+      [ox, oz] = at(0), c = Math.cos(axis), s = Math.sin(axis),
+      postBase = ([x, , z]) => siteWalkHeight(levels, (x - ox) * c + (z - oz) * s);
+    drawGuardRun(mesh, hand.map(point => edge(point, side)), steel, { postBase });
   }
 }
 
@@ -895,20 +903,29 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         const lift = kind==='lift';
         mesh.mark(lift ? 'Site_Attraction_Coaster_Lift' : 'Site_Attraction_Coaster_Brakes',
           lift ? 'Chain trough and inspection walkway on the lift hill' : 'Return brake fins and friction drives');
+        const guards = [];
+        let active = null;
         for (let i=0;i<count;i++) {
           const j = (i+1)%count;
-          if (sections[i]!==kind || sections[j]!==kind) continue;
+          if (sections[i]!==kind || sections[j]!==kind) {
+            active = null;
+            continue;
+          }
           const p = (k,v,y) => project(track[k],frames[k],0,v,y);
           if (lift) {
             member(p(i,0,-0.14),p(j,0,-0.14),0.22,spine);
             member(p(i,0,0.04),p(j,0,0.04),0.071,cream);
             mesh.quad(p(i,0.76,-0.25),p(j,0.76,-0.25),p(j,1.28,-0.25),p(i,1.28,-0.25),framePaint);
-            member(p(i,1.27,0.45),p(j,1.27,0.45),0.055,framePaint);
+            if (!active) guards.push(active = [p(i,1.27,0.45)]);
+            active.push(p(j,1.27,0.45));
             if (i%2===0) member(p(i,1.27,-0.25),p(i,1.27,0.45),0.060,framePaint);
           } else {
             for (const side of [-0.13,0.13]) member(p(i,side,0.055),p(j,side,0.055),0.12,spine);
           }
         }
+        if (guards.length > 1 && Math.hypot(...sub(guards[0][0], guards.at(-1).at(-1))) < 1e-6)
+          guards[0] = [...guards.pop().slice(0, -1), ...guards[0]];
+        for (const points of guards) drawHandrailRun(mesh, points, framePaint, 0.055, false);
       }
       const supportMember = ({ a, b, width, role }) => {
         if (role === 'leg' || role === 'brace') tube(a, b, width, role === 'leg' ? bearingPaint : webPaint, role === 'leg');
@@ -960,10 +977,18 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         member(head, at3(siteLine(station, stationAngle, -side * 0.89)(along), y + 2.65), 0.13, framePaint);
       }
       const edge = length * 0.47;
-      for (const [from,to] of [[-edge, Math.min(edge, gate - gateHalf)], [Math.max(-edge, gate + gateHalf), edge]]) {
+      const ends = [-1, 1].map(exit => siteRideEdge(approach, [accessEnd, level], exit)).sort((p, q) =>
+          dot([p[0] - q[0], p[2] - q[2]], alongAxis)),
+        onPlatform = ([a, , b]) => {
+          const delta = [a - station[0], b - station[1]];
+          return Math.abs(dot(delta, alongAxis)) <= length / 2 + 0.03 && Math.abs(dot(delta, axisOffset)) <= 1.03;
+        };
+      for (const [i, [from,to]] of [[-edge, Math.min(edge, gate - gateHalf)], [Math.max(-edge, gate + gateHalf), edge]].entries()) {
         if (to - from < 0.15) continue;
-        member(at3(outer(from), level + 0.98), at3(outer(to), level + 0.98), 0.073, framePaint);
-        for (const along of [from, to]) member(at3(outer(along),level), at3(outer(along),level + 0.98), 0.061, framePaint);
+        const points = [at3(outer(from), level), at3(outer(to), level)], end = ends[i];
+        if (onPlatform(end) && Math.hypot(...sub(end, points[1 - i])) < 1.65) points.splice(i ? 0 : 2, 0, end);
+        drawHandrailRun(mesh, points.map(([a, b, c]) => [a, b + 1.10, c]), framePaint, 0.073);
+        for (const along of [from, to]) member(at3(outer(along),level), at3(outer(along),level + 1.10), 0.061, framePaint);
       }
       drawSiteRideAccess(mesh, approach, wood, steel, winter);
       if (nativeMotion) for (const along of [-length*0.39, length*0.39]) {

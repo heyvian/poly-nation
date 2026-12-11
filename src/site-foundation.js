@@ -1173,21 +1173,19 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
       slab(route, a, before, b, y);
     }
     mesh.mark('Site_Access_Handrails');
-    const sides = [-route.width / 2 + 0.055, route.width / 2 - 0.055];
+    const sides = [-route.width / 2 + 0.055, route.width / 2 - 0.055], profile = stairs ?
+      [route.nodes[0], route.nodes[1], route.nodes.at(-2), route.nodes.at(-1)] : route.nodes;
     for (const side of sides) {
-      let previous = null;
-      const steps = Math.ceil((end - start) / 1.75);
-      for (let i = 0; i <= steps; i++) {
-        const station = start + (end - start) * i / steps;
-        const next = route.nodes.findIndex(([r]) => r > station);
-        const [a, y] = route.nodes[next === -1 ? route.nodes.length - 2 : next - 1],
-          [b, h] = route.nodes[next === -1 ? route.nodes.length - 1 : next],
-          height = y + (h - y) * clamp((station - a) / Math.max(0.001, b - a), 0, 1);
-        const foot = atStation(route, station, side, height + 0.02),
-          hand = atStation(route, station, side, height + 1.02);
+      drawHandrailRun(mesh, profile.map(([station, height]) => atStation(route, station, side, height + 1.02)), rail, 0.047);
+      const posts = profile.slice(1).flatMap(([to], i) => {
+        const [from] = profile[i], count = Math.ceil((to - from) / 1.75);
+        return Array.from({ length: count }, (_, j) => from + (to - from) * j / count);
+      });
+      posts.push(end);
+      for (const station of posts) {
+        const foot = atStation(route, station, side, siteWalkHeight(route.nodes, station) + 0.02),
+          hand = atStation(route, station, side, siteWalkHeight(profile, station) + 1.02);
         drawAssemblyMember(mesh, foot, hand, 0.052, rail);
-        if (previous) drawAssemblyMember(mesh, previous, hand, 0.047, rail);
-        previous = hand;
       }
     }
     mesh.mark('Site_Foundation_Access_Piers', 'Dry supports under the access landing and flights');
@@ -1203,15 +1201,29 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
       bankHeight = (point) => Math.max(moat.level + 0.28, siteTerrainHeight(terrain, ...point));
     mesh.mark('Site_Moat_Guards', 'Bank guards stop at the canal openings and drawbridge landings');
     for (const bank of [inner - 0.12, outer + 0.12]) {
-      const count = Math.ceil(TAU * bank / 2.65), point = (angle) => siteLine(position, angle)(bank), openings = [plan.accessAngle, plan.accessAngle + Math.PI];
+      const count = Math.ceil(TAU * bank / 2.65), point = (angle) => siteLine(position, angle)(bank),
+        openings = [plan.accessAngle, plan.accessAngle + Math.PI], runs = [];
+      let active = null;
       for (let i = 0; i < count; i++) {
         const a = i * TAU / count, b = (i + 1) * TAU / count, p = point(a), q = point(b);
         if (openings.some((angle) => angDist((a + b) / 2, angle) * bank < MOAT_BRIDGE_WIDTH / 2 + 1.25) ||
-            water.overlaps(p, 0.3) || water.overlaps(q, 0.3) || water.overlaps(point((a + b) / 2), 0.35)) continue;
-        const low = bankHeight(p), next = bankHeight(q);
-        mesh.box(p[0], low, p[1], 0.075, 1.04, 0.075, a, rail);
-        for (const y of [0.44, 1.04])
-          drawAssemblyMember(mesh, [p[0], low + y, p[1]], [q[0], next + y, q[1]], 0.047, rail);
+            water.overlaps(p, 0.3) || water.overlaps(q, 0.3) || water.overlaps(point((a + b) / 2), 0.35)) {
+          active = null;
+          continue;
+        }
+        if (!active) runs.push(active = [a]);
+        active.push(b);
+      }
+      if (runs.length > 1 && runs[0][0] === 0 && Math.abs(runs.at(-1).at(-1) - TAU) < 1e-6)
+        runs[0] = [...runs.pop().slice(0, -1), ...runs[0]];
+      for (const run of runs) {
+        const bases = run.map(angle => {
+          const p = point(angle);
+          return [p[0], bankHeight(p), p[1]];
+        });
+        for (const lift of [0.44, 1.04])
+          drawHandrailRun(mesh, bases.map(([x, y, z]) => [x, y + lift, z]), rail, 0.047, lift === 1.04);
+        for (const [i, [x, y, z]] of bases.entries()) mesh.box(x, y, z, 0.075, 1.04, 0.075, run[i], rail);
       }
     }
     if (showRunwaySupports) {

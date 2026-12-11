@@ -376,50 +376,69 @@ function siteAtriumWalkBeds(model, plan) {
   }) };
 }
 
-// Add deck depth and guards where the existing atrium promenade crosses the canal.
-function drawGroundCanalBridge(mesh, model, plan, palette = null) {
-  const { approaches, ringRadius, width } = model.greenhouse, level = plan.floor,
-    metal = rgb('#57716a'), glass = rgb('#a8cfd4'),
+function groundCanalRailPlan(model, plan) {
+  const { approaches, ringRadius, width, axis } = model.greenhouse,
     cos = Math.cos(plan.angle), sin = Math.sin(plan.angle), [x, z] = plan.position,
     at = ([u, v]) => [x + u * cos - v * sin, z + u * sin + v * cos],
-    strips = approaches.map(segment => segment.map(at));
-  function guard(a, b, span) {
-    const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz),
-      axis = Math.atan2(dz, dx), line = siteLine(a, axis);
-    if (length < 0.04) return;
-    for (const [from, to] of span ?? plan.water.spans(line, 0, length)) {
-      const start = Math.max(0, from - 0.24), end = Math.min(length, to + 0.24);
-      if (end - start < 0.05) continue;
-      const position = (s, y) => { const [x, z] = line(s); return [x, y, z]; },
-        segments = Math.ceil((end - start) / 1.6);
-      for (let j = 0; j < segments; j++) {
-        const a = start + (end - start) * j / segments, b = start + (end - start) * (j + 1) / segments;
-        const lower = level + 0.12, upper = level + 1.04;
-        mesh.quad(position(a, lower), position(b, lower), position(b, upper), position(a, upper), glass, mesh.glass, 0.31);
-        drawAssemblyMember(mesh, position(a, upper), position(b, upper), 0.055, metal);
+    half = width/2-.055, inner = ringRadius-half, outer = ringRadius+half,
+    strips = approaches.map(segment => segment.map(at)), trim = ringRadius ? Math.sqrt(outer**2-half**2)-ringRadius : 0;
+  return { at, axis, half, inner, outer, ringRadius, strips, trim, width };
+}
+
+// Add deck depth and guards where the existing atrium promenade crosses the canal.
+function drawGroundCanalBridge(mesh, model, plan, palette = null) {
+  const level = plan.floor, metal = rgb('#57716a'), { guardHeight } = CANAL_DOCK_LANDING,
+    { at, axis, half, inner, outer, ringRadius, strips, trim, width } = groundCanalRailPlan(model,plan);
+  function bankContact(line, station, bearing, length, extension) {
+    const [x,z] = line(station);
+    for (const { a,b,wet } of plan.canalAtrium.banks) {
+      const dist = (x-a[0])*wet[0]+(z-a[2])*wet[1], cross = Math.cos(bearing)*wet[0]+Math.sin(bearing)*wet[1];
+      if (Math.abs(dist)>.025 || Math.abs(cross)<1e-3) continue;
+      const contact = station+(CANAL_ATRIUM_BANK_RAIL-dist)/cross;
+      const [u,v] = line(contact);
+      if ((u-a[0])*(u-b[0])+(v-a[2])*(v-b[2])<.02 && contact>=0 && contact<=length) return contact;
+    }
+    return clamp(station+extension,0,length);
+  }
+  function guard(points) {
+    const runs = [];
+    for (let i=1;i<points.length;i++) {
+      const a = points[i-1], b = points[i], dx = b[0]-a[0], dz = b[1]-a[1], length = Math.hypot(dx,dz);
+      if (length<1e-6) continue;
+      const bearing = Math.atan2(dz,dx), line = siteLine(a,bearing), position = s=>{const [x,z]=line(s); return [x,level,z];};
+      for (const [from,to] of plan.water.spans(line,0,length)) {
+        const start = bankContact(line,from,bearing,length,-.24), end = bankContact(line,to,bearing,length,.24);
+        if (end-start<1e-6) continue;
+        const p = position(start), q = position(end), previous = runs.at(-1);
+        if (previous && Math.hypot(...sub(p,previous.at(-1)))<1e-6) previous.push(q);
+        else runs.push([p,q]);
       }
     }
+    for (const run of runs) drawTimberGuardRun(mesh,run,guardHeight);
   }
   mesh.mark('Site_Canal_Atrium_Ground_Bridge', 'Ground-floor public crossing with glazed sides and bank-supported deck');
   for (const [a, b] of strips) {
-    const axis = Math.atan2(b[1] - a[1], b[0] - a[0]), at = siteLine(a, axis), length = Math.hypot(...sub(a,b));
-    for (const [from, to] of plan.water.spans(at, 0, length)) {
-      const [x,z] = at((from + to) / 2);
-      mesh.box(x, level - 0.23, z, width, 0.21, to - from, axis,
+    const bearing = Math.atan2(b[1]-a[1],b[0]-a[0]), center = siteLine(a,bearing), length = Math.hypot(...sub(a,b));
+    for (const [from, to] of plan.water.spans(center,0,length)) {
+      const [x,z] = center((from+to)/2);
+      mesh.box(x,level-.23,z,width,.21,to-from,bearing,
         palette?.timber ? palette.boards[2] : metal, true);
-      for (const side of [-1, 1]) {
-        const outer = siteLine(a, axis, side * (width / 2 - 0.055));
-        guard(outer(0), outer(length), [[from, to]]);
-      }
+    }
+    for (const side of [-1,1]) {
+      const edge = siteLine(a,bearing,side*half);
+      guard([edge(0),edge(Math.max(0,length-trim))]);
     }
   }
   if (ringRadius) {
-    const count = Math.ceil(TAU * ringRadius / 0.95);
-    for (const side of [-1, 1]) {
-      const radius = ringRadius + side * width / 2;
-      for (let i = 0; i < count; i++) guard(at([radius * Math.cos(i * TAU / count), radius * Math.sin(i * TAU / count)]),
-        at([radius * Math.cos((i + 1) * TAU / count), radius * Math.sin((i + 1) * TAU / count)]));
-    }
+    const opening = Math.asin(half/outer);
+    for (const [radius,spans] of [[inner,[[0,TAU]]],[outer,openArcs([[axis,opening],[axis+Math.PI,opening]])]])
+      for (const [from,to] of spans) {
+        const count = Math.ceil((to-from)*radius/.95);
+        guard(Array.from({length:count+1},(_,i)=>{
+          const angle = from+(to-from)*i/count;
+          return at([radius*Math.cos(angle),radius*Math.sin(angle)]);
+        }));
+      }
   }
 }
 
@@ -538,15 +557,13 @@ function canalDockLandingReturn({point,stair,bank},planes) {
 function drawCanalAtriumBankGuards(mesh,model,plan) {
   if (!model.greenhouse || plan.floor-plan.water.level<.50) return;
   const { half, guardHeight } = CANAL_DOCK_LANDING, { banks,portal,otherPortal } = plan.canalAtrium,
-    paint = ATRIUM_GUARD_WOOD, [x,z] = plan.position, c = Math.cos(plan.angle), s = Math.sin(plan.angle),
-    at = ([a,b])=>[x+a*c-b*s,z+a*s+b*c],
-    { width, approaches, ringRadius } = model.greenhouse,
-    crossings = plan.groundCanalBridge ? approaches.map(segment=>{
-      const ends = segment.map(at), angle = Math.atan2(ends[1][1]-ends[0][1],ends[1][0]-ends[0][0]),
-        reach = Math.hypot(...sub(...ends)), edge = side=>siteLine(ends[0],angle,side*(width/2+.08));
-      return siteDistrictRegion([edge(-1)(-.08),edge(-1)(reach+.08),edge(1)(reach+.08),edge(1)(-.08)]).planes;
+    [x,z] = plan.position, crossing = plan.groundCanalBridge ? groundCanalRailPlan(model,plan) : null,
+    crossings = crossing ? crossing.strips.map(([a,b])=>{
+      const angle = Math.atan2(b[1]-a[1],b[0]-a[0]), reach = Math.hypot(...sub(a,b))-crossing.trim,
+        edge = side=>siteLine(a,angle,side*crossing.half);
+      return siteDistrictRegion([edge(-1)(-.08),edge(-1)(reach),edge(1)(reach),edge(1)(-.08)]).planes;
     }) : [],
-    ring = plan.groundCanalBridge && ringRadius ? [Math.max(0,ringRadius-width/2-.08),ringRadius+width/2+.08] : null;
+    ring = crossing?.ringRadius ? [crossing.inner,crossing.outer] : null;
   mesh.mark('Site_Canal_Atrium_Bank_Guards','Guard along the open atrium bank, joined to the dock stair landing');
   for (const bank of banks) {
     const {a,b,wet,length} = bank, along = [(b[0]-a[0])/length,(b[2]-a[2])/length],
@@ -568,7 +585,7 @@ function drawCanalAtriumBankGuards(mesh,model,plan) {
     const spans = holes.reduce((runs,[a,b])=>runs.flatMap(([from,to])=>
       a>=to || b<=from ? [[from,to]] : [[from,Math.max(from,a)],[Math.min(to,b),to]]),[[0,length]]);
     for (const [from,to] of spans)
-      if (to-from>.045) drawGuardPanel(mesh,point(from),point(to),paint,{glazed:true,timber:true,height:guardHeight});
+      if (to-from>.045) drawTimberGuardRun(mesh,[point(from),point(to)],guardHeight);
   }
 }
 
@@ -615,17 +632,18 @@ function drawCanalDockLanding(mesh, model, plan, portal, enclosed) {
   drawCanalDockConnector(mesh,model,plan,portal,deck,returnDeck);
   mesh.mark('Site_Canal_Atrium_Landing_Guards', 'Landing guard returns into the rail at the stair head');
   const entry = stair?.side ?? 1, closedSide = -entry*(half-.055), outerEnd = entry*(stair ? half : half-.055),
+    stairGuard = stair ? canalDockStairGuard(point,stair,floor) : {},
     run = returnDeck ? [returnDeck.guardEnd,point(outerEnd,railOuter)] :
       [point(closedSide,CANAL_ATRIUM_BANK_RAIL),point(closedSide,railOuter),point(outerEnd,railOuter)];
   if (!stair) run.push(point(outerEnd,CANAL_ATRIUM_BANK_RAIL));
   if (stair?.run > .045) run.push(point(entry*(half+stair.run),railOuter,stair.dockLevel));
-  drawTimberGuardRun(mesh,run,guardHeight,true,{stairRise:stair ? stair.drop/stair.risers : 0});
+  drawTimberGuardRun(mesh,run,guardHeight,true,stairGuard);
   if (stair?.run > .045) {
     const head = point(entry*half,railInner), back = CANAL_ATRIUM_BANK_RAIL,
       turn = point(entry*(half+Math.min(.20,stair.run)),back), end=point(entry*(half+stair.run),back);
     drawTimberGuardRun(mesh,[head,turn,...(stair.run>.20 ? [end] : [])],guardHeight);
   }
-  if (stair) drawCanalAtriumDockStair(mesh, portal, angle, floor, metal, deck);
+  if (stair) drawCanalAtriumDockStair(mesh, portal, angle, floor, metal, deck, stairGuard);
 }
 
 function drawCanalDockConnector(mesh,model,plan,{point,approach,dry},deck,returnDeck) {
@@ -676,7 +694,17 @@ function drawCanalDockConnector(mesh,model,plan,{point,approach,dry},deck,return
   }
 }
 
-function drawCanalAtriumDockStair(mesh, { point, stair }, angle, floor, metal, deck) {
+function canalDockStairGuard(point, stair, floor) {
+  const [x0,,z0] = point(0,0), [x1,,z1] = point(1,0), { half } = CANAL_DOCK_LANDING,
+    stairRise = stair.drop/stair.risers;
+  return { stairRise, postBase: ([x,y,z]) => {
+    const run = stair.side*((x-x0)*(x1-x0)+(z-z0)*(z1-z0))-half;
+    if (run<=1e-7 || run>=stair.run-1e-7) return y;
+    return floor-stairRise*(1+Math.floor(run/.29));
+  } };
+}
+
+function drawCanalAtriumDockStair(mesh, { point, stair }, angle, floor, metal, deck, stairGuard) {
   const { side, dockLevel, drop, risers } = stair, { half, railInner, railOuter, guardHeight } = CANAL_DOCK_LANDING,
     y = (i) => floor - drop * i / risers, edge = (i) => side * (half + i * 0.29),
     angleAlong = angle + Math.PI / 2;
@@ -689,8 +717,8 @@ function drawCanalAtriumDockStair(mesh, { point, stair }, angle, floor, metal, d
     drawAssemblyMember(mesh, point(edge(0), offset, floor - 0.18), point(edge(risers - 1), offset, dockLevel - 0.18), 0.09, metal);
   if (risers <= 1) return;
   mesh.mark('Site_Canal_Atrium_Stair_Guards', 'Sloping bank-side guard on the dock stair');
-  drawGuardPanel(mesh,point(edge(0),railInner,floor),point(edge(risers-1),railInner,dockLevel),
-    ATRIUM_GUARD_WOOD,{glazed:true,timber:true,endPost:true,height:guardHeight,stairRise:drop/risers});
+  drawTimberGuardRun(mesh,[point(edge(0),railInner,floor),point(edge(risers-1),railInner,dockLevel)],
+    guardHeight,true,stairGuard);
 }
 
 function drawCanalMooringDock(mesh, plan, portal, otherPortal, winter) {

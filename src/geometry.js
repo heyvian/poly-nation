@@ -1274,6 +1274,33 @@ function moduleExteriorDetails(model, seed) {
   return { balconies, laundry };
 }
 
+function drawModuleDeckGuard(mesh, path, paint, { spacing = 6, screen } = {}) {
+  if (mesh.guardDetail && !screen) {
+    drawGuardRun(mesh,path,paint);
+    return;
+  }
+  const top = ([x,y,z]) => [x,y+1.10,z];
+  drawHandrailRun(mesh,path.map(top),paint,.072);
+  for (let i=1; i<path.length; i++) {
+    const [a,b] = [path[i-1],path[i]], count = Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/spacing);
+    if (screen) {
+      const panel = ([x,y,z]) => [x,y+.54,z];
+      drawAssemblyMember(mesh,panel(a),panel(b),.044,screen,.80);
+    }
+    for (let k=0; k<count; k++) {
+      const post = drawingMix(a,b,k/count);
+      drawAssemblyMember(mesh,post,top(post),.07,paint);
+    }
+  }
+  const last = path.at(-1);
+  drawAssemblyMember(mesh,last,top(last),.07,paint);
+}
+
+function drawOpenDockDeckGuard(mesh, point, paint, options) {
+  const half = MODULE.width / 2 - 0.10, end = MODULE.depth - 0.08;
+  drawModuleDeckGuard(mesh,[point(-half,0,0),point(-half,end,0),point(half,end,0),point(half,0,0)],paint,options);
+}
+
 // Vacant public decks use the same footprint in Massing and Build.
 function drawDockDeck(mesh, slot, x, base, z, angle, color) {
   const { box } = mesh;
@@ -1282,20 +1309,9 @@ function drawDockDeck(mesh, slot, x, base, z, angle, color) {
   const T = [-Math.sin(angle), Math.cos(angle)],
     D = [Math.cos(angle), Math.sin(angle)],
     rail = rgb('#687e73');
-  if (mesh.guardDetail) {
-    const edge = (forward,side) => [x+forward*D[0]+side*2.15*T[0],y,z+forward*D[1]+side*2.15*T[1]];
-    for (const side of [-1,1]) drawGuardPanel(mesh,edge(-8.92,side),edge(8.92,side),rail,{endPost:true});
-    drawGuardPanel(mesh,edge(8.92,-1),edge(8.92,1),rail,{endPost:true});
-  } else {
-    for (const side of [-1, 1]) {
-      const tx = x + side * 2.15 * T[0],
-        tz = z + side * 2.15 * T[1];
-      box(tx, y + 1.02, tz, 0.09, 0.08, MODULE.depth, angle, rail);
-      for (const d of [-8.7, -3, 3, 8.7])
-        box(tx + d * D[0], y, tz + d * D[1], 0.07, 1.06, 0.07, angle, rail);
-    }
-    box(x + 8.92 * D[0], y + 1.02, z + 8.92 * D[1], 4.32, 0.08, 0.09, angle, rail);
-  }
+  drawOpenDockDeckGuard(mesh, (across,forward,up) => [
+    x+(forward-MODULE.depth/2)*D[0]+across*T[0], y+up, z+(forward-MODULE.depth/2)*D[1]+across*T[1]
+  ], rail);
   if (slot.use === 'garden') {
     for (const d of [-5.8, 0, 5.8])
       for (const side of [-1, 1]) {
@@ -1350,14 +1366,22 @@ function drawModuleBalcony(mesh, model, slot, base, pick = null, showDoor = true
     tri(point(0, 0, bottom), low, nextLow, slab);
     tri(point(0, 0, deck), nextTop, top, slab);
     quad(low, top, nextTop, nextLow, slab);
-    if (!mesh.guardDetail) for (const up of [deck + 0.13, deck + guard]) line(curve(i, up), curve(i + 1, up), rail);
   }
   quad(curve(segments, bottom), curve(segments, deck), curve(0, deck), curve(0, bottom), slab);
+  const postStations = Array.from({length:segments/2+1},(_,i)=>i*2),
+    shell = plan ? Math.min(radius,moduleHalfAt(plan.form,plan.length)) : radius,
+    path = (stations,up) => {
+      const arc = stations.map(i=>curve(i,up));
+      return radius-shell > .045 ? [point(-shell,0,up),...arc,point(shell,0,up)] : arc;
+    };
   if (mesh.guardDetail) {
-    for (let i=0; i<segments; i+=2) drawGuardPanel(mesh,curve(i,deck),curve(i+2,deck),rail,{endPost:i+2===segments});
-  } else for (let i = 0; i <= segments; i += 2) {
-    const [x, y, z] = curve(i, deck);
-    box(x, y, z, 0.045, guard, 0.045, slot.angle, rail);
+    drawGuardRun(mesh,path(postStations,deck),rail,{height:guard});
+  } else {
+    const stations = Array.from({length:segments+1},(_,i)=>i);
+    for (const up of [deck+.13,deck+guard])
+      drawHandrailRun(mesh,path(stations,up),rail,.038,up>deck+.2);
+    for (const [x,y,z] of path(postStations,deck))
+      box(x,y,z,.045,guard,.045,slot.angle,rail);
   }
   if (userDeck) {
     const planter = point(0.69, 0.64, deck),
@@ -1639,7 +1663,7 @@ function drawMaterialFacade(b, model, floor, span, y, height, preview) {
 function atriumEdgeOpenings(model, floor) {
   const openings = lobbyHoles(model.lobby, floor);
   if (floor === 1) for (const q of model.siteCanalLookouts ?? []) {
-    if (q.type === 'ring') openings.push([q.angle, (q.end - q.start) / (2 * q.root)]);
+    if (q.type === 'ring') openings.push([q.angle + (q.start + q.end) / (2 * q.root), (q.end - q.start) / (2 * q.root)]);
   }
   const bridge = model.circulation.bridges?.find((q) => q.f === floor);
   if (bridge) {
@@ -1647,12 +1671,12 @@ function atriumEdgeOpenings(model, floor) {
     const near = Math.acos((bridge.offset + bridge.width / 2) / model.r),
       far = Math.acos((bridge.offset - bridge.width / 2) / model.r),
       center = (near + far) / 2,
-      half = (far - near) / 2 + 0.03 / model.r;
+      half = (far - near) / 2;
     for (const side of [-1, 1]) openings.push([bridge.heading + side * center, half]);
   }
   for (const stair of model.circulation.stairs ?? []) {
-    if (stair.f === floor) openings.push([stair.top, stair.half + 0.002]);
-    if (stair.f - 1 === floor) openings.push([stair.bottom, stair.half + 0.002]);
+    if (stair.f === floor) openings.push([stair.top, stair.half]);
+    if (stair.f - 1 === floor) openings.push([stair.bottom, stair.half]);
   }
   return openings;
 }
@@ -1664,6 +1688,15 @@ function atriumGuardSpans(model, floor) {
     .map(({ start, end }) => [(start + end) / 2, (end - start) / 2]);
   const openings = atriumEdgeOpenings(model, floor);
   return openArcs([...occupied, ...openings]).filter(([a, z]) => (z - a) * model.r > 0.08);
+}
+
+function drawAtriumLobbyGalleryGuards(mesh, model, start, end, y, outline) {
+  const { ringPoint } = mesh, { curvedGlassGuard, glassGuardRun } = glassGuards(mesh,true),
+    radius = model.lobby.gallery, panels = Math.max(1,Math.ceil((end-start)*radius/1.38)),
+    arc = Array.from({length:panels+1},(_,i)=>ringPoint(radius,start+(end-start)*i/panels,y));
+  // The returns follow the cut edges beside the double-height lobby.
+  glassGuardRun([ringPoint(model.r,start,y),...arc,ringPoint(model.r,end,y)]);
+  curvedGlassGuard(model.R,y,start,end,outline);
 }
 
 // Prefabricated shop units stand on skids above the public roof. Each deck keeps its allocated area.
@@ -1806,19 +1839,6 @@ function mastSolarLayout(ride) {
     Array.from({length:6}, (_, j) => ({ y: low + i*1.82, angle: (j+0.5)*TAU/6, width }))).flat();
 }
 
-function drawTimberHandrail(mesh, points, paint, height) {
-  if (points.length<2) return;
-  const rail = atriumPipeElbows(points.map(([x,y,z])=>[x,y+height,z]),.17);
-  // Roll the ends inwards so exposed ends have a rounded edge as well.
-  const radius = .043, length = (a,b)=>Math.hypot(...sub(b,a)), n = rail.length,
-    truncate = (a,b) => drawingMix(a,b,Math.min(.31,radius*.56/length(a,b)));
-  const first = truncate(rail[0],rail[1]), last = truncate(rail[n-1],rail[n-2]);
-  const path = [rail[0],drawingMix(rail[0],first,.35),first,...rail.slice(1,-1),last,
-    drawingMix(rail[n-1],last,.35),rail[n-1]],
-    profile = path.map((_,i)=>[.76,.93][Math.min(i,path.length-1-i)] ?? 1);
-  drawAtriumServiceTube(mesh,path,2*radius,paint,10,profile);
-}
-
 function drawCarvedGuardPost(mesh, [x,y,z], height, paint) {
   const sides = 12, levels = [[0,.064,0],[.012,.064,0],[.045,.046,0],[.14,.043,.001],
     [.23,.043,.004],[height*.49,.043,.004],[height*.68,.043,.004],[height*.77,.044,0],[height-.112,.044,0],
@@ -1840,31 +1860,30 @@ function drawCarvedGuardPost(mesh, [x,y,z], height, paint) {
 
 // Guard components have depth and a deck connection so they read in the 3D exports.
 function drawGuardPanel(mesh, a, b, paint, { glazed = false, endPost = false, height = 1.10, timber = false,
-  topRail = true, stairRise = 0, postBase = null } = {}) {
+  topRail = true, lowerRail = true, stairRise = 0, postBase = null, join = true } = {}) {
   const run = Math.hypot(b[0]-a[0],b[2]-a[2]);
   if (run < 0.045) return;
   const rise = ([x,y,z], lift) => [x,y+lift,z],
     angle = Math.atan2(b[2]-a[2],b[0]-a[0]), nx = -Math.sin(angle), nz = Math.cos(angle),
     count = Math.ceil(run / (glazed ? 1.45 : 1.85)),
-    sill = Math.abs(a[1]-b[1])>1e-5 ? Math.max(.065,stairRise*.62+.047) : .065,
-    cap = (p,q,r) =>
-      drawAssemblyMember(mesh,rise(p,height),rise(q,height),r,paint);
+    sill = Math.abs(a[1]-b[1])>1e-5 ? Math.max(.065,stairRise*.62+.047) : .065;
   function post(p) {
-    if (timber) {
-      const base = postBase ? [p[0],postBase(p),p[2]] : p,
-        seen = mesh.timberGuardPosts ??= new Set(), key = base.map(n=>Math.round(n*1000)).join('/');
+    const base = postBase ? [p[0],postBase(p),p[2]] : p, top = height+p[1]-base[1];
+    if (join) {
+      const seen = timber ? (mesh.timberGuardPosts ??= new Set()) : (mesh.guardPosts ??= new Set()),
+        key = (timber ? base.map(n=>Math.round(n*1000)) :
+          [glazed,...base.map(n=>Math.round(n*1000)),Math.round(top*1000)]).join('/');
       if (seen.has(key)) return;
       seen.add(key);
-      drawCarvedGuardPost(mesh,base,height+p[1]-base[1],paint);
+    }
+    if (timber) {
+      drawCarvedGuardPost(mesh,base,top,paint);
       return;
     }
-    mesh.box(p[0],p[1],p[2],0.14,0.023,0.14,angle,paint);
-    drawAssemblyMember(mesh,rise(p,0.018),rise(p,height),glazed ? 0.043 : 0.054,paint);
+    mesh.box(base[0],base[1],base[2],0.14,0.023,0.14,angle,paint);
+    drawAssemblyMember(mesh,rise(base,0.018),rise(p,height),glazed ? 0.043 : 0.054,paint);
   }
-  if (topRail) {
-    if (timber) drawTimberHandrail(mesh,[a,b],paint,height);
-    else cap(a,b,glazed ? 0.052 : 0.061);
-  }
+  if (topRail) drawHandrailRun(mesh,[rise(a,height),rise(b,height)],paint,timber ? 0.086 : glazed ? 0.052 : 0.061,join,timber);
   for (let i = 0; i < count; i++) {
     const p = drawingMix(a,b,i/count), q = drawingMix(a,b,(i+1)/count), length = run/count;
     post(p);
@@ -1880,10 +1899,10 @@ function drawGuardPanel(mesh, a, b, paint, { glazed = false, endPost = false, he
       mesh.quad(back[0],front[0],front[3],back[3],glass,mesh.glass,0.48);
       mesh.quad(front[1],back[1],back[2],front[2],glass,mesh.glass,0.48);
       if (timber) drawAtriumServiceTube(mesh,[rise(left,sill),rise(right,sill)],.054,paint,8);
-      else drawAssemblyMember(mesh,rise(p,0.065),rise(q,0.065),.038,paint);
+      else if (lowerRail) drawAssemblyMember(mesh,rise(p,0.065),rise(q,0.065),.038,paint);
     } else if (!glazed) {
       const divisions = Math.ceil(length/0.124);
-      drawAssemblyMember(mesh,rise(p,0.105),rise(q,0.105),0.031,paint);
+      if (lowerRail) drawAssemblyMember(mesh,rise(p,0.105),rise(q,0.105),0.031,paint);
       for (let j=1; j<divisions; j++) {
         const at = drawingMix(p,q,j/divisions);
         drawAssemblyMember(mesh,rise(at,0.105),rise(at,height-0.026),0.023,paint);
@@ -1893,33 +1912,47 @@ function drawGuardPanel(mesh, a, b, paint, { glazed = false, endPost = false, he
   if (endPost) post(b);
 }
 
+function drawGuardRun(mesh, points, paint, options = {}) {
+  const path = guardRunPoints(points);
+  if (path.length < 2) return;
+  const { height = 1.10, endPost = true, timber = false, glazed = false, topRail = true, join = true } = options,
+    closed = Math.hypot(...sub(path[0],path.at(-1))) < 1e-6,
+    elevated = lift => path.map(([x,y,z])=>[x,y+lift,z]);
+  for (let i=1;i<path.length;i++) drawGuardPanel(mesh,path[i-1],path[i],paint,
+    { ...options, topRail:false, lowerRail:false, endPost:endPost && !closed && i===path.length-1 });
+  if (topRail) drawHandrailRun(mesh,elevated(height),paint,timber ? 0.086 : glazed ? 0.052 : 0.061,join,timber);
+  if (!timber || !glazed) drawHandrailRun(mesh,elevated(glazed ? 0.065 : 0.105),paint,glazed ? 0.038 : 0.031,false);
+}
+
 function drawTimberGuardRun(mesh, points, height = 1.10, endPost = true, stair = {}) {
-  for (let i=1;i<points.length;i++)
-    drawGuardPanel(mesh,points[i-1],points[i],ATRIUM_GUARD_WOOD,{glazed:true,timber:true,topRail:false,
-      height,endPost:endPost && i===points.length-1,...stair});
-  drawTimberHandrail(mesh,points,ATRIUM_GUARD_WOOD,height);
+  drawGuardRun(mesh,points,ATRIUM_GUARD_WOOD,{glazed:true,timber:true,height,endPost,...stair});
 }
 
 function glassGuards(mesh, timber = false) {
-  const guardFrame = timber ? ATRIUM_GUARD_WOOD : rgb('#647d74');
+  const guardFrame = timber ? ATRIUM_GUARD_WOOD : rgb('#647d74'), top = ([x,y,z]) => [x,y+1.10,z];
+  function glassPanel(a,b) {
+    mesh.quad(a,b,top(b),top(a),rgb('#c7dbd9'),mesh.glass,0.38);
+    mesh.line(top(a),top(b),guardFrame);
+  }
   function glassGuard(a, b, endPost = true) {
     if (mesh.guardDetail) drawGuardPanel(mesh,a,b,guardFrame,{glazed:true,endPost,timber});
     else {
-      const top = ([x,y,z]) => [x,y+1.10,z];
-      mesh.quad(a,b,top(b),top(a),rgb('#c7dbd9'),mesh.glass,0.38);
-      mesh.line(top(a),top(b),guardFrame);
+      glassPanel(a,b);
+      rememberGuardEnds(mesh,[top(a),top(b)],guardFrame,timber ? 0.086 : 0.052,true);
     }
   }
   function glassGuardRun(points, stair) {
-    if (timber && mesh.guardDetail) drawTimberGuardRun(mesh,points,1.10,true,stair);
-    else for (let i=1;i<points.length;i++) glassGuard(points[i-1],points[i],i===points.length-1);
+    if (mesh.guardDetail) drawGuardRun(mesh,points,guardFrame,{glazed:true,timber,...stair});
+    else {
+      const path = guardRunPoints(points);
+      for (let i=1;i<path.length;i++) glassPanel(path[i-1],path[i]);
+      rememberGuardEnds(mesh,path.map(top),guardFrame,timber ? 0.086 : 0.052,true);
+    }
   }
   function curvedGlassGuard(radius, y, start, end, outline = null) {
     const point = outline?.point ?? mesh.ringPoint;
     if (!mesh.guardDetail) {
-      const cuts = coreBoundaryAngles(outline,start,end);
-      for (let i=1;i<cuts.length;i++) if (cuts[i]-cuts[i-1]>1e-9)
-        glassGuard(point(radius,cuts[i-1],y),point(radius,cuts[i],y));
+      glassGuardRun(coreBoundaryAngles(outline,start,end).map(angle=>point(radius,angle,y)));
       return;
     }
     const ends = [start,...(outline ? coreFaceDividers(outline,start,end) : []),end].sort((a,b)=>a-b);
@@ -1933,39 +1966,34 @@ function glassGuards(mesh, timber = false) {
   return { glassGuard, curvedGlassGuard, glassGuardRun };
 }
 
-// The public roof is the annular deck. Guard its perimeter and atrium edge
-// with a break at the swing stair.
-function drawRoofPromenadeGuards(mesh, model) {
-  const y = model.roofPlan.y + 0.075, outer = coreOutline(model), steel = rgb('#657b6e'),
-    stair = Math.max(model.feature.ride.roofPitch?.stairHalfAngle ?? 0, 1.44 / model.r),
-    entry = model.circulation.bridgeAngle;
-  const rings = [{ radius: model.R, outline: outer, openings: [] },
-    { radius: model.r, outline: null, openings: [[entry, stair]] }];
-  for (const { radius, outline, openings } of rings) {
-    const timber = radius === model.r, paint = timber ? ATRIUM_GUARD_WOOD : steel;
-    mesh.mark(timber ? 'Roof_Atrium_Railings' : 'Roof_Railings',
-      timber ? 'Timber and glass guards around the atrium roof edge' : 'Steel guard along the outdoor roof edge');
-    const point = (a, level) => outline ? outline.point(radius, a, level) : mesh.ringPoint(radius, a, level);
-    for (const [start, end] of openArcs(openings)) {
-      if (timber) {
-        glassGuards(mesh,true).curvedGlassGuard(radius,y,start,end,outline);
-        continue;
-      }
-      const divisions = coreBoundaryAngles(outline, start, end), boundaries = [divisions[0]];
-      for (let i = 1; i < divisions.length; i++) {
-        const from = divisions[i-1], to = divisions[i], count = Math.ceil((to - from) * radius / 1.65);
-        for (let k = 1; k <= count; k++) boundaries.push(from + (to-from) * k / count);
-      }
-      for (let i = 1; i < boundaries.length; i++) {
-        const a = boundaries[i-1], b = boundaries[i];
-        if (mesh.guardDetail) drawGuardPanel(mesh,point(a,y),point(b,y),paint,{endPost:i===boundaries.length-1 && openings.length>0});
-        else {
-          drawAssemblyMember(mesh,point(a,y+1.07),point(b,y+1.07),0.069,paint);
-          drawAssemblyMember(mesh,point(a,y),point(a,y+1.09),0.065,paint);
-        }
-      }
-    }
+// The inner roof guard stops at the actual boarding flight, not the angle
+// subtended by its stair at the much smaller platform rim.
+function drawRoofPromenadeGuards(mesh, model, swings = true) {
+  const y = model.roofPlan.y + 0.075, outline = coreOutline(model), steel = rgb('#657b6e'),
+    radius = model.R - 0.075, point = (angle) =>
+      (outline?.point ?? mesh.ringPoint)(radius,angle,y),
+    divisions = coreBoundaryAngles(outline,0,TAU), outer = [point(0)];
+  for (let i=1; i<divisions.length; i++) {
+    const from = divisions[i-1], to = divisions[i], count = Math.ceil((to-from)*radius/1.65);
+    for (let k=1; k<=count; k++) outer.push(point(from+(to-from)*k/count));
   }
+  outer[outer.length-1] = outer[0];
+  mesh.mark('Roof_Railings','Steel guard along the outdoor roof edge');
+  if (mesh.guardDetail) drawGuardRun(mesh,outer,steel);
+  else {
+    const top = ([x,y,z])=>[x,y+1.10,z];
+    drawHandrailRun(mesh,outer.map(top),steel,.069);
+    for (const base of outer.slice(0,-1)) drawAssemblyMember(mesh,base,top(base),.065,steel);
+  }
+
+  const pitch = model.feature.ride.roofPitch,
+    half = !swings ? 0 : pitch?.stairs ? swingBoardingStairLayout(model).half :
+      (pitch?.rampHalfWidth ?? Math.min(2.4,model.circulation.width ?? 2.4)/2),
+    entry = model.circulation.bridgeAngle, opening = Math.atan2(half,model.r),
+    innerRadius = Math.hypot(model.r,half), innerY = half>0 ? (pitch?.eaveY ?? y) : y,
+    { curvedGlassGuard } = glassGuards(mesh,true);
+  mesh.mark('Roof_Atrium_Railings','Timber and glass guards around the atrium roof edge');
+  curvedGlassGuard(innerRadius,innerY,entry+opening,entry+TAU-opening);
 }
 
 // The ground promenade is the receiving level of the lowest public stair.
@@ -2074,7 +2102,7 @@ function atriumBridgeGlazing(bridge, left, right, span) {
 
 function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = [], palette = null, accents = false) {
   const { quad } = mesh,
-    { glassGuard } = glassGuards(mesh,true),
+    { glassGuardRun } = glassGuards(mesh,true),
     { heading, width, offset } = bridge,
     boxGirder = palette?.timber ? palette.boards[2] : rgb('#839089'),
     bottom = top - atriumBridgeDepth(radius, bridge) + (palette?.timber ? .14 : 0),
@@ -2132,10 +2160,10 @@ function drawAtriumBridge(mesh, radius, bridge, top, deck, lookouts = [], palett
     let from = -limit;
     for (const q of lookouts.filter((q) => q.type === 'bridge' && q.root === side)
       .sort((u, v) => u.start - v.start)) {
-      glassGuard(point(from), point(q.start));
+      glassGuardRun([point(from), point(q.start)]);
       from = q.end;
     }
-    glassGuard(point(from), point(limit));
+    glassGuardRun([point(from), point(limit)]);
   }
   drawAtriumBridgeTimber(mesh,radius,bridge,top,palette,courses);
   if (accents) drawAtriumBridgeAccents(mesh,bridge,limit,point,bottom,palette?.timber);
@@ -2173,7 +2201,7 @@ function canalLookoutPoint({ type, angle, side, root }, station, out, y) {
 }
 
 function drawCanalLookouts(mesh, lookouts, top) {
-  const { box, glass, mark, line, quad } = mesh, { glassGuard } = glassGuards(mesh),
+  const { box, glass, mark, line, quad } = mesh,
     paving = rgb('#dad1bb'), steel = rgb('#58736e'), glassTint = rgb('#95bfc3'), frame = rgb('#6e817b');
   for (const q of lookouts ?? []) {
     const { start, end, depth, side } = q, outdoor = q.type === 'dock',
@@ -2220,26 +2248,14 @@ function drawCanalLookouts(mesh, lookouts, top) {
         face(x, z, near, far, frame);
     }
     mark('Site_Canal_Lookout_Guards', 'Glass guards with a continuous handrail');
-    if (mesh.guardDetail) {
-      glassGuard(at(start, 0), at(start, depth), false);
-      glassGuard(at(end, depth), at(end, 0));
-    } else {
-      const panels = Math.ceil(depth / 1.45);
-      for (const a of [start, end]) for (let i = 0; i < panels; i++) {
-        const from = depth * i / panels, to = depth * (i + 1) / panels;
-        glassGuard(at(a, from), at(a, to));
-        if (outdoor) {
-          const [x, , z] = at(a, from);
-          box(x, top, z, 0.054, 1.1, 0.054, q.angle, frame);
-        }
-      }
-      for (const a of [start, ...boundaries.slice(2, -2), end]) {
-        const [x, , z] = at(a, depth - 0.025);
-        box(x, top, z, 0.054, 1.1, 0.054, q.angle, frame);
-      }
-    }
-    for (const [i, a] of boundaries.slice(0, -1).entries())
-      glassGuard(at(a, depth), at(boundaries[i + 1], depth), false);
+    const panels = Math.max(1, Math.ceil(depth / 1.38)),
+      sideStations = Array.from({ length: panels }, (_, i) => i * depth / panels), run = [
+      ...sideStations.map((out) => at(start,out)), ...boundaries.map((a) => at(a,depth)),
+      ...sideStations.reverse().map((out) => at(end,out))
+    ];
+    glassGuards(mesh,!outdoor).glassGuardRun(run);
+    if (outdoor && !mesh.guardDetail) for (const [x,,z] of run)
+      box(x,top,z,0.054,1.1,0.054,q.angle,frame);
     if (outdoor) for (const a of [start, end])
       quad(at(a, 0, top - 0.18), at(a, depth, top - 0.18), at(a, depth), at(a, 0), steel);
     line(at(start, 0.04, top + 0.004), at(start, depth - 0.02, top + 0.004), frame);
@@ -2331,15 +2347,19 @@ function drawAtriumStair(mesh, r, stair, high, low, deck, palette = null, ground
     line(ringPoint(inner + 0.045, a, y + 0.002), ringPoint(outer - 0.035, a, y + 0.002), steel);
   }
   for (const radius of [inner + 0.095, outer - 0.075]) {
-    const innerSide = radius<outer-.075,
-      track = [ringPoint(radius,start,high)];
-    if (innerSide) track.unshift(ringPoint(radius,top-direction*half,high));
+    const innerSide = radius<outer-.075, topReturn = innerSide ? top-direction*half : start,
+      bottomReturn = innerSide ? bottom+direction*half : end,
+      track = [ringPoint(r,topReturn,high),ringPoint(radius,topReturn,high)];
+    if (innerSide) track.push(ringPoint(radius,start,high));
     for (let i = 0; i < risers - 1; i++) {
       drawAssemblyMember(mesh, point(radius, i, stringerSetback), point(radius, i + 1, stringerSetback), 0.12, stringer, stringerDepth);
       if (i>0 && i%3===0) track.push(point(radius,i));
     }
     track.push(ringPoint(radius,end,low));
-    if (innerSide) track.push(ringPoint(radius,bottom+direction*half,low));
+    if (innerSide) track.push(ringPoint(radius,bottomReturn,low));
+    // At ground level the receiving promenade is already continuous.
+    const landingEdge = groundWalk ? r-ATRIUM_PERIMETER_WALK_WIDTH : r;
+    if (landingEdge>radius+.04) track.push(ringPoint(landingEdge,bottomReturn,low));
     glassGuardRun(track,{stairRise:rise,postBase:([x,,z])=>{
       const angle = Math.atan2(z,x)-start, u = Math.atan2(Math.sin(angle),Math.cos(angle))/flightAngle;
       if (u<=1e-7) return high;
@@ -2380,8 +2400,8 @@ function drawSwingBoardingFloor(b, ride, circulation, landingColor) {
 }
 
 function drawSwingAboveRoof(b, m, assembly = false) {
-  const { mark, sector, ringPoint, quad, line, glass, box } = b,
-    { glassGuard, curvedGlassGuard } = glassGuards(b,true),
+  const { mark, sector, quad, line, glass, box } = b,
+    { curvedGlassGuard } = glassGuards(b,true),
     ride = m.feature.ride,
     rr = m.r;
   const platform = rgb('#e4d6b7');
@@ -2390,23 +2410,11 @@ function drawSwingAboveRoof(b, m, assembly = false) {
   const bridge = (rr + ride.platformRadius) / 2,
     aBridge = m.circulation.bridgeAngle;
   if (pitch?.stairs) {
-    const { eaveY, stairHalfAngle, stairs } = pitch,
-      start = aBridge - stairHalfAngle,
-      end = aBridge + stairHalfAngle;
+    const { stairHalfAngle } = pitch;
     mark('Swing_Boarding_Platform_Railing');
-    for (const [a, z] of openArcs([[aBridge, stairHalfAngle]]))
-      curvedGlassGuard(ride.platformRadius, ride.roofLevel + 0.16, a, z);
-    if (assembly) drawBuildBoardingStairs(b, m);
-    else {
-      mark('Swing_Boarding_Stairs');
-      let lower = eaveY;
-      for (const step of stairs) {
-        sector(step.r, step.R, start, end, lower - 0.025, step.y - lower + 0.025, platform);
-        for (const angle of [start, end])
-          glassGuard(ringPoint(step.R, angle, lower), ringPoint(step.r, angle, step.y));
-        lower = step.y;
-      }
-    }
+    curvedGlassGuard(ride.platformRadius,ride.roofLevel+0.16,
+      aBridge+stairHalfAngle,aBridge+TAU-stairHalfAngle);
+    drawBuildBoardingStairs(b,m,assembly);
   } else if (pitch) {
     // Earlier material snapshots can retain their original ramp followed by the glass.
     const { eaveY, rise, rampHalfWidth: halfWidth, rampEnd } = pitch,
@@ -4414,47 +4422,31 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
       base = 0.45,
       top = Math.min(buildStorey(m, l.levels - 1).soffit, cutY),
       sideBase = m.greenhouse ? base + 2.35 : base,
+      gallery = l.gallery && visible(1) ? buildStorey(m,1) : null,
+      sideTop = Math.min(top-0.2,gallery?.underside ?? Infinity),
       frame = rgb('#ac9271'),
       glaze = rgb('#c7dbd9');
     mark(i ? 'Opposite_Lobby_Atrium' : 'Entrance_Lobby');
     sector(m.r, m.R, a, z, base, dockWalkLevel(buildStorey(m, 0)) - base, rgb('#e5d3ae'), null, false, null, outline);
-    if (l.gallery && visible(1)) {
+    if (gallery) {
       mark('Lobby_Atrium_Upper_Gallery', 'Level 2 corridor bridge');
-      sector(l.gallery, m.R + 0.12, a, z, buildStorey(m, 1).underside, slabThickness, slab, null, false, null, outline);
-      for (const radius of [l.gallery, m.R]) {
-        const n = Math.max(1, Math.ceil((z - a) / 0.055));
-        for (let j = 0; j < n; j++) {
-          const left = a + ((z - a) * j) / n,
-            right = a + ((z - a) * (j + 1)) / n,
-            railBase = dockWalkLevel(buildStorey(m, 1)),
-            railTop = railBase + 1.1;
-          quad(
-            ringPoint(radius, left, railBase),
-            ringPoint(radius, right, railBase),
-            ringPoint(radius, right, railTop),
-            ringPoint(radius, left, railTop),
-            glaze,
-            glass,
-            0.35
-          );
-          line(ringPoint(radius, left, railTop), ringPoint(radius, right, railTop), frame);
-        }
-      }
+      sector(l.gallery, m.R + 0.12, a, z, gallery.underside, slabThickness, slab, null, false, null, outline);
+      drawAtriumLobbyGalleryGuards(b,m,a,z,dockWalkLevel(gallery),outline);
       mark(i ? 'Opposite_Lobby_Atrium' : 'Entrance_Lobby');
     }
     if (!cut || view.inspect > l.levels)
       sector(m.r, m.R, a, z, top - 0.2, 0.2, rgb('#e5d3ae'), null, false, null, outline);
-    for (const k of [a, z]) {
+    if (sideTop>sideBase) for (const k of [a, z]) {
       quad(
         ringPoint(m.r, k, sideBase),
         ringPoint(m.R, k, sideBase),
-        ringPoint(m.R, k, top - 0.2),
-        ringPoint(m.r, k, top - 0.2),
+        ringPoint(m.R, k, sideTop),
+        ringPoint(m.r, k, sideTop),
         glaze,
         glass,
         0.3
       );
-      line(ringPoint(m.R, k, sideBase), ringPoint(m.R, k, top - 0.2), frame);
+      line(ringPoint(m.R, k, sideBase), ringPoint(m.R, k, sideTop), frame);
     }
   }
   if (exporting || view.showFacade) drawLobbyEntrances(b, m, slabThickness, cutY);
@@ -4997,11 +4989,13 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
     }
   }
 
+  connectGuardEnds(b);
   return {
     solid,
     lines,
     glass,
     groups,
+    guardEnds: b.guardEnds,
     atriumFins: b.atriumFins,
     textureStrokes: b.textureStrokes,
     textureFaces: b.textureFaces,

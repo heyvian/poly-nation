@@ -294,6 +294,31 @@ with serve_lab(root) as url, sync_playwright() as p:
     }''')
     assert all(stair_guard.values()), stair_guard
 
+    guard_connections = page.evaluate('''() => {
+      const paint = ATRIUM_GUARD_WOOD, layer = 'Assembly_Atrium_Edge_Railings_L2',
+        rail = [[-1,1.1,0],[0,1.1,0]];
+      function pair(other, moving = false) {
+        const mesh = meshBuilder();
+        mesh.mark(layer);
+        drawHandrailRun(mesh,rail,paint);
+        mesh.mark('Assembly_Atrium_Bridges');
+        if (moving) mesh.groups.at(-1).nativeMotion = 'moving-rail';
+        drawHandrailRun(mesh,other,paint);
+        const before = mesh.solid.length;
+        connectGuardEnds(mesh);
+        return { mesh, added:mesh.solid.length-before };
+      }
+      const { mesh,added } = pair([[0.12,1.135,0.015],[1,1.28,0.015]]),
+        after = mesh.solid.length, originalLayer = mesh.groups.at(-1).layer === layer;
+      connectGuardEnds(mesh);
+      return { landing:added>0 && originalLayer, stable:mesh.solid.length===after && mesh.solid.every(Number.isFinite),
+        openPortal:pair([[0.90,1.1,0],[1.9,1.1,0]]).added===0,
+        parallelEdges:pair([[-1,1.1,0.13],[0,1.1,0.13]]).added===0,
+        separateLevels:pair([[0.12,1.23,0],[1,1.23,0]]).added===0,
+        movingRail:pair([[0.12,1.1,0],[1,1.1,0]],true).added===0 };
+    }''')
+    assert all(guard_connections.values()), guard_connections
+
     timber_walk = page.evaluate('''() => {
       const mesh = buildAssemblyMesh(model,{slabs:true},1,{assignments:{},view:state,renderDetail:true}),
         top = buildStorey(model,0).base, {axis,ringRadius,width}=model.greenhouse,

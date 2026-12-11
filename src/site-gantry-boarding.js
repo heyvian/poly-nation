@@ -62,9 +62,19 @@ function drawSiteGantryBoarding(mesh, plan, winter = false) {
     mesh.quad(p(i,edge), p(i+1,edge), p(i+1,outer), p(i,outer), wood);
     drawAssemblyMember(mesh, p(i,outer,deck - 0.13), p(i+1,outer,deck - 0.13), 0.18, steel);
   }
+  // Keep the stair opening clear and return each guard to its side of the upper landing.
+  const tangent = [-Math.sin(angle), Math.cos(angle)], stairEdges = [-1, 1].map(side => siteRideEdge(stair, stair.levels.at(-1), side))
+    .sort((a, b) => dot([a[0] - b[0], a[2] - b[2]], tangent));
+  for (const [side, [from, to]] of [[-ends, -2.8], [2.8, ends]].entries()) {
+    const count = Math.ceil((to - from) / 2.5), points = Array.from({ length: count + 1 },
+      (_, i) => p(from + (to - from) * i / count, outer)), end = stairEdges[side],
+      radius = Math.hypot(end[0] - plan.position[0], end[2] - plan.position[1]);
+    if (radius >= outer - 1.65 && radius <= outer + 0.02 &&
+        Math.hypot(...sub(end, points[side ? 0 : count])) < 3.1)
+      points.splice(side ? 0 : points.length, 0, end);
+    drawGuardRun(mesh, points, rail);
+  }
   for (let i = -ends; i < ends; i += 2.5) {
-    if (i > -2.8 && i < 2.8) continue;
-    drawGuardPanel(mesh,p(i,outer),p(Math.min(i+2.5,ends),outer),rail,{endPost:i+2.5>=ends});
     if (Math.abs(i) > 4.5) {
       const landing = 7 + Math.round((Math.abs(i) - 7) / 3.95) * 3.95;
       if (Math.abs(Math.abs(i) - landing) > 0.8) drawAssemblyMember(mesh,

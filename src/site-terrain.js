@@ -472,6 +472,9 @@ function siteAssemblyMesh(
         for (let j = 0; j < 6; j++) target[i + j] = vertex[j];
       }
     }
+    const siteEnds = { guardEnds:mesh.guardEnds };
+    mesh.guardEnds = [];
+    carryGuardEnds(mesh,siteEnds,toLocal);
   }
   const world = ([x, y, z, nx, ny, nz, r, g, b, alpha]) => [
       cos * x - sin * z + siteX, y + foundation, sin * x + cos * z + siteZ,
@@ -479,7 +482,8 @@ function siteAssemblyMesh(
     ],
     keepX = relative ? 0 : siteX, keepY = relative ? 0 : foundation, keepZ = relative ? 0 : siteZ,
     openingTop = supportPlan ? supportPlan.crossingSoffit - foundation - 1e-7 : 0,
-    firstBuildingGroup = mesh.groups.length;
+    firstBuildingGroup = mesh.groups.length,
+    guardGroups = new Map(assembly.guardEnds?.map(({group})=>[group,null]));
   for (let groupIndex = 0; groupIndex < assembly.groups.length; groupIndex++) {
     const group = assembly.groups[groupIndex],
       next = assembly.groups[groupIndex + 1];
@@ -495,6 +499,7 @@ function siteAssemblyMesh(
         origin:[cos*x-sin*z+keepX,y+keepY,sin*x+cos*z+keepZ]}};
     }
     mesh.mark(group.layer, group.name, pick);
+    if (guardGroups.has(group)) guardGroups.set(group,mesh.groups.at(-1));
     if (group.studioSection) mesh.groups.at(-1).studioSection = true;
     if (group.presentationProgramme) mesh.groups.at(-1).presentationProgramme = group.presentationProgramme;
     if (group.presentationCassette) mesh.groups.at(-1).presentationCassette = group.presentationCassette;
@@ -547,6 +552,11 @@ function siteAssemblyMesh(
       }
     }
   }
+  const guardPosition = buildingCoordinates ? point=>point : ([x,y,z])=>[
+    cos*x-sin*z+keepX, y+keepY, sin*x+cos*z+keepZ
+  ];
+  carryGuardEnds(mesh,assembly,guardPosition,group=>guardGroups.get(group));
+  connectGuardEnds(mesh);
   return {
     ...mesh,
     ...(districtPaths ? { districtCirculation: {

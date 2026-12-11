@@ -390,18 +390,19 @@ function drawSiteFirehallQuayAccess(mesh, bay, access, concrete, steel, paving) 
     at = (station, across, y) => { const [x,z] = point(station, across); return [x,y,z]; },
     box = (station, across, y, w, h, length, paint) =>
       siteRideBox(mesh, point(station, across), y, w, h, length, angle, paint),
-    rail = (a, b, y, station) => {
-      drawAssemblyMember(mesh, at(station,a,y+1.05), at(station,b,y+1.05), 0.065, steel);
-      const posts = Math.ceil((b-a)/1.45);
-      for (let i = 0; i <= posts; i++) {
-        const v = a + (b-a)*i/posts;
-        drawAssemblyMember(mesh, at(station,v,y), at(station,v,y+1.05), 0.057, steel);
-      }
+    rail = (points) => {
+      const feet = points.map(([u, v, y]) => at(u, v, y)), raise = ([x, y, z]) => [x, y + 1.05, z],
+        posts = feet.slice(1).flatMap((b, i) => {
+          const a = feet[i], count = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[2] - a[2]) / 1.45));
+          return Array.from({ length: count }, (_, j) => drawingMix(a, b, j / count));
+        });
+      drawHandrailRun(mesh, feet.map(raise), steel, 0.065);
+      for (const p of [...posts, feet.at(-1)]) drawAssemblyMember(mesh, p, raise(p), 0.057, steel);
     };
   mesh.mark('Site_Firehall_Quay_Retaining_Wall', 'Workshop retaining wall above the lower marine quay');
   box(quayBack - 0.18, 0, bay.level - 1.8, 2 * halfWidth, serviceFloor - bay.level + 1.62, 0.36, concrete);
   for (const [a,b] of [[-halfWidth, start-landing], [start, lift.across-lift.width/2], [lift.across+lift.width/2,halfWidth]]) {
-    rail(a,b,serviceFloor,quayBack - 0.08);
+    rail([[quayBack - 0.08, a, serviceFloor], [quayBack - 0.08, b, serviceFloor]]);
   }
 
   mesh.mark('Site_Firehall_Quay_Stair', 'Switchback stair between the ring-level workshop and the crew quay');
@@ -411,7 +412,7 @@ function drawSiteFirehallQuayAccess(mesh, bay, access, concrete, steel, paving) 
   box((inner+outer)/2, end+landing/2, middle-0.18, landing, 0.18, outer-inner, paving);
   for (const station of [inner+0.13, outer-0.13])
     box(station, end+landing-0.17, deck, 0.22, middle-deck, 0.22, steel);
-  for (const [i, { station, from, to, upper, lower, risers }] of [first, second].entries()) {
+  for (const { station, from, to, upper, lower, risers } of [first, second]) {
     const tread = (to-from)/(risers-1), riser = (upper-lower)/risers;
     for (let j = 1; j < risers; j++)
       box(station, from + (j-0.5)*tread, upper - j*riser - 0.115, Math.abs(tread), 0.115, width, paving);
@@ -419,17 +420,15 @@ function drawSiteFirehallQuayAccess(mesh, bay, access, concrete, steel, paving) 
       const u = station + side*(width/2-0.045),
         edge = (t, height) => at(u, from + (to-from)*t, upper + (lower-upper)*t + height);
       drawAssemblyMember(mesh, edge(0,-0.14), edge(1,-0.14), 0.13, steel);
-      drawAssemblyMember(mesh, edge(0,1.05), edge(1,1.05), 0.063, steel);
-      for (const t of [0,0.33,0.66,1]) drawAssemblyMember(mesh, edge(t,0), edge(t,1.05), 0.055, steel);
     }
-    // The upper flight enters from the workshop and the lower flight opens onto the quay.
-    const guard = i ? station-width/2+0.045 : station+width/2-0.045;
-    rail(start-landing,start,i ? deck : serviceFloor,guard);
   }
-  for (const station of [inner+0.045, outer-0.045]) rail(end,end+landing,middle,station);
-  drawAssemblyMember(mesh, at(inner,end+landing,middle+1.05), at(outer,end+landing,middle+1.05), 0.065, steel);
-  drawAssemblyMember(mesh, at(inner,start-landing,serviceFloor+1.05),
-    at(first.station+width/2,start-landing,serviceFloor+1.05), 0.065, steel);
+  const left = inner + 0.045, right = outer - 0.045, main = first.station + width / 2 - 0.045,
+    returnSide = second.station - width / 2 + 0.045;
+  // Keep the workshop's side entry and the quay exit clear, while following both landings.
+  rail([[left, start, serviceFloor], [left, end, middle], [left, end + landing, middle],
+    [right, end + landing, middle], [right, end, middle], [right, start, deck]]);
+  rail([[left, start - landing, serviceFloor], [main, start - landing, serviceFloor], [main, start, serviceFloor],
+    [main, end, middle], [returnSide, end, middle], [returnSide, start, deck], [returnSide, start - landing, deck]]);
 
   // A through-car lift faces the workshop at the top and the open quay at the bottom.
   mesh.mark('Site_Firehall_Quay_Lift', 'Through-car service lift with workshop and quay thresholds');
@@ -1106,7 +1105,6 @@ function drawFirehallUpperRooms(mesh,bay,model,steel,paving) {
   const { angle, halfWidth, point, roofLevel, serviceFloor, roofStair:stair } = bay, assignments = materialWorkspace.assignments(),
     at = (u,v,y)=>{ const [x,z]=point(u,v); return [x,y,z]; },
     box = (u,v,y,w,h,d,color)=>mesh.box(...at(u,v,y),w,h,d,angle,color,true),
-    rail = (u,v,s,t,y)=>drawGuardPanel(mesh,at(u,v,y),at(s,t,y),steel),
     steps = Math.ceil((roofLevel-serviceFloor)/.172),
     step = (stair.end-stair.start)/steps, rise = (roofLevel-serviceFloor)/steps,
     headroom = stair.start+(stair.end-stair.start)*.36;
@@ -1119,20 +1117,19 @@ function drawFirehallUpperRooms(mesh,bay,model,steel,paving) {
     const u=stair.station+side*(stair.width/2-.04),
       a=at(u,stair.start,serviceFloor), b=at(u,stair.end,roofLevel);
     drawAssemblyMember(mesh,a,b,.16,steel);
-    drawAssemblyMember(mesh,at(u,stair.start,serviceFloor+1.03),at(u,stair.end,roofLevel+1.03),.06,steel);
-    for (let i=0;i<=steps;i+=4) {
+    drawHandrailRun(mesh,[at(u,stair.start,serviceFloor+1.03),at(u,stair.end,roofLevel+1.03)],steel,.061);
+    for (let i=0;i<steps;i+=4) {
       const v=stair.start+i*step, y=serviceFloor+i*rise;
       drawAssemblyMember(mesh,at(u,v,y),at(u,v,y+1.03),.043,steel);
     }
   }
   mesh.mark('Site_Firehall_Roof_Guard','Guarded upper deck and module landings');
-  for (const side of [-1,1]) {
-    const u=stair.station+side*stair.width/2;
-    rail(u,headroom,u,stair.end,roofLevel);
-    rail(bay.serviceBack+.04,side*(halfWidth-.05),bay.rim+.32,side*(halfWidth-.05),roofLevel);
-  }
-  rail(stair.station-stair.width/2,headroom,stair.station+stair.width/2,headroom,roofLevel);
-  for (const u of [bay.serviceBack+.04,bay.rim+.32]) rail(u,-halfWidth+.05,u,halfWidth-.05,roofLevel);
+  const left = stair.station - stair.width / 2 + 0.04, right = stair.station + stair.width / 2 - 0.04,
+    rear = bay.serviceBack + 0.04, front = bay.rim + 0.32, edge = halfWidth - 0.05;
+  drawGuardRun(mesh, [[left, stair.end], [left, headroom], [right, headroom], [right, stair.end]]
+    .map(([u, v]) => at(u, v, roofLevel)), steel, { height: 1.03 });
+  drawGuardRun(mesh, [[rear, -edge], [front, -edge], [front, edge], [rear, edge], [rear, -edge]]
+    .map(([u, v]) => at(u, v, roofLevel)), steel, { endPost: false });
   for (const [i,pod] of bay.roofModules.entries()) {
     const heading = angle+pod.side*Math.PI/2, [x,z] = point(pod.station,pod.door),
       slot = {f:1,j:i,i:model.slotN*(model.layers.length+1)+i,p:FIREHALL,angle:heading},

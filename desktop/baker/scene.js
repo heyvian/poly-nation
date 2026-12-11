@@ -170,10 +170,12 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       size = distance < 140 ? 30 : distance < 400 ? 105 : 230;
     return [size,Math.floor(u/size),Math.floor(y/35),Math.floor(v/size)].join('_');
   };
-  const solidBlock = /^(Assembly_|Crane_Cycle_Dock_Shutter|Crane_Cycle_Ground_Cribs|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|Canal_Concrete|Canal_Atrium_(?:Water_Stair|Dock$|Public_Landing|Walk_Connector|Ground_Bridge|(?:Bank|Landing|Stair)_Guards)|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_(?:Canal_Swing_Structure|Swing_Boat_Control|.*(?:Dock|Stair))|Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure|Quay_Stair|Roof_)))/;
+  const solidBlock = /^(Assembly_|Crane_Cycle_Dock_Shutter|Crane_Cycle_Ground_Cribs|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|(?:Moat|Canal_Lookout)_Guards$|Canal_Concrete|Canal_Atrium_(?:Water_Stair|Dock$|Public_Landing|Walk_Connector|Ground_Bridge|(?:Bank|Landing|Stair)_Guards)|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_(?:Canal_Swing_Structure|Swing_Boat_Control|.*(?:Dock|Stair))|Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure|Quay_Stair|Roof_)))/;
   const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
-  const under = (layer, kind, vertices, i) => {
+  // These builders keep the guard panes in the same layer as their deck or stair.
+  const fittedGlassGuard = /^(?:Assembly_Atrium_(?:Edge_Railings_L\d+|Bridges|(?:Canal_)?Stair(?:_L\d+)?)|Assembly_Lobby_Galleries|Swing_Boarding_Platform_Railing)$/;
+  const under = (layer, kind, vertices, i, guardGlass) => {
     if (layer === 'Swing_Boarding_Stairs') return false;
     if (layer === 'Climbing_Atrium_Belay_Deck_Surface') return kind === 'solid';
     if (layer === 'Assembly_Atrium_Walkway_Glass' || layer === 'Swing_Boarding_Platform_Panes')
@@ -182,7 +184,8 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
     if (/^(?:Site canal ice|Site_Public_Canal_Ice_Access|Site_Infinite_Rinse_Winter_Practice_Ice)$/.test(layer))
       return vertices[i+4] > 0.55;
     if (ornament.test(layer)) return false;
-    if (kind === 'glass') return /Guard|Atrium_Railings|Glazing|Module_(?:Skin|Windows)|Patio_Enclosure/.test(layer) && Math.abs(vertices[i+4]) < 0.8;
+    if (kind === 'glass') return Math.abs(vertices[i+4]) < 0.8 &&
+      (guardGlass || /Glazing|Module_(?:Skin|Windows)|Patio_Enclosure/.test(layer));
     return solidBlock.test(layer) || /^Atrium_(?:Filter_(?:Bed_(?:Media|Ceramic)|Bench_(?:Timber|Upholstery))|Bathing_Pool_Ceramic|Mast_Timber)/.test(layer) ||
       /^Site_Infinite_Rinse_(?:Court|Pad|Monument_Towers|Warming_Shelter|Splash_Fixtures)/.test(layer) ||
       walk.test(layer) && vertices[i+4] > 0.55;
@@ -208,7 +211,8 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
     const a = mesh[kind], finishes = mesh.renderSurfaces[kind];
     for (const [index, group] of mesh.groups.entries()) {
       const { layer, name } = group, from = group[kind], end = mesh.groups[index+1]?.[kind] ?? a.length,
-        localLayer = layer.replace(/^Site_Firehall_Roof_Module_/,'');
+        localLayer = layer.replace(/^Site_Firehall_Roof_Module_/,''),
+        guardGlass = kind === 'glass' && (fittedGlassGuard.test(layer) || /Guard|Atrium_Railings/.test(layer));
       if (end <= from || layer === 'Swing_Crown_and_Seats' || localLayer === 'Module_Lighting_Pool' ||
           (live && layer === 'Atrium_Solar_Fins') ||
           (layer === 'Reference' && kind !== 'solid')) continue;
@@ -251,14 +255,14 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
         const tile = city ? `city/${group.cityCell ?? Math.floor(a[i]/480) + '/' + Math.floor(a[i+2]/480)}` :
           layer === 'Desktop_Site_Light_Pools' ? layer : binding ? label : presentationPart || bounds(a[i],a[i+1],a[i+2]);
         const rideLens = kind === 'solid' && a[i+9] === RIDE_LENS,
-          collides = physical && !rideLens && under(layer, kind, a, i);
+          collides = physical && !rideLens && under(layer, kind, a, i, guardGlass);
         const finish = circuit === undefined ? finishFor(style,blend,rideLens,a[i+6],a[i+7],a[i+8],kind === 'solid' ? a[i+9]-1 : 0) :
           [lens ? DESKTOP_FINISH.moduleLens : moduleLightOpacity(a[i+9]) >= .99 ? DESKTOP_FINISH.privateWindow : RENDER_SURFACE.glass,0,false];
         if (isolated >= 0) return ['cut',style,blend,false,'',...finish,'','','',isolated,'','','',
           finishMap ? sourceIndex : ''].join('|');
         const section = inspect ? whollyInside(...spans(i)) : -1;
         return [tile, style, blend, collides, binding, ...finish, occupied, cycleDoor, circuit, section, presentationPart,
-          frameworkContext ? 'context' : '',allocationPart,finishMap ? 'uv' : ''].join('|');
+          frameworkContext ? 'context' : '',allocationPart,finishMap ? 'uv' : '',collides && guardGlass ? 'guard' : ''].join('|');
       };
       // Keep the bin index from the counting pass. Packing no longer has to
       // repeat finish classification, section tests and key allocation.
@@ -353,10 +357,10 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       bin.write += bin.stride;
     }
   }
-  const moving = {}, finishes = {}, occupied = [], litNodes = {}, cityNodes = [], cityRanges = {},
+  const moving = {}, finishes = {}, occupied = [], litNodes = {}, cityNodes = [], cityRanges = {}, twoSidedGuardNodes = [],
     cassetteNodes = {}, frameworkContext = [], allocationNodes = {}, studyFixtures = [];
   for (const bin of bins.values()) {
-    const [, profile, alpha, solid, binding, detailed, sheen, crossGrain,,,circuit,section,presentationPart,context,allocation] = bin.key.split('|'),
+    const [, profile, alpha, solid, binding, detailed, sheen, crossGrain,,,circuit,section,presentationPart,context,allocation,,guard] = bin.key.split('|'),
       material = profile + '/' + alpha;
     if (!materialIds.has(material)) {
       materialIds.set(material,doc.materials.length);
@@ -375,6 +379,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       name = 'PN_' + (bin.onlyFloor ? 'Cut_' : solid === 'true' ? 'Solid_' : 'Visual_') + doc.nodes.length,
       node = doc.nodes.push({mesh:shape,name})-1;
     doc.scenes[0].nodes.push(node);
+    if (guard === 'guard') twoSidedGuardNodes.push(name);
     if (Number(section) >= 0) floorSections[Number(section)].nodes.push(name);
     if (detailed !== profile || sheen !== '0' || crossGrain === 'true' || attributes.TEXCOORD_0 !== undefined)
       finishes[name] = [Number(detailed),Number(sheen),crossGrain === 'true',attributes.TEXCOORD_0 !== undefined];
@@ -399,7 +404,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
   doc.buffers[0].byteLength = size;
   const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
     chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
-  return { moving, finishes, occupied, litNodes, fixtureLights, cityNodes, cityRanges, cassetteNodes, frameworkContext, allocationNodes, studyFixtures,
+  return { moving, finishes, occupied, litNodes, fixtureLights, cityNodes, cityRanges, cassetteNodes, frameworkContext, allocationNodes, studyFixtures, twoSidedGuardNodes,
     geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
     json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
 }
@@ -509,7 +514,7 @@ async function bakeDesktopProject() {
         await loadCalgaryMassing('studio').catch(()=>({buildings:[],rivers:[]}))) : {meshes:[],count:0};
     await stage('geometry');
     const exteriorLights = desktopLightFields(mesh,live),
-      {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,cassetteNodes,frameworkContext,allocationNodes,studyFixtures,geometry} =
+      {moving,finishes,occupied,litNodes,fixtureLights,cityNodes,cityRanges,cassetteNodes,frameworkContext,allocationNodes,studyFixtures,twoSidedGuardNodes,geometry} =
         desktopScene([mesh,...city.meshes],point([0,0,0]),desktopFinishResolver(placed,assignments),live,floorSections),
       lights = mesh.renderLighting;
     const {stops} = prepareExploreAccess(scene,graph,point,ground);
@@ -560,7 +565,7 @@ async function bakeDesktopProject() {
       liftLights:mesh.groups.filter(group=>group.layer==='Assembly_Core_Lift_Cab').map(({name,pick})=>({
         binding:'Assembly_Core_Lift_Cab/'+name, position:point(pick.liftCabLight)
       })),
-      move:move.concat(roomDoors), moving, swing, ...(swingStair && {swingStair}), finishes, occupied,
+      move:move.concat(roomDoors), moving, swing, ...(swingStair && {swingStair}), finishes, occupied, twoSidedGuardNodes,
       people:mesh.nativePeople ?? [], ...(life && {life}),
       ...(placed.greenhouse && placed.feature.ride?.roofPitch && { atriumDaylight: {
         center:point([0,buildStorey(placed,0).base,0]), radius:placed.r, height:placed.feature.ride.roofPitch.eaveY-buildStorey(placed,0).base,

@@ -29,9 +29,11 @@ Set `CHROMIUM_PATH` to use a particular Chromium executable. The suites serve th
 
 Run `node --test tests/test_desktop_crowd_routes.js` to exercise the Studio route exporter with isolated ground fixtures. It checks retained bends around an obstacle, checked junctions at walls, floor support, rolling and bicycle clearance, and distinct off-lane activity positions.
 
+Run `node --test tests/test_desktop_guard_collision.js` to check that guard glass keeps its appearance and exports with two-sided collision metadata, while horizontal panes and intentional openings retain their own behavior.
+
 `test_shared_lobbies.py` checks lobby fit for smaller programme pairs, aisle alignment on one- and two-corridor floors, stocked and wall-fitted shelves, furniture clearances, visitor routes, the lobby plan and section presets, lens stops, crop anchoring, black cut fills with open voids, and the contextual lobby drawing set with its local compass, scale, print pages and vector SVG export.
 
-`test_atrium_render.py` checks full shared lobbies on core and bridge routes, casework-supported quarter domes, wall-scribed benches, paper pendant placement, shared program lobbies, capsule fit, two inward-facing groups of five, open bridge routes and the seating toggle in the six-level seed 609 layout, migration of saved Materials corridors, close zoom, reachable atrium stairs, bridge bearings, lighting controls and Render restoration.
+`test_atrium_render.py` checks full shared lobbies on core and bridge routes, casework-supported quarter domes, wall-scribed benches, paper pendant placement, shared program lobbies, capsule fit, two inward-facing groups of five, open bridge routes and the seating toggle in the six-level seed 609 layout, migration of saved Materials corridors, close zoom, reachable atrium stairs, bridge bearings, small railing joins around clear openings, lighting controls and Render restoration.
 
 `test_site_editor.py` checks selecting numbered markers, rejecting crossed outlines, cancelling a redraw, plan pan and zoom, deleting a single grove and restoring it with Undo, JSON-backed storage restoration, and mobile controls.
 

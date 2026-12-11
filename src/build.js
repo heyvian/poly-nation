@@ -429,8 +429,9 @@ function swingBoardingStairLayout(model) {
 }
 
 // The side trusses take the stair loads to bearings at the public roof edge and the boarding rim.
-function drawBuildBoardingStairs(mesh, model) {
+function drawBuildBoardingStairs(mesh, model, detailed = true) {
   const { heading, half, start, finish, point, treads } = swingBoardingStairLayout(model),
+    ride = model.feature.ride,
     top = treads.at(-1).y,
     tread = rgb('#b7b9ad'),
     edge = rgb('#727d75'),
@@ -460,7 +461,13 @@ function drawBuildBoardingStairs(mesh, model) {
       mesh.quad(...(side > 0 ? sideFace.reverse() : sideFace),edge);
     }
     if (!next) face(step.r,step.r,innerLow,step.y,edge,false);
-    if (i && (step.landing || i % 5 === 0 || !next)) profile.push({r:step.R,y:step.y});
+    if (i && (step.landing || i % 5 === 0 || !next) && Math.abs(profile.at(-1).r-step.R)>1e-7)
+      profile.push({r:step.R,y:step.y});
+    if (!next) {
+      const contact = Math.sqrt(ride.platformRadius ** 2 - half ** 2);
+      if (contact < profile.at(-1).r && contact > step.r)
+        profile.push({r:contact,y:ride.roofLevel+0.16});
+    }
     if (step.landing || !next) profile.push({r:step.r,y:step.y});
   }
   mesh.mark('Swing_Boarding_Stair_Bearings', 'Bearings at roof edge and boarding ring');
@@ -473,12 +480,16 @@ function drawBuildBoardingStairs(mesh, model) {
     const foot = ({ r, y }) => point(r, half * side, y + 0.07),
       rail = ({ r, y }) => point(r, half * side, y + 1.1),
       member = (a, b, width) => drawAssemblyMember(mesh, a, b, width, steel, width, heading);
+    drawHandrailRun(mesh,profile.map(rail),steel,.065);
     for (const [i, a] of profile.entries()) {
       member(foot(a), rail(a), 0.065);
       const b = profile[i + 1];
       if (!b || Math.abs(b.r - a.r) < 1e-7) continue;
       member(foot(a), foot(b), 0.12);
-      member(rail(a), rail(b), 0.065);
+      if (!detailed) {
+        mesh.quad(foot(a),foot(b),rail(b),rail(a),rgb('#c7dbd9'),mesh.glass,.38);
+        continue;
+      }
       member(i % 2 ? rail(a) : foot(a), i % 2 ? foot(b) : rail(b), 0.06);
       const infill = Math.ceil((a.r - b.r) / 0.14);
       for (let j = 1; j < infill; j++) {
@@ -799,11 +810,13 @@ function drawDockPassage(mesh, model, slot, storey, enclosed, enclosure) {
     return;
   }
   if (enclosure) drawDockWeatherScreen(mesh, model, slot, storey, false);
-  const { glassGuard } = glassGuards(mesh);
+  mesh.mark(`Assembly_Module_Dock_Threshold_Guards_L${slot.f + 1}`,`Dock_${slot.j}`);
+  const { glassGuardRun } = glassGuards(mesh);
   for (const side of [-1, 1]) {
-    glassGuard(point(bay.plane + 0.06, side * clear, floor), point(foot, side * clear, floor), Boolean(slot.siteCanalLookout));
+    const path = [point(bay.plane+0.06,side*clear,floor),point(foot,side*clear,floor)];
     if (!slot.siteCanalLookout)
-      glassGuard(point(foot, side * clear, floor), point(foot, side * (MODULE.width / 2 - 0.10), floor));
+      path.push(point(foot,side*(MODULE.width/2-0.10),floor));
+    glassGuardRun(path);
   }
 }
 
@@ -1302,8 +1315,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
             null,
             outline
           );
-          for (const radius of [model.lobby.gallery, model.R])
-            curvedGlassGuard(radius, base, angle - half, angle + half, radius === model.R ? outline : null);
+          drawAtriumLobbyGalleryGuards(mesh,model,angle-half,angle+half,base,outline);
         }
       }
       if (f > 0) {
@@ -1547,7 +1559,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     }
   }
   if (full && layers.roofRetail) drawCommercialPavilions(mesh, model.roofPlan, preview);
-  if (full && layers.slabs) drawRoofPromenadeGuards(mesh, model);
+  if (full && layers.slabs) drawRoofPromenadeGuards(mesh, model, Boolean(layers.swings));
   if (full && layers.slabs && preview.assignments.moduleDesign?.enabled)
     drawVariedRoofGardens(mesh, model.roofPlan, preview.view.seed);
 
@@ -1701,6 +1713,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   }
   if (layers.slabs) drawElevatedArrivals(mesh, model);
   const H = layers.swings && full ? ride.height : crane && full ? crane.head + crane.depth : (floors + Number(full)) * floorHeight;
+  connectGuardEnds(mesh);
+  delete mesh.guardPosts;
   return { ...mesh, H, extent, craneMoat: craneMoatBounds(crane) };
 }
 

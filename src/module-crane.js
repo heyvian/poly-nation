@@ -1125,13 +1125,16 @@ function drawCraneMoat(mesh, model, crane, paint, angle, animate) {
   }
   mark('Crane_Moat_Guards', 'Bank guards with openings at the drawbridges');
   for (const radius of [inner - 0.10, outer + 0.10])
-    for (const [a, b] of openArcs(gateAngles.map((axis) => [axis, Math.asin((deckWidth / 2 + 0.20) / radius)])))
-      for (let j = 0, n = Math.ceil((b - a) * radius / 3.1); j < n; j++) {
-        const p = a + (b - a) * j / n, q = a + (b - a) * (j + 1) / n,
-          [x, y, z] = mesh.ringPoint(radius, p, 0.16);
-        box(x, y, z, 0.068, 1.06, 0.07, p, steel);
-        for (const y of [0.61, 1.21]) mesh.line(mesh.ringPoint(radius, p, y), mesh.ringPoint(radius, q, y), steel);
+    for (const [a, b] of openArcs(gateAngles.map((axis) => [axis, Math.asin((deckWidth / 2 + 0.20) / radius)]))) {
+      const count = Math.ceil((b - a) * radius / 3.1),
+        stations = Array.from({ length:count+1 }, (_,i)=>a+(b-a)*i/count);
+      for (const angle of stations) {
+        const [x,y,z] = mesh.ringPoint(radius,angle,0.16);
+        box(x,y,z,0.068,1.06,0.07,angle,steel);
       }
+      for (const height of [0.61,1.21])
+        drawHandrailRun(mesh,stations.map(angle=>mesh.ringPoint(radius,angle,height)),steel,0.047,height===1.21);
+    }
 
   for (const [i, axis] of gateAngles.entries()) {
     const { block, member } = craneFrame(mesh, axis), from = Math.min(inner - 2.12, model.plaza.outer - 0.75),

@@ -1,5 +1,10 @@
 # Changelog
 
+## Connected railings
+
+- Meet the adjoining guards at bridge ends, stair landings, galleries, roof approaches and dock thresholds. Shape continuous caps and returns along site bridges, ramps and exposed deck edges while keeping paths and gates open.
+- Close small adjoining cap offsets on the same edge. Studio uses the shared fitted guard geometry and blocks movement from either side of the guard glazing.
+
 ## Studio 1.0.73
 
 - Darken the striped-knit swing rider’s hair to near-black brown with a muted red undertone in Studio and on the web.

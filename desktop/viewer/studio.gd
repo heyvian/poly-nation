@@ -23,7 +23,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-10-lift-cab-lights"
+const SCENE_CACHE_EPOCH = "2026-12-11-connected-guard-rails"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -1592,6 +1592,7 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 	var nodes := {}
 	var finish_data: Dictionary = result.metadata.get("finishes", {})
 	var city_ranges: Dictionary = result.metadata.get("cityContext",{}).get("ranges",{})
+	var two_sided_guards: Array = result.metadata.get("twoSidedGuardNodes", [])
 	var meshes := replacement.find_children("*", "MeshInstance3D", true, false)
 	if not prepared:
 		preparing_models.append(replacement)
@@ -1623,7 +1624,17 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 				if not detail.is_empty() and int(detail[0]) in [35,37]:
 					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if collision and not prepared and String(mesh.name).begins_with("PN_Solid_"):
-			mesh.create_trimesh_collision()
+			if two_sided_guards.has(String(mesh.name)):
+				var guard_shape := mesh.mesh.create_trimesh_shape()
+				if guard_shape != null:
+					guard_shape.backface_collision = true
+					var collider := CollisionShape3D.new()
+					collider.shape = guard_shape
+					var body := StaticBody3D.new()
+					body.add_child(collider)
+					mesh.add_child(body)
+			else:
+				mesh.create_trimesh_collision()
 		if not prepared and (i % 35 == 34 if collision else Time.get_ticks_usec() >= deadline):
 			await get_tree().process_frame
 			deadline = Time.get_ticks_usec() + PRESENTATION_PREP_SLICE_USEC

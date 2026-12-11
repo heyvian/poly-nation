@@ -690,6 +690,8 @@ const siteWorkspace = (() => {
     const canal = study ? (study.canal ??= {})[winter ? 'winter' : 'summer'] ??= fitSiteCanalLife(plan,features,winter) :
       fitSiteCanalLife(plan,features,winter);
     drawSiteIceAccess(mesh,canal.ramps);
+    connectGuardEnds(mesh);
+    delete mesh.guardPosts;
     const airship = siteCargoFlight(placed, plan, features, registration);
     mesh.siteCargoFlight = airship;
     const motion = { features, airship, terrain, canal:canal.routes, crane:placed.crane, starts: Object.fromEntries(['solid', 'glass', 'lines'].map(kind => [kind, mesh[kind].length])),
@@ -2228,6 +2230,7 @@ const siteWorkspace = (() => {
         drawSiteAttractions(context,features,support.terrain,0,true,wheelOBJ,winter);
         drawSitePublicRealm(context,support,winter,features.plazas.filter(Boolean));
         drawSiteGroves(context,support,registration,attractions.forests,landscape,winter);
+        connectGuardEnds(context);
         const points = limitsOnPage.map(p=>westVillageToGround(p,registration));
         let minX = Math.min(...points.map(p=>p[0])), maxX = Math.max(...points.map(p=>p[0])),
           minZ = Math.min(...points.map(p=>p[1])), maxZ = Math.max(...points.map(p=>p[1]));
@@ -2296,6 +2299,7 @@ const siteWorkspace = (() => {
         drawSiteParcelPathRooms(districtContext,plan,districtWalkingStudy(placed,features)?.pathRooms ?? [],winter);
         drawSiteAttractions(districtContext, features, terrain, 0, false, null, winter);
         drawSiteAttractions(districtContext, features, terrain, 0, true, wheelOBJ, winter);
+        connectGuardEnds(districtContext);
         // Match the study mesh coordinates while keeping the off-cut objects at their modeled elevations.
         for (const vertices of [districtContext.solid, districtContext.glass, districtContext.lines]) {
           for (let i = 0; i < vertices.length; i += 10) {
