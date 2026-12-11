@@ -2,21 +2,22 @@
 
 // Both outlines run counter-clockwise. Each wall is lofted independently so the
 // wall around a bore or a glazing rebate remains a single closed solid.
-function printAtriumSleeve(outer, inner, { bottom = true, top = true } = {}) {
+function printAtriumSleeve(outer, inner, { bottom = true, top = true, exteriorSides } = {}) {
   const triangles = [];
   const quad = (a, b, c, d) => triangles.push([a, b, c], [a, c, d]);
   const ring = ([z, points]) => points.map(([x, y]) => [x, y, z]);
-  const walls = (profiles, reverse) => {
+  const walls = (profiles, reverse, sides) => {
     for (let i = 1; i < profiles.length; i++) {
       const a = ring(profiles[i - 1]), b = ring(profiles[i]);
       for (let j = 0; j < a.length; j++) {
+        if (sides && !sides.includes(j)) continue;
         const k = (j + 1) % a.length;
         if (reverse) quad(a[k], a[j], b[j], b[k]);
         else quad(a[j], a[k], b[k], b[j]);
       }
     }
   };
-  walls(outer, false);
+  walls(outer, false, exteriorSides);
   walls(inner, true);
   for (const i of [0, -1]) {
     if (i === 0 ? !bottom : !top) continue;
@@ -37,22 +38,24 @@ function printAtriumCircle(radius, stations, profile = (_, r) => r) {
   });
 }
 
-// Join the clipped pieces of a flat slab before extruding it. A canal edge
-// can divide a neighbor's side, so both pieces share the same subdivisions.
-function printAtriumSlabFaces(polygons, bottom, top) {
+// Join clipped slab patches along shared edges, including the steps where the
+// basin seats meet the deck. Match the edge subdivisions on both patches.
+function printAtriumSlabFaces(polygons, bottom) {
   const key = ([x,y]) => `${x}/${y}`;
   const area = points => points.reduce((sum,[x,y],i)=>{
     const [u,v]=points[(i+1)%points.length];
     return sum+x*v-u*y;
   },0);
-  const patches = polygons.map(polygon=>{
-    const snapped=polygon.map(([x,,y])=>[printSectionSnap(x),printSectionSnap(y)]);
-    return snapped.filter((p,i)=>key(p)!==key(snapped[(i+snapped.length-1)%snapped.length]));
-  }).filter(p=>p.length>=3 && Math.abs(area(p))>1e-7)
-    .map(p=>area(p)>0 ? p : p.reverse());
-  const all = [...new Map(patches.flatMap(p=>p.map(q=>[key(q),q]))).values()],
-    sides = new Map(), triangles = [], at = ([x,y],z) => [x,y,z];
-  for (const points of patches) {
+  const patches = polygons.map(({polygon,top})=>{
+    const snapped=polygon.map(([x,,y])=>[printSectionSnap(x),printSectionSnap(y)]),
+      points=snapped.filter((p,i)=>key(p)!==key(snapped[(i+snapped.length-1)%snapped.length]));
+    return {points,top};
+  }).filter(({points})=>points.length>=3 && Math.abs(area(points))>1e-7)
+    .map(({points,top})=>({points:area(points)>0 ? points : points.reverse(),top}));
+  const all = [...new Map(patches.flatMap(({points})=>points.map(q=>[key(q),q]))).values()],
+    sides = new Map(), walls = [], triangles = [], at = ([x,y],z) => [x,y,z],
+    heights = [bottom,...new Set(patches.map(({top})=>top))].sort((a,b)=>a-b);
+  for (const {points,top} of patches) {
     const centre = points.reduce(([x,y],[u,v])=>[x+u/points.length,y+v/points.length],[0,0]),
       cap = points.flatMap((a,i)=>{
         const b=points[(i+1)%points.length], dx=b[0]-a[0],dy=b[1]-a[1],span=Math.hypot(dx,dy);
@@ -66,13 +69,34 @@ function printAtriumSlabFaces(polygons, bottom, top) {
       const b=cap[(i+1)%cap.length];
       triangles.push([at(a,top),at(b,top),at(centre,top)],[at(b,bottom),at(a,bottom),at(centre,bottom)]);
       const pair=[key(a),key(b)].sort().join('|');
-      if (sides.has(pair)) sides.delete(pair);
-      else sides.set(pair,[a,b]);
+      const other=sides.get(pair);
+      if (other) {
+        if (other.top<top) walls.push({a,b,low:other.top,high:top});
+        if (other.top>top) walls.push({a:other.a,b:other.b,low:top,high:other.top});
+        sides.delete(pair);
+      } else sides.set(pair,{a,b,top});
     }
   }
-  for (const [a,b] of sides.values()) triangles.push([at(a,bottom),at(b,bottom),at(b,top)],
-    [at(a,bottom),at(b,top),at(a,top)]);
+  for (const {a,b,top} of sides.values()) walls.push({a,b,low:bottom,high:top});
+  for (const {a,b,low,high} of walls) for (let i=1;i<heights.length;i++) {
+    const z0=heights[i-1], z1=heights[i];
+    if (z0<low || z1>high) continue;
+    triangles.push([at(a,z0),at(b,z0),at(b,z1)],[at(a,z0),at(b,z1),at(a,z1)]);
+  }
   return triangles;
+}
+
+function printAtriumBasinSeat(ctx) {
+  return ctx.filamentKit && ctx.denominator===200 && ctx.limit===PRINT_LIMIT ? .60 : 0;
+}
+
+function printAtriumBasinSpecs(ctx) {
+  const {model,assignments,mm}=ctx, {pool,cells}=atriumFilterLayout(model,atriumMaterialSettings(assignments).pool),
+    basins=cells.map(({frame,length,width,seating,satellite},i)=>({frame,length,width,shape:3.45,
+      lip:(seating ? .21 : .41)+(2-(satellite ? 2 : i%3))*.021+.16,label:`Filtration basin ${i+1}`}));
+  if (pool) basins.push({frame:pool.frame,length:pool.length,width:pool.breadth,shape:3.7,lip:.63,label:'Bathing basin'});
+  return basins.map(({frame,length,width,shape,lip,label})=>({frame,length,width,lip,label,
+    profile:(l,w)=>atriumOval(frame,l,w,shape,ATRIUM_POOL_SIDES).map(([x,y])=>[mm(x),-mm(y)]).reverse()}));
 }
 
 function printAtriumGroundFloor(ctx, mast) {
@@ -87,14 +111,29 @@ function printAtriumGroundFloor(ctx, mast) {
       .filter(region=>region && region.minX<max[0] && region.maxX>min[0] && region.minZ<max[2] && region.maxZ>min[2])
       .map(region=>region.planes),
     mastOpening=siteDistrictRegion(printAtriumCircle(mast.shaft+clearance/2,36)).planes,
+    seat=printAtriumBasinSeat(ctx),
+    seats=seat ? printAtriumBasinSpecs(ctx).map(({frame,profile,length,width})=>{
+      const [a,b]=frame(0,0),[c,d]=frame(1,0), angle=Math.atan2(b-d,c-a),
+        boundary=profile(length,width);
+      return Array.from({length:8},(_,i)=>{
+        const theta=angle+i*TAU/8, x=Math.cos(theta), z=Math.sin(theta),
+          level=Math.max(...boundary.map(([p,q])=>x*p+z*q))+clearance/2;
+        return {x,y:0,z,level};
+      });
+    }) : [],
     station=(axis,i)=>min[axis]+(max[axis]-min[axis])*i/grid;
   for (let y=0;y<grid;y++) for (let x=0;x<grid;x++) {
     const tile=siteDistrictRegion([[station(0,x),station(2,y)],[station(0,x+1),station(2,y)],
       [station(0,x+1),station(2,y+1)],[station(0,x),station(2,y+1)]]).planes,
       dry=outsideDrawingRegions(trimDrawingFace(rim,tile),[...canal,mastOpening]),
-      triangles=printAtriumSlabFaces(dry,bottom,top);
+      surfaces=dry.flatMap(polygon=>[
+        ...outsideDrawingRegions(polygon,seats).map(shape=>({polygon:shape,top})),
+        ...seats.map(planes=>({polygon:trimDrawingFace(polygon,planes),top:top-seat}))
+      ]),
+      triangles=printAtriumSlabFaces(surfaces,bottom);
     if (triangles.length) add(`atrium-floor-${y+1}-${x+1}`,'Atrium floor',`Atrium floor tile ${y+1}.${x+1}`,triangles,
       { material:'wood', notes:['Print with the whole floor plane flat against the bed.',
+        ...(seat ? ['Dry-fit the basins in their matching recessed footprints.'] : []),
         'Align the outer arc to the core floor. Line up the central mast seat and the open canal edges.'] });
   }
   if (!plan?.groundCanalBridge) return;
@@ -117,14 +156,9 @@ function printAtriumGroundFloor(ctx, mast) {
 }
 
 function printAtriumPools(ctx) {
-  const { model, mm, minWall, add, assignments }=ctx, { top }=printFloorBounds(ctx,0),
-    {pool,cells}=atriumFilterLayout(model,atriumMaterialSettings(assignments).pool),
-    basins=cells.map(({frame,length,width,seating,satellite},i)=>({frame,length,width,shape:3.45,
-      lip:(seating ? .21 : .41)+(2-(satellite ? 2 : i%3))*.021+.16,label:`Filtration basin ${i+1}`}));
-  if (pool) basins.push({frame:pool.frame,length:pool.length,width:pool.breadth,shape:3.7,lip:.63,label:'Bathing basin'});
-  for (const [i,{frame,length,width,shape,lip,label}] of basins.entries()) {
-    const profile=(l,w)=>atriumOval(frame,l,w,shape,ATRIUM_POOL_SIDES).map(([x,y])=>[mm(x),-mm(y)]).reverse(),
-      outer=profile(length,width), height=Math.max(mm(lip),2*minWall), high=top+height,
+  const {mm,minWall,add}=ctx, {top:deck}=printFloorBounds(ctx,0), seat=printAtriumBasinSeat(ctx), top=deck-seat;
+  for (const [i,{frame,length,width,profile,lip,label}] of printAtriumBasinSpecs(ctx).entries()) {
+    const outer=profile(length,width), height=Math.max(mm(lip),2*minWall), high=deck+height,
       recess=mm(Math.min(length,width))>2*minWall+.60,
       at=([x,y],z)=>[x,y,z], triangles=recess ? [] : printExtrude(outer,top,high);
     if (recess) {
@@ -139,7 +173,7 @@ function printAtriumPools(ctx) {
     }
     add(`atrium-pool-${i+1}`,'Atrium floor',label,triangles,
       { material:'wood', notes:[recess ? 'Print flat with the basin recess up.' : 'Print on the flat basin underside.',
-        'Seat it on the atrium floor in its indexed position.'] });
+        seat ? 'Seat it in the matching 0.60 mm-deep footprint in the atrium floor.' : 'Seat it on the atrium floor in its indexed position.'] });
   }
 }
 
@@ -377,6 +411,38 @@ function printAtriumGuards(ctx) {
   }
 }
 
+function printAtriumFrameBay({ outerAt, opening, pocket, frame, minWall, lean, run, foot, flare }) {
+  // Exterior ridges meet the neighboring bays. Leave those shared faces out of
+  // the shell while measuring the glazing rebate perpendicular to this facet.
+  const shift = (ring, z) => ring.map(([u, v]) => [u, v + z * lean / run]),
+    outer = outerAt(0), triangles = printAtriumSleeve(
+      [[0, outer], [frame, outerAt(frame)]],
+      [[0, opening], [minWall, shift(opening, minWall)], [minWall, shift(pocket, minWall)], [frame, shift(pocket, frame)]],
+      { bottom: false, exteriorSides: [0, 2] }),
+    [a, b, c, d] = outer.map(([u, v]) => [u, v, 0]),
+    [p, q, r, s] = opening.map(([u, v]) => [u, v, 0]),
+    footRight = [c[0] - foot * flare, c[1] - foot, -foot * lean * run],
+    footLeft = [-footRight[0], footRight[1], footRight[2]];
+  // A continuous horizontal eave strip gives the pitched frame a flat bed edge.
+  for (const [first, ...rest] of [[b, a, p, q], [r, footRight, b, q], [d, c, footRight, footLeft],
+    [footLeft, footRight, r, s], [s, p, a, footLeft]]) {
+    for (let i = 1; i < rest.length; i++) triangles.push([first, rest[i - 1], rest[i]]);
+  }
+  return triangles;
+}
+
+function printAtriumRoofPaneSection(shape, place, thicknessStart, thicknessEnd, clearance, section) {
+  let polygon = shape.map(([u, v]) => [u, 0, v]);
+  // Cut to the surviving side at both faces of the sloped 1 mm acrylic. Its
+  // thickness projects sideways across the building's vertical section plane.
+  for (const z of [thicknessStart, thicknessEnd]) {
+    const signed = (u, v) => section.project(place([u, v, z]))[2], level = signed(0, 0),
+      x = level - signed(1, 0), direction = level - signed(0, 1);
+    polygon = clipDrawingPolygon(polygon, { x, y: 0, z: direction, level: level - clearance / 2 });
+  }
+  return polygon.map(([u, , v]) => [u, v]);
+}
+
 function printAtriumCanopy(ctx, ride, mast) {
   const { model, mm, limit, minWall, clearance, add, warnings, instructions, inserts } = ctx,
     metal = ctx.filamentKit ? { material: 'silver-silk', keepPrintOrientation: true } : {},
@@ -387,8 +453,8 @@ function printAtriumCanopy(ctx, ride, mast) {
     warnings.push('The atrium roof opening is too small to seat a removable clear insert at this scale.');
     return;
   }
-  // Straight glazed facets rest on a raised lip on the mast deck and independently
-  // overlap the outer roof plate. Every insert lies in its own flat cutting plane.
+  // Straight glazed facets rest on the mast deck lip and overlap the outer
+  // roof plate. Every insert lies in its own flat cutting plane.
   const sectorCount = Math.max(12, Math.ceil(TAU * outerRadius / (limit - 8))),
     halfAngle = Math.PI / sectorCount, chord = Math.cos(halfAngle),
     outerChord = Math.max(outerRadius * chord, openingRadius + minWall),
@@ -412,8 +478,13 @@ function printAtriumCanopy(ctx, ride, mast) {
     [[deckBottom, ring(inner)], [deckTop, ring(inner)]]
   ), { ...metal, notes: ['The outer lip carries the inner end of the glazing frames.',
     `Dry-fit its bearing ledge at ${ridge.toFixed(1)} mm above the atrium ground before attaching the roof panels.`] });
+  const frameId = 'atrium-roof-frame', joined = [],
+    oneFrame = ctx.filamentKit && radialCount === 1 &&
+      2 * (Math.hypot(outerChord, halfOuter) + frame * lean / chord + 9) <= limit;
   for (let i = 0; i < sectorCount; i++) {
     const angle = i * TAU / sectorCount, c = Math.cos(angle), s = Math.sin(angle);
+    const xy = (u, r) => [c * r - s * u, -s * r - c * u],
+      place = ([u, v, z]) => [...xy(u, innerChord + v * run + z * lean), ridge - v * lean + z * run];
     for (let j = 0; j < radialCount; j++) {
       const a = distance * j / radialCount, b = distance * (j + 1) / radialCount,
         side = (v, inset) => halfInner + v * flare - inset * Math.hypot(1, flare),
@@ -423,19 +494,39 @@ function printAtriumCanopy(ctx, ride, mast) {
         },
         outer = profile(clearance / 7), pocket = profile(minWall + clearance / 7),
         opening = profile(minWall * 1.8 + clearance / 7),
-        id = `atrium-roof-${String(i + 1).padStart(2, '0')}-${j + 1}`;
-      add(id, 'Atrium', `Roof glazing cassette ${i + 1}${radialCount > 1 ? ` · course ${j + 1}` : ''}`,
-        printAtriumSleeve([[0, outer], [frame, outer]],
-          [[0, opening], [minWall, opening], [minWall, pocket], [frame, pocket]]),
-        { ...metal, assembly: ([u, v, z]) => {
-          const r = innerChord + v * run + z * lean;
-          return [c * r - s * u, -s * r - c * u, ridge - v * lean + z * run];
-        }, notes: ['Print flat with the acrylic pocket facing up. Insert from the recessed face.',
-          'Seat one end on the boarding deck lip and the other on the perimeter roof. Join adjacent outer rails for a removable assembly.'] });
+        id = `atrium-roof-${String(i + 1).padStart(2, '0')}-${j + 1}`,
+        shape = profile(minWall + clearance * (1 / 7 + 1 / 2));
+      if (oneFrame) {
+        const outerAt = z => profile(0).map(([u, v]) => {
+            const shifted = v + z * lean / run;
+            return [Math.sign(u) * side(shifted, 0), shifted];
+          }),
+          bay = printAtriumFrameBay({
+            outerAt, opening, pocket, frame, minWall, lean, run, foot: 1.45 * minWall, flare
+          });
+        joined.push(...printTransform(bay, ([u, v, z]) =>
+          [...xy(u, innerChord + v * run), ridge - v * lean + z / run]));
+      } else {
+        add(id, 'Atrium', `Roof glazing cassette ${i + 1}${radialCount > 1 ? ` · course ${j + 1}` : ''}`,
+          printAtriumSleeve([[0, outer], [frame, outer]],
+            [[0, opening], [minWall, opening], [minWall, pocket], [frame, pocket]]),
+          { ...metal, assembly: place, notes: ['Print flat with the acrylic pocket facing up. Insert from the recessed face.',
+            'Seat one end on the boarding deck lip and the other on the perimeter roof. Join adjacent outer rails for a removable assembly.'] });
+      }
       inserts.push({ id: `${id}-acrylic`, label: `Clear atrium panel ${i + 1}${radialCount > 1 ? ` · course ${j + 1}` : ''}`,
-        partId: id, shape: profile(minWall + clearance * (1 / 7 + 1 / 2)), thickness: acrylic,
+        partId: oneFrame ? frameId : id, shape, thickness: acrylic,
+        ...(oneFrame ? { sectionShape: section => printAtriumRoofPaneSection(shape, place, minWall, frame, clearance, section) } : {}),
         notes: 'Cut the matching clear panel from 1 mm sheet. Test the fit before removing the protective film.' });
     }
+  }
+  if (oneFrame) {
+    add(frameId, 'Atrium', 'One-piece atrium roof frame', joined, {
+      ...metal, bedClearance: 9,
+      notes: ['Print on the flat outer eave with the pane seats up. Use build-plate supports under the raised rafters and inner rim.',
+        'Seat the inner rim on the boarding deck lip and the outer eave on the perimeter roof.']
+    });
+    instructions.push('Dry-fit the one-piece atrium roof frame on the mast deck and perimeter roof before adding the numbered 1 mm acrylic panes.');
+    return;
   }
   if (radialCount > 1) instructions.push('Join the numbered courses of each roof sector edge to edge before placing the joined roof sector on its two ledges.');
   instructions.push('Print the roof cut templates at actual size. Cut the glazing from 1 mm acrylic and fit it into the printed rebates. Dry-fit all roof cassettes before joining them.');

@@ -170,7 +170,7 @@ const PRINT_PLATE_FAMILIES = [
   ['Gantry and rails', ['Gantry', 'Rail']]
 ];
 const printMastPlate = part => !part.cutFaceOnBed && /^(?:mast-section-|mast-upper-|mast-lower-)/.test(part.id);
-const printBedAllowance = part => printMastPlate(part) ? 8 : part.group === 'Water slide' ? 4 : 0;
+const printBedAllowance = part => part.bedClearance ?? (printMastPlate(part) ? 8 : part.group === 'Water slide' ? 4 : 0);
 
 function printPlateBatches(parts) {
   const batches = new Map();
@@ -552,7 +552,7 @@ ${filamentNotes}
 
 Slicing and fit
 1. Open each arranged plate STL separately as one object, or import individual parts to arrange your own beds. Import in millimetres at 100% using the ${bed.name} profile for a nominal ${dimensions} build volume. The individual part envelope is ${printDimension([kit.limit, kit.limit, kit.limit])}.
-2. Fit samples come first, followed by beds grouped by assembly and material. The layouts leave a ${bed.margin} mm margin and at least ${bed.gap} mm between parts. Upright mast sections have individual beds with an 8 mm brim allowance. Slide sections get 4 mm of extra room on each side.${bedPlacement}${plates.individual.length ? ' Arrange the ' + plates.individual.length + ' items marked “Individual placement” in your slicer.' : ''}
+2. Fit samples come first, followed by beds grouped by assembly and material. The layouts leave a ${bed.margin} mm margin and at least ${bed.gap} mm between parts. Upright mast sections have an 8 mm brim allowance. Slide sections get 4 mm of extra room on each side.${kit.parts.some(part => part.bedClearance === 3) ? ' Curved track runs have room for a 3 mm brim.' : ''}${bedPlacement}${plates.individual.length ? ' Arrange the ' + plates.individual.length + ' items marked “Individual placement” in your slicer.' : ''}
 3. ${kit.filamentKit ? 'Keep the floors on their undersides, with the walls pointing up. Print the complete mast tubes upright with a brim. Preserve the supplied orientations in the slicer.' : 'Use the material named in plates.csv for PETG spring shoes and your chosen frame material for the Frame batches. Keep the supplied orientations for the initial pass.'} Check the first layer, overhangs, unsupported spans, separate islands and mating faces in the slice preview.
 4. The geometry uses ${printNumber(kit.minWall)} mm as the study minimum thickness and ${printNumber(kit.clearance)} mm as the joint clearance setting. Some architectural features are thickened or omitted to suit the output scale. Verify the result with your extrusion width, material and slicer.
 5. ${guide ? 'Start with the Fit samples plates to check the joints and rails. For individual imports, use the sample pieces listed in parts.csv.' : 'Print one small mating pair before committing to the full kit.'} Check the fit after the pieces cool. Adjust your slicer’s horizontal compensation if needed and check another sample before printing the final pieces.

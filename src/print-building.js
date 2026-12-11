@@ -276,6 +276,32 @@ function printAtriumWallPanels(ctx, floor, suffix, angles, levels, mask, wrapped
   }
 }
 
+// Slab-level keys hide under the finished floor. Leave the canal and section
+// edges bare, and make the final sector lower into place with two open seats.
+function printRingSeamKeys(ctx, cuts, inner, rim, outer, slices, slab, dry) {
+  if (!ctx.filamentKit || ctx.limit !== PRINT_LIMIT || cuts.length < 3) return [];
+  const { model, mm, minWall, clearance } = ctx, half = 2.5 * minWall,
+    reach = 2.4 * minWall, sectorCount = cuts.length - 1,
+    height = Math.min(2 * minWall, slab.top - slab.bottom - minWall - clearance),
+    section = ctx.section && printSectionPlanes(model, mm, ctx.section, [])[0];
+  if (height < minWall) return [];
+  const radialStep = (outer - inner) / slices;
+  return cuts.slice(0, -1).map((angle, i) => {
+    const previous = cuts[i ? i - 1 : sectorCount - 1] - (i ? 0 : TAU), next = cuts[i + 1];
+    for (const fraction of [.50, .36, .64, .24, .76]) {
+      const radius = inner + fraction * (rim - inner), margin = half + clearance / 2,
+        stripe = Math.floor((radius - inner) / radialStep),
+        low = radius - margin, high = radius + margin, seat = (reach + clearance) / radius;
+      if (low <= inner + stripe * radialStep + minWall || high >= inner + (stripe + 1) * radialStep - minWall ||
+          high >= rim - minWall || Math.min(angle - previous, next - angle) < 2 * seat) continue;
+      const sound = [low, radius, high].every(r => [-2 * seat, -seat, 0, seat, 2 * seat].every(delta =>
+        dry(r, angle + delta) && (!section || section.project([...printPolar(r, angle + delta), slab.bottom])[2] > 1)));
+      if (sound) return { radius, half, run: reach / radius, seat, height };
+    }
+    return null;
+  });
+}
+
 function printBuildingRing(ctx, floor, active, cuts, grid, roomUses, climbing, slidePortals) {
   const { model, detail, mm, minWall, limit, clearance } = ctx,
     metres = mm(1), roof = floor === model.layers.length,
@@ -309,17 +335,28 @@ function printBuildingRing(ctx, floor, active, cuts, grid, roomUses, climbing, s
       return [[heading + mid, half], [heading - mid, half]];
     }),
     plazaGalleries = floor === 1 && model.lobby.gallery ? mm(model.lobby.gallery) : inner,
-    slices = Math.ceil((outer - inner) / (limit * 0.72));
+    slices = Math.ceil((outer - inner) / (limit * 0.72)),
+    dry = (radius, angle) => !(floor === 0 && printBuildingWet(model,
+      radius / metres * Math.cos(angle), radius / metres * Math.sin(angle))) &&
+      !(floor === 1 && radius < plazaGalleries && lobby.some(([center, half]) => angDist(center, angle) < half)),
+    seams = printRingSeamKeys(ctx, cuts, inner, rim, outer, slices, slab, dry);
   for (let segment = 0; segment < cuts.length - 1; segment++) {
     const a = cuts[segment], b = cuts[segment + 1], heading = (a + b) / 2,
+      last = segment === cuts.length - 2, leftKey = seams[segment], rightKey = seams[last ? 0 : segment + 1],
+      leftTab = segment === 0 ? leftKey : null, rightTab = last ? null : rightKey,
+      leftSeat = segment ? leftKey : null, rightSeat = last ? rightKey : null,
+      keys = [leftTab, rightTab, leftSeat, rightSeat].filter(Boolean),
       spans = walls.filter(({ center, half }) => angDist(center, heading) < (b - a) / 2 + half),
-      features = coreFaceDividers(coreOutline(model), a, b),
+      start = a - (leftTab?.run ?? 0), end = b + (rightTab?.run ?? 0),
+      features = [...coreFaceDividers(coreOutline(model), start, end), a, b],
       angular = (at, half) => {
         for (const target of [at - half, at + half]) {
           const angle = a + mod(target - a, TAU);
           if (angle > a && angle < b) features.push(angle);
         }
       };
+    if (leftSeat) features.push(a + leftSeat.seat);
+    if (rightSeat) features.push(b - rightSeat.seat);
     for (const port of openings) {
       angular(port.angle, port.half);
       angular(port.angle, port.inset);
@@ -328,7 +365,7 @@ function printBuildingRing(ctx, floor, active, cuts, grid, roomUses, climbing, s
     for (const [angle, half] of bridgeOpenings) angular(angle, half);
     for (const { center, half } of spans) angular(center, half);
     if (!roof && detail === 'structure') for (const zone of supportZones) angular(zone.angle, zone.half);
-    const angles = printBuildingStations(a, b, Math.min(0.065, 7 / outer), features),
+    const angles = printBuildingStations(start, end, Math.min(0.065, 7 / outer), features),
       rotate = printBuildingRotate(-heading),
       basePoint = (radius, angle, z) => {
         const [x, y] = printPolar(mm(coreBoundaryRadius(model, radius / metres, angle)), angle);
@@ -341,21 +378,29 @@ function printBuildingRing(ctx, floor, active, cuts, grid, roomUses, climbing, s
         spacing = floor === 0 && model.sitePlan?.anchor ? 5 : Infinity;
       if (lining) details.push(wallBack,linerSeat);
       if (detail === 'structure') for (const { start, end } of supportZones) details.push(start, end);
-      const levels = roof ? [slab.bottom, top] : [slab.bottom, slab.socketBottom, slab.socketTop,
+      const slabLevels = printBuildingStations(slab.bottom, top, Infinity, [slab.socketBottom, slab.socketTop,
+          ...keys.flatMap(({height})=>[slab.bottom+height,slab.bottom+height+clearance])]),
+        bodyStart = slabLevels.length - 1,
+        levels = roof ? slabLevels : [...slabLevels.slice(0, -1),
           ...printBuildingStations(top, next, Infinity, [...spans.flatMap(({ base, cap }) => [base, cap]),
             ...(lining ? [linerHead] : [])])],
-        radii = printBuildingStations(r, R, spacing, [...details, ...spans.flatMap(({ start, end }) => [start, end])]),
-        bodyMidpoints = levels.slice(3, -1).map((z, k) => (z + levels[k + 4]) / 2),
+        radii = printBuildingStations(r, R, spacing, [...details, ...spans.flatMap(({ start, end }) => [start, end]),
+          ...keys.flatMap(({radius,half})=>[radius-half-clearance/2,radius-half,radius+half,radius+half+clearance/2])]),
+        bodyMidpoints = levels.slice(bodyStart, -1).map((z, k) => (z + levels[bodyStart + k + 1]) / 2),
         cell = radii.slice(0, -1).map((value, i) => angles.slice(0, -1).map((angle, j) => {
           const radius = (value + radii[i + 1]) / 2, azimuth = (angle + angles[j + 1]) / 2,
             within = (center, half) => angDist(center, azimuth) < half,
-            wet = floor === 0 && printBuildingWet(model, radius / metres * Math.cos(azimuth), radius / metres * Math.sin(azimuth)),
             lobbyVoid = lobby.some(([center, half]) => within(center, half)),
-            insideSlab = !wet && !(floor === 1 && lobbyVoid && radius < plazaGalleries),
+            outside = azimuth < a || azimuth > b, insideSlab = !outside && dry(radius, azimuth),
+            tab = azimuth < a ? leftTab : azimuth > b ? rightTab : null,
+            seat = leftSeat && azimuth < a + leftSeat.seat ? leftSeat : rightSeat && azimuth > b - rightSeat.seat ? rightSeat : null,
+            tongue = tab && Math.abs(radius - tab.radius) < tab.half ? slab.bottom + tab.height : null,
+            recess = seat && Math.abs(radius - seat.radius) < seat.half + clearance/2
+              ? slab.bottom + seat.height + clearance : null,
             keyway = radius >= rim && openings.some((port) => within(port.angle, port.inset)),
             bridge = radius < inner + wall + minWall && bridgeOpenings.some(([center, half]) => within(center, half)),
             column = supportZones.some((zone) => radius > zone.start && radius < zone.end && within(zone.angle, zone.half));
-          return { insideSlab, keyway, backing: !lining || radius >= linerSeat,
+          return { insideSlab, keyway, tongue, recess, backing: !lining || radius >= linerSeat,
             walls: spans.filter(({ start, end, center, half }) => radius > start && radius < end && within(center, half)),
             body: !lobbyVoid && !bridge && (detail === 'massing' || detail === 'structure' && column) };
         }));
@@ -365,10 +410,11 @@ function printBuildingRing(ctx, floor, active, cuts, grid, roomUses, climbing, s
       if (spans.length) printSeparateWallCorners(cell, radii, angles, cuts.length === 2);
       const triangles = printBuildingCells(radii.length - 1, angles.length - 1, levels.length - 1,
           (i, j, k) => basePoint(radii[i], angles[j], levels[k]), (i, j, k) => {
-            const { insideSlab, keyway, courses } = cell[i][j];
+            const { insideSlab, keyway, tongue, recess, courses } = cell[i][j], height = (levels[k] + levels[k + 1]) / 2;
+            if (tongue !== null) return height < tongue;
             if (!insideSlab) return false;
-            if (k === 1 && keyway) return false;
-            return k < 3 || courses[k - 3];
+            if ((recess !== null && height < recess) || (keyway && height > slab.socketBottom && height < slab.socketTop)) return false;
+            return k < bodyStart || courses[k - bodyStart];
           }, true, cuts.length === 2);
       if (!triangles.length) continue;
       const tag = roof ? 'roof' : `level-${floor + 1}`,
@@ -376,6 +422,7 @@ function printBuildingRing(ctx, floor, active, cuts, grid, roomUses, climbing, s
       ctx.add(`core-${tag}-${suffix}`, 'Core', `${roof ? 'Roof ring' : 'Level ' + (floor + 1)} · sector ${suffix}`, triangles,
         { assembly: printBuildingRotate(heading), material: ctx.filamentKit ? 'ring' : undefined,
           notes: ['Lay the floor slab on the bed. Dry fit adjacent sector edges before joining.',
+            ...(keys.length ? ['Match the underside tongues and seats. Lower the seat over its matching tongue.'] : []),
             ...(roof ? ['The atrium opening stays clear of printed glazing.'] : ['Use the numbered floor and sector for assembly.'])] });
       if (lining && stripe===0) {
         const band = cell.slice(0,radii.findIndex(radius=>radius>=wallBack-1e-7)), walls = spans.filter(span=>span.atrium),
@@ -385,13 +432,14 @@ function printBuildingRing(ctx, floor, active, cuts, grid, roomUses, climbing, s
               seat = band.every(row=>row[j].insideSlab);
             return bodyMidpoints.map(z=>seat && z<linerHead &&
               (cell[0][j].body || runs.some(({base,cap})=>z>base && z<cap)));
-          }), heights = levels.slice(3);
+          }), heights = levels.slice(bodyStart);
         printAtriumWallPanels(ctx,floor,suffix,angles,heights,mask,cuts.length===2,
           (i,j,k)=>basePoint(i ? wallBack : inner,angles[j],heights[k]),printBuildingRotate(heading));
       }
     }
   }
   for (const bay of bays) printCoreWindowBay(ctx, bay);
+  return seams.some(Boolean);
 }
 
 function printCoreWindowFrame(ctx, { index, windowIndex, room, window, sill, head }) {
@@ -684,8 +732,9 @@ function planPrintBuilding(ctx) {
     radius = Math.max(mm(model.R + 2.5), mm(model.R + BUILD_SECTION.dockGap + MODULE.depth + 1.8));
   printBuildingTerrain(ctx, radius);
   printCanalTransferBeams(ctx);
+  let keyed = false;
   for (let f = 0; f <= model.layers.length; f++)
-    printBuildingRing(ctx, f, slots.filter((slot) => slot.f === f), cuts, grid, roomUses, climbing, slidePortals);
+    keyed = printBuildingRing(ctx, f, slots.filter((slot) => slot.f === f), cuts, grid, roomUses, climbing, slidePortals) || keyed;
   for (const slot of slots) {
     const key = `l${slot.f + 1}-b${slot.j + 1}`,
       enclosed = slot.p !== EMPTY || slot.use === 'retail';
@@ -702,7 +751,8 @@ function planPrintBuilding(ctx) {
     detail === 'structure'
       ? 'Docking trays share the indexed bay numbers on each floor. Trial-fit the tongue before attaching the module to its tray.'
       : 'Slide each one-piece module and dock cassette into its numbered core bay. Trial-fit a tongue before joining the core tiers.',
-    'Adjacent core sectors meet at flat seams. Use removable tape to register a level during dry fit.',
+    keyed ? 'Lower the underside seats over their matching sector tongues. Where a sector has two seats, lower it between its neighbors.'
+      : 'Use removable tape to register adjacent sector edges during dry fit.',
     'The core kit thickens thin slab edges and support details to the selected printable wall thickness.');
   if (roomUses) instructions.push('Fit the numbered atrium window bays, exposed heat pipes and climbing panels while the inside faces are accessible. The smallest bays print as openings.');
   if (detail!=='structure') instructions.push('Print the Atrium walls plates in a separate filament. Seat the numbered wall pieces on their matching floor slabs before stacking the next level.');

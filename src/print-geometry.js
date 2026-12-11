@@ -76,7 +76,7 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
   const minWall = 1.2, clearance = 0.35,
     parts = [], pendingParts = [], ids = new Set(), warnings = [], instructions = [], inserts = [],
     identity = p => p, mm = metres => metres * 1000 / denominator;
-  function add(id, group, label, triangles, { assembly = identity, notes = [], guide = false, material,
+  function add(id, group, label, triangles, { assembly = identity, notes = [], guide = false, material, bedClearance,
     clipped = false, cutFaceOnBed = false } = {}) {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || ids.has(id)) throw Error(`Duplicate or invalid print part ID ${id}.`);
     const { min, max } = printBounds(triangles), size = sub(max, min);
@@ -92,7 +92,7 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
     ids.add(id);
     if (filamentKit && !material) material = ['Atrium', 'Atrium walls', 'Atrium stairs', 'Atrium guards'].includes(group)
       ? 'wood' : ['Gantry', 'Rail'].includes(group) ? 'silver-silk' : 'ring';
-    const part = { id, group, label, triangles: oriented, size, notes, guide, material, clipped, cutFaceOnBed, placement: { origin, x, y, z },
+    const part = { id, group, label, triangles: oriented, size, notes, guide, material, bedClearance, clipped, cutFaceOnBed, placement: { origin, x, y, z },
       assemblyBounds: printBounds(triangles, assembly), ...checks };
     parts.push(part);
     return part;
@@ -108,7 +108,7 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
   if (cut) {
     planPrintMooringDock(ctx);
     if (filamentKit) planPrintGantry(ctx);
-    let failure;
+    let failure, selectedPlane;
     for (const plane of printSectionPlanes(model, mm, cut, pendingParts)) {
       try {
         for (const { id, group, label, triangles, options, assembly } of pendingParts) {
@@ -131,6 +131,7 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
             cutFaceOnBed: result.cutFaceOnBed });
         }
         section = { id: plane.id, title: plane.title, angle: plane.angle, offset: plane.offset };
+        selectedPlane = plane;
         break;
       } catch (error) {
         failure = error;
@@ -142,7 +143,12 @@ function generatePrintKit(model, { denominator = 200, detail = 'massing', sectio
     const retained = new Set(parts.filter(part => !part.clipped).map(part => part.id));
     if (pendingParts.some(part => part.id === 'climb-atrium') && !ids.has('climb-atrium'))
       warnings.push('The atrium climbing wall is on the removed half. Choose the opposite half to include it.');
-    const uncut = inserts.filter(insert => retained.has(insert.partId));
+    const uncut = inserts.flatMap(({ sectionShape, ...insert }) => {
+      if (!sectionShape) return retained.has(insert.partId) ? [insert] : [];
+      if (!ids.has(insert.partId)) return [];
+      const shape = sectionShape(selectedPlane);
+      return shape?.length >= 3 ? [{ ...insert, shape }] : [];
+    });
     inserts.length = 0;
     inserts.push(...uncut);
     instructions.unshift('Align the flat section faces along the cut. Dry-fit the open half before joining its floors.');

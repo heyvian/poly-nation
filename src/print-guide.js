@@ -114,8 +114,8 @@ function printAssemblyGuidePDF(kit) {
   note('Kit at a glance', `${kit.parts.length} STLs / ${dimensions} mm assembled / ${kit.siteLinked ? 'Linked West Village' : 'Standalone building'}. ${kit.inserts?.length ?? 0} clear-sheet inserts.`);
   note('1. Prepare the print beds',
     `Import each supplied plate as one object in millimetres at 100% using the ${bed.name} profile. Plates are grouped by assembly and filament. ` +
-    (kit.filamentKit ? 'Keep floor pieces flat with their walls pointing up. Print the mast tubes upright on their keyed ends with a brim.' :
-      'Check the cutter exclusion and use plates.csv to verify brims and supports.'));
+    (kit.filamentKit ? 'Keep the floors flat and the mast tubes upright with a brim. ' : '') +
+    (bed.corner ? 'Check the cutter exclusion and preserve the positions marked in plates.csv.' : ''));
   note('2. Check the fit before printing the set',
     `Use the fit samples or print one small mating pair. The model uses a ${printNumber(kit.minWall)} mm minimum wall and nominal ${printNumber(kit.clearance)} mm joint clearance. Check the fit after cooling.` +
     (kit.filamentKit ? '' : ' Use PETG for spring shoes when listed in plates.csv.'));

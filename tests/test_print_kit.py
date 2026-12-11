@@ -3,7 +3,7 @@
 
 from collections import defaultdict
 from csv import DictReader
-from io import StringIO
+from io import BytesIO, StringIO
 import json
 from math import atan2, cos, isfinite, pi, sin
 import os
@@ -191,15 +191,15 @@ def verify_guide(pdf, scale, seed, acrylic):
     assert (b'Laser-cut glazing' in pdf) == acrylic
 
 
-def verify_plates(package, parts):
+def verify_plates(package, parts, curated=False):
     packed = list(DictReader(StringIO(package.read('plates.csv').decode())))
     assert len(packed) == len(parts) and {row['part_id'] for row in packed} == set(parts)
     by_plate = defaultdict(list)
     for row in packed:
         by_plate[row['file']].append(row)
     assert set(by_plate) == {name for name in package.namelist() if name.startswith('plates/') and name.endswith('.stl')}
-    materials = {'Frame', 'PETG'}
-    if any(part['group'] == 'Atrium walls' for part in parts.values()):
+    materials = {'Ring filament', 'Wood filament', 'Silver silk filament'} if curated else {'Frame', 'PETG'}
+    if not curated and any(part['group'] == 'Atrium walls' for part in parts.values()):
         materials.add('Wall filament')
     assert {row['material'] for row in packed} == materials
     fit_samples = [int(row['plate']) for row in packed if row['phase'] == 'Fit samples']
@@ -212,21 +212,26 @@ def verify_plates(package, parts):
         assert len({row['material'] for row in rows}) == 1, name
         assert len({row['assembly_group'] for row in rows}) == 1, name
         for row in rows:
-            assert (row['material'] == 'Wall filament') == (parts[row['part_id']]['group'] == 'Atrium walls')
+            source = parts[row['part_id']]
+            if curated:
+                assert row['material'] == source['filament']
+            else:
+                assert (row['material'] == 'Wall filament') == (source['group'] == 'Atrium walls')
             box = tuple(float(row[key]) for key in ('x_min_mm', 'y_min_mm', 'x_max_mm', 'y_max_mm'))
             left, bottom, right, top = box
             pad = float(row['extra_clearance_mm'])
             if row['part_id'].startswith('mast-section-'):
-                assert pad == 8 and len(rows) == 1, name
-            if row['assembly_group'] == 'Water slide':
+                neighbors = {item['part_id'] for item in rows if item is not row}
+                assert pad == 8 and (not neighbors or curated and neighbors == {'atrium-roof-frame'}), name
+            if row.get('part_assembly_group', row['assembly_group']) == 'Water slide':
                 assert pad == 4, name
             assert min(left, bottom) - pad >= BED_BORDER_MM - BED_TOLERANCE_MM, (name, box)
             assert max(right, top) + pad <= 256 - BED_BORDER_MM + BED_TOLERANCE_MM, (name, box)
-            assert left - pad >= 22 - BED_TOLERANCE_MM or bottom - pad >= 32 - BED_TOLERANCE_MM, (name, box)
-            for x0, y0, x1, y1, previous_pad in rectangles:
-                assert max(x0 - right, left - x1, y0 - top, bottom - y1) >= PART_GAP_MM + pad + previous_pad - BED_TOLERANCE_MM, (name, box)
+            if not curated:
+                assert left - pad >= 22 - BED_TOLERANCE_MM or bottom - pad >= 32 - BED_TOLERANCE_MM, (name, box)
+                for x0, y0, x1, y1, previous_pad in rectangles:
+                    assert max(x0 - right, left - x1, y0 - top, bottom - y1) >= PART_GAP_MM + pad + previous_pad - BED_TOLERANCE_MM, (name, box)
             rectangles.append((*box, pad))
-            source = parts[row['part_id']]
             span = [source['bed_x_mm'], source['bed_y_mm']]
             rotation = float(row['rotation_degrees'])
             assert rotation % 90 == 0, row
@@ -237,10 +242,64 @@ def verify_plates(package, parts):
         bounds = [min(box[0] for box in rectangles), min(box[1] for box in rectangles),
                   max(box[2] for box in rectangles), max(box[3] for box in rectangles)]
         near_dimensions([min(xs), min(ys), max(xs), max(ys)], bounds, name)
+        if curated:
+            # Shaped outlines can share overlapping bounding rectangles. The offline packer
+            # checks the exact contours and brim envelopes before writing these plates.
+            assert all(x >= 18 - BED_TOLERANCE_MM or y >= 28 - BED_TOLERANCE_MM for x, y in zip(xs, ys)), name
         if all(row['placement_note'] == 'Centered or original X1C bed position' for row in rows):
             dx = (256 - bounds[0] - bounds[2]) / 2
             dy = (256 - bounds[1] - bounds[3]) / 2
             assert abs(dx) <= BED_TOLERANCE_MM and abs(dy) <= BED_TOLERANCE_MM, name
+
+
+def verify_prepared_x1c(root):
+    for variant, track_limit in [('section', 11), ('full', 18)]:
+        path = root / 'assets' / 'print-kits' / f'poly-nation-609-1-200-{variant}.zip'
+        with ZipFile(path) as package:
+            kit = json.loads(package.read('placement.json'))
+            assert (kit['bed'], kit['scale'], kit['seed']) == ('x1c', 200, 609)
+            assert bool(kit.get('section')) == (variant == 'section')
+            parts = {row['id']: row for row in DictReader(StringIO(package.read('parts.csv').decode()))}
+            assert 'atrium-roof-frame' in parts
+            assert not any(re.fullmatch(r'atrium-roof-\d+-\d+', name) for name in parts)
+            tracks = {part['id']: part for part in kit['parts'] if part['id'].startswith(('rail-roof-', 'rail-ground-'))}
+            assert 0 < len(tracks) <= track_limit, list(tracks)
+            assert len([part for part in parts if part.startswith('mast-section-upper-')]) == 2
+            for name, record in tracks.items():
+                assert re.fullmatch(r'rail-(roof|ground)-(inner|outer)-\d+', name), name
+                assert record['placement']['z'][2] < -0.9999, (name, 'track tread must face the bed')
+                _, _, shells, _ = verify_stl(package.read(record['file']), name)
+                assert shells == 1, name
+            plate_rows = DictReader(StringIO(package.read('plates.csv').decode()))
+            assert all(float(row['extra_clearance_mm']) == 3 for row in plate_rows if row['part_id'] in tracks)
+            verify_plates(package, parts, curated=True)
+            projects = [name for name in package.namelist() if name.endswith('.3mf')]
+            if variant == 'section':
+                assert len(projects) == 1
+                assert path.with_suffix('.3mf').read_bytes() == package.read(projects[0])
+            printed = set()
+            for project in projects:
+                with ZipFile(BytesIO(package.read(project))) as native:
+                    settings = json.loads(native.read('Metadata/project_settings.config'))
+                    assert settings['printer_model'] == 'Bambu Lab X1 Carbon'
+                    assert settings['print_settings_id'] == '0.28mm Extra Draft @BBL X1C'
+                    assert len(settings['filament_settings_id']) == 3
+                    assert not any(name.endswith('.gcode') for name in native.namelist())
+                    model = ET.fromstring(native.read('Metadata/model_settings.config'))
+                    assert 1 <= len(model.findall('plate')) <= 36
+                    names = set()
+                    for obj in model.findall('object'):
+                        options = {item.get('key'): item.get('value') for item in obj.findall('metadata')}
+                        name = options['name']
+                        names.add(name)
+                        if name in tracks:
+                            assert options['enable_support'] == '0', name
+                        if name in ('core-level-1-1', 'atrium-roof-frame'):
+                            assert options['enable_support'] == '1', name
+                            assert options['support_on_build_plate_only'] == ('1' if name == 'atrium-roof-frame' else '0'), name
+                    assert printed.isdisjoint(names)
+                    printed.update(names)
+            assert printed == parts.keys(), variant
 
 
 def verify_package(path, scale, seed, single, acrylic=False):
@@ -418,6 +477,7 @@ def verify_fitted_atrium(page):
 
 def run():
     root = Path(__file__).resolve().parents[1]
+    verify_prepared_x1c(root)
     with serve_lab(root) as url, sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'),

@@ -99,6 +99,132 @@ function printRailParts(ctx, id, label, radius, level, bearing, fixedWidth = 0) 
   };
 }
 
+// Find the shortest bed-aligned bounding rectangle for a constant-width arc.
+// The cutter recess reduces the available width along at least one axis.
+function printTrackYaw(radius, halfWidth, span, limit) {
+  let best = null, longest = Infinity;
+  for (let step = 0; step <= 90; step++) {
+    const yaw = step * Math.PI / 360, start = yaw - span / 2, end = yaw + span / 2,
+      angles = [start, end];
+    for (let a = Math.ceil(start / (Math.PI / 2)) * Math.PI / 2; a < end; a += Math.PI / 2)
+      angles.push(a);
+    const points = angles.flatMap(angle => [radius - halfWidth, radius + halfWidth]
+      .map(r => [r * Math.cos(angle), r * Math.sin(angle), 0])),
+      { min, max } = printBounds([points]), [wide, tall] = sub(max, min),
+      long = Math.max(wide, tall), short = Math.min(wide, tall);
+    if (long > limit || short > limit - (PRINT_X1C_CORNER.x - PRINT_BED_MARGIN) || long >= longest) continue;
+    longest = long;
+    best = yaw;
+  }
+  return best;
+}
+
+// Each interval has a continuous running face and either a flush underside
+// or a fused pier. The two profiles share edges where their surfaces meet.
+const PRINT_TRACK_KEY = { nose: 1.05, clearance: 0.32 };
+
+function printSupportedTrack(radius, start, end, halfWidth, piers, closed, keyStart, keyEnd) {
+  const depth = 2.4, triangles = [], across = [-halfWidth, 0, halfWidth],
+    profile = (bottom, top) => [...across.map(u => [u, bottom]), ...across.toReversed().map(u => [u, top])],
+    runner = profile(-depth, 0),
+    step = 2 * Math.acos(1 - 0.028 / (radius + halfWidth)),
+    position = ([u, z], angle) => {
+      const nose = PRINT_TRACK_KEY.nose * (1 - Math.abs(u) / halfWidth),
+        turn = closed && angle === end ? start : keyStart && angle === start
+          ? angle + (nose + PRINT_TRACK_KEY.clearance) / radius
+          : keyEnd && angle === end ? angle + nose / radius : angle;
+      return [...printPolar(radius + u, turn), z];
+    },
+    sweep = (profile, from, to, omit) => {
+      const count = Math.max(1, Math.ceil((to - from) / Math.min(0.08, step)));
+      for (let i = 0; i < count; i++) {
+        const a = i === 0 ? from : from + (to - from) * i / count,
+          b = i === count - 1 ? to : from + (to - from) * (i + 1) / count;
+        for (let j = 0; j < profile.length; j++) {
+          if (omit.includes(j)) continue;
+          const p = profile[j], q = profile[(j + 1) % profile.length],
+            A = position(p, a), B = position(q, a), C = position(q, b), D = position(p, b);
+          triangles.push([A, B, C], [A, C, D]);
+        }
+      }
+    },
+    cap = (outline, angle, far) => {
+      for (let i = 0; i < across.length - 1; i++) {
+        const [a, b, c, d] = [outline[i], outline[i + 1], outline[4 - i], outline[5 - i]]
+          .map(p => position(p, angle));
+        if (far) triangles.push([a, b, c], [a, c, d]);
+        else triangles.push([c, b, a], [d, c, a]);
+      }
+    };
+  let cursor = start;
+  for (const pier of piers) {
+    const a = Math.max(start, pier.from), b = Math.min(end, pier.to);
+    if (b <= a) continue;
+    if (a > cursor) sweep(runner, cursor, a, []);
+    sweep(runner, a, b, [0, 1]);
+    const column = profile(pier.base, -depth);
+    sweep(column, a, b, [3, 4]);
+    if (!closed || a !== start || !piers.some(p => p.to > end)) cap(column, a, false);
+    if (!closed || b !== end || !piers.some(p => p.from < start)) cap(column, b, true);
+    cursor = b;
+  }
+  if (cursor < end) sweep(runner, cursor, end, []);
+  if (!closed) {
+    cap(runner, start, false);
+    cap(runner, end, true);
+  }
+  return triangles;
+}
+
+function printCompactTrack(ctx, id, label, radius, level, width, supports) {
+  const halfWidth = width / 2, bedClearance = 3, plane = ctx.gantryCutPlane,
+    pad = Math.asin(0.12 / (radius - halfWidth)),
+    sweep = plane ? Math.PI + 2 * pad : TAU, keySpan = (PRINT_TRACK_KEY.nose + PRINT_TRACK_KEY.clearance) / radius,
+    fit = (span, keyed = true) => printTrackYaw(radius, halfWidth, span + (keyed ? 2 * keySpan : 0),
+      ctx.limit - 2 * bedClearance - 0.12);
+  let count = 1;
+  while (fit(sweep / count, count > 1) === null) count++;
+  const from = plane ? -plane.angle - Math.PI - pad : (supports[0]?.angle ?? 0),
+    piers = supports.filter(p => level - p.base >= 4.0).flatMap(pier => {
+      const turn = from + mod(pier.angle - from, TAU), half = pier.width / (2 * radius);
+      return [-TAU, 0, TAU].map(offset => ({
+        angle: turn + offset, from: turn + offset - half, to: turn + offset + half, base: pier.base - level
+      })).filter(p => p.to > from && p.from < from + sweep);
+    }).sort((a, b) => a.from - b.from),
+    boundaries = Array.from({ length: count + 1 }, (_, i) => from + sweep * i / count),
+    closed = !plane && count === 1,
+    keyFitsPier = angle => piers.every(p => Math.abs(p.from - angle) > keySpan && Math.abs(p.to - angle) > keySpan);
+  // Where bed fit permits, put the butt joint through a pier so the ends
+  // have a larger glue face and are independently supported by the site.
+  for (let i = 1; i < count; i++) {
+    const a = boundaries[i - 1], b = boundaries[i + 1], original = boundaries[i],
+      nearby = piers.filter(p => Math.abs(p.angle - original) <= sweep / (4 * count))
+        .toSorted((p, q) => Math.abs(p.angle - original) - Math.abs(q.angle - original));
+    const choices = [...nearby.map(p => p.angle), original, ...nearby.flatMap(p => [p.from - 1.1 * keySpan, p.to + 1.1 * keySpan])];
+    const joint = choices.find(at => keyFitsPier(at) && fit(at - a) !== null && fit(b - at) !== null);
+    if (joint !== undefined) boundaries[i] = joint;
+  }
+  for (let i = 0; i < count; i++) {
+    const a = boundaries[i], b = boundaries[i + 1], center = (a + b) / 2,
+      yaw = fit(b - a, count > 1), cos = Math.cos(yaw), sin = Math.sin(yaw),
+      rotate = ([x, y, z]) => [x * cos + y * sin, x * sin - y * cos, -z],
+      localPiers = piers.map(p => ({ from: p.from - center, to: p.to - center, base: p.base })),
+      solid = printSupportedTrack(radius, a - center, b - center, halfWidth, localPiers, closed,
+        !closed && (!plane || i > 0), !closed && (!plane || i < count - 1)),
+      suffix = String(i + 1).padStart(2, '0');
+    ctx.add(`rail-${id}-${suffix}`, 'Rail', `${label} ${count === 1 && closed ? 'ring' : `arc ${i + 1}/${count}`}`,
+      printTransform(solid, rotate), { bedClearance,
+        assembly: p => {
+          const [x, y, z] = rotate(p);
+          return printGantryFrame(center, x, -y, level + z);
+        },
+        notes: ['Print the running face down, with the piers rising from the rail. Keep this orientation and the matching plate placement.',
+          closed ? 'Set the complete rail onto the roof with the piers pointing down.'
+            : 'Dry-fit the pier feet and seat the V-shaped keys with the tread faces flush. Apply adhesive at the joint if needed.']
+      });
+  }
+}
+
 function printGantryPier(ctx, id, label, angle, radius, base, top, width) {
   const tall = top - base;
   if (tall < 1.6) return;
@@ -338,14 +464,19 @@ function planPrintGantry(ctx) {
     { clearance, guideClearance } = PRINT_RUNNER, outboard = crane.runway !== 'cantilever',
     roofGauge = mm(crane.roofOuter - crane.roofInner), outboardGauge = outboard ? mm(crane.groundGauge) : Infinity,
     functional = !filamentKit && roofGauge >= (outboard ? 7.3 : 9) && outboardGauge >= 7.3,
-    selectPiers = filamentKit || ctx.detail === 'massing',
+    selectPiers = filamentKit || ctx.detail === 'massing', compactTracks = filamentKit && ctx.limit === PRINT_LIMIT,
     fixedWidth = functional ? 0 : Math.max(ctx.minWall, Math.min(3, Math.min(roofGauge, outboardGauge) - 0.60));
   for (const [kind, title, radius] of [['inner', 'Inner roof rail', mm(crane.roofInner)], ['outer', 'Outer roof rail', primary]]) {
-    const undersideAt = printRailParts(print, `roof-${kind}`, title, radius, roofHeight, angle, fixedWidth),
-      bearings = runwayRoofBents(crane, model).filter(bent => bent[kind]).map(bent => bent.angle),
-      positions = selectPiers ? printGantryPierStations(bearings, radius, 2) : bearings;
+    const bearings = runwayRoofBents(crane, model).filter(bent => bent[kind]).map(bent => bent.angle),
+      positions = selectPiers ? printGantryPierStations(bearings, radius, 2) : bearings,
+      section = Math.max(2.8, mm(crane.runway === 'cantilever' ? 0.85 : 0.51));
+    if (compactTracks) {
+      printCompactTrack(print, `roof-${kind}`, title, radius, roofHeight, fixedWidth,
+        positions.map(at => ({ angle: at, base: roofBase, width: section })));
+      continue;
+    }
+    const undersideAt = printRailParts(print, `roof-${kind}`, title, radius, roofHeight, angle, fixedWidth);
     for (const [i, at] of positions.entries()) {
-      const section = Math.max(2.8, mm(crane.runway === 'cantilever' ? 0.85 : 0.51));
       printGantryPier(print, `rail-roof-${kind}-pier-${i + 1}`, `${title} pier ${i + 1}`,
         at, radius, roofBase, undersideAt(at, section), section);
     }
@@ -360,21 +491,28 @@ function planPrintGantry(ctx) {
         id = side < 0 ? 'inner' : 'outer', label = elevated ? 'Elevated runway' : 'Moat runway',
         gateSupport = (at) => elevated && (crane.gateAngles ?? []).some((gate) => angDist(gate, at) * crane.tower < 7),
         positions = selectPiers ? printGantryPierStations(supports, mm(radius), elevated ? 2 : 3, gateSupport) : supports,
-        undersideAt = printRailParts(print, `ground-${id}`, `${label} ${id} rail`, mm(radius), runwayHeight, angle, fixedWidth);
-      for (const [i, at] of positions.entries()) {
-        const [x, z] = [radius * Math.cos(at), radius * Math.sin(at)],
-          width = Math.max(3, mm(elevated ? 0.64 : 0.48)), top = undersideAt(at, width),
-          grade = elevated ? mm(model.siteGroundAt?.(x, z) ?? 0) :
+        width = Math.max(3, mm(elevated ? 0.64 : 0.48)),
+        grade = (at, top) => elevated
+          ? mm(model.siteGroundAt?.(radius * Math.cos(at), radius * Math.sin(at)) ?? 0) :
             Math.min(mm(MOAT_WATER_LEVEL - MOAT_BED_DEPTH), top - 2.4);
+      if (compactTracks) {
+        printCompactTrack(print, `ground-${id}`, `${label} ${id} rail`, mm(radius), runwayHeight, fixedWidth,
+          positions.map(at => ({ angle: at, base: grade(at, runwayHeight - 2.4), width })));
+        continue;
+      }
+      const undersideAt = printRailParts(print, `ground-${id}`, `${label} ${id} rail`, mm(radius), runwayHeight, angle, fixedWidth);
+      for (const [i, at] of positions.entries()) {
+        const top = undersideAt(at, width);
         printGantryPier(print, `rail-ground-${id}-pier-${i + 1}`, `${label} ${id} pier ${i + 1}`,
-          at, mm(radius), grade, top, width);
+          at, mm(radius), grade(at, top), top, width);
       }
     }
   }
   printGantrySideFrames(print, crane, angle, functional);
   if (filamentKit) {
     ctx.instructions.push('Print the gantry side frames, rails and piers in silver silk. Join the side frames with their numbered crossbars and use the flat bogie seats to rest the display gantry on its rails.',
-      'Join the static tracks at the numbered arc seams with the narrow saddles underneath. Dry-fit the piers at their scheduled locations before gluing.');
+      compactTracks ? 'Print the tracks upside down with the running faces on the bed and integrated piers rising above. Use a 3 mm brim. Dry-fit the pier feet, seat the V-shaped keys with the tread faces flush and apply adhesive at the joint if needed.'
+        : 'Join the static tracks at the numbered arc seams with the narrow saddles underneath. Dry-fit the piers at their scheduled locations before gluing.');
     return;
   }
   if (!functional) {

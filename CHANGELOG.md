@@ -1,5 +1,10 @@
 # Changelog
 
+## Web X1 Carbon print kits
+
+- Arrange the 1:200 canal section and full 609 kits on X1 Carbon plates. Print longer gantry track runs upside down with integrated piers and keyed seams. Fit two complete upper mast tubes on separate beds.
+- Print the pitched atrium roof as one frame and locate the basins in recesses. Index core floor seams with underside tongues and seats. Nest the prepared X1 Carbon plates by part outline and export native Bambu Studio projects.
+
 ## Web print kit
 
 - Publish prepared 1:200 section and full 609 kits for the Prusa MINI, with three filament groups, floor-down core sectors, a canal-cut atrium floor and pools.
