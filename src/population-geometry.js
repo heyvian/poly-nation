@@ -190,6 +190,7 @@ function figureHead(mesh, at, [u,y,v], size, appearance) {
 }
 
 const SWING_KNIT_STRIPES = ['#315b71', '#b55267', '#e0ac55', '#476d60', '#a176a1', '#e0c69d'];
+const SWING_KNIT_HAIR = '#36231f';
 const SWING_HALTER_DRESS = '#242128';
 const SWING_KNIT_HEAD_SECTION = [[1,-.61],[1,.61],[.76,.87],[.30,1],[-.32,.97],[-.82,.72],[-1,.31],
   [-1,-.31],[-.82,-.72],[-.32,-.97],[.30,-1],[.76,-.87]];
@@ -266,7 +267,7 @@ function swingKnitExpression(elapsed, rideTime = 0) {
 function drawSwingKnitHead(mesh, at, y, skin, expression, wind, clock) {
   const { yaw, pitch, glance, blink, brace } = expression,
     c = Math.cos(yaw), s = Math.sin(yaw), up = Math.cos(pitch), tilt = Math.sin(pitch),
-    pivot = .075, hair = rgb('#252126'),
+    pivot = .075, hair = rgb(SWING_KNIT_HAIR),
     head = (x,h,z) => {
       const along = x*up-(h+pivot)*tilt;
       return at(-.05+.024*brace+c*along-s*z,y-pivot+x*tilt+(h+pivot)*up,s*along+c*z);
@@ -309,13 +310,13 @@ function drawSwingKnitHead(mesh, at, y, skin, expression, wind, clock) {
     return attached.map((value,i)=>value*grip + hanging[i]*(1-grip));
   };
   for (const side of [-1,1]) {
-    drawSwingHairLock(mesh,looseHair,[-.070,.090,side*.073,.61,'#252126'],.57*swingHairBend(side,wind,clock));
-    drawSwingHairLock(mesh,looseHair,[-.049,.050,side*.101,.57,'#352a2c'],.57*swingHairBend(side+2,wind,clock));
+    drawSwingHairLock(mesh,looseHair,[-.070,.090,side*.073,.61,SWING_KNIT_HAIR],.57*swingHairBend(side,wind,clock));
+    drawSwingHairLock(mesh,looseHair,[-.049,.050,side*.101,.57,'#4a2d27'],.57*swingHairBend(side+2,wind,clock));
   }
 }
 
 function drawSwingCompanion(mesh, at, blonde, outfit = '', elapsed = 0, wind = 0, clock = 0, rideTime = 0) {
-  const skin = rgb(blonde ? '#dfad88' : '#ad765e'), hair = blonde ? '#d6a560' : '#252126',
+  const skin = rgb(blonde ? '#dfad88' : '#ad765e'),
     boot = rgb('#37353c'), cloth = rgb('#47636f'), denim = rgb('#434d5e'),
     expression = blonde ? null : swingKnitExpression(elapsed,rideTime), brace = expression?.brace ?? 0,
     shoulder = blonde ? 0.85 : 1.01 + .022*brace, headY = blonde ? 1.13 : 1.19 - .014*brace,
@@ -342,7 +343,7 @@ function drawSwingCompanion(mesh, at, blonde, outfit = '', elapsed = 0, wind = 0
     figureShell(mesh,at,[[0.077,0.213,0,0.263,0.42],[0.068,0.236,0,0.274,0.44]],rgb(SWING_KNIT_STRIPES.at(-1)));
   }
   figureLimb(mesh,at,[-0.045+.024*brace,shoulder-0.019,0],[-0.047+.024*brace,headY-0.080,0],0.105,0.087,skin,FIGURE_CHAMFER);
-  if (blonde) figureHead(mesh,at,[-.050,headY,0],.24,{skin:'#dfad88',hair,hairStyle:'flowing'});
+  if (blonde) figureHead(mesh,at,[-.050,headY,0],.24,{skin:'#dfad88',hair:'#d6a560',hairStyle:'flowing'});
   else drawSwingKnitHead(mesh,at,headY,skin,expression,wind,clock);
   for (const side of [-1,1]) {
     const v = side*0.122, elbow = [0.075,.49+.016*brace,side*(.214-.022*brace)], hand = [0.335,0.505,side*0.175],

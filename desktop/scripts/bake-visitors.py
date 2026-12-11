@@ -1009,9 +1009,12 @@ def bake(cast):
         saturation = np.maximum(skin_rgb[..., 0] - skin_rgb[..., 1] - .20, 0.0)
         skin_rgb -= saturation[..., None] * np.array((.18, -.05, -.05), dtype=np.float32)
         hair_rgb = atlas[CELL:2*CELL, 2*CELL:3*CELL, :3]
-        # Suppress the warm bands in the diffuse map while keeping strand detail.
-        warm = np.maximum(hair_rgb[..., 0] - hair_rgb[..., 2], 0.0)
-        hair_rgb -= warm[..., None] * np.array((.76, .28, 0.0), dtype=np.float32)
+        # Retain the strand detail, with deep reddish-brown shadows and chestnut highlights.
+        luminance = hair_rgb @ np.array((.2126, .7152, .0722), dtype=np.float32)
+        shade = luminance / (luminance + .12)
+        shadow = np.array((28, 15, 16), dtype=np.float32) / 255.0
+        highlight = np.array((103, 63, 50), dtype=np.float32) / 255.0
+        hair_rgb[:] = shadow + shade[..., None] * (highlight - shadow)
     elif name == "halter":
         # Dark blonde strands with the same fine alpha detail as the original brows.
         brow_rgb = atlas[CELL:2*CELL, CELL:2*CELL, :3]

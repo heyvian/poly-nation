@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.72
+
+- Set the striped-knit swing rider’s hair to a deep reddish brown in Studio and Web.
+
 ## Swing ride reactions and Studio 1.0.71
 
 - Give the knit rider a few brief glances across a full ride, with small bracing reactions as the swing accelerates and begins to descend.
