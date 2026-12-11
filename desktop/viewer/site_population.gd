@@ -748,7 +748,8 @@ func _advance_passengers(delta: float, observer: Vector3, people: bool, show_com
 		var trail := Figures.motion_trail(frame.origin-previous,delta) if previous.is_finite() and not show_companions else Vector3.ZERO
 		record.previous = frame.origin
 		var seated_time := expression_time if expression_time >= 0.0 else swing.seated_seconds()
-		figures.draw(record.cast,frame,Figures.swing_pose(swing.clock,swing.companion_wind,i,seated_time),trail,Color.WHITE)
+		var sample_time := Figures.seatmate_sample_time(seated_time,swing.clock,swing.brace_start) if i == 0 else 0.0
+		figures.draw(record.cast,frame,Figures.swing_pose(swing.clock,swing.companion_wind,i,sample_time),trail,Color.WHITE)
 	return riding
 
 func _walker_cell(point: Vector3) -> Vector2i:

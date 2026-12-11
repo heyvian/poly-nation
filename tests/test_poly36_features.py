@@ -288,8 +288,9 @@ with serve_lab(root) as url, sync_playwright() as p:
      chair = swingGondolaFrame(cruise,0), section = SWING_SUSPENSION,
      betweenAnchors = sub(chair.crown(0,0,-section.crownDrop),chair.seat(0,0,section.seatAnchor)),
      [left,ahead] = swingCompanionSeats(cruise,0);
-   const glances = Array.from({length:6000},(_,i)=>swingKnitExpression(i/100).glance),
-     peak = swingKnitExpression(1.15), blink = swingKnitExpression(2.21);
+   const glances = [1.15,33.15,77.2].map(time=>swingKnitExpression(time)), blink = swingKnitExpression(2.21),
+     liftBrace = SWING_CYCLE.boarding + 5.4,
+     dropBrace = SWING_CYCLE.boarding + SWING_CYCLE.ascent + SWING_CYCLE.cruise + .7;
    return {
      radius: cruise.rad,
      tiltDegrees: cruise.tilt * 180 / Math.PI,
@@ -305,8 +306,12 @@ with serve_lab(root) as url, sync_playwright() as p:
      banked: dot(unit(betweenAnchors),chair.up) > 0.99999 && chair.up[1] < 0.8,
      companions: left === 1 && ahead === 2*(cruise.gondolas-1) &&
        dot(sub(rider.point(0),partner.point(0)),cross(rider.forward,rider.up)) > 0.55,
-     briefGlance: peak.glance === 1 && peak.yaw > 1.13 && blink.blink > .95 &&
-       glances.filter(value=>value > .8).length < 90 && glances.slice(200).every(value=>value === 0),
+     briefGlance: glances.every(({glance,yaw})=>glance === 1 && yaw > 1.13) && blink.blink > .95 &&
+       [0,2,18,31,34,50,72,78,95,135].every(time=>swingKnitExpression(time).glance === 0),
+     bracing: [liftBrace,dropBrace].every(time=>{
+       const expression = swingKnitExpression(1.15,time);
+       return expression.brace === 1 && expression.glance === 0 && expression.pitch < -.1;
+     }) && swingKnitExpression(18,65).brace === 0,
      paired: Math.abs(Math.hypot(...sub(rider.point(0),partner.point(0))) - SWING_RIDER_SPACING) < 1e-8,
      chains: parts.groups.filter(group=>group.layer==='Desktop_Swing_Chain').length === cruise.gondolas*4,
    };
@@ -317,7 +322,7 @@ with serve_lab(root) as url, sync_playwright() as p:
  assert pose['beforeDescent'] == 'At the top' and pose['descent'] == 'Descending', pose
  assert pose['unloading'] == 'Unloading' and abs(pose['unloadingHeight'] - 0.36) < 0.01, pose
  assert pose['nextCruise'] == 'At the top' and pose['nextRound'] == 1, pose
- assert pose['facesForward'] and pose['reversed'] and pose['banked'] and pose['companions'] and pose['briefGlance'] and pose['paired'] and pose['chains'], pose
+ assert all(pose[key] for key in ('facesForward', 'reversed', 'banked', 'companions', 'briefGlance', 'bracing', 'paired', 'chains')), pose
  print('swing pose and 136-second cycle', pose, flush=True)
  print('defaults',page.evaluate('''()=>({area:model.total,plaza:model.plaza.area,zones:model.plaza.zones.map(x=>x.kind),reachable:occupancy.graph.reachable.size,outdoor:occupancy.graph.outdoor.length,climb:occupancy.graph.nodes.filter(q=>q.kind==='climbBase').map(q=>occupancy.graph.reachable.has(q.id)),swing:occupancy.graph.nodes.filter(q=>q.kind==='swing').map(q=>occupancy.graph.reachable.has(q.id))})'''),flush=True)
  res=page.evaluate('''()=>{const sim=makeOccupancy(model);let maxQueue=0,maxRiders=0,topRiders=0,unloaded=0;for(let i=0;i<420;i++){advanceScored(sim,1);const q=sim.people.filter(a=>a.rideQueued).length,n=sim.people.filter(a=>a.rideSeat!=null).length;maxQueue=Math.max(maxQueue,q);maxRiders=Math.max(maxRiders,n);if(swingPose(model.feature.ride,sim.clock).phase==='At the top')topRiders=Math.max(topRiders,n);unloaded=sim.completedSwings||0;}return {maxQueue,maxRiders,topRiders,unloaded,climbs:sim.completedClimbs,rate:crossRate(sim),encounters:sim.score.encounters,plaza:sim.score.by.plaza.count,fun:sim.fun};}''')

@@ -20,6 +20,7 @@ var companion_wind := 0.0
 var clock := 0.0
 var seat := -1
 var boarded_at := 0.0
+var brace_start := Vector2.ZERO
 var queued := false
 var exiting := false
 var active := false
@@ -41,6 +42,7 @@ func configure(parent: Node3D, source: Variant, bindings: Dictionary, meshes: Di
 	leave()
 	if data.is_empty():
 		return
+	_fit_brace_timing()
 	gondolas = int(data.get("gondolas",18))
 	suspension = data.get("suspension",{})
 	rider = data.get("rider",{})
@@ -60,6 +62,27 @@ func configure(parent: Node3D, source: Variant, bindings: Dictionary, meshes: Di
 	_fit_chains()
 	_fit_lighting()
 	_animate()
+
+func _fit_brace_timing() -> void:
+	var boarding := float(data.boarding)
+	# Legacy bakes without wind samples use the shared ride cycle.
+	brace_start = Vector2(boarding+4.5,float(data.duration)-float(data.unload)-26.0)
+	var frames: Array = data.frames
+	if frames.is_empty() or frames[0].size() < 5:
+		return
+	var interval := float(data.interval)
+	var moving := false
+	var cruising := false
+	for i in frames.size():
+		var wind := float(frames[i][4])
+		if not moving and wind > .0001:
+			moving = true
+			# The rider braces just before the chairs start to tilt on ascent.
+			brace_start.x = maxf(boarding,float(i)*interval-.875)
+		if cruising and wind < .9999:
+			brace_start.y = float(i-1)*interval
+			break
+		cruising = cruising or wind >= .9999
 
 func _fit_chains() -> void:
 	var rest: Array = data.frames[0]

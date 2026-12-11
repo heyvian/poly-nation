@@ -7,7 +7,8 @@ const TIMELAPSE_HZ := 8.0
 const TIMELAPSE_SWING_CYCLE := 240.0
 const DUSK_SECONDS := 19.0
 const EXCHANGE_CAMERA_DISTANCE := 150.0
-const SWING_GLANCE_SECONDS := 19.8
+const SWING_CAMERA_INTRO := 16.25
+const SWING_CAMERA_LOOP := 16.8
 
 var deck: CanvasLayer
 var primary: Dictionary = {}
@@ -311,9 +312,8 @@ func _frame_swing(ride, delta: float) -> void:
 	var to_ring := minf(deg_to_rad(20.0),horizontal_half*.55)
 	var ring_glance := Vector2(companion.x+to_ring,maxf(ring_angle.y,companion.y-deg_to_rad(29.0)))
 	var site_glance := friend+Vector2(deg_to_rad(12.0),deg_to_rad(-22.0))
-	var phase := fposmod(elapsed,SWING_GLANCE_SECONDS)
-	var glance := _swing_glance(phase)
-	var rack := _swing_glance(fposmod(maxf(0.0,elapsed-.16),SWING_GLANCE_SECONDS))
+	var glance := _swing_glance(elapsed)
+	var rack := _swing_glance(maxf(0.0,elapsed-.16))
 	var site_weight := rack.y+rack.w
 	var lean := glance.y+glance.w
 	if deck.manual_look:
@@ -357,13 +357,18 @@ func _frame_swing(ride, delta: float) -> void:
 	swing_lens.dof_blur_amount = lerpf(.090,.073,site_weight)
 
 
-static func _swing_glance(phase: float) -> Vector4:
-	# Follow the rider's brief look, then continue to the ring and the friend ahead.
-	var ring := _head_ease(2.10,3.85,phase)
-	var ahead := _head_ease(4.95,6.85,phase)
-	var site := _head_ease(10.35,12.35,phase)
-	var back := _head_ease(16.25,SWING_GLANCE_SECONDS,phase)
-	return Vector4(1.0-ring+back,ring-ahead,ahead-site,site-back)
+static func _swing_glance(elapsed: float) -> Vector4:
+	if elapsed < SWING_CAMERA_INTRO:
+		# Open on the seatmate once before continuing across the site.
+		var ring := _head_ease(2.10,3.85,elapsed)
+		var ahead := _head_ease(4.95,6.85,elapsed)
+		var site := _head_ease(10.35,12.35,elapsed)
+		return Vector4(1.0-ring,ring-ahead,ahead-site,site)
+	var phase := fposmod(elapsed-SWING_CAMERA_INTRO,SWING_CAMERA_LOOP)
+	var ring := _head_ease(0.0,3.55,phase)
+	var ahead := _head_ease(4.65,6.55,phase)
+	var site := _head_ease(10.05,12.05,phase)
+	return Vector4(0.0,ring-ahead,ahead-site,1.0-ring+site)
 
 static func _head_ease(start: float, end: float, time: float) -> float:
 	var t := clampf(inverse_lerp(start,end,time),0.0,1.0)

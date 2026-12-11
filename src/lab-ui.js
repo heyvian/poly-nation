@@ -890,7 +890,7 @@ function updateSwingCompanions(mesh, context, renderer, seat, elapsed) {
   if (seat === undefined || !mesh.swingRide) return;
   const pose = renderedSwingPose(mesh.swingRide, mesh), [left,ahead] = swingCompanionSeats(pose,seat),
     people = meshBuilder(), blonde = swingRiderFrame(pose,ahead).at;
-  drawSwingCompanion(people,swingRiderFrame(pose,left).at,false,'',elapsed,pose.wind,liveSwingClock);
+  drawSwingCompanion(people,swingRiderFrame(pose,left).at,false,'',elapsed,pose.wind,liveSwingClock,pose.t);
   drawSwingCompanion(people,blonde,true);
   for (const [lock,shape] of SWING_BLONDE_LOCKS.entries())
     drawSwingHairLock(people,blonde,shape,swingHairBend(lock,pose.wind,liveSwingClock));

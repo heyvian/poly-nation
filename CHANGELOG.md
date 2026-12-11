@@ -1,5 +1,10 @@
 # Changelog
 
+## Swing ride reactions and Studio 1.0.71
+
+- Give the knit rider a few brief glances across a full ride, with small bracing reactions as the swing accelerates and begins to descend.
+- Relax her eyelids, soften the lash line, and keep the guided view on the site after the opening look at her.
+
 ## Swing seatmate and Studio 1.0.70
 
 - Give the striped-knit swing rider one brief glance when the seated view begins. Ease her back toward the view ahead with restrained blinks and a relaxed mouth.

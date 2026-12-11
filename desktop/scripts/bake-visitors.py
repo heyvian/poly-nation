@@ -200,17 +200,19 @@ def smooth(value):
 def seatmate_expression(phase, capture):
     seconds = phase * SEATMATE_TAKE_SECONDS
     look = smooth((seconds - .85) / .28) * (1.0 - smooth((seconds - 1.37) / .28))
-    blink = 0.91 * max(smooth((seconds - centre + .11) / .11) *
-                       (1.0 - smooth((seconds - centre) / .15)) for centre in (2.6, 5.7))
+    brace = smooth((seconds - 3.20) / .50) * (1.0 - smooth((seconds - 3.74) / .66))
+    blink = 0.91 * smooth((seconds - 5.59) / .11) * (1.0 - smooth((seconds - 5.70) / .15))
     sample = min(seconds * SEATMATE_CAPTURE_FPS, len(capture) - 1)
     before = int(sample)
     weight = sample - before
     micro_pose = capture[before] * (1.0 - weight) + capture[min(before + 1, len(capture) - 1)] * weight
-    # Preserve quiet recorded head motion. Ease into the same forward pose
-    # at both ends and let the authored glance control the main turn.
-    amount = smooth(seconds / .36) * smooth((SEATMATE_TAKE_SECONDS - seconds) / .45) * (1.0 - .65 * look)
+    # The independent glance, brace and calm ranges join on the same forward pose.
+    boundaries = (0.0, 2.1, 3.0, 4.6, SEATMATE_TAKE_SECONDS)
+    motion = smooth(min(abs(seconds - boundary) for boundary in boundaries) / .24)
+    amount = motion * (1.0 - .65 * look) * (1.0 - .7 * brace)
     yaw, pitch, roll = np.radians(micro_pose) * amount * np.array((.26, .31, .24))
-    return {"look": look, "blink": blink, "yaw": yaw, "pitch": pitch, "roll": roll}
+    return {"look": look, "brace": brace, "blink": blink, "motion": motion,
+            "yaw": yaw, "pitch": pitch, "roll": roll}
 
 
 def sample_cycle(curve, phase):
@@ -390,6 +392,9 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
     # A relaxed glance towards the seatmate, out across the park, then ahead.
     glance = math.cos(cycle)
     breath = math.sin(cycle)
+    brace = expression["brace"] if expression is not None else 0.0
+    if expression is not None:
+        breath *= expression["motion"]
     pair = kind in PAIR_POSES
     backed = pair and kind.endswith("_back")
     contact = smooth((t-.10)/.21)*(1.0-smooth((t-.73)/.24)) if pair else 0.0
@@ -465,20 +470,20 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
         set_rotation(bones["neck_01"], RIGHT, .16)
     if kind == "swing":
         set_rotation(bones["spine_01"], FRONT, .08 + .032 * breath)
-        set_rotation(bones["spine_02"], RIGHT, .17 + .035 * breath)
+        set_rotation(bones["spine_02"], RIGHT, .17 + .035 * breath + .080 * brace)
         look = expression["look"] if expression is not None else 0.0
         set_rotation(bones["spine_03"], UP, -.032 - .19 * look if seatmate else -.072 - .055 * glance)
-        set_rotation(bones["neck_01"], RIGHT, -.045 + .09 * breath)
+        set_rotation(bones["neck_01"], RIGHT, -.045 + .09 * breath - .100 * brace)
         head = bones["head"]
         local = head.bone.matrix_local.to_quaternion()
         head_yaw = -.038 - .984 * look if seatmate else -.24 - .23 * glance
         head_pitch = 0.0
         if expression is not None:
             head_yaw += expression["yaw"]
-            head_pitch = expression["pitch"] + .031 * look
+            head_pitch = expression["pitch"] + .031 * look - .045 * brace
         turn = Quaternion(UP, head_yaw) @ Quaternion(RIGHT, head_pitch)
         roll = expression["roll"] if expression is not None else 0.0
-        tilt = Quaternion(FRONT, (-.021 + .032 * breath if seatmate else -.055 + .062 * breath) + roll)
+        tilt = Quaternion(FRONT, (-.021 + .032 * breath if seatmate else -.055 + .062 * breath) + roll + .022 * brace)
         head.rotation_quaternion = local.inverted() @ turn @ tilt @ local
     if pair:
         torso = (.07-.18*contact) if backed else (-.11-.14*contact)
@@ -662,7 +667,7 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
             curl_fingers(bones,suffix,-UP,1.70)
             prop = hand.head*scale + hand_direction*.075-UP*.016
         elif kind == "swing":
-            curl_fingers(bones,suffix,-UP,1.68 if side < 0 else .68)
+            curl_fingers(bones,suffix,-UP,(1.68 if side < 0 else .68) + .12 * brace)
             # Bring the thumb in toward the palm so it reads as a grip and not a gesture.
             thumb = bones["thumb_01" + suffix]
             direction = (thumb.tail - thumb.head).normalized()
@@ -988,6 +993,12 @@ def bake(cast):
     for i, path in enumerate(tiles):
         load_cell(atlas, i, path)
     if name == "knit":
+        lashes_alpha = atlas[2*CELL:3*CELL, :CELL, 3]
+        # Keep the thin roots of the lash texture and remove long cutout strands.
+        padded = np.pad(lashes_alpha, 1)
+        lashes_alpha[:] = .34 * np.minimum.reduce([
+            padded[y:y+CELL, x:x+CELL] for y in range(3) for x in range(3)
+        ])
         eyes_rgb = atlas[CELL:2*CELL, :CELL, :3]
         hazel_rgb = eyes_rgb.copy()
         load_cell(atlas, 3, SYSTEM / "eyes" / "materials" / "green_eye.png")
@@ -1122,12 +1133,13 @@ def bake(cast):
         if smile is not None and kind == "swing":
             if seatmate_take is not None:
                 expression = seatmate_expression(time, seatmate_take)
-                smile.value = resting_smile * .72 + .10 * expression["look"]
-                body.data.shape_keys.key_blocks["mouth-open"].value = .006
+                brace = expression["brace"]
+                smile.value = resting_smile * .72 + .10 * expression["look"] - .085 * brace
+                body.data.shape_keys.key_blocks["mouth-open"].value = .006 + .021 * brace
                 for closure, slit, slit_rest in eyelids:
                     blink = expression["blink"]
-                    closure.value = blink
-                    slit.value = slit_rest * (1.0 - blink)
+                    closure.value = blink + (.14 + .18 * brace) * (1.0 - blink)
+                    slit.value = (slit_rest + .15 + .16 * brace) * (1.0 - blink)
             else:
                 emphasis = (1.0-math.cos(math.tau*time))*.5
                 smile.value = resting_smile+.16*emphasis
