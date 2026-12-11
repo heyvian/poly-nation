@@ -191,6 +191,8 @@ function figureHead(mesh, at, [u,y,v], size, appearance) {
 
 const SWING_KNIT_STRIPES = ['#315b71', '#b55267', '#e0ac55', '#476d60', '#a176a1', '#e0c69d'];
 const SWING_HALTER_DRESS = '#242128';
+const SWING_KNIT_HEAD_SECTION = [[1,-.61],[1,.61],[.76,.87],[.30,1],[-.32,.97],[-.82,.72],[-1,.31],
+  [-1,-.31],[-.82,-.72],[-.32,-.97],[.30,-1],[.76,-.87]];
 const SWING_BLONDE_LOCKS = [
   [-0.070, 1.182, -0.073, 0.53, '#a97a45'],
   [-0.105, 1.217, -0.036, 0.55, '#d9ad66'],
@@ -245,10 +247,66 @@ function drawSwingHalterDress(mesh, at, torso, skin) {
   ],cloth);
 }
 
-function drawSwingCompanion(mesh, at, blonde, outfit = '') {
+function swingKnitExpression(elapsed) {
+  const ease = (from, to, time) => {
+    const t = clamp((time-from)/(to-from),0,1);
+    return t*t*(3-2*t);
+  };
+  const glance = ease(.45,.94,elapsed)*(1-ease(1.36,1.94,elapsed)),
+    blinkPhase = mod(elapsed,5.7), blink = ease(2.12,2.20,blinkPhase)*(1-ease(2.22,2.34,blinkPhase));
+  return { yaw: -.08 + 1.27*glance + .033*Math.sin(elapsed*.89),
+    pitch: .045*Math.sin(elapsed*1.23) + .047*glance, glance, blink };
+}
+
+function drawSwingKnitHead(mesh, at, y, skin, elapsed, wind, clock) {
+  const { yaw, pitch, glance, blink } = swingKnitExpression(elapsed),
+    c = Math.cos(yaw), s = Math.sin(yaw), up = Math.cos(pitch), tilt = Math.sin(pitch),
+    pivot = .075, hair = rgb('#252126'),
+    head = (x,h,z) => {
+      const along = x*up-(h+pivot)*tilt;
+      return at(-.05+c*along-s*z,y-pivot+x*tilt+(h+pivot)*up,s*along+c*z);
+    };
+  figureShell(mesh,head,[[-.012,-.115,0,.116,.100],[.004,-.080,0,.157,.153],[0,-.039,0,.195,.194],
+    [0,.040,0,.197,.200],[-.010,.086,0,.184,.191],[-.023,.114,0,.139,.156]],skin,SWING_KNIT_HEAD_SECTION);
+  figureShell(mesh,head,[[.082,-.034,0,.028,.032],[.092,-.020,0,.058,.031],
+    [.092,.003,0,.032,.024],[.087,.036,0,.020,.019]],skin,FIGURE_CHAMFER);
+  const white = rgb('#d6c0b6'), iris = rgb('#47332f'), lid = rgb('#63443a'), brow = rgb('#382c2d'),
+    opening = .008*(1-.94*blink), eyeY = .023;
+  for (const side of [-1,1]) {
+    const centre = side*.034, left = centre-.019, right = centre+.019,
+      inner = head(.101,eyeY,left), outer = head(.101,eyeY,right),
+      high = head(.102,eyeY+opening,centre), low = head(.102,eyeY-opening*.58,centre);
+    mesh.quad(inner,low,outer,high,white);
+    const pupil = centre+.006*glance, radius = .0058*(1-.84*blink);
+    mesh.quad(head(.103,eyeY,pupil-.005),head(.103,eyeY-radius*.62,pupil),
+      head(.103,eyeY,pupil+.005),head(.103,eyeY+radius,pupil),iris);
+    for (const [end, peak] of [[left,centre],[right,centre]])
+      mesh.quad(head(.104,eyeY,end),head(.104,eyeY+.0016,end),
+        head(.104,eyeY+opening+.0017,peak),head(.104,eyeY+opening,peak),lid);
+    const browEnd = centre+side*.020, browStart = centre-side*.018, arch = centre+side*.005;
+    mesh.quad(head(.101,.046,browStart),head(.101,.050,browStart),
+      head(.101,.054,arch),head(.101,.050,arch),brow);
+    mesh.quad(head(.101,.050,arch),head(.101,.054,arch),head(.101,.048,browEnd),head(.101,.045,browEnd),brow);
+  }
+  const lip = rgb('#8c514b'), lipEnd = -.064 + .004*glance;
+  for (const side of [-1,1])
+    mesh.quad(head(.093,lipEnd,side*.030),head(.097,-.065,0),
+      head(.097,-.068,0),head(.093,lipEnd-.001,side*.030),lip);
+  figureShell(mesh,head,[[-.017,.065,0,.191,.213],[-.028,.114,0,.185,.200],[-.031,.141,0,.137,.157]],hair);
+  const looseHair = (x,h,z) => {
+    const attached = head(x,h,z), hanging = at(-.05+x,y+h,z), grip = clamp(1 + h/.42,0,1);
+    return attached.map((value,i)=>value*grip + hanging[i]*(1-grip));
+  };
+  for (const side of [-1,1]) {
+    drawSwingHairLock(mesh,looseHair,[-.070,.090,side*.073,.61,'#252126'],.57*swingHairBend(side,wind,clock));
+    drawSwingHairLock(mesh,looseHair,[-.049,.050,side*.101,.57,'#352a2c'],.57*swingHairBend(side+2,wind,clock));
+  }
+}
+
+function drawSwingCompanion(mesh, at, blonde, outfit = '', elapsed = 0, wind = 0, clock = 0) {
   const skin = rgb(blonde ? '#dfad88' : '#ad765e'), hair = blonde ? '#d6a560' : '#252126',
     boot = rgb('#37353c'), cloth = rgb('#47636f'), denim = rgb('#434d5e'),
-    shoulder = blonde ? 0.85 : 0.95, headY = blonde ? 1.13 : 1.25,
+    shoulder = blonde ? 0.85 : 1.01, headY = blonde ? 1.13 : 1.19,
     halter = blonde && outfit === 'halter';
   const torso = t => [0.022 - 0.075*t, 0.26+(shoulder-0.26)*t, 0,
     0.22+0.072*Math.sin(Math.PI*t), 0.32+0.080*Math.sin(Math.PI*0.73*t)];
@@ -271,8 +329,9 @@ function drawSwingCompanion(mesh, at, blonde, outfit = '') {
     figureShell(mesh,at,[[0.068,0.224,0,0.274,0.44],[0.034,0.295,0,0.225,0.36]],rgb(SWING_KNIT_STRIPES[0]));
     figureShell(mesh,at,[[0.077,0.213,0,0.263,0.42],[0.068,0.236,0,0.274,0.44]],rgb(SWING_KNIT_STRIPES.at(-1)));
   }
-  figureLimb(mesh,at,[-0.045,shoulder-0.019,0],[-0.047,headY-0.080,0],0.112,0.087,skin);
-  figureHead(mesh,at,[-0.050,headY,0],0.24,{ skin: blonde ? '#dfad88' : '#ad765e', hair, hairStyle:'flowing' });
+  figureLimb(mesh,at,[-0.045,shoulder-0.019,0],[-0.047,headY-0.080,0],0.105,0.087,skin,FIGURE_CHAMFER);
+  if (blonde) figureHead(mesh,at,[-.050,headY,0],.24,{skin:'#dfad88',hair,hairStyle:'flowing'});
+  else drawSwingKnitHead(mesh,at,headY,skin,elapsed,wind,clock);
   for (const side of [-1,1]) {
     const v = side*0.122, elbow = [0.075,0.49,side*0.214], hand = [0.335,0.505,side*0.175],
       sleeve = halter ? skin : blonde ? cloth : rgb(SWING_KNIT_STRIPES[side < 0 ? 4 : 3]),
@@ -284,10 +343,6 @@ function drawSwingCompanion(mesh, at, blonde, outfit = '') {
     figureLimb(mesh,at,[0.01,0.28,v],[0.387,0.196,v],0.145,0.114,legs);
     figureLimb(mesh,at,[0.385,0.20,v],[0.440,-0.193,v],0.109,0.073,legs);
     figureVolume(mesh,at,[0.500,-0.212,v],[0.212,0.093,0.105],boot);
-  }
-  if (!blonde) for (const side of [-1,1]) {
-    drawSwingHairLock(mesh,at,[-0.12,1.34,side*0.073,0.61,'#252126']);
-    drawSwingHairLock(mesh,at,[-0.099,1.30,side*0.112,0.57,'#352a2c']);
   }
 }
 

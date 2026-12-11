@@ -225,7 +225,7 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
         page.keyboard.up('w')
 
     move_to(page, stops['swing'])
-    page.evaluate('occupancy = null; liveSwingClock = 0;')
+    page.evaluate('occupancy = null; state.animateSwing = true; liveSwingClock = 0;')
     expect(page.locator('#exploreAction')).to_have_text('Queue for Tower swings')
     page.keyboard.press('e')
     expect(page.locator('#exploreAction')).to_have_text('Cancel boarding request')
@@ -237,6 +237,7 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     expect(page.locator('#exploreAction')).to_have_text('Cancel exit request')
     page.evaluate('liveSwingClock = 93')
     expect(page.locator('#exploreStatus')).to_have_text('Back on the walking route.')
+    page.evaluate('state.animateSwing = false')
 
     page.locator('#exploreCapture summary').click()
     page.locator('#exploreRecord').click()

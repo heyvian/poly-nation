@@ -40,16 +40,8 @@ const exploreWorkspace = (() => {
     const active = navigation === 'orbit' ? orbit : navigation === 'drone' ? drone : camera;
     webSound.listen(scene,renderer ? active : orbit,canvas,{riding:Boolean(passenger),graph});
     if (!renderer) return fallback && paintSoftware(scene.mesh,fallback,orbit,canvas,1);
-    renderer.lengths.swing_companions = 0;
-    if (navigation === 'walk' && passenger?.ride.drawCompanions) {
-      const people = meshBuilder();
-      passenger.ride.drawCompanions(people,passenger.seat);
-      if (scene.mesh.motionPlacement) placeMotionVertices(people.solid,0,people.solid.length,scene.mesh.motionPlacement);
-      const buffer = renderer.buffers.swing_companions ??= context.createBuffer();
-      context.bindBuffer(context.ARRAY_BUFFER,buffer);
-      context.bufferData(context.ARRAY_BUFFER,new Float32Array(people.solid),context.DYNAMIC_DRAW);
-      renderer.lengths.swing_companions = people.solid.length / 10;
-    }
+    const swingPassenger = navigation === 'walk' && passenger?.ride.companionSeats ? passenger : null;
+    updateSwingCompanions(scene.mesh,context,renderer,swingPassenger?.seat,swingPassenger?.elapsed);
     const moving = performance.now() < movingUntil,
       cap = resolution.value === 'full' ? 1.8 : resolution.value === 'reduced' ? .8 :
         moving && !recording ? .8 : coarsePointer.matches ? 1 : 1.25,

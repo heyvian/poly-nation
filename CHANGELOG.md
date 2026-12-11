@@ -1,5 +1,10 @@
 # Changelog
 
+## Swing seatmate and Studio 1.0.70
+
+- Give the striped-knit swing rider one brief glance when the seated view begins. Ease her back toward the view ahead with restrained blinks and a relaxed mouth.
+- Move the guided camera on sooner and keep the Web companion, seat and passenger camera on the same rendered swing pose.
+
 ## Translucent swing boarding floor
 
 - Set flush frosted glass panels between radial steel ribs at the canopy ridge. Retain a solid stair landing and count the glazed area in the atrium daylight study.

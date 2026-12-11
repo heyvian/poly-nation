@@ -61,6 +61,13 @@ ivec2 visit_texel(int vertex, int frame) {
 
 void vertex() {
 	float phase = INSTANCE_CUSTOM.w;
+	// The knit rider has a continuous face sample and a separate hair wind band.
+	// Keep this decoder ahead of the ordinary visitor's pose flags.
+	bool seatmate_take = authored_companion && dark_swing_hair && phase >= 192.0;
+	float seatmate_payload = seatmate_take ? phase - 192.0 : 0.0;
+	float seatmate_sample = mod(seatmate_payload,128.0);
+	float seatmate_wind = floor(seatmate_payload / 128.0) / 64.0;
+	if (seatmate_take) { phase = 50.0; }
 	bool captured = phase <= -512.0 && capture_frames > 1;
 	// Keep in sync with the capture pose encoding in captured_walk.gd.
 	float capture_sample = captured ? -512.0 - phase : 0.0;
@@ -101,7 +108,8 @@ void vertex() {
 	bool on_swing = authored_companion && phase >= 50.0;
 	bool walking = phase <= 20.0 && pose_count > 21;
 	float seat_sample = max(0.0, phase - 50.0);
-	float frame = on_swing ? mix(22.0, float(pose_count - 1), floor(seat_sample) / 120.0)
+	float swing_sample = seatmate_take ? seatmate_sample : floor(seat_sample);
+	float frame = on_swing ? mix(22.0, float(pose_count - 1), swing_sample / 120.0)
 		: clamp(phase, 0.0, float(pose_count - 1));
 	if (cane) { frame = float(pose_count - 22) + phase; }
 	float active_frame = captured ? captured_frame : frame;
@@ -117,7 +125,7 @@ void vertex() {
 	vec3 normal = mix(decode_normal(from_normal),decode_normal(to_normal),fract(active_frame));
 	if (on_swing && UV2.x > 2.5) {
 		float lock = UV2.y;
-		float wind = fract(seat_sample) * lock * lock / 0.48;
+		float wind = (seatmate_take ? seatmate_wind : fract(seat_sample) / 0.48) * lock * lock;
 		float ripple = sin(UV2.y * 30.0 + studio_seconds * 9.0 + point.z * 10.0);
 		float side = sign(point.z + 0.00001);
 		point.y += wind * (0.16 + 0.047 * ripple);

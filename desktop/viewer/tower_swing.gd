@@ -19,6 +19,7 @@ var public_seat_frames: Array[Transform3D] = []
 var companion_wind := 0.0
 var clock := 0.0
 var seat := -1
+var boarded_at := 0.0
 var queued := false
 var exiting := false
 var active := false
@@ -172,6 +173,13 @@ func _board() -> void:
 		# A visitor at the stationary roof platform can board immediately.
 		clock = maxf(0.0,float(data.boarding)-4.0)
 		active = true
+	boarded_at = _absolute_clock()
+
+func seated_seconds() -> float:
+	return maxf(0.0,_absolute_clock()-boarded_at)
+
+func _absolute_clock() -> float:
+	return clock+completed_cycles*float(data.get("duration",0.0))
 
 func leave() -> void:
 	seat = -1

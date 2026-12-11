@@ -13,11 +13,11 @@ function exploreRides(scene, graph, toWorld) {
     };
   const swing = graph.nodes.find(node => node.kind === 'swing' && graph.reachable.has(node.id));
   if (swing) {
-    const ride = placed.feature.ride, anchor = toWorld(swing.p);
+    const ride = placed.feature.ride, anchor = toWorld(swing.p), poseNow = () => renderedSwingPose(ride,scene.mesh);
     rides.push({ id: 'tower-swing', name: 'Tower swings', anchor, range: 2.6,
-      docked: () => ['Boarding','Unloading'].includes(renderedSwingPose(ride).phase),
+      docked: () => ['Boarding','Unloading'].includes(poseNow().phase),
       seat: () => {
-        const pose = renderedSwingPose(ride);
+        const pose = poseNow();
         let nearest = Infinity, index = 0;
         for (let i = 0; i < pose.gondolas * 2; i += 2) {
           const gap = distance(swing.p, swingRiderFrame(pose, i).point(0));
@@ -26,20 +26,12 @@ function exploreRides(scene, graph, toWorld) {
         return index;
       },
       eye(index) {
-        const rider = swingRiderFrame(renderedSwingPose(ride), index);
+        const rider = swingRiderFrame(poseNow(), index);
         return { point: toWorld(rider.point(SWING_RIDER_EYE)),
           forward: worldDirection(rider.forward), up: worldDirection(rider.up) };
       },
       companionSeats(index) {
-        return swingCompanionSeats(renderedSwingPose(ride), index);
-      },
-      drawCompanions(mesh,index) {
-        const pose = renderedSwingPose(ride), [left,ahead] = swingCompanionSeats(pose,index),
-          blonde = swingRiderFrame(pose,ahead).at;
-        drawSwingCompanion(mesh,swingRiderFrame(pose,left).at,false);
-        drawSwingCompanion(mesh,blonde,true);
-        for (const [lock,shape] of SWING_BLONDE_LOCKS.entries())
-          drawSwingHairLock(mesh,blonde,shape,swingHairBend(lock,pose.wind,liveSwingClock));
+        return swingCompanionSeats(poseNow(), index);
       } });
   }
   const station = scene.district && placed.sitePlan.gantryBoarding, crane = placed.crane;

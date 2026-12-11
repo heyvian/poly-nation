@@ -27,7 +27,9 @@ parser.add_argument("cast", nargs="*")
 parser.add_argument("--walk-profiles", type=Path)
 parser.add_argument("--kiss-profiles", type=Path)
 parser.add_argument("--activity-profiles", type=Path)
-parser.add_argument("--update-walks-from", type=Path, help="Replace the first walking cycle in an existing asset set")
+clips = parser.add_mutually_exclusive_group()
+clips.add_argument("--update-walks-from", type=Path, help="Replace the first walking cycle in an existing asset set")
+clips.add_argument("--update-swings-from", type=Path, help="Replace the seated swing cycle for knit or halter in an existing asset set")
 parser.add_argument("--retarget-trial", type=Path, help="Export an isolated skeletal retarget study from a motion catalogue")
 parser.add_argument("--face-trial", type=Path, help="Export an isolated facial rig and recorded performance study")
 options = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
@@ -39,6 +41,8 @@ ACTIVITY_PROFILES = json.loads(options.activity_profiles.read_text()) if options
 WALK_BODY = WALK_PROFILES.get("ordinary_walk_body")
 if options.update_walks_from and not WALK_BODY:
     parser.error("--update-walks-from requires the ordinary walk body capture in --walk-profiles")
+if options.update_swings_from and (not requested_cast or requested_cast - {"knit", "halter"}):
+    parser.error("--update-swings-from requires a swing rider in cast: knit or halter")
 sys.path.insert(0, str(MPFB))
 # A source checkout uses Blender's ordinary add-on loader.
 extension_path = bpy.utils.extension_path_user
@@ -70,6 +74,7 @@ TOE_ROLL = -0.37
 COMPANION_MUSCLE = {"knit": 0.42, "halter": 0.65}
 SEATMATE_CAPTURE_FPS = 60
 SEATMATE_BAKE_FPS = 10
+SEATMATE_TAKE_SECONDS = 8
 ELDER_PORTRAITS = {"elder-woman", "elder-man"}
 ACTIVITY_CAST = {"short", "long", "curly", "cropped", "bald", "braided", "senior-bob", "wavy"} | ELDER_PORTRAITS
 ACTIVITY_POSES = ("bench", "bench_kiss", "bench_lean", "neck", "hold_left", "hold_right", "picnic",
@@ -192,6 +197,22 @@ def smooth(value):
     return t * t * (3.0 - 2.0 * t)
 
 
+def seatmate_expression(phase, capture):
+    seconds = phase * SEATMATE_TAKE_SECONDS
+    look = smooth((seconds - .85) / .28) * (1.0 - smooth((seconds - 1.37) / .28))
+    blink = 0.91 * max(smooth((seconds - centre + .11) / .11) *
+                       (1.0 - smooth((seconds - centre) / .15)) for centre in (2.6, 5.7))
+    sample = min(seconds * SEATMATE_CAPTURE_FPS, len(capture) - 1)
+    before = int(sample)
+    weight = sample - before
+    micro_pose = capture[before] * (1.0 - weight) + capture[min(before + 1, len(capture) - 1)] * weight
+    # Preserve quiet recorded head motion. Ease into the same forward pose
+    # at both ends and let the authored glance control the main turn.
+    amount = smooth(seconds / .36) * smooth((SEATMATE_TAKE_SECONDS - seconds) / .45) * (1.0 - .65 * look)
+    yaw, pitch, roll = np.radians(micro_pose) * amount * np.array((.26, .31, .24))
+    return {"look": look, "blink": blink, "yaw": yaw, "pitch": pitch, "roll": roll}
+
+
 def sample_cycle(curve, phase):
     index = (phase % 1.0) * len(curve)
     i, t = math.floor(index), index % 1.0
@@ -240,18 +261,22 @@ def retarget_walk_arm(bones, suffix, side, capture):
     curl_fingers(bones,suffix,-RIGHT*side,.40)
 
 
-def replace_walk_frames(name, magic, vertices, index_count, rows, geometry, positions, normals):
-    source = (options.update_walks_from / f"{name}.vat.zst").read_bytes()
+def replace_clip_frames(asset_dir, name, layout, geometry, start_frame, frame_count, positions, normals):
+    source = (asset_dir / f"{name}.vat.zst").read_bytes()
     original = subprocess.run(["zstd","-dq","--stdout","-"],input=source[4:],
                               capture_output=True,check=True).stdout
-    *layout, total_frames = struct.unpack("<4s5I",original[:24])
-    pose_start = 24+len(geometry)
-    normal_start = pose_start+total_frames*WIDTH*rows*8
-    if (layout != [magic,vertices,index_count,WIDTH,rows] or original[24:pose_start] != geometry
-            or len(original) != normal_start+total_frames*WIDTH*rows*2 or total_frames <= WALK):
-        raise ValueError(f"{name} walking cycle does not match the original visitor layout")
-    return b"".join((original[:pose_start],positions,original[pose_start+len(positions):normal_start],
-                     normals,original[normal_start+len(normals):]))
+    *original_layout, total_frames = struct.unpack("<4s5I", original[:24])
+    samples_per_frame = layout[-2] * layout[-1]
+    pose_start = 24 + len(geometry)
+    normal_start = pose_start + total_frames * samples_per_frame * 8
+    if (original_layout != list(layout) or original[24:pose_start] != geometry
+            or len(original) != normal_start + total_frames * samples_per_frame * 2
+            or total_frames < start_frame + frame_count):
+        raise ValueError(f"{name} animation cycle does not match the original visitor layout")
+    pose_clip = pose_start + start_frame * samples_per_frame * 8
+    normal_clip = normal_start + start_frame * samples_per_frame * 2
+    return b"".join((original[:pose_clip], positions, original[pose_clip + len(positions):normal_clip],
+                     normals, original[normal_clip + len(normals):]))
 
 
 def shoe_soles(coords):
@@ -441,18 +466,19 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
     if kind == "swing":
         set_rotation(bones["spine_01"], FRONT, .08 + .032 * breath)
         set_rotation(bones["spine_02"], RIGHT, .17 + .035 * breath)
-        set_rotation(bones["spine_03"], UP, -.15 - .055 * glance if seatmate else -.072 - .055 * glance)
+        look = expression["look"] if expression is not None else 0.0
+        set_rotation(bones["spine_03"], UP, -.032 - .19 * look if seatmate else -.072 - .055 * glance)
         set_rotation(bones["neck_01"], RIGHT, -.045 + .09 * breath)
         head = bones["head"]
         local = head.bone.matrix_local.to_quaternion()
-        head_yaw = -.76 - .16 * glance if seatmate else -.24 - .23 * glance
+        head_yaw = -.038 - .984 * look if seatmate else -.24 - .23 * glance
         head_pitch = 0.0
         if expression is not None:
-            head_yaw += math.radians(expression["HeadYaw"]) * .84 - .10
-            head_pitch = math.radians(expression["HeadPitch"]) * .75
+            head_yaw += expression["yaw"]
+            head_pitch = expression["pitch"] + .031 * look
         turn = Quaternion(UP, head_yaw) @ Quaternion(RIGHT, head_pitch)
-        roll = math.radians(expression["HeadRoll"]) * .66 if expression is not None else 0.0
-        tilt = Quaternion(FRONT, -.055 + .062 * breath + roll)
+        roll = expression["roll"] if expression is not None else 0.0
+        tilt = Quaternion(FRONT, (-.021 + .032 * breath if seatmate else -.055 + .062 * breath) + roll)
         head.rotation_quaternion = local.inverted() @ turn @ tilt @ local
     if pair:
         torso = (.07-.18*contact) if backed else (-.11-.14*contact)
@@ -887,8 +913,8 @@ def bake(cast):
             TargetService.load_target(body, str(face / f"{gesture}.target.gz"), weight=weight, name=gesture)
         fit_knit_face(body)
     smile = None
-    seatmate_take = []
-    face_controls = {}
+    seatmate_take = None
+    eyelids = []
     if name in COMPANION_MUSCLE:
         if name == "knit":
             smile = body.data.shape_keys.key_blocks["mouth-corner-puller"]
@@ -898,24 +924,15 @@ def bake(cast):
         resting_smile = smile.value
     if name == "knit":
         with Path(__file__).with_name("seatmate-expression.csv").open(encoding="utf-8-sig", newline="") as coefficients:
-            required = ("MouthSmileLeft", "MouthSmileRight", "EyeBlinkLeft", "EyeBlinkRight",
-                        "EyeSquintLeft", "EyeSquintRight", "CheekSquintLeft", "CheekSquintRight",
-                        "HeadYaw", "HeadPitch", "HeadRoll", "JawOpen", "EyeWideLeft", "EyeWideRight",
-                        "BrowInnerUp", "BrowOuterUpLeft", "BrowOuterUpRight",
-                        "LeftEyeYaw", "RightEyeYaw", "LeftEyePitch", "RightEyePitch")
-            seatmate_take = [{channel:float(row[channel]) for channel in required}
-                             for row in csv.DictReader(coefficients)]
-        if len(seatmate_take) != 8 * SEATMATE_CAPTURE_FPS:
+            seatmate_take = np.array([[float(row[channel]) for channel in ("HeadYaw", "HeadPitch", "HeadRoll")]
+                                      for row in csv.DictReader(coefficients)])
+        if len(seatmate_take) != SEATMATE_TAKE_SECONDS * SEATMATE_CAPTURE_FPS:
             raise ValueError("The seatmate performance must contain eight seconds at 60 fps.")
         for side in ("left", "right"):
             closure = TargetService.load_target(body, str(face / f"eye-{side}-closure.target.gz"),
                                                 name=f"Swing blink {side}")
             slit = body.data.shape_keys.key_blocks[f"eye-{side}-slit"]
-            cheek = TargetService.load_target(body,
-                str(targets / f"cheek/{side[0]}-cheek-trans-up.target.gz"), name=f"Swing cheek lift {side}")
-            wide = TargetService.load_target(body, str(face / f"eye-{side}-opened-up.target.gz"),
-                                             name=f"Swing lifted eyelid {side}")
-            face_controls[side.capitalize()] = (closure, slit, slit.value, cheek, wide)
+            eyelids.append((closure, slit, slit.value))
     arm = HumanService.add_builtin_rig(body, "default" if options.face_trial else "game_engine")
 
     def garment(path, kind):
@@ -1036,7 +1053,7 @@ def bake(cast):
     lip_samples = [parts[0].vertices.index(vertex) for vertex in LIP_CENTRE] if name in ACTIVITY_CAST else []
     frame_list = [("walk", i / WALK) for i in range(WALK + 1)]
     if dress:
-        samples = 8 * SEATMATE_BAKE_FPS if seatmate_take else 6
+        samples = SEATMATE_TAKE_SECONDS * SEATMATE_BAKE_FPS if seatmate_take is not None else 6
         frame_list += [("idle", 0)] + [("swing", i / samples) for i in range(samples+1)]
     else:
         frame_list += ([("pedal", i / PEDAL) for i in range(PEDAL + 1)] + [("seat", 0)]
@@ -1051,6 +1068,8 @@ def bake(cast):
         frame_list.append(("cross_legged",0))
     if options.update_walks_from:
         frame_list = frame_list[:WALK+1]
+    elif options.update_swings_from:
+        frame_list = frame_list[WALK+2:]
     positions = np.zeros((len(frame_list), rows * WIDTH, 4), dtype="<f2")
     normals = np.zeros((len(frame_list), rows * WIDTH, 2), dtype=np.uint8)
     if name in ACTIVITY_CAST:
@@ -1089,32 +1108,26 @@ def bake(cast):
             arch = np.polyval(curve, lateral)
             thickness = np.interp(along, [0, .48, 1], [1.00, 1.16, .86])
             brow_change[mask, 2] += (thickness - 1.0) * (brow_rest[mask, 2] - arch)
-    if seatmate_take:
-        dental_part = next(part for part in parts if part.obj == teeth)
-        teeth_rest, _ = dental_part.sample(graph)
-        teeth_height = teeth_rest[:,2]
-        lower_row = np.clip((np.median(teeth_height)-teeth_height)/(.008/scale)+.42, 0, 1)
+    if seatmate_take is not None:
         eye_part = next(part for part in parts if part.obj == eyes)
         eye_rest, _ = eye_part.sample(graph)
-        eye_sides = {"Left": eye_rest[:, 0] > 0, "Right": eye_rest[:, 0] < 0}
+        # Measure each globe once in rest space so its pivot follows the head
+        # instead of shifting as the low-poly silhouette rotates.
+        eye_globes = []
+        for mask in (eye_rest[:, 0] > 0, eye_rest[:, 0] < 0):
+            globe = eye_rest[mask]
+            eye_globes.append((mask, Vector((globe.min(axis=0) + globe.max(axis=0)) * .5)))
     for i, (kind, time) in enumerate(frame_list):
         expression = None
         if smile is not None and kind == "swing":
-            if seatmate_take:
-                row = seatmate_take[min(len(seatmate_take)-1,round(time*len(seatmate_take)))]
-                # Ease the last few samples back to the opening expression at the loop seam.
-                blend = smooth((time-.92)/.08)
-                expression = {channel:value+(seatmate_take[0][channel]-value)*blend
-                              for channel,value in row.items()}
-                strength = .5*(expression["MouthSmileLeft"]+expression["MouthSmileRight"])
-                smile.value = resting_smile+.92*strength
-                body.data.shape_keys.key_blocks["mouth-open"].value = .028+.66*expression["JawOpen"]
-                for side,(closure,slit,slit_rest,cheek,wide) in face_controls.items():
-                    blink = min(1.0,1.08*expression[f"EyeBlink{side}"])
+            if seatmate_take is not None:
+                expression = seatmate_expression(time, seatmate_take)
+                smile.value = resting_smile * .72 + .10 * expression["look"]
+                body.data.shape_keys.key_blocks["mouth-open"].value = .006
+                for closure, slit, slit_rest in eyelids:
+                    blink = expression["blink"]
                     closure.value = blink
-                    wide.value = (1.0-blink)*.31*expression[f"EyeWide{side}"]
-                    slit.value = (slit_rest+.32*expression[f"EyeSquint{side}"])*(1.0-blink)
-                    cheek.value = .45*expression[f"CheekSquint{side}"]
+                    slit.value = slit_rest * (1.0 - blink)
             else:
                 emphasis = (1.0-math.cos(math.tau*time))*.5
                 smile.value = resting_smile+.16*emphasis
@@ -1125,33 +1138,24 @@ def bake(cast):
             positions[i,start,3] = 2.0 if kind in ("cane","cane_idle") else 1.0
         if kind in ("cane","cane_idle"):
             positions[i,start+1,:3] = scene_coordinates(np.array([cane_tip(kind,time)]))[0]
-        if expression is not None:
+        if expression is not None and expression["look"] > 0.0:
             head = arm.pose.bones["head"]
-            head_rotation = (head.matrix @ head.bone.matrix_local.inverted()).to_quaternion()
+            head_transform = head.matrix @ head.bone.matrix_local.inverted()
+            head_rotation = head_transform.to_quaternion()
+            # Paired eyes share one restrained direction change and keep their
+            # own pivots. The eyelids are controlled independently of gaze.
+            gaze = Quaternion(head_rotation @ UP, -.18 * expression["look"])
+            gaze = gaze @ Quaternion(head_rotation @ RIGHT, .018 * expression["look"])
+            gaze_rotation = np.asarray(gaze.to_matrix()).T
         skin_surface = BVHTree.FromObject(body, graph) if name == "knit" else None
         cursor = 0
         for part in parts:
             coords, normal = part.sample(graph)
-            if expression is not None and part.obj == teeth:
-                down = np.array(head_rotation @ -UP)
-                opening = body.data.shape_keys.key_blocks["mouth-open"].value
-                coords += (lower_row[:, None]*opening*.020/scale)*down
-            if expression is not None and part.obj == eyes:
-                for side, mask in eye_sides.items():
-                    globe = coords[mask]
-                    centre = (globe.min(axis=0)+globe.max(axis=0))*.5
-                    yaw = Quaternion(head_rotation @ UP, math.radians(expression[f"{side}EyeYaw"])*.70)
-                    pitch = Quaternion(head_rotation @ RIGHT, math.radians(expression[f"{side}EyePitch"])*.65)
-                    rotation = np.asarray((yaw @ pitch).to_matrix()).T
-                    coords[mask] = (globe-centre) @ rotation + centre
-                    normal[mask] = normal[mask] @ rotation
-            if expression is not None and part.obj == eyebrows:
-                lift = np.array(head_rotation @ UP)
-                lateral = np.abs(brow_rest[:,0])*scale
-                arch = np.clip((lateral-.018)/.045,0,1)
-                outer = np.where(brow_rest[:,0]>0,expression["BrowOuterUpLeft"],expression["BrowOuterUpRight"])
-                offset = (.0048*(1.0-arch)*expression["BrowInnerUp"]+.0045*arch*outer)/scale
-                coords += offset[:,None]*lift
+            if part.obj == eyes and expression is not None and expression["look"] > 0.0:
+                for mask, pivot in eye_globes:
+                    centre = np.array(head_transform @ pivot)
+                    coords[mask] = (coords[mask] - centre) @ gaze_rotation + centre
+                    normal[mask] = normal[mask] @ gaze_rotation
             if part.obj == body and lip_samples and kind in (*PAIR_POSES,"bench","bench_kiss","neck"):
                 positions[i,start+1,:3] = scene_coordinates(coords[lip_samples]).mean(axis=0)*scale
                 positions[i,start+1,3] = 1.0
@@ -1204,10 +1208,13 @@ def bake(cast):
         attributes.tobytes(),
         np.asarray(indices, dtype="<i4").tobytes(),
     ))
-    if options.update_walks_from:
-        raw = replace_walk_frames(name,magic,start,len(indices),rows,geometry,positions.tobytes(),normals.tobytes())
+    layout = (magic, start, len(indices), WIDTH, rows)
+    if clip_source := options.update_walks_from or options.update_swings_from:
+        first_frame = WALK + 2 if options.update_swings_from else 0
+        raw = replace_clip_frames(clip_source, name, layout, geometry, first_frame, len(frame_list),
+                                  positions.tobytes(), normals.tobytes())
     else:
-        raw = b"".join((struct.pack("<4s5I",magic,start,len(indices),WIDTH,rows,len(frame_list)),
+        raw = b"".join((struct.pack("<4s5I", *layout, len(frame_list)),
                         geometry,positions.tobytes(),normals.tobytes()))
     level = "-16" if dress or options.update_walks_from else "-20"
     compressed = subprocess.run(["zstd","-q",level,"--ultra","--stdout","-"],input=raw,capture_output=True,check=True).stdout

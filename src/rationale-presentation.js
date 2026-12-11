@@ -307,16 +307,19 @@ function initRationalePresentation(root, inputs) {
     const {mesh} = scene, projection = modelProjection(mesh,camera,aspect()), {target,half,back,right,up} = projection;
     const fov = camera.fov, distance = half/Math.tan(fov*Math.PI/360),
       frameFov = current?.interior && !travel ? Math.min(112,2*Math.atan(Math.tan(fov*Math.PI/360)*Math.max(1,.83/aspect()))*180/Math.PI) : fov;
-    const view = { ...camera,eye:target.map((value,i)=>value+back[i]*distance),fov:frameFov };
+    const view = { ...camera,eye:target.map((value,i)=>value+back[i]*distance),fov:frameFov },
+      seated = !savedCamera && rideStarted && renderer && mesh.swingParts?.length && !travel,
+      elapsed = seated ? (performance.now()-rideStarted)*.001 : 0;
     if (savedCamera) {
       view.eye = savedCamera.eye;
       view.basis = {right:savedCamera.right,up:savedCamera.up,back:savedCamera.back};
-    } else if (rideStarted && renderer && scene.mesh.swingParts?.length && !travel) {
-      Object.assign(view,rideView());
+    } else if (seated) {
+      Object.assign(view,rideView(elapsed));
     }
     webSound.listen(scene,view,canvas,{riding:Boolean(rideStarted),rides:rideStarted || scene.motion?.firehallCue ? true : undefined,
       seasonMix:winter ? 1-splitPosition.valueAsNumber/100 : null});
     if (renderer) {
+      updateSwingCompanions(mesh,context,renderer,seated ? 0 : undefined,elapsed);
       paintWebGL(canvas,context,renderer,view,canvas,winter ? .80 : undefined);
     } else if (fallback) paintSoftware(mesh,fallback,camera,canvas,1);
     if (winter) {
@@ -337,15 +340,15 @@ function initRationalePresentation(root, inputs) {
     marker.style.top = (screen[1]*100)+'%';
   }
 
-  function rideView() {
-    const pose = renderedSwingPose(scene.mesh.swingRide), here = swingRiderFrame(pose,0),
+  function rideView(elapsed) {
+    const pose = renderedSwingPose(scene.mesh.swingRide,scene.mesh), here = swingRiderFrame(pose,0),
       neighbour = swingRiderFrame(pose,1), ahead = swingRiderFrame(pose,2*mod(pose.direction,pose.gondolas)),
       plan = scene.district && scene.placed.sitePlan,
       localEye = here.point(SWING_RIDER_EYE), centre = [0,scene.placed.roofPlan.y*.60,0],
-      phase = mod((performance.now()-rideStarted)*.001,25),
+      phase = mod(elapsed,19.8),
       ease = (start,end)=>{ const t=clamp((phase-start)/(end-start),0,1); return t*t*(3-2*t); },
-      ring = ease(7.35,9.30), friend = ease(10.35,12.15), ground = ease(15.50,17.50), back = ease(21.45,25),
-      aims = [neighbour.point(1.06),centre,ahead.point(1.05),here.at(19,-12,1.55)],
+      ring = ease(2.10,3.85), friend = ease(4.95,6.85), ground = ease(10.35,12.35), back = ease(16.25,19.8),
+      aims = [neighbour.point(1.19),centre,ahead.point(1.13),here.at(19,-12,1.55)],
       weights = [1-ring+back,ring-friend,friend-ground,ground-back],
       aim = unit(aims.reduce((combined,point,i)=>combined.map((v,k)=>v+weights[i]*unit(sub(point,localEye))[k]),[0,0,0])),
       rotate = ([x,y,z])=>!plan ? [x,y,z] : [x*Math.cos(plan.angle)-z*Math.sin(plan.angle),y,x*Math.sin(plan.angle)+z*Math.cos(plan.angle)],
@@ -507,6 +510,10 @@ function initRationalePresentation(root, inputs) {
     lastFrame = incoming;
     savedCamera = null;
     rideStarted = 0;
+    if (scene.mesh.reservedSwingSeats) {
+      scene.mesh.reservedSwingSeats = null;
+      updateScenePopulation(scene.mesh,context,renderer,scene.cut,true);
+    }
     const finish = t => {
       const {mesh} = scene;
       camera.az = az+turn*t;
@@ -518,9 +525,11 @@ function initRationalePresentation(root, inputs) {
       if (t < 1 && path) savedCamera = path(t);
       if (t === 1) {
         savedCamera = incoming.camera;
-        if (!savedCamera && incoming.look?.kind === 'swing' && !rideStarted) {
+        if (!savedCamera && incoming.look?.kind === 'swing' && mesh.swingParts?.length && !rideStarted) {
           liveSwingClock = SWING_CYCLE_TOTAL*.42-SWING_CYCLE.boarding-SWING_CYCLE.ascent;
-          rotateSwingMesh(scene.mesh,context,renderer);
+          rotateSwingMesh(mesh,context,renderer);
+          mesh.reservedSwingSeats = new Set([0,...swingCompanionSeats(mesh.swingRenderPose,0)]);
+          updateScenePopulation(mesh,context,renderer,scene.cut,true);
           rideStarted = performance.now();
         }
       }

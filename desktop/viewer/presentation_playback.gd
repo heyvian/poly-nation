@@ -7,8 +7,7 @@ const TIMELAPSE_HZ := 8.0
 const TIMELAPSE_SWING_CYCLE := 240.0
 const DUSK_SECONDS := 19.0
 const EXCHANGE_CAMERA_DISTANCE := 150.0
-const SWING_SEATMATE_EXTENSION := 2.6
-const SWING_GLANCE_SECONDS := 22.4+SWING_SEATMATE_EXTENSION
+const SWING_GLANCE_SECONDS := 19.8
 
 var deck: CanvasLayer
 var primary: Dictionary = {}
@@ -267,7 +266,7 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 			scene.population.public_activities.focus_cattail(deck.camera if look.get("cattail_pair",false) else null)
 			if look.get("winter_court",false) or not comparison_winter.is_empty():
 				scene.population.public_activities.focus_winter_court(deck.camera)
-		var expression_time := fposmod(elapsed,SWING_GLANCE_SECONDS) if deck.seated else -1.0
+		var expression_time := elapsed if deck.seated else -1.0
 		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated,expression_time)
 		if look.get("kind") == "dusk":
 			var sample := mini(floori(elapsed*8),roundi(DUSK_SECONDS*8))
@@ -359,12 +358,11 @@ func _frame_swing(ride, delta: float) -> void:
 
 
 static func _swing_glance(phase: float) -> Vector4:
-	# Let the close look at the seatmate settle before the first rack to the site.
-	var follow := phase-SWING_SEATMATE_EXTENSION
-	var ring := _head_ease(4.75,6.70,follow)
-	var ahead := _head_ease(7.75,9.55,follow)
-	var site := _head_ease(12.90,14.90,follow)
-	var back := _head_ease(18.85,SWING_GLANCE_SECONDS-SWING_SEATMATE_EXTENSION,follow)
+	# Follow the rider's brief look, then continue to the ring and the friend ahead.
+	var ring := _head_ease(2.10,3.85,phase)
+	var ahead := _head_ease(4.95,6.85,phase)
+	var site := _head_ease(10.35,12.35,phase)
+	var back := _head_ease(16.25,SWING_GLANCE_SECONDS,phase)
 	return Vector4(1.0-ring+back,ring-ahead,ahead-site,site-back)
 
 static func _head_ease(start: float, end: float, time: float) -> float:
@@ -545,7 +543,7 @@ func _snapshot(context: Dictionary) -> Dictionary:
 	var motion = context.motion
 	var crowd = context.population
 	return {"clock":motion.clock,"exchange":motion.exchange.clock,"departures":motion.departures.duplicate(),
-		"swing":{"clock":ride.clock,"seat":ride.seat,"queued":ride.queued,"exiting":ride.exiting,
+		"swing":{"clock":ride.clock,"boarded_at":ride.boarded_at,"seat":ride.seat,"queued":ride.queued,"exiting":ride.exiting,
 			"active":ride.active,"landed":ride.landed,"completed_cycles":ride.completed_cycles},
 		"people_time":crowd.time,"navigation_time":crowd.navigation.clock,"next_actor_key":crowd.navigation.next_actor_key,
 		"actors":crowd.actors.duplicate(true),"passengers":crowd.passengers.duplicate(true),

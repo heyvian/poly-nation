@@ -860,8 +860,8 @@ function prepareSwingMesh(mesh, ride = model.feature.ride) {
   rotateSwingMesh(mesh);
 }
 // Update only the animated swing vertices using the shared ride pose.
-function renderedSwingPose(ride) {
-  return swingPose(ride, liveSwingClock);
+function renderedSwingPose(ride, mesh) {
+  return mesh?.swingRenderPose ?? swingPose(ride, liveSwingClock);
 }
 function rotateSwingMesh(mesh, context, renderer) {
   if (!mesh.swingParts?.length) return;
@@ -879,9 +879,26 @@ function rotateSwingMesh(mesh, context, renderer) {
       context.bufferSubData(context.ARRAY_BUFFER, start * 4, new Float32Array(dst.slice(start, start + length)));
     }
   }
+  mesh.swingRenderPose = pose;
   const info = $('swingPhase');
   if (info)
     info.textContent = `${pose.phase} · ${Math.round(pose.speed)} km/h · ${Math.round(pose.t)} s / ${SWING_CYCLE_TOTAL} s`;
+}
+
+function updateSwingCompanions(mesh, context, renderer, seat, elapsed) {
+  renderer.lengths.swing_companions = 0;
+  if (seat === undefined || !mesh.swingRide) return;
+  const pose = renderedSwingPose(mesh.swingRide, mesh), [left,ahead] = swingCompanionSeats(pose,seat),
+    people = meshBuilder(), blonde = swingRiderFrame(pose,ahead).at;
+  drawSwingCompanion(people,swingRiderFrame(pose,left).at,false,'',elapsed,pose.wind,liveSwingClock);
+  drawSwingCompanion(people,blonde,true);
+  for (const [lock,shape] of SWING_BLONDE_LOCKS.entries())
+    drawSwingHairLock(people,blonde,shape,swingHairBend(lock,pose.wind,liveSwingClock));
+  if (mesh.motionPlacement) placeMotionVertices(people.solid,0,people.solid.length,mesh.motionPlacement);
+  const buffer = renderer.buffers.swing_companions ??= context.createBuffer();
+  context.bindBuffer(context.ARRAY_BUFFER,buffer);
+  context.bufferData(context.ARRAY_BUFFER,new Float32Array(people.solid),context.DYNAMIC_DRAW);
+  renderer.lengths.swing_companions = people.solid.length/10;
 }
 const allowModelMotionFrame = createWebFramePacer();
 function animateSwingFrame(now) {

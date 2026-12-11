@@ -26,6 +26,11 @@ const PUSH_FRAMES := 6.0
 const GLIDE := 36.0
 const SWING := 50.0
 const SEATMATE_TAKE_SECONDS := 8.0
+const SEATMATE_CALM_START := 3.0
+const SEATMATE_CALM_PERIOD := 12.5
+const SEATMATE_POSE_BAND := 192.0
+const SEATMATE_WIND_BAND := 128.0
+const SEATMATE_WIND_STEPS := 64.0
 const BENCH := 38.0
 const BENCH_KISS := 39.0
 const HOLD_LEFT := 42
@@ -376,11 +381,28 @@ static func holding_hands_pose(walk: float, side: int) -> float:
 	return -walk-1.0 if side < 0 else -walk-24.0
 
 
+static func seatmate_sample_time(elapsed: float) -> float:
+	elapsed = maxf(0.0,elapsed)
+	var settling := .35
+	if elapsed <= SEATMATE_TAKE_SECONDS-settling:
+		return elapsed
+	if elapsed <= SEATMATE_TAKE_SECONDS:
+		var u := (elapsed-SEATMATE_TAKE_SECONDS+settling)/settling
+		return SEATMATE_TAKE_SECONDS-settling+settling*(u+u*u*(1.0-u))
+	# Keep some life in the seated pose after the one glance has played.
+	# Ease both ends of the forward-facing interval as it plays back and forth.
+	var calm := .5*(1.0-cos((elapsed-SEATMATE_TAKE_SECONDS)*TAU/SEATMATE_CALM_PERIOD))
+	return lerpf(SEATMATE_TAKE_SECONDS,SEATMATE_CALM_START,calm)
+
+
 static func swing_pose(clock: float, wind: float, companion: int, expression_time := -1.0) -> float:
-	# The integer portion samples the seated animation. The fraction is wind.
-	var phase := fposmod(clock+(3.0 if companion == 0 else 8.0),15.0)/15.0
-	if companion == 0 and expression_time >= 0.0:
-		phase = fposmod(expression_time,SEATMATE_TAKE_SECONDS)/SEATMATE_TAKE_SECONDS
+	if companion == 0:
+		# The lower part of each wind band retains a continuous pose sample.
+		# Match the decoder in visitor_figure.gdshaderinc.
+		var sample := seatmate_sample_time(expression_time)*120.0/SEATMATE_TAKE_SECONDS
+		var wind_band := roundf(clampf(wind,0.0,1.25)*SEATMATE_WIND_STEPS)
+		return SEATMATE_POSE_BAND+wind_band*SEATMATE_WIND_BAND+sample
+	var phase := fposmod(clock+8.0,15.0)/15.0
 	return SWING+roundf(phase*120.0)+clampf(wind,0.0,1.25)*.48
 
 
