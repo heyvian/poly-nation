@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.73
+
+- Darken the striped-knit swing rider’s hair to near-black brown with a muted red undertone in Studio and on the web.
+
 ## Studio 1.0.72
 
 - Set the striped-knit swing rider’s hair to a deep reddish brown in Studio and Web.

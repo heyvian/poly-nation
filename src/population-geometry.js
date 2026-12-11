@@ -190,7 +190,7 @@ function figureHead(mesh, at, [u,y,v], size, appearance) {
 }
 
 const SWING_KNIT_STRIPES = ['#315b71', '#b55267', '#e0ac55', '#476d60', '#a176a1', '#e0c69d'];
-const SWING_KNIT_HAIR = '#36231f';
+const SWING_KNIT_HAIR = '#1d1514';
 const SWING_HALTER_DRESS = '#242128';
 const SWING_KNIT_HEAD_SECTION = [[1,-.61],[1,.61],[.76,.87],[.30,1],[-.32,.97],[-.82,.72],[-1,.31],
   [-1,-.31],[-.82,-.72],[-.32,-.97],[.30,-1],[.76,-.87]];
@@ -311,7 +311,7 @@ function drawSwingKnitHead(mesh, at, y, skin, expression, wind, clock) {
   };
   for (const side of [-1,1]) {
     drawSwingHairLock(mesh,looseHair,[-.070,.090,side*.073,.61,SWING_KNIT_HAIR],.57*swingHairBend(side,wind,clock));
-    drawSwingHairLock(mesh,looseHair,[-.049,.050,side*.101,.57,'#4a2d27'],.57*swingHairBend(side+2,wind,clock));
+    drawSwingHairLock(mesh,looseHair,[-.049,.050,side*.101,.57,'#2b1b17'],.57*swingHairBend(side+2,wind,clock));
   }
 }
 

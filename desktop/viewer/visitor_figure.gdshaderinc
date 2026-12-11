@@ -306,7 +306,7 @@ void fragment() {
 	} else if (material_region > 1.5 && material_region < 2.5) {
 		ALBEDO = knit_stripe(rest_height) * mix(0.64, 1.0, swatch.r);
 	} else if (dark_swing_hair && tile == 0) {
-		ALBEDO = mix(ALBEDO, vec3(0.024, 0.010, 0.010), clamp(-material_region, 0.0, 1.0));
+		ALBEDO = mix(ALBEDO, vec3(0.012, 0.007, 0.007), clamp(-material_region, 0.0, 1.0));
 	}
 	bool knit_hair = dark_swing_hair && material_region > 2.5;
 	ROUGHNESS = knit_hair ? 0.93 : 0.85;
