@@ -406,9 +406,7 @@ function drawAssemblyMember({ quad }, start, end, width, color, depth = width, a
   for (let i = 0; i < 4; i++) quad(a[i], a[(i + 1) % 4], b[(i + 1) % 4], b[i], color);
 }
 
-// The stair spans clear of the panes. Side trusses take the stair loads to bearings at
-// the public roof edge and the solid boarding rim. No stair post bears on the glass.
-function drawBuildBoardingStairs(mesh, model) {
+function swingBoardingStairLayout(model) {
   const ride = model.feature.ride,
     { stairs, eaveY, stairHalfAngle } = ride.roofPitch,
     heading = model.circulation.bridgeAngle,
@@ -417,34 +415,53 @@ function drawBuildBoardingStairs(mesh, model) {
     half = ride.platformRadius * Math.sin(stairHalfAngle),
     start = model.r + 0.85,
     finish = ride.platformRadius - 0.22,
-    top = stairs.at(-1).y,
+    point = (r, x, y) => [r * cos - x * sin, y, r * sin + x * cos],
+    lower = { R:start, r:model.r, y:eaveY, landing:true },
+    treads = [lower, ...stairs.slice(0,-1), { ...stairs.at(-1), r:finish, y:stairs.at(-1).y + 0.008 }],
+    // The native floor follows the pitch of each flight and levels off at the actual landings.
+    // A continuous surface lets the capsule cross nosings and descend without falling onto each riser.
+    walk = [{ r:start + 0.15, y:model.roofPlan.y }, { r:start - 0.5, y:eaveY },
+      { r:lower.r, y:eaveY }];
+  for (const step of treads.slice(1)) {
+    if (step.landing || step.r === finish) walk.push({r:step.R,y:step.y},{r:step.r,y:step.y});
+  }
+  return { heading, half, start, finish, point, treads, walk };
+}
+
+// The side trusses take the stair loads to bearings at the public roof edge and the boarding rim.
+function drawBuildBoardingStairs(mesh, model) {
+  const { heading, half, start, finish, point, treads } = swingBoardingStairLayout(model),
+    top = treads.at(-1).y,
     tread = rgb('#b7b9ad'),
     edge = rgb('#727d75'),
     steel = rgb('#465d56');
-  const point = (r, x, y) => [r * cos - x * sin, y, r * sin + x * cos];
   const plate = (outer, inner, bottom, width, depth, color, x = 0) =>
     mesh.box(...point((outer + inner) / 2, x, bottom), width, depth, outer - inner, heading, color);
   mesh.mark('Swing_Boarding_Stairs', 'Folded treads, risers and landings');
-  plate(start, model.r, eaveY - 0.065, 2 * half, 0.065, tread);
-  const profile = [
-    { r: start, y: eaveY },
-    { r: model.r, y: eaveY }
-  ];
-  let previousY = eaveY;
-  for (const [i, step] of stairs.entries()) {
-    const last = i === stairs.length - 1,
-      inner = last ? finish : step.r,
-      thickness = step.landing ? 0.085 : 0.055;
-    plate(step.R, inner, step.y - thickness, 2 * half, thickness, tread);
-    plate(step.R, step.R - 0.025, previousY, 2 * half, step.y - previousY, edge);
-    mesh.line(
-      point(step.R - 0.035, -half, step.y + 0.002),
-      point(step.R - 0.035, half, step.y + 0.002),
-      edge
-    );
-    if (step.landing || i % 5 === 4 || last) profile.push({ r: step.R, y: step.y });
-    if (step.landing || last) profile.push({ r: inner, y: step.y });
-    previousY = step.y;
+  const profile = [{r:start,y:treads[0].y}];
+  // A single folded shell shares the nose between the riser and tread. The leading strip
+  // is part of the tread surface, so neither the tread nor its edge is drawn twice.
+  function face(R, r, low, high, color, flip = true) {
+    const vertices = [point(R,-half,low),point(R,half,low),point(r,half,high),point(r,-half,high)];
+    mesh.quad(...(flip ? vertices.reverse() : vertices),color);
+  }
+  for (const [i, step] of treads.entries()) {
+    const previous = treads[i-1], next = treads[i+1],
+      low = (previous?.y ?? step.y) - 0.055,
+      innerLow = step.y - 0.055,
+      nose = step.R - Math.min(0.028,(step.R-step.r)*0.15);
+    face(step.R,step.R,previous?.y ?? low,step.y,edge);
+    face(step.R,nose,step.y,step.y,edge);
+    face(nose,step.r,step.y,step.y,tread);
+    face(step.R,step.r,low,innerLow,edge,false);
+    for (const side of [-half,half]) {
+      const sideFace = [point(step.R,side,low),point(step.r,side,innerLow),
+        point(step.r,side,step.y),point(step.R,side,step.y)];
+      mesh.quad(...(side > 0 ? sideFace.reverse() : sideFace),edge);
+    }
+    if (!next) face(step.r,step.r,innerLow,step.y,edge,false);
+    if (i && (step.landing || i % 5 === 0 || !next)) profile.push({r:step.R,y:step.y});
+    if (step.landing || !next) profile.push({r:step.r,y:step.y});
   }
   mesh.mark('Swing_Boarding_Stair_Bearings', 'Bearings at roof edge and boarding ring');
   for (const side of [-1, 1]) {

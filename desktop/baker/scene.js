@@ -173,6 +173,7 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
   const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
   const under = (layer, kind, vertices, i) => {
+    if (layer === 'Swing_Boarding_Stairs') return false;
     if (layer === 'Climbing_Atrium_Belay_Deck_Surface') return kind === 'solid';
     if (layer === 'Assembly_Atrium_Walkway_Glass') return vertices[i+4] > .55;
     if (kind === 'solid' && /_Bridge_Gathering_(?:Table|Tray)$/.test(layer)) return true;
@@ -541,6 +542,8 @@ async function bakeDesktopProject() {
         desktopPresentationFigure(firehallStudyFigure(placed,siteStudy.plan,fitFirehallResponse(siteStudy.plan,siteStudy.fitted))),
         dockPlan && desktopPresentationFigure(dockPlan.figure).then(image=>({image,alt:dockPlan.alt,note:dockPlan.note}))
       ]) : [];
+    const stair = swing && placed.feature.ride.roofPitch?.stairs ? swingBoardingStairLayout(placed) : null,
+      swingStair = stair?.walk.map(({r,y}) => [-stair.half,stair.half].map(x => point(stair.point(r,x,y))));
     const metadata = {
       version:1, seed:placed.seed, floors:placed.layers.length, district, modules:placed.count,
       floorSections, ...(live && {presentation:studioRationaleDeck(scene,siteStudy,...drawings)}),
@@ -551,7 +554,8 @@ async function bakeDesktopProject() {
       weather:{...exportSiteWeather(mesh),...(district && {terrainDatum:plan.terrain.datum})},
       ...(soundscape && {soundscape}),
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
-      move:move.concat(roomDoors), moving, swing, finishes, occupied, people:mesh.nativePeople ?? [], ...(life && {life}),
+      move:move.concat(roomDoors), moving, swing, ...(swingStair && {swingStair}), finishes, occupied,
+      people:mesh.nativePeople ?? [], ...(life && {life}),
       ...(placed.greenhouse && placed.feature.ride?.roofPitch && { atriumDaylight: {
         center:point([0,buildStorey(placed,0).base,0]), radius:placed.r, height:placed.feature.ride.roofPitch.eaveY-buildStorey(placed,0).base,
         ...atriumEnvelopeOptions(placed)

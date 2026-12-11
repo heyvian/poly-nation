@@ -4,6 +4,7 @@ const exploreWorkspace = (() => {
   const panel = $('explorePhase'), world = $('worldPhase'), cutPanel = $('renderPhase'), canvas = $('exploreCanvas'),
     status = $('exploreStatus'), cityStatus = $('exploreCityStatus'), sceneStatus = $('exploreSceneStatus'),
     interact = $('exploreAction'), liftField = $('exploreLiftField'), liftLevel = $('exploreLiftLevel'), liftHint = $('exploreLiftHint'),
+    liftWait = $('exploreLiftWait'), liftWaitTitle = $('exploreLiftWaitTitle'), liftWaitDetail = $('exploreLiftWaitDetail'),
     lookButton = $('exploreLook'), recordButton = $('exploreRecord'), saveButton = $('exploreSave'),
     recordStatus = $('exploreRecordStatus'), recordSpeed = $('exploreRecordSpeed'), daylight = $('exploreDaylight'),
     clock = $('exploreClock'), cityToggle = $('worldCityContext'), resolution = $('exploreResolution'),
@@ -134,13 +135,24 @@ const exploreWorkspace = (() => {
       ? 'Nearest lift · ' + Math.max(1,Math.round(closest.distance)) + ' m ' + closest.direction : '';
     if (liftHint.textContent !== hint) liftHint.textContent = hint;
     liftHint.hidden = !hint;
+    const waiting = liftTrip && !liftTrip.selecting,
+      arriving = waiting && !liftTrip.waiting && liftTrip.time>=liftTrip.call;
+    if (waiting) {
+      const title = arriving ? 'Lift arrived' : 'Waiting for lift',
+        detail = arriving ? 'Doors opening. Boarding automatically.' :
+          liftTrip.waiting && liftTrip.shared?.trip ? 'The cab is finishing another trip.' :
+            'Cab called to ' + liftTrip.from.label + '.';
+      if (liftWaitTitle.textContent!==title) liftWaitTitle.textContent=title;
+      if (liftWaitDetail.textContent!==detail) liftWaitDetail.textContent=detail;
+    }
+    liftWait.hidden = !waiting;
     const chooseFloor = Boolean(liftTrip?.selecting && !liftTrip.to),
       text = chooseFloor ? 'Go to selected floor' : liftTrip ? 'Lift in use' : passenger
       ? passenger.ride.duration ? 'On ' + passenger.ride.name :
         (passenger.ride.docked(passenger.seat) ? 'Leave ' + passenger.ride.name :
           passenger.exiting ? 'Cancel exit request' : 'Exit at the next stop')
       : queued ? 'Cancel boarding request' :
-        nearby?.kind === 'lift' ? 'Enter lift' :
+        nearby?.kind === 'lift' ? 'Call lift' :
         nearby?.kind === 'roomDoor' ? (nearby.open ? 'Close door' : 'Open door') + (nearby.label ? ' · '+nearby.label : '') :
         nearby ? (nearby.docked() ? 'Board ' : 'Queue for ') + nearby.name : 'No action nearby';
     const hideLift = !chooseFloor;
@@ -218,6 +230,7 @@ const exploreWorkspace = (() => {
       if (to) access.moveDoor(to,0);
     }
     liftTrip = null;
+    liftWait.hidden = true;
   }
 
   function advanceLift(seconds) {

@@ -1375,6 +1375,15 @@ body.explore-open #design-panel { display: none; }
 }
 .explore-interaction { position: absolute; bottom: 14px; right: 14px; }
 .explore-interaction button:disabled { display: none; }
+.explore-lift-wait {
+ position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%);
+ width: min(19rem, calc(100% - 28px)); box-sizing: border-box; pointer-events: none;
+ padding: 10px 14px; border: 1px solid #b6c7bd; border-radius: 6px;
+ background: #f6f8f2; color: #263b31; text-align: center; box-shadow: 0 3px 14px #16241c2b;
+}
+.explore-lift-wait strong, .explore-lift-wait span { display: block; }
+.explore-lift-wait span { font-size: .88rem; margin-top: 3px; }
+.explore-workspace:not([data-navigation="walk"]) .explore-lift-wait { display: none; }
 .explore-touch-help { display: none; }
 .explore-touch { display: none; position: absolute; bottom: 14px; left: 14px; text-align: center; }
 .explore-touch button { min-height: 41px; min-width: 41px; touch-action: none; }

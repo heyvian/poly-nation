@@ -23,12 +23,13 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-10-dock-tread-lights"
+const SCENE_CACHE_EPOCH = "2026-12-10-swing-stair"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
 const BACKGROUND_FPS := 12
 const SMOOTH_PIXELS := 1100000.0
+const SMOOTH_CROWD_STEP := 1.0/30.0
 const PRESENTATION_PREP_SLICE_USEC := 4000
 const EYE = 1.64
 const WALK_SPEEDS := [1,2,3,5]
@@ -108,6 +109,7 @@ var sprint := 0
 var water_seconds := 0.0
 var door_target: Dictionary = {}
 var population := Population.new()
+var crowd_elapsed := 0.0
 var locomotion_debug := LocomotionDiagnostics.new()
 var module_presentation := ModulePresentation.new()
 var visitor_preferences := ConfigFile.new()
@@ -345,6 +347,7 @@ func _quality(setting: int) -> void:
 	_camera_antialiasing()
 	_update_render_scale()
 	_apply_shadow_profile()
+	_apply_city_ranges()
 	last_light_center = Vector3.INF
 
 func _load_display_preferences() -> void:
@@ -395,9 +398,10 @@ func _refresh_window_budget() -> void:
 		RenderingServer.render_loop_enabled = not suspend
 
 func _camera_antialiasing() -> void:
-	var temporal := current_quality > 0 or mode == "Explore"
-	get_viewport().use_taa = temporal
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED if temporal else Viewport.MSAA_2X
+	var smooth := current_quality == 0
+	get_viewport().use_taa = not smooth
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if smooth else Viewport.SCREEN_SPACE_AA_DISABLED
 
 func _dialog(title: String, ending: String, select: Callable, saving := false, directory := "") -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -523,11 +527,13 @@ func _toggle_photo() -> void:
 	if photo.active:
 		photo.finish()
 		frame_layer.show()
+		_apply_city_ranges()
 		return
 	if mode == "Explore":
 		_walk_view()
 	frame_layer.hide()
 	photo.start()
+	_apply_city_ranges()
 
 func _take_photo() -> void:
 	if not photo.active or photo.capturing or photo.review_image != null:
@@ -869,6 +875,8 @@ func _verify_native_scene() -> void:
 	# Test the door leaves with the avatar alone. Visitors can open doors from either side.
 	set_physics_process(false)
 	population.advance(0.0,focus,false,false)
+	if not _verify_swing_stair():
+		return
 	var module_doors := move_doors.filter(func(door): return not door.get("lobby",false) and not door.has("room"))
 	if not module_doors.is_empty():
 		var door: Dictionary = module_doors[0]
@@ -939,8 +947,14 @@ func _verify_native_scene() -> void:
 		walker.position = vec(from.landing)
 		_find_landing()
 		_take_lift(-1)
+		if not ui.lift_wait.visible or ui.lift_wait_title.text != "Waiting for lift":
+			_fail("A native lift call did not show its waiting status.")
+			return
 		for step in range(20):
 			_advance_trip(0.12)
+		if ui.lift_wait.visible or not trip.get("selecting",false):
+			_fail("The native lift did not replace waiting status with floor selection.")
+			return
 		_take_lift(int(top.id))
 		if trip.is_empty():
 			_fail("The native lift entrance is unavailable.")
@@ -1037,6 +1051,34 @@ func _verify_native_scene() -> void:
 		int(scene_meta.seed), int(scene_meta.floors), int(scene_meta.modules), baked_nodes.size(), access.size()])
 	get_tree().quit(0)
 
+func _verify_swing_stair() -> bool:
+	var stations: Array = scene_meta.get("swingStair", [])
+	if stations.is_empty():
+		return true
+	var bottom := vec(stations[0][0]).lerp(vec(stations[0][1]),.5)
+	var top := vec(stations[-1][0]).lerp(vec(stations[-1][1]),.5)
+	var along := Vector3(top.x-bottom.x,0,top.z-bottom.z).normalized()
+	var across := Vector3.UP.cross(along)
+	var run := Vector2(top.x-bottom.x,top.z-bottom.z).length()
+	for offset in [0.0,-.44,.44]:
+		for uphill in [true,false]:
+			var direction := along if uphill else -along
+			var start := (bottom if uphill else top)-direction*.55+across*float(offset)
+			var end := top if uphill else bottom
+			walker.position = start+Vector3.UP*.06
+			walker.velocity = Vector3.ZERO
+			yaw = atan2(direction.z,direction.x)
+			var ticks := 0
+			while ticks < ceili((run+2.0)/2.5*60.0) and (walker.position-end).dot(direction) < .11:
+				_move_walker(1.0/60.0,Vector2(0,1))
+				ticks += 1
+			if (walker.position-end).dot(direction) < .11 or absf(walker.position.y-end.y) > .13:
+				_fail("The swing stair blocked %s travel at lateral offset %.2f m (%s)." % [
+					"uphill" if uphill else "downhill",float(offset),str(walker.position)])
+				return false
+	print("NATIVE_SWING_STAIR %.2f m climb and descent across three lanes" % (top.y-bottom.y))
+	return true
+
 func _verify_floor_study() -> bool:
 	if floor_study.levels.is_empty():
 		return true
@@ -1095,17 +1137,27 @@ func _verify_city_context() -> bool:
 	if context.is_empty():
 		return true
 	var ranges: Dictionary = context.get("ranges", {})
+	var previous_mode := mode
+	_change_mode("Explore")
 	_show_city(false)
 	for id in context.nodes:
 		var mesh: MeshInstance3D = baked_nodes[id]
 		if mesh.visible or mesh.get_child_count() > 0:
 			_fail("Calgary context could not be hidden or added a collision body.")
 			return false
-		if ranges.has(id) and (mesh.visibility_range_end != float(ranges[id])
+		var full_range := float(ranges.get(id,0.0))
+		var walk_range := 2700.0 if current_quality == 0 and full_range in [5700.0,7100.0] else full_range
+		if (walk_range > 0.0 and mesh.visibility_range_end != walk_range
 			or mesh.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF):
 			_fail("Calgary context did not receive its distance limit and shadow settings.")
 			return false
 	_show_city(true)
+	_change_mode("Model")
+	for id in ranges:
+		if baked_nodes[id].visibility_range_end != float(ranges[id]):
+			_fail("Calgary context did not restore its full viewing distance in Model.")
+			return false
+	_change_mode(previous_mode)
 	if not baked_nodes[context.nodes[0]].visible or view.far <= 4000.0:
 		_fail("Calgary context did not restore as visible distant massing.")
 		return false
@@ -1520,9 +1572,30 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 			await get_tree().process_frame
 			deadline = Time.get_ticks_usec() + PRESENTATION_PREP_SLICE_USEC
 	if not prepared:
+		if collision:
+			_add_swing_stair_floor(replacement, result.metadata.get("swingStair", []))
 		preparing_models.erase(replacement)
 		replacement.set_meta("studio_prepared",true)
 	return nodes
+
+func _add_swing_stair_floor(root: Node3D, stations: Array) -> void:
+	if stations.size() < 2:
+		return
+	var faces := PackedVector3Array()
+	for i in range(stations.size()-1):
+		var a := vec(stations[i][0])
+		var b := vec(stations[i][1])
+		var c := vec(stations[i+1][1])
+		var d := vec(stations[i+1][0])
+		faces.append_array(PackedVector3Array([a,b,c,a,c,d]))
+	var floor_shape := ConcavePolygonShape3D.new()
+	floor_shape.set_faces(faces)
+	var collision := CollisionShape3D.new()
+	collision.shape = floor_shape
+	var body := StaticBody3D.new()
+	body.name = "SwingStairFloor"
+	body.add_child(collision)
+	root.add_child(body)
 
 func _install_scene(result: Dictionary) -> void:
 	# Prepare collision on the replacement scene while the current view remains usable.
@@ -1556,6 +1629,7 @@ func _install_scene(result: Dictionary) -> void:
 		design_hash = pending_design_hash
 	requested_season = ""
 	world = replacement
+	crowd_elapsed = 0.0
 	active_cache = str(result.get("cache",""))
 	scene_meta = result.metadata
 	authored = result.project
@@ -1799,6 +1873,7 @@ func _change_mode(id: String) -> void:
 	if cut:
 		_select_floor(floor_study.selected)
 	_camera_antialiasing()
+	_apply_city_ranges()
 	ui.show_mode(id)
 	ui.display_clock(daylight_preview if mode == "Explore" and daylight_preview >= 0.0 else float(authored.site.sunTime))
 	_apply_sun()
@@ -1897,6 +1972,7 @@ func _open_presentation() -> void:
 	world.show()
 	floor_study.hide()
 	presentation.open()
+	_apply_city_ranges()
 
 func _close_presentation() -> void:
 	presentation_playback.close()
@@ -1904,6 +1980,7 @@ func _close_presentation() -> void:
 	_set_exchange_shadows(false)
 	if world == null:
 		return
+	_apply_city_ranges()
 	world.visible = mode != "Floor cuts"
 	floor_study.visible = mode == "Floor cuts"
 	weather.configure(scene_meta.get("weather",{}))
@@ -1939,6 +2016,7 @@ func _apply_shadow_profile() -> void:
 	var renderer := RenderingServer.get_rendering_device()
 	if current_quality == 0:
 		size = mini(size,2048)
+		filter = RenderingServer.SHADOW_QUALITY_SOFT_LOW
 	if exchange_shadows and renderer != null:
 		var resolution := 4096 if current_quality == 0 else 8192
 		size = mini(resolution,renderer.limit_get(RenderingDevice.LIMIT_MAX_TEXTURE_SIZE_2D))
@@ -1946,8 +2024,9 @@ func _apply_shadow_profile() -> void:
 	RenderingServer.directional_shadow_atlas_set_size(size,bool(ProjectSettings.get_setting(settings+"16_bits")))
 	RenderingServer.directional_soft_shadow_filter_set_quality(filter)
 	# The camera holds one orthographic work area, so the full atlas can cover it.
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if exchange_shadows else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = [125.0,185.0,350.0][current_quality]
+	var cascades := DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if current_quality == 0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if exchange_shadows else cascades
+	sun.directional_shadow_max_distance = [95.0,185.0,350.0][current_quality]
 	sun.shadow_normal_bias = .75 if exchange_shadows else 2.0
 	sun.shadow_blur = 5.0 if exchange_shadows else 1.0
 
@@ -2265,6 +2344,19 @@ func _show_city(enabled: bool) -> void:
 		baked_nodes[id].visible = enabled
 	view.far = 12100.0 if enabled and not context.is_empty() else 2300.0
 	ui.show_city_context(not context.is_empty(),enabled)
+	_apply_city_ranges()
+
+func _apply_city_ranges() -> void:
+	# Keep the tall skyline and terrain. At walking height, distant low-rise blocks
+	# contribute little on screen and don't need the large aerial viewing range.
+	var reduced := current_quality == 0 and mode == "Explore" and not photo.active and not presentation.active
+	var ranges: Dictionary = scene_meta.get("cityContext",{}).get("ranges",{})
+	for id in ranges:
+		var mesh: MeshInstance3D = baked_nodes.get(id)
+		if mesh == null:
+			continue
+		var distance := float(ranges[id])
+		mesh.visibility_range_end = minf(distance,2700.0) if reduced and distance in [5700.0,7100.0] else distance
 
 func _process(delta: float) -> void:
 	_refresh_window_budget()
@@ -2310,7 +2402,10 @@ func _process(delta: float) -> void:
 				"riding":swing.seat>=0,"weather":authored.site.get("weather","clear")})
 	if world == null or photo.active and not photo.playing:
 		return
-	population.render_interpolated(Engine.get_physics_interpolation_fraction(),view.position)
+	var alpha := Engine.get_physics_interpolation_fraction()
+	if current_quality == 0:
+		alpha = (crowd_elapsed + alpha/Engine.physics_ticks_per_second)/SMOOTH_CROWD_STEP
+	population.render_interpolated(alpha,view.position)
 
 func _waiting_for_presentation_exchange() -> bool:
 	return presentation_loading and presentation_playback.look.get("kind") == "gantry" \
@@ -2338,9 +2433,13 @@ func _advance_live_site(delta: float) -> void:
 		site_motion.advance(delta,walker_feet)
 
 func _advance_live_population(delta: float) -> void:
+	crowd_elapsed += delta
+	if delta > 0.0 and current_quality == 0 and crowd_elapsed < SMOOTH_CROWD_STEP - 0.000001:
+		return
 	population.player_position = walker.position if mode == "Explore" and not photo.active and swing.seat < 0 \
 		and ride_access.ride.is_empty() else Vector3.INF
-	population.advance(delta,view.position,show_people,show_wildlife)
+	population.advance(crowd_elapsed,view.position,show_people,show_wildlife)
+	crowd_elapsed = 0.0
 	var cab_in_use := int(trip.from.bank) if not trip.is_empty() and not trip.get("waiting",false) else -1
 	population.lifts.apply(baked_nodes,scene_meta.get("moving",{}),cab_in_use)
 
@@ -2474,6 +2573,9 @@ func _walk(delta: float) -> void:
 		motion = Vector2(
 			int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A)),
 			int(Input.is_physical_key_pressed(KEY_W))-int(Input.is_physical_key_pressed(KEY_S))).normalized()
+	_move_walker(delta,motion)
+
+func _move_walker(delta: float, motion: Vector2) -> void:
 	var speed := 2.5*float(WALK_SPEEDS[sprint])
 	var desired := (Vector3(cos(yaw),0,sin(yaw))*motion.y + Vector3(-sin(yaw),0,cos(yaw))*motion.x)*speed
 	var horizontal := Vector3(walker.velocity.x,0,walker.velocity.z)
@@ -2520,6 +2622,7 @@ func _take_lift(id: int) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		ui.show_lift([], -1)
 		ui.set_status("Calling the lift")
+		ui.show_lift_wait("Waiting for lift","Cab called to %s." % nearest.label)
 		yaw = nearest.yaw + PI
 		pitch = 0.0
 		return
@@ -2553,6 +2656,7 @@ func _advance_trip(delta: float) -> void:
 	if trip.get("waiting",false):
 		var id := int(start.bank)
 		if population.lifts.busy(id):
+			ui.show_lift_wait("Waiting for lift","The cab is finishing another trip.")
 			return
 		trip.start_y = population.lifts.height_at(id,float(lift_heights[id]))
 		trip.waiting = false
@@ -2562,9 +2666,11 @@ func _advance_trip(delta: float) -> void:
 	var call := absf(float(trip.start_y)-start_y)/3.2
 	var t: float = trip.seconds - call
 	if t < 0:
+		ui.show_lift_wait("Waiting for lift","Cab called to %s." % start.label)
 		_cab(start,lerpf(trip.start_y,start_y,smoothstep(0.0,call,trip.seconds)))
 		return
 	elif t < 1.46:
+		ui.show_lift_wait("Lift arrived","Doors opening. Boarding automatically.")
 		_cab(start,start_y)
 		_opening(start,minf(smoothstep(0.0,0.34,t),1.0-smoothstep(1.10,1.46,t)))
 		walker.position = trip.start.lerp(vec(start.seat),smoothstep(0.34,1.10,t))
@@ -2575,6 +2681,7 @@ func _advance_trip(delta: float) -> void:
 		trip.seconds = call+1.46
 		if not trip.selecting:
 			trip.selecting = true
+			ui.show_lift_wait()
 			var stops: Array = scene_meta.lift.filter(func(stop): return stop.bank == start.bank)
 			ui.show_lift(stops,int(start.id),true)
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -2615,6 +2722,7 @@ func _end_trip(return_to_origin := true) -> void:
 		if return_to_origin:
 			walker.position = vec(trip.from.landing)
 		trip.clear()
+	ui.show_lift_wait()
 	walker.velocity = Vector3.ZERO
 
 func _shift(binding: String, offset: Vector3) -> void:

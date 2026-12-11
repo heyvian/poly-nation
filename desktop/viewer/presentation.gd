@@ -714,6 +714,7 @@ func open() -> void:
 	var main := main_view.get_viewport()
 	viewport.use_taa = main.use_taa
 	viewport.msaa_3d = main.msaa_3d
+	viewport.screen_space_aa = main.screen_space_aa
 	viewport.scaling_3d_scale = main.scaling_3d_scale
 	main.disable_3d = true
 	main_screen.hide()

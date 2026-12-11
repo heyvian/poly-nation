@@ -57,6 +57,9 @@ var cut_controls: VBoxContainer
 var cut_select: OptionButton
 var lift_button: Button
 var lift_box: HBoxContainer
+var lift_wait: PanelContainer
+var lift_wait_title: Label
+var lift_wait_detail: Label
 var project_settings: Button
 var view_buttons: Dictionary = {}
 var fade: ColorRect
@@ -260,6 +263,28 @@ func _ready() -> void:
 	lift_button = button("Take lift  ·  E", func(): lift_requested.emit(floor_select.get_selected_id()))
 	lift_box.add_child(lift_button)
 	lift_box.hide()
+	lift_wait = PanelContainer.new()
+	lift_wait.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	lift_wait.offset_left = -142
+	lift_wait.offset_right = 142
+	lift_wait.offset_bottom = -64
+	lift_wait.offset_top = -137
+	lift_wait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var wait_style := box_style(PAPER,11)
+	wait_style.set_corner_radius_all(6)
+	wait_style.set_border_width_all(1)
+	wait_style.border_color = Color("#b6c7bd")
+	lift_wait.add_theme_stylebox_override("panel",wait_style)
+	base.add_child(lift_wait)
+	var wait_labels := VBoxContainer.new()
+	wait_labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lift_wait.add_child(wait_labels)
+	lift_wait_title = label("",17,GREEN)
+	lift_wait_detail = label("",13,INK)
+	for item in [lift_wait_title,lift_wait_detail]:
+		item.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		wait_labels.add_child(item)
+	lift_wait.hide()
 	action_button = button("Board Tower swings",func(): action_requested.emit())
 	action_button.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	action_button.offset_top = -111
@@ -742,6 +767,7 @@ func show_mode(id: String) -> void:
 	for view in view_buttons:
 		view_buttons[view].set_pressed_no_signal(view == mode)
 	lift_box.hide()
+	lift_wait.hide()
 	action_button.hide()
 	if id == "Explore":
 		show_speed(1)
@@ -757,7 +783,7 @@ func show_lift(stops: Array, origin: int, onboard := false) -> void:
 	if origin < 0:
 		lift_box.hide()
 		return
-	lift_button.text = "Travel  ·  E" if onboard else "Enter lift  ·  E"
+	lift_button.text = "Travel  ·  E" if onboard else "Call lift  ·  E"
 	floor_select.visible = onboard
 	if onboard and lift_box.get_meta("stop", -1) != origin:
 		floor_select.clear()
@@ -766,6 +792,13 @@ func show_lift(stops: Array, origin: int, onboard := false) -> void:
 		floor_select.select(floor_select.item_count - 1)
 		lift_box.set_meta("stop", origin)
 	lift_box.show()
+
+func show_lift_wait(title := "", detail := "") -> void:
+	if lift_wait_title.text != title:
+		lift_wait_title.text = title
+	if lift_wait_detail.text != detail:
+		lift_wait_detail.text = detail
+	lift_wait.visible = not title.is_empty()
 
 func selected_lift() -> int:
 	return floor_select.get_selected_id() if lift_box.visible and floor_select.visible else -1

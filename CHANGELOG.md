@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio 1.0.67 and web
+
+- Rebuild the tower-swing stair tread and riser as one surface. Give Studio's walking controller a continuous floor across each flight and its landings.
+- Show a lift waiting card from the call through boarding. Replace it with the destination selector once inside the cab.
+- Cut Smooth's shadow passes from four to two and use lighter antialiasing. Update live crowds at 30 Hz with interpolated drawing. Limit distant low-rise city geometry in Explore while retaining the skyline and the full aerial views.
+
 ## Studio 1.0.66 and web
 
 - Replace the dock-stair bollards with low tread-edge lights that clear the timber and glass guards.
