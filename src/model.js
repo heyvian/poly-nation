@@ -2187,6 +2187,55 @@ function designSwingRoof(ride, radius, publicDeckY) {
   };
 }
 
+// The circular boarding deck has deep rims and spokes, with short glass spans
+// between intermediate ring members. The stair meets a solid outer bay.
+function swingBoardingFloorLayout(ride, circulation) {
+  const { towerRadius, platformRadius, roofLevel, roofPitch } = ride;
+  const span = platformRadius - towerRadius;
+  if (!(span > 0) || !Number.isFinite(roofLevel)) return null;
+  const lap = roofPitch?.stairs ? 0.06 : 0,
+    inner = towerRadius + Math.min(0.34, span / 4),
+    outer = platformRadius - Math.min(0.32, span / 4),
+    rows = Math.ceil((outer - inner) / 1.55),
+    pitch = (outer - inner) / rows,
+    ringHalf = Math.min(0.055, pitch / 6),
+    landingHalf = roofPitch?.stairHalfAngle ??
+      Math.atan((roofPitch?.rampHalfWidth ?? Math.min(2.4, circulation.width ?? 2.4) / 2) / outer),
+    bridgeAngle = circulation.bridgeAngle ?? 0,
+    landingStart = bridgeAngle - landingHalf,
+    landingEnd = bridgeAngle + landingHalf,
+    arc = TAU - 2 * landingHalf,
+    count = Math.ceil(arc * outer / 1.55),
+    anglePitch = arc / count,
+    spokeHalf = Math.min(0.15 / (inner + outer), anglePitch / 6),
+    bays = [{ a: landingStart, b: landingEnd, landing: true }];
+  for (let i = 0; i < count; i++) {
+    const start = landingEnd + i * anglePitch, end = landingEnd + (i + 1) * anglePitch;
+    const clearStart = start + spokeHalf, clearEnd = end - spokeHalf;
+    bays.push({ a: start, b: clearStart, spoke: true }, { a: clearStart, b: clearEnd },
+      { a: clearEnd, b: end, spoke: true });
+  }
+  const frames = [], panes = [];
+  let glazedArea = 0;
+  for (const { a, b, landing, spoke } of bays) {
+    frames.push({ r: towerRadius - lap, R: inner, a, b, depth: 0.36 },
+      { r: outer, R: platformRadius + lap, a, b, depth: 0.36 });
+    for (let row = 0; row < rows; row++) {
+      const start = inner + row * pitch, end = inner + (row + 1) * pitch,
+        r = row === 0 ? inner : start + ringHalf,
+        R = row + 1 === rows ? outer : end - ringHalf;
+      if (row > 0) frames.push({ r: start - ringHalf, R: r, a, b, depth: 0.18 });
+      if (spoke || landing && row + 1 === rows) {
+        frames.push({ r, R, a, b, depth: 0.36, landing });
+      } else {
+        panes.push({ r, R, a, b });
+        glazedArea += (R * R - r * r) * (b - a) / 2;
+      }
+    }
+  }
+  return { top: roofLevel + 0.16, depth: 0.07, frames, panes, glazedArea };
+}
+
 // Reconfigure the outer corridor at each slide landing. The original room's angular
 // extent becomes a facade room with an inner bypass and two radial returns. No overlapping floor area.
 function connectSlide(layout, feature, R, slotN) {

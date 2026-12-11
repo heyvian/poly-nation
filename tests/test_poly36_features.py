@@ -378,6 +378,19 @@ with serve_lab(root) as url, sync_playwright() as p:
    };
    const pitch = ride.roofPitch, canopyAt = (r) => pitch.canopyEaveY +
       (pitch.ridgeGlazingY - pitch.canopyEaveY) * (base.r - r) / (base.r - ride.platformRadius);
+   const floor = swingBoardingFloorLayout(ride, base.circulation);
+   const glassTop = layers('Swing_Boarding_Platform_Glazing').glass,
+     glassSoffit = layers('Swing_Boarding_Platform_Glazing_Soffit').glass;
+   const ground = exploreGround(assembly);
+   const onDeck = (radius, angle) => {
+     const x = radius * Math.cos(angle), z = radius * Math.sin(angle);
+     return Math.abs((ground.surface(x, z, floor.top) ?? -Infinity) - floor.top) < 1e-6 &&
+       !ground.blocked(x, z, floor.top);
+   };
+   const landing = floor.frames.find(part => part.landing);
+   const eachGlassFace = (vertices, level, direction) => vertices.length > 0 &&
+     vertices.every((v, i) => i % 10 === 1 ? Math.abs(v - level) < 1e-6 :
+       i % 10 === 4 ? direction * v > .99 : i % 10 !== 9 || v > 0 && v < 1);
    const clearsGlazing = (positions) => positions.every((x, i) => {
      if (i % 10) return true;
      const radius = Math.hypot(x, positions[i + 2]);
@@ -409,13 +422,19 @@ with serve_lab(root) as url, sync_playwright() as p:
      boardingDeck: Math.abs(ride.platformRadius -
        Math.hypot(ride.boardingRadius + SWING_SEAT_WIDTH / 2, SWING_SEAT_DEPTH / 2) - 1) < 1e-8 &&
        geometry.some(object => object.layer === 'Swing_Boarding_Platform_Railing_Glazing'),
+     boardingGlass: floor.glazedArea > .65 * Math.PI * (ride.platformRadius ** 2 - ride.towerRadius ** 2) &&
+       eachGlassFace(glassTop, floor.top, 1) && eachGlassFace(glassSoffit, floor.top - floor.depth, -1) &&
+       geometry.some(object => object.layer === 'Swing_Boarding_Platform_Glazing') &&
+       onDeck((landing.r + landing.R) / 2, base.circulation.bridgeAngle) &&
+       floor.panes.filter(pane => pane.r > ride.towerRadius + .5 && pane.R < ride.platformRadius - .3)
+         .every(pane => [pane.a, (pane.a + pane.b) / 2, pane.b].every(angle => onDeck((pane.r + pane.R) / 2, angle))),
      roofArea: upper.length > 0 && upper.length < roof.pavilions.length &&
        Math.abs(roof.retailArea - retail) < 1e-8,
      off: base.circulation.bridges.length === 0,
      modes
    };
  }''')
- assert all(atrium[key] for key in ['opposite', 'perpendicular', 'crossing', 'crossingRing', 'outside', 'stairs', 'canopy', 'assemblyStair', 'boardingDeck', 'roofArea', 'off']), atrium
+ assert all(atrium[key] for key in ['opposite', 'perpendicular', 'crossing', 'crossingRing', 'outside', 'stairs', 'canopy', 'assemblyStair', 'boardingDeck', 'boardingGlass', 'roofArea', 'off']), atrium
  aligned, radial = atrium['modes']
  assert len(set(aligned['headings'])) == 1 and len(radial['headings']) == 3, atrium
  assert abs(radial['headings'][1] - radial['headings'][0] - 2 * 3.141592653589793 / 3) < 1e-8, atrium

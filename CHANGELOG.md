@@ -1,5 +1,9 @@
 # Changelog
 
+## Translucent swing boarding floor
+
+- Set flush frosted glass panels between radial steel ribs at the canopy ridge. Retain a solid stair landing and count the glazed area in the atrium daylight study.
+
 ## Compact section plates
 
 - Open all 15 section beds in a single Bambu Studio project using the stock X1 Carbon and 0.28 mm Extra Draft presets, with each part inheriting the project defaults.

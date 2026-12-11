@@ -334,7 +334,8 @@ function prepareRenderSurfaces(mesh, model, assignments, winter, webCoordinates 
     for (let p = glass; p < glassEnd; p += 30) {
       // Recessed luminous panels and pools keep their own colour and transparency.
       if (mesh.glass[p+6] <= 1.1) styles.glass.fill(
-        /Assembly_Atrium_Walkway_Glass|Assembly_Core_Lift_Glass_Block/.test(layer) ? F.frostedGlass : F.glass,
+        /Assembly_Atrium_Walkway_Glass|Assembly_Core_Lift_Glass_Block|Swing_Boarding_Platform_Glazing/.test(layer)
+          ? F.frostedGlass : F.glass,
         p / 10,p / 10 + 3);
     }
   }

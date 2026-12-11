@@ -221,7 +221,7 @@ function lightRenderScene(mesh, conditions, exposure, interior, cycling = false)
 
 function renderRoofTransmission(envelope, light) {
   const glazing = CLIMATE_GLAZING.triple,
-    reference = climateRoofSun({ ...envelope, opaqueFraction: 0, finMode: 'none' }, light, glazing).daylight;
+    reference = climateRoofSun({ ...envelope, opaqueFraction: 0, finMode: 'none', deckGlazedArea: 0 }, light, glazing).daylight;
   return reference > 0 ? climateRoofSun(envelope, light, glazing).daylight / reference : 1 - envelope.opaqueFraction;
 }
 

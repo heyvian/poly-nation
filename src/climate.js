@@ -4,6 +4,7 @@ const CLIMATE_GLAZING = {
   double: { label: 'Double low-e', u: 1.65, solar: 0.47, visible: 0.66 },
   triple: { label: 'Triple low-e', u: 1.0, solar: 0.36, visible: 0.55 }
 };
+const CLIMATE_BOARDING_GLAZING = { u: 2.0, solar: 0.30, visible: 0.42 };
 const CLIMATE_HEAT_SETPOINT = 20, CLIMATE_COOL_SETPOINT = 26;
 const CLIMATE_ATRIUM_MINIMUM_AIR = 8;
 const AIR_HEAT_CAPACITY = 1206; // J/(m³·K)
@@ -64,12 +65,17 @@ function climateEnvelope(model, winter = false) {
     site = model.sitePlan ?? null, canal = site?.canalAtrium,
     options = atriumEnvelopeOptions(model), sealMode = dockSealMode(model),
     ring = Math.PI * (R ** 2 - r ** 2), court = Math.PI * r ** 2,
-    roof = model.feature?.ride?.roofPitch,
+    ride = model.feature?.ride,
+    roof = ride?.roofPitch,
     crown = roof?.ridgeGlazingY ?? roof?.canopyRidgeY ?? roof?.eaveY ?? 0,
     eave = roof?.canopyEaveY ?? roof?.eaveY ?? crown,
-    inner = Math.min(r - 0.1, model.feature?.ride?.platformRadius ?? 0),
+    inner = Math.min(r - 0.1, ride?.platformRadius ?? 0),
     slope = Math.atan2(Math.max(0, crown - eave), r - inner),
     roofArea = Math.PI * (r ** 2 - inner ** 2) / Math.cos(slope),
+    deckArea = Math.PI * inner ** 2,
+    boarding = ride && model.circulation && typeof swingBoardingFloorLayout === 'function'
+      ? swingBoardingFloorLayout(ride, model.circulation) : null,
+    deckGlazedArea = Number.isFinite(boarding?.glazedArea) ? clamp(boarding.glazedArea, 0, deckArea) : 0,
     bearing = site?.angle ?? model.siteGeometry?.angle ?? 0,
     geometry = Array.from({ length: floors }, (_, f) => {
       const storey = buildStorey(model, f),
@@ -108,7 +114,7 @@ function climateEnvelope(model, winter = false) {
         shutter, glazed, module, open, glazedFaces };
     });
   const seasonalGlazing = winter && canal?.floorGlass && canal.mode === 'seasonal';
-  return { floors, pitch, r, R, court, roofArea, deckArea: Math.PI * inner ** 2, slope, bearing, geometry, sealMode, ...options,
+  return { floors, pitch, r, R, court, roofArea, deckArea, deckGlazedArea, slope, bearing, geometry, sealMode, ...options,
     atriumHeat: model.atriumHeat ?? 'off',
     openingArea: canal?.openingArea ?? 0, glazingArea: seasonalGlazing ? canal.openingArea : canal?.glazingArea ?? 0,
     residualOpenArea: seasonalGlazing ? 0 : canal?.residualOpenArea ?? canal?.openingArea ?? 0,
@@ -131,7 +137,7 @@ function climateIncident(weather, azimuth, slope) {
 }
 
 function climateRoofSun(envelope, weather, glazing) {
-  const { slope, bearing, opaqueFraction, finMode, roofArea } = envelope;
+  const { slope, bearing, opaqueFraction, finMode, roofArea, deckGlazedArea = 0, court = 0 } = envelope;
   const sample = 24, { spacing, chord } = ATRIUM_FIN;
   const sky = climateClearSky(weather.altitude);
   let beam = 0, diffuse = 0, unshaded = 0;
@@ -155,12 +161,15 @@ function climateRoofSun(envelope, weather, glazing) {
   beam /= sample;
   diffuse /= sample;
   const transmittance = (1 - opaqueFraction) * 0.9, // Mullions occupy 10% of the opening.
-    intercepted = Math.max(0, unshaded / sample - beam - diffuse);
+    intercepted = Math.max(0, unshaded / sample - beam - diffuse),
+    deckHeat = sky.horizontal * deckGlazedArea * CLIMATE_BOARDING_GLAZING.solar,
+    deckDaylight = court > 0 ? ((sky.horizontal - sky.diffuse) * 96 + sky.diffuse * 130) *
+      (deckGlazedArea / court) * CLIMATE_BOARDING_GLAZING.visible : 0;
   // The fins sit below the glass. Allow most intercepted solar energy to
-  // return to the atrium as heat, after reflection back through the glazing.
-  return { heat: (beam + diffuse + 0.6 * intercepted) * roofArea * transmittance * glazing.solar,
-    daylight: (beam * 96 + diffuse * 130) * transmittance * glazing.visible,
-    exterior: sky.horizontal };
+  // return to the atrium as heat. The deck contributes separately on its horizontal plane.
+  return { heat: (beam + diffuse + 0.6 * intercepted) * roofArea * transmittance * glazing.solar + deckHeat,
+    daylight: (beam * 96 + diffuse * 130) * transmittance * glazing.visible + deckDaylight,
+    deckHeat, deckDaylight, exterior: sky.horizontal };
 }
 
 function climateSensibleVent(area, wind, height, outside, inside) {
@@ -183,9 +192,11 @@ function climateRoomWindows(model) {
 
 function runClimateStudy(model, { day = 'cold', glass = 'triple', windows = climateRoomWindows(model) } = {}) {
   const envelope = climateEnvelope(model, day === 'cold'), weather = climateWeatherDay(day), glazing = CLIMATE_GLAZING[glass] ?? CLIMATE_GLAZING.triple,
-    { floors, pitch, r, court, geometry, roofArea, deckArea, opaqueFraction, bearing, glazingArea, residualOpenArea, openingArea } = envelope,
+    { floors, pitch, r, court, geometry, roofArea, deckArea, deckGlazedArea,
+      opaqueFraction, bearing, glazingArea, residualOpenArea, openingArea } = envelope,
     count = 2 * floors, dt = 3600 / CLIMATE_STEPS,
     roofU = glazing.u * (1 - opaqueFraction) + 0.22 * opaqueFraction,
+    deckUA = (deckArea - deckGlazedArea) * 0.30 + deckGlazedArea * CLIMATE_BOARDING_GLAZING.u,
     canalGlass = CLIMATE_GLAZING.double,
     top = count - 1, roofHeight = floors * pitch,
     tempering = day === 'cold' && envelope.atriumHeat === 'tempered',
@@ -269,7 +280,7 @@ function runClimateStudy(model, { day = 'cold', glass = 'triple', windows = clim
           }
           if (f === floors - 1) {
             ambient(f, zone.area * 0.22, outside + met.roof.exterior * 0.036);
-            ambient(atrium, roofU * roofArea + deckArea * 0.30, outside);
+            ambient(atrium, roofU * roofArea + deckUA, outside);
             rhs[atrium] += met.roof.heat * 0.40;
           }
           rhs[atrium] += met.roof.heat * 0.22 / floors + (occupied ? 1.0 : 0.3) * court / floors;
@@ -639,12 +650,15 @@ function climateDiagrams(result, context, row, floor, sun, hour) {
   }
   const finLabel = {none:'No fins',open:'Fixed-open fins',shade:'Sun-blocking fins',tracking:'Sun-admitting fins'}[envelope.finMode];
   label(section,225,18,'A–A · Canopy '+climateQuantity(envelope.opaqueFraction*100)+'% insulated · '+result.roofU.toFixed(2)+' W/(m²·K)');
-  label(section,225,36,finLabel);
+  label(section,225,36,envelope.deckGlazedArea > 0 ? finLabel + ' · ' +
+    climateQuantity(envelope.deckGlazedArea) + ' m² translucent boarding floor' : finLabel);
   label(section,225,284,envelope.openingArea>0 ? climateQuantity(envelope.residualOpenArea)+' m² open air · '+
     climateQuantity(envelope.glazingArea)+' m² canal glazing' : 'Ground floor · no canal exposure at the atrium');
 
   const light = sun.altitude>0 ?
-    'Sun '+Math.round(sun.altitude*180/Math.PI)+'° above the horizon · '+climateQuantity(row.roofSolar)+' kW solar gain through the canopy' : 'Sun below the horizon';
+    'Sun '+Math.round(sun.altitude*180/Math.PI)+'° above the horizon · '+climateQuantity(row.roofSolar)+
+      (envelope.deckGlazedArea > 0 ? ' kW solar gain through the canopy and boarding floor' : ' kW solar gain through the canopy') :
+    'Sun below the horizon';
   $('climateTemperatureKey').innerHTML = [-24,4.5,33].map(temperature=>
     '<li><i class="dot" style="background-color:'+climateTemperatureColor(temperature)+'"></i>'+climateQuantity(temperature)+' °C</li>').join('')+
     '<li><i class="dot" style="background-color:#177d89"></i>Core-room glazing</li>';

@@ -23,6 +23,8 @@ The model advances the sensible heat balance for each zone in ten-minute steps a
 
 Solar position uses NOAA’s fractional-year method at Calgary’s latitude and longitude. Direct and diffuse irradiance use a simple clear-sky approximation. Roof sectors project the sun onto the local roof slope and fin orientation. Open holds a steep fixed blade angle, shade turns the blades across the direct beam, and tracking aligns the blades with the sun’s projection into the local radial plane. The blades sit below the glazing, so the model assumes 60% of the intercepted radiation still enters the atrium as heat. The area-weighted roof U-value uses the modeled insulated area and the chosen glazing. Estimated horizontal illuminance uses approximate luminous efficacy, glazing transmittance and a floor-dependent sky view factor. [NOAA solar calculations](https://gml.noaa.gov/grad/solcalc/calcdetails.html)
 
+The translucent floor of the swing boarding platform admits additional daylight through the fitted pane area, excluding the mast, framing and solid stair landing. Its solar gain uses horizontal irradiance. Its daylight contribution is spread over the atrium plan area as an approximation of diffusion. The canopy insulation and fins affect the sloped roof separately. The temperature estimate includes conduction through the boarding floor panels and the remaining opaque area.
+
 The photovoltaic comparison uses panel area and orientation, a simple allowance for shading by the core and stacked modules, 20% module efficiency and 86% system efficiency. It reports private module power separately from the mast and gantry, and compares shared generation with the atrium’s simultaneous heat demand if used directly. Snow, storage, electrical connections, operating controls and equipment sizing are outside this study.
 
 ## Assumed assemblies and loads
@@ -33,7 +35,8 @@ The photovoltaic comparison uses panel area and orientation, a simple allowance 
 | Triple low-e roof | U 1.0 W/(m²·K), solar heat gain coefficient 0.36, visible transmittance 0.55 |
 | Canal glazing | Double low-e, as above |
 | Insulated cassette / fixed core wall / lowered bay shutter | U 0.22 / 0.30 / 0.58 W/(m²·K) |
-| Central boarding deck | U 0.30 W/(m²·K) |
+| Insulating boarding floor panel with a diffusing laminated walking surface | Illustrative U 2.0 W/(m²·K), solar heat gain coefficient 0.30, visible transmittance 0.42 |
+| Opaque remainder of central boarding deck | U 0.30 W/(m²·K) |
 | Glazed core doors and lobby frontage | U 1.7 W/(m²·K) |
 | Core-room partition / windows into the atrium | U 0.42 / 1.7 W/(m²·K) |
 | Core / atrium background air exchange | 0.42 / 0.24 air changes per hour, plus modeled openings |

@@ -2354,6 +2354,31 @@ function drawAtriumStair(mesh, r, stair, high, low, deck, palette = null, ground
 }
 
 // The boarding deck closes the canopy at the mast, with stairs over the glazing.
+function drawSwingBoardingFloor(b, ride, circulation, landingColor) {
+  const { mark, sector, ringPoint, quad, glass } = b,
+    floor = swingBoardingFloorLayout(ride, circulation),
+    frame = rgb('#617472'), tint = rgb('#c9ded9');
+  if (!floor) return;
+  const { top, depth, frames, panes } = floor;
+  mark('Swing_Boarding_Platform', 'Steel rims, radial deck supports and solid stair landing');
+  for (const part of frames)
+    sector(part.r, part.R, part.a, part.b, top - part.depth, part.depth, part.landing ? landingColor : frame);
+  for (const underside of [false, true]) {
+    const y = underside ? top - depth : top;
+    mark(underside ? 'Swing_Boarding_Platform_Glazing_Soffit' : 'Swing_Boarding_Platform_Glazing',
+      underside ? 'Diffusing underside of the boarding deck glazing' : 'Flush frosted boarding deck panels');
+    for (const { r, R, a, b } of panes) {
+      // Use the frame's arc stations so every glass edge shares the same chords.
+      const angles = coreBoundaryAngles(null, a, b);
+      for (let i = 0; i < angles.length - 1; i++) {
+        const start = angles[i], end = angles[i + 1],
+          points = [ringPoint(r, start, y), ringPoint(R, start, y), ringPoint(R, end, y), ringPoint(r, end, y)];
+        quad(...(underside ? points : points.reverse()), tint, glass, 0.45);
+      }
+    }
+  }
+}
+
 function drawSwingAboveRoof(b, m, assembly = false) {
   const { mark, sector, ringPoint, quad, line, glass, box } = b,
     { glassGuard, curvedGlassGuard } = glassGuards(b,true),
@@ -2361,18 +2386,7 @@ function drawSwingAboveRoof(b, m, assembly = false) {
     rr = m.r;
   const platform = rgb('#e4d6b7');
   const pitch = ride.roofPitch;
-  mark('Swing_Boarding_Platform');
-  // Lap the glass and mast joints so adjacent tessellated rings have a continuous seal.
-  const lap = pitch?.stairs ? 0.06 : 0;
-  sector(
-    ride.towerRadius - lap,
-    ride.platformRadius + lap,
-    0,
-    TAU,
-    ride.roofLevel - 0.2,
-    0.36,
-    platform
-  );
+  drawSwingBoardingFloor(b, ride, m.circulation, platform);
   const bridge = (rr + ride.platformRadius) / 2,
     aBridge = m.circulation.bridgeAngle;
   if (pitch?.stairs) {
@@ -2414,6 +2428,7 @@ function drawSwingAboveRoof(b, m, assembly = false) {
     }
   } else {
     // Saved material studies with the original flat roof retain their boarding bridge.
+    mark('Swing_Boarding_Platform');
     box(
       bridge * Math.cos(aBridge),
       ride.roofLevel,

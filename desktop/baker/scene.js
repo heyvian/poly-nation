@@ -176,7 +176,8 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
   const under = (layer, kind, vertices, i) => {
     if (layer === 'Swing_Boarding_Stairs') return false;
     if (layer === 'Climbing_Atrium_Belay_Deck_Surface') return kind === 'solid';
-    if (layer === 'Assembly_Atrium_Walkway_Glass') return vertices[i+4] > .55;
+    if (layer === 'Assembly_Atrium_Walkway_Glass' || layer === 'Swing_Boarding_Platform_Glazing')
+      return vertices[i+4] > .55;
     if (kind === 'solid' && /_Bridge_Gathering_(?:Table|Tray)$/.test(layer)) return true;
     if (/^(?:Site canal ice|Site_Public_Canal_Ice_Access|Site_Infinite_Rinse_Winter_Practice_Ice)$/.test(layer))
       return vertices[i+4] > 0.55;

@@ -86,7 +86,7 @@ The designer sketched three curved cross-laminated timber panels around the fixe
 
 ### Pitched glass roof and two-storey pavilions
 
-The designer raised the greenhouse ridge by up to about two storeys and used occasional second storeys on the rooftop shops to vary the skyline. The swing boarding platform completes the glazed roof at the mast. Steel side trusses bear at the public roof and boarding rim, carrying the stair above the panes. A sealed curb meets the glass below the platform. Both storeys of an enclosed shop count toward the area cap.
+The designer raised the greenhouse ridge by up to about two storeys and used occasional second storeys on the rooftop shops to vary the skyline. The swing boarding platform completes the glazed roof at the mast. Flush, frosted laminated glass panels diffuse daylight into the atrium. Their short sides bear on a schematic steel grid of radial ribs and ring members, with a solid landing at the top of the stair. Steel side trusses bear at the public roof and boarding rim, carrying the stair above the canopy panes. A sealed curb meets the canopy glass below the platform. Both storeys of an enclosed shop count toward the area cap.
 
 ## A stable core. A changing periphery.
 
