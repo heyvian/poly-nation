@@ -46,16 +46,17 @@ def stock_preset(directory, name):
     return merged
 
 
-def write_presets(work, profiles, process):
-    names = [('machine', 'Bambu Lab X1 Carbon 0.4 nozzle'),
-             ('process', process)]
-    names.extend(('filament', preset) for preset, _ in MATERIALS.values())
+def write_presets(work, profiles, process, stock_defaults):
+    machine = stock_preset(profiles / 'machine', 'Bambu Lab X1 Carbon 0.4 nozzle')
+    filaments = machine['default_filament_profile'] if stock_defaults else [preset for preset, _ in MATERIALS.values()]
+    presets = [machine, stock_preset(profiles / 'process', process)]
+    presets.extend(stock_preset(profiles / 'filament', name) for name in filaments)
     paths = []
-    for index, (kind, name) in enumerate(names):
+    for index, preset in enumerate(presets):
         path = work / f'preset-{index}.json'
-        path.write_text(json.dumps(stock_preset(profiles / kind, name)))
+        path.write_text(json.dumps(preset))
         paths.append(str(path))
-    return ';'.join(paths[:2]), ';'.join(paths[2:])
+    return ';'.join(paths[:2]), ';'.join(paths[2:]), filaments
 
 
 def orient_part(data, degrees):
@@ -94,7 +95,7 @@ def object_options(part, allowance, support_parts):
     return {}
 
 
-def create_layout(kit, work, plate_schedule, material_filter, support_parts, object_settings=True):
+def create_layout(kit, work, plate_schedule, material_filter, support_parts, object_settings=True, stock_defaults=False):
     parts = {}
     plates = defaultdict(list)
     groups = defaultdict(list)
@@ -119,7 +120,7 @@ def create_layout(kit, work, plate_schedule, material_filter, support_parts, obj
             number = local_numbers[int(row['plate'])]
             if part in parts:
                 raise ValueError(f'{part} appears on more than one print bed')
-            material = list(MATERIALS).index(row['material']) + 1
+            material = 1 if stock_defaults else list(MATERIALS).index(row['material']) + 1
             mesh, low = orient_part(archive.read(part_files[part]), float(row['rotation_degrees']))
             target = [float(row['x_min_mm']), float(row['y_min_mm']), 0]
             x, y, z = (round(a - b, 7) for a, b in zip(target, low))
@@ -174,7 +175,7 @@ def model_locations(archive):
                                  for index, axis in enumerate('xyz')]
 
 
-def finish_project(raw, destination, expected, process):
+def finish_project(raw, destination, expected, process, filaments, stock_defaults):
     with ZipFile(raw) as source:
         if any(name.lower().endswith(('.gcode', '.bgcode')) for name in source.namelist()):
             raise ValueError('Expected an editable project without printer G-code')
@@ -183,19 +184,20 @@ def finish_project(raw, destination, expected, process):
             raise ValueError('Bambu Studio did not preserve the X1 Carbon 0.4 mm nozzle profile')
         if settings['print_settings_id'] != process:
             raise ValueError(f'Bambu Studio did not preserve the requested process: {process}')
-        if settings['filament_settings_id'] != [preset for preset, _ in MATERIALS.values()]:
-            raise ValueError('Bambu Studio did not preserve the three filament profiles')
-        slots = len(MATERIALS)
-        settings['filament_colour'] = [colour for _, colour in MATERIALS.values()]
-        flush = settings['flush_volumes_matrix']
-        width = math.isqrt(len(flush))
-        if width * width != len(flush) or width < slots:
-            raise ValueError('Unexpected flush matrix in the stock Bambu Studio profile')
-        settings['flush_volumes_matrix'] = [flush[row * width + column] for row in range(slots) for column in range(slots)]
-        settings['flush_volumes_vector'] = settings['flush_volumes_vector'][:2 * slots]
-        settings['filament_map'] = ['1'] * slots
-        settings['filament_map_2'] = ['1'] * slots
-        settings['filament_is_mixed'] = ['0'] * slots
+        if settings['filament_settings_id'] != filaments:
+            raise ValueError('Bambu Studio did not preserve the selected filament profiles')
+        if not stock_defaults:
+            slots = len(filaments)
+            settings['filament_colour'] = [colour for _, colour in MATERIALS.values()]
+            flush = settings['flush_volumes_matrix']
+            width = math.isqrt(len(flush))
+            if width * width != len(flush) or width < slots:
+                raise ValueError('Unexpected flush matrix in the stock Bambu Studio profile')
+            settings['flush_volumes_matrix'] = [flush[row * width + column] for row in range(slots) for column in range(slots)]
+            settings['flush_volumes_vector'] = settings['flush_volumes_vector'][:2 * slots]
+            settings['filament_map'] = ['1'] * slots
+            settings['filament_map_2'] = ['1'] * slots
+            settings['filament_is_mixed'] = ['0'] * slots
         model = ET.fromstring(source.read('Metadata/model_settings.config'))
         plate_numbers = {metadata(item, 'object_id').get('value'): int(metadata(plate, 'plater_id').get('value'))
                          for plate in model.findall('plate') for item in plate.findall('model_instance')}
@@ -215,8 +217,9 @@ def finish_project(raw, destination, expected, process):
             actual.add(part)
         if actual != expected.keys() or len(model.findall('object')) != len(expected):
             raise ValueError('Bambu Studio did not preserve every part exactly once')
-        replacements = {'Metadata/project_settings.config': json.dumps(settings, indent=2),
-                        'Metadata/model_settings.config': ET.tostring(model, encoding='utf-8', xml_declaration=True)}
+        replacements = {'Metadata/model_settings.config': ET.tostring(model, encoding='utf-8', xml_declaration=True)}
+        if not stock_defaults:
+            replacements['Metadata/project_settings.config'] = json.dumps(settings, indent=2)
         with ZipFile(destination, 'w', compression=ZIP_DEFLATED, compresslevel=5) as target:
             for name in source.namelist():
                 target.writestr(name, replacements[name] if name in replacements else source.read(name))
@@ -301,6 +304,8 @@ def main():
                         help='Allow snug support to start on this part as well as the bed')
     parser.add_argument('--no-object-settings', action='store_true',
                         help='Leave process settings at the project preset for every object')
+    parser.add_argument('--stock-defaults', action='store_true',
+                        help='Use the stock printer and filament defaults with the selected process and no per-object overrides')
     parser.add_argument('--layout-only', action='store_true',
                         help='Export the kit placements as one settings-free geometry 3MF per plate in a ZIP')
     parser.add_argument('--check-plate', type=int, action='append', default=[], help='Slice this kit plate after reopening the project')
@@ -316,7 +321,7 @@ def main():
         return
     if not args.profiles:
         parser.error('--profiles is required for a native Bambu Studio project')
-    if args.no_object_settings and args.support_part:
+    if (args.no_object_settings or args.stock_defaults) and args.support_part:
         parser.error('--support-part assigns object settings and requires an export that keeps settings')
     executable = shutil.which(args.bambu_studio)
     if not executable:
@@ -324,15 +329,16 @@ def main():
     with tempfile.TemporaryDirectory(prefix='poly-nation-bambu-') as directory:
         work = Path(directory)
         layout, expected, local_numbers = create_layout(args.kit, work, args.plate_schedule, args.material, set(args.support_part),
-                                                        object_settings=not args.no_object_settings)
-        settings, filaments = write_presets(work, args.profiles, args.process)
+                                                        object_settings=not (args.no_object_settings or args.stock_defaults),
+                                                        stock_defaults=args.stock_defaults)
+        settings, filament_paths, filaments = write_presets(work, args.profiles, args.process, args.stock_defaults)
         config = work / 'config'
         raw = work / 'native.3mf'
         run_bambu(executable, config, ['--load-assemble-list', layout, '--arrange', '0', '--load-settings', settings,
-                                      '--load-filaments', filaments, '--metadata-name', 'Title', '--metadata-value', output.stem,
+                                      '--load-filaments', filament_paths, '--metadata-name', 'Title', '--metadata-value', output.stem,
                                       '--export-3mf', raw.name, '--outputdir', work])
         finished = work / 'project.3mf'
-        finish_project(raw, finished, expected, args.process)
+        finish_project(raw, finished, expected, args.process, filaments, args.stock_defaults)
         run_bambu(executable, config, ['--info', '--arrange', '0', '--outputdir', work, finished])
         checks = sorted(local_numbers) if args.check_all else sorted(set(args.check_plate))
         times = []

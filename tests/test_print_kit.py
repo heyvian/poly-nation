@@ -292,6 +292,32 @@ def verify_layout_only_plates(package):
                     near_dimensions([min(coords), max(coords)], [row[f'{axis}_min_mm'], row[f'{axis}_max_mm']], obj.get('name'))
 
 
+def verify_stock_section_project(path, package):
+    expected = {row['part_id']: int(row['plate']) for row in DictReader(StringIO(package.read('plates.csv').decode()))}
+    with ZipFile(path) as native:
+        settings = json.loads(native.read('Metadata/project_settings.config'))
+        assert settings['printer_settings_id'] == 'Bambu Lab X1 Carbon 0.4 nozzle'
+        assert settings['print_settings_id'] == '0.28mm Extra Draft @BBL X1C'
+        assert settings['filament_settings_id'] == ['Bambu PLA Basic @BBL X1C']
+        assert settings['brim_type'] == 'auto_brim' and settings['enable_support'] == '0'
+        assert not any(name.endswith(('.gcode', '.bgcode')) for name in native.namelist())
+        model = ET.fromstring(native.read('Metadata/model_settings.config'))
+        plates = model.findall('plate')
+        assert len(plates) == 15
+        parts = {}
+        for obj in model.findall('object'):
+            options = {item.get('key'): item.get('value') for item in obj.findall('metadata')}
+            assert set(options) <= {None, 'name', 'extruder'} and options['extruder'] == '1'
+            for mesh in obj.findall('part'):
+                assert all(item.get('key') in ('name', 'matrix') or item.get('key', '').startswith('source_')
+                           for item in mesh.findall('metadata'))
+            parts[obj.get('id')] = options['name']
+        actual = {parts[entry.find('metadata[@key="object_id"]').get('value')]:
+                  int(plate.find('metadata[@key="plater_id"]').get('value'))
+                  for plate in plates for entry in plate.findall('model_instance')}
+        assert actual == expected and len(parts) == len(expected)
+
+
 def verify_prepared_x1c(root):
     for variant, track_limit in [('section', 11), ('full', 18)]:
         path = root / 'assets' / 'print-kits' / f'poly-nation-609-1-200-{variant}.zip'
@@ -315,6 +341,7 @@ def verify_prepared_x1c(root):
             verify_plates(package, parts, curated=True)
             if variant == 'section':
                 verify_layout_only_plates(package)
+                verify_stock_section_project(path.with_suffix('.3mf'), package)
                 continue
             projects = [name for name in package.namelist() if name.endswith('.3mf')]
             printed = set()

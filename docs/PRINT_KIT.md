@@ -10,11 +10,11 @@ The full and canal section kits are laid out for the Bambu X1 Carbon. The core s
 - The wood filament covers the internal atrium walls, lower mast, bridges, canal-cut floor and pools. The basin feet sit in 0.60 mm deep recesses in the floor.
 - The silver silk filament covers the gantry, rails and supports, glazing frames and hollow upper mast. The upper mast prints as two complete 208.55 mm tubes. The curved track runs print upside down with their piers attached and the tread on the bed. The plates reserve 3 mm for a brim. V-shaped ends register the remaining track seams. The pitched atrium roof frame prints as one piece, eave-down, with support from the bed.
 
-[Canal section kit with settings-free 3MF layouts](../assets/print-kits/poly-nation-609-1-200-section.zip) · [Full kit](../assets/print-kits/poly-nation-609-1-200-full.zip)
+[All 15 section plates in one Bambu Studio project](../assets/print-kits/poly-nation-609-1-200-section.3mf) · [Canal section ZIP](../assets/print-kits/poly-nation-609-1-200-section.zip) · [Full kit](../assets/print-kits/poly-nation-609-1-200-full.zip)
 
-The section ZIP includes 15 geometry-only 3MFs, one per plate, so you can select your own printer, filament, and process settings. The layouts use projected part outlines and leave room for the cutter exclusion. The ZIP kits also include an assembly PDF, individual and arranged STLs, and 1:1 laser-cut glazing templates.
+The section project opens all 15 plates together with the stock Bambu X1 Carbon 0.4 mm profile, 0.28 mm Extra Draft process, and the printer's default PLA Basic slot. Each object inherits the project settings. The section ZIP includes the same placements as separate geometry-only 3MFs, plus the assembly PDF, individual and arranged STLs, and 1:1 laser-cut glazing templates.
 
-The section uses twelve ring plates, one wood plate, and two silver plates. Import one layout at a time in Bambu Studio. If an import is centered automatically, `layouts/plate-centers.csv` lists the original XY center of the selected parts. The 44-plate full kit includes two native projects.
+The section uses twelve ring plates, one wood plate, and two silver plates. When importing separate layouts from the ZIP, `layouts/plate-centers.csv` lists the original XY center of each layout. The 44-plate full kit includes two native projects.
 
 Under **Model**, choose **Section model** for a printable half-model. Choose the atrium cut or its perpendicular and select which half to keep. The generator closes the cut faces and keeps floor and wall assemblies facing floor-down. A fitted canal dock helps locate the atrium cut and supplies the canal stair and lower deck. The prepared 609 section displays a static gantry on its tracks.
 

@@ -2,6 +2,7 @@
 
 ## Compact section plates
 
+- Open all 15 section beds in a single Bambu Studio project using the stock X1 Carbon and 0.28 mm Extra Draft presets, with each part inheriting the project defaults.
 - Fit the 1:200 section wood parts on one plate and the silver parts on two. The section download includes individual geometry-only 3MF plate layouts with editable, named parts.
 
 ## Web X1 Carbon print kits
