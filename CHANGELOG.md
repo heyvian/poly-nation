@@ -1,5 +1,9 @@
 # Changelog
 
+## Compact section plates
+
+- Fit the 1:200 section wood parts on one plate and the silver parts on two. The section download includes individual geometry-only 3MF plate layouts with editable, named parts.
+
 ## Web X1 Carbon print kits
 
 - Arrange the 1:200 canal section and full 609 kits on X1 Carbon plates. Print longer gantry track runs upside down with integrated piers and keyed seams. Fit two complete upper mast tubes on separate beds.

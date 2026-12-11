@@ -10,11 +10,11 @@ The full and canal section kits are laid out for the Bambu X1 Carbon. The core s
 - The wood filament covers the internal atrium walls, lower mast, bridges, canal-cut floor and pools. The basin feet sit in 0.60 mm deep recesses in the floor.
 - The silver silk filament covers the gantry, rails and supports, glazing frames and hollow upper mast. The upper mast prints as two complete 208.55 mm tubes. The curved track runs print upside down with their piers attached and the tread on the bed. The plates reserve 3 mm for a brim. V-shaped ends register the remaining track seams. The pitched atrium roof frame prints as one piece, eave-down, with support from the bed.
 
-[Bambu Studio section project](../assets/print-kits/poly-nation-609-1-200-section.3mf) · [Canal section kit](../assets/print-kits/poly-nation-609-1-200-section.zip) · [Full kit](../assets/print-kits/poly-nation-609-1-200-full.zip)
+[Canal section kit with settings-free 3MF layouts](../assets/print-kits/poly-nation-609-1-200-section.zip) · [Full kit](../assets/print-kits/poly-nation-609-1-200-full.zip)
 
-Open the prepared 3MF in Bambu Studio using the X1 Carbon 0.4 mm nozzle and 0.28 mm Extra Draft presets. The layouts use actual projected part outlines, with room for brims and the cutter exclusion. The ZIP kits also include an assembly PDF, individual and arranged STLs, and 1:1 laser-cut glazing templates.
+The section ZIP includes 15 geometry-only 3MFs, one per plate, so you can select your own printer, filament, and process settings. The layouts use projected part outlines and leave room for the cutter exclusion. The ZIP kits also include an assembly PDF, individual and arranged STLs, and 1:1 laser-cut glazing templates.
 
-The section has one 21-plate project with a Bambu Studio estimate of 54 h 8 min. The 44-plate full kit estimates 93 h 49 min and includes two projects because the tested Bambu Studio version supports up to 36 plates in a project. Both estimates include printer startup on each plate. One upper mast tube fits inside the full roof frame's opening, with more than 22 mm between the tested support and mast brim paths.
+The section uses twelve ring plates, one wood plate, and two silver plates. Import one layout at a time in Bambu Studio. If an import is centered automatically, `layouts/plate-centers.csv` lists the original XY center of the selected parts. The 44-plate full kit includes two native projects.
 
 Under **Model**, choose **Section model** for a printable half-model. Choose the atrium cut or its perpendicular and select which half to keep. The generator closes the cut faces and keeps floor and wall assemblies facing floor-down. A fitted canal dock helps locate the atrium cut and supplies the canal stair and lower deck. The prepared 609 section displays a static gantry on its tracks.
 

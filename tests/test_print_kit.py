@@ -221,8 +221,7 @@ def verify_plates(package, parts, curated=False):
             left, bottom, right, top = box
             pad = float(row['extra_clearance_mm'])
             if row['part_id'].startswith('mast-section-'):
-                neighbors = {item['part_id'] for item in rows if item is not row}
-                assert pad == 8 and (not neighbors or curated and neighbors == {'atrium-roof-frame'}), name
+                assert pad == 8 and (curated or len(rows) == 1), name
             if row.get('part_assembly_group', row['assembly_group']) == 'Water slide':
                 assert pad == 4, name
             assert min(left, bottom) - pad >= BED_BORDER_MM - BED_TOLERANCE_MM, (name, box)
@@ -234,8 +233,13 @@ def verify_plates(package, parts, curated=False):
             rectangles.append((*box, pad))
             span = [source['bed_x_mm'], source['bed_y_mm']]
             rotation = float(row['rotation_degrees'])
-            assert rotation % 90 == 0, row
-            if rotation % 180:
+            assert isfinite(rotation) and (curated or rotation % 90 == 0), row
+            if rotation % 90:
+                original, _ = read_stl(package.read(source['file']), row['part_id'])
+                c, s = cos(rotation * pi / 180), sin(rotation * pi / 180)
+                u, v = zip(*[(c * x - s * y, s * x + c * y) for x, y, _ in original])
+                span = [max(u) - min(u), max(v) - min(v)]
+            elif rotation % 180:
                 span.reverse()
             near_dimensions([right - left, top - bottom], span, row['part_id'])
         xs, ys, _ = zip(*vertices)
@@ -250,6 +254,42 @@ def verify_plates(package, parts, curated=False):
             dx = (256 - bounds[0] - bounds[2]) / 2
             dy = (256 - bounds[1] - bounds[3]) / 2
             assert abs(dx) <= BED_TOLERANCE_MM and abs(dy) <= BED_TOLERANCE_MM, name
+
+
+def verify_layout_only_plates(package):
+    rows_by_plate = defaultdict(list)
+    for row in DictReader(StringIO(package.read('plates.csv').decode())):
+        rows_by_plate[int(row['plate'])].append(row)
+    assert set(rows_by_plate) == set(range(1, 16))
+    plate_counts = defaultdict(int)
+    for rows in rows_by_plate.values():
+        materials = {row['material'] for row in rows}
+        assert len(materials) == 1
+        plate_counts[next(iter(materials))] += 1
+    assert plate_counts == {'Ring filament': 12, 'Wood filament': 1, 'Silver silk filament': 2}
+    layout_index = list(DictReader(StringIO(package.read('layouts/plate-centers.csv').decode())))
+    assert len(layout_index) == len(rows_by_plate)
+    assert {int(item['plate']) for item in layout_index} == rows_by_plate.keys()
+    ns = {'m': 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'}
+    for item in layout_index:
+        expected = {row['part_id']: row for row in rows_by_plate[int(item['plate'])]}
+        with ZipFile(BytesIO(package.read(item['file']))) as layout:
+            assert set(layout.namelist()) == {'[Content_Types].xml', '_rels/.rels', '3D/3dmodel.model'}
+            model = ET.fromstring(layout.read('3D/3dmodel.model'))
+            assert model.get('unit') == 'millimeter'
+            objects = {obj.get('id'): obj for obj in model.findall('m:resources/m:object', ns)}
+            builds = model.findall('m:build/m:item', ns)
+            assert len(objects) == len(builds) == len(expected)
+            assert {objects[entry.get('objectid')].get('name') for entry in builds} == expected.keys()
+            for entry in builds:
+                obj = objects[entry.get('objectid')]
+                row = expected[obj.get('name')]
+                transform = list(map(float, entry.get('transform').split()))
+                assert transform[:9] == [1, 0, 0, 0, 1, 0, 0, 0, 1]
+                verts = obj.findall('m:mesh/m:vertices/m:vertex', ns)
+                for axis, offset in zip('xy', transform[9:]):
+                    coords = [float(vertex.get(axis)) + offset for vertex in verts]
+                    near_dimensions([min(coords), max(coords)], [row[f'{axis}_min_mm'], row[f'{axis}_max_mm']], obj.get('name'))
 
 
 def verify_prepared_x1c(root):
@@ -273,10 +313,10 @@ def verify_prepared_x1c(root):
             plate_rows = DictReader(StringIO(package.read('plates.csv').decode()))
             assert all(float(row['extra_clearance_mm']) == 3 for row in plate_rows if row['part_id'] in tracks)
             verify_plates(package, parts, curated=True)
-            projects = [name for name in package.namelist() if name.endswith('.3mf')]
             if variant == 'section':
-                assert len(projects) == 1
-                assert path.with_suffix('.3mf').read_bytes() == package.read(projects[0])
+                verify_layout_only_plates(package)
+                continue
+            projects = [name for name in package.namelist() if name.endswith('.3mf')]
             printed = set()
             for project in projects:
                 with ZipFile(BytesIO(package.read(project))) as native:
@@ -294,6 +334,8 @@ def verify_prepared_x1c(root):
                         names.add(name)
                         if name in tracks:
                             assert options['enable_support'] == '0', name
+                        if name.startswith('mast-section-upper-'):
+                            assert float(options['brim_width']) == 8 and options['enable_support'] == '0', name
                         if name in ('core-level-1-1', 'atrium-roof-frame'):
                             assert options['enable_support'] == '1', name
                             assert options['support_on_build_plate_only'] == ('1' if name == 'atrium-roof-frame' else '0'), name

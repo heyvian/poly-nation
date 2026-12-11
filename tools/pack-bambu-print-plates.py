@@ -10,7 +10,7 @@ from csv import DictReader, DictWriter
 from dataclasses import dataclass, field
 from io import StringIO
 import json
-from math import ceil, floor, sqrt
+from math import ceil, cos, floor, isfinite, radians, sin, sqrt
 from pathlib import Path
 import re
 from struct import pack as encode_count, unpack_from
@@ -33,7 +33,7 @@ STL_RECORD = np.dtype([('normal', '<f4', 3), ('vertices', '<f4', (3, 3)), ('flag
 
 @dataclass
 class Heading:
-    angle: int
+    angle: float
     width: float
     depth: float
     brim: object
@@ -76,9 +76,15 @@ def stl_projection(data):
 
 
 def heading(geometry, dimensions, angle, allowance, pitch, gap):
-    width, depth = dimensions[:2] if angle % 180 == 0 else dimensions[1::-1]
-    shift_x, shift_y = [(0, 0), (width, 0), (width, depth), (0, depth)][angle // 90]
-    outline = translate(rotate(geometry, angle, origin=(0, 0)), shift_x, shift_y)
+    outline = rotate(geometry, angle, origin=(0, 0))
+    if angle % 90 == 0:
+        width, depth = dimensions[:2] if angle % 180 == 0 else dimensions[1::-1]
+        shift_x, shift_y = [(0, 0), (width, 0), (width, depth), (0, depth)][int(angle // 90) % 4]
+    else:
+        left, bottom, right, top = outline.bounds
+        width, depth = right - left, top - bottom
+        shift_x, shift_y = -left, -bottom
+    outline = translate(outline, shift_x, shift_y)
     brim = outline.buffer(allowance, quad_segs=8) if allowance else outline
     padded = brim.buffer(gap / 2, quad_segs=8)
     # Mark any raster cell whose square could intersect the exact footprint.
@@ -233,6 +239,38 @@ def verify(plates, source, gap):
     return closest
 
 
+def import_layout(source, layout, pitch, gap):
+    """Validate an explicit layout with the same brim envelopes as automatic placements."""
+    base_rows = {row['part_id']: row for row in DictReader(StringIO(source.read('plates.csv').decode('utf-8-sig')))}
+    files = {row['id']: row['file'] for row in DictReader(StringIO(source.read('parts.csv').decode('utf-8-sig')))}
+    with layout.open(encoding='utf-8-sig', newline='') as handle:
+        placements = list(DictReader(handle))
+    if Counter(row['part_id'] for row in placements) != Counter(files.keys()) or base_rows.keys() != files.keys():
+        raise ValueError('A layout must place each kit part exactly once.')
+    grouped, parts = {}, []
+    for placement in placements:
+        name = placement['part_id']
+        row = base_rows[name]
+        number = int(placement['plate'])
+        x, y, angle = (float(placement[key]) for key in ('x_min_mm', 'y_min_mm', 'rotation_degrees'))
+        if number < 1 or not all(isfinite(value) for value in (x, y, angle)):
+            raise ValueError(f'Invalid plate or pose for {name}.')
+        size, geometry = stl_projection(source.read(files[name]))
+        face = heading(geometry, size, angle % 360, float(row['extra_clearance_mm']), pitch, gap)
+        family = row.get('part_assembly_group', row['assembly_group'])
+        part = Part(row, (face,), face.area, family, False)
+        plate = grouped.setdefault(number, Plate(row['material'], False, None))
+        plate.parts.append((part, face, x, y))
+        plate.families[family] += 1
+        parts.append(part)
+    if sorted(grouped) != list(range(1, len(grouped) + 1)):
+        raise ValueError('Plate numbers in a layout must be consecutive.')
+    plates = [grouped[number] for number in sorted(grouped)]
+    closest = verify(plates, parts, gap)
+    print(f'Imported layout: {len(plates)} plates, minimum gap {closest:.2f} mm', flush=True)
+    return plates
+
+
 def share_verified_roof_plate(plates, source, checked):
     roof = 'atrium-roof-frame'
     mast = 'mast-section-upper-01'
@@ -303,10 +341,16 @@ def plate_csv(rows):
 def transform_stl(data, x, y, angle):
     records = np.frombuffer(data, dtype=STL_RECORD, offset=84).copy()
     normals, vertices = records['normal'], records['vertices']
-    signs = ((1, 1), (-1, 1), (-1, -1), (1, -1))[angle // 90]
-    axes = [1, 0] if angle % 180 else [0, 1]
-    normals[:, :2] = normals[:, axes] * signs
-    xy = vertices[:, :, axes].astype(np.float64) * signs
+    if angle % 90 == 0:
+        signs = ((1, 1), (-1, 1), (-1, -1), (1, -1))[int(angle // 90) % 4]
+        axes = [1, 0] if angle % 180 else [0, 1]
+        normals[:, :2] = normals[:, axes] * signs
+        xy = vertices[:, :, axes].astype(np.float64) * signs
+    else:
+        theta = radians(angle)
+        rotation = np.array([[cos(theta), sin(theta)], [-sin(theta), cos(theta)]])
+        normals[:, :2] = normals[:, :2] @ rotation
+        xy = vertices[:, :, :2].astype(np.float64) @ rotation
     vertices[:, :, :2] = xy - xy.min(axis=(0, 1)) + [x, y]
     return records
 
@@ -347,6 +391,7 @@ def main():
     cli.add_argument('kit', type=Path)
     cli.add_argument('output', type=Path)
     cli.add_argument('--archive', type=Path, help='also write the kit ZIP with matching arranged STLs')
+    cli.add_argument('--layout-csv', type=Path, help='validate and reuse this explicit plate placement schedule')
     cli.add_argument('--pitch', type=float, default=2)
     cli.add_argument('--gap', type=float, default=9)
     cli.add_argument('--try-all-orders', action='store_true')
@@ -359,21 +404,28 @@ def main():
     paths = [args.kit.resolve(), args.output.resolve()]
     if args.archive:
         paths.append(args.archive.resolve())
+    if args.layout_csv:
+        paths.append(args.layout_csv.resolve())
     if len(set(paths)) != len(paths):
         cli.error('Use distinct paths for the input kit, output CSV, and optional output ZIP.')
     pitches = [args.pitch, 1.5] if args.fine_pass and args.pitch > 1.5 else [args.pitch]
     orders = ('weighted', 'area', 'span') if args.try_all_orders else ('weighted',)
     with ZipFile(args.kit) as source:
         best = None
-        for pitch in pitches:
-            parts = list(load_parts(source, pitch, args.gap))
-            for order in orders:
-                plates = pack(parts, pitch, order)
-                closest = verify(plates, parts, args.gap)
-                print(f'{pitch:g} mm, {order}:', len(plates), dict(Counter(p.material for p in plates)),
-                      f'minimum gap {closest:.2f} mm', flush=True)
-                if best is None or len(plates) < len(best):
-                    best = plates
+        if args.layout_csv:
+            if args.verified_roof_mast:
+                cli.error('Place the roof and mast directly in the explicit layout.')
+            best = import_layout(source, args.layout_csv, args.pitch, args.gap)
+        else:
+            for pitch in pitches:
+                parts = list(load_parts(source, pitch, args.gap))
+                for order in orders:
+                    plates = pack(parts, pitch, order)
+                    closest = verify(plates, parts, args.gap)
+                    print(f'{pitch:g} mm, {order}:', len(plates), dict(Counter(p.material for p in plates)),
+                          f'minimum gap {closest:.2f} mm', flush=True)
+                    if best is None or len(plates) < len(best):
+                        best = plates
         if args.verified_roof_mast:
             with ZipFile(args.verified_roof_mast) as checked:
                 best = share_verified_roof_plate(best, source, checked)

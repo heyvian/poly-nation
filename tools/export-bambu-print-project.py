@@ -94,7 +94,7 @@ def object_options(part, allowance, support_parts):
     return {}
 
 
-def create_layout(kit, work, plate_schedule, material_filter, support_parts):
+def create_layout(kit, work, plate_schedule, material_filter, support_parts, object_settings=True):
     parts = {}
     plates = defaultdict(list)
     groups = defaultdict(list)
@@ -125,9 +125,11 @@ def create_layout(kit, work, plate_schedule, material_filter, support_parts):
             x, y, z = (round(a - b, 7) for a, b in zip(target, low))
             file = work / (part + '.stl')
             file.write_bytes(mesh)
-            plates[number].append({'path': str(file), 'count': 1, 'filaments': [material],
-                                   'pos_x': [x], 'pos_y': [y], 'pos_z': [z],
-                                   'print_params': object_options(part, float(row.get('extra_clearance_mm') or 0), support_parts)})
+            item = {'path': str(file), 'count': 1, 'filaments': [material],
+                    'pos_x': [x], 'pos_y': [y], 'pos_z': [z]}
+            if object_settings:
+                item['print_params'] = object_options(part, float(row.get('extra_clearance_mm') or 0), support_parts)
+            plates[number].append(item)
             parts[part] = (number, material, target)
             family = row['assembly_group']
             if family not in groups[number]:
@@ -220,28 +222,109 @@ def finish_project(raw, destination, expected, process):
                 target.writestr(name, replacements[name] if name in replacements else source.read(name))
 
 
+def model_geometry(archive, part_files, rows):
+    model = ET.Element('model', {'unit': 'millimeter', 'xmlns': 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02'})
+    resources = ET.SubElement(model, 'resources')
+    build = ET.SubElement(model, 'build')
+    for number, row in enumerate(rows, 1):
+        name = row['part_id']
+        data, low = orient_part(archive.read(part_files[name]), float(row['rotation_degrees']))
+        shape = ET.SubElement(resources, 'object', {'id': str(number), 'type': 'model', 'name': name})
+        mesh = ET.SubElement(shape, 'mesh')
+        vertices, triangles = ET.SubElement(mesh, 'vertices'), ET.SubElement(mesh, 'triangles')
+        indices = {}
+        for facet in FACET.iter_unpack(data[84:]):
+            face = []
+            for offset in (3, 6, 9):
+                point = facet[offset:offset + 3]
+                if point not in indices:
+                    indices[point] = len(indices)
+                    ET.SubElement(vertices, 'vertex', dict(zip('xyz', map(str, point))))
+                face.append(indices[point])
+            ET.SubElement(triangles, 'triangle', dict(zip(('v1', 'v2', 'v3'), map(str, face))))
+        x, y = (float(row[key]) - low[i] for i, key in enumerate(('x_min_mm', 'y_min_mm')))
+        ET.SubElement(build, 'item', {'objectid': str(number), 'transform': f'1 0 0 0 1 0 0 0 1 {x} {y} {-low[2]}'})
+    return ET.tostring(model, encoding='utf-8', xml_declaration=True)
+
+
+def write_layout_plates(kit, destination, material_filter):
+    """Write one standards-based, settings-free geometry 3MF per bed."""
+    types = '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' \
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' \
+            '<Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>' \
+            '</Types>'
+    relationship = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' \
+                   '<Relationship Target="/3D/3dmodel.model" Id="rel-1" ' \
+                   'Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'
+    with ZipFile(kit) as archive:
+        part_files = {row['id']: row['file'] for row in csv_rows(archive, 'parts.csv')}
+        plates = defaultdict(list)
+        placed = set()
+        for row in csv_rows(archive, 'plates.csv'):
+            if material_filter and row['material'] not in material_filter:
+                continue
+            if not row['plate'] or row['part_id'] in placed:
+                raise ValueError('Every part needs one plate placement.')
+            placed.add(row['part_id'])
+            plates[int(row['plate'])].append(row)
+        if not plates or (not material_filter and placed != part_files.keys()):
+            raise ValueError('The schedule must place each kit part.')
+        with ZipFile(destination, 'w', compression=ZIP_DEFLATED, compresslevel=5) as output:
+            centers = io.StringIO()
+            schedule = csv.writer(centers)
+            schedule.writerow(('plate', 'file', 'layout_center_x_mm', 'layout_center_y_mm'))
+            for plate, rows in sorted(plates.items()):
+                name = f'layouts/{Path(rows[0]["file"]).with_suffix(".3mf").name}'
+                geometry = io.BytesIO()
+                with ZipFile(geometry, 'w', compression=ZIP_DEFLATED, compresslevel=5) as plate_file:
+                    plate_file.writestr('[Content_Types].xml', types)
+                    plate_file.writestr('_rels/.rels', relationship)
+                    plate_file.writestr('3D/3dmodel.model', model_geometry(archive, part_files, rows))
+                output.writestr(name, geometry.getvalue(), compress_type=0)
+                x, y = ((min(float(row[f'{axis}_min_mm']) for row in rows)
+                         + max(float(row[f'{axis}_max_mm']) for row in rows)) / 2 for axis in 'xy')
+                schedule.writerow((plate, name, f'{x:.3f}', f'{y:.3f}'))
+            output.writestr('layouts/plate-centers.csv', centers.getvalue())
+    print(f'{destination}: {len(placed)} named parts on {len(plates)} settings-free plate files')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('kit', type=Path, help='Poly Nation kit ZIP containing parts.csv and plates.csv')
-    parser.add_argument('output', type=Path, help='Destination Bambu Studio 3MF')
+    parser.add_argument('output', type=Path, help='Destination Bambu Studio 3MF or layout-only ZIP')
     parser.add_argument('--bambu-studio', default='bambu-studio', help='Bambu Studio executable or launcher')
-    parser.add_argument('--profiles', type=Path, required=True, help='Bambu Studio resources/profiles/BBL directory')
+    parser.add_argument('--profiles', type=Path, help='Bambu Studio resources/profiles/BBL directory')
     parser.add_argument('--process', default=EXTRA_DRAFT, help='Bambu Studio X1 Carbon process preset')
     parser.add_argument('--plate-schedule', type=Path, help='Use this repacked plates.csv instead of the schedule in the ZIP')
     parser.add_argument('--material', action='append', choices=MATERIALS, help='Restrict this project to the named kit filament')
     parser.add_argument('--support-part', '--model-support-part', action='append', default=[],
                         help='Allow snug support to start on this part as well as the bed')
+    parser.add_argument('--no-object-settings', action='store_true',
+                        help='Leave process settings at the project preset for every object')
+    parser.add_argument('--layout-only', action='store_true',
+                        help='Export the kit placements as one settings-free geometry 3MF per plate in a ZIP')
     parser.add_argument('--check-plate', type=int, action='append', default=[], help='Slice this kit plate after reopening the project')
     parser.add_argument('--check-all', action='store_true', help='Slice every plate in the native project')
     parser.add_argument('--timings', type=Path, help='Write model and startup-inclusive times for the checked plates as CSV')
     args = parser.parse_args()
     output = args.output.resolve()
+    if args.layout_only:
+        if output.suffix.lower() != '.zip' or args.plate_schedule or args.check_plate or args.check_all or args.timings or args.support_part:
+            parser.error('--layout-only writes a ZIP from the kit schedule and carries geometry only')
+        output.parent.mkdir(parents=True, exist_ok=True)
+        write_layout_plates(args.kit, output, args.material)
+        return
+    if not args.profiles:
+        parser.error('--profiles is required for a native Bambu Studio project')
+    if args.no_object_settings and args.support_part:
+        parser.error('--support-part assigns object settings and requires an export that keeps settings')
     executable = shutil.which(args.bambu_studio)
     if not executable:
         parser.error(f'Bambu Studio executable not found: {args.bambu_studio}')
     with tempfile.TemporaryDirectory(prefix='poly-nation-bambu-') as directory:
         work = Path(directory)
-        layout, expected, local_numbers = create_layout(args.kit, work, args.plate_schedule, args.material, set(args.support_part))
+        layout, expected, local_numbers = create_layout(args.kit, work, args.plate_schedule, args.material, set(args.support_part),
+                                                        object_settings=not args.no_object_settings)
         settings, filaments = write_presets(work, args.profiles, args.process)
         config = work / 'config'
         raw = work / 'native.3mf'
