@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio 1.0.69
+
+- Use the lighter FSR spatial upscaler with temporal antialiasing in Ultra live views.
+
 ## Studio 1.0.68 and web
 
 - Fit warm ceiling diffusers in both lift cabs. The light follows the moving cab and illuminates its lining, floor and doors.

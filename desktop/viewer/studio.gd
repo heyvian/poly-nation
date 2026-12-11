@@ -384,8 +384,8 @@ func _update_render_scale() -> void:
 	elif upscale:
 		scale = clampf(sqrt(ULTRA_PIXELS/pixels),.35,.85)
 	var viewport := get_viewport()
-	viewport.use_taa = not smooth and not upscale
-	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if upscale else Viewport.SCALING_3D_MODE_BILINEAR
+	viewport.use_taa = not smooth
+	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if upscale else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale = scale
 	viewport.msaa_3d = Viewport.MSAA_DISABLED
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if smooth else Viewport.SCREEN_SPACE_AA_DISABLED
@@ -1206,7 +1206,7 @@ func _verify_ultra_profile() -> bool:
 	_quality(2)
 	var viewport := get_viewport()
 	var live_ok := RenderingServer.get_rendering_device() == null or (
-		viewport.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR2 and viewport.scaling_3d_scale <= .851 and not viewport.use_taa)
+		viewport.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR and viewport.scaling_3d_scale <= .851 and viewport.use_taa)
 	var effects_ok := sky.sdfgi_enabled and sky.ssr_enabled and sun.directional_shadow_max_distance == 175.0
 	_toggle_photo()
 	var photo_ok := photo.active and viewport.scaling_3d_scale == 1.0 and viewport.use_taa \
