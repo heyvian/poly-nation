@@ -16,7 +16,7 @@ function coreLiftFloors(model, thickness) {
       underside = storey?.underside ?? model.roofPlan.y - (thickness ?? model.slabThickness ?? BUILD_SECTION.slabThickness),
       frame = craneFrame(null, q.end);
     if (depth < 1.25 || width < 1.24) return [];
-    const along = -depth / 2 - 0.04, paneWidth = Math.min(1, depth - 0.22),
+    const along = -depth / 2 - 0.04, paneWidth = 0.50,
       window = { along, width: paneWidth, start: q.end + Math.asin((along - paneWidth / 2) / q.r),
         end: q.end + Math.asin((along + paneWidth / 2) / q.r) };
     return [{ q, depth, width, radius, base, underside, window, opening: Math.min(1.34, width - 0.28),
@@ -69,7 +69,7 @@ function drawCoreLiftLanding(mesh, lift, height, rooftop) {
 
 function drawLiftGlassBlocks(mesh, { q, name, window, underside }, height) {
   const { start, end } = window, course = .24, joint = .012, r = q.r + .072,
-    columns = 4, pitch = (end - start) / columns, rows = Math.ceil(height / course),
+    columns = 2, pitch = (end - start) / columns, rows = Math.ceil(height / course),
     ring = (a,y) => mesh.ringPoint(r,a,underside+y),
     tint = ['#bed3ca','#b5cec6','#c5d7d0'].map(rgb), mortar = rgb('#a0afa8');
   mesh.mark('Assembly_Core_Lift_Glass_Block',name);

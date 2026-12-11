@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio 1.0.65 and web
+
+- Narrow the lift shaft glazing to a 0.5 m strip, two glass blocks across, with a matching opening in each moving cab.
+- Light the ring corridors and their approaches with closer-spaced warm-white diffusers.
+- Preserve the atrium's wall services and fitted guards through the canal cut. Widen the flush dock stair approach and join the landing and stair handrails.
+
 ## Studio 1.0.64 and web
 
 - Give atrium birds curved flights with changes in altitude and direct approaches to clear perches. Vary outdoor magpie flights and angle the birds as they climb or descend.

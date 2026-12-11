@@ -615,15 +615,15 @@ function drawCanalDockLanding(mesh, model, plan, portal, enclosed) {
   drawCanalDockConnector(mesh,model,plan,portal,deck,returnDeck);
   mesh.mark('Site_Canal_Atrium_Landing_Guards', 'Landing guard returns into the rail at the stair head');
   const entry = stair?.side ?? 1, closedSide = -entry*(half-.055), outerEnd = entry*(stair ? half : half-.055),
-    run = returnDeck ? [point(outerEnd,railOuter),returnDeck.guardEnd] :
+    run = returnDeck ? [returnDeck.guardEnd,point(outerEnd,railOuter)] :
       [point(closedSide,CANAL_ATRIUM_BANK_RAIL),point(closedSide,railOuter),point(outerEnd,railOuter)];
   if (!stair) run.push(point(outerEnd,CANAL_ATRIUM_BANK_RAIL));
-  drawTimberGuardRun(mesh,run,guardHeight,Boolean(returnDeck) || !stair);
+  if (stair?.run > .045) run.push(point(entry*(half+stair.run),railOuter,stair.dockLevel));
+  drawTimberGuardRun(mesh,run,guardHeight,true,{stairRise:stair ? stair.drop/stair.risers : 0});
   if (stair?.run > .045) {
-    const head = point(entry*half,railInner), start = point(entry*(half+Math.min(.19,stair.run)),.10);
-    const toe = point(entry*(half+stair.run),.10);
-    drawTimberGuardRun(mesh,[head,...(stair.run>.19 ? [start] : []),toe,
-      point(entry*(half+stair.run),CANAL_ATRIUM_BANK_RAIL)],guardHeight);
+    const head = point(entry*half,railInner), back = CANAL_ATRIUM_BANK_RAIL,
+      turn = point(entry*(half+Math.min(.20,stair.run)),back), end=point(entry*(half+stair.run),back);
+    drawTimberGuardRun(mesh,[head,turn,...(stair.run>.20 ? [end] : [])],guardHeight);
   }
   if (stair) drawCanalAtriumDockStair(mesh, portal, angle, floor, metal, deck);
 }
@@ -633,7 +633,7 @@ function drawCanalDockConnector(mesh,model,plan,{point,approach,dry},deck,return
     rectangle = (left,right,from,to)=>[
       point(left,from,y),point(right,from,y),point(right,to,y),point(left,to,y)
     ],
-    threshold = rectangle(-.95,.95,-1.54,back),
+    threshold = rectangle(-half+.13,half-.13,-1.64,back),
     apron = rectangle(-half,half,back,front),
     region = points=>siteDistrictRegion(points.map(([x,,z])=>[x,z])),
     length = Math.hypot(...sub(dry,approach)), parts = [threshold],
@@ -650,13 +650,16 @@ function drawCanalDockConnector(mesh,model,plan,{point,approach,dry},deck,return
       at = ([x,z])=>[plan.position[0]+x*c-z*s,plan.position[1]+x*s+z*c],
       edge = ([x,z],side)=>at([x-Math.sin(axis)*side*width/2,z+Math.cos(axis)*side*width/2]);
     for (const [a,b] of approaches) existing.push(siteDistrictRegion([edge(a,-1),edge(b,-1),edge(b,1),edge(a,1)]));
-    const rings = [[model.r-ATRIUM_PERIMETER_WALK_WIDTH,model.r]];
-    if (ringRadius) rings.push([ringRadius-width/2,ringRadius+width/2]);
+    const cut = siteCanalOpening(plan,!plan.canalSpan.raised),
+      rings = [[model.r-ATRIUM_PERIMETER_WALK_WIDTH,model.r,false]];
+    if (ringRadius) rings.push([ringRadius-width/2,ringRadius+width/2,plan.groundCanalBridge]);
     const angles = coreBoundaryAngles(null,0,TAU);
-    for (const [inner,outer] of rings) for (let i=1;i<angles.length;i++) {
-      const point = (r,angle)=>at([r*Math.cos(angle),r*Math.sin(angle)]);
-      existing.push(siteDistrictRegion([point(inner,angles[i-1]),point(outer,angles[i-1]),
-        point(outer,angles[i]),point(inner,angles[i])]));
+    for (const [inner,outer,crossing] of rings) for (let i=1;i<angles.length;i++) {
+      const point = (r,angle)=>at([r*Math.cos(angle),r*Math.sin(angle)]),
+        outline = [point(inner,angles[i-1]),point(outer,angles[i-1]),point(outer,angles[i]),point(inner,angles[i])]
+          .map(([x,z])=>[x,y,z]),
+        dry = cut && !crossing ? cut.dryParts(outline) : [outline];
+      existing.push(...dry.map(region));
     }
   }
   mesh.mark('Site_Canal_Atrium_Walk_Connector','Flush connector between the atrium walk and stair landing');
@@ -685,10 +688,9 @@ function drawCanalAtriumDockStair(mesh, { point, stair }, angle, floor, metal, d
   for (const offset of risers > 1 ? [railInner,railOuter] : [])
     drawAssemblyMember(mesh, point(edge(0), offset, floor - 0.18), point(edge(risers - 1), offset, dockLevel - 0.18), 0.09, metal);
   if (risers <= 1) return;
-  mesh.mark('Site_Canal_Atrium_Stair_Guards', 'Continuous sloping guards on both sides of the dock stair');
-  for (const offset of [railInner,railOuter])
-    drawGuardPanel(mesh,point(edge(0),offset,floor),point(edge(risers-1),offset,dockLevel),
-      ATRIUM_GUARD_WOOD,{glazed:true,timber:true,endPost:true,height:guardHeight,stairRise:drop/risers});
+  mesh.mark('Site_Canal_Atrium_Stair_Guards', 'Sloping bank-side guard on the dock stair');
+  drawGuardPanel(mesh,point(edge(0),railInner,floor),point(edge(risers-1),railInner,dockLevel),
+    ATRIUM_GUARD_WOOD,{glazed:true,timber:true,endPost:true,height:guardHeight,stairRise:drop/risers});
 }
 
 function drawCanalMooringDock(mesh, plan, portal, otherPortal, winter) {

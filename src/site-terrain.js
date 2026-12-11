@@ -227,7 +227,7 @@ function siteCanalOpening(plan, atriumOnly = false) {
       if (outside) rim.push(plane);
     }
     const volumes = [...candidates].map((planes) => [...planes, roof, ...rim]);
-    if (points.length === 3) return terrainOutsideSiteWater(points, volumes);
+    if (points.length >= 3) return terrainOutsideSiteWater(points, volumes);
     let segments = [points];
     for (const volume of volumes) segments = segments.flatMap(([a, b]) => {
       const wet = clipDrawingLine(a, b, volume);
@@ -244,7 +244,7 @@ function siteCanalOpening(plan, atriumOnly = false) {
       else for (let j = 1; j + 1 < vertices.length; j++) target.push(...vertices[0], ...vertices[j], ...vertices[j + 1]);
     }
   }
-  return { append, trimMesh(mesh, start) {
+  return { append, dryParts, trimMesh(mesh, start) {
     const added = mesh.solid.splice(start);
     for (let i = 0; i < added.length; i += 30)
       append(mesh.solid, [added.slice(i, i + 10), added.slice(i + 10, i + 20), added.slice(i + 20, i + 30)]);
@@ -511,9 +511,12 @@ function siteAssemblyMesh(
       }
     }
     if (group.cyclePart) mesh.groups.at(-1).cyclePart = group.cyclePart;
-    // Keep the raised building parts that are drawn to bridge the opening while subtracting the canal below them.
+    // Preserve the fitted crossing and attachment geometry. The floor and
+    // structure still get the canal cut, including the inscribed atrium rim.
+    const fittedAtriumDetail = /^(?:Infinite_Rinse_(?:Atrium_Heat_|Pool_(?:Supply|Return)$)|(?:Assembly_)?Atrium_(?:Edge_Railings_|Canal_Stair_)|Assembly_(?:Atrium_Sconce_Timber_Shades|Core_Lift_(?:Glass_Block|Frame|Leaf|Cab(?:_Door)?))$)/.test(group.layer);
     const protectElevatedParts = (group.layer.startsWith('Atrium_Solar_Fin') ||
       supportPlan?.groundCanalBridge && group.layer === 'Infinite_Rinse_Atrium_Crossing' ||
+      fittedAtriumDetail ||
       /^(Crane_|Dock(?:ing)?_|Modules?_|Assembly_(?:Open_|Module_|Dock_|Columns_|Lift_Core_|Lobby_Transfer_Lintels)|Site_Canal_Lookout_|Atrium_Canal_)/.test(group.layer)) &&
       group.layer !== 'Assembly_Dock_Stack_Supports',
       cut = !protectElevatedParts && (atriumOpening ?? dryGeometry),

@@ -563,8 +563,8 @@ async function bakeDesktopProject() {
       moduleLighting: { circuits:[...(mesh.moduleLights?.circuits.values() ?? [])], nodes:litNodes },
       fields:lights.lamps.flatMap((level,f)=>level.filter(light=>light.intensity>=.36 &&
         !['chandelier','promenade','accent'].includes(light.fixture) && (!live || light.fixture !== 'paper')).map(light=>({
-        position:point([light.x,buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),
-        reach:light.reach, intensity:light.intensity
+        position:point([light.x,light.height ?? buildStorey(placed,f).soffit-(light.fixture === 'pendant' ? .40 : .13),light.z]),
+        reach:light.reach, intensity:light.intensity, ...(light.fixture==='corridor' && {corridor:true,spotAngle:58})
       }))).concat(fixtureLights,exteriorLights,mesh.groups.flatMap(({pick}) => {
         const accents=pick?.atriumLamps ?? (pick?.atriumLamp ? [pick.atriumLamp] : []);
         if (accents.length) return accents.map(lamp=>({...lamp,position:point(lamp.position),target:point(lamp.target),accent:true}));

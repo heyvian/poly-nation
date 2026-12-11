@@ -1,5 +1,24 @@
 'use strict';
 
+const RING_LIGHT_SPACING = 3.05;
+const RING_LIGHT_REGIONS = new Set(['outer','inner','bridgeAccess','link','stairAccess']);
+
+function ringLightPlacement(model, region, radius, angle, ringBeams) {
+  const beamPitch = Math.PI/model.slotN, axis = Math.round(angle/beamPitch)*beamPitch,
+    pad = .39/radius, gap = angle-axis;
+  // Center the housing between radial members when it fits in this passage.
+  if (Math.abs(gap)<pad) {
+    const near=axis+Math.sign(gap || 1)*pad, opposite=2*axis-near,
+      fits=a=>a>region.start+.25/radius && a<region.end-.25/radius;
+    if (fits(near)) angle=near;
+    else if (fits(opposite)) angle=opposite;
+  }
+  const ringBearing=ringBeams.some(r=>Math.abs(radius-r)<.36),
+    belowBeam=ringBearing || Math.abs(angle-axis)<pad-1e-6,
+    ceiling=buildStorey(model,region.f).soffit-.02-(belowBeam ? buildGirderDepth(model)+.012 : 0);
+  return {angle,height:ceiling-.10};
+}
+
 // Render applies a qualitative light field to the shared assembly. When
 // terrain is available, the scene can include Parcel 4 or the wider district.
 
@@ -13,12 +32,30 @@ function makeRenderLighting(model, seed = 0, studioDetail = false) {
     base = buildStorey(model, 0).base,
     lamps = Array.from({ length: levels }, () => []),
     field = new Uint8Array(size * size * levels),
-    top = model.roofPlan.y;
-  function lamp(f, r, angle, reach, intensity, fixture = 'downlight') {
-    lamps[f].push({ x: r * Math.cos(angle), z: r * Math.sin(angle), reach, intensity, fixture });
+    top = model.roofPlan.y, frame=buildRingFrame(model),
+    ringBeams=[frame.inside,frame.outside,model.crane?.roofInner ?? frame.inside];
+  function lamp(f, r, angle, reach, intensity, fixture = 'downlight', details = null) {
+    const x=r*Math.cos(angle), z=r*Math.sin(angle);
+    if (fixture==='corridor' && lamps[f].some(lamp=>lamp.fixture==='corridor' &&
+        (lamp.x-x)**2+(lamp.z-z)**2<1.8**2)) return;
+    lamps[f].push({ x,z,reach,intensity,fixture,...details });
   }
   for (const q of [...model.circulation.regions, ...model.rooms]) {
     if (['elevator', 'lobbyDivider'].includes(q.kind) || q.R - q.r < 0.76) continue;
+    if (RING_LIGHT_REGIONS.has(q.kind)) {
+      const cross = q.kind!=='outer' && q.kind!=='inner',
+        lanes = cross ? Math.max(1,Math.round((q.R-q.r)/3.65)) : 1;
+      for (let lane=0;lane<lanes;lane++) {
+        const r=q.r+(q.R-q.r)*(lane+.5)/lanes,
+          count=Math.max(1,Math.round((q.end-q.start)*r/RING_LIGHT_SPACING));
+        for (let i=0;i<count;i++) {
+          const a=q.start+(q.end-q.start)*(i+.5)/count,
+            fit=ringLightPlacement(model,q,r,a,ringBeams);
+          lamp(q.f,r,fit.angle,4.25,lanes>1 ? .53 : .63,'corridor',fit);
+        }
+      }
+      continue;
+    }
     const radius = (q.r + q.R) / 2,
       span = (q.end - q.start) * radius,
       segments = Math.max(1, Math.round(span / 5.6)),
@@ -102,9 +139,14 @@ function drawRenderFixtures(mesh, model, lighting, visibleLevels) {
   mesh.mark('Render_Downlights');
   for (let f = 0; f < limit; f++) {
     const ceiling = buildStorey(model, f).soffit - 0.032;
-    for (const { x, z, fixture, intensity } of lighting.lamps[f]) {
+    for (const { x, z, fixture, intensity, angle, height } of lighting.lamps[f]) {
       // The paper pendant is already part of the assembly. Ground uplights are recessed.
       if (['paper','chandelier','promenade','accent'].includes(fixture) || intensity < 0.36) continue;
+      if (fixture==='corridor') {
+        mesh.box(x,height+.026,z,.42,.054,.32,angle,stem);
+        mesh.box(x,height+.006,z,.38,.024,.28,angle,rgb('#faf1df'));
+        continue;
+      }
       const pendant = fixture === 'pendant',
         drop = pendant ? 0.31 : 0.07, width = pendant ? 0.31 : 0.17;
       mesh.box(x, ceiling - drop, z, 0.045, drop, 0.045, 0, stem);
@@ -116,10 +158,10 @@ function drawRenderFixtures(mesh, model, lighting, visibleLevels) {
 // Orbit studies and first-person visits use the same seasonal assembly and surface finishes.
 function buildRenderScene(source, assignments, { visible = 0, extent = 'parcel', modules = true,
   moduleInteriors = false, moduleCutPlans = false, walkthrough = false, gpu = true, nativeLighting = false, nativeMotion = false,
-  presentationExchange = false, presentationStudy = false, conditions = siteWorkspace.renderConditions(),
-  lighting = makeRenderLighting(source, state.seed, nativeMotion) } = {}) {
+  presentationExchange = false, presentationStudy = false, conditions = siteWorkspace.renderConditions() } = {}) {
   const district = siteWorkspace.hasTerrain && extent !== 'building',
     placed = district ? siteWorkspace.placedModel(source) : siteWorkspace.designModel(source),
+    lighting = makeRenderLighting(placed, source.seed, nativeMotion),
     layers = {
       ...buildViewLayers(),
       frame: true, walls: true, slabs: true, facade: true,
@@ -206,7 +248,7 @@ const openRenderWorkspace = (() => {
     interior = $('renderInterior'),
     subgradeField = $('renderSubgradeField'), subgradeHeight = $('renderSubgradeHeight'), subgradeValue = $('renderSubgradeValue'),
     camera = { az: -0.8, el: 0.63, zoom: 1, pan: 0, panX: 0 };
-  let assembly, lighting, envelope, source, signature, assignments, context, renderer, fallback, motion;
+  let assembly, envelope, source, signature, assignments, context, renderer, fallback, motion;
   let conditions, lightStamp, districtView;
   let cut = Infinity, importedCamera = false, retainedLevel = 0, audioScene;
   let cutStudy, cutStudySource, subgradeOffset = null, cutStudyRevision;
@@ -229,7 +271,7 @@ const openRenderWorkspace = (() => {
     conditions = siteWorkspace.renderConditions();
     const { light, clock, date, winter } = conditions, next = date + clock;
     if (envelope && lightStamp !== next) {
-      lighting.roofTransmission = renderRoofTransmission(envelope, light);
+      assembly.renderLighting.roofTransmission = renderRoofTransmission(envelope, light);
       lightStamp = next;
     }
     $('renderConditions').textContent = belowGrade() ? 'Below-grade cutaway · Study daylight' :
@@ -270,7 +312,7 @@ const openRenderWorkspace = (() => {
     subgradeField.hidden = true;
     const scene = buildRenderScene(source, assignments, {
       visible: Number(level.value), extent: extent.value, modules: modules.checked,
-      moduleCutPlans: state.moduleCutPlans, gpu: Boolean(renderer), lighting
+      moduleCutPlans: state.moduleCutPlans, gpu: Boolean(renderer)
     });
     ({ mesh: assembly, motion, cut, district: districtView } = scene);
     audioScene = scene;
@@ -341,7 +383,6 @@ const openRenderWorkspace = (() => {
     source = model;
     assignments = materials;
     signature = next;
-    if (!lighting || changed) lighting = makeRenderLighting(model, state.seed);
     const hasTerrain = siteWorkspace.hasTerrain;
     const wasBelowGrade = belowGrade();
     if (changed || !level.options.length || hasTerrain !== Boolean(level.querySelector('option[value="-1"]'))) {
@@ -376,7 +417,7 @@ const openRenderWorkspace = (() => {
   };
   open.close = () => {
     if (renderer || fallback) releaseModelRenderer(canvas, context, renderer, fallback);
-    assembly = motion = lighting = envelope = cutStudy = cutStudySource = context = renderer = fallback = null;
+    assembly = motion = envelope = cutStudy = cutStudySource = context = renderer = fallback = null;
   };
   open.snapshot = snapshot;
   return open;
