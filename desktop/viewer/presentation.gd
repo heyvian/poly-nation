@@ -16,6 +16,8 @@ const INK := Color("#26322f")
 const MUTED := Color("#53685f")
 
 var active := false
+var crit_handoff := false
+var exit_button: Button
 var camera: Camera3D
 var viewport: SubViewport
 var stage: SubViewportContainer
@@ -122,7 +124,8 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	topic.item_selected.connect(func(index): _navigate(index))
 	header.add_child(topic)
 	header.add_child(ui.sound_button())
-	header.add_child(ui.button("Exit",close))
+	exit_button = ui.button("Exit",close)
+	header.add_child(exit_button)
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
@@ -703,10 +706,22 @@ func _add_look(views: Array, base: Dictionary, label: String, conditions: Dictio
 	shot.look = conditions
 	views.insert(0 if primary else views.size(),shot)
 
-func open() -> void:
+func set_crit_handoff(enabled: bool) -> void:
+	crit_handoff = enabled
+	exit_button.text = "Return to Crit Desk" if enabled else "Exit"
+	closing_menu.get_popup().set_item_text(4,"Return to Crit Desk" if enabled else "Exit presentation")
+	_sync_navigation()
+
+func _sync_navigation() -> void:
+	previous.disabled = current == 0
+	next.disabled = current == slides.size()-1 and not crit_handoff
+	next.text = "Return to Crit Desk" if crit_handoff and current == slides.size()-1 else "Next →"
+
+func open(from_crit := false) -> void:
 	if slides.is_empty() or active:
 		return
 	active = true
+	set_crit_handoff(from_crit)
 	editing_presentation = false
 	_sync_edit_controls()
 	camera.far = main_view.far
@@ -722,7 +737,7 @@ func open() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	show()
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_show_slide(current,false)
+	_show_slide(0 if from_crit else current,false)
 	_sync_prep()
 	if sheet.visible:
 		topic.grab_focus()
@@ -737,6 +752,7 @@ func close() -> void:
 	reset_playback_camera()
 	set_playback_status("")
 	active = false
+	crit_handoff = false
 	holding_view = false
 	season_split.stop()
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -907,6 +923,9 @@ func set_fullscreen(fullscreen: bool) -> void:
 	closing_menu.get_popup().set_item_text(3,fullscreen_button.text)
 
 func _navigate(index: int) -> void:
+	if crit_handoff and index == slides.size():
+		close()
+		return
 	_stop_rehearsal()
 	_show_slide(index,true)
 
@@ -917,8 +936,7 @@ func _show_slide(index: int, animate: bool) -> void:
 	var slide: Dictionary = slides[current]
 	var closing: bool = slide.id == "drClosing"
 	topic.select(current)
-	previous.disabled = current == 0
-	next.disabled = current == slides.size()-1
+	_sync_navigation()
 	var has_cover: bool = slides.size()>1 and slides[0].id=="drTitle" and slides[1].id=="drWaterCity"
 	position_label.text = "Cover" if has_cover and current==0 else "%d / %d" % [
 		current+int(not has_cover),slides.size()-int(has_cover)]

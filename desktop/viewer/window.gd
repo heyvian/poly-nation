@@ -15,6 +15,7 @@ signal capture_requested
 signal video_requested(speed: int)
 signal daylight_cycle_changed(duration: int)
 signal presentation_requested
+signal crit_desk_toggled(enabled: bool)
 signal fullscreen_requested
 signal photo_requested
 signal edit_requested
@@ -89,6 +90,7 @@ var action_button: Button
 var capture_button: Button
 var photo_button: Button
 var presentation_button: Button
+var crit_desk_checkbox: CheckButton
 var fullscreen_button: Button
 var update_box: VBoxContainer
 var update_button: Button
@@ -99,6 +101,12 @@ var quality_picker: OptionButton
 var frame_limit_picker: OptionButton
 var sound_buttons: Array[Button] = []
 var mode: String = "Model"
+
+func set_crit_desk_ready(enabled: bool, failed: bool) -> void:
+	crit_desk_checkbox.set_pressed_no_signal(enabled)
+	crit_desk_checkbox.tooltip_text = "Allow the ARCH 606 presentation desk on this computer to launch this project."
+	if failed:
+		crit_desk_checkbox.tooltip_text = "Crit Desk is already in use by another Studio window."
 
 func button(text: String, action: Callable) -> Button:
 	var item := Button.new()
@@ -389,6 +397,11 @@ func _build_project_header(rail: VBoxContainer) -> void:
 	presentation_button.add_theme_color_override("font_hover_color",Color(PAPER))
 	presentation_button.hide()
 	actions.add_child(presentation_button)
+	crit_desk_checkbox = CheckButton.new()
+	crit_desk_checkbox.text = "Link ARCH 606 Crit Desk"
+	crit_desk_checkbox.toggled.connect(func(enabled): crit_desk_toggled.emit(enabled))
+	rail.add_child(crit_desk_checkbox)
+	set_crit_desk_ready(false,false)
 
 func _project_action(id: int) -> void:
 	match id:

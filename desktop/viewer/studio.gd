@@ -9,6 +9,7 @@ const Population = preload("res://site_population.gd")
 const LocomotionDiagnostics = preload("res://locomotion_diagnostics.gd")
 const ModulePresentation = preload("res://module_presentation.gd")
 const Presentation = preload("res://presentation.gd")
+const CritDeskLink = preload("res://crit_desk_link.gd")
 const PresentationPlayback = preload("res://presentation_playback.gd")
 const Photos = preload("res://photo_mode.gd")
 const Drone = preload("res://drone_camera.gd")
@@ -90,6 +91,7 @@ var swing := Swing.new()
 var site_motion := SiteMotion.new()
 var ride_access := RideAccess.new()
 var presentation := Presentation.new()
+var crit_desk := CritDeskLink.new()
 var presentation_playback := PresentationPlayback.new()
 var presentation_loading := false
 var presentation_loading_status := ""
@@ -173,6 +175,9 @@ func _ready() -> void:
 	ui.capture_requested.connect(_capture_dialog)
 	ui.photo_requested.connect(_toggle_photo)
 	ui.presentation_requested.connect(_open_presentation)
+	crit_desk.open_presentation = _open_crit_presentation
+	add_child(crit_desk)
+	ui.crit_desk_toggled.connect(_toggle_crit_desk)
 	ui.fullscreen_requested.connect(_toggle_fullscreen)
 	ui.video_requested.connect(_video_dialog)
 	ui.daylight_cycle_changed.connect(_set_daylight_duration)
@@ -2056,9 +2061,23 @@ func _release_exchange_previews() -> void:
 		preview.model.queue_free()
 	presentation_playback.exchange_previews.clear()
 
-func _open_presentation() -> void:
+func _toggle_crit_desk(enabled: bool) -> void:
+	var result := crit_desk.enable(enabled)
+	ui.set_crit_desk_ready(enabled and result == OK, result != OK)
+
+func _open_crit_presentation() -> bool:
+	if presentation.active:
+		presentation.set_crit_handoff(true)
+	elif not _open_presentation(true):
+		return false
+	if get_window().mode == Window.MODE_MINIMIZED:
+		get_window().mode = Window.MODE_WINDOWED
+	get_window().grab_focus.call_deferred()
+	return true
+
+func _open_presentation(from_crit := false) -> bool:
 	if working or world == null or presentation.slides.is_empty() or presentation.active or photo.active or video.active():
-		return
+		return false
 	locomotion_debug.set_enabled(false)
 	if presentation_playback.alternate_failed:
 		presentation_playback.set_alternate({})
@@ -2069,11 +2088,14 @@ func _open_presentation() -> void:
 		"modules":module_presentation,"doors":move_doors,"meshes":baked_nodes})
 	world.show()
 	floor_study.hide()
-	presentation.open()
+	presentation.open(from_crit)
 	_apply_shadow_profile()
 	_apply_city_ranges()
+	return true
 
 func _close_presentation() -> void:
+	if crit_desk.complete():
+		get_window().set_deferred("mode",Window.MODE_MINIMIZED)
 	presentation_playback.close()
 	_release_exchange_previews()
 	_set_exchange_shadows(false)

@@ -1,5 +1,9 @@
 # Changelog
 
+## ARCH 606 Crit Desk handoff
+
+- Studio can open the current Godot deck from Parcel 4 of the Crit Desk and advance the browser when the linked deck closes. The connection is opt-in and local to the presentation computer.
+
 ## Connected railings
 
 - Meet the adjoining guards at bridge ends, stair landings, galleries, roof approaches and dock thresholds. Shape continuous caps and returns along site bridges, ramps and exposed deck edges while keeping paths and gates open.

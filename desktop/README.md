@@ -82,6 +82,12 @@ The offline Calgary context combines an October 2026 central-city archive with C
 
 Map data © OpenStreetMap contributors under ODbL 1.0. Contains information licensed under the Open Government Licence – City of Calgary. The compact context dataset and its source references are included with Studio. [Context dataset](../assets/site/calgary-massing.json) · [OpenStreetMap attribution](https://www.openstreetmap.org/copyright) · [City of Calgary Buildings](https://data.calgary.ca/d/uc4c-6kbd) · [City of Calgary 3D Buildings](https://data.calgary.ca/d/cchr-krqg)
 
+## ARCH 606 Crit Desk
+
+Open your saved project and turn on **Link ARCH 606 Crit Desk** beside the project tools. In the [Crit Desk](https://heyvian.github.io/arch-606-presentations/?view=present), choose **Open in Studio** on Parcel 4. If the browser asks for local network access, allow it for this session. Studio opens the native deck at the cover. **Return to Crit Desk**, Escape, or advancing past the closing slide returns the browser to Parcel 3.
+
+The link only listens on this computer’s loopback address while enabled. It accepts presentation requests from the Crit Desk’s GitHub Pages origin. Turn it off from the same checkbox after the crit. If Windows keeps the browser in front, switch to the running Studio window.
+
 ## Project and release handling
 
 The native renderer, controls and physics run in Godot. The bundled Poly Nation generator runs the existing solver in the Windows WebView2 Runtime, with a temporary headless browser as a fallback. It uses an authenticated loopback connection while the scene is prepared, applies the saved project’s materials and site placement, then writes a local GLB cache. It closes before rendering begins. Studio shows the current build stage and allows up to 12 minutes to generate a large scene. Later openings can reuse the saved cache.
