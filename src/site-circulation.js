@@ -61,51 +61,127 @@ function siteDistrictVectors(registration, source) {
   const cached = siteDistrictVectorCache.get(registration);
   if (cached?.source === source) return cached.geometry;
   const project = (point) => westVillageToGround(point, registration), scale = westVillageScale(registration);
-  const geometry = {
+  const paths = source.paths.map(path => ({ ...path, width:path.width * scale, points:path.points.map(project) })),
+    clean = paths.map(path => ({ ...path, points:siteDistrictRoundedPath(path.points,path.width) })),
+    fitted = siteDistrictFitPathEnds(clean), geometry = {
     triangles: source.triangles.map(([ax, ay, bx, by, cx, cy]) =>
       [[ax, ay], [bx, by], [cx, cy]].map(project)),
-    paths: source.paths.map((path) => ({ ...path, width: path.width * scale, points: path.points.map(project) }))
+    ...siteDistrictPathGeometry(fitted)
   };
-  geometry.ribbons = geometry.paths.flatMap(path => siteDistrictRibbon(path));
-  geometry.nearest = siteDistrictPathLookup(geometry.paths);
   siteDistrictVectorCache.set(registration, { source, geometry });
   return geometry;
 }
 
-function siteDistrictPathLookup(paths) {
-  const segments = paths.flatMap(path => path.points.slice(1).flatMap((b, i) => {
-    const a = path.points[i], vector = sub(b, a), squared = dot(vector, vector);
-    if (squared < 0.001) return [];
-    return [{ a, vector, squared, width: path.width, id: path.id, heading: Math.atan2(vector[1], vector[0]),
-      minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]) }];
-  }));
-  const nearby = siteDistrictIndex(segments);
+// Tangent fillets stay inside the traced corner and preserve points at the ends
+// of each mapped run. Densify bends rather than adding corners to straight runs.
+function siteDistrictRoundedPath(points, width) {
+  const traced = points.filter((point,i) => !i || Math.hypot(...sub(point,points[i-1])) > 0.015);
+  if (traced.length < 3) return traced;
+  const rounded = [traced[0]];
+  for (let i=1;i<traced.length-1;i++) {
+    const a = traced[i-1], b = traced[i], c = traced[i+1], before = sub(b,a), after = sub(c,b),
+      inLength = Math.hypot(...before), outLength = Math.hypot(...after), u = unit(before), v = unit(after),
+      turn = Math.acos(clamp(dot(u,v),-1,1));
+    if (turn < 0.025 || turn > Math.PI-0.10) {
+      rounded.push(b);
+      continue;
+    }
+    const reach = Math.min(inLength*0.45,outLength*0.45,Math.max(2.1,width*1.5)*Math.tan(turn/2)+0.55),
+      start = b.map((n,j)=>n-u[j]*reach), finish = b.map((n,j)=>n+v[j]*reach),
+      count = Math.max(2,Math.ceil(turn/0.105),Math.ceil(reach*2/1.22));
+    for (let j=0;j<=count;j++) {
+      const t = j/count;
+      rounded.push(drawingMix(drawingMix(start,b,t),drawingMix(b,finish,t),t));
+    }
+  }
+  rounded.push(traced.at(-1));
+  return rounded;
+}
+
+// Close only short mismatches from tracing. The direction check rejects
+// neighboring parallel runs; the wide route stays in place at endpoint pairs.
+function siteDistrictFitPathEnds(paths) {
+  const lookup = siteDistrictPathLookup(paths,8);
+  return paths.map(path=>{
+    const points = [...path.points];
+    if (points.length < 2) return path;
+    for (const index of [0,points.length-1]) {
+      const point = points[index], inside = points[index === 0 ? 1 : index-1],
+        end = lookup(point,Math.min(1.55,path.width*0.34),path.id);
+      if (!end || end.distance < 0.012) continue;
+      const delta = unit(sub(end.point,point)), heading = unit(sub(point,inside)),
+        target = unit(end.vector), atStart = end.first && end.t < 0.015, atEnd = end.last && end.t > 0.985;
+      if (dot(heading,delta) < 0.24 || Math.hypot(...sub(end.point,inside)) < 0.18) continue;
+      if (atStart || atEnd) {
+        const faces = dot(target,delta)*(atStart ? 1 : -1);
+        if (faces < -0.12 || end.width < path.width || end.width === path.width && end.id > path.id) continue;
+      } else if (Math.abs(dot(heading,target)) > 0.92) continue;
+      points[index] = end.point;
+    }
+    return { ...path, points };
+  });
+}
+
+function siteDistrictPathGeometry(paths) {
+  const nearest = siteDistrictPathLookup(paths), ribbons = paths.flatMap(siteDistrictRibbon), junctions = new Set();
+  // Round the outside of a shared corner at the actual centerline junction.
+  for (const { id, points, width } of paths) {
+    if (points.length < 2) continue;
+    for (const point of [points[0],points.at(-1)]) {
+      const key = point.map(value=>Math.round(value*100)).join('/'), other = nearest(point,0.024,id);
+      if (!other || junctions.has(key)) continue;
+      junctions.add(key);
+      const radius = Math.min(width,other.width)/2, count = Math.max(12,Math.ceil(TAU*radius/1.25));
+      ribbons.push(Array.from({length:count},(_,i)=>siteLine(point,i*TAU/count)(radius)));
+    }
+  }
+  return { paths,ribbons,nearest };
+}
+
+function siteDistrictPathLookup(paths, cell = 32) {
+  const segments = paths.flatMap(path => {
+    const { points,rails } = siteDistrictPathBoundary(path);
+    return points.slice(1).map((b,i)=>{
+      const a = points[i], vector = sub(b,a);
+      return { a, vector, squared:dot(vector,vector), width:path.width, id:path.id, originalId:path.originalId,
+        edges:[0,1].map(side=>[rails[i][side],rails[i+1][side]]),
+        first:i===0,last:i===points.length-2,heading:Math.atan2(vector[1],vector[0]),
+        minX:Math.min(a[0],b[0]),maxX:Math.max(a[0],b[0]),minZ:Math.min(a[1],b[1]),maxZ:Math.max(a[1],b[1]) };
+    });
+  });
+  const nearby = siteDistrictIndex(segments,cell);
   return ([x, z], reach = 14, except = null) => {
     let best = null;
     for (const segment of nearby({ minX: x - reach, maxX: x + reach, minZ: z - reach, maxZ: z + reach })) {
-      if (segment.id === except) continue;
+      if (segment.id === except || except != null && segment.originalId === except) continue;
       const { a, vector, squared } = segment, t = clamp(dot([x - a[0], z - a[1]], vector) / squared, 0, 1),
         point = a.map((coord, axis) => coord + vector[axis] * t), distance = Math.hypot(x - point[0], z - point[1]);
-      if (distance <= reach && (!best || distance < best.distance)) best = { ...segment, point, distance };
+      if (distance <= reach && (!best || distance < best.distance)) best = { ...segment, point, distance, t };
     }
     return best;
   };
 }
 
-function siteDistrictRibbon({ points, width }) {
-  const path = points.filter((p, i) => !i || Math.hypot(...sub(p, points[i - 1])) > 0.015),
-    normals = path.slice(1).map(([x, z], i) => {
+function siteDistrictPathBoundary({ points, width }) {
+  const path = [];
+  for (const p of points) if (!path.length || Math.hypot(...sub(p,path.at(-1))) > 0.015) path.push(p);
+  const normals = path.slice(1).map(([x, z], i) => {
       const dx = x - path[i][0], dz = z - path[i][1], length = Math.hypot(dx, dz);
       return [-dz / length, dx / length];
     });
-  if (!normals.length) return [];
+  if (!normals.length) return {points:path,rails:[]};
   const rails = path.map((point, i) => {
     const a = normals[Math.max(0, i - 1)], b = normals[Math.min(normals.length - 1, i)],
       offset = width / (2 * Math.max(0.55, 1 + dot(a, b)));
     return [-1, 1].map(side => point.map((coord, axis) => coord + side * offset * (a[axis] + b[axis])));
   });
+  return {points:path,rails};
+}
+
+function siteDistrictRibbon(path) {
+  const {points,rails} = siteDistrictPathBoundary(path);
   return rails.slice(1).flatMap(([left, right], i) => {
-    const [a, b] = rails[i], steps = Math.max(1, Math.ceil(Math.hypot(...sub(path[i + 1], path[i])) / 4)),
+    const [a, b] = rails[i], steps = Math.max(1, Math.ceil(Math.hypot(...sub(points[i+1],points[i])) / 4)),
       mix = (p, q, t) => p.map((coord, axis) => coord + (q[axis] - coord) * t);
     return Array.from({ length: steps }, (_, j) => {
       const start = j / steps, end = (j + 1) / steps;
@@ -227,7 +303,7 @@ function siteDistrictReservedLand(model, plan, includeModules = true) {
     ...(includeModules ? plan.gantryBoarding?.protection ?? [] : [])].filter(Boolean);
 }
 
-// Each segment keeps its original bearing. Station variables are actual metres along the traced path.
+// Station variables are actual metres along the fitted and sampled centerline.
 function siteDistrictRoute(points) {
   const segments = [];
   let length = 0;
@@ -239,7 +315,15 @@ function siteDistrictRoute(points) {
       at: (station, offset = 0) => siteLine(a, angle, offset)(station - lengthAtStart) });
     length += run;
   }
-  const locate = (station) => segments.find(({ to }) => station <= to) ?? segments.at(-1);
+  function locate(station) {
+    let left = 0, right = segments.length-1;
+    while (left < right) {
+      const middle = (left+right) >> 1;
+      if (station > segments[middle].to) left = middle+1;
+      else right = middle;
+    }
+    return segments[left];
+  }
   function at(station, offset = 0) {
     const part = locate(station);
     if (!offset || Math.abs(station - part.to) > 1e-6) return part.at(station, offset);
@@ -306,7 +390,8 @@ function siteDistrictExtendedRoute(path, paths) {
 }
 
 function siteDistrictBridgeParts(bridge) {
-  const cuts = [bridge.from, bridge.seatFrom, bridge.wetFrom, bridge.wetTo, bridge.seatTo, bridge.to];
+  const cuts = [bridge.from, bridge.landingFrom, bridge.seatFrom, bridge.wetFrom, bridge.wetTo, bridge.seatTo, bridge.landingTo, bridge.to]
+    .filter(Number.isFinite).filter((station,i,all)=>all.indexOf(station)===i);
   return bridge.route.segments.flatMap((segment) => {
     const start = Math.max(bridge.from, segment.from), finish = Math.min(bridge.to, segment.to);
     if (finish - start < 1e-4) return [];
@@ -318,10 +403,40 @@ function siteDistrictBridgeParts(bridge) {
       const a = split[i - 1], b = split[i], half = bridge.width / 2,
         at = bridge.route.at,
         outline = siteDistrictRegion([at(a, -half), at(b, -half), at(b, half), at(a, half)]);
-      if (outline) regions.push({ ...outline, station, deck: a >= bridge.seatFrom - 1e-5 && b <= bridge.seatTo + 1e-5 });
+      if (outline) regions.push({ ...outline, station, from:a, to:b,
+        deck: a >= bridge.seatFrom - 1e-5 && b <= bridge.seatTo + 1e-5 });
     }
     return regions;
   });
+}
+
+function siteBridgeDeckRegions(parts) {
+  return parts.filter(part=>part.deck).flatMap(({points:[a,b,c,d]}) =>
+    [[d,c,b],[d,b,a]].map(siteDistrictRegion).filter(Boolean));
+}
+
+// Hold a dry landing level where a tight corner makes the approach walk back
+// into the deck footprint. Start the change in grade clear of that overlap.
+function siteDistrictBridgeLandings(bridge, low, high) {
+  const {seatFrom,seatTo,width} = bridge, reach = Math.max(8,width*1.55),
+    parts = siteDistrictBridgeParts({ ...bridge, from:Math.max(low,seatFrom-reach), to:Math.min(high,seatTo+reach) }),
+    deckAt = siteDistrictIndex(siteBridgeDeckRegions(parts));
+  let landingFrom = seatFrom, landingTo = seatTo;
+  for (const part of parts) {
+    if (part.deck) continue;
+    const points = part.points.map(([x,z])=>[x,0,z]);
+    for (const {planes} of deckAt(part)) {
+      const overlap = trimDrawingFace(points,planes), area = Math.abs(overlap.reduce((sum,[x,,z],i)=>{
+        const [u,,v] = overlap[(i+1)%overlap.length];
+        return sum+x*v-z*u;
+      },0))/2;
+      if (area < .055) continue;
+      const stations = overlap.map(point=>clamp(part.station(point),part.from,part.to));
+      if (part.to <= seatFrom) landingFrom = Math.max(low+.5,Math.min(landingFrom,...stations));
+      else landingTo = Math.min(high-.5,Math.max(landingTo,...stations));
+    }
+  }
+  return [Math.min(seatFrom,landingFrom),Math.max(seatTo,landingTo)];
 }
 
 function siteBridgeForm(id, span, width) {
@@ -444,8 +559,9 @@ function siteDistrictBridgeCandidates(vectors, terrain, surface, reserved, moat)
         }
         return { station, height: natural, available: attainable };
       };
-      const a = approach(seatFrom, Math.max(lower + 0.12, seatFrom - 110), -1, desiredA),
-        b = approach(seatTo, Math.min(upper - 0.12, seatTo + 110), 1, desiredB),
+      const low = Math.max(lower + 0.12, seatFrom - 110), high = Math.min(upper - 0.12, seatTo + 110),
+        [landingFrom,landingTo] = siteDistrictBridgeLandings({route,width,seatFrom,seatTo,wetFrom,wetTo},low,high),
+        a = approach(landingFrom,low,-1,desiredA), b = approach(landingTo,high,1,desiredB),
         from = a.station, to = b.station, pitch = (seatTo - seatFrom) * 0.05;
       let endA = Math.max(minDeck, bankA, Math.min(desiredA, a.available)),
         endB = Math.max(minDeck, bankB, Math.min(desiredB, b.available));
@@ -453,13 +569,15 @@ function siteDistrictBridgeCandidates(vectors, terrain, surface, reserved, moat)
       endB = Math.max(endB, endA - pitch);
       const bridge = {
           id: path.id + '-' + (i + 1), kind: path.kind, route, midpoint, bearing, from, to, width,
-          seatFrom, seatTo, wetFrom, wetTo, depth, level: (endA + endB) / 2, waterLevel,
-          grade: Math.max(Math.abs(endA - a.height) / Math.max(0.01, seatFrom - from),
-            Math.abs(endB - b.height) / Math.max(0.01, to - seatTo), Math.abs(endB - endA) / (seatTo - seatFrom)),
+          seatFrom, seatTo, landingFrom, landingTo, wetFrom, wetTo, depth, level: (endA + endB) / 2, waterLevel,
+          grade: Math.max(Math.abs(endA - a.height) / Math.max(0.01, landingFrom - from),
+            Math.abs(endB - b.height) / Math.max(0.01, to - landingTo), Math.abs(endB - endA) / (seatTo - seatFrom)),
           at: (station) => route.at(station),
           height(station) {
-            if (station < seatFrom) return a.height + (endA - a.height) * (station - from) / Math.max(0.01, seatFrom - from);
-            if (station > seatTo) return endB + (b.height - endB) * (station - seatTo) / Math.max(0.01, to - seatTo);
+            if (station < seatFrom) return a.height + (endA - a.height) *
+              Math.min(1,(station-from)/Math.max(.01,landingFrom-from));
+            if (station > seatTo) return endB + (b.height - endB) *
+              Math.max(0,(station-landingTo)/Math.max(.01,to-landingTo));
             return endA + (endB - endA) * (station - seatFrom) / (seatTo - seatFrom);
           }
         };
@@ -537,7 +655,7 @@ function siteDistrictReroutedVectors(vectors, reroute) {
       points: [from, ...stops.filter(station => station > from && station < to), to].map(station => route.at(station))
     }));
   });
-  return { ...vectors, paths, ribbons: paths.flatMap(siteDistrictRibbon), nearest:siteDistrictPathLookup(paths) };
+  return { ...vectors, ...siteDistrictPathGeometry(paths) };
 }
 
 // Walking routes and paving share the same fitted bridges, ground openings and atrium connections.
@@ -560,7 +678,7 @@ function siteJoinedPaving(pieces, cover, outline) {
   const nearby = siteDistrictIndex(regions);
   for (const region of regions) {
     const { points,i,planes } = region, others = nearby(region).filter(other=>other!==region);
-    for (const face of outsideDrawingRegions(points,others.filter(other=>other.i<i).map(other=>other.planes))) cover(face);
+    if (cover) for (const face of outsideDrawingRegions(points,others.filter(other=>other.i<i).map(other=>other.planes))) cover(face);
     for (const [j,a] of points.entries()) {
       const b = points[(j+1)%points.length], dx=b[0]-a[0], dz=b[2]-a[2], length=Math.hypot(dx,dz);
       if (length < 0.008) continue;
@@ -574,11 +692,20 @@ function siteJoinedPaving(pieces, cover, outline) {
         }).sort((x,y)=>x[0]-y[0]);
       let from=0;
       for (const [lo,hi] of [...blocked,[1,1]]) {
-        if (lo-from>0.008/length) outline(drawingMix(a,b,from),drawingMix(a,b,lo));
+        if (lo-from>0.008/length) outline(drawingMix(a,b,from),drawingMix(a,b,lo),i,edge);
         from=Math.max(from,hi);
       }
     }
   }
+}
+
+function siteDistrictBridgeHeight(bridge, pavement, point, station) {
+  const { seatFrom,seatTo,from,to } = bridge, y = bridge.height(station);
+  if (station >= seatFrom && station <= seatTo) return y;
+  const [end,seat] = station < seatFrom ? [from,seatFrom] : [to,seatTo],
+    blend = Math.min(1,Math.abs(station-end)/Math.max(0.01,Math.min(3.5,Math.abs(seat-end)))),
+    natural = pavement(point);
+  return Math.max(natural,natural+(y-natural)*blend);
 }
 
 function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
@@ -593,8 +720,10 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
       const outline = siteDistrictRegion(ribbon);
       if (!outline) return null;
       const points = ribbon.map(([x, z]) => [x, 0, z]);
-      if ((points[1][0] - points[0][0]) * (points[2][2] - points[0][2]) -
-          (points[1][2] - points[0][2]) * (points[2][0] - points[0][0]) > 0) points.reverse();
+      if (ribbon.reduce((area,[x,z],i)=>{
+        const [u,v] = ribbon[(i+1)%ribbon.length];
+        return area+x*v-z*u;
+      },0) > 0) points.reverse();
       return { ...outline, points };
     }).filter(Boolean),
     routesAt = siteDistrictIndex(routes),
@@ -725,14 +854,8 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
 
   for (const bridge of plan.bridges) {
     const { id, route, width, depth, seatFrom, seatTo } = bridge;
-    const approachHeight = (point, station) => {
-      const y = bridge.height(station);
-      if (station >= seatFrom && station <= seatTo) return y;
-      const [end, seat] = station < seatFrom ? [bridge.from, seatFrom] : [bridge.to, seatTo],
-        blend = Math.min(1, Math.abs(station - end) / Math.max(0.01, Math.min(3.5, Math.abs(seat - end)))),
-        natural = pavement(point);
-      return Math.max(natural, natural + (y - natural) * blend);
-    };
+    const deckAt = siteDistrictIndex(siteBridgeDeckRegions(bridge.parts));
+    const approachHeight = (point,station) => siteDistrictBridgeHeight(bridge,pavement,point,station);
     let renderedDeck = false;
     for (const part of bridge.parts) {
       const { station, deck: isDeck } = part;
@@ -742,7 +865,7 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
       mesh.mark(isDeck ? 'Site_District_Pedestrian_Bridge_Decks' : 'Site_District_Pedestrian_Bridge_Approaches', id);
       for (const patch of patches) {
         if (isDeck) face(patch, (p) => bridge.height(station(p)), deck, depth);
-        else for (const dry of terrainOutsideSiteWater(patch, cutsAt(part).map(({ planes }) => planes)))
+        else for (const dry of terrainOutsideSiteWater(patch, [...cutsAt(part), ...deckAt(part)].map(({ planes }) => planes)))
           siteDistrictDrape(dry, terrain, piece => concreteSurface(piece, p => approachHeight(p, station(p))));
       }
       renderedDeck ||= isDeck;
@@ -762,34 +885,42 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
         ([u, , v]) => y + ((u - x) * Math.cos(segment.angle) + (v - z) * Math.sin(segment.angle)) * deckSlope, deckJointColor);
     }
     mesh.mark('Site_District_Pedestrian_Bridge_Rails', id);
-    for (const side of [-1, 1]) {
-      const spans = [], edge = (station) => {
-        const [x, z] = route.at(station, side * (width / 2 - 0.12));
-        return [x, approachHeight([x, 0, z], station), z];
-      };
-      for (const part of route.segments) {
-        const from = Math.max(bridge.from, part.from), to = Math.min(bridge.to, part.to);
-        if (to - from < 0.02) continue;
-        const count = Math.max(1, Math.ceil((to - from) / 3.2));
-        for (let i = 0; i < count; i++) {
-          const a = from + (to - from) * i / count, b = from + (to - from) * (i + 1) / count,
-            start = edge(a), end = edge(b), deck = (a + b) / 2 >= seatFrom && (a + b) / 2 <= seatTo,
-            exposed = Math.max(start[1] - ground(start), end[1] - ground(end)),
-            rise = ([x, y, z], d) => [x, y + d, z],
-            railBase = clipDrawingLine(start, end, viewCuts),
-            girder = clipDrawingLine(rise(start, -depth / 2), rise(end, -depth / 2), viewCuts);
-          if (!deck && exposed < 0.55) continue;
-          if (railBase) spans.push(railBase);
-          if (girder) drawAssemblyMember(mesh, ...girder, 0.13, beam, depth);
+    // A tight bend can make the inside offset double back across the next
+    // leg. Fit the rail to the exterior of the built deck and approaches.
+    const openings = [bridge.from, bridge.to].map(station => [-1,1].map(side => route.at(station,side*width/2))),
+      faces = bridge.parts.flatMap(({points}) => {
+        const [a,b,c,d] = points.map(([x,z])=>[x,0,z]).reverse();
+        return [[a,b,c],[a,c,d]];
+      }), spans = [];
+    siteJoinedPaving(faces,null,(a,b,index,edge) => {
+      if (openings.some(opening => [a,b].every(([x,,z]) => canalWalkDistance([x,z],opening).distance < .012))) return;
+      const {station,deck:overWater} = bridge.parts[Math.floor(index/2)], length = Math.hypot(...sub(a,b)),
+        profile = ([x,,z]) => [x,approachHeight([x,0,z],station([x,0,z])),z],
+        steps = Math.ceil(length/2.7), inset = .12/Math.hypot(edge.x,edge.z),
+        girderPoint = ([x,y,z]) => [x-edge.x*inset,y-depth/2,z-edge.z*inset];
+      for (let i=1;i<=steps;i++) {
+        const start = profile(drawingMix(a,b,(i-1)/steps)), end = profile(drawingMix(a,b,i/steps));
+        if (!overWater && Math.max(start[1]-ground(start),end[1]-ground(end)) < .55) continue;
+        const span = clipDrawingLine(start,end,viewCuts);
+        const girder = clipDrawingLine(girderPoint(start),girderPoint(end),viewCuts);
+        if (span && Math.hypot(...sub(...span)) > .012) spans.push(span);
+        if (girder) drawAssemblyMember(mesh,...girder,.13,beam,depth);
+      }
+    });
+    const meets = (a,b) => Math.hypot(...sub(a,b)) < .019;
+    while (spans.length) {
+      const run = spans.pop();
+      for (const reverse of [false,true]) {
+        if (reverse) run.reverse();
+        let end = run.at(-1), next = spans.findIndex(pair => pair.some(point => meets(point,end)));
+        while (next >= 0) {
+          const [[a,b]] = spans.splice(next,1);
+          end = meets(a,end) ? b : a;
+          run.push(end);
+          next = spans.findIndex(pair => pair.some(point => meets(point,end)));
         }
       }
-      const runs = [];
-      for (const [start, end] of spans) {
-        const previous = runs.at(-1);
-        if (previous && Math.hypot(...sub(start, previous.at(-1))) < 1e-6) previous.push(end);
-        else runs.push([start, end]);
-      }
-      for (const points of runs) drawGuardRun(mesh, points, rail);
+      drawGuardRun(mesh,run,rail);
     }
     mesh.mark('Site_District_Pedestrian_Bridge_Abutments', id);
     const pier = (station, footing, size, across = 0) => {

@@ -1,10 +1,15 @@
 'use strict';
 
+const SITE_BUMPER_DOCK_WIDTH = 2.13;
+const SITE_BUMPER_DOCK_LENGTH = 6.05;
+
 // The dock starts the fleet. Only the modeled canal, banks and obstructions bound its movement.
 function siteBumperFit(dock, canal, context, fixedObjects, freight, dockBlocked = () => false) {
   if (!dock) return null;
   const { at, from, to, water, landing } = dock, ownDock = at(0,from+0.70),
     cache = new Map(), boatRadius = 1.30;
+  const deck = siteFootprintAt(at(0,from+1.18),SITE_BUMPER_DOCK_WIDTH,SITE_BUMPER_DOCK_LENGTH,dock.tangent);
+  if (!siteRideDeckFits(dock.approach,deck)) return null;
   const open = point => {
     // Seasonal dock equipment fits after launch positions. Keep its exact footprint out of the route cache.
     if (dockBlocked(point)) return false;
@@ -86,9 +91,9 @@ function drawSiteBumpers(mesh, rides, time, moving, winter, nativeMotion = false
     const { water, at, tangent, approach } = ride, atY = ([x,z],height) => [x,height,z];
     if (!moving) {
       const deck = approach.levels.at(-1)[1], station = at(0,ride.from+1.18);
-      mesh.mark('Site_Attraction_Bumper_Dock','Shore access and launch float for free-roaming bumper hovercraft');
       drawSiteRideAccess(mesh,approach,timber,steel,winter);
-      siteRideBox(mesh,station,deck-0.25,2.13,0.25,6.05,tangent,timber);
+      mesh.mark('Site_Attraction_Bumper_Dock','Walkable launch float for free-roaming bumper hovercraft');
+      siteRideBox(mesh,station,deck-0.25,SITE_BUMPER_DOCK_WIDTH,0.25,SITE_BUMPER_DOCK_LENGTH,tangent,timber);
       for (const u of [-2.65,-1.7,1.7,2.65]) {
         const post = at(u,ride.from+0.65), fender = at(u,ride.from+2.24);
         drawAssemblyMember(mesh,atY(post,deck-0.43),atY(post,deck+0.92),0.16,steel);

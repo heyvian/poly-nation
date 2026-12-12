@@ -23,25 +23,33 @@ function siteGantryBoarding(model, plan, network, context) {
       if (water.overlaps(start, 1.2)) continue;
       const clear = p => !water.overlaps(p, 0.95) &&
         !context?.(siteFootprintAt(p, 1.8), siteTerrainHeight(terrain, ...p) - 0.15, deck + 1.7, false),
-        stair = siteRideAccess(terrain, null, start, landing, deck, 1.9, clear);
+        // Reach the deck level before stepping beneath its outer edge beam.
+        stair = siteRideAccess(terrain, null, start, landing, deck, 1.9, clear, null, 0.85);
       if (!stair) continue;
       const nearest = network.nearest(start, 22);
       if (!nearest) continue;
-      const tie = sitePublicPathLink(start, nearest.point, 2.15, terrain, water, context, stair.levels[0][1]);
+      const platformFeet = supported.map(([,point]) => siteDistrictRegion(siteFootprintAt(point, 0.88, 0.88, angle))),
+        awayFromFeet = points => !platformFeet.some(({planes}) =>
+          trimDrawingFace(points.map(([x,z]) => [x,0,z]),planes).length >= 3),
+        tie = siteRidePathTie(stair,network,terrain,water,context,awayFromFeet,22);
       if (!tie) continue;
       // Include a lift beside the stair where its footing and lower approach fit.
       const footing = at(-2.05, platformOutside - 0.95),
         liftDoor = siteLine(footing, angle)(1.18),
         liftPath = network.nearest(liftDoor, 25), liftTie = liftPath && canStand(footing, angle) ?
-          sitePublicPathLink(liftDoor, liftPath.point, 1.85, terrain, water, context) : null;
+          sitePublicPathLink(liftDoor, liftPath.point, 1.85, terrain, water,
+            (points,low,high) => !awayFromFeet(points) || context?.(points,low,high,false), null, liftPath.level,
+            { startHeading:angle, arrival:liftPath }) : null;
       const stairRun = stair.levels.at(-1)[0], protection = [
         siteFootprintAt(stair.at(stairRun / 2), stair.width + 1.10, stairRun + 1.4, stair.axis),
         ...supported.map(([,p]) => siteFootprintAt(p, 1.60)),
         ...(liftTie ? [siteFootprintAt(footing, 3.15, 3.25, angle), ...(liftTie.outline ? [liftTie.outline] : [])] : []),
         ...(tie.outline ? [tie.outline] : [])
-      ].map(siteDistrictRegion);
+      ].map(siteDistrictRegion),
+        // Keep an inward passage past the existing shaft within the rest of the boarding deck's radius.
+        liftBypass = liftTie ? { from:-4, to:1, edge:platformInside+0.18, lane:platformInside+0.86 } : null;
       waiting.push({ angle, localAngle: mod(angle - plan.angle, TAU), at, deck, lift: liftTie ? footing : null, liftTie, supported, stair, tie,
-        cars, limit, protection, platformInside, platformOutside,
+        cars, limit, protection, platformInside, platformOutside, liftBypass,
         cost: nearest.distance + reach * 0.57 + path.distance * 0.18 + (5 - cars) * 16 });
       break;
     }
@@ -52,15 +60,21 @@ function siteGantryBoarding(model, plan, network, context) {
 function drawSiteGantryBoarding(mesh, plan, winter = false) {
   const station = plan.gantryBoarding;
   if (!station) return;
-  const { deck, at, angle, supported, stair, tie, lift, limit, platformInside: inner, platformOutside: outer } = station,
+  const { deck, at, angle, supported, stair, tie, lift, limit, liftBypass, platformInside: inner, platformOutside: outer } = station,
     steel = rgb('#597069'), wood = rgb('#b3a388'), rail = rgb('#61756a'), concrete = rgb('#a8ad9f'),
     p = (s,r,y = deck) => { const [x,z] = at(s,r); return [x,y,z]; };
   mesh.mark('Site_Gantry_Ride_Boarding', 'Two elevated boarding platforms connected to a ground-level public approach');
   const ends = Math.floor(limit);
   for (let i = -ends; i < ends; i += 1) {
-    const edge = i < -4 || i >= 4 ? inner : outer - 1.67;
+    const widened = liftBypass && i >= liftBypass.from && i < liftBypass.to,
+      edge = i < -4 || i >= 4 ? inner : widened ? liftBypass.edge : outer - 1.67;
     mesh.quad(p(i,edge), p(i+1,edge), p(i+1,outer), p(i,outer), wood);
     drawAssemblyMember(mesh, p(i,outer,deck - 0.13), p(i+1,outer,deck - 0.13), 0.18, steel);
+    if (widened) drawAssemblyMember(mesh, p(i,edge,deck-0.13), p(i+1,edge,deck-0.13), 0.18, steel);
+  }
+  if (liftBypass) {
+    const { from,to,edge } = liftBypass, inside = Array.from({length:to-from+1},(_,i)=>p(from+i,edge));
+    drawGuardRun(mesh,[...inside,p(to,outer-1.67)],rail);
   }
   // Keep the stair opening clear and return each guard to its side of the upper landing.
   const tangent = [-Math.sin(angle), Math.cos(angle)], stairEdges = [-1, 1].map(side => siteRideEdge(stair, stair.levels.at(-1), side))

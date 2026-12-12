@@ -307,7 +307,11 @@ function siteAssemblyMesh(
     poolExcavations = (assembly.atriumPoolExcavations ?? []).map(outline=>siteDistrictRegion(outline.map(([x,z])=>[
       position[0]+x*cos-z*sin,position[1]+x*sin+z*cos
     ]))),
-    poolCutsFor=siteDistrictIndex(poolExcavations),
+    forecourt = includeFoundations ? supportPlan?.pumphousePlaza : null,
+    groundCutsFor = siteDistrictIndex([
+      ...poolExcavations,
+      ...(forecourt ? [siteDistrictRegion(forecourt.bounds)] : [])
+    ]),
     bankCutsFor = siteDistrictIndex(attractionCuts.map(cut => cut.wallOpening ?? cut)),
     cleanBanks = supportPlan?.boatBay ? siteFirehallFootprints(supportPlan.boatBay).map(points=>siteDistrictRegion(points).planes) : [],
     graffitiSite = canalWallDetail && canalGraffiti && registration
@@ -388,7 +392,7 @@ function siteAssemblyMesh(
             z < contextBounds.minZ || z-step > contextBounds.maxZ)) continue;
         if (contextRadius && Math.hypot(x - step / 2 - position[0], z - step / 2 - position[1]) >
           contextRadius * 1.01 + step * Math.SQRT1_2) continue;
-        const tile={minX:x-step,maxX:x,minZ:z-step,maxZ:z}, poolCuts=poolCutsFor(tile),
+        const tile={minX:x-step,maxX:x,minZ:z-step,maxZ:z}, groundCuts=groundCutsFor(tile),
           water = waterPlanes(row * (count - 1) + col),
           cuts = bankCutsFor(tile).map(area => area.planes),
           candidates = cuts.length ? [...(water ?? []), ...cuts] : water;
@@ -399,7 +403,7 @@ function siteAssemblyMesh(
             ? trimDrawingFace(triangle, bounds) : triangle;
           if (local.length < 3) return;
           const pieces = candidates?.length ? terrainOutsideSiteWater(local, candidates) : [local];
-          const ground = poolCuts.length ? pieces.flatMap(piece=>outsideDrawingRegions(piece,poolCuts.map(area=>area.planes))) : pieces;
+          const ground = groundCuts.length ? pieces.flatMap(piece=>outsideDrawingRegions(piece,groundCuts.map(area=>area.planes))) : pieces;
           for (const land of ground)
             for (let j = 1; j + 1 < land.length; j++) patch(land[0], land[j], land[j + 1]);
         };

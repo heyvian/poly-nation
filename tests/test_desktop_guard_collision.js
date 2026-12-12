@@ -7,10 +7,12 @@ const vm = require('node:vm');
 const { test } = require('node:test');
 
 const source = fs.readFileSync(path.join(__dirname, '../desktop/baker/scene.js'), 'utf8');
+const groundSource = fs.readFileSync(path.join(__dirname, '../src/explore-ground.js'), 'utf8');
 const context = vm.createContext({
   Blob, TextEncoder, RENDER_SURFACE: {}, CORE_ROOM_DOOR: 'Assembly_Core_Room_Door', RIDE_LENS: 2,
   clamp: (x, a, b) => Math.min(b, Math.max(a, x)), moduleLightOpacity: alpha => alpha
 });
+vm.runInContext(groundSource, context);
 vm.runInContext(source.replace(/\nbakeDesktopProject\(\);\s*$/, ''), context);
 
 function verticalPane(left, right) {
@@ -27,7 +29,7 @@ async function bakeSurfaces(...panes) {
   const bytes = await geometry.arrayBuffer(), buffer = new DataView(bytes);
   const size = buffer.getUint32(12, true);
   const gltf = JSON.parse(new TextDecoder().decode(bytes.slice(20, 20 + size)));
-  return { gltf, buffer, binStart: 28 + size, twoSidedGuardNodes: Array.from(twoSidedGuardNodes) };
+  return { mesh, gltf, buffer, binStart: 28 + size, twoSidedGuardNodes: Array.from(twoSidedGuardNodes) };
 }
 
 test('vertical guard glass is physically collidable and remains translucent in Studio', async () => {
@@ -93,4 +95,45 @@ test('solid moat, lookout and module approach guards enter the native collision 
     assert.match(gltf.nodes[0].name, new RegExp(`^PN_${kind}_`), layer);
     assert.deepEqual(twoSidedGuardNodes, [], layer);
   }
+});
+
+test('public approaches and open balcony floors support walking in both viewers', async () => {
+  const floor = [[0, 0, 0], [0, 0, 1], [1, 0, 0]];
+  const fixtures = [
+    ['Site_Access_Mapped_Path_Tie', 'solid'], ['Site_Public_Realm_Parcel_Path_Rooms', 'solid'],
+    ['Site_District_Paths', 'solid'], ['Site_District_Pedestrian_Bridge_Approaches', 'solid'],
+    ['Site_Attraction_Fitted_Gangway', 'solid'], ['Site_Attraction_Bank_Path', 'solid'],
+    ['Site_Infinite_Rinse_Court', 'solid'], ['Site_Infinite_Rinse_Pad', 'solid'],
+    ['Site_Infinite_Rinse_Winter_Practice_Ice', 'solid'],
+    ['Roof_Retail_Floor', 'solid'], ['Roof_Retail_Threshold', 'solid'], ['Module_Balconies_L2_love', 'solid'],
+    ['Site_Canal_Lookout_Glazing', 'glass'], ['Site_Canal_Lookout_Glazing', 'solid'],
+    ['Site_Canal_Atrium_Walk_On_Glass', 'glass']
+  ];
+  for (const [layer, kind] of fixtures) {
+    const { mesh, gltf, twoSidedGuardNodes } = await bakeSurfaces([layer, floor, [0, 1, 0], { kind }]);
+    assert.equal(context.exploreGround(mesh).surface(.25, .25, 0), 0, layer);
+    assert.match(gltf.nodes[0].name, /^PN_Solid_/, layer);
+    assert.deepEqual(twoSidedGuardNodes, [], layer);
+  }
+});
+
+test('fixed glass stops visitors at the vestibule sides and leaves the doorway clear', async () => {
+  const { mesh, gltf, twoSidedGuardNodes } = await bakeSurfaces(
+    ['Site_Canal_Atrium_Dock_Vestibule', [...verticalPane(0, 1), ...verticalPane(2.5, 3.5)]],
+    ['Site_Canal_Atrium_Public_Door', verticalPane(1, 2.5)]
+  );
+  const ground = context.exploreGround(mesh);
+  assert.equal(ground.blocked(.5, 0, 0), true);
+  assert.equal(ground.blocked(1.75, 0, 0), false);
+  assert.equal(gltf.nodes.filter(node => node.name.startsWith('PN_Visual_')).length, 1);
+  assert.equal(twoSidedGuardNodes.length, 1);
+  assert.match(twoSidedGuardNodes[0], /^PN_Solid_/);
+});
+
+test('a rising beam blocks its low end and leaves the route underneath its high end clear', async () => {
+  const triangle = [[476.66058,1.84965,-188.64475], [476.96543,2.14940,-188.69072], [472.12021,7.18921,-187.96006]];
+  const { mesh } = await bakeSurfaces(['Site_Attraction_Canal_Swing_Structure', triangle, [0, 0, 1], { kind: 'solid' }]);
+  const ground = context.exploreGround(mesh);
+  assert.equal(ground.blocked(476.67, -188.64, .9322), true);
+  assert.equal(ground.blocked(473.635993, -188.292341, .9322), false);
 });

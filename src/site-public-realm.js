@@ -13,20 +13,81 @@ function siteLobbyGroundRegions(accesses) {
 }
 
 // Aim for a short, dry ground connection that can follow nearby grades.
-function sitePublicPathLink(a, b, width, terrain, water, context, low = null, targetLevel = null) {
-  const length = Math.hypot(...sub(b, a)), angle = Math.atan2(b[1] - a[1], b[0] - a[0]),
-    start = low ?? siteTerrainHeight(terrain, ...a) + SITE_PATH_SURFACE,
-    high = targetLevel ?? siteTerrainHeight(terrain, ...b) + SITE_PATH_SURFACE;
-  if (length < 0.20) return !water.overlaps(b) && Math.abs(start - high) <= 0.08 ? { joined: true } : null;
-  const outline = siteFootprintAt(a.map((value, i) => (value + b[i]) / 2), width, length + 0.26, angle);
-  if (water.overlapsFootprint(outline) || Math.abs(start - high) > length * 0.05 + 0.07 ||
-    context?.(outline, Math.min(start, high) - 0.14, Math.max(start, high) + 2.55, false)) return null;
-  const at = siteLine(a, angle), count = Math.max(1, Math.ceil(length / 1.28));
-  for (let i = 1; i < count; i++) {
-    const t = i / count, ground = siteTerrainHeight(terrain, ...at(t * length));
-    if (Math.abs(start + (high - start) * t - ground) > 0.72) return null;
+function sitePublicPathLink(a, b, width, terrain, water, context, low = null, targetLevel = null, { startHeading, arrival } = {}) {
+  const grade = p => siteTerrainHeight(terrain, ...p), start = low ?? grade(a) + SITE_PATH_SURFACE,
+    target = targetLevel ?? grade(b) + SITE_PATH_SURFACE, length = Math.hypot(...sub(b, a));
+  if (length < 0.20) return !water.overlaps(b) && Math.abs(start - target) <= 0.08 ? { joined: true } : null;
+  const intoPath = arrival && Number.isFinite(arrival.heading) && Math.hypot(...sub(b,arrival.point)) < 0.12,
+    along = intoPath && [Math.cos(arrival.heading),Math.sin(arrival.heading)],
+    normal = along && [-along[1],along[0]], side = normal && Math.sign(dot(sub(a,b),normal)),
+    cap = intoPath && arrival.edges && (arrival.first && arrival.t < 0.001 && dot(sub(b,a),along)>0.18 ? 0 :
+      arrival.last && arrival.t > 0.999 && dot(sub(a,b),along)>0.18 ? 1 : null),
+    atCap = cap === 0 || cap === 1,
+    edge = atCap ? arrival.edges.map(edge=>edge[cap]) : intoPath && side && (arrival.edges?.[side > 0 ? 1 : 0] ??
+      [-1,1].map(end => b.map((value,i)=>value+side*normal[i]*arrival.width/2+end*along[i]*width))),
+    end = edge && drawingMix(...edge,!atCap && arrival.edges ? arrival.t : 0.5),
+    edgeRun = end && Math.hypot(...sub(end,a)),
+    inward = atCap ? along.map(value=>cap ? -value : value) : end && unit(sub(b,end)),
+    canMeetEdge = edgeRun >= 0.25 && dot(sub(end,a),inward) > 0.14;
+  const candidates = canMeetEdge ? [{ point:end,seam:edge },{ point:b }] : [{ point:b }];
+  for (const { point, seam } of candidates) {
+    const run = Math.hypot(...sub(point,a)), forward = unit(sub(point,a)),
+      angle = Math.atan2(forward[1],forward[0]), across = [-forward[1],forward[0]],
+      high = seam && arrival.level == null ? grade(point) + SITE_PATH_SURFACE : target,
+      handle = Math.min(run*0.28,width*0.72+0.35),
+      departure = Number.isFinite(startHeading) && [Math.cos(startHeading),Math.sin(startHeading)],
+      from = departure && dot(departure,forward) > 0.36 ? departure : forward;
+    if (Math.abs(start-high) > run*0.05+0.07) continue;
+    for (const reach of [handle,Math.min(run*0.42,width*1.5+0.65),0]) {
+      const exit = reach && seam ? inward : forward, length = reach || run/3,
+        p = a.map((value,i)=>value+(reach ? from : forward)[i]*length),
+        q = point.map((value,i)=>value-exit[i]*length),
+        count = Math.max(2,Math.ceil((run+2*reach)/1.15)),
+        points = Array.from({length:count+1},(_,i)=>{
+          const t=i/count, u=1-t;
+          return a.map((value,j)=>u*u*u*value+3*u*u*t*p[j]+3*u*t*t*q[j]+t*t*t*point[j]);
+        }),
+        route = siteDistrictRoute(points), {rails} = siteDistrictPathBoundary({points,width});
+      if (rails.length !== points.length) continue;
+      if (departure && dot(departure,forward) > 0.36)
+        rails[0] = [-1,1].map(sign=>[a[0]-departure[1]*sign*width/2,a[1]+departure[0]*sign*width/2]);
+      if (seam) {
+        const tangent = unit(sub(seam[1],seam[0])),
+          direction = dot(tangent,rails.at(-1)[1].map((value,i)=>value-point[i])) >= 0 ? 1 : -1;
+        rails[count] = [-1,1].map(sign=>point.map((value,i)=>value+tangent[i]*sign*direction*width/2));
+      }
+      const stations = [0,...route.segments.map(({to})=>to)],
+        surface = points.map((center,i)=>{
+          const blend = seam ? clamp(1-(route.length-stations[i])/Math.min(1.8,run),0,1) : 0;
+          return rails[i].map(pointOnEdge=>{
+            const level = start+(high-start)*stations[i]/route.length,
+              crossfall = arrival?.level == null ? (grade(pointOnEdge)-grade(center))*blend : 0;
+            return [pointOnEdge[0],level+crossfall,pointOnEdge[1]];
+          });
+        });
+      if (surface.some(sides=>sides.some(([x,y,z])=>Math.abs(y-grade([x,z])) > 0.72))) continue;
+      const coords = rails.flat().map(pos=>[dot(sub(pos,a),forward),dot(sub(pos,a),across)]),
+        xs = coords.map(([x])=>x), zs = coords.map(([,z])=>z),
+        min = [Math.min(...xs),Math.min(...zs)], max = [Math.max(...xs),Math.max(...zs)],
+        outline = siteFootprintAt(siteLine(a,angle,(min[1]+max[1])/2)((min[0]+max[0])/2),max[1]-min[1],max[0]-min[0],angle);
+      const patches = rails.slice(1).map(([left,right],i)=>[rails[i][0],left,right,rails[i][1]]);
+      if (patches.some(patch=>patch.some(([x,z],i)=>{
+        const [u,v] = patch[(i+1)%4], [s,t] = patch[(i+2)%4];
+        return (u-x)*(t-v)-(v-z)*(s-u) < -0.0001;
+      }) || water.overlapsFootprint(patch) ||
+        context?.(patch,Math.min(start,high)-0.14,Math.max(start,high)+2.55,false))) continue;
+      const walk = points.map(([x,z],i)=>[x,start+(high-start)*stations[i]/route.length,z]);
+      if (seam && !atCap) walk.push([b[0],target,b[1]]);
+      return { joined:true,a,b:point,low:start,high,width,outline,surface,walk,terrain };
+    }
   }
-  return { joined: true, a, b, low: start, high, width, outline };
+  return null;
+}
+
+function sitePathLinkPoints(tie) {
+  if (tie?.walk) return tie.walk;
+  if (!tie?.a) return [];
+  return [[tie.a[0],tie.low+0.012,tie.a[1]],[tie.b[0],tie.high+0.009,tie.b[1]]];
 }
 
 // A district route can pass through the atrium where it can reconnect to the same network at both lobbies.
@@ -93,6 +154,11 @@ function siteClimbingPlaza(model, plan, network, context) {
     mouth = model.plaza.mouth, limit = Math.min(mouth + 13, plan.runway?.radii[0] - 2.4 || Infinity),
     width = Math.min(7.4, climb.width * 0.62 + 1.65);
   if (limit < start + 5) return null;
+  const reserved = siteDistrictIndex(siteDistrictReservedLand(model,plan));
+  const obstruction = (points, low, high) => context?.(points,low,high,false) ||
+    reserved(siteDistrictRegion(points)).some(({planes}) =>
+      trimDrawingFace(points.map(([x,z])=>[x,0,z]),planes).length >= 3);
+  let lateral = null;
   for (let end = limit; end > start + 4; end -= 2) {
     const center = at((start + end) / 2), bounds = siteFootprintAt(center, width, end - start, angle);
     if (water.overlapsFootprint(bounds) || context?.(bounds, -Infinity, Infinity, false)) continue;
@@ -102,10 +168,25 @@ function siteClimbingPlaza(model, plan, network, context) {
     const ground = siteTerrainHeight(terrain, ...at(end)) + 0.085;
     nodes.push([end, ground]);
     const near = network.nearest(at(end), 22),
-      tie = near ? sitePublicPathLink(at(end), near.point, 3.05, terrain, water, context, ground, near.level) : null;
+      tie = near ? sitePublicPathLink(at(end), near.point, 3.05, terrain, water, context, ground, near.level,
+        {startHeading:angle,arrival:near}) : null;
     if (tie) return { center, bounds, at, angle, width, nodes, start, end, tie };
+    if (lateral) continue;
+    // A short landing at the wall can turn toward a lobby walk where the radial line meets a bridge or other work.
+    const entryStation = end-1.65, height = siteWalkHeight(nodes,entryStation);
+    for (const entrySide of [-1,1]) {
+      const entry = siteLine(position,angle,entrySide*width/2)(entryStation), heading = angle+entrySide*Math.PI/2,
+        arrival = network.nearest(entry,22);
+      if (!arrival || dot(sub(arrival.point,entry),[Math.cos(heading),Math.sin(heading)]) <= 0) continue;
+      const sideTie = sitePublicPathLink(entry,arrival.point,2.55,terrain,water,obstruction,height,arrival.level,
+        {startHeading:heading,arrival});
+      if (sideTie) {
+        lateral = { center, bounds, at, angle, width, nodes, start, end, tie:sideTie, entryStation, entrySide };
+        break;
+      }
+    }
   }
-  return null;
+  return lateral;
 }
 
 // Outdoor destinations can join a surviving district path or a graded lobby approach.
@@ -157,7 +238,7 @@ function sitePublicRealm(model, plan, registration, network, context) {
       const toward = unit(sub(near.point,center)),
         edge = Math.min(depth/2/Math.max(0.001,Math.abs(dot(toward,along))),width/2/Math.max(0.001,Math.abs(dot(toward,across)))),
         entry = Math.min(near.distance*.8,edge-.08), a = center.map((x,j)=>x+toward[j]*entry),
-        link = sitePublicPathLink(a,near.point,1.85,terrain,water,context,level+.025,near.level);
+        link = sitePublicPathLink(a,near.point,1.85,terrain,water,context,level+.025,near.level,{arrival:near});
       if (link?.outline && link.outline.every(within) && !collision(link.outline,occupied))
         return { bounds, level, relief, near, link };
       near = network.nearest(center,21,near.id);
@@ -230,8 +311,10 @@ function drawSitePublicRealm(mesh, plan, winter = false, onlyZones = null) {
         concrete([edge(a, 1), edge(b, 1), edge(b, -1), edge(a, -1)]);
       }
       drawSiteLobbyTie(mesh, tie, winter);
-      const { end } = plan.climbingPlaza, seat = rgb('#a8926f'), stone = rgb('#aba99a');
+      const { end, entrySide } = plan.climbingPlaza, seat = rgb('#a8926f'), stone = rgb('#aba99a');
+      mesh.mark('Site_Public_Realm_Parcel_Furniture', 'Climbing wall bench keeps the approach open');
       for (const side of [-1, 1]) {
+        if (side === entrySide) continue;
         const [x, y, z] = edge([end - 2.1, nodes.at(-1)[1]], side * 0.74);
         mesh.box(x, y, z, 0.48, 0.42, 1.64, angle, stone, true);
         mesh.box(x, y + 0.42, z, 0.55, 0.09, 1.79, angle, seat, true);
@@ -245,7 +328,7 @@ function drawSitePublicRealm(mesh, plan, winter = false, onlyZones = null) {
       upper = zone.bounds.map(([x, z]) => [x, top, z]),
       grade = zone.bounds.map(([x, z]) => [x, siteTerrainHeight(terrain, x, z), z]);
     mesh.mark('Site_Public_Realm_Terraces', 'Shallow landings on local grade');
-    mesh.quad(...upper, paving);
+    mesh.quad(upper[0], upper[3], upper[2], upper[1], paving);
     for (let i = 0; i < 4; i++) {
       const next = (i + 1) % 4;
       mesh.quad(upper[i], upper[next], grade[next], grade[i], paving);
@@ -294,16 +377,26 @@ function drawSitePublicPocket(mesh, zone, base, winter = false) {
 
 function drawSiteLobbyTie(mesh, tie, winter = false) {
   if (!tie?.a) return;
-  const { a, b, low, high, width } = tie, dx = b[0] - a[0], dz = b[1] - a[1],
-    length = Math.hypot(dx, dz), normal = [-dz / length * width / 2, dx / length * width / 2],
-    at = (p, y, side) => [p[0] + side * normal[0], y, p[1] + side * normal[1]];
-  if (length < 0.015) return;
-  const top = [at(a, low + 0.012, -1), at(a, low + 0.012, 1), at(b, high + 0.009, 1), at(b, high + 0.009, -1)],
-    paving = sitePavingTone(top, sitePavingColor(winter));
-  mesh.mark('Site_Access_Mapped_Path_Tie', 'At-grade link between lobby plaza and mapped circulation');
-  mesh.quad(...top, paving);
+  const { a,b,width,terrain } = tie, {rails} = siteDistrictPathBoundary({points:[a,b],width}),
+    surface = tie.surface ?? sitePathLinkPoints(tie).map(([,y],i)=>rails[i]?.map(([x,z])=>[x,y,z]));
+  if (surface.length < 2 || surface.some(strip=>!strip)) return;
+  const patches = surface.slice(1).map(([left,right],i)=>{
+    const top = [surface[i][0],surface[i][1],right,left];
+    return {top,paving:sitePavingTone(top,sitePavingColor(winter))};
+  });
+  mesh.mark('Site_Access_Mapped_Path_Tie', 'Graded link between site circulation and its destination');
+  for (const {top,paving} of patches) mesh.quad(...top,paving);
+  if (terrain) {
+    mesh.mark('Site_Public_Path_Edges', 'Paving edges seated into finished grade');
+    for (const {top,paving} of patches) for (const [a,b] of [[top[1],top[2]],[top[3],top[0]]]) {
+      const lower = ([x,y,z])=>[x,Math.min(y-0.012,siteTerrainHeight(terrain,x,z)-0.04),z],
+        lowA=lower(a), lowB=lower(b);
+      if (a[1]-lowA[1] > 0.135 || b[1]-lowB[1] > 0.135)
+        mesh.quad(a,lowA,lowB,b,paving.map(channel=>channel*0.87));
+    }
+  }
   mesh.mark('Site_Public_Path_Grain', 'Concrete aggregate continuing across the approach');
-  drawSitePavingGrain(mesh, top, paving);
+  for (const {top,paving} of patches) drawSitePavingGrain(mesh,top,paving);
 }
 
 // Fill gaps in the public path network after the designer's placements have fitted.
@@ -339,23 +432,26 @@ function siteParcelPathRooms(plan, registration, features, forests, layout, cuts
     for (let s = 4.8; s < route.length-4.8; s += 4.6) {
       const origin = route.at(s), { angle } = route.locate(s);
       if (!outdoors(origin) || Math.hypot(...sub(origin,position)) < plan.radius+MODULE.depth+3.6) continue;
-      for (const side of [-1,1]) {
+      for (const side of [-1,1]) for (const setback of [1.08,2.1,3.2,4.4]) {
         const width = 4.5, depth = 7.6, strip = path.width/2,
           at = extra => route.at(s,side*(strip+extra)),
-          center = at(1.08+width/2), approach = at(1.08), curb = at(-0.19),
+          center = at(setback+width/2), approach = at(setback), curb = at(-0.19),
           bounds = siteFootprintAt(center,width+0.19,depth+0.21,angle),
           samples = [...bounds,center,approach,curb];
         if (!samples.every(outdoors) || ![...bounds,center].every(p=>layout.clear(p,0.34) && !reserve(p)) ||
           crossFixed(bounds) || water.overlapsFootprint(bounds) || reserve(approach) || reserve(curb)) continue;
         const levels = [center,...bounds].map(ground), level = Math.max(...levels)+0.055,
-          relief = level-Math.min(...levels), link = sitePublicPathLink(approach,curb,1.92,terrain,water,context,level);
-        if (relief > 0.23 || !link?.a || crossFixed(link.outline) || !link.outline.every(outdoors) || link.outline.some(reserve)) continue;
+          relief = level-Math.min(...levels),
+          arrival = (cuts?.vectors ?? layout.network).nearest(origin,0.03),
+          link = sitePublicPathLink(approach,origin,1.92,terrain,water,context,level,null,{arrival});
+        if (relief > 0.23 || !link?.a || Math.abs(link.high-link.low) > 0.05*Math.hypot(...sub(link.a,link.b)) ||
+          crossFixed(link.outline) || !link.outline.every(outdoors) || link.outline.some(reserve)) continue;
         const pathSample = [origin[0],ground(origin)+SITE_PATH_SURFACE,origin[1]];
         if (cuts && [...cuts.cutsAt({minX:origin[0],maxX:origin[0],minZ:origin[1],maxZ:origin[1]}),
           ...cuts.bridgesAt({minX:origin[0],maxX:origin[0],minZ:origin[1],maxZ:origin[1]})]
           .some(({planes})=>planes.every(plane=>drawingDistance(pathSample,plane)<=0))) continue;
-        const waterView = water.overlaps(at(width+4.8),3.0) || water.overlaps(at(width+8.2),2.5);
-        candidates.push({ angle,side,origin,center,bounds,level,link,width,depth,waterView,broad:path.width>=5.3,relief });
+        const waterView = water.overlaps(at(setback+width+3.72),3.0) || water.overlaps(at(setback+width+7.12),2.5);
+        candidates.push({ angle,side,origin,center,bounds,level,link,width,depth,waterView,broad:path.width>=5.3,relief,setback });
       }
     }
   }
@@ -368,7 +464,7 @@ function siteParcelPathRooms(plan, registration, features, forests, layout, cuts
       if (kind === 'lookout' && !room.waterView) continue;
       const spacing = Math.min(105,...rooms.map(other=>Math.hypot(...sub(other.center,room.center))));
       if (spacing < 23) continue;
-      const score = spacing - room.relief*29 + (kind === 'cycle' && room.broad ? 17 : 0) +
+      const score = spacing - room.relief*29 - room.setback*.65 + (kind === 'cycle' && room.broad ? 17 : 0) +
         (kind === 'shelter' && !room.waterView ? 7 : 0);
       if (!best || score > best.score) best = { ...room, kind, score };
     }
@@ -392,7 +488,7 @@ function drawSiteParcelPathRooms(mesh, plan, rooms, winter) {
       },
       top = bounds.map(([x,z])=>[x,level,z]);
     mesh.mark('Site_Public_Realm_Parcel_Path_Rooms',names[kind]);
-    mesh.quad(...top,sitePavingTone(top,sitePavingColor(winter)));
+    mesh.quad(top[0],top[3],top[2],top[1],sitePavingTone(top,sitePavingColor(winter)));
     for (let i=0; i<top.length; i++) {
       const a=top[i], b=top[(i+1)%top.length];
       mesh.quad(a,b,[b[0],ground(b[0],b[2])-0.05,b[2]],[a[0],ground(a[0],a[2])-0.05,a[2]],stone);

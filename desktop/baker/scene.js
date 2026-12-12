@@ -170,15 +170,15 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
       size = distance < 140 ? 30 : distance < 400 ? 105 : 230;
     return [size,Math.floor(u/size),Math.floor(y/35),Math.floor(v/size)].join('_');
   };
-  const solidBlock = /^(Assembly_|Crane_Cycle_Dock_Shutter|Crane_Cycle_Ground_Cribs|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|(?:Moat|Canal_Lookout)_Guards$|Canal_Concrete|Canal_Atrium_(?:Water_Stair|Dock$|Public_Landing|Walk_Connector|Ground_Bridge|(?:Bank|Landing|Stair)_Guards)|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_(?:Canal_Swing_Structure|Swing_Boat_Control|.*(?:Dock|Stair))|Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure|Quay_Stair|Roof_)))/;
-  const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
+  const solidBlock = /^(Assembly_|Module_Balconies_L\d+_|Crane_Cycle_Dock_Shutter|Crane_Cycle_Ground_Cribs|Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame))|Dock_Closure_Sealed|Infinite_Rinse_|Swing_|Roof_|Site_(?:District_Pump|District_Pedestrian_Bridge|(?:Moat|Canal_Lookout)_Guards$|Canal_Concrete|Canal_Atrium_(?:Water_Stair|Dock(?:_Vestibule)?$|Public_Landing|Walk_Connector|Ground_Bridge|(?:Bank|Landing|Stair)_Guards)|Foundation|Gantry_Ride|Access_|Public_Realm|Attraction_(?:Canal_Swing_Structure|Swing_Boat_Control|Fitted_Gangway$|Ride_Approach_Guards$|.*(?:Dock|Stair))|Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure|Quay_Stair|Roof_)))/;
+  const walk = /^(Reference|Site terrain|Atrium_(?:Bridge|Stair)|Circulation_|Site_(?:District_Path|Canal_Lookout_Deck|Gantry_Ride_Boarding|Attraction_Bank_Path$)|.*(?:Promenade|Plaza|Walkable|Bridge_Deck|_Deck_Surface))/;
   const ornament = /Graffiti|Grain|Joints|Lights|Planting|Snow|Ice|Roof_Solar|_(?:Rooftop_Panels|Water)$/i;
-  // These builders keep the guard panes in the same layer as their deck or stair.
-  const fittedGlassGuard = /^(?:Assembly_Atrium_(?:Edge_Railings_L\d+|Bridges|(?:Canal_)?Stair(?:_L\d+)?)|Assembly_Lobby_Galleries|Swing_Boarding_Platform_Railing)$/;
+  // Fitted decks and vestibules can share a layer with vertical panes.
+  const fittedGlassGuard = /^(?:Assembly_Atrium_(?:Edge_Railings_L\d+|Bridges|(?:Canal_)?Stair(?:_L\d+)?)|Assembly_Lobby_Galleries|Swing_Boarding_Platform_Railing|Site_Canal_Atrium_Dock_Vestibule|Site_Public_Realm_Parcel_Windbreak_Glazing|Roof_Commercial_Retail(?:_Upper)?)$/;
   const under = (layer, kind, vertices, i, guardGlass) => {
     if (layer === 'Swing_Boarding_Stairs') return false;
     if (layer === 'Climbing_Atrium_Belay_Deck_Surface') return kind === 'solid';
-    if (layer === 'Assembly_Atrium_Walkway_Glass' || layer === 'Swing_Boarding_Platform_Panes')
+    if (walkOnGlassLayer(layer))
       return vertices[i+4] > .55;
     if (kind === 'solid' && /_Bridge_Gathering_(?:Table|Tray)$/.test(layer)) return true;
     if (/^(?:Site canal ice|Site_Public_Canal_Ice_Access|Site_Infinite_Rinse_Winter_Practice_Ice)$/.test(layer))

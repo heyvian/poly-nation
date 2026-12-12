@@ -14,6 +14,8 @@ const SITE_DOCK_FLEETS = {
     { kind: 'snowmobile', label: 'Electric snowmobile', width: 1.18, length: 2.78, height: 1.20, color: '#b68551' }
   ]
 };
+// Hold the bank-side pontoon clear of quay coping and the irregular shore.
+const SITE_DOCK_FLOAT_SETBACK = 1.23;
 
 // Check the full length of a berth against the fitted edge, including the inboard and outboard sides.
 function siteDockWaterRoom(at, wet, along, across, length, width) {
@@ -51,18 +53,32 @@ function fitSiteDockFleet({ at, angle, start, end, edge, water, wet, clear, over
   return { summer: layout(boats, false), winter: layout(SITE_DOCK_FLEETS.winter, true) };
 }
 
-function siteDockFloatFit(dock, clear, terrain, variation) {
-  const { at, tangent: angle, water, from, landing, approach: { water: source } } = dock,
-    width = 1.68, deck = water + 0.35, across = from + 0.81, wet = p => source.overlaps(p);
+function siteDockFloatFit(dock, clear, terrain, variation = 0, reserveOnly = false) {
+  const { at, tangent: angle, water, from, landing, approach } = dock,
+    width = 1.68, deck = water + 0.35, across = from + SITE_DOCK_FLOAT_SETBACK, wet = p => approach.water.overlaps(p),
+    [stationEnd, deckEnd] = approach.levels.at(-1),
+    forward = [Math.cos(approach.axis), Math.sin(approach.axis)],
+    tangent = [Math.cos(angle), Math.sin(angle)], normal = [-tangent[1], tangent[0]],
+    mouth = [-1, 1].flatMap(side => {
+      const [x, , z] = siteRideEdge(approach, [stationEnd, deckEnd], side);
+      return [[x, z], [x + 0.22 * forward[0], z + 0.22 * forward[1]]];
+    }),
+    lengths = [14.60, 12.15, 10.10, 8.10, 6.10, 5.15, 4.25, 3.40];
+  if (Math.abs(deckEnd - deck) > 0.01) return null;
   let best = null;
-  // Extend along the bank only where the deck remains clear and still overlaps the gangway.
-  for (const length of [14.60, 12.15, 10.10, 8.10, 6.10]) {
-    for (const station of length > 6.10 ? [0, -1.8, 1.8, -3.2, 3.2] : [0]) {
+  for (const length of reserveOnly ? lengths.slice().reverse() : lengths) {
+    for (const station of length > 6.10 ? [0, -1.8, 1.8, -3.2, 3.2] : [0, -0.55, 0.55]) {
       const center = station === 0 ? landing : at(station, across),
         footprint = siteFootprintAt(center, width, length, angle), start = station - length / 2, end = station + length / 2;
-      if (length > 6.10 && (!clear(footprint, deck - 0.27, 0.30) ||
-        !siteDockWaterRoom(at, wet, station, across + 0.18, length, width - 0.36) ||
-        !siteDockWaterRoom(at, p => wet(p) || siteTerrainHeight(terrain, ...p) < deck - 0.02, station, across, length, width))) continue;
+      // The full gangway opening lands on the deck, with space for a step beyond its end.
+      if (!mouth.every(point => {
+        const offset = sub(point, center);
+        return Math.abs(dot(offset, tangent)) <= length / 2 - 0.08 && Math.abs(dot(offset, normal)) <= width / 2 + 0.01;
+      })) continue;
+      if (!clear(footprint, water - 0.14, deck - water + 0.17) ||
+          ![-0.56, 0.56].every(side => siteDockWaterRoom(at, wet, station, across + side, length - 0.24, 0.40)) ||
+          !siteDockWaterRoom(at, p => wet(p) || siteTerrainHeight(terrain, ...p) < deck - 0.27, station, across, length, width)) continue;
+      if (reserveOnly) return { center, length, width, footprint };
       const fleet = fitSiteDockFleet({ at, angle, start, end, edge: across + width / 2, water, wet, clear, overhang: 1.05, variation }),
         score = fleet.summer.length + fleet.winter.length;
       if (!best || score > best.score || score === best.score && length < best.length)

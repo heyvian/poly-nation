@@ -1368,6 +1368,7 @@ function drawModuleBalcony(mesh, model, slot, base, pick = null, showDoor = true
     quad(low, top, nextTop, nextLow, slab);
   }
   quad(curve(segments, bottom), curve(segments, deck), curve(0, deck), curve(0, bottom), slab);
+  mark(`Assembly_Module_Balcony_Guards_L${slot.f + 1}_${P[slot.p].id}`,`Slot_${slot.j}`,pick);
   const postStations = Array.from({length:segments/2+1},(_,i)=>i*2),
     shell = plan ? Math.min(radius,moduleHalfAt(plan.form,plan.length)) : radius,
     path = (stations,up) => {
@@ -1699,7 +1700,14 @@ function drawAtriumLobbyGalleryGuards(mesh, model, start, end, y, outline) {
   curvedGlassGuard(model.R,y,start,end,outline);
 }
 
-// Prefabricated shop units stand on skids above the public roof. Each deck keeps its allocated area.
+function drawRoofRetailThreshold(mesh, point, center, width, front, roofY, floorY, paint) {
+  const name = mesh.groups.at(-1)?.name, left = center - width / 2, right = center + width / 2,
+    inner = front - 0.025, outer = front + 0.30, deck = roofY + 0.001;
+  mesh.mark('Roof_Retail_Threshold',name);
+  mesh.quad(point(left,inner,floorY),point(right,inner,floorY),point(right,outer,deck),point(left,outer,deck),paint);
+}
+
+// Prefabricated shop units keep their allocated area and open onto the roof walk.
 function drawCommercialPavilions(mesh, roof, preview) {
   const { mark, box, quad, line } = mesh,
     { structure, facade } = materialValues(preview?.assignments ?? {}, 'roofRetail'),
@@ -1708,7 +1716,9 @@ function drawCommercialPavilions(mesh, roof, preview) {
     frame = rgb(system.color),
     shell = rgb(finish.color),
     window = rgb('#91afb6'),
-    roofPanel = rgb('#dde1dc');
+    roofPanel = rgb('#dde1dc'),
+    varied = preview?.assignments.moduleDesign?.enabled,
+    floorY = roof.y + 0.012;
   for (const [i, pavilion] of roof.pavilions.entries()) {
     const angle = (pavilion.start + pavilion.end) / 2,
       radius = (pavilion.r + pavilion.R) / 2 - Math.min(0.11, (pavilion.R - pavilion.r) * 0.04),
@@ -1724,13 +1734,18 @@ function drawCommercialPavilions(mesh, roof, preview) {
     }
     const storeys = pavilion.upper ? [pavilion, pavilion.upper] : [pavilion];
     for (const [floor, storey] of storeys.entries()) {
-      const y = roof.y + 0.16 + floor * 3,
+      const y = floorY + floor * 3,
         depth = baseDepth * (floor ? 0.87 : 1),
         width = storey.area / depth,
-        front = depth / 2 + 0.012;
+        front = depth / 2 + 0.012,
+        name = 'Prefabricated shop ' + (i + 1);
+      if (!floor && !preview?.structureView) {
+        mark('Roof_Retail_Floor',name);
+        part(0,0,y-0.065,width,0.065,depth,frame);
+      }
       mark(
         floor ? 'Roof_Commercial_Retail_Upper' : 'Roof_Commercial_Retail',
-        'Prefabricated shop ' + (i + 1)
+        name
       );
       for (const across of [-0.33 * width, 0.33 * width])
         part(across, 0, y - 0.13, 0.19, 0.13, depth, frame);
@@ -1741,25 +1756,30 @@ function drawCommercialPavilions(mesh, roof, preview) {
             part(across, along, y + 0.15, 0.16, 2.53, 0.16, frame);
         continue;
       }
-      if (preview?.assignments.moduleDesign?.enabled) {
-        drawVariedRoofShop(mesh, pavilion, preview, i, floor, part, point, width, depth, y, system, finish);
+      if (varied) {
+        drawVariedRoofShop(mesh,pavilion,preview,i,floor,part,point,width,depth,y-0.065,system,finish,roof.y);
         continue;
       }
-      part(0, 0, y, width, 2.72, depth, shell);
+      const glassWidth = width * 0.76, left = -glassWidth / 2, right = glassWidth / 2,
+        opening = Math.min(0.48,glassWidth*0.2), wall = 0.14, head = 2.23;
+      if (floor) part(0,0,y,width,2.72,depth,shell);
+      else {
+        for (const side of [-1,1])
+          part(side*(width-wall)/2,0,y,wall,2.72,depth-2*wall,shell);
+        part(0,(wall-depth)/2,y,width,2.72,wall,shell);
+        for (const side of [-1,1]) {
+          const wing = width/2-opening;
+          part(side*(opening+wing/2),(depth-wall)/2,y,wing,2.72,wall,shell);
+        }
+        part(0,(depth-wall)/2,y+head,opening*2,2.72-head,wall,shell);
+      }
       part(0, 0, y + 2.72, width + 0.16, 0.15, depth + 0.16, roofPanel);
-      const glassWidth = width * 0.76,
-        left = -glassWidth / 2,
-        right = glassWidth / 2,
-        at = (across, h) => point(across, front, y + h);
-      const corners = [at(left, 0.28), at(left, 2.23), at(right, 2.23), at(right, 0.28)];
-      quad(...corners, window);
-      for (let j = 0; j < corners.length; j++)
-        line(corners[j], corners[(j + 1) % corners.length], frame);
-      const doorHalf = Math.min(0.48, glassWidth * 0.2),
-        door = [at(-doorHalf, 0.04), at(-doorHalf, 2.23), at(doorHalf, 2.23), at(doorHalf, 0.04)];
-      // The inner storefront bay is a glazed entry with its own sill and jambs.
-      quad(door[0], at(-doorHalf, 0.28), at(doorHalf, 0.28), door[3], window);
-      for (let j = 0; j < door.length; j++) line(door[j], door[(j + 1) % door.length], frame);
+      const at = (across,h)=>point(across,front,y+h);
+      for (const [a,b] of floor ? [[left,right]] : [[left,-opening],[opening,right]]) {
+        const pane = [at(a,.28),at(a,head),at(b,head),at(b,.28)];
+        quad(...pane,window);
+        for (let j=0;j<pane.length;j++) line(pane[j],pane[(j+1)%pane.length],frame);
+      }
       if (floor === storeys.length - 1)
         part(width * 0.26, -depth * 0.28, y + 2.87, 0.68, 0.3, 0.49, frame);
       if (preview?.finishJoints)
@@ -1773,6 +1793,7 @@ function drawCommercialPavilions(mesh, roof, preview) {
             shell,
             i + 19 * floor
           );
+      if (!floor) drawRoofRetailThreshold(mesh,point,0,opening*2,depth/2,roof.y,y,frame);
     }
   }
 }

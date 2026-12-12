@@ -417,7 +417,8 @@ function siteLobbyPathTie(route, network, terrain, water, context) {
     const station = first + (end - first) * i / steps;
     const a = route.at(station), low = siteWalkHeight(route.nodes, station), near = network.nearest(a, 20);
     if (!near) continue;
-    const link = sitePublicPathLink(a, near.point, Math.min(3.1, route.width, near.width), terrain, water, context, low),
+    const link = sitePublicPathLink(a, near.point, Math.min(3.1, route.width, near.width), terrain, water, context, low, near.level,
+      { startHeading:route.angle,arrival:near }),
       cost = near.distance + 0.036 * (station - start);
     if (link && (!best || cost < best.cost)) best = { ...link, cost, station };
   }

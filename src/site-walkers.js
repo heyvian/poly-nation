@@ -1,7 +1,7 @@
 'use strict';
 
 // Trace only the paving and bridge decks that survived the site fit.
-function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked, pathRooms) {
+function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked, pathRooms, features) {
   const trails = [];
   function add(points, width, kind = 'path') {
     if (points.length < 2) return;
@@ -35,9 +35,9 @@ function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked, pat
     trace(route,0,route.length,width,pavement,p => !blocked(p),'path');
   }
   for (const bridge of bridges)
-    trace(bridge.route,bridge.from,bridge.to,bridge.width,(_,s) => bridge.height(s),() => true,'bridge');
+    trace(bridge.route,bridge.from,bridge.to,bridge.width,(p,s) => siteDistrictBridgeHeight(bridge,pavement,p,s),() => true,'bridge');
   for (const { origin, center, link, level } of pathRooms)
-    add([pavementPoint(origin),[link.b[0],link.high+0.009,link.b[1]],[link.a[0],link.low+0.012,link.a[1]],
+    add([pavementPoint(origin),...sitePathLinkPoints(link).slice().reverse(),
       [center[0],level,center[1]]],link.width,'path-room');
   function pavementPoint([x,z]) { return [x,pavement([x,0,z]),z]; }
   if (plan.publicCutThrough) add(plan.publicCutThrough,2.25,'atrium');
@@ -47,30 +47,49 @@ function siteWalkingTrails(paths, bridges, plan, pavement, visible, blocked, pat
     if (walk.innerWalk) path.unshift(...points(walk.innerWalk));
     add(path,walk.width,'approach');
     const tie = walk.districtTie;
-    if (tie?.a) add([[tie.a[0],tie.low+0.012,tie.a[1]],[tie.b[0],tie.high+0.009,tie.b[1]]],tie.width,'tie');
+    if (tie?.a) add(sitePathLinkPoints(tie),tie.width,'tie');
   }
   if (plan.climbingPlaza) {
-    const { at, width, nodes, tie } = plan.climbingPlaza;
-    add(nodes.map(([s,y]) => { const [x,z] = at(s); return [x,y,z]; }),width);
-    if (tie?.a) add([[tie.a[0],tie.low+0.012,tie.a[1]],[tie.b[0],tie.high+0.009,tie.b[1]]],tie.width,'tie');
+    const { at, width, nodes, tie, entryStation } = plan.climbingPlaza,
+      stations = Number.isFinite(entryStation) ? [...nodes,[entryStation,siteWalkHeight(nodes,entryStation)]].sort((a,b)=>a[0]-b[0]) : nodes,
+      atLevel = ([s,y]) => { const [x,z] = at(s); return [x,y,z]; };
+    add(stations.map(atLevel),width);
+    if (tie?.a) {
+      const route = sitePathLinkPoints(tie).slice();
+      if (Number.isFinite(entryStation)) route.unshift(atLevel([entryStation,siteWalkHeight(nodes,entryStation)]));
+      add(route,tie.width,'tie');
+    }
   }
-  for (const { link } of plan.publicZones ?? []) if (link?.a)
-    add([[link.b[0],link.high+0.009,link.b[1]],[link.a[0],link.low+0.012,link.a[1]]],link.width,'plaza');
+  const plazas = [...(plan.publicZones ?? []),...(features?.plazas ?? []).filter(Boolean)];
+  for (const { link } of plazas) if (link?.a)
+    add(sitePathLinkPoints(link).slice().reverse(),link.width,'plaza');
+  const rideTies = features && [features.wheel,...features.coasters,...features.docks,...features.swings,...features.bumpers]
+    .map(ride=>ride?.approach?.tie) || [];
+  for (const tie of [...rideTies,plan.gantryBoarding?.tie,plan.gantryBoarding?.liftTie])
+    if (tie?.a) add(sitePathLinkPoints(tie),tie.width,'ride-access');
   if (plan.pumphousePlaza) {
     const { origin, center, level } = plan.pumphousePlaza;
     add([[origin[0],level-0.018,origin[1]],[center[0],level,center[1]]],1.5,'plaza');
   }
   if (plan.gantryBoarding) {
-    const { at, deck, platformOutside } = plan.gantryBoarding;
-    for (const side of [-1,1]) add(Array.from({length:10},(_,i) => {
-      const [x,z] = at(side*(3+i*2.1),platformOutside-1.16);
-      return [x,deck,z];
-    }),1.8,'platform');
+    const { at, deck, limit, platformOutside, stair, liftBypass } = plan.gantryBoarding,
+      flight = stair.levels.map(level=>siteRideEdge(stair,level,0)),
+      end = Math.floor(limit)-0.45, count = Math.ceil(end/1.8),
+      concourse = platformOutside-1.33;
+    add(flight,stair.width,'boarding-stair');
+    // Follow the opening between the guards and take the inward lane around the lift.
+    for (const [side,radius,width] of [[1,concourse,0.9],[-1,liftBypass?.lane ?? concourse,liftBypass ? 1.0 : 0.9]]) {
+      const run = Array.from({length:count+1},(_,i)=>{
+        const [x,z] = at(side*end*i/count,radius);
+        return [x,deck,z];
+      });
+      add([flight.at(-1),...run],width,'platform');
+    }
   }
   return trails;
 }
 
-function sitePedestrianNetwork(plan, { vectors, plan: roads, cutsAt, bridgesAt }, pathRooms = []) {
+function sitePedestrianNetwork(plan, { vectors, plan: roads, cutsAt, bridgesAt }, pathRooms = [], features = null) {
   const range = plan.terrain.size/2,
     blocked = p => {
       const [x,,z] = p, box = { minX:x,maxX:x,minZ:z,maxZ:z };
@@ -78,7 +97,7 @@ function sitePedestrianNetwork(plan, { vectors, plan: roads, cutsAt, bridgesAt }
     },
     trails = siteWalkingTrails(vectors.paths,roads.bridges,plan,([x,,z]) =>
       siteTerrainHeight(plan.terrain,x,z)+SITE_PATH_SURFACE,
-    ([x,,z]) => Math.abs(x) <= range && Math.abs(z) <= range,blocked,pathRooms),
+    ([x,,z]) => Math.abs(x) <= range && Math.abs(z) <= range,blocked,pathRooms,features),
     nodes = [], edges = [], buckets = new Map(), cell = 2;
   function link(a,b) {
     if (edges[a].some(edge => edge.to === b)) return;

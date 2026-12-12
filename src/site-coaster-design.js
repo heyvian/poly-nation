@@ -118,15 +118,17 @@ function coasterSketchError(guide, track) {
   return { mean:sum/count,max };
 }
 
-function coasterPinOnTrack(track, point, tolerance) {
+function coasterPinOnTrack(track, point, tolerance, preferredHeading) {
   let best = null, bestDistance = tolerance;
   for (let i=0;i<track.length;i++) {
     const a = track[i], b = track[(i+1)%track.length], d = sub(b,a), length = Math.hypot(...d);
     if (length < 1e-6) continue;
-    const heading = d.map(value=>value/length), along = clamp(dot(sub(point,a),heading),0,length),
+    const heading = d.map(value=>value/length);
+    if (preferredHeading && Math.abs(dot(heading,preferredHeading)) < 0.82) continue;
+    const along = clamp(dot(sub(point,a),heading),0,length),
       snapped = a.map((value,j)=>value+heading[j]*along), distance = Math.hypot(...sub(snapped,point));
     if (distance < bestDistance) {
-      best = { point:snapped, heading };
+      best = { point:snapped, heading, segment:i };
       bestDistance = distance;
     }
   }

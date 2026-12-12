@@ -1,5 +1,11 @@
 # Changelog
 
+## West Village paths and approaches
+
+- Ease district path bends and join nearby branches into the receiving pavement. Fit the graded approaches to lobbies, public spaces, moorings and ride landings.
+- Clear the Firehall stair landing and roof shop entries, seat the Pumphouse forecourt into grade, and give the atrium canal stair an intermediate landing.
+- Check bridge guards and share the fitted floor and guard geometry with Web Explore and Studio, including fixed glass and walk-on surfaces.
+
 ## ARCH 606 Crit Desk handoff
 
 - Studio can open the current Godot deck from Parcel 4 of the Crit Desk and advance the browser when the linked deck closes. The connection is opt-in and local to the presentation computer.
@@ -8,6 +14,11 @@
 
 - Meet the adjoining guards at bridge ends, stair landings, galleries, roof approaches and dock thresholds. Shape continuous caps and returns along site bridges, ramps and exposed deck edges while keeping paths and gates open.
 - Close small adjoining cap offsets on the same edge. Studio uses the shared fitted guard geometry and blocks movement from either side of the guard glazing.
+
+## Coaster corkscrews and supports
+
+- Concentrate the corkscrew's full roll in a short helix with eased entries and exits. Saved track-element pins drive placement, and the boarding straight stays clear of new pins.
+- Use slim tubular posts and smaller footings where they clear the site and track. Keep braced frames and transfer trusses at taller or obstructed reaches.
 
 ## Studio 1.0.73
 

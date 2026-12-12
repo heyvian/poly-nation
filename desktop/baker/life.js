@@ -425,7 +425,8 @@ function desktopCrowdNavigation(scene, indoor, place, ground, rides = [], activi
     const approaches = new Map([
       ['wheel', features.wheel?.approach],
       ...(features.coasters ?? []).filter(Boolean).map((ride,i)=>[`coaster-${i}`,ride.approach]),
-      ...(features.swings ?? []).filter(Boolean).map((ride,i)=>[`boat-${i}`,ride.approach])
+      ...(features.swings ?? []).filter(Boolean).map((ride,i)=>[`boat-${i}`,ride.approach]),
+      ...(features.bumpers ?? []).filter(Boolean).flatMap((ride,i)=>ride.launch.map((_,j)=>[`bumper-${i}-${j}`,ride.approach]))
     ]);
     for (const {id, anchor, range} of rides) {
       const approach = approaches.get(id);
@@ -435,18 +436,19 @@ function desktopCrowdNavigation(scene, indoor, place, ground, rides = [], activi
         return [x,y,z];
       });
       if (Math.hypot(...sub(ramp.at(-1),anchor)) > range) continue;
-      const pathEnd = approach.path ? groundPoint(approach.path[1]) : ramp[0], target = nodes.length,
+      // Follow the same paved curve the architecture renders between the district and the stair.
+      const paved = sitePathLinkPoints(approach.tie).slice().reverse(), pathEnd = paved[0] ?? ramp[0], target = nodes.length,
         candidates = outdoor.nodes.filter(node=>connected.has(totalIndoor+node.id))
           .map(node=>({node, gap:Math.hypot(...sub(node.p,pathEnd))}))
-          .filter(({gap})=>gap<=29).sort((a,b)=>a.gap-b.gap).slice(0,24);
+          .filter(({gap})=>gap<=(approach.tie ? 7.5 : 29)).sort((a,b)=>a.gap-b.gap).slice(0,24);
       for (const {node,gap} of candidates) {
         const steps = Math.max(1,Math.ceil(gap/.6));
-        const tie = Array.from({length:steps},(_,i)=>{
+        const tie = Array.from({length:steps-1},(_,i)=>{
           const [x,,z] = drawingMix(node.p,pathEnd,(i+1)/steps);
           return groundPoint([x,z]);
         });
         if (tie.some(([x,,z])=>plan.water.overlaps([x,z],.30))) continue;
-        const path = [node.p,...tie,...ramp];
+        const path = [node.p,...tie,...paved.slice(0,-1),...ramp];
         if (!addLink(totalIndoor+node.id,target,path,approach.width,false)) continue;
         nodes.push([...junctions[target],0,1]);
         rideNodes[id] = target;

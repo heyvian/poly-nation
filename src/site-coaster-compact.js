@@ -91,13 +91,22 @@ function coasterStackedProfile(base, station, targets, limits, kinds, profile, f
   return raised ? coasterRailProfile(base,station,targets,required,kinds,0.79) : profile;
 }
 
-// An original barrel-shaped corkscrew with eased pitch, offset and roll. The
-// local envelope returns to the entry tangent, so it can replace a short run.
+// Integrate a short roll-rate ramp at either end of the helix. The train rolls
+// steadily through the middle and the rails return to level at the joins.
+function coasterCorkscrewPhase(t) {
+  const ramp = 0.22, rotation = TAU / (1 - ramp);
+  if (t > 1 - ramp) return TAU - coasterCorkscrewPhase(1 - t);
+  return rotation * (t < ramp ? t / 2 - ramp * Math.sin(Math.PI * t / ramp) / TAU : t - ramp / 2);
+}
+
+// Fit a short helical inversion inside an eligible run. The approach and exit
+// retain the underlying route's slope and direction, leaving the pins in place.
 function coasterCorkscrewCandidates(track, peak, safe, clearance, stationLength, sections) {
   const candidates = [], highest = Math.max(...track.map(p => p[1])), edge = Math.ceil((stationLength/2 + 5)/1.55);
   if (peak < 7 || track.length < 55) return candidates;
   for (let start = edge; start < track.length - edge - 12; start += 3) {
-    for (const count of [15, 13, 11, 10]) {
+    // Keep the inversion local to a pin and try a longer approach only when clearance requires it.
+    for (const count of [10, 11, 13, 15]) {
       const end = start+count;
       if (end >= track.length-edge || sections.slice(start,end+1).some(kind =>
         ['station','departure','lift','brakes'].includes(kind))) continue;
@@ -107,12 +116,16 @@ function coasterCorkscrewCandidates(track, peak, safe, clearance, stationLength,
         approach = [sub(track[start+1],track[start-1]),sub(track[end+1],track[end-1])],
         tangents = approach.map(dir => [dot(dir,side)/Math.max(1,dot(dir,axis)),dir[1]/Math.max(1,dot(dir,axis))]);
       if (tangents.some(([lateral,grade]) => Math.abs(lateral) > .105 || Math.abs(grade) > .26)) continue;
-      const height = Math.min(8.7, peak*.66, (highest-Math.max(a[1],b[1]))*.94, run*.37);
+      const height = Math.min(6.45, peak*.66, (highest-Math.max(a[1],b[1]))*.94, run*.37);
       if (height < 4.65) continue;
+      // The helix uses only the middle of the splice, leaving a short alignment transition at each end.
+      const rollRun = Math.min(run*.84, Math.max(12.8, height*2.10)), lead = (run - rollRun)/2,
+        radius = height*.44, samples = Math.ceil(run/.46);
       for (const direction of [-1,1]) {
-        const data = [], hints = [], radius = height*.49;
-        for (let i=1;i<48;i++) {
-          const t = i/48, v = 1-t, roll = TAU*coasterEase(t), sin = Math.sin(roll), cos = Math.cos(roll),
+        const data = [], hints = [];
+        for (let i=1;i<samples;i++) {
+          const t = i/samples, v = 1-t, progress = clamp((run*t-lead)/rollRun, 0, 1),
+            roll = coasterCorkscrewPhase(progress), sin = Math.sin(roll), cos = Math.cos(roll),
             A = run*t*v**3*(1+3*t), B = -run*v*t**3*(1+3*v),
             offset = A*tangents[0][0] + B*tangents[1][0] + direction*radius*sin;
           data.push([a[0]+axis[0]*run*t+side[0]*offset,
@@ -121,7 +134,7 @@ function coasterCorkscrewCandidates(track, peak, safe, clearance, stationLength,
           hints.push([side[0]*cos,direction*sin,side[2]*cos]);
         }
         if (!data.every(([x,y,z]) => safe([x,z],1.32) && y >= clearance([x,z]) - .06 && y < highest + .05)) continue;
-        candidates.push({ start,end,data,hints,kind:'corkscrew',rank: height + run*.12 });
+        candidates.push({ start,end,data,hints,kind:'corkscrew',rank: height - run*.12 });
       }
       if (candidates.at(-1)?.start === start) break;
     }

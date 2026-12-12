@@ -38,18 +38,24 @@ function fitSiteRinseParks(plan, registration, paths, blocked) {
           const levels = [center,...bounds,...bounds.map((point,i)=>drawingMix(point,bounds[(i+1)%4],0.5))].map(grade),
             level = Math.max(...levels)+0.065, relief = level-Math.min(...levels);
           if (relief > 0.83 || !dry(bounds) || collides(bounds,level-0.9,level+reach)) continue;
-          const entry = siteLine(center,angle,-width/2+0.18)(0),
+          const entry = siteLine(center,angle,-width/2)(0), near = paths.nearest(landing,0.03),
             link = sitePublicPathLink(entry,landing,2.35,terrain,water,
-              (foot,low,high)=>collides(foot,low,high,false),level,grade(landing)+SITE_PATH_SURFACE);
+              (foot,low,high)=>collides(foot,low,high,false),level,grade(landing)+SITE_PATH_SURFACE,{arrival:near});
           if (!link?.outline || !inside(link.outline)) continue;
           const northPenalty = kind === 'splash' ? Math.max(0,position[1]-center[1])*3 : 0,
             distance = Math.hypot(...sub(center,kind === 'splash' ? target : position)),
-            score = distance+relief*17+setback*2+northPenalty;
-          choices.push({kind,width,depth,angle,center,bounds,level,link,score});
+            score = distance+relief*17+setback*2+northPenalty,
+            walk = sitePathLinkPoints(link),
+            pathGrade = Math.max(...walk.slice(1).map(([x,y,z],i)=>{
+              const [a,b,c] = walk[i];
+              return Math.abs(y-b)/Math.max(0.001,Math.hypot(x-a,z-c));
+            }));
+          choices.push({kind,width,depth,angle,center,bounds,level,link,landing,score,pathGrade});
         }
       }
     }
-    const best = choices.sort((a,b)=>a.score-b.score)[0];
+    const gentle = choices.filter(({pathGrade})=>pathGrade<=0.050001),
+      best = (gentle.length ? gentle : choices).sort((a,b)=>a.score-b.score)[0];
     if (!best) continue;
     parks.push(best);
     occupied.push(...[best.bounds,best.link.outline].map(siteDistrictRegion));

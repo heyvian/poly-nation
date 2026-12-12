@@ -9,9 +9,13 @@ const SITE_PLAZA_TYPES = {
 function sitePlacedPlazas(requests, plan, terrain, registration, network, context) {
   if (!plan || !requests?.length) return requests?.map(() => null) ?? [];
   const types = ['green', 'fountain', 'lounge', 'patio'],
-    reserved = [...(plan.publicZones ?? []).map(zone => siteDistrictRegion(zone.bounds)),
-      ...(plan.rinseParks ?? []).flatMap(park=>[park.bounds,park.link.outline].map(siteDistrictRegion)),
-      ...siteLobbyGroundRegions(plan.accesses), ...(plan.gantryBoarding?.protection ?? [])], accepted = [];
+    zoneRegions = zone => [zone.bounds,zone.link?.outline].filter(Boolean).map(siteDistrictRegion),
+    reserved = [...(plan.publicZones ?? []).flatMap(zoneRegions), ...(plan.rinseParks ?? []).flatMap(zoneRegions),
+      ...siteLobbyGroundRegions(plan.accesses), ...(plan.gantryBoarding?.protection ?? [])], accepted = [],
+    overlaps = footprint => {
+      const points = footprint.map(([x,z])=>[x,0,z]);
+      return [...reserved,...accepted].some(({planes})=>trimDrawingFace(points,planes).length>=3);
+    };
   return requests.map(({ point, type = 'auto' }) => {
     const origin = westVillageToGround(point, registration),
       preferred = type === 'auto' ? types[Math.abs(Math.round(point[0] * 3.8 + point[1])) % types.length] : type;
@@ -20,26 +24,42 @@ function sitePlacedPlazas(requests, plan, terrain, registration, network, contex
       const [width, depth] = size, sport = ['pickleball', 'volleyball'].includes(preferred);
       let best = null;
       for (const range of [0, 3.5, 6.5, 10.5, 15.5]) for (let i = 0; i < (range ? 12 : 1); i++) {
-        const center = siteLine(origin, i * TAU / 12)(range), near = network.nearest(center, 17);
-        if (!near || Math.hypot(...sub(center, plan.position)) < plan.radius + MODULE.depth + 1.0) continue;
+        const center = siteLine(origin, i * TAU / 12)(range), near = network?.nearest(center, 17);
+        if (network && !near || Math.hypot(...sub(center, plan.position)) < plan.radius + MODULE.depth + 1.0) continue;
+        const within = p => westVillageInside(westVillageToPage(p,registration));
         for (const turn of [Math.PI / 2, 0]) {
-          const angle = near.heading + turn,
-            bounds = siteFootprintAt(center, width + 0.40, depth + 0.40, angle);
-          if (!bounds.every(p => westVillageInside(westVillageToPage(p, registration))) ||
-            plan.water.overlapsFootprint(bounds) || context(bounds) ||
-            [...reserved, ...accepted].some(({ planes }) => trimDrawingFace(bounds.map(([x,z])=>[x,0,z]), planes).length >= 3)) continue;
+          const angle = (near?.heading ?? 0) + turn, outerWidth = width+0.40, outerDepth = depth+0.40,
+            bounds = siteFootprintAt(center,outerWidth,outerDepth,angle);
+          if (!bounds.every(within) || plan.water.overlapsFootprint(bounds) || context(bounds) || overlaps(bounds)) continue;
           const elevation = bounds.map(p => siteTerrainHeight(terrain, ...p)), level = Math.max(...elevation);
           if (level - Math.min(...elevation) > (sport ? 0.78 : 1.13)) continue;
-          const [x,z] = center, dx = near.point[0] - x, dz = near.point[1] - z,
-            bearing = Math.atan2(dz, dx), edge = siteLine(center, bearing)(Math.min(depth, width) / 2 - 0.20),
-            walk = sitePublicPathLink(edge, near.point, sport ? 2.05 : 1.75, terrain, plan.water, context, level + 0.025),
-            score = range * 0.75 + 0.21 * near.distance + (walk ? 0 : 3.5);
-          if (!best || score < best.score) best = { origin: center, center, kind: preferred, program: 0, small: !sport,
-            angle, bounds, width, depth, level, link: walk, score };
+          const score = range*0.75+0.21*(near?.distance ?? 0);
+          if (best && score>=best.score) continue;
+          let walk = null;
+          if (near) {
+            // Approaching the end of a court keeps the route away from its net.
+            const exits = [angle+Math.PI/2,angle-Math.PI/2].map(heading=>({heading,reach:outerWidth/2}));
+            if (!sport) exits.push(...[angle,angle+Math.PI].map(heading=>({heading,reach:outerDepth/2})));
+            const toward = sub(near.point,center);
+            for (const {heading,reach} of exits.sort((a,b)=>dot(toward,[Math.cos(b.heading),Math.sin(b.heading)])-
+              dot(toward,[Math.cos(a.heading),Math.sin(a.heading)]))) {
+              if (dot(toward,[Math.cos(heading),Math.sin(heading)]) < reach-0.05) continue;
+              const edge = siteLine(center,heading)(reach),
+                link = sitePublicPathLink(edge,near.point,sport ? 2.05 : 1.75,terrain,plan.water,context,level+0.025,near.level,
+                  {startHeading:heading,arrival:near});
+              if (link?.joined && (!link.outline || link.outline.every(within) && !overlaps(link.outline))) {
+                walk = link;
+                break;
+              }
+            }
+            if (!walk) continue;
+          }
+          best = { origin:center,center,kind:preferred,program:0,small:!sport,
+            angle,bounds,width,depth,level,link:walk,score };
         }
       }
       if (best) {
-        accepted.push(siteDistrictRegion(best.bounds));
+        accepted.push(...zoneRegions(best));
         return best;
       }
     }

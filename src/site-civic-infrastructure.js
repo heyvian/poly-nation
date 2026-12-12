@@ -4,7 +4,7 @@
 function fitPumphousePlaza(model, plan, registration, context) {
   if (!registration) return null;
   const reserved = [...siteDistrictReservedLand(model, plan), ...siteLobbyGroundRegions(plan.accesses),
-    ...(plan.publicZones ?? []).map(zone => siteDistrictRegion(zone.bounds))],
+    ...(plan.publicZones ?? []).flatMap(zone=>[zone.bounds,zone.link?.outline].filter(Boolean).map(siteDistrictRegion))],
     choices = [];
   for (const walk of plan.accesses) {
     const start = walk.nodes[0][0], end = walk.nodes.at(-1)[0];
@@ -13,16 +13,27 @@ function fitPumphousePlaza(model, plan, registration, context) {
       if (distance > 30) continue;
       const level = siteWalkHeight(walk.nodes, station) + 0.018;
       for (const side of [-1, 1]) for (const [length, depth] of [[7.2, 5.7], [5.7, 4.6]]) {
+        if (station - length/2 < start || station + length/2 > end) continue;
         const at = (along, across) => siteLine(origin, walk.angle, side * (walk.width / 2 + across))(along),
           bounds = [at(-length / 2, 0), at(length / 2, 0), at(length / 2, depth), at(-length / 2, depth)],
           inner = [at(-length / 2, 1.15), at(length / 2, 1.15), bounds[2], bounds[3]],
           center = at(0, depth / 2), towardTheatre = westVillagePumphouseDistance(center, registration);
         if (towardTheatre >= distance || plan.water.overlapsFootprint(bounds, 0.45) ||
           context(bounds, level - 0.55, level + 2.45, false) ||
-          inner.some(p => Math.abs(siteTerrainHeight(plan.terrain, ...p) - level) > 0.64) ||
           reserved.some(({ planes }) => trimDrawingFace(inner.map(([x,z]) => [x,0,z]), planes).length >= 3)) continue;
-        choices.push({ at, origin, center, level, length, depth, angle: walk.angle, bounds,
-          score: towardTheatre + (length < 7 ? 2.2 : 0) });
+        // Extend the walk's profile across the forecourt so the whole shared edge stays flush.
+        const count = Math.ceil(length / 0.65), stations = [
+          ...Array.from({length:count+1},(_,i)=>length*(i/count-.5)),
+          ...walk.nodes.map(([s])=>s-station).filter(s=>Math.abs(s)<length/2)
+        ].sort((a,b)=>a-b).filter((s,i,list)=>!i || s-list[i-1] > 1e-6),
+          height = along => siteWalkHeight(walk.nodes, station + along) + 0.018,
+          poorGrade = stations.some(along=>[0,.25,.5,.75,1].some(offset=>{
+            const exposed = height(along) - siteTerrainHeight(plan.terrain,...at(along,depth*offset));
+            return exposed < -.35 || exposed > .64;
+          }));
+        if (poorGrade) continue;
+        choices.push({ at, height, stations, origin, center, level, length, depth, side, angle:walk.angle, bounds,
+          score:towardTheatre + (length<7 ? 2.2 : 0) });
       }
     }
   }
@@ -32,35 +43,44 @@ function fitPumphousePlaza(model, plan, registration, context) {
 function drawPumphousePlaza(mesh, plan, winter) {
   const plaza = plan.pumphousePlaza;
   if (!plaza) return;
-  const { at, level, length, depth, angle, bounds } = plaza,
+  const { at, height, stations, length, depth, side, angle } = plaza,
     paving = rgb(winter ? '#babcb2' : '#b6b39d'), timber = rgb('#9e805c'), frame = rgb('#546760'),
-    p = (along, across, y = level) => { const [x,z] = at(along,across); return [x,y,z]; };
+    p = (along, across, offset = 0) => { const [x,z] = at(along,across); return [x,height(along)+offset,z]; },
+    grade = ([x,y,z]) => {
+      const level = siteTerrainHeight(plan.terrain,x,z);
+      return [x,level > y ? level+.025 : level-.04,z];
+    },
+    skirt = (a,b) => mesh.quad(a,b,grade(b),grade(a),paving);
   mesh.mark('Site_Pumphouse_Arrival_Plaza', 'Theatre forecourt adjoining the lobby walk, with a clear route past the seating');
-  const grade = bounds.map(([x,z]) => [x,siteTerrainHeight(plan.terrain,x,z)-0.04,z]),
-    top = bounds.map(([x,z]) => [x,level,z]);
-  mesh.quad(...top,paving);
-  for (let i = 0; i < 4; i++) mesh.quad(top[i],top[(i+1)%4],grade[(i+1)%4],grade[i],paving);
+  for (let i=1;i<stations.length;i++) {
+    const a=stations[i-1], b=stations[i], nearA=p(a,0), nearB=p(b,0), farB=p(b,depth), farA=p(a,depth);
+    if (side > 0) mesh.quad(nearA,farA,farB,nearB,paving);
+    else mesh.quad(nearA,nearB,farB,farA,paving);
+    skirt(farB,farA);
+  }
+  skirt(p(-length/2,depth),p(-length/2,0));
+  skirt(p(length/2,0),p(length/2,depth));
   for (let station = -length / 2 + 1.1; station < length / 2 - 0.2; station += 1.1)
-    mesh.line(p(station,0.08,level+0.002),p(station,depth,level+0.002),rgb('#a29f90'));
+    mesh.line(p(station,0.08,0.002),p(station,depth,0.002),rgb('#a29f90'));
 
   mesh.mark('Site_Pumphouse_Plaza_Stage', 'Low timber platform for small outdoor performances, with seating clear of the through route');
-  const [sx,,sz] = p(length / 2 - 1.23,depth / 2 + 0.44);
-  mesh.box(sx,level,sz,1.64,0.18,2.55,angle,timber,true);
+  const [sx,sy,sz] = p(length / 2 - 1.28,depth / 2 + 0.44);
+  mesh.box(sx,sy-.07,sz,1.64,0.25,2.55,angle,timber,true);
   mesh.mark('Site_Pumphouse_Plaza_Loose_Furniture', 'Freestanding chairs and a small table can be rearranged for different events');
   for (const [i,[along,across]] of [[-1.28,2.0],[-1.4,3.13],[-1.15,4.07],[-2.42,2.46],[-2.27,3.62]].entries()) {
-    const [x,,z] = p(Math.max(along, -length/2 + 0.48),across),
+    const [x,level,z] = p(Math.max(along, -length/2 + 0.48),across),
       yaw = angle + (i % 3 - 1) * 0.24, atChair = (u,v) => siteLine([x,z],yaw,v)(u);
     mesh.box(x,level+0.43,z,0.48,0.056,0.47,yaw,i % 2 ? timber : rgb('#a17158'),true);
     for (const a of [-0.17,0.17]) for (const b of [-0.17,0.17]) {
       const [fx,fz] = atChair(a,b);
-      mesh.box(fx,level,fz,0.032,a < 0 ? 0.86 : 0.45,0.032,yaw,frame);
+      mesh.box(fx,level-.025,fz,0.032,a < 0 ? 0.885 : 0.475,0.032,yaw,frame);
     }
     const [bx,bz] = atChair(-0.188,0);
     mesh.box(bx,level+0.69,bz,0.05,0.16,0.46,yaw,timber,true);
   }
-  const [tx,,tz] = p(-0.16,depth-0.62);
-  mesh.box(tx,level, tz,0.058,0.61,0.058,angle,frame);
-  mesh.box(tx,level+0.61,tz,0.49,0.052,0.46,angle,timber,true);
+  const [tx,ty,tz] = p(-0.16,depth-0.62);
+  mesh.box(tx,ty,tz,0.058,0.61,0.058,angle,frame);
+  mesh.box(tx,ty+0.61,tz,0.49,0.052,0.46,angle,timber,true);
 }
 
 // Keep the groundwater study separate from public canal water and the greenhouse filter circuit.

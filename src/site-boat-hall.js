@@ -384,6 +384,18 @@ function siteFirehallCrewDecks(bay) {
   return decks;
 }
 
+function siteFirehallCrewGuards(bay, access) {
+  const { halfWidth, sideLane, quayBack, rim } = bay, side = bay.connection.side;
+  if (!side) return [];
+  const front = side === 2, end = rim - (front ? 2.08 : 0.16);
+  return (front ? [-1, 1] : [side]).map(face => {
+    const edge = face * (halfWidth - sideLane),
+      atLanding = access && edge > access.start - access.landing && edge < access.start,
+      start = atLanding ? access.flights[0].station + access.width / 2 : quayBack;
+    return { start, end, edge };
+  }).filter(({ start, end }) => end > start);
+}
+
 function drawSiteFirehallQuayAccess(mesh, bay, access, concrete, steel, paving) {
   const { point, angle, deck, serviceFloor, ceiling, halfWidth, quayBack } = bay,
     { width, landing, start, end, middle, flights: [first, second], lift } = access,
@@ -801,11 +813,9 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
     mesh.mark('Site_Firehall_Crew_Deck_Surface', 'Ring-level crew gallery to the dry workshop');
     for (const [from, to, left, right] of siteFirehallCrewDecks(bay))
       transverse((from + to) / 2, left, right, serviceFloor - 0.24, to - from, 0.24, paving);
-    const sides = frontEntry ? [-1,1] : [joint.side];
-    for (const side of sides) {
-      const edge = side * (halfWidth - sideLane);
-      longitudinal(quayBack, rim - (frontEntry ? 2.15 : 0.16), edge, serviceFloor, 0.09, 1.04, walls);
-    }
+    mesh.mark('Site_Firehall_Crew_Deck_Guards', 'Crew gallery guards open where the workshop stair landing meets the deck');
+    for (const { start, end, edge } of siteFirehallCrewGuards(bay, access))
+      longitudinal(start, end, edge, serviceFloor, 0.09, 1.04, walls);
     if (frontEntry) {
       transverse(rim - 2.08, -halfWidth + sideLane, halfWidth - sideLane, serviceFloor, 0.09, 1.04, walls);
     }

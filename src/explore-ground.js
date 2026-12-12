@@ -1,20 +1,28 @@
 'use strict';
 
+function walkOnGlassLayer(layer) {
+  return /^(?:Assembly_Atrium_Walkway_Glass|Swing_Boarding_Platform_Panes|Site_Canal_Lookout_Glazing|Site_Canal_Atrium_Walk_On_Glass)$/.test(layer);
+}
+
 // Index the rendered surfaces so a visitor can move freely through fitted routes, off the
 // district paths on dry ground, and across stairs and bridges at their actual elevations.
 function exploreGround(mesh, visitors = false) {
   const ground = { surface, stepMaterial, blocked, step, wallNear, roomDoors:[] }, stairFloors = new Set(), restricted = new Set(), exteriorWalls = new Set();
   const size = 4, cells = new Map(), key = (x, z) => Math.floor(x / size) * 65536 + Math.floor(z / size),
+    publicIce = /^(?:Site canal ice|Site_Public_Canal_Ice_Access|Site_Infinite_Rinse_Winter_Practice_Ice)$/,
     walkable = [
       /^(Reference|Site terrain|.*(?:Promenade|_Plaza|Walkable|_Bridge_Deck|_Deck_Surface))/i,
       /^Site_(?:District_Paths|District_Pedestrian_Bridge_(?:Decks|Approaches)|Foundation_Platform|Canal_Lookout_Deck)/,
-      /^Site_(?:Access_(?:Lobby_Walks|Stairs|Ramps|Moat_Approaches)|Gantry_Ride_Boarding|Firehall_(?:Quay_Stair|Roof_Stair|Roof_Module_Assembly_Module_Chassis)|Canal_Atrium_(?:Water_Stair|Dock$|Public_Landing|Walk_Connector|Ground_Bridge))/,
+      /^Site_(?:Access_(?:Lobby_Walks|Stairs|Ramps|Moat_Approaches|Mapped_Path_Tie)|Gantry_Ride_Boarding|Firehall_(?:Quay_Stair|Roof_Stair|Roof_Module_Assembly_Module_Chassis)|Canal_Atrium_(?:Water_Stair|Dock$|Public_Landing|Walk_Connector|Ground_Bridge))/,
+      /^Site_Public_Realm_(?:Terraces|Parcel_Path_Rooms)$/,
       /^Site_Firehall_Boat_Core_Joint$/,
-      /^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/,
+      publicIce,
+      /^Site_Infinite_Rinse_(?:Court|Pad)$/,
       /^Site_Attraction_.*(?:Stairs|Gangway|Bank_Path|Boarding|Station|Dock)/,
       /^Assembly_(?:Floor_|Roof_Deck|Greenhouse_Ground|Atrium_(?:Bridges|.*Stair)|Lobby_Galleries|Open_)/,
       /^(?:Assembly_Module_(?:Chassis|Terrace|Dock_Collar)|Assembly_Dock_(?:Threshold|Passage)|Circulation_.*_Dock_Thresholds)/,
-      /^(?:Swing_Boarding_(?:Deck|Platform|Stairs|Ramp)|Roof_(?:Pedestrian_Links|Lift_Access)|Crane_Drawbridge)/,
+      /^Module_Balconies_L\d+_/,
+      /^(?:Swing_Boarding_(?:Deck|Platform|Stairs|Ramp)|Roof_(?:Pedestrian_Links|Lift_Access|Retail_(?:Floor|Threshold))|Crane_Drawbridge)/,
       /^Infinite_Rinse_.*(?:Walk|Crossing|Boarding)/
     ],
     obstacles = [
@@ -22,18 +30,20 @@ function exploreGround(mesh, visitors = false) {
       /^Climbing_(?:L\d+_Wall|Atrium_(?:Wall|Back_Frame|Belay_Deck_Surface))/,
       /^Site_Firehall_(?:Boat_(?:Core_Joint|Structure)|Crew_Deck_Surface|Mouth_Enclosure|Garage_Doors_Closed|Workshop_Enclosure)/,
       /^Site_Firehall_Roof_(?:Guard|Module_Assembly_Module_(?:Skin|Windows|Interior_Partitions)|Stair)/,
+      /^Roof_Commercial_Retail(?:_Upper)?$/,
       /^(?:Assembly_|Infinite_Rinse_|Swing_(?:Tower|Boarding)|Roof_(?:(?:Atrium_)?Railings|Lift_Service)|Crane_.*(?:Columns|Piers|Barrier))/,
       /^Site_(?:District_Pumphouse|District_Path_Furniture|District_Pedestrian_Bridge_Rails|Canal_Concrete_Walls|Canal_Lookout_Guards)/,
+      /^Site_(?:Attraction_(?:Fitted_Gangway|Ride_Approach_Guards)|Public_Realm_Parcel_(?:Furniture|Windbreak_Glazing))$/,
       /^Site_(?:Foundation_(?:Stem_Walls|Runway_Piers|Access_Piers|Bank_Bents)|Gantry_Ride_Lift|Moat_Guards|Access_Handrails|Canal_Atrium_(?:Water_Stair|Public_Landing|Ground_Bridge|(?:Bank|Landing|Stair)_Guards)|Attraction_(?:Canal_Swing_Structure|Swing_Boat_Control)|.*(?:Boarding|Retaining_Walls|Stairs|Dock|Parklet|Plaza|Patio_Enclosure))/
     ],
     decoration = /(?:^|_)Ice(?:_|$)|Snow|Graffiti|Paving_Joint|Grain|Shadows|Light|Atrium_Accent_Wash|Gondolas|Boarding_Step|_Planting|_Grass|_Rooftop_Panels/i;
   for (const [index, group] of mesh.groups.entries()) {
     const { layer } = group, next = mesh.groups[index + 1];
     if (group.cyclePart && !group.cyclePart.startsWith(GANTRY_CYCLE_MODULE)) continue;
-    if (decoration.test(layer) && !/^(?:Site canal ice|Site_Public_Canal_Ice_Access)$/.test(layer)) continue;
+    if (decoration.test(layer) && !publicIce.test(layer)) continue;
     // The lift trip keeps the visitor inside its car. Winter module doors open on approach.
     if (layer === CORE_ROOM_DOOR || /^Assembly_(?:Core_Lift_Cab(?:_Door|_Light)?|(?:Module|Lobby)_Auto_Door)$/.test(layer)) continue;
-    const deckGlass = layer === 'Assembly_Atrium_Walkway_Glass' || layer === 'Swing_Boarding_Platform_Panes',
+    const deckGlass = walkOnGlassLayer(layer),
       stairs = visitors && /Stair|(?:^|_)Steps(?:_|$)/i.test(layer),
       basin = visitors && /^Atrium_(?:Filter_(?:Water|Bed_Media)|Bathing_(?:Water|Pool_Ceramic))$/.test(layer),
       piers = visitors && /^Site_Foundation_(?:Runway_Piers|Access_Piers|Bank_Bents)$/.test(layer),
@@ -148,22 +158,37 @@ function exploreGround(mesh, visitors = false) {
       // Planted beds and water remain excluded even when a deck passes behind them.
       const low = y + (forbidden || stair ? -0.035 : wheels ? 0.055 : 0.27), high = y + 1.65;
       if (Math.max(a[i+1],a[i+11],a[i+21]) <= low || Math.min(a[i+1],a[i+11],a[i+21]) >= high) continue;
-      const nx = a[i+3], ny = a[i+4], nz = a[i+5];
+      if (Math.min(a[i],a[i+10],a[i+20]) > x+radius || Math.max(a[i],a[i+10],a[i+20]) < x-radius ||
+          Math.min(a[i+2],a[i+12],a[i+22]) > z+radius || Math.max(a[i+2],a[i+12],a[i+22]) < z-radius) continue;
+      const ny = a[i+4];
       if (forbidden || stair) {
         const side = (p,q)=>(a[q]-a[p])*(z-a[p+2])-(a[q+2]-a[p+2])*(x-a[p]);
         const b = side(i,i+10), c = side(i+10,i+20), d = side(i+20,i);
         if ((b>=0 && c>=0 && d>=0 || b<=0 && c<=0 && d<=0) && Math.abs(ny)>.15) return true;
       }
-      if (Math.abs(ny) > 0.06) {
-        const h = a[i+1] - (nx*(x-a[i]) + nz*(z-a[i+2])) / ny;
-        if (h < low - 0.26 || h > high + 0.26) continue;
-      }
+      // Keep only the part of a face at body height. Projecting the entire
+      // side of a sloping beam would block visitors under its high end.
+      const polygon = [];
       for (const p of [i,i+10,i+20]) {
-        const q = p === i+20 ? i : p+10,
-          dx = a[q]-a[p], dz = a[q+2]-a[p+2], px = x-a[p], pz = z-a[p+2],
+        const q = p === i+20 ? i : p+10, y0 = a[p+1], y1 = a[q+1];
+        if (y0 >= low && y0 <= high) polygon.push([a[p],a[p+2]]);
+        for (const height of y0 < y1 ? [low,high] : [high,low]) {
+          if (height <= Math.min(y0,y1) || height >= Math.max(y0,y1)) continue;
+          const t = (height-y0)/(y1-y0);
+          polygon.push([a[p]+t*(a[q]-a[p]),a[p+2]+t*(a[q+2]-a[p+2])]);
+        }
+      }
+      let left = false, right = false;
+      for (const [j,[u,v]] of polygon.entries()) {
+        const [w,s] = polygon[(j+1)%polygon.length],
+          dx = w-u, dz = s-v, px = x-u, pz = z-v,
+          side = dx*pz-dz*px,
           t = clamp((px*dx + pz*dz)/(dx*dx + dz*dz || 1),0,1);
+        left ||= side > 0;
+        right ||= side < 0;
         if ((px-t*dx)**2 + (pz-t*dz)**2 < radius**2) return true;
       }
+      if (Math.abs(ny) > .06 && polygon.length >= 3 && (left || right) && !(left && right)) return true;
     }
     return false;
   }

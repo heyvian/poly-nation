@@ -55,7 +55,7 @@ function exploreRides(scene, graph, toWorld) {
   }
   const wheel = features?.wheel;
   if (wheel) {
-    const anchor = point(wheel.at(0,wheel.center-2.53),wheel.water+0.47);
+    const anchor = point(wheel.at(0,wheel.center-STUDIO_WHEEL_LANDING),wheel.water+0.47);
     rides.push({ id: 'river-wheel', name: 'Ferris wheel', anchor, range: 2.3,
       docked: () => siteWheelPose(motion.phase).docked,
       seat: () => {

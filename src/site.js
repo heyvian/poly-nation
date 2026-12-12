@@ -646,8 +646,8 @@ const siteWorkspace = (() => {
   function districtNetwork(placed, features = null) {
     const study = districtWalkingStudy(placed, features);
     if (study) study.network ??= sitePedestrianNetwork(study.plan, study.cuts, [...study.pathRooms,
-      ...(study.features.rinseParks ?? []).map(park=>({ ...park,origin:park.link.b,
-        center:siteLine(park.center,park.angle,-park.width/2+1.35)(0) }))]);
+      ...(study.features.rinseParks ?? []).map(park=>({ ...park,origin:park.landing,
+        center:siteLine(park.center,park.angle,-park.width/2+1.35)(0) }))],study.features);
     return study;
   }
 
@@ -1672,7 +1672,7 @@ const siteWorkspace = (() => {
         const snapped = ride && coasterPinOnTrack(ride.track.map(([x,,z])=>westVillageToPage([x,z],registration)),
           point,14/(plan.getScreenCTM()?.a || 1));
         if (snapped) {
-          coasterPins.push({ kind:pinKind.value,...snapped });
+          coasterPins.push({ kind:pinKind.value,point:snapped.point,heading:snapped.heading });
           attractionNotice = '';
         } else attractionNotice = 'Click close to the selected coaster rail. At a crossing, click a little along the run you want.';
       }
@@ -1817,6 +1817,14 @@ const siteWorkspace = (() => {
     if (kind === 'coaster-elements') {
       const index = movingObject?.index, ride = fittedSiteAttractions(supportPlan(building))?.coasters[index];
       if (!ride) return;
+      const rail = ride.track.map(([x,,z])=>westVillageToPage([x,z],registration));
+      if (coasterPins.some(({ point,heading })=>{
+        const snapped = coasterPinOnTrack(rail,point,Infinity,heading);
+        return ride.sections[snapped?.segment] === 'station';
+      })) {
+        attractionNotice = 'The pinned elements could not fit on the boarding straight. Move the pin beyond the station.';
+        return updateAttractionPlan();
+      }
       const design = { ...attractions.coasterDesigns?.[index], other, pins:coasterPins.slice(),
         alignment:ride.alignment.map(([x,,z])=>westVillageToPage([x,z],registration)),
         area:ride.area, station:ride.stationIndex, compact:ride.compact };

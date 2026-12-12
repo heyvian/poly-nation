@@ -41,6 +41,13 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
 
   const tried = new Map(), clearPad = ([x,z], width) => clear([x,z], width*Math.SQRT1_2) &&
     [-0.5,0.5].every(dx => [-0.5,0.5].every(dz => siteInsideOutline([x+dx*width,z+dz*width],outline)));
+  function fitPier(index, width, footingWidth, height) {
+    const [x,,z] = spine[index], y = ground([x,z]);
+    if (!clearPad([x,z], footingWidth)) return null;
+    const post = member([x,y+0.22,z], spine[index], width, 'leg', index);
+    return post ? { index, feet:[[x,y,z]], footingWidth, kind:'tubular pier', members:[post], height } : null;
+  }
+
   function fitBent(index) {
     if (tried.has(index)) return tried.get(index);
     const center = spine[index], frame = frames[index], level = center[1], height = level - ground(plan(center));
@@ -48,11 +55,10 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
     if (height >= 0.26 && height <= 48 && Math.abs(frame.forward[1]) < 0.85 && frame.up[1] > 0.38) {
       // A single tubular pier is enough to express the low bays. If it would
       // pass through a lower run or block the ground, try a straddling frame.
-      const footingWidth = clamp(0.96 + height*0.078, 0.96, 3.85), [x,z] = plan(center), y = ground([x,z]);
-      if (height <= 7.1 && Math.abs(frame.forward[1]) < 0.68 && frame.up[1] > 0.63 && clearPad([x,z], footingWidth)) {
-        const post = member([x,y+0.22,z], center, clamp(0.30+height*.038,0.32,0.60), 'leg', index);
-        if (post) {
-          result = { index, feet:[[x,y,z]], footingWidth, kind:'tubular pier', members:[post], height };
+      const footingWidth = clamp(0.96 + height*0.078, 0.96, 3.85);
+      if (height <= 7.1 && Math.abs(frame.forward[1]) < 0.68 && frame.up[1] > 0.63) {
+        result = fitPier(index, clamp(0.30+height*.038,0.32,0.60), footingWidth, height);
+        if (result) {
           tried.set(index, result);
           return result;
         }
@@ -143,7 +149,8 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
     return null;
   }
 
-  const bents = [], hasFreePads = (bent) => bents.every(other => {
+  const bents = [], hasFreePads = (bent, others = bents) => others.every(other => {
+    if (other.index === bent.index) return true;
     const gap = (bent.footingWidth + other.footingWidth) / 2 + 0.16;
     return bent.feet.every(([x, , z]) => other.feet.every(([px, , pz]) => Math.abs(x - px) >= gap || Math.abs(z - pz) >= gap));
   }), stationIndex = (target) => {
@@ -191,5 +198,20 @@ function siteCoasterSupports(track, outline, terrain, clear, supportMemberClear 
     }
     if (!found) return null;
   }
-  return { bents, spans };
+  // Refine the accepted bearings in place so a quieter frame cannot change the track alignment.
+  // Retain triangulated bearings at transfer trusses and where a post would obstruct the ground or another rail.
+  const transferBearings = new Set(spans.flatMap(({ index,end }) => [index,end])),
+    footing = height => clamp(0.58 + height*0.035, 0.64, 1.60),
+    widthByRole = { leg:0.84, brace:0.77, cap:0.85, chord:0.84, web:0.75 },
+    slimmerMembers = members => members.map(item => ({ ...item, width:item.width*widthByRole[item.role] })),
+    refined = bents.map(bent => ({ ...bent, footingWidth:Math.min(bent.footingWidth,footing(bent.height)),
+      members:slimmerMembers(bent.members) }));
+  for (const [i,bent] of bents.entries()) {
+    const { index } = bent, center = spine[index], { forward,up } = frames[index],
+      height = center[1]-ground(plan(center));
+    if (transferBearings.has(index) || height < 0.26 || height > 16 || Math.abs(forward[1]) >= 0.66 || up[1] <= 0.66) continue;
+    const pier = fitPier(index,clamp(0.24+height*0.021,0.27,0.56),footing(height),height);
+    if (pier && hasFreePads(pier,refined)) refined[i] = pier;
+  }
+  return { bents:refined, spans:spans.map(span => ({ ...span, members:slimmerMembers(span.members) })) };
 }

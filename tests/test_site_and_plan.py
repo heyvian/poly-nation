@@ -126,6 +126,24 @@ with serve_lab(root) as url, sync_playwright() as p:
         proposed.filter(bridge => bridge.id.startsWith('route-074-')).length === 3;
     }''')
     assert page.evaluate('''() => {
+      const terrain = {size:100,count:3,datum:1040,elevations:Array(9).fill(1040)},
+        water = {overlaps:()=>false,overlapsFootprint:()=>false},
+        bend = siteDistrictRoundedPath([[0,0],[20,0],[20,20]],4),
+        paths = siteDistrictPathGeometry([{id:'main',points:[[0,0],[20,0]],width:6}]),
+        near = paths.nearest([5,13],20),
+        fit = (context = null) => sitePublicPathLink([5,13],near.point,2.5,terrain,water,context,
+          0.085,0.085,{arrival:near,startHeading:-2}),
+        link = fit(), last = link?.surface.at(-1) ?? [], visitor = sitePathLinkPoints(link),
+        cap = paths.nearest([-8,-0.3],20),
+        continuation = sitePublicPathLink([-8,-0.3],cap.point,2.5,terrain,water,null,
+          0.085,0.085,{arrival:cap,startHeading:0});
+      return bend.length > 8 && bend[0].join() === '0,0' && bend.at(-1).join() === '20,20' &&
+        bend.every(([x,z])=>x>=0 && x<=20 && z>=0 && z<=20) &&
+        last.length === 2 && last.every(([,y,z])=>Math.abs(y-0.085)<1e-6 && Math.abs(z-3)<1e-6) &&
+        Math.abs(visitor.at(-1)[2])<1e-6 && fit(patch=>patch.some(([,z])=>z>6&&z<8)) === null &&
+        continuation?.surface.at(-1).every(([x])=>Math.abs(x)<1e-6);
+    }''')
+    assert page.evaluate('''() => {
       // Seasonal paving keeps its grain and joint positions in model units.
       const terrain = {size:60, count:3, datum:1040, elevations:Array(9).fill(1040)},
         registration = {a:1, b:0, page:[0,0], ground:[0,0]},
@@ -360,9 +378,13 @@ with serve_lab(root) as url, sync_playwright() as p:
       const water = {overlaps: ([x,z]) => Math.abs(x) <= 20 && z >= 0 && z <= 8},
         terrain = {size: 80, count: 3, datum: 0, elevations: Array(9).fill(0)},
         dock = {at: (along, across) => [along, across], tangent: 0, water: 0, from: 0,
-          landing: [0,0.81], approach: {water}},
+          landing: [0,SITE_DOCK_FLOAT_SETBACK], approach: {water, width:1.62, axis:Math.PI/2,
+            at: station => [0,station - 4], levels:[[0,0.35],[4 + SITE_DOCK_FLOAT_SETBACK,0.35]]}},
         fitted = siteDockFloatFit(dock, () => true, terrain),
+        blocked = siteDockFloatFit(dock, () => false, terrain),
+        dry = siteDockFloatFit({ ...dock, approach:{ ...dock.approach, water:{ overlaps:() => false } } }, () => true, terrain),
         summer = meshBuilder(), winter = meshBuilder();
+      if (!fitted || blocked || dry) return false;
       drawSiteDockFleet(summer, fitted.fleet, false, 0.35, 'Dock', rgb('#b89a70'), rgb('#54746a'));
       drawSiteDockFleet(winter, fitted.fleet, true, 0.35, 'Dock', rgb('#b89a70'), rgb('#54746a'));
       return fitted.fleet.summer.map(({kind})=>kind).join(',') === 'electric,rowboat,kayak,canoe' &&
@@ -803,12 +825,15 @@ with serve_lab(root) as url, sync_playwright() as p:
     linked.wait_for_function('model.marineHall?.serviceFloor - model.marineHall?.deck > 4', timeout=30000)
     assert linked.evaluate('''() => {
       const { boatBay: bay, floor, terrain } = siteWorkspace.designModel(model).sitePlan,
-        mesh = meshBuilder(), access = siteFirehallQuayAccess(bay), [upper, lower] = access.flights;
+        mesh = meshBuilder(), access = siteFirehallQuayAccess(bay), [upper, lower] = access.flights,
+        parapets = siteFirehallCrewGuards(bay, access);
       drawSiteFirehallBoatHall(mesh, bay, terrain, rgb('#aaaabb'), rgb('#778877'), rgb('#abbaaa'));
       return bay.capacity === 6 && upper.upper === floor && upper.lower === lower.upper && lower.lower === bay.deck &&
         bay.back - lower.station - access.width / 2 > 2 &&
         access.flights.every(flight => (flight.upper - flight.lower) / flight.risers <= SITE_FIREHALL_QUAY_RISER) &&
         bay.slipCenters.includes(access.lift.across) && model.total <= state.areaCap + 1e-6 &&
+        parapets.every(({edge,start}) => edge <= access.start - access.landing || edge >= access.start ||
+          start >= upper.station + access.width / 2) &&
         mesh.groups.some(group => group.layer === 'Site_Firehall_Quay_Stair') &&
         mesh.groups.some(group => group.layer === 'Site_Firehall_Quay_Lift') && mesh.solid.every(Number.isFinite);
     }''')

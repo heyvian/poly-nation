@@ -453,7 +453,7 @@ function drawVariedDockDeck(mesh, slot, x, y, z, seed) {
 
 // Small variants share the same bounded rooftop footprint and skids. The
 // glazed facade is split at the doors and window openings just like a pod.
-function drawVariedRoofShop(mesh, pavilion, preview, index, floor, part, point, width, depth, y, system, finish) {
+function drawVariedRoofShop(mesh, pavilion, preview, index, floor, part, point, width, depth, y, system, finish, roofY) {
   const rng = random((preview.view.seed ^ Math.imul(index + 1, 0x632be5ab) ^ Math.imul(floor + 1, 0x85157af5)) >>> 0),
     type = Math.floor(rng() * 4), shell = materialTint(rgb(finish.color), 0.83 + rng() * 0.32),
     frame = rgb(system.color), cladding = rgb(['#6f857c', '#b59573', '#83979d', '#985f55'][type]),
@@ -463,7 +463,7 @@ function drawVariedRoofShop(mesh, pavilion, preview, index, floor, part, point, 
     door = Math.min(1.16, width * 0.57), center = (type % 2 ? 1 : -1) * (width - door) * 0.19,
     left = center - door / 2, right = center + door / 2,
     entry = floor === 0;
-  part(0, 0, y - 0.007, width, 0.072, depth, frame);
+  if (floor) part(0,0,y-.007,width,.072,depth,frame);
   for (const side of [-1, 1])
     part(side * (across - wall / 2), 0, y + 0.06, wall, head - 0.06, depth - 2 * wall, shell);
   part(0, -along + wall / 2, y + 0.06, width, head - 0.06, wall, shell);
@@ -480,9 +480,11 @@ function drawVariedRoofShop(mesh, pavilion, preview, index, floor, part, point, 
   const jamb = 0.075;
   for (const edge of [-across + jamb, left, right, across - jamb])
     face(edge - jamb / 2, edge + jamb / 2, 0.06, openingHead, shell);
-  for (const [a, b] of [[-across + jamb, left], [left, right], [right, across - jamb]]) {
-    const sill = entry && a === left ? 0.065 : type === 0 ? 0.35 : 0.61;
-    if (sill > 0.1) face(a, b, 0.06, sill, shell);
+  const windows = entry ? [[-across+jamb,left],[right,across-jamb]] :
+    [[-across+jamb,left],[left,right],[right,across-jamb]];
+  for (const [a,b] of windows) {
+    const sill = type === 0 ? 0.35 : 0.61;
+    face(a,b,.06,sill,shell);
     pane(a + jamb * 0.64, b - jamb * 0.64, sill, openingHead);
   }
   part(0, 0, y + head, width + 0.09, 0.11, depth + 0.09, cap);
@@ -505,6 +507,7 @@ function drawVariedRoofShop(mesh, pavilion, preview, index, floor, part, point, 
       drawFinishJoints(finish, depth - 2 * wall, head - 0.06,
         (distance, up) => point(side * (across + 0.003), -along + wall + distance, y + 0.06 + up),
         mesh.textureLine, shell, index * 11 + floor);
+  if (entry) drawRoofRetailThreshold(mesh,point,center,door-jamb,along,roofY,y+.065,frame);
 }
 
 // Planter and canopy fittings use only the roof's allocated landscape patches.
