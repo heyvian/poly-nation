@@ -421,6 +421,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     expect(page.locator('#exportDrawing')).to_be_enabled()
     assert cap.inner_html() == caps_at_cut
     page.locator('#drawingCutsTab').click()
+    page.locator('#openDrawingCutStyles').click()
     page.locator('#drawingCutFill').uncheck()
     expect(cap).to_have_count(0)
     page.locator('#drawingCutFill').check()
@@ -445,6 +446,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     pdf = page.pdf(prefer_css_page_size=True, print_background=True)
     assert b'/Subtype /Image' not in pdf
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    page.locator('#drawingCutsTab').click()
     page.locator('#drawingPlaneOffset').fill('1.9')
     page.locator('#drawingPlaneOffset').press('Tab')
     expect(lobby_plan).not_to_have_value('')

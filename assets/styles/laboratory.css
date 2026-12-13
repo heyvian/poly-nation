@@ -687,6 +687,13 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 #drawingLobbyCut, #drawingLobbyPlan { min-width: 0; }
 .drawing-pen-settings { display: grid; gap: 7px; }
 .drawing-colours { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px; align-items: end; }
+.drawing-hatch-styles { display: grid; gap: 10px; }
+.drawing-hatch-options { margin-top: 5px; }
+.drawing-hatch-options summary { color: #435b50; cursor: pointer; font-size: 12px; }
+.drawing-hatch-appearance, .drawing-detail-pen { display: grid; align-items: end; gap: 8px; min-width: 0; }
+.drawing-hatch-appearance { grid-template-columns: 1fr 1.25fr minmax(64px, 1.35fr); margin-top: 7px; }
+.drawing-detail-pen { grid-template-columns: minmax(0, 1fr) 52px; }
+.drawing-hatch-appearance input, .drawing-detail-pen input { width: 100%; min-width: 0; }
 /* Keep each pen's slider, millimetre field and ink swatch together in the narrow drawing rail. */
 .drawing-pen-row { display: grid; grid-template-columns: minmax(0, 1fr) 51px 32px; align-items: center; gap: 4px 6px; margin: 8px 0; }
 .drawing-pen-row span { grid-column: 1/-1; }
@@ -984,6 +991,7 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  #drawingInspector .drawing-plane-fields { padding-top: 10px; }
  #drawingInspector .calc-details { margin: 0; }
  #drawingInspector .drawing-control-group + .calc-details,
+ #drawingStylePanel .calc-details + .drawing-control-group,
  #drawingInspector .drawing-export-help { margin: 14px 0 0; }
  #drawingInspector .drawing-export-help {
   padding: 8px 10px;

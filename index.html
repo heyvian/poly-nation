@@ -6,7 +6,7 @@
 /* Keep inactive views out of the layout, including with a cached app stylesheet. */
 .drawing-workspace[hidden], .live-project-views > [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="assets/styles/laboratory.css?v=drawing-plane-gumball">
+<link rel="stylesheet" href="assets/styles/laboratory.css?v=drawing-control-groups">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=topology-circles">
 <link rel="stylesheet" href="assets/styles/climate.css?v=fitted-climate-drawings"><link rel="stylesheet" href="assets/styles/print-kit.css?v=609-fabrication-kit"></head><body>
 <div id="appWorking" class="app-working" hidden>
@@ -859,6 +859,8 @@
    </label>
   </div>
   <div class="drawing-shortcuts" role="group" aria-label="Drawing shortcuts">
+   <span id="drawingInterrupted" class="hint" role="status" hidden>Drawing preparation was interrupted. Change a setting or retry the drawing.</span>
+   <button type="button" id="retryDrawing" hidden>Retry drawing</button>
    <details class="drawing-saved-views" id="drawingSavedViews">
     <summary>Saved views</summary>
     <div class="drawing-saved-view-menu">
@@ -979,6 +981,7 @@
        <button type="button" id="placeDrawingPlane" aria-pressed="false">Place on drawing</button>
        <button type="button" id="alignDrawingPlane">Align view</button>
       </div>
+      <button type="button" id="openDrawingCutStyles">Cut fill styles</button>
      </div>
      <div id="drawingSectionView" class="drawing-plane-fields" hidden>
       <label class="drawing-view-field"><span id="drawingProjectionTitle">Section projection</span>
@@ -1004,10 +1007,6 @@
      <label class="drawing-view-field" id="drawingLobbyPlanField">Shared lobby plan
       <select id="drawingLobbyPlan"><option value="">Choose a shared lobby</option></select>
      </label>
-    </div>
-    <div class="drawing-control-group">
-     <h3>Cut fills</h3>
-     <label class="check" id="drawingCutFillField"><input id="drawingCutFill" type="checkbox" checked> Solid black cut fill</label>
     </div>
    </section>
    <section id="drawingDocumentControls" role="tabpanel" aria-labelledby="drawingDocumentTab" tabindex="0" hidden>
@@ -1089,6 +1088,13 @@
     </div>
    </section>
    <section id="drawingSheetPanel" role="tabpanel" aria-labelledby="drawingSheetTab" tabindex="0" hidden>
+    <div id="drawingPlanCoordinates" data-drawing-document="" class="drawing-control-group" role="group" hidden aria-labelledby="drawingPlanCentreTitle">
+     <h3 id="drawingPlanCentreTitle">Plan centre</h3>
+     <label class="drawing-view-field">Plan centre X (m)<input id="drawingPlanX" type="number" step="0.01"></label>
+     <label class="drawing-view-field">Plan centre Y (m)<input id="drawingPlanY" type="number" step="0.01"></label>
+     <button id="applyDrawingPlanCentre" type="button">Set centre</button>
+     <span class="hint">Coordinates are relative to the project origin.</span>
+    </div>
     <div class="drawing-control-group">
      <h3>Tiled printing</h3>
      <label class="check"><input id="drawingTilePrint" type="checkbox"> Print across multiple sheets</label>
@@ -1106,15 +1112,8 @@
       </label>
       <svg id="drawingTileMap" role="img" aria-label="Tile layout on the original drawing"></svg>
       <output id="drawingTileSummary" class="hint" role="status"></output>
-      <p class="hint">Print at 100%. Keep the area inside each tile’s trim guides, then join the tiles in the order shown.</p>
+      <p class="hint" id="drawingTileHint"></p>
      </div>
-    </div>
-    <div id="drawingPlanCoordinates" data-drawing-document="" class="drawing-control-group" role="group" hidden aria-labelledby="drawingPlanCentreTitle">
-     <h3 id="drawingPlanCentreTitle">Plan centre</h3>
-     <label class="drawing-view-field">Plan centre X (m)<input id="drawingPlanX" type="number" step="0.01"></label>
-     <label class="drawing-view-field">Plan centre Y (m)<input id="drawingPlanY" type="number" step="0.01"></label>
-     <button id="applyDrawingPlanCentre" type="button">Set centre</button>
-     <span class="hint">Coordinates are relative to the project origin.</span>
     </div>
     <details class="drawing-export-help">
      <summary>Illustrator layers</summary>
@@ -1123,25 +1122,24 @@
     </details>
    </section>
    <section id="drawingStylePanel" role="tabpanel" aria-labelledby="drawingStyleTab" tabindex="0" hidden>
+    <div class="drawing-control-group">
+     <h3>Cut fills</h3>
+     <label class="check" id="drawingCutFillField" data-drawing-document=""><input id="drawingCutFill" type="checkbox" checked> Solid black building cut</label>
+     <label class="check"><input id="drawingMastHatch" type="checkbox" checked> Atrium mast service-zone hatch</label>
+     <div class="drawing-hatch-styles" id="drawingHatchStyles" role="group" aria-label="Ground and water"></div>
+    </div>
     <details class="calc-details">
      <summary>Drawing detail and context</summary>
      <div class="drawing-control-group">
       <label class="check"><input type="checkbox" id="drawingDetailFitOut"> Interior furniture, planting and equipment</label>
       <label class="check"><input type="checkbox" id="drawingDetailFinishes"> Surface joints and textures</label>
       <label class="check"><input type="checkbox" id="drawingDetailEntourage"> People, vehicles and site furnishings</label>
-      <p class="hint" id="drawingDetailPenNote">Clear a width to use the project pens. Enter 0 to hide a group's linework.</p>
-      <div id="drawingDetailPens" class="drawing-control-group"></div>
+      <div id="drawingDetailPens" class="drawing-control-group">
+       <h3>Separate pens</h3>
+       <p class="hint" id="drawingDetailPenNote">Enter 0 to hide linework. Clear a width to use the project pens.</p>
+      </div>
      </div>
     </details>
-    <div class="drawing-control-group">
-     <label class="drawing-view-field">
-      <span class="render-light-label">Material and texture intensity <output id="drawingMaterialIntensityValue" for="drawingMaterialIntensity"></output></span>
-      <input type="range" id="drawingMaterialIntensity" min="0" max="100" step="1">
-     </label>
-    </div>
-    <div class="drawing-control-group" id="drawingHatchStyles">
-     <h3>Ground and water</h3>
-    </div>
     <div class="drawing-control-group">
      <h3>Project line weights</h3>
      <p class="hint" id="drawingPenScopeNote">These pens are shared across drawings and document sets.</p>
@@ -1179,16 +1177,23 @@
       <div id="drawingPenComponents" data-model-pens hidden></div>
      </div>
     </details>
-    <div class="drawing-control-group" id="drawingRenderingControls" data-drawing-document="">
-     <label class="drawing-view-field">Rendering
-      <select id="drawingRendering">
-       <option value="linework">Linework</option>
-       <option value="program">Hybrid · program color</option>
-       <option value="material">Hybrid · material texture</option>
-       <option value="combined">Hybrid · color and texture</option>
-      </select>
+    <div class="drawing-control-group">
+     <h3>Colour and textures</h3>
+     <div class="drawing-control-group" id="drawingRenderingControls" data-drawing-document="">
+      <label class="drawing-view-field">Rendering
+       <select id="drawingRendering">
+        <option value="linework">Linework</option>
+        <option value="program">Hybrid · program color</option>
+        <option value="material">Hybrid · material texture</option>
+        <option value="combined">Hybrid · color and texture</option>
+       </select>
+      </label>
+      <label class="check"><input type="checkbox" id="drawingGlazing"> See through glazing</label>
+     </div>
+     <label class="drawing-view-field">
+      <span class="render-light-label">Material and texture intensity <output id="drawingMaterialIntensityValue" for="drawingMaterialIntensity"></output></span>
+      <input type="range" id="drawingMaterialIntensity" min="0" max="100" step="1">
      </label>
-     <label class="check"><input type="checkbox" id="drawingGlazing"> See through glazing</label>
     </div>
    </section>
   </div>
@@ -1918,7 +1923,7 @@
 <script defer src="src/casual-walk.js?v=mixamo-standard-walk"></script>
 <script defer src="src/population-geometry.js?v=swing-near-black-brown"></script>
 <script defer src="src/atrium-heat.js?v=atrium-pipe-stand-offs"></script>
-<script defer src="src/atrium-landscape.js?v=drawing-water-hatches"></script>
+<script defer src="src/atrium-landscape.js?v=pool-excavation-beds"></script>
 <script defer src="src/atrium-lighting.js?v=atrium-light-cutoff"></script>
 <script defer src="src/climbing.js?v=climbing-grit"></script>
 <script defer src="src/module-crane.js?v=connected-guard-rails"></script>
@@ -1943,20 +1948,21 @@
 <script defer src="src/render-surfaces.js?v=boarding-glass-panels"></script>
 <script defer src="src/render-shadows.js"></script>
 <script defer src="src/site-weather.js"></script>
-<script defer src="src/lab-ui.js?v=swing-ride-reactions"></script>
+<script defer src="src/lab-ui.js?v=release-retired-model-renderers"></script>
 <script defer src="src/project-credits.js"></script>
 <script defer src="src/materials-catalog.js"></script>
-<script defer src="src/drawing-geometry.js?v=stable-cut-plane-projection"></script>
+<script defer src="src/drawing-water-line.js?v=water-and-earth-edges"></script>
+<script defer src="src/drawing-geometry.js?v=compact-drawing-topology-and-edges"></script>
 <script defer src="src/connection-details.js"></script>
 <script defer src="src/drawing-documents.js?v=pool-rim-seating"></script>
-<script defer src="src/phase3-drawings.js?v=ground-water-and-detail"></script>
+<script defer src="src/phase3-drawings.js?v=section-mast-service-hatch"></script>
 <script defer src="src/firehall-study.js"></script>
 <script defer src="src/project-images.js?v=dock-comparison"></script>
 <script defer src="src/rationale-origins.js"></script>
 <script defer src="src/dock-study.js"></script>
 <script defer src="src/rationale.js?v=review-question"></script>
 <script defer src="src/rationale-presentation.js?v=swing-ride-reactions"></script>
-<script defer src="src/drawings.js?v=drawing-plane-gumball"></script>
+<script defer src="src/drawings.js?v=drawing-styles-and-recovery"></script>
 <script defer src="src/build.js?v=connected-guard-rails"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/site/calgary-bow-near.js?v=connected-reaches"></script>
@@ -1969,7 +1975,7 @@
 <script defer src="src/site-water.js?v=canal-corner-joints"></script>
 <script defer src="src/site-circulation.js?v=site-approaches"></script>
 <script defer src="src/calgary-context.js?v=clear-bow-materials"></script>
-<script defer src="src/site-terrain.js?v=site-approaches"></script>
+<script defer src="src/site-terrain.js?v=pool-excavation-beds"></script>
 <script defer src="src/site-boat-hall.js?v=site-approaches"></script>
 <script defer src="src/site-module-berth.js"></script>
 <script defer src="src/site-gantry-boarding.js?v=site-approaches"></script>
@@ -1989,10 +1995,10 @@
 <script defer src="src/site-rinse-parks.js?v=site-approaches"></script>
 <script defer src="src/site-canal-life.js"></script>
 <script defer src="src/site-placed-plazas.js?v=site-approaches"></script>
-<script defer src="src/site-foundation.js?v=site-approaches"></script>
+<script defer src="src/site-foundation.js?v=rinse-groundwater-section"></script>
 <script defer src="src/site-subgrade.js"></script>
 <script defer src="src/atrium-envelope.js?v=site-approaches"></script>
-<script defer src="src/site.js?v=site-approaches"></script>
+<script defer src="src/site.js?v=rinse-sections-and-natural-grade"></script>
 <script defer src="src/materials.js?v=dlt-and-lift-glazing"></script>
 <script defer src="src/climate.js?v=frosted-boarding"></script>
 <script defer src="src/print-section.js?v=609-fabrication-kit"></script>

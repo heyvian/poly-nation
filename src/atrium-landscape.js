@@ -538,6 +538,7 @@ function drawAtriumFilterLandscape(mesh, model, top, palette) {
     marsh=palette.filter==='marsh', rng=random((model.seed ?? 606)^0x344f21d),
     soil=(marsh ? ['#605348','#6c5948','#81705b'] : ['#a3997b','#9c927e','#8c8374']).map(rgb),
     water=rgb('#4b7468'), ceramic=rgb('#a6aa82'), leaf=['#3e644d','#698154','#839769','#96a372','#ad995b'].map(rgb);
+  const excavationLevels = mesh.atriumPoolExcavationLevels = [];
   for (const [index,{frame,length,width,satellite,seating,outline}] of cells.entries()) {
     const point=(u,v,y)=>{ const [x,z]=frame(u,v); return [x,y,z]; },
       shape=(scale,y)=>atriumOval(frame,length*scale,width*scale,3.45,ATRIUM_POOL_SIDES).map(([x,z])=>[x,y,z]),
@@ -546,6 +547,7 @@ function drawAtriumFilterLandscape(mesh, model, top, palette) {
     mesh.mark('Atrium_Filter_Bed_Media', name);
     const outer=shape(1,top-.035), bank=shape(1,cap), wall=soil[index%3],
       footing=shape(.865,waterline-ATRIUM_FILTER_DEPTH-.10);
+    excavationLevels.push(footing[0][1]);
     for (let i=0;i<outer.length;i++) {
       const j=(i+1)%outer.length;
       mesh.quad(outer[i],bank[i],bank[j],outer[j],wall);

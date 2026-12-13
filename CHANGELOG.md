@@ -4,7 +4,12 @@
 
 - Show the selected cut plane in plan and elevation and move or turn it directly on the drawing. Keep the guides out of exports.
 - Centre the drawing progress card on the paper preview.
-- Bound memory used for large drawings and release working data before switching drawing types or rebuilding the model.
+- Bound memory used for large drawings and release working data before switching drawing types or rebuilding the model. Pause an interrupted drawing on reload so the sheet settings can be adjusted before retrying.
+- Store the drawing mesh adjacency more compactly and release CPU scene data when closing a 3D viewport.
+- Group cut fills in Style, with a shortcut from Cuts. Give tiled output its own print label and group the paper sizes by standard.
+- Continue the soil hatch below the atrium pool footings. Give exposed terrain and cut water surfaces subtle line styles.
+- Add linked West Village site sections through the Infinite Rinse injection network and bank collector, with sourced notes on the local and regional ground conditions.
+- Use a light service-zone hatch to simplify the enclosed atrium mast in sections.
 
 ## Drawing hatches, detail and tiled printing
 

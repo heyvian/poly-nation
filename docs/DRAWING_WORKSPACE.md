@@ -29,12 +29,16 @@ The project pen widths and overall multiplier are available in Style for every d
 
 **Material and texture intensity** sets the opacity of model colour washes and the surface texture layer. These layers include finish joints, floor patterns and the fill on furniture. Preview, SVG and PDF use the same value. Saved views use the current project's intensity, which travels with the project JSON.
 
-**Style → Ground and water** offers separate vector patterns for cut terrain and water. Automatic ground fill hatches vertical cuts. Choose an explicit ground pattern to fill horizontal cuts as well. The water hatch follows visible surfaces in plans and the modelled water depth in sections. Each can use a solid fill, with independent controls for fill colour, hatch colour and line weight. For a model section, enable **View → Show West Village terrain** to include the ground.
+**Style → Cut fills** groups building cut fill with separate ground and water patterns. The **Cut fill styles** shortcut in **Cuts** opens this group. Automatic ground fill hatches vertical cuts, including soil below the pool footings. Choose an explicit ground pattern to fill horizontal cuts as well. The water hatch follows visible surfaces in plans and the modelled water depth in sections. Sections give the water surface a light ripple and use a subtly uneven edge for exposed natural grade. Both fills support a solid colour, with independent controls for fill colour, hatch colour and line weight in their appearance controls. For a model section, enable **View → Show West Village terrain** to include the ground.
+
+The **Atrium mast service-zone hatch** screens the internal lattice where a section passes through the enclosed part of the mast. The surrounding timber shell and exposed mast above the enclosure remain visible. Clear the option on a structural study to show the internal assembly.
 
 **Style → Drawing detail and context** controls interior fit-out, surface textures and entourage. Choose independent pens for site context, façade detail and interior detail. Set a width to zero to hide that linework, or clear the width to return to the project pens.
 
 **Sheet → Tiled printing** keeps the original drawing scale and prints it on smaller sheets. Choose the tile paper, orientation, overlap and printer margin. The diagram shows the tile order. Edge marks and light trim lines show where to cut each tile while retaining the full drawing dimensions after assembly.
 
+**West Village site sections** includes cuts through the fitted Infinite Rinse injection network and the separate bank collection feed where those systems are present. The sheets distinguish modeled pipe levels from reported ground conditions and link to the West Village plan and regional subsurface report. Layer elevations at Parcel 4 require boreholes.
+
 The model still owns the current geometry. Drawing-mode changes update the selected sheet, and a Phase 3 packet regenerates when explicitly requested. Overall pen scale and the pen palette travel with the project JSON.
 
-The progress card follows the visible sheet. Large pages limit resolution for visibility calculations and material fills while keeping the selected paper dimensions and vector line positions. Switching drawing types releases the previous preview's working data.
+The progress card follows the visible sheet. Large pages limit resolution for visibility calculations and material fills while keeping the selected paper dimensions and vector line positions. Switching drawing types releases the previous preview's working data. If the browser reloads while a drawing was being prepared, Drawings keeps the sheet settings and waits for a setting change or **Retry drawing** before generating it again.

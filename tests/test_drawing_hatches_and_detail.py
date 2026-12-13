@@ -61,6 +61,44 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         {waterFill:'waves',groundFill:'hatch'});
       check(contains(submerged,'waterFills',0,0) && !contains(submerged,'groundFills',0,0),
         'A cut plan through the canal must retain the water between the surface and bed');
+      const surfaceOnly = draw([plane], {groundFill:'none',waterFill:'none'}),
+        plain = draw([plane], {waterline:false,groundline:false}),
+        hasStroke = (frame, key, x, y) => {
+          canvas.lineWidth = .58 * frame.pixelsPerMillimetre;
+          return canvas.isPointInStroke(new Path2D(frame[key]), frame.originX+x*frame.scale, frame.originY-y*frame.scale);
+        };
+      check(surfaceOnly.waterline.includes('Q') && hasStroke(surfaceOnly,'waterline',0,-.3) &&
+        !hasStroke(surfaceOnly,'waterline',0,-2) && surfaceOnly.groundline.includes('Q') &&
+        !plain.waterline && !plain.groundline && !plan.waterline && !plan.groundline &&
+        JSON.stringify(section.groundFills)===JSON.stringify(plain.groundFills) &&
+        JSON.stringify(section.waterFills)===JSON.stringify(plain.waterFills),
+        'Subtle section surface ink must follow the real water level without changing the hatch polygons');
+      strip('Site_District_Paths',2,1.08,1);
+      const covered = drawingGeometry(earth), paved = render(covered,camera,[plane],{}),
+        oldGrade = {count:2,size:16,datum:0,elevations:[0,0,0,0]};
+      covered.groundGrade = {position:[0,0], original:oldGrade, finished:{...oldGrade,elevations:[.2,.2,.2,.2]}};
+      const formed = render(covered,camera,[plane],{});
+      check(hasStroke(paved,'groundline',1.5,1) && !hasStroke(paved,'groundline',2.5,1) &&
+        formed.groundline.includes('L') && !formed.groundline.includes('Q'),
+        'Exposed original terrain can receive irregular ink; pavement and adjusted grade stay straight');
+
+      const pool = meshBuilder(), poolOutline = [[-2,-1], [2,-1], [2,1], [-2,1]],
+        poolDepth = .55, waterline = .05, footing = -.65;
+      pool.atriumPoolExcavations = [poolOutline];
+      pool.atriumPoolExcavationLevels = [footing];
+      pool.mark('Atrium_Filter_Water','Filtration bed',{drawingWaterDepth:poolDepth});
+      pool.quad(...poolOutline.map(([x,z])=>[x,waterline,z]),colour);
+      const terrain = {count:5,size:32,datum:0,elevations:Array(25).fill(0)},
+        poolSection = render(drawingGeometry(siteAssemblyMesh(pool,terrain,{
+          relativeToBuilding:true,includeFoundations:false,includeDistrictPaths:false,showContours:false
+        })),camera,[plane],{waterFill:'horizontal'});
+      check(contains(poolSection,'groundFills',0,footing-.35) &&
+        !contains(poolSection,'groundFills',0,(waterline+footing)/2) &&
+        contains(poolSection,'waterFills',0,(waterline+footing)/2) &&
+        !contains(poolSection,'waterFills',0,footing-.35) &&
+        hasStroke(poolSection,'waterline',0,waterline) && !hasStroke(poolSection,'groundline',0,footing) &&
+        contains(poolSection,'groundFills',3,-.15),
+        'The site section must hatch solid ground below an excavated pool and retain its water volume');
 
       const scene = meshBuilder();
       for (const [layer,x] of [['Core_L1_Slab',-4],['Site_District_Path_Perimeter',-2],
@@ -101,6 +139,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
 
     page.locator('#drawingStyleTab').click()
     page.locator('#drawingGroundFill').select_option('cross')
+    page.get_by_text('Ground hatch appearance', exact=True).click()
     page.get_by_label('Ground hatch colour', exact=True).fill('#8e5431')
     page.get_by_label('Ground hatch line weight (mm)').fill('0.24')
     page.get_by_label('Ground hatch line weight (mm)').press('Tab')

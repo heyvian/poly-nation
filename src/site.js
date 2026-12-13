@@ -2256,6 +2256,9 @@ const siteWorkspace = (() => {
         model, supportPlan: support, contextBounds, winter,
         contextRadius: wider ? null : closeRadius, pathRooms,
         attractionCuts: features ? siteBankAccessCuts(features) : [] });
+      if (includeTerrain) drawing.drawingGroundGrade = {
+        position: support.position, original: support.originalTerrain ?? terrain, finished: support.terrain
+      };
       if (context) {
         const kinds = ['solid','glass','lines'];
         for (const group of context.groups) drawing.groups.push({ ...group,
@@ -2295,6 +2298,16 @@ const siteWorkspace = (() => {
         context = siteAssemblyMesh(overview, terrain, { ...placement, includeContextBuildings: true }),
         // Keep projected site features in a separate mesh so their line strength can be set independently.
         district = siteDistrictCut(plan, plan.surface, registration), districtContext = meshBuilder();
+      const rinseTower = siteRinseFeedTower(plan.rinseMonuments);
+      if (rinseTower) {
+        const kinds = ['solid', 'glass', 'lines'], starts = kinds.map(kind => structure[kind].length),
+          placement = { position: plan.position, foundation: plan.foundation, angle: 0 };
+        drawSiteRinseMonuments(structure, plan.rinseMonuments, tower => tower === rinseTower);
+        for (const [index, kind] of kinds.entries()) {
+          const vertices = structure[kind], start = starts[index];
+          placeMotionVertices(vertices, start, vertices.length - start, placement, true);
+        }
+      }
       if (district) {
         const { winter } = renderConditions(),
           landscape = siteLandscapeFit(placed, plan, features, registration),

@@ -15,6 +15,7 @@ const openDrawingWorkspace = (() => {
     tabs = [...inspectorTabs.querySelectorAll('[role="tab"]')],
     subgradeField = $('drawingSubgradeField'), subgradeHeight = $('drawingSubgradeHeight'), subgradeValue = $('drawingSubgradeValue'),
     storageKey = 'poly-nation-drawings-v1',
+    preparationKey = 'poly-nation-drawing-preparation',
     svgNS = 'http://www.w3.org/2000/svg',
     layerNS = 'http://www.inkscape.org/namespaces/inkscape',
     clip = document.createElementNS(svgNS, 'clipPath'),
@@ -83,9 +84,17 @@ const openDrawingWorkspace = (() => {
   document.head.append(pageStyle);
   for (const scale of selectableScales)
     $('drawingScale').add(new Option(`1:${scale}`, String(scale)));
-  for (const [key, [label, short, long, unit = 'in']] of Object.entries(paperSizes))
-    $('drawingPaper').add(new Option(`${label} · ${short} × ${long} ${unit}`, key));
-  $('drawingTilePaper').replaceChildren(...[...$('drawingPaper').options].map(option => option.cloneNode(true)));
+  const paperGroups = Object.fromEntries(['Office', 'Architectural', 'ISO A series'].map(label => {
+    const group = document.createElement('optgroup');
+    group.label = label;
+    $('drawingPaper').append(group);
+    return [label, group];
+  }));
+  for (const [key, [label, short, long, unit = 'in']] of Object.entries(paperSizes)) {
+    const group = key.startsWith('arch-') ? 'Architectural' : unit === 'mm' ? 'ISO A series' : 'Office';
+    paperGroups[group].append(new Option(`${label} · ${short} × ${long} ${unit}`, key));
+  }
+  $('drawingTilePaper').replaceChildren(...Object.values(paperGroups).map(group => group.cloneNode(true)));
 
   function showInspectorTab(tab) {
     if (tab.hidden) return;
@@ -134,6 +143,7 @@ const openDrawingWorkspace = (() => {
     perspectiveFade: 55,
     cutFill: true,
     planeGumball: false,
+    mastHatch: true,
     groundFill: '',
     waterFill: 'none',
     hatchStyle: drawingHatchSettings(),
@@ -189,7 +199,29 @@ const openDrawingWorkspace = (() => {
     printPreparation = null,
     placing = false,
     drag = null,
-    planeDrag = null;
+    planeDrag = null,
+    interrupted = false;
+  try {
+    interrupted = sessionStorage.getItem(preparationKey) !== null;
+  } catch {
+    // A blocked session store still allows drawings to render.
+  }
+
+  function trackPreparation(revision) {
+    const token = String(revision);
+    try {
+      sessionStorage.setItem(preparationKey, token);
+    } catch {
+      // The reload check is optional.
+    }
+    return () => {
+      try {
+        if (sessionStorage.getItem(preparationKey) === token) sessionStorage.removeItem(preparationKey);
+      } catch {
+        // The reload check is optional.
+      }
+    };
+  }
   function readDrawingSettings(saved) {
     if (Array.isArray(saved?.planes)) {
       const previousElevation = ['front', 'side'].includes(saved.view),
@@ -219,6 +251,7 @@ const openDrawingWorkspace = (() => {
         perspectiveFade: Number.isFinite(saved.perspectiveFade) ? clamp(saved.perspectiveFade, 0, 100) : 55,
         cutFill: saved.cutFill !== false,
         planeGumball: saved.planeGumball === true,
+        mastHatch: saved.mastHatch !== false,
         groundFill: saved.groundFill === 'earth' ? 'solid' :
           Object.hasOwn(DRAWING_HATCHES.ground.styles, saved.groundFill) ? saved.groundFill : '',
         waterFill: Object.hasOwn(DRAWING_HATCHES.water.styles, saved.waterFill) ? saved.waterFill : 'none',
@@ -338,6 +371,13 @@ const openDrawingWorkspace = (() => {
     $('drawingTileOverlap').value = options.overlap;
     $('drawingTileMargin').value = options.margin;
     $('drawingTileGuides').value = options.guides;
+    printButton.textContent = options.enabled ? 'Print tiles / PDF' : 'Print / PDF';
+    $('printFloorSet').textContent = options.enabled ? 'Print floor tiles' : 'Print floor set';
+    $('printDocument').textContent = options.enabled ? 'Print / save tiled PDF'
+      : settings.document === 'phase3' ? 'Print / save Phase 3 PDF' : 'Print / save PDF';
+    $('drawingTileHint').textContent = options.guides === 'none'
+      ? 'Print at 100%. Use the tile labels and shared image area to align the sheets.'
+      : 'Print at 100%. Trim each tile to the guides and join the tiles in the order shown.';
     if (!options.enabled) return;
     const w = master.width * 25.4, h = master.height * 25.4;
     map.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -349,7 +389,7 @@ const openDrawingWorkspace = (() => {
       studyMark(map, 'rect', { x: l, y: t, width: a, height: b, fill: (r + c) % 2 ? '#f1f4ed' : '#e5eee4',
         stroke: '#62796d', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' });
       studyMark(map, 'text', { x: l + a / 2, y: t + b / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central',
-        'font-size': Math.min(w / 18, h / 9, width / 8, height / 8), fill: '#234337' }, tileId(r, c));
+        'font-size': Math.min(a * 0.24, b * 0.24, w / 15, h / 8, width / 6, height / 6), fill: '#234337' }, tileId(r, c));
     }
     $('drawingTileSummary').textContent = `${columns.length} across × ${rows.length} down · ${count} ${orientation} ${count === 1 ? 'tile' : 'tiles'} per drawing`;
   }
@@ -655,7 +695,7 @@ const openDrawingWorkspace = (() => {
     $('centerDrawing').disabled = Boolean(settings.detail);
     $('centerDrawing').title = settings.view === 'aligned' && selectedLobby(currentPlane())
       ? 'Centre the shared lobby at the current scale' : 'Centre on the mast at the current scale';
-    $('drawingCutFillField').hidden = Boolean(settings.detail);
+    $('drawingCutFillField').hidden = Boolean(settings.detail || settings.document);
     $('drawingCutFill').disabled = !currentPlane() && !allPlans();
     $('drawingCutFill').checked = settings.cutFill;
     syncSectionView();
@@ -931,7 +971,7 @@ const openDrawingWorkspace = (() => {
     const controls = document.createElement('div'), widthLabel = document.createElement('label'),
       colorLabel = document.createElement('label'), width = document.createElement('input'),
       color = document.createElement('input');
-    controls.className = 'drawing-colours';
+    controls.className = 'drawing-detail-pen';
     widthLabel.className = colorLabel.className = 'drawing-view-field';
     widthLabel.textContent = pen.label + ' (mm)';
     colorLabel.textContent = 'Colour';
@@ -974,11 +1014,13 @@ const openDrawingWorkspace = (() => {
 
   function renderProjectDrawing(geometry, camera, planes, paper, scale, glazing, placement, hybrid, pens, options) {
     return renderDrawing(geometry, camera, planes, paper, scale, glazing, placement, hybrid, pens,
-      { detailSettings: settings.drawingDetails, waterFill: settings.waterFill, retainDepth: false, ...options });
+      { detailSettings: settings.drawingDetails, waterFill: settings.waterFill, mastHatch: settings.mastHatch,
+        retainDepth: false, ...options });
   }
 
   const hatchFields = Object.fromEntries(Object.entries(DRAWING_HATCHES).map(([kind, spec]) => {
     const field = document.createElement('div'), styles = document.createElement('div'),
+      appearance = document.createElement('details'), summary = document.createElement('summary'),
       select = document.createElement('select'), caption = document.createElement('label');
     select.id = kind === 'ground' ? 'drawingGroundFill' : 'drawingWaterFill';
     caption.className = 'drawing-view-field';
@@ -990,12 +1032,14 @@ const openDrawingWorkspace = (() => {
       syncHatchFields();
       queueDrawing();
     };
-    styles.className = 'drawing-colours';
+    styles.className = 'drawing-hatch-appearance';
+    appearance.className = 'drawing-hatch-options';
+    summary.textContent = kind === 'ground' ? 'Ground hatch appearance' : 'Water hatch appearance';
     const inputs = Object.fromEntries([['fill', 'Fill colour'], ['color', 'Hatch colour'], ['width', 'Hatch line weight (mm)']]
       .map(([key, name]) => {
         const label = document.createElement('label'), input = document.createElement('input');
         label.className = 'drawing-view-field';
-        label.textContent = name;
+        label.textContent = key === 'width' ? 'Weight (mm)' : name;
         input.type = key === 'width' ? 'number' : 'color';
         input.setAttribute('aria-label', (kind === 'ground' ? 'Ground ' : 'Water ') + name.toLowerCase());
         if (key === 'width') {
@@ -1016,22 +1060,27 @@ const openDrawingWorkspace = (() => {
         styles.append(label);
         return [key, input];
       }));
-    field.className = 'drawing-control-group';
-    field.append(caption, styles);
+    appearance.append(summary, styles);
+    field.append(caption, appearance);
     $('drawingHatchStyles').append(field);
-    return [kind, { select, inputs }];
+    return [kind, { select, inputs, appearance }];
   }));
 
   function syncHatchFields() {
-    for (const [kind, { select, inputs }] of Object.entries(hatchFields)) {
+    for (const [kind, { select, inputs, appearance }] of Object.entries(hatchFields)) {
       const mode = settings[kind + 'Fill'];
       select.value = mode;
+      appearance.hidden = mode === 'none';
       for (const [key, input] of Object.entries(inputs)) {
         input.value = settings.hatchStyle[kind][key];
-        input.disabled = mode === 'none' || (mode === 'solid' && key !== 'fill');
+        input.closest('label').hidden = mode === 'solid' && key !== 'fill';
       }
     }
   }
+  $('openDrawingCutStyles').onclick = () => {
+    showInspectorTab($('drawingStyleTab'));
+    $('drawingGroundFill').focus();
+  };
 
   const hatchPatterns = {
     'earth-pattern': [3.5, 'M.08 .31l.23 -.23 M.08 .48l.4 -.4 M.25 .48l.23 -.23 M.56 .56l.25 .25 M.56 .70l.25 .25 M.71 .56l.25 .25'],
@@ -1133,7 +1182,25 @@ const openDrawingWorkspace = (() => {
       const fill = hatchFill(water, 'water', frame.waterFill, frame.pixelsPerMillimetre);
       for (const d of frame.waterFills) water.append(svgElement('path', { d, fill, 'fill-rule': 'nonzero' }));
     }
-    const layers = [colorLayer, ...[ground, water].filter(layer => layer.hasChildNodes()), layout, guide, textureLayer];
+    const service = markSvgLayer(svgElement('g', {}), 'Mast service zone');
+    if (frame.mastFills?.length) {
+      const id = `drawing-mast-service-${++hatchCount}`, defs = studyMark(service, 'defs', {}),
+        spacing = 3.5 * frame.pixelsPerMillimetre,
+        pattern = studyMark(defs, 'pattern', { id, width: spacing, height: spacing, viewBox: '0 0 1 1',
+          patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+      studyMark(pattern, 'rect', { width: 1, height: 1, fill: '#edf0eb' });
+      studyMark(pattern, 'path', { d: 'M.5 .15V.8', fill: 'none', stroke: '#8b9b90',
+        'stroke-opacity': 0.55, 'stroke-width': 0.035, 'stroke-linecap': 'round' });
+      for (const d of frame.mastFills) studyMark(service, 'path', { d, fill: `url(#${id})`, 'fill-rule': 'nonzero' });
+    }
+    const layers = [colorLayer, ...[ground, water].filter(layer => layer.hasChildNodes())];
+    for (const [d, label, ink] of [[frame.groundline, 'Exposed ground edge', '#8a775a'], [frame.waterline, 'Water surface', '#557a80']]) {
+      if (!d) continue;
+      const edge = markSvgLayer(svgElement('g', {}), label);
+      edge.append(path(d, 0.16, ink));
+      layers.push(edge);
+    }
+    layers.push(layout, guide, textureLayer);
     for (const [role, pen] of Object.entries(frame.detailPens ?? {})) {
       if (!pen.width) continue;
       const layer = markSvgLayer(svgElement('g', { 'data-detail-role': role, 'data-weight-mm': pen.width }),
@@ -1208,6 +1275,7 @@ const openDrawingWorkspace = (() => {
       for (const d of frame.cutFills) fill.append(svgElement('path', { d, 'fill-rule': 'nonzero' }));
       layers.push(fill);
     }
+    if (service.hasChildNodes()) layers.push(service);
     target.replaceChildren(...layers);
   }
 
@@ -1992,8 +2060,8 @@ const openDrawingWorkspace = (() => {
     const sections = cuts.map((cut, index) => {
       const { title, note, at, angle, from, to, kind } = cut, [cx, cz] = plan.position,
         loadPath = kind === 'structural-axis' || kind === 'structural-transfer', mast = kind === 'mast-foundation',
-        marine = kind === 'boat-garage' || kind === 'boat-hall-cross',
-        detail = ['canal-detail', 'canal-lookout', 'canal-lookout-open-air', 'canal-envelope', 'piled-detail', 'approach', 'boat-garage', 'boat-hall-cross', 'boat-core-joint', 'lower-programme'].includes(kind) || mast,
+        marine = kind === 'boat-garage' || kind === 'boat-hall-cross', rinse = kind.startsWith('rinse-'),
+        detail = ['canal-detail', 'canal-lookout', 'canal-lookout-open-air', 'canal-envelope', 'piled-detail', 'approach', 'boat-garage', 'boat-hall-cross', 'boat-core-joint', 'lower-programme'].includes(kind) || mast || rinse,
         district = kind === 'district',
         point = (station, height) => { const [x, z] = at(station); return [x - cx, height - plan.foundation, z - cz]; },
         along = [Math.cos(angle), 0, Math.sin(angle)], normal = [-along[2], 0, along[0]],
@@ -2001,19 +2069,20 @@ const openDrawingWorkspace = (() => {
         longitudinalOffset = dot(stationOrigin, along),
         camera = { az: angle + Math.PI / 2, el: 0 },
         { profile, surfaces } = siteSectionGround(plan, cut, canalDepth),
-        bottom = Math.min(...profile.map(([, y]) => y), plan.floor - 1.5) - (cut.belowGrade ?? 2.2),
+        bottom = Math.min(...profile.map(([, y]) => y), plan.floor - 1.5, cut.bottom ?? Infinity) - (cut.belowGrade ?? 2.2),
         upper = cut.crown ?? plan.floor + Math.min(kind === 'canal-detail' ? 1.55 : 6.4,
           modelFloorPitch(sourceModel) * sourceModel.layers.length),
         landmarkTop = district ? landmarkGeometry.points.reduce((peak, [, y]) => Math.max(peak, y + plan.foundation), contextTop) : contextTop,
         focus = [from, to].flatMap((station) => [bottom, detail || loadPath ? upper : Math.max(upper, landmarkTop + 3)].map((y) => point(station, y))),
         drawingY = detail ? 414 : 142,
         region = { width: w - 2 * margin - (cut.notes ? 315 : cut.labels ? 280 : 0), height: h - drawingY - 65 },
-        frame = renderProjectDrawing(marine ? marineGeometry : loadPath || mast || cut.elevatedArrival ? structureGeometry : geometry, camera, [
+        frame = renderProjectDrawing(marine ? marineGeometry : loadPath || mast || rinse || cut.elevatedArrival ? structureGeometry : geometry, camera, [
           plane, { normal, offset: offset - (cut.recede ?? (mast ? 2.5 : loadPath ? 3.8 : 5)), flip: true },
           { normal: along, offset: longitudinalOffset + to }, { normal: along, offset: longitudinalOffset + from, flip: true },
           { normal: [0, 1, 0], offset: upper - plan.foundation }
         ], paper, 'auto', false, centeredPlacement(), false, pens, {
-          region, focus, cutFill: true, groundFill: 'none', waterFill: 'none', scales
+          region, focus, cutFill: true, groundFill: 'none', waterFill: 'none', waterline: false, groundline: false,
+          mastHatch: settings.mastHatch && !mast && !loadPath, scales
         }),
         tile = floorView(frame, '', margin, drawingY), area = tile.children[0],
         svg = studySVG(w, h, title), sheetNumber = 'PN–SI–' + String(index + 1).padStart(2, '0');
@@ -2041,8 +2110,27 @@ const openDrawingWorkspace = (() => {
         const waterLayer = markSvgLayer(studyMark(ground, 'g', {}), settings.waterFill === 'none' ? 'Water' : 'Water hatch'),
           fill = settings.waterFill === 'none' ? water : hatchFill(waterLayer, 'water', settings.waterFill, frame.pixelsPerMillimetre);
         for (const surface of surfaces) studyMark(waterLayer, 'polygon', { points: coordinates(surface), fill });
+        const surfacePath = drawingWaterlinePath(surfaces.map(surface =>
+          surface.slice(0, 2).map(([station, y]) => project(frame, station, y))), frame.pixelsPerMillimetre);
+        studyMark(waterLayer, 'path', { d: surfacePath, 'data-water-surface': '', fill: 'none', stroke: '#557a80',
+          'stroke-width': 0.16 * frame.pixelsPerMillimetre });
       }
-      studyMark(ground, 'polyline', { points: coordinates(profile), fill: 'none', stroke: '#746d55', 'stroke-width': 1.4 });
+      const exposed = [], formed = [];
+      for (let i = 1; i < profile.length; i++) {
+        const a = profile[i - 1], b = profile[i], station = (a[0] + b[0]) / 2, [x, z] = at(station),
+          wet = surfaces.some(([from, to]) => station >= from[0] && station <= to[0]),
+          finished = siteTerrainHeight(plan.terrain, x, z),
+          natural = siteTerrainHeight(plan.originalTerrain ?? plan.terrain, x, z),
+          undisturbed = !wet && Math.hypot(x - cx, z - cz) > plan.radius + 0.6 && Math.abs(natural - finished) < 0.08,
+          segment = [a, b].map(([at, y]) => project(frame, at, y));
+        (undisturbed ? exposed : formed).push(segment);
+      }
+      const gradeEdge = markSvgLayer(studyMark(ground, 'g', {}), 'Grade edge'),
+        exposedPath = drawingGroundlinePath(exposed, frame.pixelsPerMillimetre);
+      if (exposedPath) studyMark(gradeEdge, 'path', { d: exposedPath, fill: 'none', stroke: '#8a775a',
+        'stroke-width': 0.16 * frame.pixelsPerMillimetre, 'data-exposed-ground': '' });
+      const formedPath = (exposedPath ? formed : [...formed, ...exposed]).map(([a, b]) => `M${a.join(' ')}L${b.join(' ')}`).join('');
+      if (formedPath) studyMark(gradeEdge, 'path', { d: formedPath, fill: 'none', stroke: '#746d55', 'stroke-width': 1.15 });
 
       if (district && cut.avenue !== null)
         studyMark(ground, 'polyline', { points: coordinates([cut.avenue - 6, cut.avenue, cut.avenue + 6].map((station) =>
@@ -2053,7 +2141,7 @@ const openDrawingWorkspace = (() => {
       }, content);
       // Use an inset to locate the enlarged section in the full building.
       if (detail) {
-        const overviewY = 134, overviewRegion = { width: w - 2 * margin, height: drawingY - overviewY - 6 },
+        const overviewY = 134, overviewRegion = { width: w - 2 * margin - (cut.notes ? 315 : 0), height: drawingY - overviewY - 6 },
           overview = renderProjectDrawing(contextGeometry, camera, [], paper, 'auto', false, centeredPlacement(), false, pale,
             { region: overviewRegion, scales, ...(marine ? { focus: [...contextGeometry.points, ...focus] } : {}) }),
           view = floorView(overview, '', margin, overviewY), contextArea = view.children[0];
@@ -2062,8 +2150,8 @@ const openDrawingWorkspace = (() => {
         svg.append(view);
         text(margin + 10, overviewY + 26, 'Building context · Dashed line marks the detail extent', 13, { 'font-weight': 650 });
         const indicator = studyMark(svg, 'g', { fill: ink, 'font-size': 12 });
-        drawScaleIndicator(indicator, overview.denominator, w - margin, drawingY - 27, ink);
-        studyMark(svg, 'line', { x1: margin, y1: drawingY, x2: w - margin, y2: drawingY, stroke: rule });
+        drawScaleIndicator(indicator, overview.denominator, margin + overviewRegion.width, drawingY - 27, ink);
+        studyMark(svg, 'line', { x1: margin, y1: drawingY, x2: margin + overviewRegion.width, y2: drawingY, stroke: rule });
         const [a, y] = project(overview, from, plan.floor), [b] = project(overview, to, plan.floor),
           section = [a, b].sort((x, z) => x - z).map((x) => clamp(x, overview.margin, overview.width - overview.margin));
         studyMark(contextArea, 'line', { x1: section[0], x2: section[1], y1: y, y2: y,
@@ -2091,23 +2179,52 @@ const openDrawingWorkspace = (() => {
       if (cut.notes) {
         const panelX = w - margin - 285, gravity = '#98503b', lateral = '#336666';
         studyMark(svg, 'line', { x1: panelX - 15, y1: 153, x2: panelX - 15, y2: h - 90, stroke: rule });
-        for (const [i, [heading, ...lines]] of cut.notes.entries()) {
-          const y = 197 + i * 137;
-          text(panelX, y, heading, 17, { 'font-weight': 650 });
-          for (const [j, line] of lines.entries()) text(panelX, y + 27 + 22 * j, line, 14);
+        let noteY = 197;
+        if (cut.keys?.length) {
+          const legend = studyMark(svg, 'g', { 'data-section-key-legend': '' });
+          studyMark(legend, 'text', { x: panelX, y: noteY, fill: ink, 'font-size': 15, 'font-weight': 650 }, 'Section key');
+          for (const [i, [, , label]] of cut.keys.entries()) {
+            noteY += 19;
+            studyMark(legend, 'text', { x: panelX, y: noteY, fill: ink, 'font-size': 13 }, `${i + 1}  ${label}`);
+          }
+          noteY += 34;
         }
-        for (const [i, [label, color]] of [['Gravity', gravity], ['Lateral force or uplift', lateral]].entries()) {
+        for (const [heading, ...lines] of cut.notes) {
+          text(panelX, noteY, heading, rinse ? 15 : 17, { 'font-weight': 650 });
+          for (const [j, line] of lines.entries())
+            text(panelX, noteY + (rinse ? 21 + 18 * j : 27 + 22 * j), line, rinse ? 13 : 14);
+          noteY += rinse ? 24 + 18 * lines.length : 137;
+        }
+        if (cut.sources?.length) {
+          text(panelX, noteY + 3, 'Sources', 14, { 'font-weight': 650 });
+          for (const [i, [name, href]] of cut.sources.entries())
+            studyMark(studyMark(svg, 'a', { href: new URL(href, document.baseURI).href }), 'text',
+              { x: panelX, y: noteY + 25 + i * 20, fill: '#31584d', 'font-size': 12, 'text-decoration': 'underline' }, name);
+        }
+        for (const [i, [label, color]] of (cut.arrows?.length ? [['Gravity', gravity], ['Lateral force or uplift', lateral]] : []).entries()) {
           const y = h - 193 + i * 34;
           studyMark(svg, 'line', { x1: panelX, y1: y - 4, x2: panelX + 23, y2: y - 4, stroke: color, 'stroke-width': 2.5 });
           text(panelX + 32, y, label, 14);
         }
-        const forceMarks = studyMark(area, 'g', { 'data-load-path': '' });
-        for (const [a, b, type] of cut.arrows) {
+        const forceMarks = cut.arrows?.length && studyMark(area, 'g', { 'data-load-path': '' });
+        for (const [a, b, type] of cut.arrows ?? []) {
           const [x1, y1] = project(frame, ...a), [x2, y2] = project(frame, ...b),
             angle = Math.atan2(y2 - y1, x2 - x1), fill = type === 'gravity' ? gravity : lateral,
             tip = [x2, y2], back = (angle) => [x2 - 9 * Math.cos(angle), y2 - 9 * Math.sin(angle)];
           studyMark(forceMarks, 'line', { x1, y1, x2, y2, stroke: fill, 'stroke-width': 2.1 });
           studyMark(forceMarks, 'polygon', { points: [tip, back(angle - 0.47), back(angle + 0.47)].map((p) => p.join(',')).join(' '), fill });
+        }
+      }
+      if (cut.keys?.length) {
+        const targets = studyMark(svg, 'g', { 'data-section-keys': '' });
+        for (const [i, [station, height, label]] of cut.keys.entries()) {
+          const [x, y] = project(frame, station, height), px = x + margin, py = y + drawingY,
+            badgeY = py - 15, marker = studyMark(targets, 'g', { 'aria-label': label, role: 'img' });
+          studyMark(marker, 'title', {}, label);
+          studyMark(marker, 'line', { x1: px, y1: badgeY + 9, x2: px, y2: py, stroke: ink, 'stroke-width': 1 });
+          studyMark(marker, 'circle', { cx: px, cy: badgeY, r: 9, fill: '#f8f8f0', stroke: ink, 'stroke-width': 1.25 });
+          studyMark(marker, 'text', { x: px, y: badgeY + 4, fill: ink, 'font-size': 11, 'font-weight': 700,
+            'text-anchor': 'middle' }, String(i + 1));
         }
       }
       for (const [station, height, label, dy = 0] of cut.labels ?? []) {
@@ -2418,6 +2535,7 @@ const openDrawingWorkspace = (() => {
   async function renderPhase3() {
     if (!sourceModel || generatePhase3Button.disabled) return;
     const revision = ++drawingRevision;
+    const clearPreparation = trackPreparation(revision);
     const feedback = $('phase3DrawingStatus'), stage = $('drawingDocumentStage');
     const current = () => revision === drawingRevision && !panel.hidden && settings.document === 'phase3';
     generatePhase3Button.disabled = $('printDocument').disabled = true;
@@ -2432,7 +2550,7 @@ const openDrawingWorkspace = (() => {
       const site = siteWorkspace.phase3Plan(sourceModel);
       const pages = await buildPhase3DrawingSet(sourceModel, site, sourceAssignments, phase3Photos, renderPens, current,
         (ready, total) => { feedback.textContent = `Preparing the Phase 3 packet · ${ready} of ${total} sheets`; },
-        { groundFill: settings.groundFill, waterFill: settings.waterFill, detailSettings: settings.drawingDetails,
+        { groundFill: settings.groundFill, waterFill: settings.waterFill, mastHatch: settings.mastHatch, detailSettings: settings.drawingDetails,
           waterHatch: settings.waterFill === 'none' ? null : layer => hatchFill(layer, 'water', settings.waterFill, 1) });
       if (!current()) return;
       phase3Pages = pages;
@@ -2444,6 +2562,7 @@ const openDrawingWorkspace = (() => {
       console.error('Phase 3 deliverables could not be prepared', error);
       feedback.textContent = 'The Phase 3 packet could not be prepared. Try generating it again.';
     } finally {
+      clearPreparation();
       if (current()) generatePhase3Button.disabled = $('phase3EvidenceFiles').disabled;
     }
   }
@@ -2552,11 +2671,12 @@ const openDrawingWorkspace = (() => {
           model = { ...sourceModel, crane, plaza: designPlaza(R, lobby, slots, feature.climbing, crane) };
         }
         const placed = includeSite ? siteWorkspace.placedModel(model) : model,
-          buildLayers = buildViewLayers(),
-          mesh = settings.source === 'build'
+          buildLayers = buildViewLayers();
+        let mesh = settings.source === 'build'
           ? buildAssemblyMesh(placed, settings.modulePlans ? { ...buildLayers, modules: true } : buildLayers, 0, preview)
           : buildMesh(placed, false, view, preview);
-        geometry = drawingGeometry(includeSite ? siteWorkspace.composeDrawing(mesh,model,includeTerrain,settings.siteExtent) : mesh,sourceModel);
+        if (includeSite) mesh = siteWorkspace.composeDrawing(mesh, model, includeTerrain, settings.siteExtent);
+        geometry = drawingGeometry(mesh, sourceModel);
         renderedGeometryMode = mode;
       }
       const camera = settings.detail ? null : viewCamera();
@@ -2655,6 +2775,8 @@ const openDrawingWorkspace = (() => {
       ? '1:25 connection detail with enlarged exterior fittings. Uses the current Build dock structure and slab.'
       : placing
       ? 'Click the drawing to place the selected plane.'
+      : rendered?.cropped && !rendered.populated && !allPlans()
+        ? 'This crop is empty. Use Centre to keep the scale, or Fit to show the full drawing.'
       : rendered?.cropped
         ? allPlans()
           ? 'Some plans extend past their panels. Use Fit to scale the set.'
@@ -2668,6 +2790,8 @@ const openDrawingWorkspace = (() => {
   // Defer rendering so a sequence of drawing control changes can share one redraw.
   function queueDrawing() {
     if (panel.hidden) return;
+    interrupted = false;
+    $('drawingInterrupted').hidden = $('retryDrawing').hidden = true;
     saveDrawing();
     drawingRevision++;
     resetPrintPreparation();
@@ -2707,16 +2831,18 @@ const openDrawingWorkspace = (() => {
     timer = setTimeout(renderPending, 45);
   }
   async function renderPending() {
-    const revision = drawingRevision;
+    const revision = drawingRevision, clearPreparation = trackPreparation(revision);
     try {
       await render(revision);
     } finally {
+      clearPreparation();
       if (revision === drawingRevision) {
         finishDrawing?.();
         finishDrawing = null;
       }
     }
   }
+  $('retryDrawing').onclick = queueDrawing;
   const paperObserver = new ResizeObserver(() => {
     if (!panel.hidden) resizePaperPreview();
   });
@@ -2967,7 +3093,6 @@ const openDrawingWorkspace = (() => {
     $('openModuleCutPlans').setAttribute('aria-pressed', String(modulePlans));
     $('openPhase3Deliverables').setAttribute('aria-pressed', String(phase3));
     $('phase3DrawingControls').hidden = $('phase3DrawingStatus').hidden = generatePhase3Button.hidden = !phase3;
-    $('printDocument').textContent = phase3 ? 'Print / save Phase 3 PDF' : 'Print / save PDF';
     $('siteDrawingControls').hidden = settings.document !== 'site-sections';
     if (settings.document !== 'site-subgrade' || !siteWorkspace.hasTerrain) subgradeField.hidden = true;
     $('drawingSiteContext').value = settings.siteContextStrength;
@@ -3025,6 +3150,7 @@ const openDrawingWorkspace = (() => {
     syncSiteControl();
     $('drawingPlanSheet').value = settings.planSheet;
     syncHatchFields();
+    $('drawingMastHatch').checked = settings.mastHatch;
     syncDrawingDetails();
     syncCompass();
     $('drawingRendering').value = settings.mode;
@@ -3134,7 +3260,7 @@ const openDrawingWorkspace = (() => {
     queueDrawing();
   };
   document.addEventListener('west-village-change', (event) => {
-    if (panel.hidden) return;
+    if (panel.hidden || interrupted) return;
     if (event.detail?.model && event.detail.model !== sourceModel) {
       openDrawingWorkspace(event.detail.model, sourceAssignments);
       return;
@@ -3288,6 +3414,10 @@ const openDrawingWorkspace = (() => {
   };
   $('drawingCutFill').onchange = (event) => {
     settings.cutFill = event.target.checked;
+    queueDrawing();
+  };
+  $('drawingMastHatch').onchange = (event) => {
+    settings.mastHatch = event.target.checked;
     queueDrawing();
   };
   $('fitDrawing').onclick = () => {
@@ -4227,6 +4357,11 @@ const openDrawingWorkspace = (() => {
     }
     stopPlacing();
     syncSettings();
+    if (interrupted && settings.document !== 'phase3') {
+      $('drawingInterrupted').hidden = $('retryDrawing').hidden = false;
+      resizePaperPreview();
+      return;
+    }
     queueDrawing();
   }
 

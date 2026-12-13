@@ -1376,6 +1376,90 @@ function siteStructuralCut(plan, dockStructure, overCanal = false) {
     recede: Math.max(3.8,(pole?.depth ?? 0) + 0.85), notes, arrows };
 }
 
+const SITE_SECTION_GROUND_NOTES = [
+  ['West Village ground', 'Coarse alluvial soils can saturate', 'rapidly at high Bow River levels.'],
+  ['Regional subsurface context', 'West Hillhurst surveys describe', 'fill and silt over sand and gravel,', 'with fractured siltstone below.', 'Layer depths at Parcel 4 are unknown.']
+];
+
+const SITE_SECTION_GROUND_SOURCES = [
+  ['West Village Area Redevelopment Plan, p. 97', 'references/west-village-area-redevelopment-plan.pdf#page=97'],
+  ['Alberta Environment · West Hillhurst, §2', 'references/aep-assessment-potential-risks-to-human-health-from-creosote-community-of-west-hillhurst-2022.pdf#page=16']
+];
+
+function siteRinseFeedTower(monuments) {
+  const branch = monuments?.feed[0];
+  return branch && monuments.towers.find(({ point: [x, z] }) => x === branch[0] && z === branch[2]);
+}
+
+function siteRinseSectionAxis([x, , z], [tx, , tz], [kx, , kz] = [x, 0, z]) {
+  if (Math.hypot(tx - x, tz - z) < 0.15) return null;
+  let angle = Math.atan2(tz - z, tx - x);
+  if ((kz - z) * Math.cos(angle) - (kx - x) * Math.sin(angle) > 1e-6) angle += Math.PI;
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return {
+    angle, at: siteLine([x, z], angle),
+    station: ([px, , pz]) => (px - x) * c + (pz - z) * s,
+    depth: ([px, , pz]) => (pz - z) * c - (px - x) * s
+  };
+}
+
+function siteRinseSectionCuts(plan) {
+  const cuts = [], wells = plan.rinseWells, monuments = plan.rinseMonuments;
+  const publicWaterKey = (water, at, from, to) => {
+    const [span] = water.spans(at, from, to).sort((a, b) => b[1] - b[0] - (a[1] - a[0]));
+    return span ? [[(span[0] + span[1]) / 2, water.level, 'Public surface water']] : [];
+  };
+  if (wells?.wellheads.length) {
+    const { combine, endpoint, wellheads, buried } = wells,
+      heads = wellheads.map(([x, z]) => [x, siteTerrainHeight(plan.terrain, x, z), z]),
+      middle = heads[Math.floor(heads.length / 2)], axis = siteRinseSectionAxis(combine, middle, endpoint);
+    if (axis) {
+      const { at, station, depth } = axis, stations = heads.map(station), end = station(middle),
+        from = Math.min(-11, ...stations.map(value => value - 9)), to = Math.max(11, ...stations.map(value => value + 9)),
+        recede = 6, feed = Math.abs(depth(endpoint)) <= recede;
+      cuts.push({ kind: 'rinse-groundwater', title: 'Infinite Rinse · Groundwater and injection wells',
+        note: 'Section through the modeled treatment manifold and one well in the north injection field.',
+        at, angle: axis.angle, from, to, crown: Math.max(plan.floor + 3.4, middle[1] + 1.8), bottom: buried - 2.4, recede,
+        keys: [
+          [0, combine[1], 'Lower-core treatment manifold'],
+          ...(feed ? [[station(endpoint), endpoint[1], 'Infinite Rinse process room connection']] : []),
+          [end / 2, buried, 'Buried treated-water feed'],
+          [end, middle[1], 'Injection wellhead'],
+          ...publicWaterKey(plan.water, at, from, to)
+        ],
+        notes: [
+          ['Modeled groundwater circuit', 'Recovery lines meet the lower core.', 'The feed from the process rooms', 'runs out to the injection header.'],
+          ...SITE_SECTION_GROUND_NOTES,
+          ['Section scope', 'Pipe and well positions are modeled.', 'Groundwater levels and flow paths', 'require site investigation.']
+        ], sources: SITE_SECTION_GROUND_SOURCES });
+    }
+  }
+  const tower = siteRinseFeedTower(monuments);
+  if (tower && plan.surface) {
+    const [branch, root, core] = monuments.feed, axis = siteRinseSectionAxis(root, branch);
+    if (axis) {
+      const { at, station } = axis, end = station(branch), from = -10, to = end + 10,
+        water = Object.assign(siteFoundationWater(plan.surface, plan.position, plan.terrain.size * 2), { level: plan.water.level });
+      cuts.push({ kind: 'rinse-bank-collection', title: 'Infinite Rinse · Cattail collector and buried conveyance',
+        note: 'Section along the modeled bank feed from the cattail collector to the lower core.',
+        at, angle: axis.angle, from, to, water, crown: Math.max(plan.floor + 3.4, tower.level + tower.height + 2),
+        bottom: monuments.buried - 1.4, recede: 3.2,
+        keys: [
+          [0, core[1], 'Lower-core bank-feed connection'],
+          [end / 2, monuments.buried, 'Buried bank feed'],
+          [end, tower.level + tower.height - tower.head / 2, 'North-bank cattail in-pipe'],
+          ...publicWaterKey(water, at, from, to)
+        ],
+        notes: [
+          ['Bank collection', 'The cattail marks a collection point.', 'A separate buried line crosses the', 'site to the lower treatment rooms.'],
+          ...SITE_SECTION_GROUND_NOTES,
+          ['Surface and buried systems', 'Public water and the enclosed feed', 'are shown at their modeled levels.']
+        ], sources: SITE_SECTION_GROUND_SOURCES });
+    }
+  }
+  return cuts;
+}
+
 function siteSectionCuts(plan, dockStructure = 'side-truss') {
   const { rows, crossingOffset, radius, accesses } = plan,
     activeRows = rows.map(row => ({ ...row, transfers: plan.transfers.filter(span => span.row === row) })),
@@ -1426,6 +1510,7 @@ function siteSectionCuts(plan, dockStructure = 'side-truss') {
   if (structural) cuts.push(structural);
   const canalStructure = siteStructuralCut(plan, dockStructure, true);
   if (canalStructure && canalStructure.angle !== structural?.angle) cuts.push(canalStructure);
+  cuts.push(...siteRinseSectionCuts(plan));
   const bearing = plan.columns.find(({ wet, side, station }) => !wet && side === 'outer' &&
     plan.perimeter.runs.some(({ from, to }) => station >= from + 0.3 && station <= to - 0.3));
   if (bearing) {

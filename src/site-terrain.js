@@ -304,9 +304,12 @@ function siteAssemblyMesh(
   const mesh = meshBuilder(), siteMoat = supportPlan?.moat, finishedTerrain = supportPlan?.terrain ?? terrain,
     bounds = contextBounds?.planes ?? (contextRadius ? siteDiskPlanes(position, contextRadius) : null),
     angle = (bearing * Math.PI) / 180, sin = Math.sin(angle), cos = Math.cos(angle),
-    poolExcavations = (assembly.atriumPoolExcavations ?? []).map(outline=>siteDistrictRegion(outline.map(([x,z])=>[
-      position[0]+x*cos-z*sin,position[1]+x*sin+z*cos
-    ]))),
+    [siteX, siteZ] = position,
+    foundation = supportPlan?.foundation ?? (terrain ? siteTerrainHeight(terrain, siteX, siteZ) : 0) + grade,
+    poolExcavations = (assembly.atriumPoolExcavations ?? []).map((outline, i) => ({
+      ...siteDistrictRegion(outline.map(([x, z]) => [siteX + x * cos - z * sin, siteZ + x * sin + z * cos])),
+      excavation: (assembly.atriumPoolExcavationLevels?.[i] ?? Infinity) + foundation
+    })),
     forecourt = includeFoundations ? supportPlan?.pumphousePlaza : null,
     groundCutsFor = siteDistrictIndex([
       ...poolExcavations,
@@ -361,6 +364,7 @@ function siteAssemblyMesh(
         z = (0.5 - Math.floor(i / count) / (count - 1)) * size;
       return [x, siteTerrainHeight(finishedTerrain, x, z), z];
     }) : [];
+    const poolBeds = [];
     if (includeTerrain) mesh.mark('Site terrain');
     function patch(a, b, c) {
       mesh.tri(a, b, c, siteTerrainColor(a,b,c,datum,low,high,winter));
@@ -393,6 +397,8 @@ function siteAssemblyMesh(
         if (contextRadius && Math.hypot(x - step / 2 - position[0], z - step / 2 - position[1]) >
           contextRadius * 1.01 + step * Math.SQRT1_2) continue;
         const tile={minX:x-step,maxX:x,minZ:z-step,maxZ:z}, groundCuts=groundCutsFor(tile),
+          poolCuts = groundCuts.filter(area => area.excavation != null),
+          groundCutPlanes = groundCuts.map(area => area.planes),
           water = waterPlanes(row * (count - 1) + col),
           cuts = bankCutsFor(tile).map(area => area.planes),
           candidates = cuts.length ? [...(water ?? []), ...cuts] : water;
@@ -403,7 +409,20 @@ function siteAssemblyMesh(
             ? trimDrawingFace(triangle, bounds) : triangle;
           if (local.length < 3) return;
           const pieces = candidates?.length ? terrainOutsideSiteWater(local, candidates) : [local];
-          const ground = groundCuts.length ? pieces.flatMap(piece=>outsideDrawingRegions(piece,groundCuts.map(area=>area.planes))) : pieces;
+          // Carry the terrain below each basin. The excavation stops at the
+          // modeled underside and stays below the original grade on a slope.
+          for (const area of poolCuts) for (const piece of pieces) {
+            const bed = trimDrawingFace(piece, area.planes);
+            if (bed.length < 3) continue;
+            const level = area.excavation;
+            if (bed.every(([, y]) => y <= level)) poolBeds.push(bed);
+            else {
+              poolBeds.push(clipDrawingPolygon(bed, { x: 0, y: 1, z: 0, level }),
+                clipDrawingPolygon(bed, { x: 0, y: -1, z: 0, level: -level })
+                  .map(([x, , z]) => [x, level, z]));
+            }
+          }
+          const ground = groundCuts.length ? pieces.flatMap(piece=>outsideDrawingRegions(piece,groundCutPlanes)) : pieces;
           for (const land of ground)
             for (let j = 1; j + 1 < land.length; j++) patch(land[0], land[j], land[j + 1]);
         };
@@ -426,6 +445,13 @@ function siteAssemblyMesh(
         }
       }
     }
+    if (poolBeds.length) {
+      mesh.mark('Site pool excavation bed', 'Ground below the atrium filtration basins');
+      for (const bed of poolBeds) for (let i = 1; i + 1 < bed.length; i++) {
+        const [a, b, c] = [bed[0], bed[i], bed[i + 1]];
+        mesh.tri(a, b, c, siteTerrainColor(a, b, c, datum, low, high, winter));
+      }
+    }
     if (siteMoat && moat) {
       addSiteMoat(mesh, finishedTerrain, siteMoat, moat, clipWater(study), supportPlan.water, {
         showWater, canalDepth, includeTerrain, includeCanalBanks, winter, iceOpening, canalWallDetail, canalGraffiti, graffitiSite, cleanBanks,
@@ -442,9 +468,7 @@ function siteAssemblyMesh(
     districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, supportPlan?.surface ?? water,
       { model, supportPlan, bounds, showParcel });
   if (terrain && registration && includeContextBuildings) drawSitePumphouse(mesh, terrain, registration, bounds);
-  const [siteX, siteZ] = position,
-    foundation = supportPlan?.foundation ?? (terrain ? siteTerrainHeight(terrain, siteX, siteZ) : 0) + grade,
-    extendRunway = supportPlan && model.crane?.runway === 'elevated' &&
+  const extendRunway = supportPlan && model.crane?.runway === 'elevated' &&
       assembly.groups.some(({ layer }) => layer === 'Crane_Elevated_Runway_Columns'),
     supportMoat = siteMoat && assembly.groups.some(({ layer }) => layer === 'Crane_Moat_Runway');
   const dryGeometry = siteCanalOpening(supportPlan),

@@ -33,7 +33,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'), args=['--disable-webgl']
     )
     page = browser.new_page(viewport={'width': 1440, 'height': 960})
-    page.add_init_script('window.polyNationSceneBake = true')
+    page.add_init_script("window.polyNationSceneBake = !sessionStorage.getItem('poly-nation-drawing-preparation')")
     page.goto(url)
     page.locator('#openDrawings').click()
     view = page.locator('#drawingView')
@@ -100,6 +100,18 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     toggle.uncheck()
     expect(overlay).to_be_hidden()
     assert drawing_state(page)['planes'] == raised['planes']
+
+    # Chrome can reload the same tab after laying out a large drawing is interrupted.
+    # Leave the previous settings available without rerunning it as part of startup.
+    page.evaluate("sessionStorage.setItem('poly-nation-drawing-preparation', 'interrupted')")
+    page.reload()
+    expect(page.locator('#retryDrawing')).to_be_visible()
+    expect(page.locator('#appWorking')).to_be_hidden()
+    assert drawing_state(page)['planes'] == raised['planes']
+    page.locator('#retryDrawing').click()
+    expect(export).to_be_enabled(timeout=45_000)
+    expect(page.locator('#retryDrawing')).to_be_hidden()
+    assert page.evaluate("sessionStorage.getItem('poly-nation-drawing-preparation') === null")
 
     phone = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
     phone.add_init_script('window.polyNationSceneBake = true')

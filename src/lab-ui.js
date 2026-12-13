@@ -189,6 +189,9 @@ function releaseModelRenderer(canvas, gl, renderer, software) {
     releaseWebGLCity(gl, renderer);
     gl.deleteProgram(renderer.p);
   }
+  // A pending site or presentation request can still hold the retired renderer.
+  if (renderer) renderer.mesh = renderer.lightSource = renderer.moduleLightSource =
+    renderer.sunMap = renderer.crowd = renderer.city = null;
   if (software && software.canvas !== canvas) {
     software.canvas.width = software.canvas.height = 1;
     software.canvas.remove();

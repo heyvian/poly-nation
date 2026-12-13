@@ -112,6 +112,45 @@ function drawingOutlineBody({ layer, name }) {
   return '';
 }
 
+// The common one- and two-face edges stay in a packed array. Non-manifold intersections
+// retain every additional face in their original insertion order.
+function* drawingEdges(data, count, faces, extraFaces) {
+  for (let index = 0; index < count; index++) {
+    const at = index * 4, adjacent = [faces[data[at + 2]]], second = data[at + 3], extra = extraFaces.get(index);
+    if (second) adjacent.push(faces[second - 1]);
+    if (extra) for (const face of extra) adjacent.push(faces[face]);
+    yield { start: data[at], end: data[at + 1], faces: adjacent };
+  }
+}
+
+function drawingMastBore(backing, points) {
+  if (!backing.length) return null;
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity,
+    bottom = Infinity, top = -Infinity;
+  for (const { vertices } of backing) for (const i of vertices) {
+    const [x, y, z] = points[i];
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minZ = Math.min(minZ, z);
+    maxZ = Math.max(maxZ, z);
+    bottom = Math.min(bottom, y);
+    top = Math.max(top, y);
+  }
+  const x0 = (minX + maxX) / 2, z0 = (minZ + maxZ) / 2, rim = new Set();
+  // Take the actual facet positions from the inward-facing side of the timber
+  // liner. The truss projects beyond the liner and cannot define the service zone.
+  for (const { vertices, normal: [nx, ny, nz] } of backing) {
+    if (Math.abs(ny) > 1e-6) continue;
+    const [x, , z] = points[vertices[0]];
+    if ((x - x0) * nx + (z - z0) * nz >= 0) continue;
+    for (const i of vertices)
+      if (Math.abs(points[i][1] - top) < 1e-6) rim.add(i);
+  }
+  const angle = ([x, , z]) => Math.atan2(z - z0, x - x0),
+    ring = [...rim].map(i => points[i]).sort((a, b) => angle(a) - angle(b));
+  return ring.length >= 3 && top > bottom ? { ring, bottom, top } : null;
+}
+
 // Weld drawing vertices so silhouettes and creases can be found across adjacent faces.
 function drawingGeometry(mesh, model, { include = () => true, component = drawingComponent } = {}) {
   const groups = mesh.groups,
@@ -126,13 +165,21 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
         return { water: 'surface', waterDepth: pick?.drawingWaterDepth };
       return null;
     }),
+    groundCovers = groups.map(({ layer }) => /^Site_(?:District_Paths$|Access_(?:Lobby_Walks|Mapped_Path_Tie|Ramps|Stairs|Moat_Approaches)|Public_Path_Edges|Public_Realm_(?:Terraces|Parcel_Path_Rooms)|Climbing_Wall_Public_Plaza|Entrance_Plaza|Canal_Concrete_|Attraction_Bank_Retaining_Walls|Firehall_Boat_Foundations|Foundation_Platform)/.test(layer)),
     surfaceFinish = groups.map(({ layer }) => /^Site_(?:Canal_Graffiti|District_Path_(?:Grain|Joints)|Public_Path_Grain|District_Pedestrian_Bridge_Deck_Joints)/.test(layer)),
     textureLayers = groups.map(({ layer }) => /^Assembly_Module_Interior_(?:Finish|Process_Floor)$/.test(layer)),
     points = [],
     faces = [],
-    edges = new Map(),
+    mastBacking = [],
+    edgeIndices = new Map(),
+    extraFaces = new Map(),
     lines = [],
-    indices = new Map(), entourage = new Map(), planDoors = new Map();
+    indices = new Map(), entourage = new Map(), planDoors = new Map(),
+    // An incoming vertex is ten scalars. This stride exceeds every possible welded point index.
+    edgeStride = (mesh.solid.length + mesh.glass.length + mesh.lines.length) / 10,
+    numericEdges = edgeStride * edgeStride <= Number.MAX_SAFE_INTEGER,
+    colors = new Map();
+  let edgeData = new Uint32Array(1024), edgeCount = 0, normal, color;
   for (const [i,group] of groups.entries()) {
     if (parts[i] && group.layer === CORE_ROOM_DOOR_SYMBOL) {
       const symbolY = mesh.lines[group.lines+1];
@@ -152,14 +199,54 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
     if (!bodies.has(body)) bodies.set(body, bodies.size + 1);
     return bodies.get(body);
   });
+  function sameVertex(vertex, x, y, z) {
+    const point = points[vertex];
+    return Math.round(point[0] * 10000) === x && Math.round(point[1] * 10000) === y &&
+      Math.round(point[2] * 10000) === z;
+  }
   function vertex(data, at) {
-    const point = data.slice(at, at + 3);
-    const key = point.map((x) => Math.round(x * 10000)).join(',');
-    if (!indices.has(key)) {
-      indices.set(key, points.length);
-      points.push(point);
+    const x = Math.round(data[at] * 10000), y = Math.round(data[at + 1] * 10000),
+      z = Math.round(data[at + 2] * 10000),
+      key = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791),
+      stored = indices.get(key), index = points.length;
+    if (stored !== undefined) {
+      if (Array.isArray(stored)) {
+        const equal = stored.find(vertex => sameVertex(vertex, x, y, z));
+        if (equal !== undefined) return equal;
+        stored.push(index);
+      } else {
+        if (sameVertex(stored, x, y, z)) return stored;
+        indices.set(key, [stored, index]);
+      }
+    } else {
+      indices.set(key, index);
     }
-    return indices.get(key);
+    points.push([data[at], data[at + 1], data[at + 2]]);
+    return index;
+  }
+  function addEdge(start, end, face) {
+    const low = Math.min(start, end), high = Math.max(start, end),
+      key = numericEdges ? low * edgeStride + high : `${low}:${high}`,
+      existing = edgeIndices.get(key);
+    if (existing === undefined) {
+      const at = edgeCount * 4;
+      if (at === edgeData.length) {
+        const expanded = new Uint32Array(edgeData.length * 2);
+        expanded.set(edgeData);
+        edgeData = expanded;
+      }
+      edgeData[at] = start;
+      edgeData[at + 1] = end;
+      edgeData[at + 2] = face;
+      edgeIndices.set(key, edgeCount++);
+      return;
+    }
+    const second = existing * 4 + 3;
+    if (!edgeData[second]) edgeData[second] = face + 1;
+    else {
+      if (!extraFaces.has(existing)) extraFaces.set(existing, []);
+      extraFaces.get(existing).push(face);
+    }
   }
   if (first < 0) return { points, faces, edges: [], lines };
   function groupAt(kind) {
@@ -181,10 +268,20 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
         c = vertex(data, i + 20),
         texture = kind === 'solid' && (textureLayers[group] || mesh.textureFaces?.has(i));
       if (a === b || b === c || c === a) continue;
+      if (!normal || normal[0] !== data[i + 3] || normal[1] !== data[i + 4] || normal[2] !== data[i + 5])
+        normal = [data[i + 3], data[i + 4], data[i + 5]];
+      if (!color || color[0] !== data[i + 6] || color[1] !== data[i + 7] || color[2] !== data[i + 8]) {
+        const key = `${data[i + 6]},${data[i + 7]},${data[i + 8]}`;
+        color = colors.get(key);
+        if (!color) {
+          color = [data[i + 6], data[i + 7], data[i + 8]];
+          if (colors.size < 4096) colors.set(key, color);
+        }
+      }
       const face = {
         vertices: [a, b, c],
-        normal: data.slice(i + 3, i + 6),
-        color: data.slice(i + 6, i + 9),
+        normal,
+        color,
         component: parts[group],
         drawingDetail: details[group],
         body: bodyIds[group],
@@ -196,28 +293,26 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
         face.entourage = group;
         rememberGroup(group,face.vertices);
       }
-      if (groups[group].layer === 'Site terrain') face.ground = true;
+      if (groups[group].layer === 'Site terrain' || groups[group].layer === 'Site pool excavation bed') face.ground = true;
+      if (groups[group].layer === 'Site terrain') face.exposedTerrain = true;
+      if (groundCovers[group]) face.groundCover = true;
       if (waterParts[group]) Object.assign(face, waterParts[group]);
       if (groups[group].layer === CORE_ROOM_DOOR) face.planDoor = planDoors.get(groups[group].name);
       if (groups[group].layer === 'Assembly_Core_Atrium_Window_Glazing') face.interiorWindow = true;
       if (surfaceFinish[group]) face.surfaceFinish = true;
       if (texture) face.texture = true;
-      faces.push(face);
+      if (groups[group].layer === 'Atrium_Mast_Timber_Backing') mastBacking.push(face);
+      const faceIndex = faces.push(face) - 1;
       // DEM triangles occlude geometry and carry color. Their contours and shoreline
       // strokes are supplied by Site, so the triangulation never becomes drawing ink.
       // Painted and cast surface details contribute to the wash without outlining every fleck.
       if (surfaceFinish[group] || groups[group].layer.startsWith('Site ') || groups[group].layer === 'Site_District_Paths') continue;
-      for (const [start, end] of [
-        [a, b],
-        [b, c],
-        [c, a]
-      ]) {
-        const key = Math.min(start, end) + ':' + Math.max(start, end);
-        if (!edges.has(key)) edges.set(key, { start, end, faces: [] });
-        edges.get(key).faces.push(face);
-      }
+      addEdge(a, b, faceIndex);
+      addEdge(b, c, faceIndex);
+      addEdge(c, a, faceIndex);
     }
   }
+  edgeIndices.clear();
   const groupAtLine = groupAt('lines');
   for (let i = groups[first].lines; i < mesh.lines.length; i += 20) {
     const group = groupAtLine(i), component = parts[group];
@@ -231,7 +326,9 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
         entourage:loose[group] ? group : undefined, planDoor });
     }
   }
-  return { points, faces, edges: [...edges.values()], lines, model, entourage };
+  return { points, faces, mastBore: drawingMastBore(mastBacking, points), groundGrade: mesh.drawingGroundGrade, edges: { length: edgeCount,
+    [Symbol.iterator]: drawingEdges.bind(null, edgeData, edgeCount, faces, extraFaces) },
+    lines, model, entourage };
 }
 
 // A plane keeps coordinates with a signed distance of zero or less.
@@ -777,6 +874,37 @@ function drawingCutFills(cuts, clips, { optics, depth, raster, frontDepth, sheet
   return fills;
 }
 
+function drawingMastSection({ ring, bottom, top }, { normal, offset }) {
+  if (Math.abs(normal[1]) > 0.999999) {
+    const y = offset / normal[1];
+    return y > bottom && y < top ? ring.map(([x, , z]) => [x, y, z]) : [];
+  }
+  if (Math.abs(normal[1]) > 1e-6) return [];
+  const distances = ring.map(point => dot(point, normal) - offset);
+  if (!(distances.some(d => d > 1e-7) && distances.some(d => d < -1e-7))) return [];
+  const cross = [];
+  for (const [i, a] of ring.entries()) {
+    const j = (i + 1) % ring.length, da = distances[i], db = distances[j];
+    if (Math.abs(da) < 1e-7) cross.push(a);
+    else if (da * db < 0 && Math.abs(db) >= 1e-7)
+      cross.push(drawingMix(a, ring[j], da / (da - db)));
+  }
+  if (cross.length < 2) return [];
+  const tangent = [normal[2], 0, -normal[0]],
+    stations = cross.sort((a, b) => dot(a, tangent) - dot(b, tangent)),
+    [ax, , az] = stations[0], [bx, , bz] = stations.at(-1);
+  return [[ax, bottom, az], [bx, bottom, bz], [bx, top, bz], [ax, top, az]];
+}
+
+function drawingMastFills(bore, planes, clips, toSheet, options) {
+  if (!bore) return [];
+  const caps = planes.map((plane, i) => {
+    const polygon = clips[i].z > 1e-7 ? drawingMastSection(bore, plane).map(toSheet) : [];
+    return polygon.length ? new Map([[0, polygon.map((p, j) => [p, polygon[(j + 1) % polygon.length]])]]) : new Map();
+  });
+  return drawingCutFills(caps, clips, options);
+}
+
 // Fit the clipped drawing, including new corners where planes cross faces and loose edges.
 function drawingFrameBounds(geometry, points, clips) {
   let left = Infinity,
@@ -838,7 +966,8 @@ function renderDrawing(
   placement,
   hybrid,
   pens,
-  { region, sectionLens, floorSet, focus, cutFill, groundFill = '', waterFill = 'none', detailSettings,
+  { region, sectionLens, floorSet, focus, cutFill, groundFill = '', waterFill = 'none',
+    waterline = true, groundline = true, mastHatch = true, detailSettings,
     washLightness = 0.49, scales = DRAWING_SCALES, retainDepth = true, uncutFrame = false,
     pixelsPerMillimetre = DRAWING_PIXELS_PER_INCH / 25.4 } = {}
 ) {
@@ -966,9 +1095,21 @@ function renderDrawing(
     point[1] = originY + point[1] * scale;
   }
   const showWaterHatch = waterFill !== 'none',
-    sectionClips = camera.el === Math.PI / 2 || (groundFill === 'none' && !showWaterHatch) ? [] : clips.flatMap((clip, i) =>
-    Math.abs(planes[i].normal[1]) < 1e-6 && clip.z > 1e-7
-      ? [{ plane: clip, others: clips.filter((_, j) => j !== i) }] : []);
+    sectionClips = camera.el === Math.PI / 2 ? [] : clips.flatMap((clip, i) => {
+      const { normal, offset } = planes[i];
+      if (Math.abs(normal[1]) >= 1e-6 || clip.z <= 1e-7) return [];
+      const tangent = unit([-normal[2], 0, normal[0]]),
+        along = [dot(right, tangent), -dot(up, tangent), dot(back, tangent)],
+        vertical = [right[1], -up[1], back[1]],
+        coreReach = Math.sqrt(Math.max(0, (geometry.model?.R ?? 0) ** 2 - offset ** 2)),
+        sectionPoint = ([x, y, z]) => {
+          const point = [(x - originX) / scale, (y - originY) / scale, z];
+          return [dot(point, along), dot(point, vertical)];
+        };
+      return [{ plane: clip, others: clips.filter((_, j) => j !== i), sectionPoint, coreReach, earth: [], paving: [] }];
+    }),
+    surfaceLinePlanes = new Set(sectionClips.map(({ plane }) => plane)),
+    waterlineEdges = [];
   const soilStyle = groundFill || (sectionClips.length ? 'earth-pattern' : ''),
     soilEdges = [], waterEdges = [], waterSurfaces = [], waterPlans = [], waterLevels = new Map();
   const planCut = camera.el === Math.PI/2 ? Math.min(...planes.filter(({normal,flip}) =>
@@ -991,18 +1132,35 @@ function renderDrawing(
   for (const face of geometry.faces) {
     if (!showFace(face)) continue;
     const triangle = face.vertices.map((index) => projected[index]);
-    if ((face.ground && soilStyle !== 'none') || face.groundBed) for (const { plane, others } of sectionClips) {
-      const edge = drawingCutEdge(triangle, plane);
-      if (!edge) continue;
-      if (soilStyle !== 'none') soilEdges.push({ edge, others });
-      if (showWaterHatch && face.groundBed)
-        waterEdges.push({ edge, others, bed: face.groundBed });
-    }
-    if (showWaterHatch && face.water) {
-      if (face.water !== 'surface') waterLevels.set(face.water, geometry.points[face.vertices[0]][1]);
-      if (face.waterDepth > 0) for (const { plane, others } of sectionClips) {
+    const soil = soilStyle !== 'none' && (face.ground || face.groundBed),
+      waterBed = showWaterHatch && face.groundBed,
+      exposedTerrain = groundline && face.exposedTerrain,
+      terrainCover = groundline && face.groundCover;
+    if (soil || waterBed || exposedTerrain || terrainCover)
+      for (const { plane, others, earth, paving, sectionPoint } of sectionClips) {
         const edge = drawingCutEdge(triangle, plane);
-        if (edge) waterEdges.push({ edge, others, depth: -face.waterDepth });
+        if (!edge) continue;
+        if (soil) soilEdges.push({ edge, others });
+        if (waterBed) waterEdges.push({ edge, others, bed: face.groundBed });
+        if (exposedTerrain || terrainCover) {
+          const visible = clipDrawingLine(...edge, others);
+          if (!visible) continue;
+          if (exposedTerrain) earth.push(visible);
+          else paving.push(visible.map(sectionPoint).sort((a, b) => a[0] - b[0]));
+        }
+      }
+    if (face.water) {
+      if (showWaterHatch && face.water !== 'surface')
+        waterLevels.set(face.water, geometry.points[face.vertices[0]][1]);
+      const pool = showWaterHatch && face.waterDepth > 0;
+      if (waterline || pool) for (const { plane, others } of sectionClips) {
+        const edge = drawingCutEdge(triangle, plane);
+        if (!edge) continue;
+        if (pool) waterEdges.push({ edge, others, depth: -face.waterDepth });
+        if (waterline) {
+          const visible = clipDrawingLine(...edge, others);
+          if (visible) waterlineEdges.push(visible);
+        }
       }
     }
     if (showWaterHatch && Number.isFinite(planCut) && (face.groundBed || face.waterDepth > 0))
@@ -1041,6 +1199,7 @@ function renderDrawing(
     if (face.surfaceFinish || face.texture) continue;
     for (const plane of clips) {
       if (plane.retainDocks && face.component === 'docks') continue;
+      if ((face.water || face.exposedTerrain) && surfaceLinePlanes.has(plane)) continue;
       if (
         !triangle.some((p) => drawingDistance(p, plane) > 1e-7) ||
         !triangle.some((p) => drawingDistance(p, plane) < -1e-7)
@@ -1169,13 +1328,18 @@ function renderDrawing(
         : nearest,
     Infinity
   );
-  const cutFills = drawingCutFills(capSegments, clips, {
+  const cutVisibility = {
     optics,
     depth,
     raster,
     frontDepth,
     sheetEdges
-  });
+  },
+    cutFills = drawingCutFills(capSegments, clips, cutVisibility),
+    mastFills = mastHatch ? drawingMastFills(geometry.mastBore, planes, clips, point => {
+      const [x, y, z] = projectToView(point);
+      return [originX + x * scale, originY + y * scale, z];
+    }, cutVisibility) : [];
   for (const [a, b, role] of cutLines) {
     const atFrontCut = Math.abs(a[2] - frontDepth) < 1e-7 && Math.abs(b[2] - frontDepth) < 1e-7;
     strokeVisible(
@@ -1192,6 +1356,26 @@ function renderDrawing(
       atFrontCut
     );
   }
+  const waterlineSegments = [];
+  for (const [a, b] of waterlineEdges)
+    strokeVisible(a, b, (_, from, to) => waterlineSegments.push([from, to]));
+  const groundlineSegments = [], formedGroundline = [], grade = geometry.groundGrade;
+  function unchangedGround([x, y, z]) {
+    if (!grade) return true;
+    const across = (x - originX) / scale, rise = (originY - y) / scale,
+      u = grade.position[0] + right[0] * across + up[0] * rise + back[0] * z,
+      v = grade.position[1] + right[2] * across + up[2] * rise + back[2] * z;
+    return Math.abs(siteTerrainHeight(grade.original, u, v) - siteTerrainHeight(grade.finished, u, v)) < 0.08;
+  }
+  for (const { earth, paving, sectionPoint, coreReach } of sectionClips)
+    for (const edge of earth)
+      for (const [a, b] of drawingExposedGroundEdges(edge, sectionPoint, paving, coreReach)) {
+        if (unchangedGround(drawingMix(a, b, 0.5)))
+          strokeVisible(a, b, (_, from, to) => groundlineSegments.push([from, to]));
+        else strokeVisible(a, b, command => formedGroundline.push(command));
+      }
+  const waterlinePath = drawingWaterlinePath(waterlineSegments, pixelsPerMillimetre),
+    groundlinePath = drawingGroundlinePath(groundlineSegments, pixelsPerMillimetre) + formedGroundline.join('');
   function strokeModelEdge(a, b, component, detail, texture = false, bodies = null, role = '') {
     if (detailPens[role]?.width === 0) return;
     const clipped = clipDrawingLine(projected[a], projected[b], clips);
@@ -1225,6 +1409,9 @@ function renderDrawing(
     const {start,end} = edge, faces = filteredFaces ? edge.faces.filter(showFace) : edge.faces;
     if (!faces.length) continue;
     const first = faces[0];
+    if (first.water && surfaceLinePlanes.size && faces.every(face => face.water) && sectionClips.some(({ plane }) =>
+      Math.abs(drawingDistance(projected[start], plane)) < 1e-6 &&
+      Math.abs(drawingDistance(projected[end], plane)) < 1e-6)) continue;
     // Silhouette edges face the lens itself in a section perspective.
     let towardLens = back;
     if (sectionLens) {
@@ -1384,15 +1571,18 @@ function renderDrawing(
     perspective: behind && joinPaths(behind),
     construction,
     cutFills,
+    mastFills,
     groundFills,
     groundFill: soilStyle,
     waterFills,
     waterFill,
+    waterline: waterlinePath,
+    groundline: groundlinePath,
     detailPens,
     pens,
     heaviest: ranked[0].index,
     populated:
-      marks.length > 0 || section.length > 0 || recedingSection.length > 0 || cutFills.length > 0 || groundFills.length > 0 || waterFills.length > 0,
+      marks.length > 0 || section.length > 0 || recedingSection.length > 0 || cutFills.length > 0 || mastFills.length > 0 || groundFills.length > 0 || waterFills.length > 0 || Boolean(waterlinePath || groundlinePath),
     basis,
     scale,
     originX,
