@@ -1,5 +1,9 @@
 # Changelog
 
+## Lift walls in lengthwise sections
+
+- Hatch broad cuts along a lift shaft wall lightly so the entire shaft profile does not read as a solid black column. Narrow shaft-wall cuts keep the shared structural poché.
+
 ## Lift shafts and cabin sections
 
 - Model the lift shaft walls continuously across storeys with nominal 300 mm walls, fitted clearance beside the cars, and openings at the landing doors. Use the hollow shafts for both drawing sources.

@@ -1701,6 +1701,13 @@ const openDrawingWorkspace = (() => {
       if (layer.hasChildNodes()) layers.push(layer);
     }
     if (interiors.length) layers.push(...interiors, cutOutline);
+    if (frame.liftWallFills?.length) {
+      const layer = markSvgLayer(svgElement('g', { opacity: poche['fill-opacity'] }), 'Lift shaft wall hatch'),
+        paint = drawingHatchPaint(layer, 'lift-shaft', 'hatch', frame.pixelsPerMillimetre,
+          { fill: frame.pens.paper, fillOpacity: 100, color: poche.fill, lineOpacity: 28, width: 0.13 });
+      for (const d of frame.liftWallFills) layer.append(svgElement('path', { d, ...paint, 'fill-rule': 'nonzero' }));
+      layers.push(layer);
+    }
     if (frame.cutFills.length) {
       const fill = markSvgLayer(svgElement('g', poche), 'Cut fill');
       for (const d of frame.cutFills) fill.append(svgElement('path', { d, 'fill-rule': 'nonzero' }));

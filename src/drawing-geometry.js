@@ -312,6 +312,7 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
       if (groups[group].layer === 'Site terrain') face.exposedTerrain = true;
       if (groundCovers[group]) face.groundCover = true;
       if (canalConcrete[group]) face.canalConcrete = true;
+      if (groups[group].layer === 'Assembly_Core_Lift_Shaft') face.liftShaft = true;
       if (groups[group].drawingInteriorProxy) face.interiorProxy = groups[group].drawingInterior;
       if (waterParts[group]) Object.assign(face, waterParts[group]);
       if (groups[group].layer === CORE_ROOM_DOOR) face.planDoor = planDoors.get(groups[group].name);
@@ -909,6 +910,25 @@ function collectDrawingCut(triangle, plane, groups, group) {
   groups.get(group).push(edge);
 }
 
+function splitLiftWallCuts(shaftCuts, solidCuts, scale) {
+  if (!shaftCuts.some(groups => groups?.size)) return;
+  const broad = 4 * CORE_LIFT_WALL * scale;
+  for (const [index, groups] of shaftCuts.entries()) {
+    if (!groups) continue;
+    for (const [group, segments] of groups) {
+      // Only long, tall wall slices receive the light hatch. Narrow wall cuts
+      // and horizontal caps retain the shared structural poché.
+      const longWall = drawingCutContours(segments).some(loop => {
+        const x = loop.map(point => point[0]), y = loop.map(point => point[1]);
+        return Math.max(...x) - Math.min(...x) > broad && Math.max(...y) - Math.min(...y) > broad;
+      });
+      if (longWall) continue;
+      solidCuts[index].set(group, segments);
+      groups.delete(group);
+    }
+  }
+}
+
 // The invert is mapped as a surface. Show a schematic lining beneath it at the depth
 // of the modeled landward footing, using the true bed slopes and water boundaries.
 function collectCanalInvert(edge, down, groups) {
@@ -1227,7 +1247,9 @@ function renderDrawing(
     foregroundPaint = paint && foregroundClips && new ImageData(columns, rows),
     foregroundDepth = foregroundPaint && new Float32Array(depth.length).fill(-Infinity),
     foregroundInk = [];
-  const capSegments = cutFill ? clips.map(() => new Map()) : [];
+  const capSegments = cutFill ? clips.map(() => new Map()) : [],
+    liftWallCuts = capSegments.map((_, i) => Math.abs(planes[i].normal[1]) < 1e-7 &&
+      Math.abs(clips[i].x) < 1e-9 && Math.abs(clips[i].y) < 1e-9 && clips[i].z > 0.999999 ? new Map() : null);
   const contextPen = detailSettings?.pens?.context ?? DRAWING_DETAIL_PENS.context,
     graffitiOpacity = geometry.hasGraffiti ? detailSettings?.graffitiOpacity ?? 100 : 100,
     separateGraffiti = graffitiOpacity > 0 && graffitiOpacity < 100,
@@ -1367,7 +1389,7 @@ function renderDrawing(
       for (const [i, groups] of caps.entries())
         if ((!face.canalConcrete || !concreteCaps[i]) && (face.component !== 'docks' || !clips[i].retainDocks) &&
           (i !== interiorSections.index || !interiorSections.used.has(face.interiorProxy)))
-          collectDrawingCut(triangle, clips[i], groups, face.cutGroup);
+          collectDrawingCut(triangle, clips[i], (face.liftShaft && liftWallCuts[i]) || groups, face.cutGroup);
     const polygon = trimDrawingFace(triangle, clips);
     if (polygon.length < 3) continue;
     if (showWaterHatch && face.water && camera.el !== 0)
@@ -1524,6 +1546,7 @@ function renderDrawing(
         : nearest,
     Infinity
   );
+  splitLiftWallCuts(liftWallCuts, capSegments, scale);
   const cutVisibility = {
     optics,
     depth,
@@ -1532,6 +1555,7 @@ function renderDrawing(
     sheetEdges
   },
     cutFills = drawingCutFills(capSegments, clips, cutVisibility),
+    liftWallFills = drawingCutFills(liftWallCuts, clips, cutVisibility),
     concreteFills = drawingCutFills(concreteCaps, clips, cutVisibility),
     detailCutFills = Object.fromEntries(Object.entries(detailCaps).filter(([, caps]) => caps.length)
       .map(([role, caps]) => [role, drawingCutFills(caps, clips, cutVisibility)])),
@@ -1777,6 +1801,7 @@ function renderDrawing(
     perspective: behind && joinPaths(behind),
     construction,
     cutFills,
+    liftWallFills,
     interiorFills: interiorSections.fills,
     concreteFills,
     detailCutFills,
@@ -1793,7 +1818,7 @@ function renderDrawing(
     pens,
     heaviest: ranked[0].index,
     populated:
-      marks.length > 0 || section.length > 0 || recedingSection.length > 0 || cutFills.length > 0 || concreteFills.length > 0 || mastFills.length > 0 || groundFills.length > 0 || waterFills.length > 0 || interiorSections.used.size > 0 || Boolean(waterlinePath || groundlinePath),
+      marks.length > 0 || section.length > 0 || recedingSection.length > 0 || cutFills.length > 0 || liftWallFills.length > 0 || concreteFills.length > 0 || mastFills.length > 0 || groundFills.length > 0 || waterFills.length > 0 || interiorSections.used.size > 0 || Boolean(waterlinePath || groundlinePath),
     basis,
     scale,
     originX,
