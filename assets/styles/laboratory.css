@@ -1171,6 +1171,14 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   font-weight: 650;
   text-align: center;
 }
+.app-working--anchored .app-working-card {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  inline-size: max-content;
+  min-inline-size: min(230px, calc(100% - 40px));
+  max-inline-size: calc(100% - 40px);
+}
 .app-working-spinner {
   inline-size: 56px;
   block-size: 56px;

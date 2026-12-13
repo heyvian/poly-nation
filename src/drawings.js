@@ -2670,7 +2670,7 @@ const openDrawingWorkspace = (() => {
       generatePhase3Button.disabled = !sourceModel || $('phase3EvidenceFiles').disabled;
       return;
     }
-    finishDrawing ??= appWork.begin('Preparing drawings…');
+    finishDrawing ??= appWork.begin('Preparing drawings…', sheet);
     timer = setTimeout(renderPending, 45);
   }
   async function renderPending() {

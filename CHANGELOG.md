@@ -1,5 +1,9 @@
 # Changelog
 
+## Drawing progress
+
+- Centre the drawing preparation indicator on the paper preview as the workspace resizes.
+
 ## Drawing hatches, detail and tiled printing
 
 - Add independent soil and water patterns, solid fills, colours and hatch weights. Sections hatch cut terrain automatically and follow the modeled canal bed.
