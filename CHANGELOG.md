@@ -1,5 +1,9 @@
 # Changelog
 
+## Firehall slip-mouth foundations
+
+- Continue the solid Firehall piers at the slip doors through the modeled water and below the canal bed. Align their schematic piles with the pier footprints and keep the boat openings clear.
+
 ## Canal graffiti in drawings
 
 - Add a graffiti opacity control for hybrid drawings and canal bank elevations. Fade tags, murals, lettering and overpaint independently of the retaining walls and their section poché.

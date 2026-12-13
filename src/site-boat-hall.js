@@ -463,13 +463,14 @@ function drawSiteFirehallQuayAccess(mesh, bay, access, concrete, steel, paving) 
 }
 
 // Model sheets use the same hall and deck as the site views, in the core's local datum.
-function drawFittedFirehall(mesh, model, plan, { winter = false, local = false, liveHall = false } = {}) {
+function drawFittedFirehall(mesh, model, plan, { winter = false, local = false, liveHall = false,
+  canalDepth = plan?.canalDepth ?? 2 } = {}) {
   const bay = plan?.boatBay;
   if (!bay) return mesh;
   const target = mesh.mark ? mesh : meshBuilder(), kinds = ['solid', 'glass', 'lines'],
     concrete = rgb('#b3b1a1'), steel = rgb('#546e65'), paving = sitePavingColor(winter),
     starts = local ? Object.fromEntries(kinds.map(kind => [kind, target[kind].length])) : null;
-  drawSiteFirehallBoatHall(target, bay, plan.terrain, concrete, steel, paving, winter, liveHall);
+  drawSiteFirehallBoatHall(target, bay, plan.terrain, concrete, steel, paving, winter, liveHall, canalDepth);
   drawSiteFirehallJoint(target, bay, model, plan, concrete, steel, paving);
   drawFirehallUpperRooms(target,bay,model,steel,paving);
   if (!local) drawSiteFirehallLights(target, bay);
@@ -721,7 +722,7 @@ function drawSiteFirehallDispatch(mesh, dispatch, time, nativeMotion = false, re
   return ranges;
 }
 
-function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, winter = false, liveHall = false) {
+function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, winter = false, liveHall = false, canalDepth = 2) {
   if (!bay) return;
   const { back, quayBack, serviceBack, rim, halfWidth, angle, point, level, deck, serviceFloor, ceiling, roofLevel,
     plateDepth, wallThickness, slipCenters, boat, quayWidth, sideLane, connection: joint } = bay,
@@ -735,7 +736,11 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
     transverse = (along, from, to, y, length, height, color) => box(along, (from + to) / 2, y, to - from, height, length, color),
     { slips, piers:fingers } = siteFirehallSlipGrid(bay),
     frames = [serviceBack + 0.25, quayBack, (back + rim) / 2, rim - 0.30],
+    pierStations = [...frames.slice(0, -1), back + 1.6],
     frontEntry = joint.side === 2, roofFace = rim - 0.16,
+    frontSolid = [[-halfWidth, slips[0].left], ...slips.slice(1).map(({ left }, i) => [slips[i].right, left]),
+      [slips.at(-1).right, halfWidth]],
+    bed = (x, z) => Math.min(level - canalDepth, siteTerrainHeight(terrain, x, z)),
     door = siteFirehallDoor(bay), doorHead = door.head;
   mesh.mark('Site_Firehall_Boat_Garage_Deck_Surface', 'Service quay and parallel finger piers');
   transverse((back + quayBack) / 2, -halfWidth, halfWidth, deck - 0.26, back - quayBack, 0.26, paving);
@@ -749,12 +754,19 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
 
   mesh.mark('Site_Firehall_Boat_Foundations', 'Dry-bank support and piled bearing along the wet quays');
   transverse((serviceBack + quayBack) / 2, -halfWidth, halfWidth, serviceFloor - 0.29, quayBack - serviceBack, 0.29, concrete);
-  for (const cross of fingers) for (const station of [...frames, back + 1.6]) {
+  for (const cross of fingers) for (const station of pierStations) {
     const [x, z] = point(station, cross), wet = station >= quayBack,
       top = station < quayBack ? serviceFloor - 0.18 : deck - 0.18,
-      low = wet ? level - 2.2 : Math.min(top - 0.25, siteTerrainHeight(terrain, x, z) - 0.42);
+      low = wet ? bed(x, z) - 0.20 : Math.min(top - 0.25, siteTerrainHeight(terrain, x, z) - 0.42);
     box(station, cross, low, 0.47, top - low, 0.47, concrete);
     drawSitePile(mesh, x, z, low, concrete, SITE_PILE_DISPLAY_LENGTH, 0.17);
+  }
+  const mouthBase = level - 0.26, mouthThickness = 0.36;
+  mesh.mark('Site_Firehall_Mouth_Foundations', 'Concrete jamb stems continue through the canal bed to bored piles');
+  for (const [a, b] of frontSolid) {
+    const [x, z] = point(roofFace, (a + b) / 2), pileHead = bed(x, z) - 0.48;
+    transverse(roofFace, a, b, pileHead, mouthThickness, mouthBase - pileHead, concrete);
+    drawSitePile(mesh, x, z, pileHead, concrete, SITE_PILE_DISPLAY_LENGTH, 0.17);
   }
 
   mesh.mark('Site_Firehall_Boat_Maintenance', 'Marine workshop, gear storage, washdown and continuous transfer quay');
@@ -863,11 +875,9 @@ function drawSiteFirehallBoatHall(mesh, bay, terrain, concrete, steel, paving, w
   for (const cross of fingers)
     longitudinal(quayBack,frames.at(-1),cross,ceiling-.28,.24,.28,steel);
   mesh.mark('Site_Firehall_Mouth_Enclosure', 'Solid harbor-facing piers and sealed wall above the sectional doors');
-  const frontSolid = [[-halfWidth,slips[0].left],...slips.slice(1).map(({left},i)=>[slips[i].right,left]),
-      [slips.at(-1).right,halfWidth]],
-    portal = frontEntry ? [joint.station-joint.openingWidth/2,joint.station+joint.openingWidth/2] : null;
+  const portal = frontEntry ? [joint.station-joint.openingWidth/2,joint.station+joint.openingWidth/2] : null;
   for (const [a,b] of frontSolid) {
-    transverse(roofFace, a,b, level-0.26, 0.36, doorHead-level+0.26, walls);
+    transverse(roofFace, a, b, mouthBase, mouthThickness, doorHead - mouthBase, walls);
     transverse(roofFace+0.195, a+0.08,b-0.08, level+0.10, 0.06, doorHead-level-0.21, siding);
   }
   const facadeBand = (from,to,low,high) => {

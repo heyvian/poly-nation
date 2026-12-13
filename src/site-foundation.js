@@ -857,7 +857,7 @@ function siteFoundationPlan(model, terrain, {
     floors.push(slot.f);
     dockFloors.set(slot.j, floors);
   }
-  const plan = { position, angle, radius, foundation, floor, pitch, roofLevel: model.roofPlan.y, rideHeight: model.feature.ride.height, dockFloors, groundAtPin, water, rows, transfers,
+  const plan = { position, angle, radius, foundation, floor, pitch, roofLevel: model.roofPlan.y, rideHeight: model.feature.ride.height, dockFloors, groundAtPin, water, canalDepth, rows, transfers,
     crossingOffset, anchor, crossingDeck, crossingSoffit, atriumSoffit, atriumRadius: model.r, canalSpan: span, lookouts,
     omitted: new Set([...(matchedDesign ? model.siteGeometry.waterDocks ?? model.siteGeometry.wetBays : ground?.omitted ?? []),
       ...terrainExcluded]), moduleLanes,
@@ -953,7 +953,7 @@ function drawSitePiledWall(mesh, at, tangent, run, terrain, top, concrete, cap, 
   }
 }
 
-function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = 2, dryGeometry = null,
+function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth = plan.canalDepth ?? 2, dryGeometry = null,
   winter = false, atrium = null, movingBarge = false, liveHall = false, poolCuts = []) {
   const { floor, foundation, terrain, water, radius, position, columns, foundationRings } = plan,
     concrete = rgb('#b3b1a1'), stone = rgb('#a6a28f'), steel = rgb('#546e65'), paving = sitePavingColor(winter),
@@ -1149,7 +1149,7 @@ function drawSiteFoundations(mesh, model, plan, showRunwaySupports, canalDepth =
     const route = { ...room.route, width: 1.9 };
     slab(route, outer, level, route.nodes[0][0], level);
   }
-  drawFittedFirehall(mesh, model, plan, { winter, liveHall });
+  drawFittedFirehall(mesh, model, plan, { winter, liveHall, canalDepth });
   for (const access of plan.accesses) {
     mesh.mark('Site_Access_Lobby_Walks', 'Graded approaches to the ground-floor lobbies');
     for (const route of access.innerWalk ? [access.innerWalk, access] : [access]) {
