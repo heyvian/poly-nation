@@ -1,5 +1,13 @@
 # Changelog
 
+## Drawing context and canal sections
+
+- Fade site context, façade detail and interior detail with independent line and fill opacity. Give adjustable drawing pens a black default, editable hex colours and seven grayscale swatches.
+- Carry the same context styling into single drawings, site sections, SVG and PDF output. Show the concrete canal walls and a schematic lining below the mapped canal invert.
+- Give the cut ground profile its own pen, with the heaviest project weight as its default.
+- Release retired 3D scenes even when sound is muted. Discard stale print markup when starting a new drawing and skip unused material preview images in vector-only output.
+- Store drawing triangle indices inline to reduce the memory needed to open a large drawing.
+
 ## Cut-plane editing and drawing reliability
 
 - Show the selected cut plane in plan and elevation and move or turn it directly on the drawing. Keep the guides out of exports.

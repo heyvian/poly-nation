@@ -13,12 +13,22 @@ const webSound = (() => {
     }
   }
 
+  function syncMixing() {
+    if (enabled && frame) {
+      master.gain.value = .76;
+      interval ??= setInterval(mix,95);
+    } else {
+      if (master) master.gain.value = 0;
+      clearInterval(interval);
+      interval = null;
+    }
+  }
+
   async function toggle(value) {
     const turn = ++generation;
     if (!value) {
       enabled = false;
-      clearInterval(interval);
-      interval = null;
+      syncMixing();
       silence();
       setLabels();
       try { localStorage.removeItem(storage); } catch {}
@@ -29,7 +39,7 @@ const webSound = (() => {
         const Audio = window.AudioContext ?? window.webkitAudioContext;
         context = new Audio();
         master = context.createGain();
-        master.gain.value = .76;
+        master.gain.value = 0;
         const peak = context.createDynamicsCompressor();
         peak.threshold.value = -10;
         peak.ratio.value = 5;
@@ -41,7 +51,7 @@ const webSound = (() => {
       setLabels();
       if (!enabled) return;
       try { localStorage.setItem(storage,'1'); } catch {}
-      interval ??= setInterval(mix,95);
+      syncMixing();
       mix();
     } catch { setLabels('Sound unavailable'); }
   }
@@ -203,7 +213,11 @@ const webSound = (() => {
 
   function listen(scene,camera,canvas,options = {}) {
     if (!scene?.placed) {
-      if (frame?.canvas===canvas) { silence(); frame = null; }
+      if (frame?.canvas===canvas) {
+        silence();
+        frame = null;
+        syncMixing();
+      }
       return;
     }
     const {mesh} = scene;
@@ -216,6 +230,7 @@ const webSound = (() => {
     const layout = frame?.scene.mesh===mesh ? frame.layout : null;
     if (frame && frame.canvas!==canvas && voices.size) silence();
     frame = {scene,listener,right:basis.right,canvas,layout,options};
+    if (enabled && interval == null) syncMixing();
   }
 
   function footsteps(before,after,materialAt) {

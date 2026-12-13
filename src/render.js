@@ -291,6 +291,8 @@ const openRenderWorkspace = (() => {
     moduleCuts.disabled = Number(level.value) <= 0 || !modules.checked;
     moduleCuts.checked = state.moduleCutPlans;
     if (belowGrade()) {
+      webSound.listen(null, null, canvas);
+      audioScene = null;
       const revision = siteWorkspace.revision;
       if (!cutStudy || cutStudySource !== source || cutStudyRevision !== revision) {
         cutStudy = siteWorkspace.subgradeStudy(source);
@@ -416,8 +418,9 @@ const openRenderWorkspace = (() => {
     importedCamera = restoreProjectCamera(camera, saved.camera);
   };
   open.close = () => {
+    webSound.listen(null, null, canvas);
     if (renderer || fallback) releaseModelRenderer(canvas, context, renderer, fallback);
-    assembly = motion = envelope = cutStudy = cutStudySource = context = renderer = fallback = null;
+    assembly = motion = envelope = audioScene = cutStudy = cutStudySource = context = renderer = fallback = null;
   };
   open.snapshot = snapshot;
   return open;

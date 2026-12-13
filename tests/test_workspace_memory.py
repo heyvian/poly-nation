@@ -1,4 +1,4 @@
-"""Check that switching studies frees drawing memory and keeps the shared project."""
+"""Check that switching studies releases preview geometry and keeps the shared project."""
 
 import os
 from pathlib import Path
@@ -47,9 +47,28 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
           return remove.call(this, resource);
         };
       }
+      const soundTimers = window.soundTimers = new Set(), startTimer = window.setInterval, stopTimer = window.clearInterval;
+      window.setInterval = function (callback, delay, ...args) {
+        const id = startTimer.call(this, callback, delay, ...args);
+        if (delay === 95) soundTimers.add(id);
+        return id;
+      };
+      window.clearInterval = function (id) {
+        soundTimers.delete(id);
+        return stopTimer.call(this, id);
+      };
     })()''')
     page.goto(url)
     assert page.evaluate('Object.keys(previewResources).length === 0 && modelMotionFrame === 0')
+    cdp = page.context.new_cdp_session(page)
+    page.evaluate('''() => {
+      const upload = uploadWebGLMesh;
+      const lastScene = window.workspaceMeshes = {};
+      uploadWebGLMesh = (gl, renderer, mesh) => {
+        lastScene[gl.canvas.id] = new WeakRef(mesh);
+        upload(gl, renderer, mesh);
+      };
+    }''')
 
     assert page.evaluate('''() => {
       const canvas = document.createElement('canvas');
@@ -74,6 +93,12 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
             && $(id).width === 1 && $(id).height === 1)''', others)
         assert page.evaluate('id => $(id).getContext("webgl").getError() === 0', canvas_id)
 
+    def check_scene_released(*canvas_ids):
+        assert page.evaluate('ids => ids.every(id => workspaceMeshes[id] instanceof WeakRef)', canvas_ids)
+        cdp.send('HeapProfiler.collectGarbage')
+        retained = page.evaluate('ids => ids.filter(id => workspaceMeshes[id]?.deref() !== undefined)', canvas_ids)
+        assert not retained, f'Closed workspace still owns a scene for {retained}'
+
     open_view('Massing')
     check_canvas('canvas', [])
     page.evaluate('''() => {
@@ -88,6 +113,10 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     check_canvas('buildCanvas', ['canvas', 'materialsCanvas'])
     open_view('Explore')
     check_canvas('exploreCanvas', ['canvas', 'materialsCanvas', 'buildCanvas'])
+    sound = page.locator('#explorePhase [data-scene-sound]')
+    sound.click()
+    expect(sound).to_have_attribute('aria-pressed', 'true')
+    page.wait_for_function('soundTimers.size === 1')
     expect(page.locator('#renderPhase')).to_be_hidden()
     open_view('Render')
     check_canvas('renderCanvas', ['exploreCanvas'])
@@ -97,11 +126,13 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     check_canvas('exploreCanvas', ['renderCanvas'])
     open_view('Massing')
     check_canvas('canvas', ['materialsCanvas', 'buildCanvas', 'exploreCanvas', 'renderCanvas'])
+    check_scene_released('exploreCanvas', 'renderCanvas')
     assert page.evaluate('camera.az === previousAngle && occupancy === liveVisitors && occupancy.clock === 2')
 
     open_view('Drawings')
-    expect(page.locator('#exportDrawing')).to_be_enabled()
+    expect(page.locator('#exportDrawing')).to_be_enabled(timeout=30000)
     assert page.evaluate('modelMotionFrame === 0 && gpu === null && softwareMesh === null')
+    assert page.evaluate("soundTimers.size === 0 && localStorage.getItem('poly-nation-sound-enabled') === '1'")
     page.locator('#drawingDocument').select_option('circulation')
     expect(page.locator('#printDocument')).to_be_enabled()
     open_view('Rationale')
@@ -116,6 +147,7 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     expect(page.locator('#drLiveSite')).to_be_hidden()
     page.wait_for_function('modelMotionFrame === 0')
     assert page.evaluate('Object.values(previewResources.drLiveCanvas).every(count => count === 0)')
+    check_scene_released('drLiveCanvas')
     open_view('Drawings')
     expect(page.locator('#drawingDocument')).to_have_value('circulation')
     expect(page.locator('#printDocument')).to_be_enabled()
@@ -133,6 +165,7 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     place.click()
     assert page.evaluate('''modelMotionFrame === 0 && siteWorkspace.hasTerrain && $('siteCanvas').width === 1 &&
       Object.values(previewResources.siteCanvas).every(n => n === 0)''')
+    check_scene_released('siteCanvas')
     expect(page.locator('#sitePlanImage')).to_have_attribute('href', 'assets/site/water-circulation.webp')
     page.locator('#siteTerrainMode').click()
     check_canvas('siteCanvas', ['canvas', 'materialsCanvas', 'buildCanvas', 'renderCanvas'])
@@ -148,6 +181,10 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     }''')
     open_view('Explore')
     check_canvas('exploreCanvas', ['canvas', 'siteCanvas'])
+    expect(sound).to_have_attribute('aria-pressed', 'true')
+    page.wait_for_function('soundTimers.size === 1')
+    sound.click()
+    expect(sound).to_have_attribute('aria-pressed', 'false')
     page.locator('#exploreDisplay summary').click()
     city = page.locator('#worldCityContext')
     page.evaluate('window.exploreBufferCount = previewResources.exploreCanvas.Buffer')

@@ -690,12 +690,42 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 .drawing-hatch-styles { display: grid; gap: 10px; }
 .drawing-hatch-options { margin-top: 5px; }
 .drawing-hatch-options summary { color: #435b50; cursor: pointer; font-size: 12px; }
-.drawing-hatch-appearance, .drawing-detail-pen { display: grid; align-items: end; gap: 8px; min-width: 0; }
+.drawing-hatch-appearance, .drawing-ground-line-controls, .drawing-detail-pen { display: grid; align-items: end; gap: 8px; min-width: 0; }
 .drawing-hatch-appearance { grid-template-columns: 1fr 1.25fr minmax(64px, 1.35fr); margin-top: 7px; }
-.drawing-detail-pen { grid-template-columns: minmax(0, 1fr) 52px; }
-.drawing-hatch-appearance input, .drawing-detail-pen input { width: 100%; min-width: 0; }
+.drawing-ground-line-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 7px; }
+#drawingGroundCutLineHint { grid-column: 1 / -1; }
+.drawing-detail-role { min-inline-size: 0; margin: 0; padding: 0 0 7px; border: 0; }
+.drawing-detail-role legend { padding: 0; margin-bottom: 4px; font-size: 13px; font-weight: 650; }
+.drawing-detail-pen { grid-template-columns: minmax(0, 1fr) minmax(70px, 1.1fr) minmax(0, 1fr); }
+.drawing-detail-pen label, .drawing-detail-pen > .drawing-view-field { font-size: 12px; }
+.drawing-hatch-appearance input, .drawing-ground-line-controls input,
+.drawing-detail-pen input { width: 100%; min-width: 0; }
+.drawing-colour-picker { display: grid; grid-template-columns: minmax(0, 1fr) 26px; gap: 3px; min-width: 0; }
+.drawing-colour-picker input[type=color] {
+ width: 100%; min-width: 0; height: 30px; padding: 2px;
+ border: 1px solid #bfcbbf; border-radius: 4px; background: var(--paper);
+}
+.drawing-colour-picker button { min-width: 0; padding: 0; font-size: 15px; line-height: 1; }
+#drawingInkPicker > .drawing-colour-picker { width: 96px; }
+.drawing-colour-panel {
+ grid-column: 1 / -1; display: grid; gap: 7px; padding: 8px;
+ border: 1px solid #c6d2c8; border-radius: 5px; background: #fffefa;
+}
+.drawing-colour-panel[hidden] { display: none; }
+.drawing-colour-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.drawing-colour-fields label { font-size: 12px; }
+.drawing-colour-fields input[type=text] {
+ width: 100%; min-width: 0; padding: 6px 7px;
+ border: 1px solid #bfcbbf; border-radius: 4px; background: var(--paper); color: var(--ink); font: inherit;
+}
+.drawing-colour-presets { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.drawing-colour-presets button {
+ min-width: 0; min-height: 26px; padding: 0; border: 1px solid #9ba99e; background: var(--drawing-swatch);
+}
+.drawing-colour-presets button[aria-pressed=true] { box-shadow: inset 0 0 0 1px #fffefa; outline: 2px solid #426957; }
+.drawing-colour-presets button:hover { background: var(--drawing-swatch); border-color: #426957; }
 /* Keep each pen's slider, millimetre field and ink swatch together in the narrow drawing rail. */
-.drawing-pen-row { display: grid; grid-template-columns: minmax(0, 1fr) 51px 32px; align-items: center; gap: 4px 6px; margin: 8px 0; }
+.drawing-pen-row { display: grid; grid-template-columns: minmax(0, 1fr) 51px 76px; align-items: center; gap: 4px 6px; margin: 8px 0; }
 .drawing-pen-row span { grid-column: 1/-1; }
 .drawing-pen-row input { width: 100%; min-width: 0; }
 .drawing-export-help .hint { margin: 7px 0; }
@@ -1005,8 +1035,7 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   border: 0;
   padding: 0;
  }
- #drawingInspector .drawing-pen-row { grid-template-columns: minmax(0, 1fr) 62px 32px; }
- #drawingInspector .drawing-pen-row:has(input[type="color"][hidden]) { grid-template-columns: minmax(0, 1fr) 62px; }
+ #drawingInspector .drawing-pen-row { grid-template-columns: minmax(0, 1fr) 62px 76px; }
  #drawingInspector #drawingPenWidths .drawing-pen-row:first-child { margin-top: 0; }
  #drawingPlanCoordinates button { justify-self: start; }
  #drawingsPhase .drawing-stage {

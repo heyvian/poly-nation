@@ -611,6 +611,7 @@ const siteWorkspace = (() => {
 
   // The saved placement and terrain still serve the shared design and the plan editor.
   function releaseTerrainPreview() {
+    webSound.listen(null, null, canvas);
     if (renderer || fallback) releaseModelRenderer(canvas, context, renderer, fallback);
     assembly = scene = attractionMotion = cutStudy = context = renderer = fallback = citySource = null;
   }
@@ -2287,11 +2288,11 @@ const siteWorkspace = (() => {
           { assignments, view, craneSettings: view }),
         placement = { ...sceneOptions(features), relativeToBuilding: true, includeTerrain: false, model, supportPlan: plan },
         mesh = siteAssemblyMesh(building, terrain, { ...placement, registration, includeDistrictPaths: true,
-          includeContextBuildings: false, includeCanalBanks: true, attractionCuts }),
+          includeContextBuildings: false, includeCanalBanks: true, includeCanalBed: true, attractionCuts }),
         frame = buildAssemblyMesh(placed, { ...layers, facade: false, modules: false }, 0,
           { assignments, view, craneSettings: view }),
         structure = siteAssemblyMesh(frame, terrain, { ...placement, includeCanalBanks: true,
-          canalGraffiti: false, contextRadius: plan.contextReach + 24, attractionCuts }),
+          includeCanalBed: true, canalGraffiti: false, contextRadius: plan.contextReach + 24, attractionCuts }),
         overview = buildMesh(placed, false, { ...view, floors: model.layers.length, inspect: 0, grid: false,
           xray: false, programEditing: false, showRooms: false, showFacade: true, showModules: true,
           roof: true, showRoofDeck: true, supports: false }),

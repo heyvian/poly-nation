@@ -803,6 +803,7 @@ const exploreWorkspace = (() => {
   function closeWorld() {
     opening++;
     stopRecording();
+    webSound.listen(null, null, canvas);
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     keys.clear();
     touch.clear();

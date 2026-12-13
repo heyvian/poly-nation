@@ -82,6 +82,25 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         formed.groundline.includes('L') && !formed.groundline.includes('Q'),
         'Exposed original terrain can receive irregular ink; pavement and adjusted grade stay straight');
 
+      const canalTerrain = {count:5,size:32,datum:0,elevations:Array(25).fill(0)},
+        canal = {level:0,existing:[],proposed:[[[-2,-4],[2,-4],[2,4]],[[-2,-4],[2,4],[-2,4]]]},
+        canalOptions = {water:canal,showContours:false,canalGraffiti:false,includeFoundations:false},
+        canalSingle = drawingGeometry(siteAssemblyMesh(meshBuilder(),canalTerrain,canalOptions)),
+        canalPacket = drawingGeometry(siteAssemblyMesh(meshBuilder(),canalTerrain,{
+          ...canalOptions,includeTerrain:false,includeCanalBanks:true,includeCanalBed:true
+        })),
+        singleSection = render(canalSingle,camera,[plane],{waterFill:'horizontal'}),
+        packetSection = render(canalPacket,camera,[plane],{});
+      for (const frame of [singleSection,packetSection]) {
+        const concrete = (x,y) => contains(frame,'concreteFills',x,y);
+        check(concrete(-2.16,-1) && concrete(2.16,-1) && concrete(-2.48,-2.16) && concrete(0,-2.16) &&
+          !concrete(0,-1.9) && !concrete(0,-2.5),
+          'Both section sources must show the actual canal stems and footing, with the invert below water');
+      }
+      check(contains(singleSection,'waterFills',0,-1) && contains(singleSection,'groundFills',0,-2.5) &&
+        !render(canalSingle,camera,[],{}).concreteFills.length,
+        'The canal lining must preserve water and soil hatches and require a cut');
+
       const pool = meshBuilder(), poolOutline = [[-2,-1], [2,-1], [2,1], [-2,1]],
         poolDepth = .55, waterline = .05, footing = -.65;
       pool.atriumPoolExcavations = [poolOutline];
@@ -195,7 +214,12 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         span(pages[1])[0] < span(pages[0])[2] &&
         pages.every(page=>page.querySelector('use').href.baseVal === '#print-tile-source-1');
     }''')
-    page.evaluate('window.dispatchEvent(new Event("afterprint"))')
+    # The native dialog may close without afterprint. Changing the sheet must release its print copy.
+    page.locator('#drawingOrientation').select_option('portrait')
+    expect(page.locator('#floorPrintPages > *')).to_have_count(0)
+    assert 'printing-floor-set' not in page.locator('body').get_attribute('class').split()
+    page.locator('#drawingOrientation').select_option('landscape')
+    expect(page.locator('#printDrawing')).to_be_enabled(timeout=60_000)
     page.locator('#drawingTileGuides').select_option('lines')
     page.locator('#printDrawing').click()
     expect(tiles.locator('[data-trim-guides="lines"]')).to_have_count(8)
@@ -213,4 +237,6 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     site_water = page.locator('#documentPages svg[data-site-section="district"] [data-layer="Water hatch"]')
     expect(site_water.locator('pattern')).to_have_attribute('data-hatch-style', 'horizontal', timeout=100_000)
     expect(site_water.locator('polygon').first).to_have_attribute('fill', re.compile(r'^url\(#drawing-water-hatch-'))
+    concrete = page.locator('#documentPages svg[data-site-section="canal-detail"] [data-layer="Concrete canal lining"]')
+    expect(concrete.locator('path').first).to_be_attached()
     print('Verified vector hatches, drawing detail pens, actual ARCH D sizes and eight Tabloid tiles at original scale.')

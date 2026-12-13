@@ -1,0 +1,237 @@
+"""Check drawing line and fill styles from the inspector through SVG and PDF."""
+import os
+import re
+import shutil
+from pathlib import Path
+from xml.etree import ElementTree
+
+from playwright.sync_api import expect, sync_playwright
+
+from browser_fixture import serve_lab
+
+
+def set_input(page, label, value):
+    field = page.get_by_label(label, exact=True)
+    field.fill(str(value))
+    field.press('Tab')
+
+
+def open_palette(page, label):
+    button = page.get_by_role('button', name=f'{label} options', exact=True)
+    if button.get_attribute('aria-expanded') != 'true':
+        button.click()
+    expect(page.get_by_label(f'{label} hex', exact=True)).to_be_visible()
+
+
+def check_swatches(page, label):
+    open_palette(page, label)
+    swatches = page.get_by_role('button', name=re.compile(
+        rf'^{re.escape(label)} (Black|Charcoal|Dark grey|Grey|Light grey|Pale grey|White)$'
+    ))
+    expect(swatches).to_have_count(7)
+    shades = swatches.evaluate_all('(buttons) => buttons.map(button => button.dataset.drawingSwatch.toLowerCase())')
+    assert shades[0] == '#000000' and shades[-1] == '#ffffff'
+    assert len(set(shades)) == 7 and all(h[1:3] == h[3:5] == h[5:] for h in shades)
+
+
+def sheet_pixels(page, sheet):
+    return page.evaluate('''async sheet => {
+      const svg = typeof sheet === 'string'
+        ? new DOMParser().parseFromString(sheet, 'image/svg+xml').documentElement : sheet;
+      const copy = svg.cloneNode(true), viewBox = svg.viewBox.baseVal;
+      copy.removeAttribute('style');
+      copy.setAttribute('width', viewBox.width);
+      copy.setAttribute('height', viewBox.height);
+      const drawing = new Image(), canvas = document.createElement('canvas');
+      drawing.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+      await drawing.decode();
+      canvas.width = viewBox.width;
+      canvas.height = viewBox.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(drawing, 0, 0, canvas.width, canvas.height);
+      const {originX, originY, scale} = window.fixtureFrame;
+      const points = {cattail:-3, building:0, facade:3, overlap:-.32, firehall:-4.4, walks:1.5, foundation:-1.55};
+      return Object.fromEntries(Object.entries(points).map(([key,x]) => [key,
+        [...ctx.getImageData(Math.round(originX + x * scale), Math.round(originY - 1.5 * scale), 1, 1).data]]));
+    }''', sheet)
+
+
+def vector_stroke(page, svg):
+    return page.evaluate('''markup => {
+      const root = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement;
+      const matches = [...root.querySelectorAll('[data-detail-role="context"] path[stroke]')]
+        .filter(path => path.getAttribute('stroke').toLowerCase() === '#314d73');
+      return matches.map(path => {
+        let opacity = 1;
+        for (let node = path; node && node !== root; node = node.parentElement)
+          for (const key of ['opacity', 'stroke-opacity'])
+            if (node.hasAttribute(key)) opacity *= Number(node.getAttribute(key));
+        return [Number(path.getAttribute('stroke-width')), opacity];
+      });
+    }''', svg)
+
+
+with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as playwright:
+    browser = playwright.chromium.launch(
+        executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'), args=['--disable-webgl']
+    )
+    page = browser.new_page(viewport={'width': 1440, 'height': 960})
+    page.add_init_script('window.polyNationSceneBake = true; window.print = () => {}')
+    page.goto(url)
+    page.evaluate('''() => {
+      const mesh = meshBuilder(), rectangle = (layer, x, colour, half = .55, z = 0) => {
+        mesh.mark(layer);
+        mesh.quad([x-half,.5,z],[x+half,.5,z],[x+half,2.5,z],[x-half,2.5,z],rgb(colour));
+      };
+      rectangle('Site_Infinite_Rinse_Monument_Towers', -3, '#325030');
+      rectangle('Assembly_Core_Floor', 0, '#b44543');
+      rectangle('Assembly_Module_Windows', 3, '#375f9f');
+      rectangle('Site_Infinite_Rinse_Monument_Towers', -.32, '#325030', .22, .25);
+      rectangle('Site_Firehall_Boat_Garage', -4.4, '#725448');
+      rectangle('Site_Access_Lobby_Walks', 1.5, '#3f7270');
+      rectangle('Site_Foundation_Stem_Walls', -1.55, '#576c78');
+      const land = (layer, y, left, right) => {
+        mesh.mark(layer);
+        mesh.quad([left,y,-2],[right,y,-2],[right,y,4],[left,y,4],rgb('#628a7a'));
+      };
+      land('Site terrain',0,-5,4.2);
+      land('Site canal bed',-1.25,4.2,5.2);
+      land('Site canal water',-.25,4.2,5.2);
+      const fixture = drawingGeometry(mesh), originalRender = renderDrawing, saved = openDrawingWorkspace.exportDesign();
+      drawingGeometry = () => fixture;
+      renderDrawing = (...args) => {
+        const frame = originalRender(...args);
+        window.fixtureFrame = {originX:frame.originX, originY:frame.originY, scale:frame.scale};
+        return frame;
+      };
+      openDrawingWorkspace.restoreDesign({...saved,settings:{...saved.settings,document:'',detail:'',mode:'material',materialIntensity:100,
+        source:'build',view:'aligned',scale:50,siteTerrain:false,paper:'letter',orientation:'landscape',groundFill:'hatch',waterFill:'horizontal',
+        drawingDetails:drawingDetailSettings(),selected:1,planes:[{id:1,axis:'vertical',angle:90,offset:2,flip:false}],
+        placement:{x:0,y:0,ground:false,modelUnits:true},tilePrint:{enabled:false}}});
+      $('openDrawings').click();
+    }''')
+    export = page.locator('#exportDrawing')
+    expect(export).to_be_enabled(timeout=45_000)
+    view = page.locator('#drawingSheet').element_handle()
+    assert page.evaluate('''() => {
+      const sheet = $('drawingSheet'),
+        cut = sheet.querySelector('[data-layer="Exposed ground edge"] path'),
+        water = sheet.querySelector('[data-layer="Site water surface"] path'),
+        weights = [...sheet.querySelectorAll('[data-layer^="Pen "] [stroke-width]')].map(node => Number(node.getAttribute('stroke-width')));
+      return Number(cut?.getAttribute('stroke-width')) === Math.max(...weights) &&
+        Number(water?.getAttribute('stroke-width')) < Math.max(...weights);
+    }''')
+    full = sheet_pixels(page, view)
+    assert len({tuple(pixel) for pixel in full.values()}) == 6 and full['cattail'] == full['overlap'], full
+    context_samples = ['cattail', 'firehall', 'walks', 'overlap']
+    building_samples = ['building', 'facade', 'foundation']
+
+    page.locator('#drawingStyleTab').click()
+    page.get_by_text('Drawing detail and context', exact=True).click()
+    for label in ['Site context colour', 'Façade detail colour', 'Interior detail colour',
+                  'Pen 1 colour', 'Pen 2 colour', 'Pen 3 colour']:
+        expect(page.get_by_label(label, exact=True)).to_have_value('#000000')
+        check_swatches(page, label)
+    for kind in ['Ground', 'Water']:
+        page.get_by_text(f'{kind} hatch appearance', exact=True).click()
+        expect(page.get_by_label(f'{kind} hatch colour', exact=True)).to_have_value('#000000')
+        check_swatches(page, f'{kind} hatch colour')
+    page.get_by_text('Pen assignment and appearance', exact=True).click()
+    check_swatches(page, 'Set all pen colours')
+
+    open_palette(page, 'Site context colour')
+    set_input(page, 'Site context fill opacity (%)', 0)
+    expect(export).to_be_enabled(timeout=45_000)
+    fill_only = sheet_pixels(page, view)
+    assert all(fill_only[key] != full[key] for key in context_samples), (full, fill_only)
+    assert all(fill_only[key] == full[key] for key in building_samples), (full, fill_only)
+    assert fill_only['overlap'] == full['building'], (full, fill_only)
+    assert page.evaluate('openDrawingWorkspace.exportDesign().settings.drawingDetails.pens.context.width') is None
+    set_input(page, 'Site context fill opacity (%)', 100)
+    page.get_by_role('button', name='Site context colour Dark grey', exact=True).click()
+    assert page.get_by_label('Site context colour', exact=True).input_value() != '#000000'
+    set_input(page, 'Site context colour hex', '#314d73')
+    set_input(page, 'Site context (mm)', .35)
+    set_input(page, 'Site context line opacity (%)', 0)
+    expect(export).to_be_enabled(timeout=45_000)
+    assert sheet_pixels(page, view) == full, 'Hiding the site line art changed the material fills'
+
+    set_input(page, 'Site context fill opacity (%)', 0)
+    expect(export).to_be_enabled(timeout=45_000)
+    invisible = sheet_pixels(page, view)
+    assert invisible == fill_only, ('The cattail fill did not hide independently', fill_only, invisible)
+    set_input(page, 'Site context line opacity (%)', 55)
+    expect(export).to_be_enabled(timeout=45_000)
+    assert sheet_pixels(page, view) == invisible, 'Restoring line art also restored the site fill'
+
+    set_input(page, 'Site context fill opacity (%)', 35)
+    open_palette(page, 'Pen 1 colour')
+    set_input(page, 'Pen 1 opacity (%)', 65)
+    open_palette(page, 'Ground hatch colour')
+    set_input(page, 'Ground hatch colour opacity (%)', 45)
+    open_palette(page, 'Ground fill colour')
+    set_input(page, 'Ground fill colour opacity (%)', 60)
+    open_palette(page, 'Water fill colour')
+    set_input(page, 'Water fill colour opacity (%)', 25)
+    expect(export).to_be_enabled(timeout=45_000)
+    for label, element, attribute, opacity in [
+        ('Cut ground', 'path', 'stroke-opacity', .45*.55),
+        ('Cut ground', 'rect', 'fill-opacity', .60*.35),
+        ('Water hatch', 'rect', 'fill-opacity', .25*.35),
+    ]:
+        hatch = page.locator(f'#drawingSheet [data-layer="{label}"] pattern {element}')
+        assert abs(float(hatch.get_attribute(attribute)) - opacity) < 1e-8
+    partial = sheet_pixels(page, view)
+    assert all(partial[key] == invisible[key] for key in building_samples), (partial, invisible)
+    distance = lambda a, b: sum(abs(a[i] - b[i]) for i in range(3))
+    for key in context_samples:
+        assert .30 < distance(partial[key], invisible[key]) / distance(full[key], invisible[key]) < .41
+
+    page.get_by_text('Ground cut line', exact=True).click()
+    open_palette(page, 'Ground cut line colour')
+    set_input(page, 'Ground cut line width (mm)', .6)
+    set_input(page, 'Ground cut line colour hex', '#493729')
+    set_input(page, 'Ground cut line opacity (%)', 70)
+    expect(export).to_be_enabled(timeout=45_000)
+    grade = page.locator('#drawingSheet [data-layer="Exposed ground edge"] path')
+    expect(grade).to_have_attribute('stroke', '#493729')
+    assert abs(float(grade.get_attribute('stroke-width')) - .6 * 88/25.4) < 1e-8
+    assert abs(float(grade.get_attribute('stroke-opacity')) - .70*.55) < 1e-8
+    assert abs(float(page.locator('#drawingSheet [data-layer="Cut ground"] pattern path')
+                     .get_attribute('stroke-opacity')) - .45*.55) < 1e-8
+
+    with page.expect_download() as download:
+        export.click()
+    vector = Path(download.value.path()).read_text()
+    root = ElementTree.fromstring(vector)
+    vector_fills = next(node for node in root if node.get('data-layer') == 'Colour fills')
+    assert any(abs(float(path.get('fill-opacity', '1')) - .35) < .01 for path in vector_fills.findall('.//{*}path'))
+    exported = sheet_pixels(page, vector)
+    assert all(distance(partial[key], exported[key]) <= 6 for key in partial)
+    strokes = vector_stroke(page, vector)
+    assert strokes and all(abs(opacity - .55) < .001 and abs(width - .35*88/25.4) < .01 for width, opacity in strokes)
+
+    page.locator('#printDrawing').click()
+    printed = page.locator('#floorPrintPages > svg')
+    print_svg = printed.evaluate('(svg) => new XMLSerializer().serializeToString(svg)')
+    assert sheet_pixels(page, print_svg) == exported and vector_stroke(page, print_svg) == strokes
+    pdf = page.pdf(prefer_css_page_size=True, print_background=True)
+    assert re.findall(rb'/MediaBox\s*\[0 0 (\d+) (\d+)\]', pdf) == [(b'792', b'612')]
+
+    def saved_style():
+        return page.evaluate('''() => {
+          const { drawingDetails, pens, hatchStyle, groundCutLine } = openDrawingWorkspace.exportDesign().settings;
+          return [drawingDetails.pens.context, pens.opacities[0], hatchStyle.ground.lineOpacity,
+                  hatchStyle.ground.fillOpacity, hatchStyle.water.fillOpacity, groundCutLine];
+        }''')
+
+    saved = saved_style()
+    context_style, project_opacity, ground_line_opacity, ground_fill_opacity, water_opacity, ground_cut_line = saved
+    assert [context_style['width'], context_style['lineOpacity'], context_style['fillOpacity']] == [.35, 55, 35]
+    assert context_style['color'].lower() == '#314d73'
+    assert [project_opacity, ground_line_opacity, ground_fill_opacity, water_opacity] == [65, 45, 60, 25]
+    assert ground_cut_line == {'width': .6, 'color': '#493729', 'opacity': 70}
+    page.reload()
+    assert saved_style() == saved
+    browser.close()
+    print('Verified separate site strokes and fills, grayscale/hex controls, preview/SVG/PDF parity and restored styles.')

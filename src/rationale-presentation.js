@@ -626,6 +626,7 @@ function initRationalePresentation(root, inputs) {
       }
     } catch (error) {
       console.error(error);
+      webSound.listen(null, null, canvas);
       scene = null;
       panel.dataset.liveState = 'unavailable';
       conditionsLabel.textContent = 'The live project view could not load.';
@@ -641,6 +642,7 @@ function initRationalePresentation(root, inputs) {
   }
   function close() {
     active = false;
+    webSound.listen(null, null, canvas);
     stopFlight();
     cancelAnimationFrame(request);
     request = 0;

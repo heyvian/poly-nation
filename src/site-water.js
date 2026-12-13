@@ -111,7 +111,8 @@ function terrainOutsideSiteWater(triangle, waterPlanes) {
 }
 
 function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour, moat = false, winter = false,
-  iceOpening = null, banksOnly = false, canalWallDetail = true, canalGraffiti = true, graffitiSite = null, cleanBanks = [] }) {
+  iceOpening = null, banksOnly = false, includeCanalBed = false, canalWallDetail = true, canalGraffiti = true,
+  graffitiSite = null, cleanBanks = [] }) {
   if (!study) return;
   const proposedBed = ([x, level, z]) => [
       x,
@@ -160,7 +161,7 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
       }
     }
   }
-  const proposed = !banksOnly && study.faces.some(({ kind }) => kind === 'proposed');
+  const proposed = (!banksOnly || includeCanalBed) && study.faces.some(({ kind }) => kind === 'proposed');
   if (proposed) faces('proposed', moat ? 'Site moat bed' : 'Site canal bed', '#909b9c', proposedBed);
   // Use the same summer and winter palettes across the district, with open water at the operating wheel in winter.
   if (showWater && !banksOnly) {
@@ -199,6 +200,7 @@ function addSiteWater(mesh, terrain, study, { showWater, canalDepth, waterColour
 const SITE_CANAL_PANEL_WIDTH = 4;
 const SITE_CANAL_PANEL_HEIGHTS = [1.2, 2.4, 3.6, 4.8, 6];
 const SITE_CANAL_FOOTING_BACK = -.70;
+const SITE_CANAL_FOOTING_DEPTH = .34;
 
 const siteCanalVertexKey = point => point.map(value=>Math.round(value*1000)).join('/');
 const siteCanalMiterLength = length => Math.min(2.6,length*.45);
@@ -355,7 +357,7 @@ function drawSiteCanalWalls(mesh, terrain, banks, proposedBed, { canalWallDetail
 
   mesh.mark('Site_Canal_Concrete_Footings', 'Landward footing below the canal bed');
   for (const panel of panels)
-    volume(panel,s => panel.bed(s)-.34,panel.bed,.09,SITE_CANAL_FOOTING_BACK,footing);
+    volume(panel,s => panel.bed(s)-SITE_CANAL_FOOTING_DEPTH,panel.bed,.09,SITE_CANAL_FOOTING_BACK,footing);
 
   mesh.mark('Site_Canal_Concrete_Details', 'Concrete coping, panel joints and formwork ties');
   for (const panel of panels) {
@@ -418,13 +420,13 @@ function siteDryBankParts(bank, water) {
 
 // At a connected moat, remove banks and duplicate faces inside the join so the water reads as one surface.
 function addSiteMoat(mesh, terrain, moat, annulus, district, water, { showWater, canalDepth, includeTerrain,
-  includeCanalBanks, color, winter, iceOpening, canalWallDetail, canalGraffiti, graffitiSite, cleanBanks }) {
+  includeCanalBanks, includeCanalBed, color, winter, iceOpening, canalWallDetail, canalGraffiti, graffitiSite, cleanBanks }) {
   const depth = moat.connected ? canalDepth : MOAT_BED_DEPTH,
     banks = moat.connected ? annulus.banks.flatMap((bank) => siteDryBankParts(bank, water)) : annulus.banks,
     atMoat = lines => moat.connected ? lines.flatMap(bank=>siteDryBankParts(bank,moat.footprint)) : lines,
     wallBanks = moat.connected && district ? [...atMoat(district.wallBanks ?? district.banks),...banks] : null;
   let faces = annulus.faces;
-  if (moat.connected && district && includeTerrain) {
+  if (moat.connected && district && (includeTerrain || includeCanalBed)) {
     const cells = Math.sqrt(district.index.length),
       cell = (value) => clamp(Math.floor((0.5 - value / terrain.size) * cells), 0, cells - 1);
     faces = faces.flatMap(({ polygon, kind }) => {
@@ -439,7 +441,7 @@ function addSiteMoat(mesh, terrain, moat, annulus, district, water, { showWater,
     ...district, banks:atMoat(district.banks), wallBanks:wallBanks ?? district.wallBanks,
     artBanks:district.artBanks ? atMoat(district.artBanks) : null
   }, { showWater, canalDepth, waterColour: moat.connected ? color : undefined, winter, iceOpening,
-    banksOnly: !includeTerrain, canalWallDetail, canalGraffiti, graffitiSite, cleanBanks });
+    banksOnly: !includeTerrain, includeCanalBed, canalWallDetail, canalGraffiti, graffitiSite, cleanBanks });
   addSiteWater(mesh, terrain, { banks, faces, wallBanks }, { showWater, canalDepth: depth, waterColour: color, moat: true, winter,
     canalWallDetail, canalGraffiti: canalGraffiti && moat.connected });
 }

@@ -6,7 +6,7 @@
 /* Keep inactive views out of the layout, including with a cached app stylesheet. */
 .drawing-workspace[hidden], .live-project-views > [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="assets/styles/laboratory.css?v=drawing-control-groups">
+<link rel="stylesheet" href="assets/styles/laboratory.css?v=drawing-ink-controls">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=topology-circles">
 <link rel="stylesheet" href="assets/styles/climate.css?v=fitted-climate-drawings"><link rel="stylesheet" href="assets/styles/print-kit.css?v=609-fabrication-kit"></head><body>
 <div id="appWorking" class="app-working" hidden>
@@ -1034,10 +1034,10 @@
      <p class="hint">Save JSON to keep these photographs with the project.</p>
     </div>
     <div id="siteDrawingControls" data-drawing-document="site-sections" hidden>
-     <label class="drawing-view-field">Site context line strength <output id="drawingSiteContextValue" for="drawingSiteContext">55%</output>
+     <label class="drawing-view-field">Distant landmark line strength <output id="drawingSiteContextValue" for="drawingSiteContext">55%</output>
       <input id="drawingSiteContext" type="range" min="0" max="100" step="1" value="55" aria-describedby="drawingSiteContextNote">
      </label>
-     <p class="hint" id="drawingSiteContextNote">Adjust the projected buildings, planting and rides on the Parcel 4 section.</p>
+     <p class="hint" id="drawingSiteContextNote">Fades the projected landmarks behind the Parcel 4 section. Adjust all site lines and fills in Style.</p>
     </div>
     <div id="craneDrawingControls" data-drawing-document="cranes" hidden>
      <label class="drawing-view-field">Crane options
@@ -1126,7 +1126,18 @@
      <h3>Cut fills</h3>
      <label class="check" id="drawingCutFillField" data-drawing-document=""><input id="drawingCutFill" type="checkbox" checked> Solid black building cut</label>
      <label class="check"><input id="drawingMastHatch" type="checkbox" checked> Atrium mast service-zone hatch</label>
-     <div class="drawing-hatch-styles" id="drawingHatchStyles" role="group" aria-label="Ground and water"></div>
+     <div class="drawing-hatch-styles" id="drawingHatchStyles" role="group" aria-label="Ground and water">
+      <details class="drawing-hatch-options" id="drawingGroundCutLine">
+       <summary>Ground cut line</summary>
+       <div class="drawing-ground-line-controls" id="drawingGroundCutLineControls">
+        <label class="drawing-view-field">Width (mm)
+         <input type="number" id="drawingGroundCutWidth" min="0" max="2" step="0.01" placeholder="Project" aria-label="Ground cut line width (mm)" aria-describedby="drawingGroundCutLineHint">
+        </label>
+        <div class="drawing-view-field" id="drawingGroundCutInk">Line colour</div>
+        <p class="hint" id="drawingGroundCutLineHint">Clear the width to use the heaviest project pen. Enter 0 to hide the line.</p>
+       </div>
+      </details>
+     </div>
     </div>
     <details class="calc-details">
      <summary>Drawing detail and context</summary>
@@ -1135,8 +1146,8 @@
       <label class="check"><input type="checkbox" id="drawingDetailFinishes"> Surface joints and textures</label>
       <label class="check"><input type="checkbox" id="drawingDetailEntourage"> People, vehicles and site furnishings</label>
       <div id="drawingDetailPens" class="drawing-control-group">
-       <h3>Separate pens</h3>
-       <p class="hint" id="drawingDetailPenNote">Enter 0 to hide linework. Clear a width to use the project pens.</p>
+       <h3>Lines and fills</h3>
+       <p class="hint" id="drawingDetailPenNote">Set line width or opacity to 0 to hide lines. Fill opacity controls the material wash separately. Clear a width to use the project pens.</p>
       </div>
      </div>
     </details>
@@ -1150,6 +1161,7 @@
      <label class="drawing-view-field">Number of weights
       <select id="drawingPenCount"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
      </label>
+     <div class="drawing-view-field" id="drawingInkPicker"><span>All pen colours</span></div>
      <div id="drawingPenWidths"></div>
     </div>
     <details class="calc-details" data-model-pens>
@@ -1158,10 +1170,7 @@
       <label class="drawing-view-field" data-model-pens>Drawing style
        <select id="drawingPenStyle"><option value="standard">Standard line drawing</option><option value="sketch">Pen over pencil</option></select>
       </label>
-      <div class="drawing-colours" data-model-pens>
-       <label class="drawing-view-field">Paper colour <input id="drawingPaperColor" type="color"></label>
-       <label class="drawing-view-field">Set all pen colours <input id="drawingInkColor" type="color"></label>
-      </div>
+      <label class="drawing-view-field" data-model-pens>Paper colour <input id="drawingPaperColor" type="color"></label>
       <label class="drawing-view-field" data-model-pens>Weight assignment
        <select id="drawingPenMode">
         <option value="distance">Camera distance</option>
@@ -1944,7 +1953,7 @@
 <script defer src="src/atrium-wildlife.js?v=bird-volume-flights"></script>
 <script defer src="src/simulation.js?v=pool-rim-seating"></script>
 <script defer src="src/scene-audio.js"></script>
-<script defer src="src/web-sound.js"></script>
+<script defer src="src/web-sound.js?v=silent-drawings"></script>
 <script defer src="src/render-surfaces.js?v=boarding-glass-panels"></script>
 <script defer src="src/render-shadows.js"></script>
 <script defer src="src/site-weather.js"></script>
@@ -1952,7 +1961,7 @@
 <script defer src="src/project-credits.js"></script>
 <script defer src="src/materials-catalog.js"></script>
 <script defer src="src/drawing-water-line.js?v=water-and-earth-edges"></script>
-<script defer src="src/drawing-geometry.js?v=compact-drawing-topology-and-edges"></script>
+<script defer src="src/drawing-geometry.js?v=section-fade-and-lining"></script>
 <script defer src="src/connection-details.js"></script>
 <script defer src="src/drawing-documents.js?v=pool-rim-seating"></script>
 <script defer src="src/phase3-drawings.js?v=section-mast-service-hatch"></script>
@@ -1961,21 +1970,21 @@
 <script defer src="src/rationale-origins.js"></script>
 <script defer src="src/dock-study.js"></script>
 <script defer src="src/rationale.js?v=review-question"></script>
-<script defer src="src/rationale-presentation.js?v=swing-ride-reactions"></script>
-<script defer src="src/drawings.js?v=drawing-styles-and-recovery"></script>
+<script defer src="src/rationale-presentation.js?v=release-closed-scene"></script>
+<script defer src="src/drawings.js?v=section-fade-and-lining"></script>
 <script defer src="src/build.js?v=connected-guard-rails"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/site/calgary-bow-near.js?v=connected-reaches"></script>
 <script defer src="assets/data/west-village-circulation.js"></script>
 <script defer src="src/site-plan.js?v=connected-reaches"></script>
-<script defer src="src/render.js?v=frosted-boarding"></script>
+<script defer src="src/render.js?v=release-closed-scene"></script>
 <script defer src="src/site-canal-graffiti.js"></script>
 <script defer src="src/site-canal-murals.js"></script>
 <script defer src="src/site-canal-street-art.js"></script>
-<script defer src="src/site-water.js?v=canal-corner-joints"></script>
+<script defer src="src/site-water.js?v=canal-section-lining"></script>
 <script defer src="src/site-circulation.js?v=site-approaches"></script>
 <script defer src="src/calgary-context.js?v=clear-bow-materials"></script>
-<script defer src="src/site-terrain.js?v=pool-excavation-beds"></script>
+<script defer src="src/site-terrain.js?v=canal-section-lining"></script>
 <script defer src="src/site-boat-hall.js?v=site-approaches"></script>
 <script defer src="src/site-module-berth.js"></script>
 <script defer src="src/site-gantry-boarding.js?v=site-approaches"></script>
@@ -1998,7 +2007,7 @@
 <script defer src="src/site-foundation.js?v=rinse-groundwater-section"></script>
 <script defer src="src/site-subgrade.js"></script>
 <script defer src="src/atrium-envelope.js?v=site-approaches"></script>
-<script defer src="src/site.js?v=rinse-sections-and-natural-grade"></script>
+<script defer src="src/site.js?v=canal-lining-and-release"></script>
 <script defer src="src/materials.js?v=dlt-and-lift-glazing"></script>
 <script defer src="src/climate.js?v=frosted-boarding"></script>
 <script defer src="src/print-section.js?v=609-fabrication-kit"></script>
@@ -2016,7 +2025,7 @@
 <script defer src="src/explore-access.js?v=lift-cab-lights"></script>
 <script defer src="src/explore-rides.js?v=site-approaches"></script>
 <script defer src="src/explore-video.js?v=20261204-hyperlapse-review"></script>
-<script defer src="src/explore.js?v=swing-rider-glance"></script>
+<script defer src="src/explore.js?v=release-closed-scene"></script>
 <script defer src="assets/data/default-project.js?v=fixed-open-fins"></script>
 <script defer src="src/workspaces.js?v=dock-study"></script>
 </body></html>

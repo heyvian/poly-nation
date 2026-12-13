@@ -282,6 +282,7 @@ function siteAssemblyMesh(
     model = null,
     includeTerrain = true,
     includeCanalBanks = false,
+    includeCanalBed = false,
     includeDistrictPaths = includeTerrain,
     includeContextBuildings = includeTerrain || includeDistrictPaths,
     registration = null,
@@ -454,11 +455,13 @@ function siteAssemblyMesh(
     }
     if (siteMoat && moat) {
       addSiteMoat(mesh, finishedTerrain, siteMoat, moat, clipWater(study), supportPlan.water, {
-        showWater, canalDepth, includeTerrain, includeCanalBanks, winter, iceOpening, canalWallDetail, canalGraffiti, graffitiSite, cleanBanks,
+        showWater, canalDepth, includeTerrain, includeCanalBanks, includeCanalBed, winter, iceOpening,
+        canalWallDetail, canalGraffiti, graffitiSite, cleanBanks,
         color: siteMoat.connected ? '#4a939e' : '#79a8b0'
       });
     } else if (includeTerrain || includeCanalBanks) addSiteWater(mesh, finishedTerrain, clipWater(study), {
-      showWater, canalDepth, winter, iceOpening, banksOnly: !includeTerrain, canalWallDetail, canalGraffiti, graffitiSite, cleanBanks
+      showWater, canalDepth, winter, iceOpening, banksOnly: !includeTerrain, includeCanalBed, canalWallDetail, canalGraffiti,
+      graffitiSite, cleanBanks
     });
     if (includeDistrictPaths)
       districtPaths = drawSiteDistrictPaths(mesh, finishedTerrain, registration, surface, { model, supportPlan, bounds,

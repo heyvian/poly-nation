@@ -147,6 +147,7 @@ const openDrawingWorkspace = (() => {
     groundFill: '',
     waterFill: 'none',
     hatchStyle: drawingHatchSettings(),
+    groundCutLine: { width: null, color: '#000000', opacity: 100 },
     source: 'massing',
     craneRunway: 'design',
     craneBearing: null,
@@ -256,6 +257,11 @@ const openDrawingWorkspace = (() => {
           Object.hasOwn(DRAWING_HATCHES.ground.styles, saved.groundFill) ? saved.groundFill : '',
         waterFill: Object.hasOwn(DRAWING_HATCHES.water.styles, saved.waterFill) ? saved.waterFill : 'none',
         hatchStyle: drawingHatchSettings(saved.hatchStyle),
+        groundCutLine: {
+          width: Number.isFinite(saved.groundCutLine?.width) ? clamp(saved.groundCutLine.width, 0, 2) : null,
+          color: paintHex(saved.groundCutLine?.color) || '#000000',
+          opacity: drawingOpacity(saved.groundCutLine?.opacity)
+        },
         siteTerrain: typeof saved.siteTerrain === 'boolean' ? saved.siteTerrain : saved.showSite === true ? true : null,
         siteExtent: ['parcel','district'].includes(saved.siteExtent) ? saved.siteExtent : 'building',
         siteContextStrength: Number.isFinite(saved.siteContextStrength) ? clamp(saved.siteContextStrength, 0, 100) : 55,
@@ -485,14 +491,18 @@ const openDrawingWorkspace = (() => {
     measurement.remove();
     return sheets;
   }
+  function rankedProjectPens() {
+    return settings.pens.widths.map((_, index) => index).sort((a, b) => settings.pens.widths[a] - settings.pens.widths[b]);
+  }
+  function projectPenIndices(pens) {
+    if (pens === settings.pens) return pens.widths.map((_, i) => i);
+    const indices = rankedProjectPens();
+    const ranks = [...new Set(pens.widths)].sort((a, b) => a - b);
+    return pens.widths.map(width => indices[Math.round(ranks.indexOf(width) * (indices.length - 1) / Math.max(1, ranks.length - 1))]);
+  }
   function projectPenWidths(pens, denominator) {
     const widths = printedDrawingPenWidths(settings.pens, denominator).map(width => width * settings.weightScale / 100);
-    if (pens === settings.pens) return widths;
-    // Technical sets retain their authored line assignments and colours. Match their
-    // heaviest and finest strokes to the corresponding ends of the project pen set.
-    widths.sort((a, b) => a - b);
-    const ranks = [...new Set(pens.widths)].sort((a, b) => a - b);
-    return pens.widths.map(width => widths[Math.round(ranks.indexOf(width) * (widths.length - 1) / Math.max(1, ranks.length - 1))]);
+    return projectPenIndices(pens).map(index => widths[index]);
   }
   function styleStudyVectors(svg) {
     // Authored diagrams use their own viewBoxes and scales. Vary their stroke classes
@@ -502,12 +512,17 @@ const openDrawingWorkspace = (() => {
       .map(node => ({ node, width: Number(node.getAttribute('stroke-width') ?? 1) }))
       .filter(({ width }) => width > 0);
     const ranks = [...new Set(strokes.map(({ width }) => width))].sort((a, b) => a - b),
-      widths = projectPenWidths(settings.pens, DRAWING_PEN_REFERENCE_SCALE).sort((a, b) => a - b),
+      widths = projectPenWidths(settings.pens, DRAWING_PEN_REFERENCE_SCALE),
+      indices = rankedProjectPens(),
       reference = [...DRAWING_PEN_PRESETS[3]].reverse();
     for (const { node, width } of strokes) {
       const portion = ranks.length === 1 ? 0.5 : ranks.indexOf(width) / (ranks.length - 1),
-        factor = widths[Math.round(portion * (widths.length - 1))] / reference[Math.round(portion * 2)];
+        index = indices[Math.round(portion * (indices.length - 1))],
+        factor = widths[index] / reference[Math.round(portion * 2)];
       if (factor !== 1) node.setAttribute('stroke-width', Number((width * factor).toFixed(4)));
+      node.setAttribute('stroke', settings.pens.colors[index]);
+      const opacity = Number(node.getAttribute('stroke-opacity') ?? 1) * settings.pens.opacities[index] / 100;
+      if (opacity !== 1) node.setAttribute('stroke-opacity', opacity);
     }
   }
   function resizePaperPreview() {
@@ -956,6 +971,125 @@ const openDrawingWorkspace = (() => {
     if (mapBasis) indicator.prepend(drawingDirectionArrow(mapBasis, end - 178, baseline - 4, ink));
   }
 
+  const drawingGreys = [
+    ['Black', '#000000'], ['Charcoal', '#2b2b2b'], ['Dark grey', '#555555'],
+    ['Grey', '#808080'], ['Light grey', '#aaaaaa'], ['Pale grey', '#d5d5d5'], ['White', '#ffffff']
+  ];
+  let drawingColourPanelId = 0, closeDrawingColourPanel;
+  function drawingOpacityInput(label, getValue, setValue) {
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'number', min: 0, max: 100, step: 1 });
+    input.setAttribute('aria-label', label);
+    const sync = () => { input.value = getValue(); };
+    input.onchange = () => {
+      if (Number.isFinite(input.valueAsNumber)) setValue(clamp(Math.round(input.valueAsNumber), 0, 100));
+      sync();
+    };
+    sync();
+    return { input, sync };
+  }
+
+  function drawingColourPicker(label, { getColor, setColor, getOpacity, setOpacity, opacityLabel }) {
+    const control = document.createElement('div'), swatch = document.createElement('input'),
+      toggle = document.createElement('button'), panel = document.createElement('div'),
+      fields = document.createElement('div'), hexLabel = document.createElement('label'),
+      hex = document.createElement('input'), presets = document.createElement('div');
+    control.className = 'drawing-colour-picker';
+    panel.className = 'drawing-colour-panel';
+    fields.className = 'drawing-colour-fields';
+    presets.className = 'drawing-colour-presets';
+    panel.id = `drawingColourPanel${++drawingColourPanelId}`;
+    panel.hidden = true;
+    swatch.type = 'color';
+    swatch.setAttribute('aria-label', label);
+    toggle.type = 'button';
+    toggle.textContent = '⌄';
+    toggle.setAttribute('aria-label', label + ' options');
+    toggle.setAttribute('aria-controls', panel.id);
+    toggle.setAttribute('aria-expanded', 'false');
+    hexLabel.className = 'drawing-view-field';
+    hexLabel.textContent = 'HEX';
+    hex.type = 'text';
+    hex.maxLength = 7;
+    hex.spellcheck = false;
+    hex.autocomplete = 'off';
+    hex.setAttribute('aria-label', label + ' hex');
+    presets.setAttribute('role', 'group');
+    presets.setAttribute('aria-label', label + ' grayscale presets');
+    hexLabel.append(hex);
+    fields.append(hexLabel);
+    const opacity = getOpacity && drawingOpacityInput(opacityLabel ?? label + ' opacity (%)', getOpacity, setOpacity);
+    if (opacity) {
+      const field = document.createElement('label');
+      field.className = 'drawing-view-field';
+      field.textContent = 'Opacity (%)';
+      field.append(opacity.input);
+      fields.append(field);
+    }
+    function sync() {
+      swatch.value = getColor();
+      hex.value = swatch.value.toUpperCase();
+      hex.setCustomValidity('');
+      opacity?.sync();
+      for (const preset of presets.children)
+        preset.setAttribute('aria-pressed', String(preset.dataset.drawingSwatch === swatch.value));
+    }
+    function update(color) {
+      setColor(color);
+      sync();
+    }
+    function close() {
+      panel.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      if (closeDrawingColourPanel === close) closeDrawingColourPanel = null;
+    }
+    toggle.onclick = () => {
+      if (!panel.hidden) return close();
+      closeDrawingColourPanel?.();
+      closeDrawingColourPanel = close;
+      panel.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+    };
+    panel.onkeydown = event => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      close();
+      toggle.focus();
+    };
+    hex.oninput = () => hex.setCustomValidity('');
+    hex.onchange = () => {
+      const digits = hex.value.trim().replace(/^#/, '');
+      if (!/^(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(digits)) {
+        hex.setCustomValidity('Enter a three- or six-digit hex colour.');
+        hex.reportValidity();
+        return;
+      }
+      const full = digits.length === 3 ? Array.from(digits, digit => digit + digit).join('') : digits;
+      update('#' + full.toLowerCase());
+    };
+    hex.onkeydown = event => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        hex.onchange();
+      }
+    };
+    swatch.onchange = () => update(swatch.value);
+    for (const [name, color] of drawingGreys) {
+      const preset = document.createElement('button');
+      preset.type = 'button';
+      preset.dataset.drawingSwatch = color;
+      preset.style.setProperty('--drawing-swatch', color);
+      preset.title = name;
+      preset.setAttribute('aria-label', `${label} ${name}`);
+      preset.onclick = () => update(color);
+      presets.append(preset);
+    }
+    control.append(swatch, toggle);
+    panel.append(fields, presets);
+    sync();
+    return { control, panel, swatch, sync, close };
+  }
+
   // Keep wash, textures, cut fills and pen weights editable as distinct SVG groups.
   let hatchCount = 0;
   const detailToggles = {
@@ -968,49 +1102,110 @@ const openDrawingWorkspace = (() => {
     queueDrawing();
   };
   const detailFields = Object.fromEntries(Object.entries(DRAWING_DETAIL_PENS).map(([role, pen]) => {
-    const controls = document.createElement('div'), widthLabel = document.createElement('label'),
-      colorLabel = document.createElement('label'), width = document.createElement('input'),
-      color = document.createElement('input');
+    const group = document.createElement('fieldset'), heading = document.createElement('legend'),
+      controls = document.createElement('div'), widthLabel = document.createElement('label'),
+      colorCell = document.createElement('div'), fillLabel = document.createElement('label'),
+      width = document.createElement('input'), current = () => settings.drawingDetails.pens[role];
+    group.className = 'drawing-detail-role';
+    heading.textContent = pen.label;
     controls.className = 'drawing-detail-pen';
-    widthLabel.className = colorLabel.className = 'drawing-view-field';
-    widthLabel.textContent = pen.label + ' (mm)';
-    colorLabel.textContent = 'Colour';
+    widthLabel.className = colorCell.className = fillLabel.className = 'drawing-view-field';
+    widthLabel.textContent = 'Width (mm)';
+    colorCell.textContent = 'Line colour';
+    fillLabel.textContent = 'Fill opacity (%)';
     width.type = 'number';
     width.min = 0;
     width.max = 2;
     width.step = 0.01;
     width.placeholder = 'Project';
+    width.setAttribute('aria-label', pen.label + ' (mm)');
     width.setAttribute('aria-describedby','drawingDetailPenNote');
-    color.type = 'color';
-    color.setAttribute('aria-label', pen.label + ' colour');
     width.onchange = () => {
       if (width.validity.badInput) return;
-      settings.drawingDetails.pens[role].width = Number.isFinite(width.valueAsNumber)
+      current().width = Number.isFinite(width.valueAsNumber)
         ? clamp(width.valueAsNumber, 0, 2) : null;
       syncDrawingDetails();
       queueDrawing();
     };
-    color.onchange = () => {
-      const chosen = settings.drawingDetails.pens[role];
-      chosen.color = color.value;
-      chosen.width ??= pen.width;
-      syncDrawingDetails();
+    const color = drawingColourPicker(pen.label + ' colour', {
+      getColor: () => current().color,
+      setColor: value => {
+        current().color = value;
+        current().width ??= pen.width;
+        width.value = current().width;
+        queueDrawing();
+      },
+      getOpacity: () => current().lineOpacity,
+      setOpacity: value => {
+        current().lineOpacity = value;
+        current().width ??= pen.width;
+        width.value = current().width;
+        queueDrawing();
+      },
+      opacityLabel: pen.label + ' line opacity (%)'
+    });
+    const fill = drawingOpacityInput(pen.label + ' fill opacity (%)', () => current().fillOpacity, value => {
+      current().fillOpacity = value;
       queueDrawing();
-    };
+    });
     widthLabel.append(width);
-    colorLabel.append(color);
-    controls.append(widthLabel, colorLabel);
-    $('drawingDetailPens').append(controls);
-    return [role, { width, color }];
+    colorCell.append(color.control);
+    fillLabel.append(fill.input);
+    controls.append(widthLabel, colorCell, fillLabel, color.panel);
+    group.append(heading, controls);
+    $('drawingDetailPens').append(group);
+    return [role, { width, color, fill }];
   }));
   function syncDrawingDetails() {
     for (const [key, checkbox] of Object.entries(detailToggles)) checkbox.checked = settings.drawingDetails[key];
-    for (const [role, { width, color }] of Object.entries(detailFields)) {
-      const pen = settings.drawingDetails.pens[role];
-      width.value = pen.width ?? '';
-      color.value = pen.color;
+    for (const [role, { width, color, fill }] of Object.entries(detailFields)) {
+      width.value = settings.drawingDetails.pens[role].width ?? '';
+      color.sync();
+      fill.sync();
     }
   }
+
+  const allDrawingInk = drawingColourPicker('Set all pen colours', {
+    getColor: () => settings.pens.colors[0],
+    setColor: value => {
+      settings.pens.colors.fill(value);
+      syncPenControls();
+      queueDrawing();
+    },
+    getOpacity: () => settings.pens.opacities[0],
+    setOpacity: value => {
+      settings.pens.opacities.fill(value);
+      syncPenControls();
+      queueDrawing();
+    },
+    opacityLabel: 'Set all pen opacities (%)'
+  });
+  allDrawingInk.swatch.id = 'drawingInkColor';
+  $('drawingInkPicker').append(allDrawingInk.control, allDrawingInk.panel);
+
+  const groundCutWidth = $('drawingGroundCutWidth');
+  const groundCutInk = drawingColourPicker('Ground cut line colour', {
+    getColor: () => settings.groundCutLine.color,
+    setColor: value => {
+      settings.groundCutLine.color = value;
+      queueDrawing();
+    },
+    getOpacity: () => settings.groundCutLine.opacity,
+    setOpacity: value => {
+      settings.groundCutLine.opacity = value;
+      queueDrawing();
+    },
+    opacityLabel: 'Ground cut line opacity (%)'
+  });
+  $('drawingGroundCutInk').append(groundCutInk.control);
+  $('drawingGroundCutLineControls').append(groundCutInk.panel);
+  groundCutWidth.onchange = () => {
+    if (groundCutWidth.validity.badInput) return;
+    settings.groundCutLine.width = Number.isFinite(groundCutWidth.valueAsNumber)
+      ? clamp(groundCutWidth.valueAsNumber, 0, 2) : null;
+    groundCutWidth.value = settings.groundCutLine.width ?? '';
+    queueDrawing();
+  };
 
   function renderProjectDrawing(geometry, camera, planes, paper, scale, glazing, placement, hybrid, pens, options) {
     return renderDrawing(geometry, camera, planes, paper, scale, glazing, placement, hybrid, pens,
@@ -1035,45 +1230,63 @@ const openDrawingWorkspace = (() => {
     styles.className = 'drawing-hatch-appearance';
     appearance.className = 'drawing-hatch-options';
     summary.textContent = kind === 'ground' ? 'Ground hatch appearance' : 'Water hatch appearance';
-    const inputs = Object.fromEntries([['fill', 'Fill colour'], ['color', 'Hatch colour'], ['width', 'Hatch line weight (mm)']]
-      .map(([key, name]) => {
-        const label = document.createElement('label'), input = document.createElement('input');
-        label.className = 'drawing-view-field';
-        label.textContent = key === 'width' ? 'Weight (mm)' : name;
-        input.type = key === 'width' ? 'number' : 'color';
-        input.setAttribute('aria-label', (kind === 'ground' ? 'Ground ' : 'Water ') + name.toLowerCase());
-        if (key === 'width') {
-          input.min = 0;
-          input.max = 2;
-          input.step = 0.01;
-        }
-        input.onchange = () => {
-          if (key === 'width' && !Number.isFinite(input.valueAsNumber)) {
-            syncHatchFields();
-            return;
+    const material = kind === 'ground' ? 'Ground' : 'Water',
+      current = () => settings.hatchStyle[kind],
+      weight = document.createElement('input'), weightLabel = document.createElement('label');
+    const pickers = [['fill', 'Fill colour', 'fillOpacity'], ['color', 'Hatch colour', 'lineOpacity']]
+      .map(([key, name, opacityKey]) => {
+        const cell = document.createElement('div');
+        cell.className = 'drawing-view-field';
+        cell.textContent = name;
+        const picker = drawingColourPicker(`${material} ${name.toLowerCase()}`, {
+          getColor: () => current()[key],
+          setColor: value => {
+            current()[key] = value;
+            queueDrawing();
+          },
+          getOpacity: () => current()[opacityKey],
+          setOpacity: value => {
+            current()[opacityKey] = value;
+            queueDrawing();
           }
-          settings.hatchStyle[kind][key] = key === 'width' ? clamp(input.valueAsNumber, 0, 2) : input.value;
-          syncHatchFields();
-          queueDrawing();
-        };
-        label.append(input);
-        styles.append(label);
-        return [key, input];
-      }));
+        });
+        cell.append(picker.control);
+        styles.append(cell);
+        return { key, cell, picker };
+      });
+    Object.assign(weight, { type: 'number', min: 0, max: 2, step: 0.01 });
+    weight.setAttribute('aria-label', material + ' hatch line weight (mm)');
+    weightLabel.className = 'drawing-view-field';
+    weightLabel.textContent = 'Weight (mm)';
+    weightLabel.append(weight);
+    weight.onchange = () => {
+      if (Number.isFinite(weight.valueAsNumber)) {
+        current().width = clamp(weight.valueAsNumber, 0, 2);
+        queueDrawing();
+      }
+      weight.value = current().width;
+    };
+    styles.append(weightLabel, ...pickers.map(({ picker }) => picker.panel));
     appearance.append(summary, styles);
     field.append(caption, appearance);
+    if (kind === 'ground') field.append($('drawingGroundCutLine'));
     $('drawingHatchStyles').append(field);
-    return [kind, { select, inputs, appearance }];
+    return [kind, { select, pickers, weight, weightLabel, appearance }];
   }));
 
   function syncHatchFields() {
-    for (const [kind, { select, inputs, appearance }] of Object.entries(hatchFields)) {
+    groundCutWidth.value = settings.groundCutLine.width ?? '';
+    groundCutInk.sync();
+    for (const [kind, { select, pickers, weight, weightLabel, appearance }] of Object.entries(hatchFields)) {
       const mode = settings[kind + 'Fill'];
       select.value = mode;
       appearance.hidden = mode === 'none';
-      for (const [key, input] of Object.entries(inputs)) {
-        input.value = settings.hatchStyle[kind][key];
-        input.closest('label').hidden = mode === 'solid' && key !== 'fill';
+      weightLabel.hidden = mode === 'solid';
+      weight.value = settings.hatchStyle[kind].width;
+      for (const { key, cell, picker } of pickers) {
+        cell.hidden = mode === 'solid' && key !== 'fill';
+        if (cell.hidden || appearance.hidden) picker.close();
+        picker.sync();
       }
     }
   }
@@ -1090,17 +1303,36 @@ const openDrawingWorkspace = (() => {
     horizontal: [3.2, 'M0 .24H1 M.08 .59h.3 M.58 .83h.32'],
     waves: [4.2, 'M0 .32Q.25 .08 .5 .32T1 .32 M0 .78Q.25 .54 .5 .78T1 .78']
   };
-  function hatchFill(layer, kind, style, pixelsPerMillimetre) {
+  function contextLineOpacity(context) {
+    return context.width === 0 ? 0 : context.lineOpacity / 100;
+  }
+  function sectionSurfacePen(kind, site, defaultWidth = 0.16) {
+    const context = site && settings.drawingDetails.pens.context,
+      fade = context ? contextLineOpacity(context) : 1;
+    if (kind === 'ground') {
+      const { width, color, opacity } = settings.groundCutLine;
+      return { width: width ?? defaultWidth, color, opacity: opacity / 100 * fade };
+    }
+    const water = settings.hatchStyle.water;
+    return { width: context?.width ?? defaultWidth, color: context?.width != null ? context.color : water.color,
+      opacity: water.lineOpacity / 100 * fade };
+  }
+  function hatchFill(layer, kind, style, pixelsPerMillimetre, site = kind === 'ground') {
     if (style === 'none') return 'none';
-    const { fill, color, width } = settings.hatchStyle[kind];
-    if (style === 'solid' || style === 'earth' || width === 0) return fill;
+    const { fill, color, width, lineOpacity, fillOpacity } = settings.hatchStyle[kind],
+      context = site && settings.drawingDetails.pens.context,
+      wash = fillOpacity / 100 * (context ? context.fillOpacity / 100 : 1),
+      ink = lineOpacity / 100 * (context ? contextLineOpacity(context) : 1);
+    if (style === 'solid' || style === 'earth' || width === 0)
+      return wash === 1 ? fill : fill + Math.round(wash * 255).toString(16).padStart(2, '0');
     const [pitch, d, patternTransform] = hatchPatterns[style || 'earth-pattern'],
       id = `drawing-${kind}-hatch-${++hatchCount}`, defs = svgElement('defs', {}),
       spacing = pitch * pixelsPerMillimetre,
       pattern = svgElement('pattern', { id, width: spacing, height: spacing, patternUnits: 'userSpaceOnUse', viewBox: '0 0 1 1',
         'data-hatch-style': style || 'earth-pattern', 'data-weight-mm': width, ...(patternTransform && { patternTransform }) });
-    pattern.append(svgElement('rect', { width: 1, height: 1, fill }),
-      svgElement('path', { d, fill: 'none', stroke: color, 'stroke-width': width / pitch, 'stroke-linecap': 'round' }));
+    pattern.append(svgElement('rect', { width: 1, height: 1, fill, 'fill-opacity': wash }),
+      svgElement('path', { d, fill: 'none', stroke: color, 'stroke-width': width / pitch,
+        'stroke-opacity': ink, 'stroke-linecap': 'round' }));
     defs.append(pattern);
     layer.append(defs);
     return `url(#${id})`;
@@ -1111,6 +1343,9 @@ const openDrawingWorkspace = (() => {
     for (const layer of root.querySelectorAll('[data-drawing-material]')) layer.setAttribute('opacity', opacity);
     return root;
   }
+  function drawingFillPath({ fill, opacity, d }, id) {
+    return svgElement('path', { fill, d, ...(id && { id }), ...(opacity < 1 && { 'fill-opacity': opacity }) });
+  }
   function renderPens(target, frame, identified = false, colourOnly = false, project = true) {
     const { pens, ink, perspective, construction, heaviest, denominator } = frame;
     const strokes = perspective
@@ -1120,7 +1355,11 @@ const openDrawingWorkspace = (() => {
         ]
       : [[frame, false]];
     const widths = project ? projectPenWidths(pens, denominator) : printedDrawingPenWidths(pens, denominator),
-      guideScale = drawingPenScale(pens, denominator) * (project ? settings.weightScale / 100 : 1);
+      guideScale = drawingPenScale(pens, denominator) * (project ? settings.weightScale / 100 : 1),
+      indices = project ? projectPenIndices(pens) : pens.widths.map((_, index) => index),
+      activePens = project ? settings.pens : pens,
+      lineColors = indices.map(index => activePens.colors[index]),
+      lineOpacities = indices.map(index => (activePens.opacities?.[index] ?? 100) / 100);
     target.dataset.printedPens = '';
     const material = project ? { 'data-drawing-material': '', opacity: settings.materialIntensity / 100 } : {};
     const colorLayer = markSvgLayer(svgElement('g', material), 'Colour wash');
@@ -1139,24 +1378,25 @@ const openDrawingWorkspace = (() => {
     const textureLayer = markSvgLayer(svgElement('g', material), 'Surface texture');
     const layout = markSvgLayer(svgElement('g', {}), 'Construction lines');
     const guide = markSvgLayer(svgElement('g', {}), 'Pencil marks');
-    function path(d, width, stroke, recedes = false) {
+    function path(d, width, stroke, recedes = false, opacity = 1) {
       const outline = svgElement('path', {
         d,
         fill: 'none',
         stroke,
         'stroke-width': width * frame.pixelsPerMillimetre,
         'stroke-linecap': 'round',
-        'stroke-linejoin': 'round'
+        'stroke-linejoin': 'round',
+        'stroke-opacity': opacity * (recedes ? perspectiveOpacity() : 1)
       });
       if (recedes) {
         outline.dataset.perspectiveStroke = '';
-        outline.setAttribute('stroke-opacity', perspectiveOpacity());
+        outline.dataset.baseOpacity = opacity;
       }
       return outline;
     }
-    const graphite = sheetInk(pens.paper) === '#ebeee8' ? '#cfc4b9' : '#6d655d';
+    const graphite = lineColors[heaviest], graphiteOpacity = lineOpacities[heaviest];
     if (construction) {
-      const axes = path(construction, 0.16 * guideScale, graphite);
+      const axes = path(construction, 0.16 * guideScale, graphite, false, graphiteOpacity);
       axes.setAttribute('opacity', '0.50');
       axes.setAttribute('stroke-dasharray', '12 4 2 4');
       layout.append(axes);
@@ -1167,7 +1407,7 @@ const openDrawingWorkspace = (() => {
         [lines.pencil, 0.19, 0.73]
       ]) {
         if (!d) continue;
-        const stroke = path(d, width * guideScale, graphite, recedes);
+        const stroke = path(d, width * guideScale, graphite, recedes, graphiteOpacity);
         stroke.setAttribute('opacity', opacity);
         guide.append(stroke);
       }
@@ -1178,9 +1418,10 @@ const openDrawingWorkspace = (() => {
       for (const d of frame.groundFills) ground.append(svgElement('path',{d,fill,'fill-rule':'nonzero'}));
     }
     const water = markSvgLayer(svgElement('g', {}), 'Water hatch');
-    if (frame.waterFills?.length) {
-      const fill = hatchFill(water, 'water', frame.waterFill, frame.pixelsPerMillimetre);
-      for (const d of frame.waterFills) water.append(svgElement('path', { d, fill, 'fill-rule': 'nonzero' }));
+    for (const [site, fills] of (frame.waterFillGroups ?? [frame.waterFills ?? []]).entries()) {
+      if (!fills.length) continue;
+      const fill = hatchFill(water, 'water', frame.waterFill, frame.pixelsPerMillimetre, Boolean(site));
+      for (const d of fills) water.append(svgElement('path', { d, fill, 'fill-rule': 'nonzero' }));
     }
     const service = markSvgLayer(svgElement('g', {}), 'Mast service zone');
     if (frame.mastFills?.length) {
@@ -1194,10 +1435,26 @@ const openDrawingWorkspace = (() => {
       for (const d of frame.mastFills) studyMark(service, 'path', { d, fill: `url(#${id})`, 'fill-rule': 'nonzero' });
     }
     const layers = [colorLayer, ...[ground, water].filter(layer => layer.hasChildNodes())];
-    for (const [d, label, ink] of [[frame.groundline, 'Exposed ground edge', '#8a775a'], [frame.waterline, 'Water surface', '#557a80']]) {
+    if (frame.concreteFills?.length) {
+      const pen = settings.drawingDetails.pens.context,
+        width = (pen.width ?? DRAWING_DETAIL_PENS.context.width) * frame.pixelsPerMillimetre,
+        concrete = markSvgLayer(svgElement('g', { fill: '#d1d5d2', 'fill-opacity': pen.fillOpacity / 100,
+          stroke: pen.color, 'stroke-opacity': pen.lineOpacity / 100, 'stroke-width': width, 'stroke-linejoin': 'round' }),
+          'Concrete canal lining');
+      for (const d of frame.concreteFills) concrete.append(svgElement('path', { d, 'fill-rule': 'nonzero' }));
+      layers.push(concrete);
+    }
+    const [interiorWater, siteWater] = frame.waterlines ?? [frame.waterline];
+    for (const [d, label, kind, site] of [
+      [frame.groundline, 'Exposed ground edge', 'ground', true],
+      [interiorWater, 'Water surface', 'water', false],
+      [siteWater, 'Site water surface', 'water', true]
+    ]) {
       if (!d) continue;
+      const { width, color, opacity } = sectionSurfacePen(kind, site, kind === 'ground' ? widths[heaviest] : undefined);
+      if (!width || !opacity) continue;
       const edge = markSvgLayer(svgElement('g', {}), label);
-      edge.append(path(d, 0.16, ink));
+      edge.append(path(d, width, color, false, opacity));
       layers.push(edge);
     }
     layers.push(layout, guide, textureLayer);
@@ -1206,9 +1463,10 @@ const openDrawingWorkspace = (() => {
       const layer = markSvgLayer(svgElement('g', { 'data-detail-role': role, 'data-weight-mm': pen.width }),
         DRAWING_DETAIL_PENS[role].label);
       for (const [lines, recedes] of strokes) {
-        if (lines.details[role]) layer.append(path(lines.details[role], pen.width, pen.color, recedes));
+        const opacity = (pen.lineOpacity ?? 100) / 100;
+        if (lines.details[role]) layer.append(path(lines.details[role], pen.width, pen.color, recedes, opacity));
         if (lines.detailTextures[role]) {
-          const detail = path(lines.detailTextures[role], pen.width, pen.color, recedes);
+          const detail = path(lines.detailTextures[role], pen.width, pen.color, recedes, opacity);
           for (const [key, value] of Object.entries(material)) detail.setAttribute(key, value);
           layer.append(detail);
         }
@@ -1217,7 +1475,7 @@ const openDrawingWorkspace = (() => {
     }
     if (frame.foregroundInk) {
       const foreground = markSvgLayer(svgElement('g', {}), 'Dock members in front of the cut'),
-        dashed = path(frame.foregroundInk,0.22,'#526a62');
+        dashed = path(frame.foregroundInk,0.22,lineColors[heaviest],false,lineOpacities[heaviest]);
       dashed.setAttribute('stroke-dasharray','5 3');
       dashed.setAttribute('opacity','0.63');
       foreground.append(dashed);
@@ -1229,9 +1487,9 @@ const openDrawingWorkspace = (() => {
     const order = pens.widths.map((_, i) => i).sort((a, b) => pens.widths[a] - pens.widths[b]);
     for (const i of order) {
       const width = widths[i],
-        stroke = pens.colors[i];
+        stroke = lineColors[i], opacity = lineOpacities[i];
       for (const [lines, recedes] of strokes)
-        if (lines.texture[i]) textureLayer.append(path(lines.texture[i], width, stroke, recedes));
+        if (lines.texture[i]) textureLayer.append(path(lines.texture[i], width, stroke, recedes, opacity));
       const layer = markSvgLayer(
         svgElement('g', { 'data-weight-mm': Number(width.toFixed(4)) }),
         `Pen ${i + 1} · ${width.toFixed(2)} mm`
@@ -1246,15 +1504,15 @@ const openDrawingWorkspace = (() => {
           [2, 1.06]
         ]) {
           if (!lines.ink[i][pressure]) continue;
-          const linework = path(lines.ink[i][pressure], width * multiplier, stroke, recedes);
+          const linework = path(lines.ink[i][pressure], width * multiplier, stroke, recedes, opacity);
           if (needsLineworkId) linework.id = 'drawingLinework';
           needsLineworkId = false;
           layer.append(linework);
         }
       }
       if (i === heaviest) {
-        if (perspective?.section) layer.append(path(perspective.section, width, stroke, true));
-        const cut = path(frame.section, width, stroke);
+        if (perspective?.section) layer.append(path(perspective.section, width, stroke, true, opacity));
+        const cut = path(frame.section, width, stroke, false, opacity);
         if (identified) cut.id = 'drawingSections';
         layer.append(cut);
       }
@@ -1267,12 +1525,19 @@ const openDrawingWorkspace = (() => {
       const layer = markSvgLayer(svgElement('g', {}), name);
       for (const [lines, recedes] of strokes)
         if (lines[key])
-          layer.append(path(lines[key], widths[heaviest], pens.colors[heaviest], recedes));
+          layer.append(path(lines[key], widths[heaviest], lineColors[heaviest], recedes, lineOpacities[heaviest]));
       if (layer.hasChildNodes()) layers.push(layer);
     }
     if (frame.cutFills.length) {
       const fill = markSvgLayer(svgElement('g', { fill: '#000000' }), 'Cut fill');
       for (const d of frame.cutFills) fill.append(svgElement('path', { d, 'fill-rule': 'nonzero' }));
+      layers.push(fill);
+    }
+    for (const [role, paths] of Object.entries(frame.detailCutFills ?? {})) {
+      if (!paths.length) continue;
+      const fill = markSvgLayer(svgElement('g', { fill: '#000000',
+        'fill-opacity': settings.drawingDetails.pens[role].fillOpacity / 100 }), DRAWING_DETAIL_PENS[role].label + ' cut fill');
+      for (const d of paths) fill.append(svgElement('path', { d, 'fill-rule': 'nonzero' }));
       layers.push(fill);
     }
     if (service.hasChildNodes()) layers.push(service);
@@ -1444,10 +1709,10 @@ const openDrawingWorkspace = (() => {
       geometry:drawingGeometry(mesh,model) };
   }
 
-  function renderModulePlanFrame(drawing,paper,denominator,region,planCenter) {
+  function renderModulePlanFrame(drawing,paper,denominator,region,planCenter,previewWash = true) {
     return renderProjectDrawing(drawing.geometry,drawing.camera,[{ normal:[0,1,0],offset:modulePlanCutHeight() }],
       paper,denominator,false,{ ...centeredPlacement(),planCenter },settings.mode!=='linework',settings.pens,
-      { cutFill:settings.cutFill,scales:LOBBY_DRAWING_SCALES,region });
+      { cutFill:settings.cutFill,scales:LOBBY_DRAWING_SCALES,region,previewWash });
   }
 
   function renderModulePlan(model,selected,paper,balconies) {
@@ -1547,7 +1812,7 @@ const openDrawingWorkspace = (() => {
         { right,up } = orbitBasis(drawing.camera),
         [cx,,cz] = drawing.anchor.map((coordinate,axis)=>coordinate+right[axis]*centre[0]+up[axis]*centre[1]),
         view = upright ? { ...drawing,camera:{ ...drawing.camera,az:drawing.camera.az+Math.PI/2 } } : drawing,
-        frame = renderModulePlanFrame(view,paper,denominator,region,{x:cx,y:cz}),
+        frame = renderModulePlanFrame(view,paper,denominator,region,{x:cx,y:cz},false),
         area = svgElement('g',{}), column = i%columns, row = Math.floor(i/columns),
         x = margin+column*(region.width+gap), y = top+row*(region.height+gap),
         label = svgElement('g',{fill:ink,'font-family':'system-ui, sans-serif','data-module-bay':slot.j+1});
@@ -1751,10 +2016,10 @@ const openDrawingWorkspace = (() => {
       }),
       pens = drawingPens({ widths: [0.16], colors: ['#657971'] }),
       frame = renderProjectDrawing(geometry, SITE_SUBGRADE_CAMERA, [], paper, 'auto', false, centeredPlacement(), true, pens,
-        { region: { width: w - 2 * margin, height: h - top - 91 }, washLightness: 0.31, scales: siteScales }),
+        { region: { width: w - 2 * margin, height: h - top - 91 }, washLightness: 0.31, scales: siteScales, previewWash: false }),
       tile = floorView(frame, '', margin, top), [area] = tile.children,
       colours = area.querySelector('[data-layer="Colour wash"]');
-    colours.replaceChildren(...frame.exportFills().map(({ fill, d }) => svgElement('path', { fill, d })));
+    colours.replaceChildren(...frame.exportFills().map(fill => drawingFillPath(fill)));
     markSvgLayer(colours, 'Colour fills');
     tile.replaceChildren(area);
     svg.classList.add('drawing-sheet');
@@ -1892,13 +2157,13 @@ const openDrawingWorkspace = (() => {
       pens = drawingPens({ mode: 'component', widths: [0.20, 0.16, 0.13], colors: ['#475851', '#526861', '#8b9489'],
         components: { core: 0, circulation: 1, docks: 0, modules: 1, rides: 1, site: 2 } }),
       frame = renderProjectDrawing(layers, camera, planes, paper, 'auto', false, centeredPlacement(), true, pens,
-        { region: { width: right - margin - 24, height: h - 229 }, washLightness: 0.28, scales }),
+        { region: { width: right - margin - 24, height: h - 229 }, washLightness: 0.28, scales, previewWash: false }),
       overview = renderProjectDrawing(context, camera, [], paper, 'auto', false, centeredPlacement(), false, pale,
         { region: { width: w - right - margin, height: 350 }, scales }),
       main = floorView(frame, '', margin, top + 20), key = floorView(overview, '', right, top + 56),
       [area] = main.children, colours = area.querySelector('[data-layer="Colour wash"]'),
       title = 'Hybrid foundations · Cutaway axonometric', svg = studySVG(w, h, title);
-    colours.replaceChildren(...frame.exportFills().map(({ fill, d }) => svgElement('path', { fill, d })));
+    colours.replaceChildren(...frame.exportFills().map(fill => drawingFillPath(fill)));
     markSvgLayer(colours, 'Colour fills');
     main.replaceChildren(area);
     key.replaceChildren(key.children[0]);
@@ -2025,13 +2290,14 @@ const openDrawingWorkspace = (() => {
     const study = siteWorkspace.sectionStudy(sourceModel, sourceAssignments);
     if (!study) return [];
     const contextLayers = /^(Core_L\d+_Slab|Facade_|Modules_L|Module_Balconies|Roof_(Public_Deck|Lift_|Commercial_Retail)|Atrium_(Glass|Roof_Ridge)|Swing_(Tower|Crown|Boarding)|Crane_(Traveling_Gantry|Roof_|Elevated_Runway|Moat_Runway)|Infinite_Rinse_Water_Slide|Site_District_Pumphouse_Theatre|Site_Firehall_(?:Roof_(?:Deck|Module_Assembly_Module_Skin|Module_Assembly_Module_Roof)|Boat_(?:Garage|Structure|Core_Joint|Floor_Plate)))/,
+      bedLayer = /^Site (?:canal|moat) bed$/,
       { plan, mesh, structure, context, district, districtContext, canalDepth, dockStructure } = study, paper = SITE_SECTION_PAPER,
       geometry = drawingGeometry(mesh, sourceModel),
       marineGeometry = plan.boatBay && drawingGeometry(mesh, sourceModel, {
-        include: ({ layer }) => layer.startsWith('Site_Firehall_')
+        include: ({ layer }) => layer.startsWith('Site_Firehall_') || layer.startsWith('Site_Canal_Concrete_') || bedLayer.test(layer)
       }),
       structureGeometry = drawingGeometry(structure, sourceModel, {
-        include: ({ layer }) => !/^(?:Crane_Traveling_|Swing_Crown|Site terrain|Site (?:Bow|canal|moat|water))/.test(layer)
+        include: ({ layer }) => bedLayer.test(layer) || !/^(?:Crane_Traveling_|Swing_Crown|Site terrain|Site (?:Bow|canal|moat|water))/.test(layer)
       }),
       contextGeometry = drawingGeometry(context, sourceModel, {
         include: ({ layer }) => contextLayers.test(layer)
@@ -2101,19 +2367,23 @@ const openDrawingWorkspace = (() => {
       }
       const coordinates = (pairs) => pairs.map(([station, y]) => project(frame, station, y)
           .map((value) => value.toFixed(2)).join(',')).join(' '),
-        ground = studyMark(area, 'g', {}),
+        ground = studyMark(area, 'g', { 'data-printed-pens': '' }),
+        contextFill = settings.drawingDetails.pens.context.fillOpacity / 100,
         soil = markSvgLayer(studyMark(ground, 'g', {}), 'Cut ground'),
         fill = hatchFill(soil, 'ground', settings.groundFill, frame.pixelsPerMillimetre);
       if (fill !== 'none')
         studyMark(soil, 'polygon', { points: coordinates([...profile, [to, bottom], [from, bottom]]), fill });
       if (surfaces.length) {
-        const waterLayer = markSvgLayer(studyMark(ground, 'g', {}), settings.waterFill === 'none' ? 'Water' : 'Water hatch'),
-          fill = settings.waterFill === 'none' ? water : hatchFill(waterLayer, 'water', settings.waterFill, frame.pixelsPerMillimetre);
-        for (const surface of surfaces) studyMark(waterLayer, 'polygon', { points: coordinates(surface), fill });
+        const plain = settings.waterFill === 'none',
+          waterLayer = markSvgLayer(studyMark(ground, 'g', {}), plain ? 'Water' : 'Water hatch'),
+          fill = plain ? water : hatchFill(waterLayer, 'water', settings.waterFill, frame.pixelsPerMillimetre, true),
+          pen = sectionSurfacePen('water', true);
+        for (const surface of surfaces) studyMark(waterLayer, 'polygon', { points: coordinates(surface), fill,
+          'fill-opacity': plain ? contextFill * settings.hatchStyle.water.fillOpacity / 100 : 1 });
         const surfacePath = drawingWaterlinePath(surfaces.map(surface =>
           surface.slice(0, 2).map(([station, y]) => project(frame, station, y))), frame.pixelsPerMillimetre);
-        studyMark(waterLayer, 'path', { d: surfacePath, 'data-water-surface': '', fill: 'none', stroke: '#557a80',
-          'stroke-width': 0.16 * frame.pixelsPerMillimetre });
+        studyMark(waterLayer, 'path', { d: surfacePath, 'data-water-surface': '', fill: 'none', stroke: pen.color,
+          'stroke-width': pen.width * frame.pixelsPerMillimetre, 'stroke-opacity': pen.opacity });
       }
       const exposed = [], formed = [];
       for (let i = 1; i < profile.length; i++) {
@@ -2126,15 +2396,20 @@ const openDrawingWorkspace = (() => {
         (undisturbed ? exposed : formed).push(segment);
       }
       const gradeEdge = markSvgLayer(studyMark(ground, 'g', {}), 'Grade edge'),
-        exposedPath = drawingGroundlinePath(exposed, frame.pixelsPerMillimetre);
-      if (exposedPath) studyMark(gradeEdge, 'path', { d: exposedPath, fill: 'none', stroke: '#8a775a',
-        'stroke-width': 0.16 * frame.pixelsPerMillimetre, 'data-exposed-ground': '' });
+        exposedPath = drawingGroundlinePath(exposed, frame.pixelsPerMillimetre),
+        groundPen = sectionSurfacePen('ground', true, projectPenWidths(frame.pens, frame.denominator)[frame.heaviest]),
+        gradeStyle = { fill: 'none', stroke: groundPen.color,
+          'stroke-width': groundPen.width * frame.pixelsPerMillimetre, 'stroke-opacity': groundPen.opacity };
+      if (exposedPath) studyMark(gradeEdge, 'path', { d: exposedPath, ...gradeStyle, 'data-exposed-ground': '' });
       const formedPath = (exposedPath ? formed : [...formed, ...exposed]).map(([a, b]) => `M${a.join(' ')}L${b.join(' ')}`).join('');
-      if (formedPath) studyMark(gradeEdge, 'path', { d: formedPath, fill: 'none', stroke: '#746d55', 'stroke-width': 1.15 });
+      if (formedPath) studyMark(gradeEdge, 'path', { d: formedPath, ...gradeStyle });
 
       if (district && cut.avenue !== null)
         studyMark(ground, 'polyline', { points: coordinates([cut.avenue - 6, cut.avenue, cut.avenue + 6].map((station) =>
-          [station, siteTerrainHeight(plan.terrain, ...at(station)) + 0.05])), fill: 'none', stroke: '#777873', 'stroke-width': 2.4 });
+          [station, siteTerrainHeight(plan.terrain, ...at(station)) + 0.05])), fill: 'none',
+          stroke: settings.drawingDetails.pens.context.color,
+          'stroke-width': (settings.drawingDetails.pens.context.width ?? 0.16) * frame.pixelsPerMillimetre,
+          'stroke-opacity': contextLineOpacity(settings.drawingDetails.pens.context) });
 
       const text = (x, y, content, size, options = {}) => studyMark(svg, 'text', {
         x, y, fill: ink, 'font-size': size, ...options
@@ -2277,10 +2552,11 @@ const openDrawingWorkspace = (() => {
         `Ground floor ${(plan.floor + plan.terrain.datum).toFixed(2)} m`) +
         (surfaces.length ? `  ·  District study water level ${(plan.water.level + plan.terrain.datum).toFixed(2)} m` : '');
       const key = [['Heavy line', '#3b5c51', 'Cut construction'], ['Fine line', '#797f79', 'Projection behind the cut'],
-        ...(surfaces.length ? [['Blue fill', water, 'Water']] : [])];
+        ...(surfaces.length ? [['Fill', water, 'Water']] : []),
+        ...(frame.concreteFills.length ? [['Fill', '#d1d5d2', 'Concrete lining · schematic invert']] : [])];
       for (const [i, [kind, color, label]] of key.entries()) {
         const x = margin + i * 195, y = h - 53;
-        if (kind === 'Blue fill') studyMark(svg, 'rect', { x, y: y - 7, width: 16, height: 8, fill: color });
+        if (kind === 'Fill') studyMark(svg, 'rect', { x, y: y - 7, width: 16, height: 8, fill: color });
         else studyMark(svg, 'line', { x1: x, x2: x + 16, y1: y - 2, y2: y - 2,
           stroke: color, 'stroke-width': kind === 'Heavy line' ? 2.5 : 1 });
         text(x + 22, y, label, 11.5);
@@ -2795,6 +3071,8 @@ const openDrawingWorkspace = (() => {
     saveDrawing();
     drawingRevision++;
     resetPrintPreparation();
+    // A cancelled print may leave its SVGs mounted if the browser skips afterprint.
+    clearPrintOutput();
     exportButton.disabled = printButton.disabled = true;
     $('printDocument').disabled = true;
     $('printModuleSet').disabled = true;
@@ -2928,7 +3206,7 @@ const openDrawingWorkspace = (() => {
     $('drawingPenMode').value = pens.mode;
     $('drawingPenStyle').value = pens.style;
     $('drawingPaperColor').value = pens.paper;
-    $('drawingInkColor').value = pens.colors[0];
+    allDrawingInk.sync();
     $('drawingPenCount').value = pens.widths.length;
     $('drawingAdaptWeights').checked = pens.adaptToScale;
     $('drawingSilhouette').checked = pens.silhouette;
@@ -2957,20 +3235,24 @@ const openDrawingWorkspace = (() => {
         const row = document.createElement('div'),
           name = document.createElement('span'),
           slider = document.createElement('input'),
-          number = document.createElement('input'),
-          color = document.createElement('input');
+          number = document.createElement('input');
         row.className = 'drawing-pen-row';
         name.textContent = `Pen ${i + 1} · mm`;
         slider.type = 'range';
         number.type = 'number';
-        color.type = 'color';
-        color.hidden = !modelPens;
-        color.value = pens.colors[i];
-        color.setAttribute('aria-label', `Pen ${i + 1} colour`);
-        color.onchange = () => {
-          pens.colors[i] = color.value;
-          queueDrawing();
-        };
+        const color = drawingColourPicker(`Pen ${i + 1} colour`, {
+          getColor: () => pens.colors[i],
+          setColor: value => {
+            pens.colors[i] = value;
+            queueDrawing();
+          },
+          getOpacity: () => pens.opacities[i],
+          setOpacity: value => {
+            pens.opacities[i] = value;
+            queueDrawing();
+          },
+          opacityLabel: `Pen ${i + 1} opacity (%)`
+        });
         for (const input of [slider, number]) {
           Object.assign(input, DRAWING_PEN_LIMITS);
           input.value = width;
@@ -2994,7 +3276,7 @@ const openDrawingWorkspace = (() => {
         };
         slider.onchange = () => update(slider.valueAsNumber);
         number.onchange = () => update(number.valueAsNumber);
-        row.append(name, slider, number, color);
+        row.append(name, slider, number, color.control, color.panel);
         return row;
       })
     );
@@ -3040,12 +3322,6 @@ const openDrawingWorkspace = (() => {
     settings.pens.paper = event.target.value;
     queueDrawing();
   };
-  $('drawingInkColor').onchange = (event) => {
-    settings.pens.colors.fill(event.target.value);
-    syncPenControls();
-    queueDrawing();
-  };
-
   function syncSiteControl() {
     const detail = Boolean(settings.detail), loaded = siteWorkspace.hasTerrain;
     $('drawingSiteField').hidden = detail;
@@ -3497,7 +3773,7 @@ const openDrawingWorkspace = (() => {
     syncPerspectiveFade();
     // SVG export copies these attributes. Keep the slider responsive without reprojecting the model.
     for (const stroke of sheetArtwork.querySelectorAll('[data-perspective-stroke]'))
-      stroke.setAttribute('stroke-opacity', perspectiveOpacity());
+      stroke.setAttribute('stroke-opacity', perspectiveOpacity() * Number(stroke.dataset.baseOpacity ?? 1));
     saveDrawing();
   };
   const lensSlider = $('drawingSectionLens');
@@ -3988,9 +4264,10 @@ const openDrawingWorkspace = (() => {
         const part = svgElement('g', { 'clip-path': `url(#${id})` });
         if (placement) part.setAttribute('transform', placement);
         if (previewWash) {
-          for (const { fill, d } of makeFills?.() || []) {
-            const id = `Fill_${number + 1}_${fill.slice(1)}`;
-            part.append(svgElement('path', { id, fill, d }));
+          for (const fill of makeFills?.() || []) {
+            const alpha = fill.opacity < 1 ? `_${Math.round(fill.opacity * 255)}` : '';
+            const id = `Fill_${number + 1}_${fill.fill.slice(1)}${alpha}`;
+            part.append(drawingFillPath(fill, id));
           }
         } else {
           for (const item of template.children) exportArtwork(item, part);
@@ -4144,6 +4421,7 @@ const openDrawingWorkspace = (() => {
   }
 
   exportButton.onclick = () => {
+    clearPrintOutput();
     downloadBlob(
       new XMLSerializer().serializeToString(vectorDrawingSheet()),
       'image/svg+xml',
@@ -4151,12 +4429,14 @@ const openDrawingWorkspace = (() => {
     );
   };
   printButton.onclick = () => {
+    clearPrintOutput();
     prepareVectorPrint([vectorDrawingSheet()],paperDimensions(),singleDrawingFileName());
     window.print();
   };
   $('printDocument').onclick = async () => {
     const pages = $('documentPages');
     if (!settings.document || !pages.childElementCount || printPreparation) return;
+    clearPrintOutput();
     if (settings.document === 'phase3') {
       if (!phase3Pages.length) return;
       preparePhase3Print();
@@ -4211,6 +4491,7 @@ const openDrawingWorkspace = (() => {
   };
   $('printModuleSet').onclick = async () => {
     if (!sourceModel || settings.document!=='module-plans' || !modulePage || printPreparation) return;
+    clearPrintOutput();
     const button = $('printModuleSet'), feedback = $('modulePrintStatus'), { paper,floorSet } = modulePage,
       model = floorSet?.model ?? siteWorkspace.designModel(sourceModel),
       items = floorSet ? [...floorSet.floors.values()] : modulePlanSlots(model),
@@ -4241,6 +4522,7 @@ const openDrawingWorkspace = (() => {
   };
   $('printFloorSet').onclick = async () => {
     if (!geometry || settings.detail || settings.view !== 'plan') return;
+    clearPrintOutput();
     const button = $('printFloorSet'),
       paper = paperDimensions(),
       plans = floorPlans(),
@@ -4264,7 +4546,7 @@ const openDrawingWorkspace = (() => {
           placement,
           mode !== 'linework',
           pens,
-          { floorSet: true, cutFill, groundFill }
+          { floorSet: true, cutFill, groundFill, previewWash: false }
         );
         sheets.push(vectorFloorPage(paper, frame, 'Poly Nation · ' + label));
       }
