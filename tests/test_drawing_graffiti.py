@@ -85,7 +85,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     expect(export).to_be_enabled(timeout=45_000)
     page.locator('#drawingStyleTab').click()
     page.get_by_text('Drawing detail and context', exact=True).click()
-    slider = page.locator('#drawingGraffitiOpacity')
+    slider = page.get_by_role('slider', name='Canal graffiti opacity')
     expect(slider).to_have_value('100')
     full = sample_sheet(page)
     assert sum(abs(a-b) for a, b in zip(full['paint'], full['concrete'])) > 70, full
@@ -132,6 +132,10 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     page.reload(wait_until='domcontentloaded')
     saved = page.evaluate('openDrawingWorkspace.exportDesign().settings.drawingDetails')
     assert saved['graffitiOpacity'] == 40 and saved['pens']['context']['fillOpacity'] == 50
+    page.locator('#openSettingsSearch').click()
+    page.locator('#settingsSearchInput').fill('graffiti')
+    page.locator('#settingsSearchResults button').first.click()
+    expect(slider).to_be_focused()
     assert not errors, errors
     browser.close()
     print('Verified independent graffiti wash and ink, concrete preservation, SVG/print parity, and saved opacity.')
