@@ -1,5 +1,10 @@
 # Changelog
 
+## Lift shafts and cabin sections
+
+- Model the lift shaft walls continuously across storeys with nominal 300 mm walls, fitted clearance beside the cars, and openings at the landing doors. Use the hollow shafts for both drawing sources.
+- Show the two cars at different served landings in building drawings. Model the car sill, floor pan, roof edge and glazed door panels in the shared cabin.
+
 ## Cleaner sections and independent hatch ink
 
 - Keep buried Infinite Rinse pipes on dedicated infrastructure sheets and omit their isolated profiles from general sections.

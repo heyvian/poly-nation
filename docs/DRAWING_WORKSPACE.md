@@ -29,6 +29,8 @@ Use **Section → Add vertical cut** for a section or **Add horizontal cut** for
 
 In the 609 placement, a vertical cut at **195°**, offset **+6.9 m**, passes across the public mooring deck, with the dock to the left. **185°**, offset **0.0 m**, cuts the deck and the mast centre and projects the stair behind the cut. **285°**, offset **+11.5 m**, runs along the bank and follows the stair onto the dock. The deck top shares the modelled canal waterline.
 
+In Project 609, **191° / 0.0 m** cuts through both lift shafts and the mast centre. The building drawings park the cars at different served landings. Cut shaft walls use the ordinary structural poché. The continuous wall runs carry through the slab levels and the doors mark the landing openings. The walls are nominally 300 mm thick and fit to the available clearance.
+
 The project pen widths and overall multiplier are available in Style for every drawing type. Technical studies map their assigned line roles to the project pens. Schematic vector figures use the project pens as relative adjustments to their authored strokes. Editable ink starts black in new settings and accepts a hex value, seven grayscale presets and an opacity setting. Photographs and archived raster artwork keep their original appearance. Individual model drawings, lobby sheets and module plans also expose pen assignments.
 
 **Material and texture intensity** sets the opacity of model colour washes and the surface texture layer. These layers include finish joints, floor patterns and the fill on furniture. Preview, SVG and PDF use the same value. Saved views use the current project's intensity, which travels with the project JSON.

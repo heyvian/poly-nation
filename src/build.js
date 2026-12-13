@@ -113,6 +113,24 @@ function buildStorey(model, floor, thickness = model.slabThickness ?? BUILD_SECT
   return { underside, base, soffit, head: soffit - buildGirderDepth(model) - 0.16 };
 }
 
+function coreLiftShaftArc({ q }) {
+  // Meet the landing wall just behind its shaft face. A slab ending at the
+  // bay boundary would project a horizontal strip into the clear shaft.
+  const end = q.end + Math.asin((CORE_LIFT_CAB_CLEARANCE + 0.01) / q.r);
+  return [(q.start + end) / 2, (end - q.start) / 2];
+}
+
+function drawSlabAroundLifts(mesh, { inner, outer, y, thickness, color, outline, openings, shafts }) {
+  // Keep the shaft opening circular even when the rest of the slab is faceted.
+  const rim = Math.max(inner, ...shafts.map(({ q }) => q.R)),
+    slabOutline = rim > inner && outline ? { ...outline, point: (radius, angle, elevation) =>
+      radius === rim ? mesh.ringPoint(radius, angle, elevation) : outline.point(radius, angle, elevation) } : outline;
+  for (const arc of openArcs(openings))
+    mesh.sector(rim, outer, ...arc, y, thickness, color, null, false, null, slabOutline);
+  if (rim > inner) for (const arc of openArcs([...openings, ...shafts.map(coreLiftShaftArc)]))
+    mesh.sector(inner, rim, ...arc, y, thickness, color, null, false, null, slabOutline);
+}
+
 function dockTrussDepth(fraction) {
   const { rootDepth, tipDepth } = BUILD_SECTION;
   return rootDepth + fraction * (tipDepth - rootDepth);
@@ -1137,6 +1155,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   const full = !levels,
     floors = levels || model.layers.length,
     roomUses = layers.walls ? coreProgrammePlans(model) : null,
+    showLiftEnclosures = layers.walls || preview.sectionInteriors,
     atriumClimbing = layers.walls && layers.climbing !== false ? planAtriumClimbing(model) : null,
     showInteriors = roomUses && (!full || !preview.liveMotion || preview.walkthrough || preview.renderDetail),
     cutY = full ? Infinity : buildStorey(model, floors - 1, slabThickness).soffit,
@@ -1194,16 +1213,9 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   // The divider axes are shared by docks, columns and the roof runway. Mid-bay beams share the slab strip.
   const bayCount = model.slotN;
   const girderDepth = buildGirderDepth(model);
-  const shaftOpening = ({ q }) => [(q.start + q.end) / 2, (q.end - q.start) / 2];
   function floorSlab(y, openings, shafts) {
-    // Keep the shaft circular at its own wall even when the outer core is faceted.
-    const rim = Math.max(model.r, ...shafts.map(({ q }) => q.R)),
-      slabOutline = rim > model.r && outline ? { ...outline, point: (radius, angle, elevation) =>
-        radius === rim ? ringPoint(radius, angle, elevation) : outline.point(radius, angle, elevation) } : outline;
-    for (const arc of openArcs(openings))
-      sector(rim, model.R, ...arc, y, slabThickness, concrete, null, false, null, slabOutline);
-    if (rim > model.r) for (const arc of openArcs([...openings, ...shafts.map(shaftOpening)]))
-      sector(model.r, rim, ...arc, y, slabThickness, concrete, null, false, null, slabOutline);
+    drawSlabAroundLifts(mesh, { inner: model.r, outer: model.R, y, thickness: slabThickness,
+      color: concrete, outline, openings, shafts });
   }
   // Cover the wall-to-slab seam with a continuous fascia. Set its face just
   // ahead of the slab so the two surfaces stay distinct in close-up renders.
@@ -1229,13 +1241,13 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     // Follow the actual inner slab edge. The lobby voids have their own deck
     // edges and the lift enclosure closes its own opening through the slab.
     mesh.mark('Assembly_Atrium_Slab_Edge','Continuous concrete edge between atrium storeys');
-    for (const [start,end] of openArcs([...openings,...shafts.map(shaftOpening)]))
+    for (const [start,end] of openArcs([...openings,...shafts.map(coreLiftShaftArc)]))
       sector(model.r-0.019,model.r+0.13,start,end,underside-0.002,level-underside+0.004,concrete);
   }
   function floorFrame(y, openings, gallery, floor, shafts = []) {
     for (const radius of new Set([inside, inner, outside])) {
       const arcs = openArcs([...(gallery && radius >= gallery ? [] : openings),
-        ...shafts.filter(({ q }) => radius < q.R + ringWidth / 2).map(shaftOpening)]);
+        ...shafts.filter(({ q }) => radius < q.R + ringWidth / 2).map(coreLiftShaftArc)]);
       for (const arc of arcs)
         sector(
           radius - ringWidth / 2,
@@ -1271,7 +1283,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       if (!bearing || bearing >= outside) continue;
       // Stop at the ring faces so the two beam systems do not share the same top surface.
       const shaft = shafts.find(lift => {
-        const [center, half] = shaftOpening(lift);
+        const [center, half] = coreLiftShaftArc(lift);
         return angDist(center, angle) < half + 0.12 / model.r;
       });
       const start = Math.max(shaft ? shaft.q.R + 0.07 : 0,
@@ -1297,7 +1309,6 @@ function buildAssemblyMesh(model, layers, levels, preview) {
   for (let f = 0; f < floors; f++) {
     const storey = buildStorey(model, f, slabThickness),
       { underside: y, base, soffit } = storey,
-      clearHeight = soffit - base,
       openings = f ? lobbyHoles(model.lobby, f) : [],
       lifts = liftFloors.filter(lift => lift.q.f === f),
       shafts = f ? lifts : [];
@@ -1465,8 +1476,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
       drawAtriumHeatServices(mesh, model, f, storey, floors, layers.climbing !== false);
       if (sconceSites.length) drawAtriumSconces(mesh,model,storey,sconceSites);
       if (f===0) for (const suite of rinsePathrooms(model).values()) drawRinsePathroom(mesh,model,suite,storey);
-      for (const lift of lifts) drawCoreLiftLanding(mesh, lift, clearHeight - DOCK_ENTRY.finish, false);
     }
+    if (showLiftEnclosures) for (const lift of lifts) drawCoreLiftLandingDoors(mesh,lift);
     if (showInteriors) for (const room of model.rooms)
       if (room.f === f) drawFurnishedCoreRoom(mesh, model, room, roomUses.get(room), base, soffit);
     if (layers.slabs || layers.walls) for (const hub of model.circulation.hubs) {
@@ -1515,15 +1526,15 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     mark('Assembly_Roof_Framing');
     floorFrame(model.roofPlan.y - slabThickness, [], null, floors, roofLifts);
   }
-  if (full && layers.facade) for (const lift of roofLifts)
-    drawCoreLiftLanding(mesh, lift, lift.q.accessHeight + lift.q.serviceHeight, true);
-  if (layers.slabs && layers.walls) {
-    const cabs = new Set();
-    for (const lift of liftFloors) {
-      if (lift.q.f >= floors || cabs.has(lift.q.block)) continue;
-      drawCoreLiftCab(mesh, lift);
-      cabs.add(lift.q.block);
-    }
+  const visibleLiftShafts = liftFloors.filter(({q,rooftop})=>
+    rooftop ? full && layers.facade : showLiftEnclosures && q.f<floors);
+  drawCoreLiftShafts(mesh,visibleLiftShafts);
+  if (full && layers.facade) for (const lift of roofLifts) drawCoreLiftLandingDoors(mesh,lift);
+  if (layers.slabs && showLiftEnclosures) {
+    const stagger = (preview.drawingDetail || preview.sectionInteriors) && !preview.walkthrough &&
+      !preview.liveMotion && !preview.nativeMotion;
+    const cabStops = stagger && full && layers.facade && floors === 1 ? liftFloors : liftFloors.filter(lift => lift.q.f < floors);
+    drawCoreLiftCabs(mesh, cabStops, stagger);
   }
   if (layers.climbing !== false) {
     drawExteriorClimbing(mesh, model, cutY);

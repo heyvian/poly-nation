@@ -4261,7 +4261,11 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
   // Permanent ring: independent variable-size rooms, with diagrammatic seams.
   const visible = (f) => exporting || !view.inspect || f < view.inspect;
   const cut = !exporting && view.inspect > 0,
-    cutY = cut ? buildStorey(m, view.inspect - 1).soffit : Infinity;
+    cutY = cut ? buildStorey(m, view.inspect - 1).soffit : Infinity,
+    showRoofDeck = exporting || (!cut && view.showRoofDeck && !view.xray),
+    drawingLifts = preview?.drawingDetail && !view.xray ? coreLiftFloors(m, slabThickness)
+      .filter(({ q }) => q.f === m.layers.length ? showRoofDeck : q.f < view.floors && visible(q.f)) : [],
+    drawingLiftNames = new Set(drawingLifts.map(lift => lift.name));
   const craneVisible = Boolean(m.crane && (exporting || (!cut && view.showRoofDeck && !view.programEditing))),
     cranePose = craneVisible ? moduleCranePose(m, m.crane, exporting ? { craneBearing: view.craneBearing } : view) : null,
     exchange = !exporting && craneVisible && view.showModules && view.liveCraneCycle ? craneExchangePlan(m, cranePose.stage) : null;
@@ -4271,7 +4275,10 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
     mark(`Core_L${f + 1}_Slab`);
     const l = m.lobby;
     const { underside } = buildStorey(m, f);
-    for (const [a, z] of openArcs(f ? lobbyHoles(l, f) : []))
+    const openings = f ? lobbyHoles(l, f) : [], shafts = f ? drawingLifts.filter(({ q }) => q.f === f) : [];
+    if (shafts.length) drawSlabAroundLifts(b, { inner: m.r, outer: m.R + 0.12, y: underside,
+      thickness: slabThickness, color: slab, outline, openings, shafts });
+    else for (const [a, z] of openArcs(openings))
       sector(m.r - 0.08, m.R + 0.12, a, z, underside, slabThickness, slab, null, false, null, outline);
     for (const room of m.rooms) {
       if (room.f !== f || (!exporting && !view.showRooms)) continue;
@@ -4372,6 +4379,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
       isLift = kind === 'elevator',
       isHub = kind === 'hub',
       color = isLift ? rgb('#777a91') : isHub ? rgb('#80509e') : CIRCULATION_FLOOR_FINISH;
+    if (isLift && drawingLiftNames.has(`${q.block}/${q.f}`)) continue;
     mark(
       `Circulation_L${q.f + 1}_${isLift ? 'Lift_' + (q.block + 1) : isHub ? 'Shared_' + P[q.pair[0]].id + '_' + P[q.pair[1]].id : kind}`,
       `${kind}_${q.f + 1}_${q.start.toFixed(3)}`
@@ -4407,6 +4415,12 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
           );
       }
     }
+  }
+  if (drawingLifts.length) {
+    drawCoreLiftShafts(b, drawingLifts);
+    for (const lift of drawingLifts) drawCoreLiftLandingDoors(b, lift);
+    const cabinetStops = m.layers.length === 1 ? drawingLifts : drawingLifts.filter(({ q }) => q.f < m.layers.length);
+    drawCoreLiftCabs(b, cabinetStops, true);
   }
   for (const lounge of bridgeLounges(m))
     if (visible(lounge.f)) drawBridgeLounge(b, lounge, dockWalkLevel(buildStorey(m, lounge.f)));
@@ -4672,13 +4686,16 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
   }
 
   // Roof access, public park and retail. The atrium glass is not a walking surface.
-  if ((exporting || (!view.inspect && view.showRoofDeck && !view.xray)) && m.roofPlan) {
+  if (showRoofDeck && m.roofPlan) {
     const p = m.roofPlan,
       y = p.y,
       walk = rgb('#dedbd0'),
       green = rgb('#a3b79a');
     mark('Roof_Public_Deck');
-    sector(m.r, m.R, 0, TAU, y - slabThickness, slabThickness, green, null, false, null, outline);
+    const shafts = drawingLifts.filter(({ q }) => q.f === m.layers.length);
+    if (shafts.length) drawSlabAroundLifts(b, { inner: m.r, outer: m.R, y: y - slabThickness,
+      thickness: slabThickness, color: green, outline, openings: [], shafts });
+    else sector(m.r, m.R, 0, TAU, y - slabThickness, slabThickness, green, null, false, null, outline);
     mark('Roof_Public_Walking_Loop');
     sector(m.R - p.walk, m.R, 0, TAU, y + 0.01, 0.065, walk, null, false, null, outline);
     for (const a of [m.circulation.bridgeAngle, m.circulation.bridgeAngle + Math.PI]) {
@@ -4688,6 +4705,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
     }
     drawRoofPromenadeGuards(b, m);
     for (const q of p.lifts) {
+      if (drawingLiftNames.has(`${q.block}/${m.layers.length}`)) continue;
       mark('Roof_Lift_Access_' + (q.block + 1));
       sector(q.r, q.R, q.start, q.end, y, q.accessHeight, rgb('#777a91'));
       mark('Roof_Lift_Service_' + (q.block + 1));
