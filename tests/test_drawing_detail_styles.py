@@ -173,10 +173,13 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     set_input(page, 'Ground fill colour opacity (%)', 60)
     open_palette(page, 'Water fill colour')
     set_input(page, 'Water fill colour opacity (%)', 25)
+    open_palette(page, 'Water hatch colour')
+    set_input(page, 'Water hatch colour opacity (%)', 65)
     expect(export).to_be_enabled(timeout=45_000)
     for label, element, attribute, opacity in [
-        ('Cut ground', 'path', 'stroke-opacity', .45*.55),
+        ('Cut ground', 'path', 'stroke-opacity', .45),
         ('Cut ground', 'rect', 'fill-opacity', .60*.35),
+        ('Water hatch', 'path', 'stroke-opacity', .65),
         ('Water hatch', 'rect', 'fill-opacity', .25*.35),
     ]:
         hatch = page.locator(f'#drawingSheet [data-layer="{label}"] pattern {element}')
@@ -198,11 +201,16 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     assert abs(float(grade.get_attribute('stroke-width')) - .6 * 88/25.4) < 1e-8
     assert abs(float(grade.get_attribute('stroke-opacity')) - .70) < 1e-8
     assert abs(float(page.locator('#drawingSheet [data-layer="Cut ground"] pattern path')
-                     .get_attribute('stroke-opacity')) - .45*.55) < 1e-8
+                     .get_attribute('stroke-opacity')) - .45) < 1e-8
     open_palette(page, 'Site context colour')
     set_input(page, 'Site context line opacity (%)', 0)
+    set_input(page, 'Site context (mm)', 0)
     expect(export).to_be_enabled(timeout=45_000)
     expect(grade).to_have_attribute('stroke-opacity', '0.7')
+    for layer, opacity in [('Cut ground', '0.45'), ('Water hatch', '0.65')]:
+        expect(page.locator(f'#drawingSheet [data-layer="{layer}"] pattern path')).to_have_attribute('stroke-opacity', opacity)
+    expect(page.locator('#drawingSheet [data-layer="Site water surface"] path')).to_have_attribute('stroke-opacity', '0.65')
+    set_input(page, 'Site context (mm)', .35)
     set_input(page, 'Site context line opacity (%)', 55)
     expect(export).to_be_enabled(timeout=45_000)
 

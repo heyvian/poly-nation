@@ -15,6 +15,7 @@ const DRAWING_DETAIL_PENS = {
   interior: { label: 'Interior detail', width: 0.10, color: '#000000' }
 };
 const DRAWING_GRAFFITI_LABEL = 'Canal graffiti';
+const DRAWING_BURIED_SERVICES = /^Site_Infinite_Rinse_(?:Buried_(?:Injection_Header|Injection_Feed|Heat_Loop)|Lower_Core_Recovery|North_Bank_Collection|Bank_Feed_To_Core)$/;
 
 const DRAWING_HATCHES = {
   ground: {
@@ -80,7 +81,7 @@ function drawingGroupDetail({ layer, pick }) {
   const entourage = pick?.entourage ||
     /^(?:People|Visitors|Entrance_Plaza_(?:Plant|Tree|Seating)|Site_(?:Landscape_|.*(?:Furniture|Planting|Winter_Equipment|Moored_Boats|Rescue_Boat|Canal_Public_Travel)))/.test(layer);
   return { role: context ? 'context' : facade ? 'facade' : interior ? 'interior' : '', facadeShell, fitOut, entourage,
-    graffiti: layer.startsWith('Site_Canal_Graffiti_') };
+    graffiti: layer.startsWith('Site_Canal_Graffiti_'), buriedService: DRAWING_BURIED_SERVICES.test(layer) };
 }
 
 // Model layer names cover both Massing and Build. Map them to the same drawing categories.
@@ -349,6 +350,7 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
   }
   return { points, faces, interiors, interiorDry: mesh.drawingInteriorDry,
     hasGraffiti: details.some((detail, i) => parts[i] && detail.graffiti),
+    hasBuriedServices: details.some((detail, i) => parts[i] && detail.buriedService),
     mastBore: drawingMastBore(mastBacking, points), groundGrade: mesh.drawingGroundGrade, edges: { length: edgeCount,
     [Symbol.iterator]: drawingEdges.bind(null, edgeData, edgeCount, faces, extraFaces) },
     lines, model, entourage };
@@ -1114,7 +1116,7 @@ function renderDrawing(
   hybrid,
   pens,
   { region, sectionLens, floorSet, focus, cutFill, groundFill = '', waterFill = 'none',
-    waterline = true, groundline = true, mastHatch = true, detailSettings, interiorPoche,
+    waterline = true, groundline = true, mastHatch = true, buriedServices = true, detailSettings, interiorPoche,
     washLightness = 0.49, previewWash = true, scales = DRAWING_SCALES, retainDepth = true, uncutFrame = false,
     pixelsPerMillimetre = DRAWING_PIXELS_PER_INCH / 25.4 } = {}
 ) {
@@ -1242,7 +1244,9 @@ function renderDrawing(
     detailCaps = Object.fromEntries(Object.entries(detailStyles)
       .filter(([, pen]) => cutFill && pen.fillOpacity < 100)
       .map(([role, pen]) => [role, pen.fillOpacity > 0 ? clips.map(() => new Map()) : []]));
+  const hideBuriedServices = !buriedServices && geometry.hasBuriedServices;
   const hideDetail = item =>
+    (hideBuriedServices && item.drawingDetail?.buriedService) ||
     (graffitiOpacity === 0 && item.drawingDetail?.graffiti) ||
     (detailSettings?.fitOut === false && item.drawingDetail?.fitOut) ||
     (detailSettings?.entourage === false && item.drawingDetail?.entourage) ||
@@ -1604,7 +1608,9 @@ function renderDrawing(
       command,from,to,depth:(from[2]+to[2])/2,component:'core',detail:1,role:'interior'
     }),Math.abs(a[2]-frontDepth)<1e-7 && Math.abs(b[2]-frontDepth)<1e-7);
   for (const edge of geometry.edges) {
-    const {start,end} = edge, faces = filteredFaces ? edge.faces.filter(showFace) : edge.faces;
+    const {start,end} = edge,
+      faces = filteredFaces || (hideBuriedServices && edge.faces.some(face => face.drawingDetail?.buriedService))
+        ? edge.faces.filter(showFace) : edge.faces;
     if (!faces.length) continue;
     const first = faces[0];
     if (first.water && surfaceLinePlanes.size && faces.every(face => face.water) && sectionClips.some(({ plane }) =>
@@ -1803,7 +1809,7 @@ function renderDrawing(
     foregroundInk:foregroundInk.join(''),
     exportFills: hybrid
       ? drawingExportFills.bind(null,
-          filteredFaces ? geometry.faces.filter(showFace) : geometry.faces,
+          filteredFaces || hideBuriedServices ? geometry.faces.filter(showFace) : geometry.faces,
           geometry.points, seeThrough, clips, width, height, sun, optics ? projectView : null, washLightness, detailStyles,
           { basis, originX, originY, scale, detailRole })
       : null,

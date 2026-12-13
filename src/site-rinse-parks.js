@@ -172,14 +172,15 @@ function drawRinseSolarCollector(mesh, [x,y,z], winter) {
 function drawRinseHeatConnection(mesh, plan, park, at, heater, collector, main, bronze) {
   const [x,,z] = plan.rinseWells?.endpoint ?? [plan.position[0],plan.floor,plan.position[1]],
     depth = Math.min(park.level-1.45,plan.water.level-1.3,plan.floor-2.75);
-  mesh.mark('Site_Infinite_Rinse_Buried_Heat_Loop','Hot-water supply and return from Infinite Rinse to the court cattail');
   for (const offset of [-0.22,0.22]) {
     const junction = main ? [7.0+offset,2.15] : [heater[0]+offset,heater[1]],
       [a,,b] = at(...junction), shift = offset>0 ? .20 : 0,
       points = [[x+offset+.85,depth+.72,z+.68],[x+offset+.85,depth+shift,z+.68],
         [a,depth+shift,b],[a,park.level-.34,b]],
       emitter = at(heater[0]+offset*.21,heater[1],-.12);
+    mesh.mark('Site_Infinite_Rinse_Buried_Heat_Loop','Hot-water supply and return from Infinite Rinse to the court cattail');
     drawAtriumServiceTube(mesh,atriumPipeElbows(points,.28),.126,bronze,10);
+    mesh.mark('Site_Infinite_Rinse_Heat_Loop_Terminations','Local connections to the solar collector and warming court fixtures');
     drawAtriumServiceTube(mesh,[at(...junction,-.34),emitter,[emitter[0],park.level+1.95,emitter[2]]],.073,bronze,10);
     const c = [collector[0]+.69,collector[1]+.10+offset*.19,collector[2]+.18],
       leg = main ? at(3.59+offset*.18,2.60,2.56) : [c[0],collector[1],c[2]],

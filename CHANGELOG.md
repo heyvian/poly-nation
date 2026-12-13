@@ -1,5 +1,10 @@
 # Changelog
 
+## Cleaner sections and independent hatch ink
+
+- Keep buried Infinite Rinse pipes on dedicated infrastructure sheets and omit their isolated profiles from general sections.
+- Keep ground and water hatch strokes and the water surface line visible when the Site context line pen is faded.
+
 ## Firehall slip-mouth foundations
 
 - Continue the solid Firehall piers at the slip doors through the modeled water and below the canal bed. Align their schematic piles with the pier footprints and keep the boat openings clear.

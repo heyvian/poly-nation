@@ -1454,26 +1454,24 @@ const openDrawingWorkspace = (() => {
   function contextLineOpacity(context) {
     return context.width === 0 ? 0 : context.lineOpacity / 100;
   }
-  function sectionSurfacePen(kind, site, defaultWidth = 0.16) {
+  function sectionSurfacePen(kind, defaultWidth = 0.16) {
     if (kind === 'ground') {
       const { width, color, opacity } = settings.groundCutLine;
       return { width: width ?? defaultWidth, color, opacity: opacity / 100 };
     }
-    const water = settings.hatchStyle.water, context = site && settings.drawingDetails.pens.context,
-      fade = context ? contextLineOpacity(context) : 1;
-    return { width: context?.width ?? defaultWidth, color: context?.width != null ? context.color : water.color,
-      opacity: water.lineOpacity / 100 * fade };
+    const water = settings.hatchStyle.water;
+    return { width: defaultWidth, color: water.color, opacity: water.lineOpacity / 100 };
   }
   function hatchFill(layer, kind, style, pixelsPerMillimetre, site = kind === 'ground') {
     if (style === 'none') return 'none';
-    const context = site && settings.drawingDetails.pens.context,
-      { fill, 'fill-opacity': opacity = 1 } = drawingHatchPaint(layer, kind, style, pixelsPerMillimetre, settings.hatchStyle[kind], context);
+    const siteFill = site ? settings.drawingDetails.pens.context.fillOpacity / 100 : 1,
+      { fill, 'fill-opacity': opacity = 1 } = drawingHatchPaint(layer, kind, style, pixelsPerMillimetre, settings.hatchStyle[kind], siteFill);
     return opacity === 1 ? fill : fill + Math.round(opacity * 255).toString(16).padStart(2, '0');
   }
-  function drawingHatchPaint(layer, kind, style, pixelsPerMillimetre, appearance, context) {
+  function drawingHatchPaint(layer, kind, style, pixelsPerMillimetre, appearance, siteFill = 1) {
     const { fill, color, width, lineOpacity, fillOpacity } = appearance,
-      wash = fillOpacity / 100 * (context ? context.fillOpacity / 100 : 1),
-      ink = lineOpacity / 100 * (context ? contextLineOpacity(context) : 1);
+      wash = fillOpacity * siteFill / 100,
+      ink = lineOpacity / 100;
     if (style === 'solid' || style === 'earth' || width === 0) return { fill, 'fill-opacity': wash };
     const [pitch, d, patternTransform] = hatchPatterns[style || 'earth-pattern'],
       id = `drawing-${kind}-hatch-${++hatchCount}`, defs = svgElement('defs', {}),
@@ -1618,13 +1616,13 @@ const openDrawingWorkspace = (() => {
       layers.push(concrete);
     }
     const [interiorWater, siteWater] = frame.waterlines ?? [frame.waterline];
-    for (const [d, label, kind, site] of [
-      [frame.groundline, 'Exposed ground edge', 'ground', true],
-      [interiorWater, 'Water surface', 'water', false],
-      [siteWater, 'Site water surface', 'water', true]
+    for (const [d, label, kind] of [
+      [frame.groundline, 'Exposed ground edge', 'ground'],
+      [interiorWater, 'Water surface', 'water'],
+      [siteWater, 'Site water surface', 'water']
     ]) {
       if (!d) continue;
-      const { width, color, opacity } = sectionSurfacePen(kind, site, kind === 'ground' ? widths[heaviest] : undefined);
+      const { width, color, opacity } = sectionSurfacePen(kind, kind === 'ground' ? widths[heaviest] : undefined);
       if (!width || !opacity) continue;
       const edge = markSvgLayer(svgElement('g', {}), label);
       edge.append(path(d, width, color, false, opacity));
@@ -2525,7 +2523,7 @@ const openDrawingWorkspace = (() => {
           { normal: [0, 1, 0], offset: upper - plan.foundation }
         ], paper, 'auto', false, centeredPlacement(), false, pens, {
           region, focus, cutFill: settings.cutFill, groundFill: 'none', waterFill: 'none', waterline: false, groundline: false,
-          mastHatch: settings.mastHatch && !mast && !loadPath, interiorPoche: interiorPocheOptions(), scales
+          mastHatch: settings.mastHatch && !mast && !loadPath, buriedServices: rinse, interiorPoche: interiorPocheOptions(), scales
         }),
         tile = floorView(frame, '', margin, drawingY), area = tile.children[0],
         svg = studySVG(w, h, title), sheetNumber = 'PN–SI–' + String(index + 1).padStart(2, '0');
@@ -2554,7 +2552,7 @@ const openDrawingWorkspace = (() => {
         const plain = settings.waterFill === 'none',
           waterLayer = markSvgLayer(studyMark(ground, 'g', {}), plain ? 'Water' : 'Water hatch'),
           fill = plain ? water : hatchFill(waterLayer, 'water', settings.waterFill, frame.pixelsPerMillimetre, true),
-          pen = sectionSurfacePen('water', true);
+          pen = sectionSurfacePen('water');
         for (const surface of surfaces) studyMark(waterLayer, 'polygon', { points: coordinates(surface), fill,
           'fill-opacity': plain ? contextFill * settings.hatchStyle.water.fillOpacity / 100 : 1 });
         const surfacePath = drawingWaterlinePath(surfaces.map(surface =>
@@ -2574,7 +2572,7 @@ const openDrawingWorkspace = (() => {
       }
       const gradeEdge = markSvgLayer(studyMark(ground, 'g', {}), 'Grade edge'),
         exposedPath = drawingGroundlinePath(exposed, frame.pixelsPerMillimetre),
-        groundPen = sectionSurfacePen('ground', true, projectPenWidths(frame.pens, frame.denominator)[frame.heaviest]),
+        groundPen = sectionSurfacePen('ground', projectPenWidths(frame.pens, frame.denominator)[frame.heaviest]),
         gradeStyle = { fill: 'none', stroke: groundPen.color,
           'stroke-width': groundPen.width * frame.pixelsPerMillimetre, 'stroke-opacity': groundPen.opacity };
       if (exposedPath) studyMark(gradeEdge, 'path', { d: exposedPath, ...gradeStyle, 'data-exposed-ground': '' });
@@ -2618,7 +2616,7 @@ const openDrawingWorkspace = (() => {
         // Keep projected site objects on their own adjustable layer behind the primary cut linework.
         if (district && landmarkGeometry.points.length) {
           const projected = renderProjectDrawing(landmarkGeometry, camera, [], paper, frame.denominator, false,
-            centeredPlacement(), false, landmarkPen, { region, focus }),
+            centeredPlacement(), false, landmarkPen, { region, focus, buriedServices: false }),
             projectedLayer = floorView(projected, '').children[0];
           markSvgLayer(projectedLayer, 'Projected site context');
           projectedLayer.dataset.siteLandmarks = '';
@@ -3154,7 +3152,8 @@ const openDrawingWorkspace = (() => {
               settings.pens,
               planeEditor ? { groundFill: 'none', waterFill: 'none', mastHatch: false, retainDepth: true }
                 : { sectionLens: optics, focus: lobby ? lobbyPlanFrame(lobby, includeSite) : null,
-                    cutFill: settings.cutFill, groundFill:settings.groundFill, interiorPoche: interiorPocheOptions(), retainDepth: true }
+                    cutFill: settings.cutFill, groundFill: settings.groundFill, buriedServices: !settings.planes.some(plane => plane.axis === 'vertical'),
+                    interiorPoche: interiorPocheOptions(), retainDepth: true }
             );
       // Older sheets store their pan in paper millimetres. Convert at the saved scale so
       // subsequent scale changes preserve the current crop.
