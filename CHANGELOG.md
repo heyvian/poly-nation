@@ -1,5 +1,10 @@
 # Changelog
 
+## Atrium dock waterline and section poché
+
+- Set the public atrium dock deck at the modelled canal waterline and refit its stair flights and landings. Keep summer water and winter ice clear of the finished deck surface.
+- Use the same section poché for the cut building structure and concrete canal lining. Keep individual hatches for ground, water and the enclosed mast.
+
 ## Workspace navigation and section editing
 
 - Group navigation into Design and Studies & output. Keep the shared project rail open in Massing and offer it separately in the workspaces that have their own tools.

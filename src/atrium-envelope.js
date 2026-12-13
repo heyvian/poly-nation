@@ -279,7 +279,7 @@ function canalDockStairProfile(risers) {
 
 function planCanalWaterDock(model, plan, banks) {
   const { floor, water, position: [x, z] } = plan,
-    dockLevel = Math.min(floor, water.level + 0.42), drop = floor - dockLevel,
+    dockLevel = water.level, drop = floor - dockLevel,
     risers = Math.max(1, Math.ceil(drop / 0.172)), {treads,run} = canalDockStairProfile(risers),
     segments = model.greenhouse?.approaches ?? [];
   if (floor < water.level + 0.20 || run > 23 || !segments.length) return {};
@@ -354,7 +354,7 @@ function planCanalWaterDock(model, plan, banks) {
   }
   const at = (along, across) => ground(portal.point((portal.near + along) * portal.stair.side, across)),
     a = at(0,0), b = at(1,0), angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
-  portal.fleet = fitSiteDockFleet({ at, angle, start: 0, end: portal.dockLength, edge: 1.58, water: water.level,
+  portal.fleet = fitSiteDockFleet({ at, angle, start: 0, end: portal.dockLength, edge: CANAL_MOORING_DECK.outer, water: water.level,
     wet: point => water.overlaps(point), clear: (footprint, y, height) =>
       footprint.every(p => clear(p, y, height, 0.20)) });
   return { portal, otherPortal };
@@ -544,7 +544,20 @@ function drawCanalGlassDeck(mesh, plan) {
 }
 
 const CANAL_DOCK_LANDING = { half:1.31, back:-1, front:1.50, depth:.19, railInner:.18, railOuter:1.42, guardHeight:1.05 };
+const CANAL_MOORING_DECK = { inner:0.02, outer:1.58, depth:0.20 };
 const CANAL_ATRIUM_BANK_RAIL = -.10;
+
+function canalMooringDeckRegion(plan) {
+  const portal = plan?.canalAtrium?.portal;
+  if (!portal) return null;
+  const { point, near, dockLength, stair: { side } } = portal,
+    { inner, outer } = CANAL_MOORING_DECK,
+    start = near * side, end = (near + dockLength) * side;
+  return siteDistrictRegion([[start, inner], [end, inner], [end, outer], [start, outer]].map(([along, across]) => {
+    const [x, , z] = point(along, across);
+    return [x, z];
+  }));
+}
 
 // Close small pockets where the blind end of the landing is next to the atrium
 // rim. Fit the panel to the same faceted boundary used to cut the ground floor.
@@ -750,11 +763,12 @@ function drawCanalAtriumDockStair(mesh, { point, stair }, angle, floor, metal, d
 
 function drawCanalMooringDock(mesh, plan, portal, otherPortal, winter) {
   const { point, near, dockLength, stair: { side, dockLevel } } = portal, start = near * side, stop = (near + dockLength) * side,
-    [x, , z] = point((start + stop) / 2, 0.80),
+    { inner, outer, depth } = CANAL_MOORING_DECK,
+    [x, , z] = point((start + stop) / 2, (inner + outer) / 2),
     [a, , b] = point(0, 0), [c, , d] = point(1, 0),
     angle = Math.atan2(d - b, c - a), deck = rgb('#b7a68c'), timber = rgb('#897b68'), metal = rgb('#536c68');
   mesh.mark('Site_Canal_Atrium_Dock', 'Continuous bank-side mooring dock');
-  mesh.box(x, dockLevel - 0.20, z, 1.56, 0.20, dockLength, angle, deck, true);
+  mesh.box(x, dockLevel - depth, z, outer - inner, depth, dockLength, angle, deck, true);
   for (let station = 0.25; station < dockLength; station += 0.68) {
     const at = start + side * station;
     mesh.line(point(at, 0.065, dockLevel + 0.006), point(at, 1.52, dockLevel + 0.006), timber);

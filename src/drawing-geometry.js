@@ -1229,13 +1229,15 @@ function renderDrawing(
     rasterDrawingPolygon(depth, columns, rows, trimDrawingFace(cover, clips), groundMask, null, null, 0, null, resolution);
   }
   for (const face of geometry.faces) {
-    if (!showFace(face)) continue;
+    const visibleFace = showFace(face);
+    // Canal caps remain part of the technical section at zero site context opacity.
+    if (!visibleFace && !face.canalConcrete) continue;
     readDrawingTriangle(face, projected, triangle);
     const role = face.drawingDetail?.role, site = role === 'context',
       soil = soilStyle !== 'none' && (face.ground || face.groundBed),
       waterBed = showWaterHatch && face.groundBed,
       exposedTerrain = groundline && face.exposedTerrain,
-      terrainCover = groundline && face.groundCover,
+      terrainCover = visibleFace && groundline && face.groundCover,
       concrete = face.canalConcrete || face.groundBed;
     if (soil || waterBed || exposedTerrain || terrainCover || concrete)
       for (const { plane, others, earth, paving, sectionPoint } of sectionClips) {
@@ -1258,6 +1260,7 @@ function renderDrawing(
           else paving.push(visible.map(sectionPoint).sort((a, b) => a[0] - b[0]));
         }
       }
+    if (!visibleFace) continue;
     if (face.water) {
       if (showWaterHatch && face.water !== 'surface')
         waterLevels.set(face.water, geometry.points[face.a ?? face.vertices[0]][1]);

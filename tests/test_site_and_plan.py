@@ -612,9 +612,28 @@ with serve_lab(root) as url, sync_playwright() as p:
       drawSiteFoundations(mesh, sealed, plan, false, 6, siteCanalOpening(plan));
       const count = name => mesh.groups.filter(({ layer }) => layer === name).length,
         index = mesh.groups.findIndex(({ layer }) => layer === 'Site_Canal_Atrium_Walk_On_Glass'),
-        y = mesh.glass.slice(mesh.groups[index].glass, mesh.groups[index + 1].glass).filter((_, i) => i % 10 === 1);
+        y = mesh.glass.slice(mesh.groups[index].glass, mesh.groups[index + 1].glass).filter((_, i) => i % 10 === 1),
+        surfaceCut = canalMooringDeckRegion(plan), study = siteWaterStudy(terrain, water, 1);
+      if (!surfaceCut) return false;
+      const surfaceClearsDeck = [false,true].every(winter => {
+        const canalMesh = meshBuilder();
+        addSiteWater(canalMesh, terrain, study, { showWater:true, canalDepth:6, winter, surfaceCut });
+        const group = canalMesh.groups.findIndex(g => g.layer === (winter ? 'Site canal ice' : 'Site canal water'));
+        if (group < 0) return false;
+        const vertices = canalMesh.solid.slice(canalMesh.groups[group].solid,canalMesh.groups[group + 1].solid);
+        if (!vertices.length) return false;
+        for (let i=0; i<vertices.length; i+=30) {
+          const triangle = [i,i+10,i+20].map(j => vertices.slice(j,j+3));
+          if (triangle.some(([,height]) => height !== plan.water.level)) return false;
+          const overlap = trimDrawingFace(triangle,surfaceCut.planes), [origin] = overlap;
+          if (overlap.slice(1,-1).some((p,j) => Math.abs(cross(sub(p,origin),sub(overlap[j+2],origin))[1]) > 1e-7)) return false;
+        }
+        return true;
+      });
       return canal.portal.dockLength > 12 && canal.otherPortal && canal.portal.fleet.summer.length >= 2 &&
         canal.portal.fleet.winter.length >= 2 &&
+        canal.portal.stair.dockLevel === plan.water.level && canal.otherPortal.stair.dockLevel === plan.water.level &&
+        surfaceClearsDeck &&
         canal.portal.stair.side !== canal.otherPortal.stair.side &&
         count('Site_Canal_Atrium_Public_Door') === 2 && count('Site_Canal_Atrium_Walk_Connector') === 2 &&
         count('Site_Transfer_Girders') === plan.transfers.length && y.length && y.every(level => level === y[0]);

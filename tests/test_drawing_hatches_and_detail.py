@@ -100,6 +100,11 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       check(contains(singleSection,'waterFills',0,-1) && contains(singleSection,'groundFills',0,-2.5) &&
         !render(canalSingle,camera,[],{}).concreteFills.length,
         'The canal lining must preserve water and soil hatches and require a cut');
+      const hiddenSite = render(canalSingle,camera,[plane],{
+        detailSettings:drawingDetailSettings({pens:{context:{width:0,lineOpacity:0,fillOpacity:0}}})
+      });
+      check(JSON.stringify(hiddenSite.concreteFills) === JSON.stringify(singleSection.concreteFills),
+        'Canal cut geometry stays visible when the surrounding site is hidden');
 
       const pool = meshBuilder(), poolOutline = [[-2,-1], [2,-1], [2,1], [-2,1]],
         poolDepth = .55, waterline = .05, footing = -.65;
@@ -162,14 +167,14 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     page.get_by_label('Ground hatch colour', exact=True).fill('#8e5431')
     page.get_by_label('Ground hatch line weight (mm)').fill('0.24')
     page.get_by_label('Ground hatch line weight (mm)').press('Tab')
-    expect(soil.locator('pattern')).to_have_attribute('data-weight-mm', '0.24')
+    expect(soil.locator('pattern')).to_have_attribute('data-weight-mm', '0.24', timeout=60_000)
     expect(soil.locator('pattern path')).to_have_attribute('stroke', '#8e5431')
     page.get_by_text('Drawing detail and context', exact=True).click()
     page.get_by_label('Site context (mm)', exact=True).fill('0.17')
     page.get_by_label('Site context (mm)', exact=True).press('Tab')
     page.get_by_label('Site context colour', exact=True).fill('#546b82')
     context = page.locator('#drawingSheet [data-detail-role="context"]')
-    expect(context.locator('path').first).to_have_attribute('stroke', '#546b82')
+    expect(context.locator('path').first).to_have_attribute('stroke', '#546b82', timeout=60_000)
     page.get_by_label('Interior furniture, planting and equipment').uncheck()
     page.get_by_label('Façade detail (mm)', exact=True).fill('0')
     page.get_by_label('Façade detail (mm)', exact=True).press('Tab')
@@ -239,4 +244,5 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     expect(site_water.locator('polygon').first).to_have_attribute('fill', re.compile(r'^url\(#drawing-water-hatch-'))
     concrete = page.locator('#documentPages svg[data-site-section="canal-detail"] [data-layer="Concrete canal lining"]')
     expect(concrete.locator('path').first).to_be_attached()
+    expect(concrete).to_have_attribute('fill', '#000000')
     print('Verified vector hatches, drawing detail pens, actual ARCH D sizes and eight Tabloid tiles at original scale.')

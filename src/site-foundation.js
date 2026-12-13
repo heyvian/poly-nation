@@ -1268,7 +1268,7 @@ function siteFoundationAxo(model, plan, surface, canalDepth, registration, attra
           bounds = { minX: Math.min(ax, bx), maxX: Math.max(ax, bx), minZ: Math.min(az, bz), maxZ: Math.max(az, bz) };
         return siteBankOpenings({ ...bank, line }, cutsAt(bounds).map(({ planes }) => planes));
       });
-    addSiteWater(mesh, plan.terrain, { faces, banks }, { showWater: true, canalDepth });
+    addSiteWater(mesh, plan.terrain, { faces, banks }, { showWater: true, canalDepth, surfaceCut: canalMooringDeckRegion(plan) });
   }
   drawSiteFoundations(mesh, model, plan, false, canalDepth, siteCanalOpening(plan));
   if (registration) {

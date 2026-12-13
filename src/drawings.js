@@ -157,6 +157,7 @@ const openDrawingWorkspace = (() => {
     waterFill: 'none',
     hatchStyle: drawingHatchSettings(),
     groundCutLine: { width: null, color: '#000000', opacity: 100 },
+    cutPoche: { color: '#000000', opacity: 100 },
     source: 'massing',
     craneRunway: 'design',
     craneBearing: null,
@@ -273,6 +274,7 @@ const openDrawingWorkspace = (() => {
           color: paintHex(saved.groundCutLine?.color) || '#000000',
           opacity: drawingOpacity(saved.groundCutLine?.opacity)
         },
+        cutPoche: { color: paintHex(saved.cutPoche?.color) || '#000000', opacity: drawingOpacity(saved.cutPoche?.opacity) },
         siteTerrain: typeof saved.siteTerrain === 'boolean' ? saved.siteTerrain : saved.showSite === true ? true : null,
         siteExtent: ['parcel','district'].includes(saved.siteExtent) ? saved.siteExtent : 'building',
         siteContextStrength: Number.isFinite(saved.siteContextStrength) ? clamp(saved.siteContextStrength, 0, 100) : 55,
@@ -733,8 +735,9 @@ const openDrawingWorkspace = (() => {
     $('centerDrawing').disabled = Boolean(settings.detail);
     $('centerDrawing').title = settings.view === 'aligned' && selectedLobby(currentPlane())
       ? 'Centre the shared lobby at the current scale' : 'Centre on the mast at the current scale';
-    $('drawingCutFillField').hidden = Boolean(settings.detail || settings.document);
-    $('drawingCutFill').disabled = !currentPlane() && !allPlans();
+    const siteSections = settings.document === 'site-sections';
+    $('drawingCutFillField').hidden = Boolean(settings.document) && !siteSections;
+    $('drawingCutFill').disabled = !siteSections && !settings.detail && !currentPlane() && !allPlans();
     $('drawingCutFill').checked = settings.cutFill;
     syncSectionView();
   }
@@ -824,6 +827,9 @@ const openDrawingWorkspace = (() => {
   function sheetInk(paper) {
     return dot(rgb(paper), [0.21, 0.72, 0.07]) < 0.45 ? '#ebeee8' : '#243c30';
   }
+  function sectionPoche() {
+    return { fill: settings.cutFill ? settings.cutPoche.color : 'none', 'fill-opacity': settings.cutPoche.opacity / 100 };
+  }
 
   // Relate the 1:25 dock section to its service routes, fitting studies and reference loads.
   function renderConnectionSheet(paper) {
@@ -842,7 +848,7 @@ const openDrawingWorkspace = (() => {
       penWidths = projectPenWidths(settings.pens, denominator),
       thin = Math.min(...penWidths) * millimetres,
       thick = Math.max(...penWidths) * millimetres;
-    const cutMaterial = markSvgLayer(svgElement('g', {}), 'Cut materials'),
+    const cutMaterial = markSvgLayer(svgElement('g', sectionPoche()), 'Cut materials'),
       connections = markSvgLayer(svgElement('g', {}), 'Connection linework'),
       services = markSvgLayer(svgElement('g', {}), 'Service routes'),
       fittings = markSvgLayer(svgElement('g', {}), 'Fitting elevations'),
@@ -850,7 +856,6 @@ const openDrawingWorkspace = (() => {
         svgElement('g', { fill: ink, 'font-family': 'system-ui, sans-serif' }),
         'Dimensions and notes'
       );
-    const palette = { concrete: '#b8b9aa', steel: '#6d8e85', timber: '#b89568' };
     function emit(group, kind, attributes, text) {
       const element = svgElement(kind, attributes);
       if (text !== undefined) element.textContent = text;
@@ -885,7 +890,7 @@ const openDrawingWorkspace = (() => {
     }
     function cut(x, y, w, h, material) {
       emit(cutMaterial, 'rect', { x: px(x), y: py(y), width: w * scale, height: h * scale,
-        fill: palette[material], 'fill-opacity': 0.22, stroke: ink, 'stroke-width': thick });
+        'data-cut-material': material, stroke: ink, 'stroke-width': thick });
     }
     function service(points, kind) {
       const serviceInk = { power: '#b57847', water: '#43848c', drain: '#536c86' };
@@ -1211,22 +1216,26 @@ const openDrawingWorkspace = (() => {
   allDrawingInk.swatch.id = 'drawingInkColor';
   $('drawingInkPicker').append(allDrawingInk.control, allDrawingInk.panel);
 
-  const groundCutWidth = $('drawingGroundCutWidth');
-  const groundCutInk = drawingColourPicker('Ground cut line colour', {
-    getColor: () => settings.groundCutLine.color,
-    setColor: value => {
-      settings.groundCutLine.color = value;
-      queueDrawing();
-    },
-    getOpacity: () => settings.groundCutLine.opacity,
-    setOpacity: value => {
-      settings.groundCutLine.opacity = value;
-      queueDrawing();
-    },
-    opacityLabel: 'Ground cut line opacity (%)'
-  });
+  function cutColourPicker(label, setting) {
+    return drawingColourPicker(label + ' colour', {
+      getColor: () => settings[setting].color,
+      setColor: value => {
+        settings[setting].color = value;
+        queueDrawing();
+      },
+      getOpacity: () => settings[setting].opacity,
+      setOpacity: value => {
+        settings[setting].opacity = value;
+        queueDrawing();
+      },
+      opacityLabel: label + ' opacity (%)'
+    });
+  }
+  const groundCutWidth = $('drawingGroundCutWidth'), groundCutInk = cutColourPicker('Ground cut line', 'groundCutLine'),
+    pochePicker = cutColourPicker('Section poché', 'cutPoche');
   $('drawingGroundCutInk').append(groundCutInk.control);
   $('drawingGroundCutLineControls').append(groundCutInk.panel);
+  $('drawingCutPoche').append(pochePicker.control, pochePicker.panel);
   groundCutWidth.onchange = () => {
     if (groundCutWidth.validity.badInput) return;
     settings.groundCutLine.width = Number.isFinite(groundCutWidth.valueAsNumber)
@@ -1306,6 +1315,7 @@ const openDrawingWorkspace = (() => {
   function syncHatchFields() {
     groundCutWidth.value = settings.groundCutLine.width ?? '';
     groundCutInk.sync();
+    pochePicker.sync();
     for (const [kind, { select, pickers, weight, weightLabel, appearance }] of Object.entries(hatchFields)) {
       const mode = settings[kind + 'Fill'];
       select.value = mode;
@@ -1460,12 +1470,12 @@ const openDrawingWorkspace = (() => {
       const fill = hatchFill(service, 'mast', settings.mastFill, frame.pixelsPerMillimetre);
       for (const d of frame.mastFills) service.append(svgElement('path', { d, fill, 'fill-rule': 'nonzero' }));
     }
-    const layers = [colorLayer, ...[ground, water].filter(layer => layer.hasChildNodes())];
+    const layers = [colorLayer, ...[ground, water].filter(layer => layer.hasChildNodes())],
+      poche = sectionPoche();
     if (frame.concreteFills?.length) {
-      const pen = settings.drawingDetails.pens.context,
-        width = (pen.width ?? DRAWING_DETAIL_PENS.context.width) * frame.pixelsPerMillimetre,
-        concrete = markSvgLayer(svgElement('g', { fill: '#d1d5d2', 'fill-opacity': pen.fillOpacity / 100,
-          stroke: pen.color, 'stroke-opacity': pen.lineOpacity / 100, 'stroke-width': width, 'stroke-linejoin': 'round' }),
+      const concrete = markSvgLayer(svgElement('g', { ...poche, stroke: lineColors[heaviest],
+        'stroke-opacity': lineOpacities[heaviest], 'stroke-width': widths[heaviest] * frame.pixelsPerMillimetre,
+        'stroke-linejoin': 'round' }),
           'Concrete canal lining');
       for (const d of frame.concreteFills) concrete.append(svgElement('path', { d, 'fill-rule': 'nonzero' }));
       layers.push(concrete);
@@ -1555,14 +1565,13 @@ const openDrawingWorkspace = (() => {
       if (layer.hasChildNodes()) layers.push(layer);
     }
     if (frame.cutFills.length) {
-      const fill = markSvgLayer(svgElement('g', { fill: '#000000' }), 'Cut fill');
+      const fill = markSvgLayer(svgElement('g', poche), 'Cut fill');
       for (const d of frame.cutFills) fill.append(svgElement('path', { d, 'fill-rule': 'nonzero' }));
       layers.push(fill);
     }
     for (const [role, paths] of Object.entries(frame.detailCutFills ?? {})) {
       if (!paths.length) continue;
-      const fill = markSvgLayer(svgElement('g', { fill: '#000000',
-        'fill-opacity': settings.drawingDetails.pens[role].fillOpacity / 100 }), DRAWING_DETAIL_PENS[role].label + ' cut fill');
+      const fill = markSvgLayer(svgElement('g', poche), DRAWING_DETAIL_PENS[role].label + ' cut fill');
       for (const d of paths) fill.append(svgElement('path', { d, 'fill-rule': 'nonzero' }));
       layers.push(fill);
     }
@@ -2373,7 +2382,7 @@ const openDrawingWorkspace = (() => {
           { normal: along, offset: longitudinalOffset + to }, { normal: along, offset: longitudinalOffset + from, flip: true },
           { normal: [0, 1, 0], offset: upper - plan.foundation }
         ], paper, 'auto', false, centeredPlacement(), false, pens, {
-          region, focus, cutFill: true, groundFill: 'none', waterFill: 'none', waterline: false, groundline: false,
+          region, focus, cutFill: settings.cutFill, groundFill: 'none', waterFill: 'none', waterline: false, groundline: false,
           mastHatch: settings.mastHatch && !mast && !loadPath, scales
         }),
         tile = floorView(frame, '', margin, drawingY), area = tile.children[0],
@@ -2579,10 +2588,11 @@ const openDrawingWorkspace = (() => {
         (surfaces.length ? `  ·  District study water level ${(plan.water.level + plan.terrain.datum).toFixed(2)} m` : '');
       const key = [['Heavy line', '#3b5c51', 'Cut construction'], ['Fine line', '#797f79', 'Projection behind the cut'],
         ...(surfaces.length ? [['Fill', water, 'Water']] : []),
-        ...(frame.concreteFills.length ? [['Fill', '#d1d5d2', 'Concrete lining · schematic invert']] : [])];
-      for (const [i, [kind, color, label]] of key.entries()) {
+        ...(frame.concreteFills.length ? [[settings.cutFill ? 'Fill' : 'Fine line', settings.cutPoche.color,
+          'Concrete lining · schematic invert', settings.cutPoche.opacity / 100]] : [])];
+      for (const [i, [kind, color, label, fillOpacity = 1]] of key.entries()) {
         const x = margin + i * 195, y = h - 53;
-        if (kind === 'Fill') studyMark(svg, 'rect', { x, y: y - 7, width: 16, height: 8, fill: color });
+        if (kind === 'Fill') studyMark(svg, 'rect', { x, y: y - 7, width: 16, height: 8, fill: color, 'fill-opacity': fillOpacity });
         else studyMark(svg, 'line', { x1: x, x2: x + 16, y1: y - 2, y2: y - 2,
           stroke: color, 'stroke-width': kind === 'Heavy line' ? 2.5 : 1 });
         text(x + 22, y, label, 11.5);
