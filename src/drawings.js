@@ -20,6 +20,7 @@ const openDrawingWorkspace = (() => {
     clip = document.createElementNS(svgNS, 'clipPath'),
     clipRect = document.createElementNS(svgNS, 'rect'),
     drawingArea = document.createElementNS(svgNS, 'g'),
+    planeOverlay = document.createElementNS(svgNS, 'g'),
     content = document.createElementNS(svgNS, 'g'),
     floorTiles = document.createElementNS(svgNS, 'g'),
     paperLayer = document.createElementNS(svgNS, 'g'),
@@ -69,13 +70,16 @@ const openDrawingWorkspace = (() => {
   clip.id = 'drawingSheetClip';
   clip.append(clipRect);
   drawingArea.setAttribute('clip-path', 'url(#drawingSheetClip)');
+  planeOverlay.id = 'drawingPlaneOverlay';
+  planeOverlay.setAttribute('clip-path', 'url(#drawingSheetClip)');
+  planeOverlay.setAttribute('hidden', '');
   markSvgLayer(paperLayer, 'Paper');
   markSvgLayer(content, 'Artwork');
   markSvgLayer(floorTiles, 'Floor plans');
   markSvgLayer(footer, 'Title and scale');
   content.append(sheetArtwork, floorTiles);
   drawingArea.append(content);
-  sheet.append(clip, paperLayer, drawingArea, footer);
+  sheet.append(clip, paperLayer, drawingArea, planeOverlay, footer);
   document.head.append(pageStyle);
   for (const scale of selectableScales)
     $('drawingScale').add(new Option(`1:${scale}`, String(scale)));
@@ -129,6 +133,7 @@ const openDrawingWorkspace = (() => {
     sectionLens: 35,
     perspectiveFade: 55,
     cutFill: true,
+    planeGumball: false,
     groundFill: '',
     waterFill: 'none',
     hatchStyle: drawingHatchSettings(),
@@ -183,7 +188,8 @@ const openDrawingWorkspace = (() => {
     finishDrawing,
     printPreparation = null,
     placing = false,
-    drag = null;
+    drag = null,
+    planeDrag = null;
   function readDrawingSettings(saved) {
     if (Array.isArray(saved?.planes)) {
       const previousElevation = ['front', 'side'].includes(saved.view),
@@ -212,6 +218,7 @@ const openDrawingWorkspace = (() => {
         sectionLens: clamp(Number(saved.sectionLens) || 35, 8, 200),
         perspectiveFade: Number.isFinite(saved.perspectiveFade) ? clamp(saved.perspectiveFade, 0, 100) : 55,
         cutFill: saved.cutFill !== false,
+        planeGumball: saved.planeGumball === true,
         groundFill: saved.groundFill === 'earth' ? 'solid' :
           Object.hasOwn(DRAWING_HATCHES.ground.styles, saved.groundFill) ? saved.groundFill : '',
         waterFill: Object.hasOwn(DRAWING_HATCHES.water.styles, saved.waterFill) ? saved.waterFill : 'none',
@@ -472,6 +479,7 @@ const openDrawingWorkspace = (() => {
     }
     sheet.style.setProperty('--drawing-paper-width', width + 'in');
     sheet.style.setProperty('--drawing-paper-height', height + 'in');
+    drawPlaneGumball();
   }
   function saveDrawing() {
     try {
@@ -966,7 +974,7 @@ const openDrawingWorkspace = (() => {
 
   function renderProjectDrawing(geometry, camera, planes, paper, scale, glazing, placement, hybrid, pens, options) {
     return renderDrawing(geometry, camera, planes, paper, scale, glazing, placement, hybrid, pens,
-      { detailSettings: settings.drawingDetails, waterFill: settings.waterFill, ...options });
+      { detailSettings: settings.drawingDetails, waterFill: settings.waterFill, retainDepth: false, ...options });
   }
 
   const hatchFields = Object.fromEntries(Object.entries(DRAWING_HATCHES).map(([kind, spec]) => {
@@ -1414,10 +1422,11 @@ const openDrawingWorkspace = (() => {
           far = Math.max(far,y);
         }
         if (!floors.has(floor)) floors.set(floor,[]);
-        floors.get(floor).push({slot,drawing});
+        floors.get(floor).push(slot);
       }
       const capacity = Math.max(...[...floors.values()].map(floor=>floor.length));
-      measured = {model,materialSignature,mode:settings.mode,floors,capacity,
+      // Keep the inventory and common fit, so other floors can build their meshes on demand.
+      measured = {model,materialSignature,mode:settings.mode,floors,capacity,balconies,
         length:rightEdge-left,breadth:far-near,centre:[(left+rightEdge)/2,(near+far)/2]};
     }
     const {floors,capacity,length,breadth,centre} = measured,
@@ -1446,7 +1455,7 @@ const openDrawingWorkspace = (() => {
     const { paper,width,height,grid,centre,denominator } = set,
       { columns,rows,region,upright } = grid,
       margin = moduleFloorMargin, top = moduleFloorTop, gap = moduleFloorGap,
-      floor = moduleSheetFloor(members[0].slot), title = `${moduleFloorName(floor,model)} · Module cut plans`,
+      floor = moduleSheetFloor(members[0]), title = `${moduleFloorName(floor,model)} · Module cut plans`,
       ink = sheetInk(settings.pens.paper),
       annotations = markSvgLayer(svgElement('g',{fill:ink,'font-family':'system-ui, sans-serif'}),'Title and scale');
     function printLabel(group,value,x,y,size,weight=400) {
@@ -1465,8 +1474,9 @@ const openDrawingWorkspace = (() => {
     drawScaleIndicator(scaleBar,denominator,width-margin,height-margin,ink,null);
     annotations.append(scaleBar);
 
-    const regions = members.map(({slot,drawing},i)=>{
-      const { right,up } = orbitBasis(drawing.camera),
+    const regions = members.map((slot,i)=>{
+      const drawing = modulePlanGeometry(model,slot,set.measured.balconies),
+        { right,up } = orbitBasis(drawing.camera),
         [cx,,cz] = drawing.anchor.map((coordinate,axis)=>coordinate+right[axis]*centre[0]+up[axis]*centre[1]),
         view = upright ? { ...drawing,camera:{ ...drawing.camera,az:drawing.camera.az+Math.PI/2 } } : drawing,
         frame = renderModulePlanFrame(view,paper,denominator,region,{x:cx,y:cz}),
@@ -1480,7 +1490,8 @@ const openDrawingWorkspace = (() => {
       printLabel(label,heading,labelX,labelY,labelSize(heading),650);
       if (!slot.pod)
         printLabel(label,drawing.plan.roomName,labelX,labelY+14,Math.min(10,labelSize(drawing.plan.roomName)));
-      return { source:area, makeFills:frame.exportFills, label, placement:`translate(${x} ${y})`,
+      const fills = frame.exportFills?.();
+      return { source:area, makeFills:() => fills, label, placement:`translate(${x} ${y})`,
         crop:svgElement('rect',{x:frame.margin,y:frame.margin,width:region.width-2*frame.margin,height:frame.drawingHeight}) };
     });
     const tile = vectorPage(paper,{width,height,denominator},title,settings.pens.paper,annotations,regions);
@@ -1566,7 +1577,7 @@ const openDrawingWorkspace = (() => {
             centeredPlacement(),
             hybrid,
             settings.pens,
-            { washLightness: colourOnly ? 0.08 : 0.49, scales: LOBBY_DRAWING_SCALES }
+            { washLightness: colourOnly ? 0.08 : 0.49, scales: LOBBY_DRAWING_SCALES, retainDepth: true }
           ),
           tile = floorView(frame, title, 0, 0, true, { colourOnly, mapBasis: null }),
           [, area, , indicator] = tile.children;
@@ -1608,13 +1619,14 @@ const openDrawingWorkspace = (() => {
         for (const { point, label } of labels) {
           const x = frame.originX + dot(point, frame.basis.right) * frame.scale,
             y = frame.originY - dot(point, frame.basis.up) * frame.scale,
-            depth = frame.depth[Math.floor(y) * width + Math.floor(x)];
+            depth = frame.depthAt(x, y);
           // Suppress a label if the other side of the lounge hides that patch of floor in an axo.
           if (depth - dot(point, frame.basis.back) > 0.08) continue;
           const note = svgElement('text', { x, y });
           note.textContent = label;
           roomLabels.append(note);
         }
+        frame.depth = null;
         if (roomLabels.hasChildNodes()) area.append(roomLabels);
         tile.append(header);
         const filename = () => drawingFileName(['lobby-'+view,caption,'level-'+(hub.f+1),index+1],denominator)+'.svg';
@@ -2445,14 +2457,21 @@ const openDrawingWorkspace = (() => {
   function render(revision) {
     timer = 0;
     if (!sourceModel || panel.hidden) return;
-    phase3Pages = [];
+    // Release superseded frames before allocating the buffers for the new sheet.
+    rendered = null;
+    lobbyPages = sitePages = cranePages = phase3Pages = [];
+    $('documentPages').replaceChildren();
     modulePage = null;
     if (settings.document !== 'module-plans' || settings.modulePlanLayout !== 'floor') moduleFloorSet = null;
+    if (settings.document || settings.detail) {
+      geometry = null;
+      sheetArtwork.replaceChildren();
+      floorTiles.replaceChildren();
+    }
     if (settings.document === 'cranes') {
       $('drawingDocumentStage').scrollTop = 0;
       return renderCraneDocument(revision);
     }
-    cranePages = [];
     const paper = paperDimensions();
     try {
       if (settings.document) {
@@ -2499,6 +2518,7 @@ const openDrawingWorkspace = (() => {
         craneBearing = settings.craneBearing ?? (caterpillar ? craneTravelPreview().craneBearing : state.craneBearing),
         mode = `${settings.source}/${settings.mode}/${settings.modulePlans}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}/${settings.siteExtent}`;
       if (!settings.detail && (!geometry || renderedGeometryMode !== mode)) {
+        geometry = null;
         const view = {
           ...state,
           inspect: 0,
@@ -2559,7 +2579,8 @@ const openDrawingWorkspace = (() => {
               settings.mode !== 'linework',
               settings.pens,
               { sectionLens: optics, focus: lobby ? lobbyPlanFrame(lobby, includeSite) : null,
-                cutFill: settings.cutFill, groundFill:settings.groundFill }
+                cutFill: settings.cutFill, groundFill:settings.groundFill, retainDepth: true,
+                uncutFrame: settings.planeGumball && planeEditingView() }
             );
       // Older sheets store their pan in paper millimetres. Convert at the saved scale so
       // subsequent scale changes preserve the current crop.
@@ -2665,12 +2686,24 @@ const openDrawingWorkspace = (() => {
       finishDrawing = null;
       $('phase3DrawingStatus').textContent = phase3Pages.length
         ? 'Generate the packet again to include your changes.' : 'Generate the packet to preview or print the sheets.';
-      phase3Pages = [];
+      rendered = geometry = null;
+      modulePage = moduleFloorSet = null;
+      lobbyPages = sitePages = cranePages = phase3Pages = [];
+      sheetArtwork.replaceChildren();
+      floorTiles.replaceChildren();
       $('documentPages').replaceChildren();
       generatePhase3Button.disabled = !sourceModel || $('phase3EvidenceFiles').disabled;
       return;
     }
-    finishDrawing ??= appWork.begin('Preparing drawings…');
+    finishDrawing ??= appWork.begin('Preparing drawings…', () => {
+      if (!settings.document) return sheet.getBoundingClientRect().height ? sheet : paperFrame;
+      const stage = $('drawingDocumentStage');
+      const visible = [...$('documentPages').querySelectorAll('.drawing-sheet')].find(page => {
+        const bounds = page.getBoundingClientRect(), viewport = stage.getBoundingClientRect();
+        return bounds.bottom > viewport.top && bounds.top < viewport.bottom;
+      });
+      return visible ?? stage;
+    });
     timer = setTimeout(renderPending, 45);
   }
   async function renderPending() {
@@ -2699,6 +2732,9 @@ const openDrawingWorkspace = (() => {
     clearPrintOutput();
     paperObserver.disconnect();
     stopPlacing();
+    finishPlaneDrag(false);
+    planeOverlay.setAttribute('hidden', '');
+    planeControls.removeAttribute('transform');
     drag = null;
     sourceModel = geometry = rendered = null;
     modulePage = moduleFloorSet = null;
@@ -2744,6 +2780,7 @@ const openDrawingWorkspace = (() => {
     placing = false;
     $('placeDrawingPlane').setAttribute('aria-pressed', 'false');
     sheet.dataset.placing = 'false';
+    drawPlaneGumball();
   }
   function syncPenScaleNote(denominator) {
     const pens = settings.pens;
@@ -3026,6 +3063,7 @@ const openDrawingWorkspace = (() => {
         return row;
       })
     );
+    syncPlaneGumball();
     if (!plane) return;
     $('drawingPlaneAxis').value = plane.axis;
     $('drawingAngleField').hidden = plane.axis !== 'vertical';
@@ -3044,6 +3082,7 @@ const openDrawingWorkspace = (() => {
   $('drawingView').onchange = (event) => {
     settings.view = event.target.value;
     syncCompass();
+    syncPlaneGumball();
     queueDrawing();
   };
   $('drawingOrbit').oninput = (event) => {
@@ -3392,17 +3431,20 @@ const openDrawingWorkspace = (() => {
     $('drawingLobbyCut').value = '';
     queueDrawing();
   };
-  function movePlane(value) {
-    const plane = currentPlane();
+  function setPlaneOffset(plane, value) {
     if (Number.isFinite(value)) {
       const [min, max] = offsetLimits(plane);
       plane.offset = Math.round(clamp(value, min, max) * 10) / 10;
       if (plane.axis === 'vertical' && plane.lobbyKey && plane.offset !== 0) {
         plane.angle = planeAngle(plane);
         delete plane.lobbyKey;
-        $('drawingLobbyCut').value = '';
       }
     }
+  }
+  function movePlane(value) {
+    const plane = currentPlane();
+    setPlaneOffset(plane, value);
+    if (!plane.lobbyKey) $('drawingLobbyCut').value = '';
     syncOffset(plane);
     queueDrawing();
   }
@@ -3432,12 +3474,14 @@ const openDrawingWorkspace = (() => {
     settings.view = 'aligned';
     $('drawingView').value = settings.view;
     syncCompass();
+    syncPlaneGumball();
     queueDrawing();
   };
   $('placeDrawingPlane').onclick = () => {
     placing = !placing;
     $('placeDrawingPlane').setAttribute('aria-pressed', String(placing));
     sheet.dataset.placing = String(placing);
+    drawPlaneGumball();
     showStatus();
   };
   panel.addEventListener('keydown', (event) => {
@@ -3486,6 +3530,222 @@ const openDrawingWorkspace = (() => {
       sheet.getScreenCTM().inverse()
     );
   }
+
+  const planeControls = studyMark(planeOverlay, 'g', {}),
+    planeFace = studyMark(planeControls, 'path', { class: 'drawing-plane-face' }),
+    planeTrace = studyMark(planeControls, 'path', { class: 'drawing-plane-trace' }),
+    planeDirection = studyMark(planeControls, 'path', { class: 'drawing-plane-direction' }),
+    planeHandles = Object.fromEntries([
+      ['move', 'M-6 0H6 M-3 -3l-3 3 3 3 M3 -3l3 3-3 3'],
+      ['rotate', 'M5 -1A5.5 5.5 0 1 0 2 5 M2 -4l3 3 3-3']
+    ].map(([action, d]) => {
+      const handle = studyMark(planeControls, 'g', { 'data-plane-handle': action, role: 'slider', tabindex: 0 });
+      studyMark(handle, 'circle', { r: 19, class: 'drawing-plane-handle-hit' });
+      studyMark(handle, 'circle', { r: 11, class: 'drawing-plane-handle-body' });
+      studyMark(handle, 'path', { d, class: 'drawing-plane-handle-icon' });
+      handle.addEventListener('pointerdown', event => startPlaneDrag(event, action, handle));
+      handle.addEventListener('keydown', event => nudgePlane(event, action));
+      return [action, handle];
+    }));
+  const planeEditButtons = {
+    plan: $('editDrawingPlaneInPlan'),
+    elevation: $('editDrawingPlaneInElevation')
+  };
+  const planeEditingView = () =>
+    !settings.document && !settings.detail && Boolean(currentPlane()) &&
+    (settings.view === 'plan' || settings.view === 'elevation') && !allPlans();
+
+  function syncPlaneGumball() {
+    const plane = currentPlane(), enabled = settings.planeGumball;
+    $('drawingPlaneGumballField').hidden = !plane || Boolean(settings.detail);
+    $('drawingPlaneGumball').checked = enabled;
+    $('drawingPlaneGumballViews').hidden = !enabled;
+    for (const [view, button] of Object.entries(planeEditButtons))
+      button.setAttribute('aria-pressed', String(settings.view === view && !allPlans()));
+    const hint = $('drawingPlaneGumballHint');
+    hint.hidden = !enabled;
+    hint.textContent = !planeEditingView() ? 'Choose plan or elevation to position the cut.'
+      : plane.axis === 'horizontal' ? settings.view === 'plan'
+        ? 'Switch to elevation to move this floor cut.'
+        : 'Drag the handle up or down to set the cut height.'
+      : settings.view === 'plan' ? 'Drag the arrow to move the cut or drag the arc to turn it.'
+        : 'Drag to move the cut. Drag the arc left or right to turn it around the vertical axis.';
+    drawPlaneGumball();
+  }
+  $('drawingPlaneGumball').onchange = event => {
+    settings.planeGumball = event.target.checked;
+    stopPlacing();
+    syncPlaneGumball();
+    if (planeEditingView()) queueDrawing();
+    else saveDrawing();
+  };
+  for (const [view, button] of Object.entries(planeEditButtons)) button.onclick = () => {
+    settings.view = view;
+    if (view === 'plan') settings.planSheet = 'single';
+    stopPlacing();
+    syncSettings();
+    queueDrawing();
+  };
+
+  function planeGumballPose(plane, frame, pivot) {
+    const { basis: { right, up, back }, scale, originX, originY, width, margin, drawingHeight } = frame,
+      normal = normalFor(plane), height = planeHeight(plane), vertical = plane.axis === 'vertical',
+      project = point => [originX + scale * dot(point, right), originY - scale * dot(point, up)],
+      across = (width / 2 - originX) / scale, rise = (originY - margin - drawingHeight / 2) / scale,
+      middle = right.map((value, i) => value * across + up[i] * rise),
+      signedDistance = height - dot(middle, normal);
+    pivot ??= middle.map((value, i) => value + signedDistance * normal[i]);
+    const u = vertical ? [-normal[2], 0, normal[0]] : [1, 0, 0],
+      v = vertical ? [0, 1, 0] : [0, 0, 1],
+      span = Math.min(width - 2 * margin, drawingHeight) * 0.43 / scale,
+      corner = (a, b) => project(pivot.map((value, i) => value + span * (a * u[i] + b * v[i]))),
+      corners = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)],
+      projectedNormal = [dot(normal, right), -dot(normal, up)],
+      visibleNormal = Math.hypot(...projectedNormal);
+    return {
+      pivot, center: project(pivot), corners, normal, visibleNormal,
+      face: Math.abs(dot(normal, back)) > 0.045,
+      moveAxis: visibleNormal < 0.18 ? [1, 0] : projectedNormal.map(value => value / visibleNormal)
+    };
+  }
+
+  function drawPlaneGumball() {
+    const plane = planeDrag?.preview ?? currentPlane(), frame = planeDrag?.frame ?? rendered;
+    const visible = settings.planeGumball && planeEditingView() && !placing && !panel.hidden && frame?.basis;
+    planeOverlay.toggleAttribute('hidden', !visible);
+    if (!visible) return;
+    const matrix = sheet.getScreenCTM(), screenScale = matrix && Math.hypot(matrix.a, matrix.b);
+    if (!screenScale) return;
+    const pivot = planeDrag?.action === 'move' ? planeDrag.pivot.map((value, i) =>
+      value + (plane.offset - planeDrag.plane.offset) * planeDrag.normal[i]) : planeDrag?.pivot;
+    const { center: [x, y], corners, face, moveAxis: [dx, dy], visibleNormal } =
+        planeGumballPose(plane, frame, pivot),
+      units = 1 / screenScale, sign = plane.flip ? 1 : -1,
+      line = points => points.map(point => point.join(' ')).join('L'),
+      [[ax, ay], [bx, by]] = corners,
+      useDiagonal = corners.reduce((best, point) =>
+        Math.hypot(point[0] - ax, point[1] - ay) > Math.hypot(best[0] - ax, best[1] - ay) ? point : best, [bx, by]);
+    planeFace.setAttribute('d', face ? 'M' + line(corners) + 'Z' : '');
+    planeTrace.setAttribute('d', face ? '' : 'M' + line([[ax, ay], useDiagonal]));
+    planeDirection.setAttribute('d', visibleNormal < 0.18 ? '' : 'M' + line([[x, y], [x + dx * 27 * units * sign, y + dy * 27 * units * sign]]));
+    const move = planeHandles.move, rotate = planeHandles.rotate,
+      vertical = plane.axis === 'vertical', [min, max] = offsetLimits(plane),
+      heading = Math.atan2(dy, dx) * 180 / Math.PI;
+    move.toggleAttribute('hidden', !vertical && settings.view === 'plan');
+    rotate.toggleAttribute('hidden', !vertical);
+    move.setAttribute('transform', `translate(${x} ${y}) scale(${units}) rotate(${heading})`);
+    move.setAttribute('aria-label', vertical
+      ? visibleNormal < 0.18 ? 'Move the cut in depth' : 'Move the cut plane' : 'Move the cut height');
+    move.setAttribute('aria-valuemin', min);
+    move.setAttribute('aria-valuemax', max);
+    move.setAttribute('aria-valuenow', plane.offset);
+    move.setAttribute('aria-valuetext', `${plane.offset} metres`);
+    const [rx, ry] = settings.view === 'plan' ? [-dy * 44, dx * 44] : [42, -31];
+    rotate.setAttribute('transform', `translate(${x + rx * units} ${y + ry * units}) scale(${units})`);
+    rotate.setAttribute('aria-label', 'Rotate the vertical cut plane');
+    rotate.setAttribute('aria-valuemin', 0);
+    rotate.setAttribute('aria-valuemax', 359);
+    rotate.setAttribute('aria-valuenow', mod(Math.round(planeAngle(plane)), 360));
+    rotate.setAttribute('aria-valuetext', `${mod(Math.round(planeAngle(plane)), 360)} degrees`);
+  }
+
+  function rotatedCut(plane, pivot, angle) {
+    const turn = { ...plane, angle: mod(Math.round(angle), 360) };
+    if (turn.angle !== planeAngle(plane)) {
+      delete turn.lobbyKey;
+      setPlaneOffset(turn, dot(normalFor(turn), pivot));
+    }
+    return turn;
+  }
+
+  function commitPlaneEdit(plane, preview) {
+    if (plane.offset === preview.offset && planeAngle(plane) === planeAngle(preview)) return false;
+    if (!preview.lobbyKey) {
+      delete plane.lobbyKey;
+      $('drawingLobbyCut').value = '';
+    }
+    Object.assign(plane, preview);
+    $('drawingPlaneAngle').value = Math.round(planeAngle(plane));
+    syncOffset(plane);
+    queueDrawing();
+    return true;
+  }
+
+  function startPlaneDrag(event, action, handle) {
+    if (event.button !== 0 || timer || drag || planeDrag || !rendered?.basis || !planeEditingView()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const plane = currentPlane(), frame = rendered, pose = planeGumballPose(plane, frame);
+    planeDrag = {
+      ...pose, action, plane, frame, id: event.pointerId, start: sheetPoint(event),
+      startAngle: planeAngle(plane), screenScale: Math.hypot(sheet.getScreenCTM().a, sheet.getScreenCTM().b),
+      preview: { ...plane }
+    };
+    handle.focus({ preventScroll: true });
+    sheet.setPointerCapture(event.pointerId);
+    planeOverlay.dataset.dragging = 'true';
+    exportButton.disabled = printButton.disabled = true;
+  }
+
+  function updatePlaneDrag(event) {
+    const edit = planeDrag, at = sheetPoint(event), dx = at.x - edit.start.x, dy = at.y - edit.start.y;
+    if (edit.action === 'move') {
+      const [nx, ny] = edit.moveAxis, projection = edit.visibleNormal < 0.18 ? 1 : edit.visibleNormal;
+      edit.preview = { ...edit.plane };
+      setPlaneOffset(edit.preview, edit.plane.offset + (dx * nx + dy * ny) / (projection * edit.frame.scale));
+    } else {
+      let angle = edit.startAngle + dx * edit.screenScale;
+      if (settings.view === 'plan') {
+        const [x, y] = edit.center, { right, up } = edit.frame.basis;
+        const azimuth = point => {
+          const across = point.x - x, rise = y - point.y;
+          return Math.atan2(right[2] * across + up[2] * rise, right[0] * across + up[0] * rise);
+        };
+        angle = edit.startAngle + (azimuth(at) - azimuth(edit.start)) * 180 / Math.PI;
+      }
+      if (event.shiftKey) angle = Math.round(angle / 15) * 15;
+      edit.preview = rotatedCut(edit.plane, edit.pivot, angle);
+    }
+    drawPlaneGumball();
+  }
+
+  function finishPlaneDrag(commit) {
+    if (!planeDrag) return;
+    const { id, plane, preview } = planeDrag;
+    planeDrag = null;
+    delete planeOverlay.dataset.dragging;
+    if (sheet.hasPointerCapture(id)) sheet.releasePointerCapture(id);
+    if (commit && currentPlane() === plane && commitPlaneEdit(plane, preview)) return;
+    if (!timer) exportButton.disabled = printButton.disabled = !rendered?.populated;
+    drawPlaneGumball();
+  }
+
+  function nudgePlane(event, action) {
+    if (event.key === 'Escape' && planeDrag) {
+      finishPlaneDrag(false);
+      return;
+    }
+    const direction = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key];
+    if (!direction || !rendered?.basis || !planeEditingView()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const plane = currentPlane();
+    if (action === 'rotate') {
+      const { pivot } = planeGumballPose(plane, rendered);
+      commitPlaneEdit(plane, rotatedCut(plane, pivot, planeAngle(plane) + direction * (event.shiftKey ? 15 : 1)));
+    } else {
+      const preview = { ...plane };
+      setPlaneOffset(preview, plane.offset + direction * (event.shiftKey ? 1 : 0.1));
+      commitPlaneEdit(plane, preview);
+    }
+  }
+
+  sheet.addEventListener('pointerup', event => {
+    if (planeDrag?.id === event.pointerId) finishPlaneDrag(true);
+  });
+  sheet.addEventListener('pointercancel', event => {
+    if (planeDrag?.id === event.pointerId) finishPlaneDrag(false);
+  });
   sheet.addEventListener('keydown', (event) => {
     const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
       event.key
@@ -3496,7 +3756,7 @@ const openDrawingWorkspace = (() => {
     moveDrawing(delta[0] * step, delta[1] * step);
   });
   sheet.addEventListener('pointerdown', (event) => {
-    if (settings.detail || placing || timer || !rendered || allPlans() || event.button !== 0)
+    if (settings.detail || placing || timer || !rendered || allPlans() || event.button !== 0 || event.target.closest('[data-plane-handle]'))
       return;
     drag = { id: event.pointerId, start: sheetPoint(event), x: 0, y: 0 };
     sheet.focus({ preventScroll: true });
@@ -3505,15 +3765,22 @@ const openDrawingWorkspace = (() => {
     exportButton.disabled = printButton.disabled = true;
   });
   sheet.addEventListener('pointermove', (event) => {
+    if (planeDrag?.id === event.pointerId) {
+      updatePlaneDrag(event);
+      return;
+    }
     if (drag?.id !== event.pointerId) return;
     const at = sheetPoint(event);
     drag.x = at.x - drag.start.x;
     drag.y = at.y - drag.start.y;
     // Preview the last rendered strokes while dragging and recalculate visibility at the new crop.
     content.setAttribute('transform', `translate(${drag.x} ${drag.y})`);
+    planeControls.setAttribute('transform', `translate(${drag.x} ${drag.y})`);
   });
   sheet.addEventListener('lostpointercapture', (event) => {
+    if (planeDrag?.id === event.pointerId) finishPlaneDrag(false);
     if (drag?.id !== event.pointerId) return;
+    planeControls.removeAttribute('transform');
     if (drag.x || drag.y)
       moveDrawing(
         (drag.x * 25.4) / DRAWING_PIXELS_PER_INCH,
@@ -3526,9 +3793,9 @@ const openDrawingWorkspace = (() => {
   sheet.addEventListener('click', (event) => {
     if (!placing || !rendered) return;
     const point = sheetPoint(event);
-    const { basis, width, height, depth, scale, originX, originY, optics } = rendered;
+    const { basis, width, height, scale, originX, originY, optics } = rendered;
     if (point.x < 0 || point.y < 0 || point.x >= width || point.y >= height) return;
-    const z = depth[Math.floor(point.y) * width + Math.floor(point.x)],
+    const z = rendered.depthAt(point.x, point.y),
       normal = normalFor(currentPlane()),
       toward = dot(normal, basis.back);
     if (!Number.isFinite(z) && Math.abs(toward) > 0.1) {

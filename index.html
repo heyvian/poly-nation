@@ -6,7 +6,7 @@
 /* Keep inactive views out of the layout, including with a cached app stylesheet. */
 .drawing-workspace[hidden], .live-project-views > [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="assets/styles/laboratory.css?v=lift-wait-hud">
+<link rel="stylesheet" href="assets/styles/laboratory.css?v=drawing-plane-gumball">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=topology-circles">
 <link rel="stylesheet" href="assets/styles/climate.css?v=fitted-climate-drawings"><link rel="stylesheet" href="assets/styles/print-kit.css?v=609-fabrication-kit"></head><body>
 <div id="appWorking" class="app-working" hidden>
@@ -946,6 +946,16 @@
      <p class="hint" id="drawingNoPlanes">Add a horizontal plane for a cut plan or a vertical plane for a section.</p>
      <div id="drawingPlanes" class="drawing-plane-list"></div>
      <div id="drawingPlaneFields" class="drawing-plane-fields" hidden>
+      <div id="drawingPlaneGumballField">
+       <label class="check">
+        <input type="checkbox" id="drawingPlaneGumball" aria-describedby="drawingPlaneGumballHint"> Show cut plane and handles
+       </label>
+       <p class="hint" id="drawingPlaneGumballHint"></p>
+       <div id="drawingPlaneGumballViews" class="drawing-plane-actions" role="group" aria-label="Cut plane editing view" hidden>
+        <button type="button" id="editDrawingPlaneInPlan" aria-pressed="false">Edit in plan</button>
+        <button type="button" id="editDrawingPlaneInElevation" aria-pressed="false">Edit in elevation</button>
+       </div>
+      </div>
       <label class="drawing-view-field">Orientation
        <select id="drawingPlaneAxis"><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select>
       </label>
@@ -1196,7 +1206,7 @@
    </div>
   </div>
   <div id="drawingPaperFrame" class="drawing-paper">
-   <svg id="drawingSheet" class="drawing-sheet" role="img" tabindex="0" aria-describedby="drawingStatus" aria-label="Orthographic line drawing of the current massing" xmlns="http://www.w3.org/2000/svg"></svg>
+   <svg id="drawingSheet" class="drawing-sheet" role="group" tabindex="0" aria-describedby="drawingStatus" aria-label="Drawing preview" xmlns="http://www.w3.org/2000/svg"></svg>
   </div>
   <div class="drawing-stage-footer">
    <p class="hint" id="drawingStatus" role="status">Drag the drawing or use the arrow keys to reposition it.</p>
@@ -1900,7 +1910,7 @@
  </div>
 </section>
 <!-- Ordered, deferred scripts keep the shared model available without a build step. -->
-<script defer src="src/app-working.js"></script>
+<script defer src="src/app-working.js?v=sheet-centred-drawing-status"></script>
 <script defer src="src/web-frame-rate.js?v=frame-rate-limit"></script>
 <script defer src="src/model.js?v=frosted-boarding"></script>
 <script defer src="src/guard-rails.js?v=connected-guard-rails"></script>
@@ -1936,7 +1946,7 @@
 <script defer src="src/lab-ui.js?v=swing-ride-reactions"></script>
 <script defer src="src/project-credits.js"></script>
 <script defer src="src/materials-catalog.js"></script>
-<script defer src="src/drawing-geometry.js?v=ground-water-and-detail"></script>
+<script defer src="src/drawing-geometry.js?v=stable-cut-plane-projection"></script>
 <script defer src="src/connection-details.js"></script>
 <script defer src="src/drawing-documents.js?v=pool-rim-seating"></script>
 <script defer src="src/phase3-drawings.js?v=ground-water-and-detail"></script>
@@ -1946,7 +1956,7 @@
 <script defer src="src/dock-study.js"></script>
 <script defer src="src/rationale.js?v=review-question"></script>
 <script defer src="src/rationale-presentation.js?v=swing-ride-reactions"></script>
-<script defer src="src/drawings.js?v=ground-water-arch-detail-and-tiles"></script>
+<script defer src="src/drawings.js?v=drawing-plane-gumball"></script>
 <script defer src="src/build.js?v=connected-guard-rails"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/site/calgary-bow-near.js?v=connected-reaches"></script>

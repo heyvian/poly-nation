@@ -23,6 +23,8 @@ The workflow starts by choosing a drawing or set, then adjusting what it shows, 
 
 Saved views include the projection, cuts, crop, paper and current document options. They travel with the project JSON and use the current project pen palette when recalled. SVG downloads and suggested PDF names include a short view description and the saved name when present.
 
+In **Cuts**, select a plane and enable **Show cut plane and handles**. Use **Edit in plan** or **Edit in elevation** to place the cut against the model. The arrow moves the plane along its normal and the arc turns a vertical plane around its upright axis. For a horizontal floor cut, use elevation to change its height. The preview holds its framing while you position the cut and updates the section when you release a handle. The plane guides stay in the editor.
+
 The project pen widths and overall multiplier are available in Style for every drawing type. Technical studies map their assigned line roles to the project’s printed widths while retaining their own ink colours. Schematic vector figures keep the proportions of their authored strokes and use the corresponding project weights as relative adjustments. Photographs and archived raster artwork keep their original appearance. Individual model drawings, lobby sheets and module plans also expose pen assignment and appearance controls.
 
 **Material and texture intensity** sets the opacity of model colour washes and the surface texture layer. These layers include finish joints, floor patterns and the fill on furniture. Preview, SVG and PDF use the same value. Saved views use the current project's intensity, which travels with the project JSON.
@@ -34,3 +36,5 @@ The project pen widths and overall multiplier are available in Style for every d
 **Sheet → Tiled printing** keeps the original drawing scale and prints it on smaller sheets. Choose the tile paper, orientation, overlap and printer margin. The diagram shows the tile order. Edge marks and light trim lines show where to cut each tile while retaining the full drawing dimensions after assembly.
 
 The model still owns the current geometry. Drawing-mode changes update the selected sheet, and a Phase 3 packet regenerates when explicitly requested. Overall pen scale and the pen palette travel with the project JSON.
+
+The progress card follows the visible sheet. Large pages limit resolution for visibility calculations and material fills while keeping the selected paper dimensions and vector line positions. Switching drawing types releases the previous preview's working data.

@@ -761,7 +761,8 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  gap: 5px;
 }
 .drawing-plane-row button:first-child { text-align: left; }
-.drawing-plane-row [aria-pressed=true], #placeDrawingPlane[aria-pressed=true] {
+.drawing-plane-row [aria-pressed=true], #placeDrawingPlane[aria-pressed=true],
+#drawingPlaneGumballViews [aria-pressed=true] {
  background: #e2ebe3;
  border-color: #91ac9c;
 }
@@ -798,6 +799,42 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 .drawing-sheet[data-dragging=true] { cursor: grabbing; }
 .drawing-sheet[data-placing=true] { cursor: crosshair; }
 .drawing-sheet:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+#drawingPlaneGumballField { display: grid; gap: 4px; }
+#drawingPlaneOverlay {
+ --plane-line: #286f5b;
+ --plane-rotation: #88613b;
+ pointer-events: none;
+}
+#drawingPlaneGumballField[hidden], #drawingPlaneGumballViews[hidden], #drawingPlaneOverlay[hidden] { display: none; }
+.drawing-plane-face, .drawing-plane-trace, .drawing-plane-direction,
+.drawing-plane-handle-body, .drawing-plane-handle-icon {
+ vector-effect: non-scaling-stroke;
+}
+.drawing-plane-face { fill: #6cac9840; stroke: var(--plane-line); stroke-width: 1; }
+.drawing-plane-trace, .drawing-plane-direction {
+ fill: none;
+ stroke: var(--plane-line);
+ stroke-width: 1.5;
+ stroke-linecap: round;
+ stroke-linejoin: round;
+}
+.drawing-plane-trace { stroke-dasharray: 5 3; }
+#drawingPlaneOverlay [data-plane-handle] { pointer-events: all; cursor: grab; }
+#drawingPlaneOverlay [data-plane-handle=move] { --handle-ink: var(--plane-line); cursor: move; }
+#drawingPlaneOverlay [data-plane-handle=rotate] { --handle-ink: var(--plane-rotation); }
+#drawingPlaneOverlay[data-dragging=true] [data-plane-handle] { cursor: grabbing; }
+.drawing-sheet[data-placing=true] #drawingPlaneOverlay [data-plane-handle] { pointer-events: none; }
+.drawing-plane-handle-hit { fill: transparent; }
+.drawing-plane-handle-body { fill: #fffffa; stroke: var(--handle-ink); stroke-width: 1.6; }
+.drawing-plane-handle-icon {
+ fill: none;
+ stroke: var(--handle-ink);
+ stroke-width: 1.7;
+ stroke-linecap: round;
+ stroke-linejoin: round;
+}
+#drawingPlaneOverlay [data-plane-handle]:hover .drawing-plane-handle-body { fill: #f1f3ea; }
+#drawingPlaneOverlay [data-plane-handle]:focus-visible .drawing-plane-handle-body { stroke-width: 3; }
 @media (max-width: 899px) {
  .drawing-workspace { min-height: 75vh; }
  .drawing-paper { min-height: 450px; }
@@ -814,6 +851,7 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   max-width: none;
   box-shadow: none;
  }
+ #drawingPlaneOverlay { display: none !important; }
 }
 @media (max-width: 650px) {
  .workspace-nav { flex-wrap: wrap; }

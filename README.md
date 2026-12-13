@@ -63,6 +63,8 @@ In **Materials → Apply to → Greenhouse atrium**, choose the mast wrap, walkw
 
 **Drawings** starts with a drawing selector, visible paper controls and a sheet preview. Choose **Single drawing** to compose an axonometric, elevation, plan or section. **View** sets the projection, model source and site extent. **Cuts** manages section planes, floor datums and cut fills. **Sheet** holds the plan centre. Paper size, orientation and applicable scales sit above the preview. **Saved views** recalls a named drawing setup and stores it with the project JSON. [Drawing workspace design notes](docs/DRAWING_WORKSPACE.md)
 
+Select a plane in **Cuts** and enable **Show cut plane and handles**. Turn a vertical section with the arc or drag the arrow to move the plane. In elevation, move a horizontal cut up or down to find the right height. **Align view** shows the resulting section.
+
 Use **Drawing or document set** to choose a ready-made set. Its **Document** tab shows the settings specific to that set, such as the module floor or the site section's context strength. **Style** carries the same line weights between drawing types, including site sections. Set the pen widths in millimetres or scale all line weights as a percentage. Technical views use the printed weights. Schematic diagrams use them proportionally within their page layout.
 
 Use **Style → Material and texture intensity** to fade the colour wash, floor patterns and finish detail on model drawings. Set it near 20% for a light wash or at 0% for the pen work and cut fills. The setting is shared across drawings and follows the preview into SVG and PDF output.

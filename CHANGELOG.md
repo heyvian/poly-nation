@@ -1,5 +1,11 @@
 # Changelog
 
+## Cut-plane editing and drawing reliability
+
+- Show the selected cut plane in plan and elevation and move or turn it directly on the drawing. Keep the guides out of exports.
+- Centre the drawing progress card on the paper preview.
+- Bound memory used for large drawings and release working data before switching drawing types or rebuilding the model.
+
 ## Drawing hatches, detail and tiled printing
 
 - Add independent soil and water patterns, solid fills, colours and hatch weights. Sections hatch cut terrain automatically and follow the modeled canal bed.

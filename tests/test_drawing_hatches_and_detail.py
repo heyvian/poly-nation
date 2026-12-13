@@ -75,6 +75,17 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       check(all.details.context && all.details.facade && all.details.interior &&
         simple.details.context && !simple.details.facade && !simple.details.interior && simple.ink.flat().some(Boolean),
         'Detail pens must stay independent while the primary structure remains visible');
+      const large = renderDrawing(geometry,camera,[],{width:48,height:36},50,false,
+        {x:0,y:0,ground:false},true,drawingPens(),{detailSettings:drawingDetailSettings({fitOut:false})}),
+        fills = { ...large, paths:large.exportFills().map(({d})=>d) },
+        atDepth = x => large.depthAt(large.originX+x*large.scale,large.originY-.5*large.scale),
+        exportRaster = drawingRasterSize(large.width,large.height,DRAWING_EXPORT_PIXELS,2);
+      check(large.width===48*DRAWING_PIXELS_PER_INCH && large.height===36*DRAWING_PIXELS_PER_INCH &&
+        large.raster.resolution<1 && large.depth.length<=DRAWING_PREVIEW_PIXELS &&
+        exportRaster.columns*exportRaster.rows<=DRAWING_EXPORT_PIXELS &&
+        Number.isFinite(atDepth(-4)) && atDepth(2)===-Infinity &&
+        contains(fills,'paths',-4,.5) && !contains(fills,'paths',2,.5),
+        'A large hybrid drawing must limit its sampled buffers and preserve physical placement and detail filters');
       window.print = () => {};
       const saved = openDrawingWorkspace.exportDesign();
       openDrawingWorkspace.restoreDesign({...saved,settings:{...saved.settings,document:'',mode:'linework',

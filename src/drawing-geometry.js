@@ -269,25 +269,28 @@ function clipDrawingLine(start, end, planes) {
 
 // The depth buffer hides linework behind the geometry while the strokes remain vector paths.
 function rasterDrawingFace(depth, width, height, a, b, c, pixels, color, outline, body, gradient, alpha = 1,
-  detail, opacity, shadow) {
-  const bx = b[0] - a[0],
-    by = b[1] - a[1],
-    cx = c[0] - a[0],
-    cy = c[1] - a[1],
+  detail, opacity, shadow, resolution = 1) {
+  const ax = a[0] * resolution, ay = a[1] * resolution,
+    bx = (b[0] - a[0]) * resolution,
+    by = (b[1] - a[1]) * resolution,
+    cx = (c[0] - a[0]) * resolution,
+    cy = (c[1] - a[1]) * resolution,
     denominator = bx * cy - by * cx;
   if (Math.abs(denominator) < 1e-7) return;
   const dzB = b[2] - a[2],
     dzC = c[2] - a[2],
     dzDx = (dzB * cy - by * dzC) / denominator,
     dzDy = (bx * dzC - dzB * cx) / denominator,
-    left = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))),
-    right = Math.min(width - 1, Math.ceil(Math.max(a[0], b[0], c[0]))),
-    top = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))),
-    bottom = Math.min(height - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+    left = Math.max(0, Math.floor(ax + Math.min(0, bx, cx))),
+    right = Math.min(width - 1, Math.ceil(ax + Math.max(0, bx, cx))),
+    top = Math.max(0, Math.floor(ay + Math.min(0, by, cy))),
+    bottom = Math.min(height - 1, Math.ceil(ay + Math.max(0, by, cy))),
+    mask = color === null;
+  if (left > right || top > bottom) return;
   for (let y = top; y <= bottom; y++) {
-    const dy = y + 0.5 - a[1];
+    const dy = y + 0.5 - ay;
     for (let x = left; x <= right; x++) {
-      const dx = x + 0.5 - a[0],
+      const dx = x + 0.5 - ax,
         u = (dx * cy - dy * cx) / denominator,
         v = (bx * dy - by * dx) / denominator;
       if (u < 0 || v < 0 || u + v > 1) continue;
@@ -306,6 +309,10 @@ function rasterDrawingFace(depth, width, height, a, b, c, pixels, color, outline
         gradient.y[i] = dzDy;
       }
       if (pixels) {
+        if (mask) {
+          pixels[i] = 255;
+          continue;
+        }
         const offset = i * 4, tone = (detail ? renderSurfaceTone(detail,u,v) : 1) *
           (shadow ? renderShadowTone(shadow,u,v) : 1);
         if (alpha === 1) {
@@ -360,7 +367,7 @@ function drawingFaceColor(face, sun, washLightness) {
   return face.color.map((channel) => (washLightness + (1 - washLightness) * channel * shade) * 255);
 }
 
-function rasterDrawingPolygon(depth, width, height, polygon, pixels, color, outline, body, gradient) {
+function rasterDrawingPolygon(depth, width, height, polygon, pixels, color, outline, body, gradient, resolution = 1) {
   for (let i = 1; i + 1 < polygon.length; i++)
     rasterDrawingFace(
       depth,
@@ -373,12 +380,17 @@ function rasterDrawingPolygon(depth, width, height, polygon, pixels, color, outl
       color,
       outline,
       body,
-      gradient
+      gradient,
+      1,
+      undefined,
+      undefined,
+      undefined,
+      resolution
     );
 }
 
 // Use the visible faces to distinguish an exterior silhouette from a seam between assemblies.
-function drawingBoundary(owner, width, height, from, to, bodies) {
+function drawingBoundary(owner, width, height, from, to, bodies, resolution) {
   function bodyAt(x, y) {
     const column = Math.floor(x),
       row = Math.floor(y);
@@ -397,8 +409,8 @@ function drawingBoundary(owner, width, height, from, to, bodies) {
   for (const fraction of [0.2, 0.5, 0.8]) {
     const x = from[0] + dx * fraction,
       y = from[1] + dy * fraction;
-    const a = bodyAt(x + xOffset, y + yOffset),
-      b = bodyAt(x - xOffset, y - yOffset);
+    const a = bodyAt(x * resolution + xOffset, y * resolution + yOffset),
+      b = bodyAt(x * resolution - xOffset, y * resolution - yOffset);
     if (a === b || (!bodies.includes(a) && !bodies.includes(b))) continue;
     component++;
     if (!a || !b) silhouette++;
@@ -411,94 +423,111 @@ function drawingBoundary(owner, width, height, from, to, bodies) {
 function traceDrawingFills(pixels, width, height, resolution) {
   const stride = width + 1,
     steps = [1, stride, -1, -stride],
-    colors = new Int32Array(width * height),
-    boundaries = new Map();
-  for (let i = 0; i < colors.length; i++) {
-    const offset = i * 4;
-    if (pixels[offset + 3])
-      colors[i] = 1 + ((pixels[offset] << 16) | (pixels[offset + 1] << 8) | pixels[offset + 2]);
-  }
+    size = width * height,
+    singleColour = pixels.length === size,
+    // Rasterized colour fills use either four untouched bytes or opaque RGBA.
+    colors = singleColour ? pixels : new Uint32Array(pixels.buffer, pixels.byteOffset, size),
+    edges = new Uint8Array(size),
+    boundaries = new Map(),
+    offsets = [0, 1, stride + 1, stride];
   for (let y = 0, i = 0; y < height; y++) {
     for (let x = 0; x < width; x++, i++) {
       const color = colors[i];
       if (!color) continue;
-      const top = y === 0 || colors[i - width] !== color,
-        right = x + 1 === width || colors[i + 1] !== color,
-        bottom = y + 1 === height || colors[i + width] !== color,
-        left = x === 0 || colors[i - 1] !== color;
-      if (!top && !right && !bottom && !left) continue;
-      if (!boundaries.has(color)) boundaries.set(color, new Set());
-      const edges = boundaries.get(color),
-        corner = y * stride + x;
-      if (top) edges.add(corner * 4);
-      if (right) edges.add((corner + 1) * 4 + 1);
-      if (bottom) edges.add((corner + stride + 1) * 4 + 2);
-      if (left) edges.add((corner + stride) * 4 + 3);
+      edges[i] =
+        (y === 0 || colors[i - width] !== color ? 1 : 0) |
+        (x + 1 === width || colors[i + 1] !== color ? 2 : 0) |
+        (y + 1 === height || colors[i + width] !== color ? 4 : 0) |
+        (x === 0 || colors[i - 1] !== color ? 8 : 0);
     }
   }
-  const position = (point) =>
-    `${(point % stride) / resolution} ${Math.floor(point / stride) / resolution}`;
-  return [...boundaries].map(([color, edges]) => {
-    const paths = [];
-    for (const start of edges) {
-      const origin = Math.floor(start / 4);
-      let point = origin,
-        edge = start,
-        previousDirection = -1;
-      const corners = ['M' + position(origin)];
-      do {
-        edges.delete(edge);
-        const direction = edge % 4;
-        if (previousDirection >= 0 && direction !== previousDirection)
-          corners.push('L' + position(point));
+  function edgePixel(corner, direction, color) {
+    const x = corner % stride - Number(direction === 1 || direction === 2),
+      y = Math.floor(corner / stride) - Number(direction >= 2);
+    if (x < 0 || x >= width || y < 0 || y >= height) return -1;
+    const at = y * width + x;
+    return colors[at] === color && (edges[at] & (1 << direction)) ? at : -1;
+  }
+  const coordinate = value => Math.round(value / resolution * 100) / 100,
+    position = point => `${coordinate(point % stride)} ${coordinate(Math.floor(point / stride))}`;
+  // Store the remaining edges as four bits per pixel. This keeps the trace bounded for
+  // dense surfaces and avoids a separate heap entry for every exposed pixel edge.
+  for (let i = 0; i < size; i++) {
+    if (!edges[i]) continue;
+    const color = colors[i], corner = Math.floor(i / width) * stride + i % width;
+    for (let start = 0; start < steps.length; start++) {
+      if (!(edges[i] & (1 << start))) continue;
+      const origin = corner + offsets[start], points = ['M' + position(origin)];
+      let point = origin, pixel = i, direction = start;
+      while (pixel >= 0) {
+        edges[pixel] &= ~(1 << direction);
         point += steps[direction];
-        previousDirection = direction;
         if (point === origin) break;
-        // Prefer turning right at a diagonal touch so two touching regions get separate loops.
-        const clockwise = point * 4 + ((direction + 1) % 4),
-          straight = point * 4 + direction;
-        edge = edges.has(clockwise)
-          ? clockwise
-          : edges.has(straight)
-            ? straight
-            : point * 4 + ((direction + 3) % 4);
-      } while (edges.has(edge));
-      paths.push(corners.join('') + 'Z');
+        // Prefer turning right at a diagonal touch so touching regions get separate loops.
+        const right = (direction + 1) % 4, left = (direction + 3) % 4;
+        let next = right;
+        pixel = edgePixel(point, next, color);
+        if (pixel < 0) {
+          next = direction;
+          pixel = edgePixel(point, next, color);
+        }
+        if (pixel < 0) {
+          next = left;
+          pixel = edgePixel(point, next, color);
+        }
+        if (next !== direction) points.push('L' + position(point));
+        direction = next;
+      }
+      if (!boundaries.has(color)) boundaries.set(color, []);
+      boundaries.get(color).push(points.join('') + 'Z');
     }
-    return { fill: '#' + (color - 1).toString(16).padStart(6, '0'), d: paths.join('') };
+  }
+  return [...boundaries].map(([color, paths]) => {
+    const rgb = singleColour ? [0, 0, 0] : new Uint8Array(new Uint32Array([color]).buffer).subarray(0, 3);
+    return { fill: '#' + Array.from(rgb, channel => channel.toString(16).padStart(2, '0')).join(''), d: paths.join('') };
   });
+}
+
+// Limit the temporary visibility and colour buffers while preserving paper coordinates.
+const DRAWING_PREVIEW_PIXELS = 2_000_000;
+const DRAWING_EXPORT_PIXELS = 3_000_000;
+function drawingRasterSize(width, height, maxPixels, targetResolution) {
+  const resolution = Math.min(targetResolution, Math.sqrt(maxPixels / (width * height)));
+  return { resolution, columns: Math.max(1, Math.floor(width * resolution)),
+    rows: Math.max(1, Math.floor(height * resolution)) };
 }
 
 // Export uses a finer sampling grid than the interactive wash, with the same clipping and depth
 // rules. Its result is a set of editable SVG fills, one compound path per visible colour.
 function drawingExportFills(
-  geometry,
-  projected,
+  faces,
+  points,
   seeThrough,
   clips,
   width,
   height,
   sun,
   projectView,
-  washLightness
+  washLightness,
+  { basis, originX, originY, scale }
 ) {
-  const resolution = 2,
-    columns = width * resolution,
-    rows = height * resolution,
+  const { resolution, columns, rows } = drawingRasterSize(width, height, DRAWING_EXPORT_PIXELS, 2),
     pixels = new Uint8ClampedArray(columns * rows * 4),
-    depth = new Float32Array(columns * rows).fill(-Infinity);
-  for (const face of geometry.faces) {
+    depth = new Float32Array(columns * rows).fill(-Infinity),
+    projected = points.map(point => [
+      originX + dot(point, basis.right) * scale,
+      originY - dot(point, basis.up) * scale,
+      dot(point, basis.back)
+    ]);
+  for (const face of faces) {
     if (face.glazing && seeThrough) continue;
     const polygon = trimDrawingFace(
       face.vertices.map((index) => projected[index]),
       clips
     );
-    if (polygon.length >= 3) {
-      const atResolution = polygon
-        .map(projectView)
-        .map(([x, y, z]) => [x * resolution, y * resolution, z]);
-      rasterDrawingPolygon(depth, columns, rows, atResolution, pixels, drawingFaceColor(face, sun, washLightness));
-    }
+    if (polygon.length >= 3)
+      rasterDrawingPolygon(depth, columns, rows, projectView ? polygon.map(projectView) : polygon, pixels,
+        drawingFaceColor(face, sun, washLightness), null, 0, null, resolution);
   }
   return traceDrawingFills(pixels, columns, rows, resolution);
 }
@@ -683,8 +712,9 @@ function collectDrawingCut(triangle, plane, groups, group) {
   groups.get(group).push(edge);
 }
 
-function drawingCutFills(cuts, clips, { optics, depth, width, height, frontDepth, sheetEdges }) {
+function drawingCutFills(cuts, clips, { optics, depth, raster, frontDepth, sheetEdges }) {
   const fills = [];
+  const { columns, rows, resolution } = raster;
   let mask, visible;
   for (const [index, groups] of cuts.entries()) {
     const plane = clips[index],
@@ -721,27 +751,28 @@ function drawingCutFills(cuts, clips, { optics, depth, width, height, frontDepth
     if (!paths.length || !depthAt) continue;
     if (!mask) {
       const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
+      canvas.width = columns;
+      canvas.height = rows;
       mask = canvas.getContext('2d', { willReadFrequently: true });
-      visible = new Uint8ClampedArray(width * height * 4);
+      mask.setTransform(resolution, 0, 0, resolution, 0, 0);
+      visible = new Uint8Array(depth.length);
     }
     // An oblique or secondary cut can sit behind retained geometry. Use the existing depth
     // buffer to mask it, then trace the visible black area back to an editable SVG path.
-    mask.clearRect(0, 0, width, height);
+    mask.clearRect(0, 0, columns / resolution, rows / resolution);
     for (const d of paths) mask.fill(new Path2D(d));
-    const pixels = mask.getImageData(0, 0, width, height).data;
+    const pixels = mask.getImageData(0, 0, columns, rows).data;
     for (let i = 0; i < depth.length; i++) {
       if (
         pixels[i * 4 + 3] >= 128 &&
-        depthAt((i % width) + 0.5, Math.floor(i / width) + 0.5) + 0.008 >= depth[i]
+        depthAt(((i % columns) + 0.5) / resolution, (Math.floor(i / columns) + 0.5) / resolution) + 0.008 >= depth[i]
       )
-        visible[i * 4 + 3] = 255;
+        visible[i] = 255;
     }
   }
   if (visible) {
     mask.canvas.width = mask.canvas.height = 1;
-    for (const { d } of traceDrawingFills(visible, width, height, 1)) fills.push(d);
+    for (const { d } of traceDrawingFills(visible, columns, rows, resolution)) fills.push(d);
   }
   return fills;
 }
@@ -759,7 +790,7 @@ function drawingFrameBounds(geometry, points, clips) {
     bottom = Math.max(bottom, y);
   }
   if (clips.length) {
-    const inside = points.map((point) =>
+    const inside = Uint8Array.from(points, (point) =>
       clips.every((plane) => drawingDistance(point, plane) <= 1e-7)
     );
     points.forEach((point, i) => {
@@ -788,6 +819,14 @@ function drawingFrameBounds(geometry, points, clips) {
     : { left: 0, top: 0, right: 0, bottom: 0 };
 }
 
+function drawingDepthAt(x, y) {
+  const { columns, rows, resolution } = this.raster,
+    column = Math.floor(x * resolution), row = Math.floor(y * resolution);
+  if (column >= 0 && row >= 0 && column < columns && row < rows)
+    return this.depth?.[row * columns + column] ?? -Infinity;
+  return -Infinity;
+}
+
 // Project the drawing in model units, then place it at a physical sheet scale.
 function renderDrawing(
   geometry,
@@ -800,7 +839,7 @@ function renderDrawing(
   hybrid,
   pens,
   { region, sectionLens, floorSet, focus, cutFill, groundFill = '', waterFill = 'none', detailSettings,
-    washLightness = 0.49, scales = DRAWING_SCALES,
+    washLightness = 0.49, scales = DRAWING_SCALES, retainDepth = true, uncutFrame = false,
     pixelsPerMillimetre = DRAWING_PIXELS_PER_INCH / 25.4 } = {}
 ) {
   const width = Math.floor(region?.width ?? paper.width * DRAWING_PIXELS_PER_INCH),
@@ -822,7 +861,7 @@ function renderDrawing(
         retainDocks
       };
     }),
-    bounds = drawingFrameBounds(geometry, raw, modelClips),
+    bounds = drawingFrameBounds(geometry, raw, uncutFrame ? [] : modelClips),
     frame = focus ? drawingFrameBounds(geometry, focus.map(projectToView), []) : bounds,
     midX = (frame.left + frame.right) / 2,
     midY = (frame.top + frame.bottom) / 2;
@@ -862,10 +901,11 @@ function renderDrawing(
     groundY = margin + drawingHeight - 5 * pixelsPerMillimetre,
     grounded = placement.ground && Math.abs(Math.cos(camera.el)) > 0.01,
     originY = (grounded ? groundY - ground * scale : centeredY) + placement.y * offsetScale,
-    projected = raw.map(([x, y, z]) => [originX + x * scale, originY + y * scale, z]),
-    depth = new Float32Array(width * height).fill(-Infinity),
+    raster = drawingRasterSize(width, height, DRAWING_PREVIEW_PIXELS, 1),
+    { columns, rows, resolution } = raster,
+    depth = new Float32Array(columns * rows).fill(-Infinity),
     gradient = { x: new Float32Array(depth.length), y: new Float32Array(depth.length) },
-    paint = hybrid ? new ImageData(width, height) : null,
+    paint = hybrid ? new ImageData(columns, rows) : null,
     sun = unit([-0.4, 1, 0.65]),
     cutLines = [];
   const optics =
@@ -880,8 +920,8 @@ function renderDrawing(
   const outline =
     pens.silhouette || pens.componentOutlines
       ? {
-          depth: new Float32Array(width * height).fill(-Infinity),
-          owner: new Uint16Array(width * height)
+          depth: new Float32Array(depth.length).fill(-Infinity),
+          owner: new Uint16Array(depth.length)
         }
       : null;
   // Transform model-space planes into the same pixel and depth coordinates as the mesh.
@@ -901,7 +941,7 @@ function renderDrawing(
   const dockPlane = clips.find(plane => plane.retainDocks),
     foregroundClips = dockPlane && [...clips.filter(plane => plane !== dockPlane),
       { x:-dockPlane.x, y:-dockPlane.y, z:-dockPlane.z, level:-dockPlane.level }],
-    foregroundPaint = paint && foregroundClips && new ImageData(width,height),
+    foregroundPaint = paint && foregroundClips && new ImageData(columns, rows),
     foregroundDepth = foregroundPaint && new Float32Array(depth.length).fill(-Infinity),
     foregroundInk = [];
   const capSegments = cutFill ? clips.map(() => new Map()) : [];
@@ -912,15 +952,24 @@ function renderDrawing(
     (detailSettings?.finishes === false && (item.texture || item.surfaceFinish));
   const hiddenEntourage = new Set();
   if (modelClips.length) for (const [group,points] of geometry.entourage ?? []) {
-    if ([...points].some(i=>modelClips.some(plane=>drawingDistance(raw[i],plane)>1e-6))) hiddenEntourage.add(group);
+    for (const point of points) {
+      if (modelClips.some(plane => drawingDistance(raw[point], plane) > 1e-6)) {
+        hiddenEntourage.add(group);
+        break;
+      }
+    }
+  }
+  // The framing and entourage tests are done in metres. Reuse those points in sheet coordinates.
+  const projected = raw;
+  for (const point of projected) {
+    point[0] = originX + point[0] * scale;
+    point[1] = originY + point[1] * scale;
   }
   const showWaterHatch = waterFill !== 'none',
     sectionClips = camera.el === Math.PI / 2 || (groundFill === 'none' && !showWaterHatch) ? [] : clips.flatMap((clip, i) =>
     Math.abs(planes[i].normal[1]) < 1e-6 && clip.z > 1e-7
       ? [{ plane: clip, others: clips.filter((_, j) => j !== i) }] : []);
   const soilStyle = groundFill || (sectionClips.length ? 'earth-pattern' : ''),
-    groundColour = [190, 168, 138],
-    waterColour = [112, 153, 162],
     soilEdges = [], waterEdges = [], waterSurfaces = [], waterPlans = [], waterLevels = new Map();
   const planCut = camera.el === Math.PI/2 ? Math.min(...planes.filter(({normal,flip}) =>
     !flip && normal[1]>.99999).map(({offset}) => offset)) : Infinity,
@@ -936,8 +985,8 @@ function renderDrawing(
     if (triangle.every(p=>p[2]<=planCut+1e-7)) continue;
     const cover = clipDrawingPolygon(triangle,{x:0,y:0,z:-1,level:-planCut})
       .map(([x,y])=>[x,y,planCut-0.00001]);
-    groundMask ??= new Uint8ClampedArray(width * height * 4);
-    rasterDrawingPolygon(depth,width,height,trimDrawingFace(cover,clips),groundMask,groundColour);
+    groundMask ??= new Uint8Array(depth.length);
+    rasterDrawingPolygon(depth, columns, rows, trimDrawingFace(cover, clips), groundMask, null, null, 0, null, resolution);
   }
   for (const face of geometry.faces) {
     if (!showFace(face)) continue;
@@ -961,8 +1010,8 @@ function renderDrawing(
     if (foregroundPaint && face.component === 'docks' && (!face.glazing || !seeThrough)) {
       const exposed = trimDrawingFace(triangle,foregroundClips);
       if (exposed.length >= 3)
-        rasterDrawingPolygon(foregroundDepth,width,height,exposed.map(projectView),
-          foregroundPaint.data,drawingFaceColor(face,sun,washLightness));
+        rasterDrawingPolygon(foregroundDepth, columns, rows, exposed.map(projectView),
+          foregroundPaint.data, drawingFaceColor(face, sun, washLightness), null, 0, null, resolution);
     }
     const role = face.drawingDetail?.role,
       customCut = (role === 'context' || role === 'facade') && detailPens[role];
@@ -972,19 +1021,20 @@ function renderDrawing(
           collectDrawingCut(triangle, clips[i], groups, face.cutGroup);
     const polygon = trimDrawingFace(triangle, clips);
     if (polygon.length < 3) continue;
-    if (showWaterHatch && face.water) waterSurfaces.push(polygon);
+    if (showWaterHatch && face.water && camera.el !== 0) waterSurfaces.push(polygon);
     if (!face.glazing || !seeThrough) {
       const color = paint && drawingFaceColor(face, sun, washLightness);
       rasterDrawingPolygon(
         depth,
-        width,
-        height,
+        columns,
+        rows,
         optics ? polygon.map(projectView) : polygon,
         paint?.data,
         color,
         face.body ? outline : null,
         face.body,
-        gradient
+        gradient,
+        resolution
       );
     }
     // The section cuts the wall or deck substrate beneath the finish.
@@ -1023,8 +1073,8 @@ function renderDrawing(
       const soil = trimDrawingFace([a, b, lower(b), lower(a)], others);
       const cover = trimDrawingFace(soil.map(projectView), sheetEdges);
       if (cover.length < 3) continue;
-      groundMask ??= new Uint8ClampedArray(width * height * 4);
-      rasterDrawingPolygon(depth, width, height, cover, groundMask, groundColour, null, 0, gradient);
+      groundMask ??= new Uint8Array(depth.length);
+      rasterDrawingPolygon(depth, columns, rows, cover, groundMask, null, null, 0, gradient, resolution);
     }
   }
   let waterMask;
@@ -1032,12 +1082,12 @@ function renderDrawing(
     const drawWater = polygon => {
       const cover = trimDrawingFace(polygon.map(projectView), sheetEdges);
       if (cover.length < 3) return;
-      waterMask ??= new Uint8ClampedArray(width * height * 4);
+      waterMask ??= new Uint8Array(depth.length);
       // The mask sits on the water surface, which has already written its depth.
-      rasterDrawingPolygon(depth, width, height, cover.map(([x, y, z]) => [x, y, z + 0.00001]),
-        waterMask, waterColour, null, 0, gradient);
+      rasterDrawingPolygon(depth, columns, rows, cover.map(([x, y, z]) => [x, y, z + 0.00001]),
+        waterMask, null, null, 0, gradient, resolution);
     };
-    if (camera.el !== 0) for (const surface of waterSurfaces) drawWater(surface);
+    for (const surface of waterSurfaces) drawWater(surface);
     for (const { triangle, bed, depth: waterDepth } of waterPlans) {
       const level = bed ? waterLevels.get(bed) : triangle[0][2];
       if (!Number.isFinite(level) || planCut >= level || (waterDepth > 0 && planCut < level - waterDepth)) continue;
@@ -1069,24 +1119,24 @@ function renderDrawing(
     const [a, b] = paperLine;
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (length < 0.35) return;
-    const steps = Math.ceil(length);
+    const steps = Math.ceil(length * resolution);
     let start = null;
     for (let i = 0; i <= steps; i++) {
       const t = i / steps,
-        x = a[0] + (b[0] - a[0]) * t,
-        y = a[1] + (b[1] - a[1]) * t,
+        x = (a[0] + (b[0] - a[0]) * t) * resolution,
+        y = (a[1] + (b[1] - a[1]) * t) * resolution,
         z = a[2] + (b[2] - a[2]) * t,
         column = Math.floor(x),
         row = Math.floor(y),
-        pixel = row * width + column;
+        pixel = row * columns + column;
       // Match the face depth to the exact stroke position. A pixel-sized allowance in
       // model units can otherwise show geometry through thin opaque surfaces at small scales.
       const visible =
         atFrontCut ||
         (column >= 0 &&
-          column < width &&
+          column < columns &&
           row >= 0 &&
-          row < height &&
+          row < rows &&
           z + tolerance >=
             depth[pixel] +
               (x - column - 0.5) * gradient.x[pixel] +
@@ -1122,8 +1172,7 @@ function renderDrawing(
   const cutFills = drawingCutFills(capSegments, clips, {
     optics,
     depth,
-    width,
-    height,
+    raster,
     frontDepth,
     sheetEdges
   });
@@ -1149,7 +1198,7 @@ function renderDrawing(
     if (clipped)
       strokeVisible(clipped[0], clipped[1], (command, from, to) => {
         const boundary = bodies?.length
-          ? drawingBoundary(outline.owner, width, height, from, to, bodies)
+          ? drawingBoundary(outline.owner, columns, rows, from, to, bodies, resolution)
           : '';
         marks.push({
           command,
@@ -1305,8 +1354,8 @@ function renderDrawing(
   let wash = '', foregroundWash = '';
   if (paint) {
     const image = document.createElement('canvas');
-    image.width = width;
-    image.height = height;
+    image.width = columns;
+    image.height = rows;
     const ctx = image.getContext('2d');
     ctx.putImageData(paint, 0, 0);
     wash = image.toDataURL('image/png');
@@ -1328,8 +1377,8 @@ function renderDrawing(
       texture: texture.map((commands) => commands.join(''))
     };
   }
-  const groundFills = groundMask ? traceDrawingFills(groundMask,width,height,1).map(({d})=>d) : [],
-    waterFills = waterMask ? traceDrawingFills(waterMask,width,height,1).map(({d})=>d) : [];
+  const groundFills = groundMask ? traceDrawingFills(groundMask, columns, rows, resolution).map(({d})=>d) : [],
+    waterFills = waterMask ? traceDrawingFills(waterMask, columns, rows, resolution).map(({d})=>d) : [];
   return {
     ...joinPaths(front),
     perspective: behind && joinPaths(behind),
@@ -1350,24 +1399,18 @@ function renderDrawing(
     originY,
     centeredY,
     grounded,
-    depth,
+    depth: retainDepth ? depth : null,
+    depthAt: drawingDepthAt,
+    raster,
     optics,
     wash,
     foregroundWash,
     foregroundInk:foregroundInk.join(''),
     exportFills: hybrid
-      ? () =>
-          drawingExportFills(
-            hiddenEntourage.size ? {...geometry,faces:geometry.faces.filter(face=>!hiddenEntourage.has(face.entourage))} : geometry,
-            projected,
-            seeThrough,
-            clips,
-            width,
-            height,
-            sun,
-            projectView,
-            washLightness
-          )
+      ? drawingExportFills.bind(null,
+          filteredFaces ? geometry.faces.filter(showFace) : geometry.faces,
+          geometry.points, seeThrough, clips, width, height, sun, optics ? projectView : null, washLightness,
+          { basis, originX, originY, scale })
       : null,
     width,
     height,
