@@ -2288,7 +2288,7 @@ const siteWorkspace = (() => {
         view = { ...state, craneStage: 'parked',
           craneBearing: plan.moat ? model.lobby.angle * 180 / Math.PI + 90 : state.craneBearing },
         building = buildAssemblyMesh(placed, layers, Math.min(2, model.layers.length),
-          { assignments, view, craneSettings: view }),
+          { assignments, view, craneSettings: view, sectionInteriors: true }),
         placement = { ...sceneOptions(features), relativeToBuilding: true, includeTerrain: false, model, supportPlan: plan },
         mesh = siteAssemblyMesh(building, terrain, { ...placement, registration, includeDistrictPaths: true,
           includeContextBuildings: false, includeCanalBanks: true, includeCanalBed: true, attractionCuts }),

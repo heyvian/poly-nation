@@ -73,6 +73,8 @@ Choose Letter, Legal, Tabloid or A0 through A5 in either orientation for any dra
 
 Select **Project datum** to measure a horizontal plane from zero while keeping its current height. Enter a new height or pick a floor datum to measure the cut from that floor. **Plan centre X** and **Y** set the crop for single plans, the tiled floor set and each page of **Print floor set**. Sections hatch cut terrain automatically, including the soil below the canal bed and atrium pool excavations. Use **Style → Section fills and cut pens** for building cut fill and separate ground, water and mast service-zone patterns. Each hatch has its own colours and line weight. In **Style → Drawing detail and context**, simplify the model or give site context, façade detail and interior detail their own pens.
 
+Under **Style → Section fills and cut pens → Module and core room poché**, set a common style or styles by program for each room type. The optional fills screen projected interior detail in rooms intersected by an aligned vertical cut.
+
 **Paper size** includes ARCH A through E and ARCH E1. To assemble a large sheet from smaller ones, enable **Sheet → Tiled printing** and choose the tile paper, overlap and trim guides. **Print / PDF** keeps the large drawing at its original scale and outputs the labelled tiles. Print the tiles at actual size.
 
 With **Show West Village terrain** on, use **Site extent** to choose **Around building**, **Parcel 4 and rides**, or **Whole West Village**. Changing the extent fits the view to the sheet. To refit after moving or rescaling the drawing, choose **Fit**.

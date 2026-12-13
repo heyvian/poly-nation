@@ -24,6 +24,8 @@ const SETTING_KEYWORDS = {
   drawingCrossCanalMastSection: 'perpendicular cross section cut stair canal mast centre left',
   flipDrawingPlane: 'flip kept side dock left reverse section view',
   drawingGroundCutWidth: 'ground grade section outline thickness weight pen',
+  drawingInteriorPocheModules: 'module interior section poché poche room hatch cut fill hide furniture',
+  drawingInteriorPocheCore: 'core room section poché poche program programme hatch cut fill hide furniture',
   drawingPaper: 'sheet format arch d tabloid paper size output dimensions',
   drawingModulePlanLayout: 'module cut plans cassette floor sheets tabloid 11x17',
   renderInterior: 'lighting brightness night',

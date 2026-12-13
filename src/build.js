@@ -1219,6 +1219,12 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     if (preview.nativeMotion && PROGRAMS[room.id])
       mesh.groups.at(-1).presentationProgramme = PROGRAMS[room.id].id;
   }
+  function fittedDrawingRoomInterior(room, base, soffit, wall) {
+    const side = wall / (room.r + room.R),
+      clearOuter = room.facadeFacing ? Math.min(room.R - 0.035, model.R - facadeThickness(model)) : room.R - wall;
+    return drawingRoomInterior(mesh, room, outline, room.r + wall, clearOuter,
+      room.start + side, room.end - side, base, soffit);
+  }
   function drawAtriumSlabEdge(level, underside, openings, shafts) {
     // Follow the actual inner slab edge. The lobby voids have their own deck
     // edges and the lift enclosure closes its own opening through the slab.
@@ -1359,6 +1365,9 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     if (layers.facade) {
       const facade = coreFacadeSpans(model, f, storey, slidePortals);
       mark('Assembly_Exterior_Walls_' + (f + 1));
+      if ((preview.drawingDetail || preview.sectionInteriors) && !layers.walls)
+        mesh.groups.at(-1).drawingInteriors = model.rooms.filter(room => room.f === f && room.R - room.r >= 0.16)
+          .map(room => fittedDrawingRoomInterior(room, base, soffit, Math.min(0.12, (room.R - room.r) / 4))).filter(Boolean);
       for (const wall of facade)
         drawMaterialFacade(mesh, model, f, wall.span, wall.y, wall.height, preview);
       if (layers.slabs) drawCoreSlabEdge(base,y,coreFacadeTallOpenings(model,f,slidePortals));
@@ -1388,6 +1397,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           },
           wallSpan = (a,b,bottom,cuts) => coreRoomWallCourses(room.start,room.end,bottom,soffit,cuts,
             (from,to,sill,head)=>leaf(a,b,from,to,sill,head));
+        if (preview.drawingDetail || preview.sectionInteriors)
+          mesh.groups.at(-1).drawingInterior = fittedDrawingRoomInterior(room, base, soffit, wall);
         const atriumEdge = Math.abs(room.r-model.r)<.002;
         if (atriumEdge && sconceSpans.length)
           addAtriumSconceSites(sconceSites,room,room.facadeFacing && opening ? [...openings,opening] : openings,sconceSpans,model.r);

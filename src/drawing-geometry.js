@@ -308,6 +308,7 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
       if (groups[group].layer === 'Site terrain') face.exposedTerrain = true;
       if (groundCovers[group]) face.groundCover = true;
       if (canalConcrete[group]) face.canalConcrete = true;
+      if (groups[group].drawingInteriorProxy) face.interiorProxy = groups[group].drawingInterior;
       if (waterParts[group]) Object.assign(face, waterParts[group]);
       if (groups[group].layer === CORE_ROOM_DOOR) face.planDoor = planDoors.get(groups[group].name);
       if (groups[group].layer === 'Assembly_Core_Atrium_Window_Glazing') face.interiorWindow = true;
@@ -338,7 +339,13 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
         entourage:loose[group] ? group : undefined, planDoor });
     }
   }
-  return { points, faces, mastBore: drawingMastBore(mastBacking, points), groundGrade: mesh.drawingGroundGrade, edges: { length: edgeCount,
+  const interiors = [];
+  for (const [i, group] of groups.entries()) if (parts[i]) {
+    if (group.drawingInterior) interiors.push(group.drawingInterior);
+    if (group.drawingInteriors) interiors.push(...group.drawingInteriors);
+  }
+  return { points, faces, interiors, interiorDry: mesh.drawingInteriorDry,
+    mastBore: drawingMastBore(mastBacking, points), groundGrade: mesh.drawingGroundGrade, edges: { length: edgeCount,
     [Symbol.iterator]: drawingEdges.bind(null, edgeData, edgeCount, faces, extraFaces) },
     lines, model, entourage };
 }
@@ -995,6 +1002,46 @@ function drawingMastFills(bore, planes, clips, toSheet, options) {
   return drawingCutFills(caps, clips, options);
 }
 
+function drawingInteriorSections(interiors, enabled, planes, clips, sheetEdges, toSheet, optics, dry) {
+  const fills = { modules: {}, core: {} }, used = new Set();
+  if (!interiors?.length || (!enabled?.modules && !enabled?.core)) return { fills, used, index: -1 };
+  // The front aligned vertical plane makes a true section, with no retained model geometry in front of it.
+  const index = clips.reduce((front, plane, i) => Math.abs(planes[i].normal[1]) < 1e-7 &&
+    Math.abs(plane.x) < 1e-9 && Math.abs(plane.y) < 1e-9 && plane.z > 0.999999 &&
+    (front < 0 || plane.level < clips[front].level) ? i : front, -1);
+  if (index < 0) return { fills, used, index };
+  const { normal: [nx, , nz], offset } = planes[index], remaining = clips.filter((_, i) => i !== index);
+  for (const interior of interiors) {
+    const { kind, program, footprint, bottom, top } = interior, mode = enabled[kind];
+    if (!mode || mode[program] === false) continue;
+    const distances = footprint.map(([x, z]) => nx * x + nz * z - offset), crossings = [];
+    // If the plane only touches the outside wall, there is no interior section.
+    if (!distances.some(distance => distance > 1e-7) || !distances.some(distance => distance < -1e-7)) continue;
+    for (let i = 0; i < footprint.length; i++) {
+      const next = (i + 1) % footprint.length, a = distances[i], b = distances[next];
+      if ((a > 1e-7) === (b > 1e-7)) continue;
+      crossings.push(drawingMix(footprint[i], footprint[next], clamp(a / (a - b), 0, 1)));
+    }
+    crossings.sort(([x, z], [u, v]) => nz * (u - x) + nx * (z - v));
+    const paths = [];
+    for (let i = 0; i + 1 < crossings.length; i += 2) {
+      const [[x, z], [u, v]] = [crossings[i], crossings[i + 1]];
+      if (Math.hypot(x - u, z - v) <= 1e-7) continue;
+      const section = [[x, bottom, z], [u, bottom, v], [u, top, v], [x, top, z]];
+      for (const part of kind === 'core' && dry ? dry(section) : [section]) {
+        const clipped = trimDrawingFace(part.map(toSheet), remaining),
+          onPaper = trimDrawingFace(optics ? clipped.map(optics.project) : clipped, sheetEdges);
+        if (onPaper.length >= 3) paths.push(onPaper.map(([x, y], j) =>
+          `${j ? 'L' : 'M'}${x.toFixed(3)} ${y.toFixed(3)}`).join('') + 'Z');
+      }
+    }
+    if (!paths.length) continue;
+    used.add(interior);
+    (fills[kind][program] ??= []).push(...paths);
+  }
+  return { fills, used, index };
+}
+
 // Fit the clipped drawing, including new corners where planes cross faces and loose edges.
 function drawingFrameBounds(geometry, points, clips) {
   let left = Infinity,
@@ -1055,7 +1102,7 @@ function renderDrawing(
   hybrid,
   pens,
   { region, sectionLens, floorSet, focus, cutFill, groundFill = '', waterFill = 'none',
-    waterline = true, groundline = true, mastHatch = true, detailSettings,
+    waterline = true, groundline = true, mastHatch = true, detailSettings, interiorPoche,
     washLightness = 0.49, previewWash = true, scales = DRAWING_SCALES, retainDepth = true, uncutFrame = false,
     pixelsPerMillimetre = DRAWING_PIXELS_PER_INCH / 25.4 } = {}
 ) {
@@ -1155,6 +1202,11 @@ function renderDrawing(
     { x: 0, y: -1, z: 0, level: -margin },
     { x: 0, y: 1, z: 0, level: margin + drawingHeight }
   ];
+  const projectToSheet = point => {
+    const [x, y, z] = projectToView(point);
+    return [originX + x * scale, originY + y * scale, z];
+  }, interiorSections = drawingInteriorSections(geometry.interiors, interiorPoche, planes, clips, sheetEdges,
+    projectToSheet, optics, geometry.interiorDry);
   const dockPlane = clips.find(plane => plane.retainDocks),
     foregroundClips = dockPlane && [...clips.filter(plane => plane !== dockPlane),
       { x:-dockPlane.x, y:-dockPlane.y, z:-dockPlane.z, level:-dockPlane.level }],
@@ -1288,7 +1340,8 @@ function renderDrawing(
       caps = detailCaps[role] ?? capSegments;
     if (face.cutGroup != null)
       for (const [i, groups] of caps.entries())
-        if ((!face.canalConcrete || !concreteCaps[i]) && (face.component !== 'docks' || !clips[i].retainDocks))
+        if ((!face.canalConcrete || !concreteCaps[i]) && (face.component !== 'docks' || !clips[i].retainDocks) &&
+          (i !== interiorSections.index || !interiorSections.used.has(face.interiorProxy)))
           collectDrawingCut(triangle, clips[i], groups, face.cutGroup);
     const polygon = trimDrawingFace(triangle, clips);
     if (polygon.length < 3) continue;
@@ -1457,10 +1510,7 @@ function renderDrawing(
     concreteFills = drawingCutFills(concreteCaps, clips, cutVisibility),
     detailCutFills = Object.fromEntries(Object.entries(detailCaps).filter(([, caps]) => caps.length)
       .map(([role, caps]) => [role, drawingCutFills(caps, clips, cutVisibility)])),
-    mastFills = mastHatch ? drawingMastFills(geometry.mastBore, planes, clips, point => {
-      const [x, y, z] = projectToView(point);
-      return [originX + x * scale, originY + y * scale, z];
-    }, cutVisibility) : [];
+    mastFills = mastHatch ? drawingMastFills(geometry.mastBore, planes, clips, projectToSheet, cutVisibility) : [];
   for (const [a, b, role] of cutLines) {
     const atFrontCut = Math.abs(a[2] - frontDepth) < 1e-7 && Math.abs(b[2] - frontDepth) < 1e-7;
     strokeVisible(
@@ -1700,6 +1750,7 @@ function renderDrawing(
     perspective: behind && joinPaths(behind),
     construction,
     cutFills,
+    interiorFills: interiorSections.fills,
     concreteFills,
     detailCutFills,
     mastFills,
@@ -1715,7 +1766,7 @@ function renderDrawing(
     pens,
     heaviest: ranked[0].index,
     populated:
-      marks.length > 0 || section.length > 0 || recedingSection.length > 0 || cutFills.length > 0 || concreteFills.length > 0 || mastFills.length > 0 || groundFills.length > 0 || waterFills.length > 0 || Boolean(waterlinePath || groundlinePath),
+      marks.length > 0 || section.length > 0 || recedingSection.length > 0 || cutFills.length > 0 || concreteFills.length > 0 || mastFills.length > 0 || groundFills.length > 0 || waterFills.length > 0 || interiorSections.used.size > 0 || Boolean(waterlinePath || groundlinePath),
     basis,
     scale,
     originX,

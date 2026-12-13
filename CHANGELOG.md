@@ -1,5 +1,9 @@
 # Changelog
 
+## Module and core room section poché
+
+- Give cut module interiors and core rooms independent options for a shared poché or a style by program. Screen projected interior detail inside the cut room and preserve the structural cut pens.
+
 ## Atrium dock waterline and section poché
 
 - Set the public atrium dock deck at the modelled canal waterline and refit its stair flights and landings. Keep summer water and winter ice clear of the finished deck surface.

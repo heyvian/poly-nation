@@ -251,6 +251,19 @@ function siteCanalOpening(plan, atriumOnly = false) {
   } };
 }
 
+function drawingInteriorDryMask(cut, position, foundation, bearing, relative, buildingCoordinates) {
+  const [siteX, siteZ] = position, cos = Math.cos(bearing), sin = Math.sin(bearing),
+    world = ([x, y, z]) => buildingCoordinates
+      ? [cos * x - sin * z + siteX, y + foundation, sin * x + cos * z + siteZ]
+      : relative ? [x + siteX, y + foundation, z + siteZ] : [x, y, z],
+    drawing = ([x, y, z]) => {
+      const a = x - siteX, b = z - siteZ;
+      return buildingCoordinates ? [cos * a + sin * b, y - foundation, -sin * a + cos * b]
+        : relative ? [a, y - foundation, b] : [x, y, z];
+    };
+  return polygon => cut.dryParts(polygon.map(world)).map(part => part.map(drawing));
+}
+
 function drawSitePumphouse(mesh, terrain, registration, bounds) {
   const volume = westVillagePumphouseVolume(registration, terrain), roof = Math.max(...volume.flat().map(([, , y]) => y)),
     topColor = rgb('#b29d80'), wallColor = rgb('#a3886d');
@@ -516,6 +529,12 @@ function siteAssemblyMesh(
     openingTop = supportPlan ? supportPlan.crossingSoffit - foundation - 1e-7 : 0,
     firstBuildingGroup = mesh.groups.length,
     guardGroups = new Map(assembly.guardEnds?.map(({group})=>[group,null]));
+  const placeInterior = volume => buildingCoordinates ? volume : { ...volume,
+    footprint: volume.footprint.map(([x, z])=>[cos*x-sin*z+keepX, sin*x+cos*z+keepZ]),
+    bottom: volume.bottom + keepY, top: volume.top + keepY };
+  const interiorOpening = atriumOpening ?? dryGeometry;
+  if (interiorOpening && assembly.groups.some(group => group.drawingInterior || group.drawingInteriors?.length))
+    mesh.drawingInteriorDry = drawingInteriorDryMask(interiorOpening, position, foundation, angle, relative, buildingCoordinates);
   for (let groupIndex = 0; groupIndex < assembly.groups.length; groupIndex++) {
     const group = assembly.groups[groupIndex],
       next = assembly.groups[groupIndex + 1];
@@ -531,6 +550,11 @@ function siteAssemblyMesh(
         origin:[cos*x-sin*z+keepX,y+keepY,sin*x+cos*z+keepZ]}};
     }
     mesh.mark(group.layer, group.name, pick);
+    if (group.drawingInterior) {
+      mesh.groups.at(-1).drawingInterior = placeInterior(group.drawingInterior);
+      if (group.drawingInteriorProxy) mesh.groups.at(-1).drawingInteriorProxy = group.drawingInteriorProxy;
+    }
+    if (group.drawingInteriors) mesh.groups.at(-1).drawingInteriors = group.drawingInteriors.map(placeInterior);
     if (guardGroups.has(group)) guardGroups.set(group,mesh.groups.at(-1));
     if (group.studioSection) mesh.groups.at(-1).studioSection = true;
     if (group.presentationProgramme) mesh.groups.at(-1).presentationProgramme = group.presentationProgramme;

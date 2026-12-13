@@ -6,7 +6,7 @@
 /* Keep inactive views out of the layout, including with a cached app stylesheet. */
 .drawing-workspace[hidden], .live-project-views > [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="assets/styles/laboratory.css?v=workspace-organization">
+<link rel="stylesheet" href="assets/styles/laboratory.css?v=section-room-poche">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=topology-circles">
 <link rel="stylesheet" href="assets/styles/climate.css?v=workspace-groups"><link rel="stylesheet" href="assets/styles/print-kit.css?v=workspace-groups"></head><body>
 <div id="appWorking" class="app-working" hidden>
@@ -1198,6 +1198,13 @@
       <label class="check"><input id="drawingCutFill" type="checkbox" checked> Show section poché</label>
       <div class="drawing-view-field" id="drawingCutPoche">Poché colour</div>
      </div>
+     <details class="calc-details" id="drawingInteriorPoche">
+      <summary>Module and core room poché</summary>
+      <div class="drawing-control-group">
+       <p class="hint" id="drawingInteriorPocheHint">Applies to rooms cut in an aligned vertical section.</p>
+       <div id="drawingInteriorPocheStyles" class="drawing-control-group"></div>
+      </div>
+     </details>
      <label class="check" id="drawingMastHatchField"><input id="drawingMastHatch" type="checkbox" checked> Atrium mast service-zone hatch</label>
      <div class="drawing-hatch-styles" id="drawingHatchStyles" role="group" aria-label="Ground, water and mast service zone">
       <details class="drawing-hatch-options" id="drawingGroundCutLine">
@@ -2055,7 +2062,7 @@
 <script defer src="src/web-frame-rate.js?v=frame-rate-limit"></script>
 <script defer src="src/model.js?v=frosted-boarding"></script>
 <script defer src="src/guard-rails.js?v=connected-guard-rails"></script>
-<script defer src="src/geometry.js?v=site-approaches"></script>
+<script defer src="src/geometry.js?v=section-room-poche"></script>
 <script defer src="src/casual-walk.js?v=mixamo-standard-walk"></script>
 <script defer src="src/population-geometry.js?v=swing-near-black-brown"></script>
 <script defer src="src/atrium-heat.js?v=atrium-pipe-stand-offs"></script>
@@ -2074,7 +2081,7 @@
 <script defer src="src/module-design.js"></script>
 <script defer src="src/module-facade.js?v=drawing-detail-controls"></script>
 <script defer src="src/module-lighting.js"></script>
-<script defer src="src/module-mesh.js?v=drawing-detail-controls"></script>
+<script defer src="src/module-mesh.js?v=section-room-poche"></script>
 <script defer src="src/module-hangings.js?v=20261204-garment-seams"></script>
 <script defer src="src/visitor-lifts.js?v=fitted-lift-trips"></script>
 <script defer src="src/atrium-wildlife.js?v=bird-volume-flights"></script>
@@ -2088,7 +2095,7 @@
 <script defer src="src/project-credits.js"></script>
 <script defer src="src/materials-catalog.js"></script>
 <script defer src="src/drawing-water-line.js?v=water-and-earth-edges"></script>
-<script defer src="src/drawing-geometry.js?v=shared-section-poche"></script>
+<script defer src="src/drawing-geometry.js?v=section-room-poche"></script>
 <script defer src="src/connection-details.js"></script>
 <script defer src="src/drawing-documents.js?v=pool-rim-seating"></script>
 <script defer src="src/phase3-drawings.js?v=section-mast-service-hatch"></script>
@@ -2098,8 +2105,8 @@
 <script defer src="src/dock-study.js"></script>
 <script defer src="src/rationale.js?v=review-question"></script>
 <script defer src="src/rationale-presentation.js?v=release-closed-scene"></script>
-<script defer src="src/drawings.js?v=section-poche-and-positioning"></script>
-<script defer src="src/build.js?v=connected-guard-rails"></script>
+<script defer src="src/drawings.js?v=section-room-poche"></script>
+<script defer src="src/build.js?v=section-room-poche"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/site/calgary-bow-near.js?v=connected-reaches"></script>
 <script defer src="assets/data/west-village-circulation.js"></script>
@@ -2111,7 +2118,7 @@
 <script defer src="src/site-water.js?v=waterline-mooring-dock"></script>
 <script defer src="src/site-circulation.js?v=site-approaches"></script>
 <script defer src="src/calgary-context.js?v=clear-bow-materials"></script>
-<script defer src="src/site-terrain.js?v=waterline-mooring-dock"></script>
+<script defer src="src/site-terrain.js?v=section-room-poche"></script>
 <script defer src="src/site-boat-hall.js?v=site-approaches"></script>
 <script defer src="src/site-module-berth.js"></script>
 <script defer src="src/site-gantry-boarding.js?v=site-approaches"></script>
@@ -2134,7 +2141,7 @@
 <script defer src="src/site-foundation.js?v=waterline-mooring-dock"></script>
 <script defer src="src/site-subgrade.js"></script>
 <script defer src="src/atrium-envelope.js?v=waterline-mooring-dock"></script>
-<script defer src="src/site.js?v=site-placement-shortcut"></script>
+<script defer src="src/site.js?v=section-room-poche"></script>
 <script defer src="src/materials.js?v=dlt-and-lift-glazing"></script>
 <script defer src="src/climate.js?v=frosted-boarding"></script>
 <script defer src="src/print-section.js?v=609-fabrication-kit"></script>
@@ -2147,7 +2154,7 @@
 <script defer src="src/print-package.js?v=609-x1c-tracks"></script>
 <script defer src="src/print-guide.js?v=609-x1c-tracks"></script>
 <script defer src="src/print-workspace.js?v=609-fabrication-kit"></script>
-<script defer src="src/settings-search.js?v=section-and-style-links"></script>
+<script defer src="src/settings-search.js?v=section-room-poche"></script>
 <script defer src="src/explore-ground.js?v=site-approaches"></script>
 <script defer src="src/explore-access.js?v=lift-cab-lights"></script>
 <script defer src="src/explore-rides.js?v=site-approaches"></script>

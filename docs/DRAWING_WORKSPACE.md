@@ -27,7 +27,7 @@ Use **Section → Add vertical cut** for a section or **Add horizontal cut** for
 
 **Section and plan presets** includes fitted shared lobbies, the atrium dock stair and a perpendicular cut through the mast. The mast preset views the canal on the left in Project 609. Use **Reverse the kept side** to look from the other side of the same plane. Presets apply to the selected cut plane. Create a second drawing with **Saved views** when you want another cut without losing the first setup.
 
-In the 609 placement, a vertical cut at **195°**, offset **+6.9 m**, passes across the public mooring deck, with the dock to the left. **285°**, offset **+11.5 m**, runs along the bank and follows the stair onto the dock. The deck top shares the modelled canal waterline.
+In the 609 placement, a vertical cut at **195°**, offset **+6.9 m**, passes across the public mooring deck, with the dock to the left. **185°**, offset **0.0 m**, cuts the deck and the mast centre and projects the stair behind the cut. **285°**, offset **+11.5 m**, runs along the bank and follows the stair onto the dock. The deck top shares the modelled canal waterline.
 
 The project pen widths and overall multiplier are available in Style for every drawing type. Technical studies map their assigned line roles to the project pens. Schematic vector figures use the project pens as relative adjustments to their authored strokes. Editable ink starts black in new settings and accepts a hex value, seven grayscale presets and an opacity setting. Photographs and archived raster artwork keep their original appearance. Individual model drawings, lobby sheets and module plans also expose pen assignments.
 
@@ -38,6 +38,8 @@ The project pen widths and overall multiplier are available in Style for every d
 **Ground cut line** sets the width, colour and opacity of the sectioned ground profile independently of the soil hatch and site context. A blank width uses the heaviest project pen. Structure intercepted by the same cut, including foundation slabs and walls, uses the main building cut pen.
 
 The **Atrium mast service-zone hatch** screens the internal lattice where a section passes through the enclosed part of the mast. Select a mast pattern and set its fill and ink colours, opacity and line weight. Clear the mast hatch on a structural study to show the internal assembly.
+
+Under **Section fills and cut pens → Module and core room poché**, set module interiors and core room interiors independently. **One style for all programs** gives the selected room type a common appearance. **By program** lets each program use its own fill colour, opacity, hatch pattern and hatch pen. Choose **None** for a program to show its interior detail. Use **Section → View section** to look squarely at a vertical cut. The treatment screens projected detail inside rooms the section cuts and leaves the structural cut fills readable in preview, SVG and print.
 
 **Style → Drawing detail and context** controls interior fit-out, surface textures and entourage. Site context includes the surrounding buildings, landscape, banks, paths and rides. Keep the building and its supporting structure prominent by reducing the Site context line opacity and fill opacity independently. Façade and interior details have their own controls. Set the line width or line opacity to zero to hide the marks, and set fill opacity to zero to clear the material wash. Clear the width field to use the project pens. Soil and site water use the site fade in combination with their individual hatch settings.
 

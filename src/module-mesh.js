@@ -84,14 +84,33 @@ function drawPrivateModuleDoor(mesh, local, slot, wall) {
   for (const y of [0.23, 1.06, 1.92]) box(-half + 0.016, plane + 0.023, finish + y, 0.033, 0.048, 0.105, brass);
 }
 
-function drawNominalDockModule(mesh, slot, x, base, z, color, gloss = 0, enclosure = true, entryClosed = false) {
-  const local = moduleParts(mesh, slot, x, base, z), { box } = local,
+function markDrawingModuleInterior(mesh, slot, point, stations, half, bottom, top) {
+  const edge = (sign, ordered) => ordered.map(along => {
+    const [x, , z] = point(sign * half(along), along, 0);
+    return [x, z];
+  });
+  mesh.groups.at(-1).drawingInterior = { kind: 'modules', program: P[slot.p]?.id ?? slot.use,
+    footprint: [...edge(1, stations), ...edge(-1, stations.slice().reverse())], bottom, top };
+}
+
+function drawNominalDockModule(mesh, slot, x, base, z, color, gloss = 0, enclosure = true, entryClosed = false,
+  drawingDetail = false) {
+  const local = moduleParts(mesh, slot, x, base, z), { box, point } = local,
     { width, height, depth } = MODULE,
     { width: opening, height: clearHeight, jamb, header, finish, landing } = DOCK_ENTRY,
     rough = opening + 2 * jamb, top = finish + clearHeight + header;
   box(0, depth / 2, finish - MODULE_CASSETTE_DEPTH, width, depth, MODULE_CASSETTE_DEPTH, color);
   if (!enclosure) return;
+  const group = mesh.groups.at(-1);
+  if (drawingDetail) {
+    const wall = 0.18;
+    mesh.mark(group.layer, group.name, group.pick);
+    markDrawingModuleInterior(mesh, slot, point, [wall, depth - wall], () => width / 2 - wall,
+      base + finish, base + height - wall);
+    mesh.groups.at(-1).drawingInteriorProxy = 'modules';
+  }
   box(0, (landing + depth) / 2, finish, width, depth - landing, height - finish, color, true, gloss);
+  if (drawingDetail) mesh.mark(group.layer, group.name, group.pick);
   for (const side of [-1, 1])
     box(side * (width + rough) / 4, landing / 2, finish, (width - rough) / 2, landing, height - finish, color, false, gloss);
   box(0, landing / 2, top, rough, landing, height - top, color, false, gloss);
@@ -128,6 +147,12 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
   }
   if (assembly) mesh.mark(enclosure ? 'Assembly_Module_Skin' : 'Assembly_Module_Frame', reference,
     enclosure ? {surfaceFacade:values.facade,finishMap:{kind:'panel',heading:slot.angle,origin:[x,y,z]}} : null);
+  if ((preview.drawingDetail || preview.sectionInteriors) && enclosure && !options.cutPlan) {
+    const start = wall, end = length - wall,
+      stations = [start, ...form.stations.filter(at => at > start && at < end), end];
+    markDrawingModuleInterior(mesh, slot, point, stations, at => moduleHalfAt(form, at) - wall,
+      y + DOCK_ENTRY.finish, y + ceiling - 0.025);
+  }
   const circuits = options.lighting && enclosure ? plan.zones.map((zone,i)=>moduleLightCircuit(slot,plan,zone,i,preview.view.seed)) : null,
     windows = circuits?.map(()=>[]),
     elevation = (side, sign, apertures) => drawModuleElevation(mesh, plan, point, box, slot.angle, appearance, {

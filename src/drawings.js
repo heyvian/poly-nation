@@ -135,6 +135,33 @@ const openDrawingWorkspace = (() => {
     visible[target].focus();
   };
 
+  const interiorPochePrograms = { modules: [...P, VACANCY.find(program => program.id === 'retail')], core: P };
+  const interiorPocheModes = { off: 'Off', all: 'One style for all programs', program: 'By program' };
+  const interiorPochePatterns = { solid: 'Solid fill', hatch: 'Diagonal lines', cross: 'Crosshatch',
+    stipple: 'Stipple', none: 'None' };
+
+  function readInteriorPoche(saved) {
+    function readStyle(style, fill, opacity) {
+      return {
+        pattern: Object.hasOwn(interiorPochePatterns, style?.pattern) ? style.pattern : 'solid',
+        fill: paintHex(style?.fill) || fill,
+        fillOpacity: Number.isFinite(style?.fillOpacity) ? drawingOpacity(style.fillOpacity) : opacity,
+        color: paintHex(style?.color) || '#000000',
+        lineOpacity: drawingOpacity(style?.lineOpacity),
+        width: Number.isFinite(style?.width) ? clamp(style.width, 0, 2) : 0.13
+      };
+    }
+    return Object.fromEntries(['modules', 'core'].map(key => {
+      const group = saved?.[key];
+      return [key, {
+        mode: Object.hasOwn(interiorPocheModes, group?.mode) ? group.mode : 'off',
+        style: readStyle(group?.style, '#c9c1b5', 40),
+        programs: Object.fromEntries(interiorPochePrograms[key].map(({ id, color }) =>
+          [id, readStyle(group?.programs?.[id], color, 30)]))
+      }];
+    }));
+  }
+
   const defaultSettings = () => ({
     view: 'axo',
     detail: '',
@@ -158,6 +185,7 @@ const openDrawingWorkspace = (() => {
     hatchStyle: drawingHatchSettings(),
     groundCutLine: { width: null, color: '#000000', opacity: 100 },
     cutPoche: { color: '#000000', opacity: 100 },
+    interiorPoche: readInteriorPoche(),
     source: 'massing',
     craneRunway: 'design',
     craneBearing: null,
@@ -275,6 +303,7 @@ const openDrawingWorkspace = (() => {
           opacity: drawingOpacity(saved.groundCutLine?.opacity)
         },
         cutPoche: { color: paintHex(saved.cutPoche?.color) || '#000000', opacity: drawingOpacity(saved.cutPoche?.opacity) },
+        interiorPoche: readInteriorPoche(saved.interiorPoche),
         siteTerrain: typeof saved.siteTerrain === 'boolean' ? saved.siteTerrain : saved.showSite === true ? true : null,
         siteExtent: ['parcel','district'].includes(saved.siteExtent) ? saved.siteExtent : 'building',
         siteContextStrength: Number.isFinite(saved.siteContextStrength) ? clamp(saved.siteContextStrength, 0, 100) : 55,
@@ -830,6 +859,12 @@ const openDrawingWorkspace = (() => {
   function sectionPoche() {
     return { fill: settings.cutFill ? settings.cutPoche.color : 'none', 'fill-opacity': settings.cutPoche.opacity / 100 };
   }
+  function interiorPocheOptions() {
+    return Object.fromEntries(Object.entries(settings.interiorPoche).map(([kind, { mode, style, programs }]) => [kind,
+      mode === 'program' ? Object.fromEntries(Object.entries(programs).map(([key, paint]) => [key, paint.pattern !== 'none']))
+        : mode === 'all' && style.pattern !== 'none'
+    ]));
+  }
 
   // Relate the 1:25 dock section to its service routes, fitting studies and reference loads.
   function renderConnectionSheet(paper) {
@@ -1250,32 +1285,29 @@ const openDrawingWorkspace = (() => {
         retainDepth: false, ...options });
   }
 
-  const hatchFields = Object.fromEntries(Object.entries(DRAWING_HATCHES).map(([kind, spec]) => {
-    const field = document.createElement('div'), styles = document.createElement('div'),
-      appearance = document.createElement('details'), summary = document.createElement('summary'),
-      select = document.createElement('select'), caption = document.createElement('label'),
-      material = kind[0].toUpperCase() + kind.slice(1);
-    select.id = 'drawing' + material + 'Fill';
+  function drawingSelectField(id, label, options) {
+    const select = document.createElement('select'), caption = document.createElement('label');
+    select.id = id;
     caption.className = 'drawing-view-field';
-    caption.textContent = spec.label;
+    caption.textContent = label;
     caption.append(select);
-    for (const [value, label] of Object.entries(spec.styles)) select.add(new Option(label, value));
-    select.onchange = () => {
-      settings[kind + 'Fill'] = select.value;
-      syncHatchFields();
-      queueDrawing();
-    };
+    for (const [value, name] of Object.entries(options)) select.add(new Option(name, value));
+    return { caption, select };
+  }
+
+  function drawingHatchAppearance(label, current) {
+    const styles = document.createElement('div'), appearance = document.createElement('details'),
+      summary = document.createElement('summary'), weight = document.createElement('input'),
+      weightLabel = document.createElement('label');
     styles.className = 'drawing-hatch-appearance';
     appearance.className = 'drawing-hatch-options';
-    summary.textContent = material + ' hatch appearance';
-    const current = () => settings.hatchStyle[kind],
-      weight = document.createElement('input'), weightLabel = document.createElement('label');
+    summary.textContent = label + ' hatch appearance';
     const pickers = [['fill', 'Fill colour', 'fillOpacity'], ['color', 'Hatch colour', 'lineOpacity']]
       .map(([key, name, opacityKey]) => {
         const cell = document.createElement('div');
         cell.className = 'drawing-view-field';
         cell.textContent = name;
-        const picker = drawingColourPicker(`${material} ${name.toLowerCase()}`, {
+        const picker = drawingColourPicker(`${label} ${name.toLowerCase()}`, {
           getColor: () => current()[key],
           setColor: value => {
             current()[key] = value;
@@ -1292,7 +1324,7 @@ const openDrawingWorkspace = (() => {
         return { key, cell, picker };
       });
     Object.assign(weight, { type: 'number', min: 0, max: 2, step: 0.01 });
-    weight.setAttribute('aria-label', material + ' hatch line weight (mm)');
+    weight.setAttribute('aria-label', label + ' hatch line weight (mm)');
     weightLabel.className = 'drawing-view-field';
     weightLabel.textContent = 'Weight (mm)';
     weightLabel.append(weight);
@@ -1305,31 +1337,92 @@ const openDrawingWorkspace = (() => {
     };
     styles.append(weightLabel, ...pickers.map(({ picker }) => picker.panel));
     appearance.append(summary, styles);
-    field.append(caption, appearance);
+    function sync(pattern, disabled) {
+      appearance.hidden = disabled || pattern === 'none';
+      weightLabel.hidden = pattern === 'solid';
+      weight.value = current().width;
+      for (const { key, cell, picker } of pickers) {
+        cell.hidden = pattern === 'solid' && key !== 'fill';
+        if (cell.hidden || appearance.hidden) picker.close();
+        picker.sync();
+      }
+    }
+    return { appearance, sync, close: () => pickers.forEach(({ picker }) => picker.close()) };
+  }
+
+  const hatchFields = Object.entries(DRAWING_HATCHES).map(([kind, spec]) => {
+    const field = document.createElement('div'), material = kind[0].toUpperCase() + kind.slice(1),
+      { caption, select } = drawingSelectField('drawing' + material + 'Fill', spec.label, spec.styles),
+      hatch = drawingHatchAppearance(material, () => settings.hatchStyle[kind]);
+    select.onchange = () => {
+      settings[kind + 'Fill'] = select.value;
+      sync();
+      queueDrawing();
+    };
+    field.append(caption, hatch.appearance);
     if (kind === 'ground') field.append($('drawingGroundCutLine'));
     if (kind === 'mast') field.prepend($('drawingMastHatchField'));
     $('drawingHatchStyles').append(field);
-    return [kind, { select, pickers, weight, weightLabel, appearance }];
-  }));
+    function sync() {
+      select.value = settings[kind + 'Fill'];
+      select.disabled = kind === 'mast' && !settings.mastHatch;
+      hatch.sync(select.value, select.disabled);
+    }
+    return sync;
+  });
+
+  const interiorPocheFields = [
+    ['modules', 'Modules', 'Module interior', 'Module interiors'],
+    ['core', 'Core', 'Core room interior', 'Core room interiors']
+  ].map(([role, suffix, label, name]) => {
+    const id = 'drawingInteriorPoche' + suffix, field = document.createElement('div'),
+      editor = document.createElement('div'), mode = drawingSelectField(id, name, interiorPocheModes),
+      program = drawingSelectField(id + 'Program', 'Program',
+        Object.fromEntries(interiorPochePrograms[role].map(({ id, name }) => [id, name]))),
+      pattern = drawingSelectField(id + 'Pattern', 'Pattern', interiorPochePatterns),
+      current = () => settings.interiorPoche[role],
+      currentStyle = () => current().mode === 'program' ? current().programs[program.select.value] : current().style,
+      hatch = drawingHatchAppearance(label, currentStyle);
+    field.className = 'drawing-control-group';
+    editor.className = 'drawing-interior-poche-editor';
+    mode.select.setAttribute('aria-describedby', 'drawingInteriorPocheHint');
+    program.select.setAttribute('aria-label', label + ' program');
+    pattern.select.setAttribute('aria-label', label + ' pattern');
+    mode.select.onchange = () => {
+      current().mode = mode.select.value;
+      hatch.close();
+      sync();
+      queueDrawing();
+    };
+    program.select.onchange = () => {
+      hatch.close();
+      sync();
+    };
+    pattern.select.onchange = () => {
+      currentStyle().pattern = pattern.select.value;
+      sync();
+      queueDrawing();
+    };
+    editor.append(program.caption, pattern.caption, hatch.appearance);
+    field.append(mode.caption, editor);
+    $('drawingInteriorPocheStyles').append(field);
+
+    function sync() {
+      mode.select.value = current().mode;
+      editor.hidden = current().mode === 'off';
+      program.caption.hidden = current().mode !== 'program';
+      pattern.select.value = currentStyle().pattern;
+      hatch.sync(pattern.select.value, editor.hidden);
+    }
+    return sync;
+  });
 
   function syncHatchFields() {
     groundCutWidth.value = settings.groundCutLine.width ?? '';
     groundCutInk.sync();
     pochePicker.sync();
-    for (const [kind, { select, pickers, weight, weightLabel, appearance }] of Object.entries(hatchFields)) {
-      const mode = settings[kind + 'Fill'];
-      select.value = mode;
-      const disabled = kind === 'mast' && !settings.mastHatch;
-      select.disabled = disabled;
-      appearance.hidden = disabled || mode === 'none';
-      weightLabel.hidden = mode === 'solid';
-      weight.value = settings.hatchStyle[kind].width;
-      for (const { key, cell, picker } of pickers) {
-        cell.hidden = mode === 'solid' && key !== 'fill';
-        if (cell.hidden || appearance.hidden) picker.close();
-        picker.sync();
-      }
-    }
+    for (const sync of hatchFields) sync();
+    for (const sync of interiorPocheFields) sync();
   }
   $('openDrawingCutStyles').onclick = () => {
     openInspectorTab($('drawingStyleTab'));
@@ -1361,12 +1454,15 @@ const openDrawingWorkspace = (() => {
   }
   function hatchFill(layer, kind, style, pixelsPerMillimetre, site = kind === 'ground') {
     if (style === 'none') return 'none';
-    const { fill, color, width, lineOpacity, fillOpacity } = settings.hatchStyle[kind],
-      context = site && settings.drawingDetails.pens.context,
+    const context = site && settings.drawingDetails.pens.context,
+      { fill, 'fill-opacity': opacity = 1 } = drawingHatchPaint(layer, kind, style, pixelsPerMillimetre, settings.hatchStyle[kind], context);
+    return opacity === 1 ? fill : fill + Math.round(opacity * 255).toString(16).padStart(2, '0');
+  }
+  function drawingHatchPaint(layer, kind, style, pixelsPerMillimetre, appearance, context) {
+    const { fill, color, width, lineOpacity, fillOpacity } = appearance,
       wash = fillOpacity / 100 * (context ? context.fillOpacity / 100 : 1),
       ink = lineOpacity / 100 * (context ? contextLineOpacity(context) : 1);
-    if (style === 'solid' || style === 'earth' || width === 0)
-      return wash === 1 ? fill : fill + Math.round(wash * 255).toString(16).padStart(2, '0');
+    if (style === 'solid' || style === 'earth' || width === 0) return { fill, 'fill-opacity': wash };
     const [pitch, d, patternTransform] = hatchPatterns[style || 'earth-pattern'],
       id = `drawing-${kind}-hatch-${++hatchCount}`, defs = svgElement('defs', {}),
       spacing = pitch * pixelsPerMillimetre,
@@ -1377,7 +1473,7 @@ const openDrawingWorkspace = (() => {
         'stroke-opacity': ink, 'stroke-linecap': 'round' }));
     defs.append(pattern);
     layer.append(defs);
-    return `url(#${id})`;
+    return { fill: `url(#${id})` };
   }
 
   function applyMaterialIntensity(root) {
@@ -1387,6 +1483,34 @@ const openDrawingWorkspace = (() => {
   }
   function drawingFillPath({ fill, opacity, d }, id) {
     return svgElement('path', { fill, d, ...(id && { id }), ...(opacity < 1 && { 'fill-opacity': opacity }) });
+  }
+  function renderInteriorPoche(frame) {
+    const layers = [];
+    for (const [kind, label] of [['modules', 'Module interior poché'], ['core', 'Core room poché']]) {
+      const regions = frame.interiorFills?.[kind];
+      if (!regions) continue;
+      const { mode, style, programs } = settings.interiorPoche[kind],
+        layer = markSvgLayer(svgElement('g', { 'data-interior-poche': kind }), label),
+        paints = new Map(), cutout = [], marks = [];
+      for (const [program, paths] of Object.entries(regions)) {
+        if (!paths.length) continue;
+        const key = mode === 'program' ? program : '', appearance = programs[key] ?? style;
+        if (appearance.pattern === 'none') continue;
+        if (!paints.has(key))
+          paints.set(key, drawingHatchPaint(layer, `${kind}-interior`, appearance.pattern, frame.pixelsPerMillimetre, appearance));
+        for (const d of paths) {
+          cutout.push(svgElement('path', { d, fill: frame.pens.paper, 'fill-rule': 'nonzero', 'data-interior-cutout': '' }));
+          marks.push(svgElement('path', { d, ...paints.get(key), 'fill-rule': 'nonzero', 'data-program': program }));
+        }
+      }
+      if (marks.length) {
+        // Screen projected room contents with paper under the tint or hatch. Structure cut
+        // at the plane is added above this layer with the same pens used in the rest of the section.
+        layer.append(...cutout, ...marks);
+        layers.push(layer);
+      }
+    }
+    return layers;
   }
   function renderPens(target, frame, identified = false, colourOnly = false, project = true) {
     const { pens, ink, perspective, construction, heaviest, denominator } = frame;
@@ -1471,7 +1595,8 @@ const openDrawingWorkspace = (() => {
       for (const d of frame.mastFills) service.append(svgElement('path', { d, fill, 'fill-rule': 'nonzero' }));
     }
     const layers = [colorLayer, ...[ground, water].filter(layer => layer.hasChildNodes())],
-      poche = sectionPoche();
+      poche = sectionPoche(), interiors = renderInteriorPoche(frame),
+      cutOutline = interiors.length ? markSvgLayer(svgElement('g', {}), 'Section cut outlines') : null;
     if (frame.concreteFills?.length) {
       const concrete = markSvgLayer(svgElement('g', { ...poche, stroke: lineColors[heaviest],
         'stroke-opacity': lineOpacities[heaviest], 'stroke-width': widths[heaviest] * frame.pixelsPerMillimetre,
@@ -1547,10 +1672,11 @@ const openDrawingWorkspace = (() => {
         }
       }
       if (i === heaviest) {
-        if (perspective?.section) layer.append(path(perspective.section, width, stroke, true, opacity));
+        const cutLayer = cutOutline ?? layer;
+        if (perspective?.section) cutLayer.append(path(perspective.section, width, stroke, true, opacity));
         const cut = path(frame.section, width, stroke, false, opacity);
         if (identified) cut.id = 'drawingSections';
-        layer.append(cut);
+        cutLayer.append(cut);
       }
       layers.push(layer);
     }
@@ -1564,6 +1690,7 @@ const openDrawingWorkspace = (() => {
           layer.append(path(lines[key], widths[heaviest], lineColors[heaviest], recedes, lineOpacities[heaviest]));
       if (layer.hasChildNodes()) layers.push(layer);
     }
+    if (interiors.length) layers.push(...interiors, cutOutline);
     if (frame.cutFills.length) {
       const fill = markSvgLayer(svgElement('g', poche), 'Cut fill');
       for (const d of frame.cutFills) fill.append(svgElement('path', { d, 'fill-rule': 'nonzero' }));
@@ -2383,7 +2510,7 @@ const openDrawingWorkspace = (() => {
           { normal: [0, 1, 0], offset: upper - plan.foundation }
         ], paper, 'auto', false, centeredPlacement(), false, pens, {
           region, focus, cutFill: settings.cutFill, groundFill: 'none', waterFill: 'none', waterline: false, groundline: false,
-          mastHatch: settings.mastHatch && !mast && !loadPath, scales
+          mastHatch: settings.mastHatch && !mast && !loadPath, interiorPoche: interiorPocheOptions(), scales
         }),
         tile = floorView(frame, '', margin, drawingY), area = tile.children[0],
         svg = studySVG(w, h, title), sheetNumber = 'PN–SI–' + String(index + 1).padStart(2, '0');
@@ -3012,7 +3139,7 @@ const openDrawingWorkspace = (() => {
               settings.pens,
               planeEditor ? { groundFill: 'none', waterFill: 'none', mastHatch: false, retainDepth: true }
                 : { sectionLens: optics, focus: lobby ? lobbyPlanFrame(lobby, includeSite) : null,
-                    cutFill: settings.cutFill, groundFill:settings.groundFill, retainDepth: true }
+                    cutFill: settings.cutFill, groundFill:settings.groundFill, interiorPoche: interiorPocheOptions(), retainDepth: true }
             );
       // Older sheets store their pan in paper millimetres. Convert at the saved scale so
       // subsequent scale changes preserve the current crop.
@@ -4460,7 +4587,8 @@ const openDrawingWorkspace = (() => {
       .filter((node) => node.localName === 'g')
       .forEach((layer, i) => {
         const order = String(i + 1).padStart(2, '0'),
-          name = layer.dataset.layer.replace(/ · /g, ' ').replace(/\./g, 'p').replace(/ /g, '_');
+          name = layer.dataset.layer.normalize('NFD').replace(/\p{Diacritic}/gu, '')
+            .replace(/ · /g, ' ').replace(/\./g, 'p').replace(/ /g, '_');
         layer.id = `PN_${order}_${name}`;
       });
     return root;

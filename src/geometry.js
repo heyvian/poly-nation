@@ -1204,7 +1204,8 @@ function drawMaterialModule(b, slot, x, y, z, preview, values, entryClosed) {
       ? rgb(paint.colors[mod(slot.j + 2 * slot.f + preview.view.seed, paint.colors.length)])
       : finishColor(finish, slot.p, preview, variation);
   const [footX, , footZ] = point(0, -depth / 2, 0);
-  drawNominalDockModule(b, slot, footX, y, footZ, color, paint?.colors ? paint.gloss : 0, !framing, entryClosed);
+  drawNominalDockModule(b, slot, footX, y, footZ, color, paint?.colors ? paint.gloss : 0, !framing, entryClosed,
+    preview.drawingDetail);
   if (preview.structureView ? !framing : !preview.finishJoints) return;
   const elevation = framing
     ? (length, locate) => drawStructureBays(system, length, height, locate, line)
@@ -4172,6 +4173,17 @@ function drawPlazaZone(mesh, q, cx, cz, base, i, prefix = 'Public_Plaza_', winte
 
 // Turn the solved programme, circulation and dock reservations into named
 // geometry. A full export draws all floors even when Massing shows a cutaway.
+function drawingRoomInterior(mesh, room, outline, inner, outer, start, end, bottom, top) {
+  if (outer <= inner || end <= start || top <= bottom) return null;
+  const angles = coreBoundaryAngles(outline, start, end), point = outline?.point ?? mesh.ringPoint,
+    rim = (radius, ordered) => ordered.map(angle => {
+      const [x, , z] = point(radius, angle, bottom);
+      return [x, z];
+    });
+  return { kind: 'core', program: P[room.id].id,
+    footprint: [...rim(outer, angles), ...rim(inner, angles.reverse())], bottom, top };
+}
+
 function buildMesh(m, exporting = false, view = state, preview = null, massingAssignments = {}) {
   const b = meshBuilder(),
     { solid, lines, glass, quad, tri, line, sector, box, ringPoint, mark, groups } = b;
@@ -4285,6 +4297,11 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
         h = flat ? 0.13 : BUILD_SECTION.floorHeight - 0.31,
         surface = flat ? ROOM_FLOOR_FINISH.map((part, i) => part + (c[i] - part) * 0.56) : c;
       if (rb <= ra + 0.001) continue;
+      if (preview?.drawingDetail && !flat) {
+        b.groups.at(-1).drawingInterior = drawingRoomInterior(b, room, outline, ra, rb,
+          room.start + gap, room.end - gap, y + 0.25, y + 0.25 + h);
+        b.groups.at(-1).drawingInteriorProxy = 'core';
+      }
       let portal = null;
       if (room.slideLanding && !flat && m.feature.slide) {
         const a = (room.start + room.end) / 2,
@@ -4617,7 +4634,8 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
           continue;
         }
         if (values) drawMaterialModule(b, s, x, y, z, preview, values, entryClosed);
-        else drawNominalDockModule(b, s, foot * Math.cos(a), y, foot * Math.sin(a), c, 0, true, entryClosed);
+        else drawNominalDockModule(b, s, foot * Math.cos(a), y, foot * Math.sin(a), c, 0, true, entryClosed,
+          preview?.drawingDetail);
         if (exterior.balconies.has(s.i))
           drawModuleBalcony(
             b,
