@@ -14,6 +14,7 @@ const DRAWING_DETAIL_PENS = {
   facade: { label: 'Façade detail', width: 0.13, color: '#000000' },
   interior: { label: 'Interior detail', width: 0.10, color: '#000000' }
 };
+const DRAWING_GRAFFITI_LABEL = 'Canal graffiti';
 
 const DRAWING_HATCHES = {
   ground: {
@@ -50,6 +51,7 @@ function drawingDetailSettings(saved) {
     fitOut: saved?.fitOut !== false,
     finishes: saved?.finishes !== false,
     entourage: saved?.entourage !== false,
+    graffitiOpacity: drawingOpacity(saved?.graffitiOpacity),
     pens: Object.fromEntries(Object.entries(DRAWING_DETAIL_PENS).map(([role, defaults]) => {
       const pen = saved?.pens?.[role];
       return [role, {
@@ -77,7 +79,8 @@ function drawingGroupDetail({ layer, pick }) {
     /^(?:Assembly_(?:Room_Partitions|Module_(?:Interior_|Plan_Door)|Core_(?:Room_Door|Atrium_Window))|Atrium_Room_Timber|Infinite_Rinse_Pool_(?:Supply|Return))/.test(layer);
   const entourage = pick?.entourage ||
     /^(?:People|Visitors|Entrance_Plaza_(?:Plant|Tree|Seating)|Site_(?:Landscape_|.*(?:Furniture|Planting|Winter_Equipment|Moored_Boats|Rescue_Boat|Canal_Public_Travel)))/.test(layer);
-  return { role: context ? 'context' : facade ? 'facade' : interior ? 'interior' : '', facadeShell, fitOut, entourage };
+  return { role: context ? 'context' : facade ? 'facade' : interior ? 'interior' : '', facadeShell, fitOut, entourage,
+    graffiti: layer.startsWith('Site_Canal_Graffiti_') };
 }
 
 // Model layer names cover both Massing and Build. Map them to the same drawing categories.
@@ -345,6 +348,7 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
     if (group.drawingInteriors) interiors.push(...group.drawingInteriors);
   }
   return { points, faces, interiors, interiorDry: mesh.drawingInteriorDry,
+    hasGraffiti: details.some((detail, i) => parts[i] && detail.graffiti),
     mastBore: drawingMastBore(mastBacking, points), groundGrade: mesh.drawingGroundGrade, edges: { length: edgeCount,
     [Symbol.iterator]: drawingEdges.bind(null, edgeData, edgeCount, faces, extraFaces) },
     lines, model, entourage };
@@ -643,10 +647,18 @@ function drawingWashLayers(pixels, pens) {
   return { base, byRole, layers };
 }
 
-function compositeDrawingWash({ base, layers }) {
+function compositeDrawingWash({ base, layers, byRole }) {
   if (!layers.length) return;
+  const { context, graffiti } = byRole;
+  const paintOpacity = context && graffiti ? graffiti.opacity / context.opacity : 0;
   for (let i = 0, offset = 0; i < base.depth.length; i++, offset += 4) {
     const floor = base.depth[i];
+    // Paint on a faded wall shades the wall's colour while sharing its fill opacity.
+    if (paintOpacity && context.depth[i] >= floor && context.depth[i] > -Infinity && graffiti.depth[i] > context.depth[i]) {
+      for (let channel = offset; channel < offset + 3; channel++)
+        context.pixels[channel] += (graffiti.pixels[channel] - context.pixels[channel]) * paintOpacity;
+      graffiti.depth[i] = -Infinity;
+    }
     // Read the nearest layer first and accumulate premultiplied channels. A role
     // may sit behind or in front of a different role elsewhere on the same page.
     let limit = Infinity, remaining = 1, red = 0, green = 0, blue = 0;
@@ -688,7 +700,7 @@ function drawingExportFills(
   projectView,
   washLightness,
   detailStyles,
-  { basis, originX, originY, scale }
+  { basis, originX, originY, scale, detailRole }
 ) {
   const { resolution, columns, rows } = drawingRasterSize(width, height, DRAWING_EXPORT_PIXELS, 2),
     pixels = new Uint8ClampedArray(columns * rows * 4),
@@ -702,7 +714,7 @@ function drawingExportFills(
     triangle = [null, null, null];
   for (const face of faces) {
     if (face.glazing && seeThrough) continue;
-    const role = face.drawingDetail?.role,
+    const role = detailRole(face),
       target = wash && Object.hasOwn(wash.byRole, role) ? wash.byRole[role] : base;
     if (!target) continue;
     const polygon = trimDrawingFace(readDrawingTriangle(face, projected, triangle), clips);
@@ -1214,7 +1226,15 @@ function renderDrawing(
     foregroundDepth = foregroundPaint && new Float32Array(depth.length).fill(-Infinity),
     foregroundInk = [];
   const capSegments = cutFill ? clips.map(() => new Map()) : [];
-  const detailStyles = detailSettings?.pens ?? {},
+  const contextPen = detailSettings?.pens?.context ?? DRAWING_DETAIL_PENS.context,
+    graffitiOpacity = geometry.hasGraffiti ? detailSettings?.graffitiOpacity ?? 100 : 100,
+    separateGraffiti = graffitiOpacity > 0 && graffitiOpacity < 100,
+    detailRole = item => separateGraffiti && item.drawingDetail?.graffiti ? 'graffiti' : item.drawingDetail?.role,
+    detailStyles = { ...detailSettings?.pens, ...(separateGraffiti && { graffiti: {
+      width: contextPen.width ?? DRAWING_DETAIL_PENS.context.width,
+      color: contextPen.color, lineOpacity: (contextPen.lineOpacity ?? 100) * graffitiOpacity / 100,
+      fillOpacity: (contextPen.fillOpacity ?? 100) * graffitiOpacity / 100
+    } }) },
     detailPens = Object.fromEntries(Object.entries(detailStyles).filter(([, pen]) => pen.width != null)),
     hiddenRoles = new Set(Object.entries(detailStyles).filter(([, pen]) =>
       pen.fillOpacity === 0 && (pen.width === 0 || pen.lineOpacity === 0)).map(([role]) => role)),
@@ -1223,10 +1243,11 @@ function renderDrawing(
       .filter(([, pen]) => cutFill && pen.fillOpacity < 100)
       .map(([role, pen]) => [role, pen.fillOpacity > 0 ? clips.map(() => new Map()) : []]));
   const hideDetail = item =>
+    (graffitiOpacity === 0 && item.drawingDetail?.graffiti) ||
     (detailSettings?.fitOut === false && item.drawingDetail?.fitOut) ||
     (detailSettings?.entourage === false && item.drawingDetail?.entourage) ||
     (detailSettings?.finishes === false && (item.texture || item.surfaceFinish)) ||
-    (hiddenRoles.has(item.drawingDetail?.role) && !item.ground && !item.groundBed && !item.water);
+    (hiddenRoles.has(detailRole(item)) && !item.ground && !item.groundBed && !item.water);
   const hiddenEntourage = new Set();
   if (modelClips.length) for (const [group,points] of geometry.entourage ?? []) {
     for (const point of points) {
@@ -1267,7 +1288,7 @@ function renderDrawing(
     drawDoorSymbol = door => door && planCut > door.low+.035 && planCut < door.high,
     windowCuts = [],
     showFace = face => !hideDetail(face) && !hiddenEntourage.has(face.entourage) && !drawDoorSymbol(face.planDoor),
-    filteredFaces = hiddenEntourage.size || hiddenRoles.size || Number.isFinite(planCut) ||
+    filteredFaces = hiddenEntourage.size || hiddenRoles.size || graffitiOpacity === 0 || Number.isFinite(planCut) ||
       detailSettings?.fitOut === false || detailSettings?.entourage === false || detailSettings?.finishes === false;
   const triangle = [null, null, null];
   let groundMask;
@@ -1285,7 +1306,7 @@ function renderDrawing(
     // Canal caps remain part of the technical section at zero site context opacity.
     if (!visibleFace && !face.canalConcrete) continue;
     readDrawingTriangle(face, projected, triangle);
-    const role = face.drawingDetail?.role, site = role === 'context',
+    const role = detailRole(face), site = role === 'context',
       soil = soilStyle !== 'none' && (face.ground || face.groundBed),
       waterBed = showWaterHatch && face.groundBed,
       exposedTerrain = groundline && face.exposedTerrain,
@@ -1614,7 +1635,7 @@ function renderDrawing(
     const joint = pens.componentOutlines && bodies.some((body) => body !== bodies[0]);
     if (silhouette || crease || joint) {
       const texture = faces.every(face => face.texture),
-        role = first.drawingDetail?.role ||
+        role = detailRole(first) ||
           ((!silhouette || texture) && first.drawingDetail?.facadeShell ? 'facade' : '');
       strokeModelEdge(start, end, first.component, silhouette ? 0 : 0.52, texture, bodies, role);
     }
@@ -1622,7 +1643,7 @@ function renderDrawing(
   for (const line of geometry.lines) {
     if (hideDetail(line) || hiddenEntourage.has(line.entourage) || (line.planDoor && !drawDoorSymbol(line.planDoor))) continue;
     const { a, b, component, texture, drawingDetail } = line,
-      role = drawingDetail?.role || (texture && drawingDetail?.facadeShell ? 'facade' : '');
+      role = detailRole(line) || (texture && drawingDetail?.facadeShell ? 'facade' : '');
     strokeModelEdge(a, b, component, 1, texture, null, role);
   }
   const ranked = pens.widths
@@ -1784,7 +1805,7 @@ function renderDrawing(
       ? drawingExportFills.bind(null,
           filteredFaces ? geometry.faces.filter(showFace) : geometry.faces,
           geometry.points, seeThrough, clips, width, height, sun, optics ? projectView : null, washLightness, detailStyles,
-          { basis, originX, originY, scale })
+          { basis, originX, originY, scale, detailRole })
       : null,
     width,
     height,

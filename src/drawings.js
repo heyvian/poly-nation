@@ -1169,6 +1169,16 @@ const openDrawingWorkspace = (() => {
     settings.drawingDetails[key] = checkbox.checked;
     queueDrawing();
   };
+  const graffitiOpacity = $('drawingGraffitiOpacity'), graffitiValue = $('drawingGraffitiOpacityValue');
+  function syncGraffitiOpacity() {
+    graffitiValue.value = graffitiOpacity.value + '%';
+    graffitiOpacity.setAttribute('aria-valuetext', graffitiValue.value);
+  }
+  graffitiOpacity.oninput = syncGraffitiOpacity;
+  graffitiOpacity.onchange = () => {
+    settings.drawingDetails.graffitiOpacity = graffitiOpacity.valueAsNumber;
+    queueDrawing();
+  };
   const detailFields = Object.fromEntries(Object.entries(DRAWING_DETAIL_PENS).map(([role, pen]) => {
     const group = document.createElement('fieldset'), heading = document.createElement('legend'),
       controls = document.createElement('div'), widthLabel = document.createElement('label'),
@@ -1226,6 +1236,8 @@ const openDrawingWorkspace = (() => {
   }));
   function syncDrawingDetails() {
     for (const [key, checkbox] of Object.entries(detailToggles)) checkbox.checked = settings.drawingDetails[key];
+    graffitiOpacity.value = settings.drawingDetails.graffitiOpacity;
+    syncGraffitiOpacity();
     for (const [role, { width, color, fill }] of Object.entries(detailFields)) {
       width.value = settings.drawingDetails.pens[role].width ?? '';
       color.sync();
@@ -1622,7 +1634,7 @@ const openDrawingWorkspace = (() => {
     for (const [role, pen] of Object.entries(frame.detailPens ?? {})) {
       if (!pen.width) continue;
       const layer = markSvgLayer(svgElement('g', { 'data-detail-role': role, 'data-weight-mm': pen.width }),
-        DRAWING_DETAIL_PENS[role].label);
+        DRAWING_DETAIL_PENS[role]?.label ?? DRAWING_GRAFFITI_LABEL);
       for (const [lines, recedes] of strokes) {
         const opacity = (pen.lineOpacity ?? 100) / 100;
         if (lines.details[role]) layer.append(path(lines.details[role], pen.width, pen.color, recedes, opacity));
@@ -1698,7 +1710,7 @@ const openDrawingWorkspace = (() => {
     }
     for (const [role, paths] of Object.entries(frame.detailCutFills ?? {})) {
       if (!paths.length) continue;
-      const fill = markSvgLayer(svgElement('g', poche), DRAWING_DETAIL_PENS[role].label + ' cut fill');
+      const fill = markSvgLayer(svgElement('g', poche), (DRAWING_DETAIL_PENS[role]?.label ?? DRAWING_GRAFFITI_LABEL) + ' cut fill');
       for (const d of paths) fill.append(svgElement('path', { d, 'fill-rule': 'nonzero' }));
       layers.push(fill);
     }
@@ -2398,6 +2410,8 @@ const openDrawingWorkspace = (() => {
     text(w-margin, 40, 'PN–SI–' + String(index+1).padStart(2,'0'), 16, { 'text-anchor':'end' });
     text(margin, 106, 'Painted canal faces near the core, viewed from the water.', 15);
     for (const y of [125,h-65]) studyMark(svg,'line',{ x1:margin,x2:w-margin,y1:y,y2:y,stroke:rule });
+    const { finishes, graffitiOpacity, pens } = settings.drawingDetails,
+      paintOpacity = finishes ? graffitiOpacity * pens.context.fillOpacity / 10000 : 0;
 
     for (const [i, piece] of pieces.entries()) {
       const { spec, run, center, width, art, surfaces } = piece, y = 443+i*409,
@@ -2413,7 +2427,8 @@ const openDrawingWorkspace = (() => {
         studyMark(group,'polygon',{ points:outline([[a,run.level],[b,run.level],[b,top(b)],[a,top(a)]]),fill:'#b9bfbd' });
         studyMark(group,'polyline',{ points:outline([[a,run.level],[a,top(a)],[b,top(b)]]),fill:'none',stroke:'#7c8985','stroke-width':0.85 });
       }
-      for (const { points, color } of art) studyMark(group, 'polygon', { points:outline(points), fill:color });
+      const paint = markSvgLayer(studyMark(group, 'g', { 'data-canal-graffiti': '', opacity: paintOpacity }), DRAWING_GRAFFITI_LABEL);
+      for (const { points, color } of art) studyMark(paint, 'polygon', { points:outline(points), fill:color });
       studyMark(group,'polyline',{ points:outline([[left,run.level],[right,run.level]]),fill:'none',stroke:'#727f7b' });
       text(margin, y+34, (i+1) + '  ' + spec.title, 17, { 'font-weight':650 });
     }

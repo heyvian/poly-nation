@@ -1,5 +1,9 @@
 # Changelog
 
+## Canal graffiti in drawings
+
+- Add a graffiti opacity control for hybrid drawings and canal bank elevations. Fade tags, murals, lettering and overpaint independently of the retaining walls and their section poché.
+
 ## Module and core room section poché
 
 - Give cut module interiors and core rooms independent options for a shared poché or a style by program. Screen projected interior detail inside the cut room and preserve the structural cut pens.
