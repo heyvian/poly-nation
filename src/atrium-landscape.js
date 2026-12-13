@@ -320,8 +320,8 @@ function atriumBasin(mesh, outline, waterline, top, trim, inside, depth = .09) {
   return outline(innerBottom+(innerTop-innerBottom)*depth/(top+.035-floor),waterline);
 }
 
-function drawAtriumWater(mesh, outline, center, y, hue, seed, kind, opacity = 1) {
-  mesh.mark('Atrium_' + kind + '_Water');
+function drawAtriumWater(mesh, outline, center, y, hue, seed, kind, depth, opacity = 1) {
+  mesh.mark('Atrium_' + kind + '_Water', undefined, { drawingWaterDepth: depth });
   for (let i=0;i<outline.length;i++)
     mesh.tri([center[0],y,center[1]],outline[(i+1)%outline.length],outline[i],hue,
       opacity<1 ? mesh.glass : mesh.solid,opacity);
@@ -553,7 +553,7 @@ function drawAtriumFilterLandscape(mesh, model, top, palette) {
       mesh.tri(point(0,0,footing[i][1]),footing[i],footing[j],wall);
     }
     const wet=atriumBasin(mesh,shape,waterline,cap,soil[index%3],ceramic,ATRIUM_FILTER_DEPTH);
-    drawAtriumWater(mesh,wet,frame(0,0),waterline,water,(model.seed ?? 606)+index,'Filter',.71);
+    drawAtriumWater(mesh,wet,frame(0,0),waterline,water,(model.seed ?? 606)+index,'Filter',ATRIUM_FILTER_DEPTH,.71);
     mesh.mark('Atrium_Filter_Bed_Ceramic', 'Glazed overflow lip and inlet collars');
     for (const side of [-1,1]) {
       const x=side*(length*.45);
@@ -611,7 +611,7 @@ function drawAtriumBathingCourt(mesh, model, top, pool, palette) {
     mesh.quad(outer[i],high[i],high[j],outer[j],coping);
   }
   const wet=atriumBasin(mesh,shape,waterY,lip,coping,porcelain);
-  drawAtriumWater(mesh,wet,frame(0,0),waterY,rgb('#71a49e'),(model.seed??606)^91,'Bathing');
+  drawAtriumWater(mesh,wet,frame(0,0),waterY,rgb('#71a49e'),(model.seed??606)^91,'Bathing',.09);
   mesh.mark('Atrium_Bathing_Pool_Approach_Deck_Surface','Three timber steps off the dry perimeter walk');
   for(let i=0;i<3;i++) {
     const [x,y,z]=at(0,breadth*.5+.16+.33*i,top);

@@ -998,9 +998,6 @@
     <div class="drawing-control-group">
      <h3>Cut fills</h3>
      <label class="check" id="drawingCutFillField"><input id="drawingCutFill" type="checkbox" checked> Solid black cut fill</label>
-     <label class="drawing-view-field">Ground cut fill
-      <select id="drawingGroundFill"><option value="">None</option><option value="earth">Earth tone</option><option value="hatch">Hatched soil</option></select>
-     </label>
     </div>
    </section>
    <section id="drawingDocumentControls" role="tabpanel" aria-labelledby="drawingDocumentTab" tabindex="0" hidden>
@@ -1082,6 +1079,26 @@
     </div>
    </section>
    <section id="drawingSheetPanel" role="tabpanel" aria-labelledby="drawingSheetTab" tabindex="0" hidden>
+    <div class="drawing-control-group">
+     <h3>Tiled printing</h3>
+     <label class="check"><input id="drawingTilePrint" type="checkbox"> Print across multiple sheets</label>
+     <div id="drawingTileOptions" class="drawing-control-group" hidden>
+      <label class="drawing-view-field">Tile paper <select id="drawingTilePaper"></select></label>
+      <label class="drawing-view-field">Tile orientation
+       <select id="drawingTileOrientation"><option value="auto">Automatic · fewest sheets</option><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select>
+      </label>
+      <div class="drawing-colours">
+       <label class="drawing-view-field">Overlap (mm) <input id="drawingTileOverlap" type="number" min="0" max="25" step="1"></label>
+       <label class="drawing-view-field">Printer margin (mm) <input id="drawingTileMargin" type="number" min="3" max="20" step="1"></label>
+      </div>
+      <label class="drawing-view-field">Trim guides
+       <select id="drawingTileGuides"><option value="edges">Edge marks only</option><option value="lines">Light lines across the tile</option><option value="none">None</option></select>
+      </label>
+      <svg id="drawingTileMap" role="img" aria-label="Tile layout on the original drawing"></svg>
+      <output id="drawingTileSummary" class="hint" role="status"></output>
+      <p class="hint">Print at 100%. Keep the area inside each tile’s trim guides, then join the tiles in the order shown.</p>
+     </div>
+    </div>
     <div id="drawingPlanCoordinates" data-drawing-document="" class="drawing-control-group" role="group" hidden aria-labelledby="drawingPlanCentreTitle">
      <h3 id="drawingPlanCentreTitle">Plan centre</h3>
      <label class="drawing-view-field">Plan centre X (m)<input id="drawingPlanX" type="number" step="0.01"></label>
@@ -1096,11 +1113,24 @@
     </details>
    </section>
    <section id="drawingStylePanel" role="tabpanel" aria-labelledby="drawingStyleTab" tabindex="0" hidden>
+    <details class="calc-details">
+     <summary>Drawing detail and context</summary>
+     <div class="drawing-control-group">
+      <label class="check"><input type="checkbox" id="drawingDetailFitOut"> Interior furniture, planting and equipment</label>
+      <label class="check"><input type="checkbox" id="drawingDetailFinishes"> Surface joints and textures</label>
+      <label class="check"><input type="checkbox" id="drawingDetailEntourage"> People, vehicles and site furnishings</label>
+      <p class="hint" id="drawingDetailPenNote">Clear a width to use the project pens. Enter 0 to hide a group's linework.</p>
+      <div id="drawingDetailPens" class="drawing-control-group"></div>
+     </div>
+    </details>
     <div class="drawing-control-group">
      <label class="drawing-view-field">
       <span class="render-light-label">Material and texture intensity <output id="drawingMaterialIntensityValue" for="drawingMaterialIntensity"></output></span>
       <input type="range" id="drawingMaterialIntensity" min="0" max="100" step="1">
      </label>
+    </div>
+    <div class="drawing-control-group" id="drawingHatchStyles">
+     <h3>Ground and water</h3>
     </div>
     <div class="drawing-control-group">
      <h3>Project line weights</h3>
@@ -1878,7 +1908,7 @@
 <script defer src="src/casual-walk.js?v=mixamo-standard-walk"></script>
 <script defer src="src/population-geometry.js?v=swing-near-black-brown"></script>
 <script defer src="src/atrium-heat.js?v=atrium-pipe-stand-offs"></script>
-<script defer src="src/atrium-landscape.js?v=atrium-light-cutoff"></script>
+<script defer src="src/atrium-landscape.js?v=drawing-water-hatches"></script>
 <script defer src="src/atrium-lighting.js?v=atrium-light-cutoff"></script>
 <script defer src="src/climbing.js?v=climbing-grit"></script>
 <script defer src="src/module-crane.js?v=connected-guard-rails"></script>
@@ -1891,9 +1921,9 @@
 <script defer src="src/programme-furniture.js"></script>
 <script defer src="src/module-fitout.js?v=building-wildlife"></script>
 <script defer src="src/module-design.js"></script>
-<script defer src="src/module-facade.js?v=building-wildlife"></script>
+<script defer src="src/module-facade.js?v=drawing-detail-controls"></script>
 <script defer src="src/module-lighting.js"></script>
-<script defer src="src/module-mesh.js?v=site-approaches"></script>
+<script defer src="src/module-mesh.js?v=drawing-detail-controls"></script>
 <script defer src="src/module-hangings.js?v=20261204-garment-seams"></script>
 <script defer src="src/visitor-lifts.js?v=fitted-lift-trips"></script>
 <script defer src="src/atrium-wildlife.js?v=bird-volume-flights"></script>
@@ -1906,17 +1936,17 @@
 <script defer src="src/lab-ui.js?v=swing-ride-reactions"></script>
 <script defer src="src/project-credits.js"></script>
 <script defer src="src/materials-catalog.js"></script>
-<script defer src="src/drawing-geometry.js?v=dlt-and-lift-glazing"></script>
+<script defer src="src/drawing-geometry.js?v=ground-water-and-detail"></script>
 <script defer src="src/connection-details.js"></script>
 <script defer src="src/drawing-documents.js?v=pool-rim-seating"></script>
-<script defer src="src/phase3-drawings.js?v=20261204-core-room-openings"></script>
+<script defer src="src/phase3-drawings.js?v=ground-water-and-detail"></script>
 <script defer src="src/firehall-study.js"></script>
 <script defer src="src/project-images.js?v=dock-comparison"></script>
 <script defer src="src/rationale-origins.js"></script>
 <script defer src="src/dock-study.js"></script>
 <script defer src="src/rationale.js?v=review-question"></script>
 <script defer src="src/rationale-presentation.js?v=swing-ride-reactions"></script>
-<script defer src="src/drawings.js?v=20261204-material-intensity"></script>
+<script defer src="src/drawings.js?v=ground-water-arch-detail-and-tiles"></script>
 <script defer src="src/build.js?v=connected-guard-rails"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/site/calgary-bow-near.js?v=connected-reaches"></script>

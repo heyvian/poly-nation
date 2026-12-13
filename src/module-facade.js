@@ -74,7 +74,14 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
     half = moduleHalfAt(form, edge),
     start = side ? wall : -half,
     end = side ? length - (form.nose ? 0 : wall) : half,
-    light = rgb('#dcd9c9'), glass = rgb(plan.windowStyle === 'portholes' ? '#769392' : '#89acb9');
+    light = rgb('#dcd9c9'), glass = rgb(plan.windowStyle === 'portholes' ? '#769392' : '#89acb9'),
+    body = options.drawingDetail && mesh.groups.at(-1);
+  let detailGroup = false;
+  function markDetail(active) {
+    if (!body || active === detailGroup) return;
+    detailGroup = active;
+    mesh.mark(body.layer, body.name, active ? { ...body.pick, drawingFacadeDetail: true } : body.pick);
+  }
   const locate = (along, normal, up) => side
     ? point(sign * (moduleHalfAt(form, along) + normal), along, up)
     : point(along, edge + sign * normal, up);
@@ -118,6 +125,7 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
       profile = [[0, -relief], [0.18, -0.016], [0.50, 0], [0.82, -0.016], [1, -relief]],
       cuts = [a, ...(side ? form.stations.filter((u) => u > a && u < b) : []), b];
     part((a + b) / 2, -(backing + relief) / 2, low, b - a, backing - relief, high - low, color);
+    if (enclosure) markDetail(true);
     for (let row = Math.floor(low / pitch); row * pitch < high; row++) {
       for (let i = 1; i < profile.length; i++) {
         const [u, x] = profile[i - 1], [v, y] = profile[i],
@@ -132,6 +140,7 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
         }
       }
     }
+    if (enclosure) markDetail(false);
   }
   function skinPart(a, b, low, high) {
     high = Math.min(high, cutAt);
@@ -141,8 +150,10 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
     part((a + b) / 2, -(wall + recess) / 2, low, b - a, wall - recess, high - low, skin, gloss);
     if (battens) {
       const strip = materialTint(skin, 0.91);
+      markDetail(true);
       for (let u = Math.ceil((a + 0.022) / finish.joint) * finish.joint; u < b - 0.022; u += finish.joint)
         part(u, -0.011, low, 0.038, 0.023, high - low, strip);
+      markDetail(false);
     } else if (finishJoints && high - low > 0.05 && b - a > 0.05) {
       drawModuleCladdingJoints(finish, a, b, low, high, (u, y) => locate(u, 0.002, y),
         mesh.textureLine, skin, side ? form.stations : []);
@@ -169,6 +180,7 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
   }
   let cursor = start, shaded = false;
   for (const aperture of apertures) {
+    markDetail(false);
     const { center, width, bottom, top, door, dock, mullion } = aperture,
       a = center - width / 2, b = center + width / 2;
     if (!enclosure && system.logs) {
@@ -189,6 +201,7 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
     skinPart(a, b, 0, bottom);
     skinPart(a, b, top, ceiling);
     if (dock) continue;
+    markDetail(true);
     if (aperture.shape === 'round' || aperture.shape === 'rounded') {
       drawShapedModuleWindow(mesh, locate, aperture, side ? sign < 0 : sign > 0, wall, skin, trim, glass, gloss, glaze);
     } else {
@@ -222,14 +235,17 @@ function drawModuleElevation(mesh, plan, point, box, angle, appearance, options)
       for (let u = a + 0.10; u < center; u += 0.17) part(u, 0.022, bottom, 0.052, 0.051, top - bottom, accent);
     }
   }
+  markDetail(false);
   if (enclosure) skinPart(cursor, end, 0, ceiling);
   else if (system.logs) logCourses(cursor, end, 0, ceiling, wall, framing);
   else framePart(cursor, end);
   if (!side || !enclosure || !plan.unique) return;
   if (detail === 'vents') {
+    markDetail(true);
     part(0.91, 0.022, 1.58, 0.71, 0.045, 0.44, trim);
     for (let h = 1.65; h < 1.99; h += 0.055)
       mesh.line(locate(0.61, 0.047, h), locate(1.20, 0.047, h), light);
+    markDetail(false);
   }
 }
 

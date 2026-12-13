@@ -69,7 +69,9 @@ Use **Style → Material and texture intensity** to fade the colour wash, floor 
 
 Choose Letter, Legal, Tabloid or A0 through A5 in either orientation for any drawing or document set. **Auto fit** picks a scale for single drawings and module plans. Site studies and Phase 3 fit their composed artwork to the selected paper and recalculate the numerical scale beside each scale bar. The Phase 3 packet defaults to A0 landscape. Export SVG or use **Print / PDF** at actual size. Filenames use the view, saved name and scale where applicable.
 
-Select **Project datum** to return a horizontal plane to level zero. Enter an offset above or below it, or pick a floor datum to measure the cut from that floor. **Plan centre X** and **Y** set the crop for single plans, the tiled floor set and each page of **Print floor set**. **Ground cut fill** gives exposed soil an earth tone or hatch while cut building elements use their separate fill control.
+Select **Project datum** to return a horizontal plane to level zero. Enter an offset above or below it, or pick a floor datum to measure the cut from that floor. **Plan centre X** and **Y** set the crop for single plans, the tiled floor set and each page of **Print floor set**. Sections hatch cut terrain automatically, including the soil below the canal bed. Use **Style → Ground and water** for separate patterns, fill colours, hatch colours and line weights. In **Style → Drawing detail and context**, simplify the model or give site context, façade detail and interior detail their own pens.
+
+**Paper size** includes ARCH A through E and ARCH E1. To assemble a large sheet from smaller ones, enable **Sheet → Tiled printing** and choose the tile paper, overlap and trim guides. **Print / PDF** keeps the large drawing at its original scale and outputs the labelled tiles. Print the tiles at actual size.
 
 With **Show West Village terrain** on, use **Site extent** to choose **Around building**, **Parcel 4 and rides**, or **Whole West Village**. Changing the extent fits the view to the sheet. To refit after moving or rescaling the drawing, choose **Fit**.
 

@@ -132,6 +132,7 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
     windows = circuits?.map(()=>[]),
     elevation = (side, sign, apertures) => drawModuleElevation(mesh, plan, point, box, slot.angle, appearance, {
       side, sign, apertures, enclosure, finishJoints: preview.finishJoints, framing, post, baySpacing, system,
+      drawingDetail: preview.drawingDetail,
       cutAt: options.cutPlan ? modulePlanCutHeight() : Infinity,
       glazing: windows && ((corners,color,opacity,aperture)=>{
         const index = side ? plan.zones.findIndex(zone=>aperture.center <= zone.end) : plan.zones.length-1;

@@ -14,7 +14,7 @@ The workflow starts by choosing a drawing or set, then adjusting what it shows, 
 
 | Drawing type | View or document options | Sheet format |
 | --- | --- | --- |
-| Single drawing | Projection, model source, scope, planes, cut fills and connection presets | Letter, Legal, Tabloid, A0–A5. Portrait or landscape. Scale and plan centre when applicable. |
+| Single drawing | Projection, model source, scope, planes, cut fills and connection presets | Letter, Legal, Tabloid, ARCH A–E and E1, A0–A5. Portrait or landscape. Scale and plan centre when applicable. |
 | Shared lobbies | Included views, local direction, adjacent context and rendering | Same flexible formats. Each view fits its own sheet. |
 | Module cut plans | Individual cassette or all cassettes on a floor | Any format. Combined floors share one cassette orientation, grid and scale. Tabloid landscape is the starting format. |
 | Site sections and below grade | Projected context strength or horizontal cut height | Any format. Composed sections start at Tabloid landscape and scale to the selected paper. |
@@ -26,5 +26,11 @@ Saved views include the projection, cuts, crop, paper and current document optio
 The project pen widths and overall multiplier are available in Style for every drawing type. Technical studies map their assigned line roles to the project’s printed widths while retaining their own ink colours. Schematic vector figures keep the proportions of their authored strokes and use the corresponding project weights as relative adjustments. Photographs and archived raster artwork keep their original appearance. Individual model drawings, lobby sheets and module plans also expose pen assignment and appearance controls.
 
 **Material and texture intensity** sets the opacity of model colour washes and the surface texture layer. These layers include finish joints, floor patterns and the fill on furniture. Preview, SVG and PDF use the same value. Saved views use the current project's intensity, which travels with the project JSON.
+
+**Style → Ground and water** offers separate vector patterns for cut terrain and water. Automatic ground fill hatches vertical cuts. Choose an explicit ground pattern to fill horizontal cuts as well. The water hatch follows visible surfaces in plans and the modelled water depth in sections. Each can use a solid fill, with independent controls for fill colour, hatch colour and line weight. For a model section, enable **View → Show West Village terrain** to include the ground.
+
+**Style → Drawing detail and context** controls interior fit-out, surface textures and entourage. Choose independent pens for site context, façade detail and interior detail. Set a width to zero to hide that linework, or clear the width to return to the project pens.
+
+**Sheet → Tiled printing** keeps the original drawing scale and prints it on smaller sheets. Choose the tile paper, orientation, overlap and printer margin. The diagram shows the tile order. Edge marks and light trim lines show where to cut each tile while retaining the full drawing dimensions after assembly.
 
 The model still owns the current geometry. Drawing-mode changes update the selected sheet, and a Phase 3 packet regenerates when explicitly requested. Overall pen scale and the pen palette travel with the project JSON.

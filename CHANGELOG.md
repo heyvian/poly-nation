@@ -1,5 +1,12 @@
 # Changelog
 
+## Drawing hatches, detail and tiled printing
+
+- Add independent soil and water patterns, solid fills, colours and hatch weights. Sections hatch cut terrain automatically and follow the modeled canal bed.
+- Control furniture, surface joints and entourage independently, with editable pens for site context, façade detail and interior detail.
+- Add ARCH A through E and ARCH E1 to Drawings for portrait and landscape output.
+- Print oversized drawings across smaller sheets at their original scale, with selectable overlap, margins and trim guides.
+
 ## West Village paths and approaches
 
 - Ease district path bends and join nearby branches into the receiving pavement. Fit the graded approaches to lobbies, public spaces, moorings and ride landings.

@@ -31,8 +31,10 @@ const openDrawingWorkspace = (() => {
     pageStyle = document.createElement('style'),
     paperSizes = {
       letter: ['Letter', 8.5, 11], legal: ['Legal', 8.5, 14], tabloid: ['Tabloid', 11, 17],
-      a5: ['A5', 148, 210], a4: ['A4', 210, 297], a3: ['A3', 297, 420],
-      a2: ['A2', 420, 594], a1: ['A1', 594, 841], a0: ['A0', 841, 1189]
+      'arch-a': ['ARCH A', 9, 12], 'arch-b': ['ARCH B', 12, 18], 'arch-c': ['ARCH C', 18, 24],
+      'arch-d': ['ARCH D', 24, 36], 'arch-e': ['ARCH E', 36, 48], 'arch-e1': ['ARCH E1', 30, 42],
+      a5: ['A5', 148, 210, 'mm'], a4: ['A4', 210, 297, 'mm'], a3: ['A3', 297, 420, 'mm'],
+      a2: ['A2', 420, 594, 'mm'], a1: ['A1', 594, 841, 'mm'], a0: ['A0', 841, 1189, 'mm']
     },
     compassPoints = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
     compassNames = [
@@ -77,8 +79,9 @@ const openDrawingWorkspace = (() => {
   document.head.append(pageStyle);
   for (const scale of selectableScales)
     $('drawingScale').add(new Option(`1:${scale}`, String(scale)));
-  for (const [key, [label, short, long]] of Object.entries(paperSizes))
-    $('drawingPaper').add(new Option(`${label} · ${short} × ${long} ${key.startsWith('a') ? 'mm' : 'in'}`, key));
+  for (const [key, [label, short, long, unit = 'in']] of Object.entries(paperSizes))
+    $('drawingPaper').add(new Option(`${label} · ${short} × ${long} ${unit}`, key));
+  $('drawingTilePaper').replaceChildren(...[...$('drawingPaper').options].map(option => option.cloneNode(true)));
 
   function showInspectorTab(tab) {
     if (tab.hidden) return;
@@ -127,6 +130,8 @@ const openDrawingWorkspace = (() => {
     perspectiveFade: 55,
     cutFill: true,
     groundFill: '',
+    waterFill: 'none',
+    hatchStyle: drawingHatchSettings(),
     source: 'massing',
     craneRunway: 'design',
     craneBearing: null,
@@ -146,12 +151,14 @@ const openDrawingWorkspace = (() => {
     planes: [],
     paper: 'letter',
     orientation: 'landscape',
+    tilePrint: readTilePrint(),
     documentFormats: {},
     savedViews: [],
     savedViewName: '',
     scale: 'auto',
     mode: 'linework',
     materialIntensity: 100,
+    drawingDetails: drawingDetailSettings(),
     weightScale: 100,
     pens: drawingPens(),
     placement: centeredPlacement()
@@ -205,7 +212,10 @@ const openDrawingWorkspace = (() => {
         sectionLens: clamp(Number(saved.sectionLens) || 35, 8, 200),
         perspectiveFade: Number.isFinite(saved.perspectiveFade) ? clamp(saved.perspectiveFade, 0, 100) : 55,
         cutFill: saved.cutFill !== false,
-        groundFill: ['earth','hatch'].includes(saved.groundFill) ? saved.groundFill : '',
+        groundFill: saved.groundFill === 'earth' ? 'solid' :
+          Object.hasOwn(DRAWING_HATCHES.ground.styles, saved.groundFill) ? saved.groundFill : '',
+        waterFill: Object.hasOwn(DRAWING_HATCHES.water.styles, saved.waterFill) ? saved.waterFill : 'none',
+        hatchStyle: drawingHatchSettings(saved.hatchStyle),
         siteTerrain: typeof saved.siteTerrain === 'boolean' ? saved.siteTerrain : saved.showSite === true ? true : null,
         siteExtent: ['parcel','district'].includes(saved.siteExtent) ? saved.siteExtent : 'building',
         siteContextStrength: Number.isFinite(saved.siteContextStrength) ? clamp(saved.siteContextStrength, 0, 100) : 55,
@@ -220,6 +230,7 @@ const openDrawingWorkspace = (() => {
           Number.isInteger(saved.azimuth) && compassPoints[saved.azimuth] ? saved.azimuth : 5,
         paper: Object.hasOwn(paperSizes, saved.paper) ? saved.paper : 'letter',
         orientation: saved.orientation === 'portrait' ? 'portrait' : 'landscape',
+        tilePrint: readTilePrint(saved.tilePrint),
         documentFormats: Object.fromEntries(DRAWING_DOCUMENTS.flatMap(name => {
           const format = saved.documentFormats?.[name];
           return Object.hasOwn(paperSizes,format?.paper)
@@ -233,6 +244,7 @@ const openDrawingWorkspace = (() => {
           ? saved.mode
           : 'linework',
         materialIntensity: Number.isFinite(saved.materialIntensity) ? clamp(Math.round(saved.materialIntensity), 0, 100) : 100,
+        drawingDetails: drawingDetailSettings(saved.drawingDetails),
         weightScale: Number.isFinite(saved.weightScale) ? clamp(saved.weightScale, 25, 200) : 100,
         placement: {
           x: Number.isFinite(saved.placement?.x) ? saved.placement.x : 0,
@@ -271,16 +283,83 @@ const openDrawingWorkspace = (() => {
     return documentFormats[document] ?? (preset ? {paper:preset,orientation:'landscape'} : {paper,orientation});
   }
   function paperDimensions({paper,orientation} = selectedFormat()) {
-    const [, short, long] = paperSizes[paper], units = paper.startsWith('a') ? 25.4 : 1;
+    const [, short, long, unit] = paperSizes[paper], units = unit === 'mm' ? 25.4 : 1;
     return orientation === 'portrait'
       ? { width: short / units, height: long / units }
       : { width: long / units, height: short / units };
   }
+  function readTilePrint(saved) {
+    return {
+      enabled: saved?.enabled === true,
+      paper: Object.hasOwn(paperSizes, saved?.paper) ? saved.paper : 'tabloid',
+      orientation: ['portrait', 'landscape'].includes(saved?.orientation) ? saved.orientation : 'auto',
+      overlap: Number.isFinite(saved?.overlap) ? clamp(saved.overlap, 0, 25) : 10,
+      margin: Number.isFinite(saved?.margin) ? clamp(saved.margin, 3, 20) : 6,
+      guides: ['lines', 'none'].includes(saved?.guides) ? saved.guides : 'edges'
+    };
+  }
+  function tileSpans(length, available, overlap) {
+    const count = Math.max(1, Math.ceil((length - overlap) / (available - overlap) - 1e-9)),
+      span = (length + (count - 1) * overlap) / count;
+    return Array.from({ length: count }, (_, index) => {
+      const from = index * (span - overlap);
+      return { from, span, low: index === 0 ? 0 : overlap / 2, high: index === count - 1 ? span : span - overlap / 2 };
+    });
+  }
+  const tileLabelHeight = 5, tileGuideInset = 3;
+  function drawingTileLayout(master, options) {
+    const { paper, overlap, margin } = options,
+      orientations = options.orientation === 'auto' ? ['landscape', 'portrait'] : [options.orientation],
+      inset = margin + tileGuideInset;
+    return orientations.map(orientation => {
+      const format = paperDimensions({ paper, orientation }),
+        width = format.width * 25.4, height = format.height * 25.4,
+        columns = tileSpans(master.width * 25.4, width - 2 * inset, overlap),
+        rows = tileSpans(master.height * 25.4, height - 2 * inset - tileLabelHeight, overlap);
+      return { format, orientation, width, height, columns, rows, count: columns.length * rows.length };
+    }).sort((a, b) => a.count - b.count || a.rows.length - b.rows.length)[0];
+  }
+  const tileId = (row, column) => String.fromCharCode(65 + row) + (column + 1);
+  function syncTilePrint() {
+    const options = settings.tilePrint, master = paperDimensions(),
+      { width, height, columns, rows, count, orientation } = drawingTileLayout(master, options),
+      map = $('drawingTileMap');
+    $('drawingTilePrint').checked = options.enabled;
+    $('drawingTileOptions').hidden = !options.enabled;
+    $('drawingTilePaper').value = options.paper;
+    $('drawingTileOrientation').value = options.orientation;
+    $('drawingTileOverlap').value = options.overlap;
+    $('drawingTileMargin').value = options.margin;
+    $('drawingTileGuides').value = options.guides;
+    if (!options.enabled) return;
+    const w = master.width * 25.4, h = master.height * 25.4;
+    map.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    map.style.width = '100%';
+    map.style.maxHeight = '140px';
+    map.replaceChildren();
+    for (const [r, y] of rows.entries()) for (const [c, x] of columns.entries()) {
+      const l = x.from + x.low, t = y.from + y.low, a = x.high - x.low, b = y.high - y.low;
+      studyMark(map, 'rect', { x: l, y: t, width: a, height: b, fill: (r + c) % 2 ? '#f1f4ed' : '#e5eee4',
+        stroke: '#62796d', 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' });
+      studyMark(map, 'text', { x: l + a / 2, y: t + b / 2, 'text-anchor': 'middle', 'dominant-baseline': 'central',
+        'font-size': Math.min(w / 18, h / 9, width / 8, height / 8), fill: '#234337' }, tileId(r, c));
+    }
+    $('drawingTileSummary').textContent = `${columns.length} across × ${rows.length} down · ${count} ${orientation} ${count === 1 ? 'tile' : 'tiles'} per drawing`;
+  }
+  for (const [id, key] of Object.entries({
+    drawingTilePrint: 'enabled', drawingTilePaper: 'paper', drawingTileOrientation: 'orientation',
+    drawingTileOverlap: 'overlap', drawingTileMargin: 'margin', drawingTileGuides: 'guides'
+  })) $(id).onchange = ({ target }) => {
+    const value = target.type === 'checkbox' ? target.checked : target.type === 'number' ? target.valueAsNumber : target.value;
+    settings.tilePrint = readTilePrint({ ...settings.tilePrint, [key]: value });
+    syncTilePrint();
+    saveDrawing();
+  };
   const paperViewBox = ({ width, height }) => `0 0 ${width * DRAWING_PIXELS_PER_INCH} ${height * DRAWING_PIXELS_PER_INCH}`;
   const selectedPaperLabel = () => {
-    const {paper,orientation} = selectedFormat(), [name, short, long] = paperSizes[paper],
+    const {paper,orientation} = selectedFormat(), [name, short, long, unit = 'in'] = paperSizes[paper],
       [width, height] = orientation === 'portrait' ? [short, long] : [long, short];
-    return `${name} · ${width} × ${height} ${paper.startsWith('a') ? 'mm' : 'in'}`;
+    return `${name} · ${width} × ${height} ${unit}`;
   };
   function drawingFileName(parts, denominator, seed = state.seed) {
     return ['poly-nation',seed,...parts,settings.savedViewName,denominator ? '1-'+String(denominator).replace('.','p') : '']
@@ -830,7 +909,146 @@ const openDrawingWorkspace = (() => {
   }
 
   // Keep wash, textures, cut fills and pen weights editable as distinct SVG groups.
-  let groundHatch = 0;
+  let hatchCount = 0;
+  const detailToggles = {
+    fitOut: $('drawingDetailFitOut'),
+    finishes: $('drawingDetailFinishes'),
+    entourage: $('drawingDetailEntourage')
+  };
+  for (const [key, checkbox] of Object.entries(detailToggles)) checkbox.onchange = () => {
+    settings.drawingDetails[key] = checkbox.checked;
+    queueDrawing();
+  };
+  const detailFields = Object.fromEntries(Object.entries(DRAWING_DETAIL_PENS).map(([role, pen]) => {
+    const controls = document.createElement('div'), widthLabel = document.createElement('label'),
+      colorLabel = document.createElement('label'), width = document.createElement('input'),
+      color = document.createElement('input');
+    controls.className = 'drawing-colours';
+    widthLabel.className = colorLabel.className = 'drawing-view-field';
+    widthLabel.textContent = pen.label + ' (mm)';
+    colorLabel.textContent = 'Colour';
+    width.type = 'number';
+    width.min = 0;
+    width.max = 2;
+    width.step = 0.01;
+    width.placeholder = 'Project';
+    width.setAttribute('aria-describedby','drawingDetailPenNote');
+    color.type = 'color';
+    color.setAttribute('aria-label', pen.label + ' colour');
+    width.onchange = () => {
+      if (width.validity.badInput) return;
+      settings.drawingDetails.pens[role].width = Number.isFinite(width.valueAsNumber)
+        ? clamp(width.valueAsNumber, 0, 2) : null;
+      syncDrawingDetails();
+      queueDrawing();
+    };
+    color.onchange = () => {
+      const chosen = settings.drawingDetails.pens[role];
+      chosen.color = color.value;
+      chosen.width ??= pen.width;
+      syncDrawingDetails();
+      queueDrawing();
+    };
+    widthLabel.append(width);
+    colorLabel.append(color);
+    controls.append(widthLabel, colorLabel);
+    $('drawingDetailPens').append(controls);
+    return [role, { width, color }];
+  }));
+  function syncDrawingDetails() {
+    for (const [key, checkbox] of Object.entries(detailToggles)) checkbox.checked = settings.drawingDetails[key];
+    for (const [role, { width, color }] of Object.entries(detailFields)) {
+      const pen = settings.drawingDetails.pens[role];
+      width.value = pen.width ?? '';
+      color.value = pen.color;
+    }
+  }
+
+  function renderProjectDrawing(geometry, camera, planes, paper, scale, glazing, placement, hybrid, pens, options) {
+    return renderDrawing(geometry, camera, planes, paper, scale, glazing, placement, hybrid, pens,
+      { detailSettings: settings.drawingDetails, waterFill: settings.waterFill, ...options });
+  }
+
+  const hatchFields = Object.fromEntries(Object.entries(DRAWING_HATCHES).map(([kind, spec]) => {
+    const field = document.createElement('div'), styles = document.createElement('div'),
+      select = document.createElement('select'), caption = document.createElement('label');
+    select.id = kind === 'ground' ? 'drawingGroundFill' : 'drawingWaterFill';
+    caption.className = 'drawing-view-field';
+    caption.textContent = spec.label;
+    caption.append(select);
+    for (const [value, label] of Object.entries(spec.styles)) select.add(new Option(label, value));
+    select.onchange = () => {
+      settings[kind + 'Fill'] = select.value;
+      syncHatchFields();
+      queueDrawing();
+    };
+    styles.className = 'drawing-colours';
+    const inputs = Object.fromEntries([['fill', 'Fill colour'], ['color', 'Hatch colour'], ['width', 'Hatch line weight (mm)']]
+      .map(([key, name]) => {
+        const label = document.createElement('label'), input = document.createElement('input');
+        label.className = 'drawing-view-field';
+        label.textContent = name;
+        input.type = key === 'width' ? 'number' : 'color';
+        input.setAttribute('aria-label', (kind === 'ground' ? 'Ground ' : 'Water ') + name.toLowerCase());
+        if (key === 'width') {
+          input.min = 0;
+          input.max = 2;
+          input.step = 0.01;
+        }
+        input.onchange = () => {
+          if (key === 'width' && !Number.isFinite(input.valueAsNumber)) {
+            syncHatchFields();
+            return;
+          }
+          settings.hatchStyle[kind][key] = key === 'width' ? clamp(input.valueAsNumber, 0, 2) : input.value;
+          syncHatchFields();
+          queueDrawing();
+        };
+        label.append(input);
+        styles.append(label);
+        return [key, input];
+      }));
+    field.className = 'drawing-control-group';
+    field.append(caption, styles);
+    $('drawingHatchStyles').append(field);
+    return [kind, { select, inputs }];
+  }));
+
+  function syncHatchFields() {
+    for (const [kind, { select, inputs }] of Object.entries(hatchFields)) {
+      const mode = settings[kind + 'Fill'];
+      select.value = mode;
+      for (const [key, input] of Object.entries(inputs)) {
+        input.value = settings.hatchStyle[kind][key];
+        input.disabled = mode === 'none' || (mode === 'solid' && key !== 'fill');
+      }
+    }
+  }
+
+  const hatchPatterns = {
+    'earth-pattern': [3.5, 'M.08 .31l.23 -.23 M.08 .48l.4 -.4 M.25 .48l.23 -.23 M.56 .56l.25 .25 M.56 .70l.25 .25 M.71 .56l.25 .25'],
+    hatch: [2, 'M.5 0V1', 'rotate(35)'],
+    cross: [2.4, 'M.5 0V1 M0 .5H1', 'rotate(45)'],
+    stipple: [3.5, 'M.22 .2h.012 M.74 .47h.012 M.34 .79h.012'],
+    horizontal: [3.2, 'M0 .24H1 M.08 .59h.3 M.58 .83h.32'],
+    waves: [4.2, 'M0 .32Q.25 .08 .5 .32T1 .32 M0 .78Q.25 .54 .5 .78T1 .78']
+  };
+  function hatchFill(layer, kind, style, pixelsPerMillimetre) {
+    if (style === 'none') return 'none';
+    const { fill, color, width } = settings.hatchStyle[kind];
+    if (style === 'solid' || style === 'earth' || width === 0) return fill;
+    const [pitch, d, patternTransform] = hatchPatterns[style || 'earth-pattern'],
+      id = `drawing-${kind}-hatch-${++hatchCount}`, defs = svgElement('defs', {}),
+      spacing = pitch * pixelsPerMillimetre,
+      pattern = svgElement('pattern', { id, width: spacing, height: spacing, patternUnits: 'userSpaceOnUse', viewBox: '0 0 1 1',
+        'data-hatch-style': style || 'earth-pattern', 'data-weight-mm': width, ...(patternTransform && { patternTransform }) });
+    pattern.append(svgElement('rect', { width: 1, height: 1, fill }),
+      svgElement('path', { d, fill: 'none', stroke: color, 'stroke-width': width / pitch, 'stroke-linecap': 'round' }));
+    defs.append(pattern);
+    layer.append(defs);
+    return `url(#${id})`;
+  }
+
   function applyMaterialIntensity(root) {
     const opacity = settings.materialIntensity / 100;
     for (const layer of root.querySelectorAll('[data-drawing-material]')) layer.setAttribute('opacity', opacity);
@@ -899,19 +1117,29 @@ const openDrawingWorkspace = (() => {
     }
     const ground = markSvgLayer(svgElement('g', {}), 'Cut ground');
     if (frame.groundFills?.length) {
-      let fill = '#e6d8bf';
-      if (frame.groundFill === 'hatch') {
-        const id = `drawing-soil-hatch-${++groundHatch}`, defs = svgElement('defs', {}),
-          pattern = svgElement('pattern',{id,width:7,height:7,patternUnits:'userSpaceOnUse',patternTransform:'rotate(35)'});
-        pattern.append(svgElement('rect',{width:7,height:7,fill:'#f4ebdc'}),
-          svgElement('path',{d:'M0 0V7',stroke:'#a99273','stroke-width':.72}));
-        defs.append(pattern);
-        ground.append(defs);
-        fill = `url(#${id})`;
-      }
+      const fill = hatchFill(ground, 'ground', frame.groundFill, frame.pixelsPerMillimetre);
       for (const d of frame.groundFills) ground.append(svgElement('path',{d,fill,'fill-rule':'nonzero'}));
     }
-    const layers = [colorLayer, ...(ground.hasChildNodes() ? [ground] : []), layout, guide, textureLayer];
+    const water = markSvgLayer(svgElement('g', {}), 'Water hatch');
+    if (frame.waterFills?.length) {
+      const fill = hatchFill(water, 'water', frame.waterFill, frame.pixelsPerMillimetre);
+      for (const d of frame.waterFills) water.append(svgElement('path', { d, fill, 'fill-rule': 'nonzero' }));
+    }
+    const layers = [colorLayer, ...[ground, water].filter(layer => layer.hasChildNodes()), layout, guide, textureLayer];
+    for (const [role, pen] of Object.entries(frame.detailPens ?? {})) {
+      if (!pen.width) continue;
+      const layer = markSvgLayer(svgElement('g', { 'data-detail-role': role, 'data-weight-mm': pen.width }),
+        DRAWING_DETAIL_PENS[role].label);
+      for (const [lines, recedes] of strokes) {
+        if (lines.details[role]) layer.append(path(lines.details[role], pen.width, pen.color, recedes));
+        if (lines.detailTextures[role]) {
+          const detail = path(lines.detailTextures[role], pen.width, pen.color, recedes);
+          for (const [key, value] of Object.entries(material)) detail.setAttribute(key, value);
+          layer.append(detail);
+        }
+      }
+      if (layer.hasChildNodes()) layers.push(layer);
+    }
     if (frame.foregroundInk) {
       const foreground = markSvgLayer(svgElement('g', {}), 'Dock members in front of the cut'),
         dashed = path(frame.foregroundInk,0.22,'#526a62');
@@ -1042,7 +1270,7 @@ const openDrawingWorkspace = (() => {
     const regionFills = [];
     const placement = floorSetPlacement();
     const tiles = plans.map(({ planes, label }, i) => {
-      const frame = renderDrawing(
+      const frame = renderProjectDrawing(
         geometry,
         camera,
         planes,
@@ -1141,7 +1369,7 @@ const openDrawingWorkspace = (() => {
   }
 
   function renderModulePlanFrame(drawing,paper,denominator,region,planCenter) {
-    return renderDrawing(drawing.geometry,drawing.camera,[{ normal:[0,1,0],offset:modulePlanCutHeight() }],
+    return renderProjectDrawing(drawing.geometry,drawing.camera,[{ normal:[0,1,0],offset:modulePlanCutHeight() }],
       paper,denominator,false,{ ...centeredPlacement(),planCenter },settings.mode!=='linework',settings.pens,
       { cutFill:settings.cutFill,scales:LOBBY_DRAWING_SCALES,region });
   }
@@ -1328,7 +1556,7 @@ const openDrawingWorkspace = (() => {
             : `Axonometric · From local ${caption}`,
           title = `Lobby ${index + 1} · ${names}`,
           label = `${level} · ${projection}`,
-          frame = renderDrawing(
+          frame = renderProjectDrawing(
             geometry,
             { az, el: isPlan ? Math.PI / 2 : 0.7 },
             [],
@@ -1442,7 +1670,7 @@ const openDrawingWorkspace = (() => {
         include: ({ layer }) => !/Ripples|Concrete_Details|Overhead_Crew_Connection/.test(layer)
       }),
       pens = drawingPens({ widths: [0.16], colors: ['#657971'] }),
-      frame = renderDrawing(geometry, SITE_SUBGRADE_CAMERA, [], paper, 'auto', false, centeredPlacement(), true, pens,
+      frame = renderProjectDrawing(geometry, SITE_SUBGRADE_CAMERA, [], paper, 'auto', false, centeredPlacement(), true, pens,
         { region: { width: w - 2 * margin, height: h - top - 91 }, washLightness: 0.31, scales: siteScales }),
       tile = floorView(frame, '', margin, top), [area] = tile.children,
       colours = area.querySelector('[data-layer="Colour wash"]');
@@ -1583,9 +1811,9 @@ const openDrawingWorkspace = (() => {
       planes = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].map((normal) => ({ normal, offset: reach })),
       pens = drawingPens({ mode: 'component', widths: [0.20, 0.16, 0.13], colors: ['#475851', '#526861', '#8b9489'],
         components: { core: 0, circulation: 1, docks: 0, modules: 1, rides: 1, site: 2 } }),
-      frame = renderDrawing(layers, camera, planes, paper, 'auto', false, centeredPlacement(), true, pens,
+      frame = renderProjectDrawing(layers, camera, planes, paper, 'auto', false, centeredPlacement(), true, pens,
         { region: { width: right - margin - 24, height: h - 229 }, washLightness: 0.28, scales }),
-      overview = renderDrawing(context, camera, [], paper, 'auto', false, centeredPlacement(), false, pale,
+      overview = renderProjectDrawing(context, camera, [], paper, 'auto', false, centeredPlacement(), false, pale,
         { region: { width: w - right - margin, height: 350 }, scales }),
       main = floorView(frame, '', margin, top + 20), key = floorView(overview, '', right, top + 56),
       [area] = main.children, colours = area.querySelector('[data-layer="Colour wash"]'),
@@ -1735,7 +1963,7 @@ const openDrawingWorkspace = (() => {
       cuts = siteSectionCuts(plan, dockStructure),
       contextTop = plan.foundation + contextGeometry.points.reduce((peak, point) => Math.max(peak, point[1]), 0),
       w = paper.width * DRAWING_PIXELS_PER_INCH, h = paper.height * DRAWING_PIXELS_PER_INCH,
-      margin = 48, ink = '#223b35', rule = '#9aaea1', water = '#83afb8', earth = '#e6decb',
+      margin = 48, ink = '#223b35', rule = '#9aaea1', water = '#83afb8',
       scales = siteScales,
       pens = drawingPens({ mode: 'component', widths: [0.31, 0.20, 0.13], colors: ['#3b5c51', '#54574e', '#8a9790'],
         components: { core: 0, circulation: 0, docks: 1, modules: 2, rides: 2, site: 2 } }),
@@ -1768,11 +1996,13 @@ const openDrawingWorkspace = (() => {
         focus = [from, to].flatMap((station) => [bottom, detail || loadPath ? upper : Math.max(upper, landmarkTop + 3)].map((y) => point(station, y))),
         drawingY = detail ? 414 : 142,
         region = { width: w - 2 * margin - (cut.notes ? 315 : cut.labels ? 280 : 0), height: h - drawingY - 65 },
-        frame = renderDrawing(marine ? marineGeometry : loadPath || mast || cut.elevatedArrival ? structureGeometry : geometry, camera, [
+        frame = renderProjectDrawing(marine ? marineGeometry : loadPath || mast || cut.elevatedArrival ? structureGeometry : geometry, camera, [
           plane, { normal, offset: offset - (cut.recede ?? (mast ? 2.5 : loadPath ? 3.8 : 5)), flip: true },
           { normal: along, offset: longitudinalOffset + to }, { normal: along, offset: longitudinalOffset + from, flip: true },
           { normal: [0, 1, 0], offset: upper - plan.foundation }
-        ], paper, 'auto', false, centeredPlacement(), false, pens, { region, focus, cutFill: true, scales }),
+        ], paper, 'auto', false, centeredPlacement(), false, pens, {
+          region, focus, cutFill: true, groundFill: 'none', waterFill: 'none', scales
+        }),
         tile = floorView(frame, '', margin, drawingY), area = tile.children[0],
         svg = studySVG(w, h, title), sheetNumber = 'PN–SI–' + String(index + 1).padStart(2, '0');
       tile.replaceChildren(area);
@@ -1790,9 +2020,16 @@ const openDrawingWorkspace = (() => {
       }
       const coordinates = (pairs) => pairs.map(([station, y]) => project(frame, station, y)
           .map((value) => value.toFixed(2)).join(',')).join(' '),
-        ground = studyMark(area, 'g', {});
-      studyMark(ground, 'polygon', { points: coordinates([...profile, [to, bottom], [from, bottom]]), fill: earth });
-      for (const surface of surfaces) studyMark(ground, 'polygon', { points: coordinates(surface), fill: water });
+        ground = studyMark(area, 'g', {}),
+        soil = markSvgLayer(studyMark(ground, 'g', {}), 'Cut ground'),
+        fill = hatchFill(soil, 'ground', settings.groundFill, frame.pixelsPerMillimetre);
+      if (fill !== 'none')
+        studyMark(soil, 'polygon', { points: coordinates([...profile, [to, bottom], [from, bottom]]), fill });
+      if (surfaces.length) {
+        const waterLayer = markSvgLayer(studyMark(ground, 'g', {}), settings.waterFill === 'none' ? 'Water' : 'Water hatch'),
+          fill = settings.waterFill === 'none' ? water : hatchFill(waterLayer, 'water', settings.waterFill, frame.pixelsPerMillimetre);
+        for (const surface of surfaces) studyMark(waterLayer, 'polygon', { points: coordinates(surface), fill });
+      }
       studyMark(ground, 'polyline', { points: coordinates(profile), fill: 'none', stroke: '#746d55', 'stroke-width': 1.4 });
 
       if (district && cut.avenue !== null)
@@ -1805,7 +2042,7 @@ const openDrawingWorkspace = (() => {
       // Use an inset to locate the enlarged section in the full building.
       if (detail) {
         const overviewY = 134, overviewRegion = { width: w - 2 * margin, height: drawingY - overviewY - 6 },
-          overview = renderDrawing(contextGeometry, camera, [], paper, 'auto', false, centeredPlacement(), false, pale,
+          overview = renderProjectDrawing(contextGeometry, camera, [], paper, 'auto', false, centeredPlacement(), false, pale,
             { region: overviewRegion, scales, ...(marine ? { focus: [...contextGeometry.points, ...focus] } : {}) }),
           view = floorView(overview, '', margin, overviewY), contextArea = view.children[0];
         view.replaceChildren(contextArea);
@@ -1821,14 +2058,14 @@ const openDrawingWorkspace = (() => {
           stroke: '#517970', 'stroke-width': 1.5, 'stroke-dasharray': '5 3' });
       } else {
         const visiblePlane = Math.abs(offset) > sourceModel.R + MODULE.depth ? [] : [plane],
-          overview = renderDrawing(district ? districtBuilding : contextGeometry, camera, visiblePlane, paper, frame.denominator, false,
+          overview = renderProjectDrawing(district ? districtBuilding : contextGeometry, camera, visiblePlane, paper, frame.denominator, false,
             centeredPlacement(), false, pale, { region, focus }),
           contextLayer = floorView(overview, '').children[0];
         contextLayer.dataset.siteContext = 'overlay';
         area.prepend(contextLayer);
         // Keep projected site objects on their own adjustable layer behind the primary cut linework.
         if (district && landmarkGeometry.points.length) {
-          const projected = renderDrawing(landmarkGeometry, camera, [], paper, frame.denominator, false,
+          const projected = renderProjectDrawing(landmarkGeometry, camera, [], paper, frame.denominator, false,
             centeredPlacement(), false, landmarkPen, { region, focus }),
             projectedLayer = floorView(projected, '').children[0];
           markSvgLayer(projectedLayer, 'Projected site context');
@@ -1992,7 +2229,7 @@ const openDrawingWorkspace = (() => {
       return { svg, number, title };
     }
     function tile(svg, geometry, camera, { title, note, x, y, w, h, planes = [], focus, compass = false, scales }) {
-      const frame = renderDrawing(geometry, camera, planes, paper, 'auto', false, centeredPlacement(), false, pens,
+      const frame = renderProjectDrawing(geometry, camera, planes, paper, 'auto', false, centeredPlacement(), false, pens,
         { region: { width: w, height: h - 65 }, focus, scales });
       const drawing = floorView(frame, '', x, y + 20), area = drawing.children[0];
       drawing.replaceChildren(area);
@@ -2182,7 +2419,9 @@ const openDrawingWorkspace = (() => {
       if (!current()) return;
       const site = siteWorkspace.phase3Plan(sourceModel);
       const pages = await buildPhase3DrawingSet(sourceModel, site, sourceAssignments, phase3Photos, renderPens, current,
-        (ready, total) => { feedback.textContent = `Preparing the Phase 3 packet · ${ready} of ${total} sheets`; });
+        (ready, total) => { feedback.textContent = `Preparing the Phase 3 packet · ${ready} of ${total} sheets`; },
+        { groundFill: settings.groundFill, waterFill: settings.waterFill, detailSettings: settings.drawingDetails,
+          waterHatch: settings.waterFill === 'none' ? null : layer => hatchFill(layer, 'water', settings.waterFill, 1) });
       if (!current()) return;
       phase3Pages = pages;
       pages.forEach(styleStudyVectors);
@@ -2280,6 +2519,7 @@ const openDrawingWorkspace = (() => {
           view,
           structureView: false,
           planSymbols: true,
+          drawingDetail: true,
           furnishedModules: settings.modulePlans,
           craneSettings: view,
           programColors: settings.mode === 'combined' || settings.mode === 'program',
@@ -2308,7 +2548,7 @@ const openDrawingWorkspace = (() => {
         ? renderConnectionSheet(paper)
         : allPlans()
           ? renderFloorSheet(paper, camera)
-          : renderDrawing(
+          : renderProjectDrawing(
               geometry,
               camera,
               clips,
@@ -2669,6 +2909,7 @@ const openDrawingWorkspace = (() => {
     $('drawingGlazing').closest('label').hidden = documentMode;
     if (documentMode) $('drawingPlanCoordinates').hidden = true;
     $('drawingPaper').value = paper;
+    syncTilePrint();
     $('drawingOrientation').value = orientation;
     $('drawingScale').value = settings.document === 'module-plans' ? settings.modulePlanScale
       : settings.detail ? '25' : settings.scale;
@@ -2746,7 +2987,8 @@ const openDrawingWorkspace = (() => {
     $('drawingCraneBearing').disabled = detail;
     syncSiteControl();
     $('drawingPlanSheet').value = settings.planSheet;
-    $('drawingGroundFill').value = settings.groundFill;
+    syncHatchFields();
+    syncDrawingDetails();
     syncCompass();
     $('drawingRendering').value = settings.mode;
     $('drawingMaterialIntensity').value = settings.materialIntensity;
@@ -3007,10 +3249,6 @@ const openDrawingWorkspace = (() => {
   };
   $('drawingCutFill').onchange = (event) => {
     settings.cutFill = event.target.checked;
-    queueDrawing();
-  };
-  $('drawingGroundFill').onchange = (event) => {
-    settings.groundFill = event.target.value;
     queueDrawing();
   };
   $('fitDrawing').onclick = () => {
@@ -3430,14 +3668,64 @@ const openDrawingWorkspace = (() => {
     ]);
   }
 
+  function tiledPrintSheets(sheets, master, options, layout) {
+    const { width, height, columns, rows, format } = layout,
+      shared = svgElement('svg', { width: 0, height: 0, 'aria-hidden': 'true', style: 'position:absolute' }),
+      defs = studyMark(shared, 'defs', {}),
+      pages = [];
+    for (const [index, source] of sheets.entries()) {
+      const id = `print-tile-source-${index + 1}`,
+        composed = Boolean(source.querySelector('foreignObject'));
+      source.classList.remove('drawing-sheet');
+      source.setAttribute('width', master.width * 25.4);
+      source.setAttribute('height', master.height * 25.4);
+      if (!composed) {
+        source.id = id;
+        defs.append(source);
+      }
+      for (const [r, row] of rows.entries()) for (const [c, column] of columns.entries()) {
+        const tile = tileId(r, c),
+          x = (width - column.span) / 2, y = (height + tileLabelHeight - row.span) / 2,
+          page = svgElement('svg', { width: format.width + 'in', height: format.height + 'in', viewBox: `0 0 ${width} ${height}`,
+            'data-drawing-tile': tile, 'data-original-sheet': index + 1 }),
+          window = studyMark(page, 'svg', { x, y, width: column.span, height: row.span, overflow: 'hidden',
+            viewBox: `${column.from} ${row.from} ${column.span} ${row.span}` });
+        if (composed) {
+          const copy = source.cloneNode(true);
+          namespaceDrawingIds(copy, `tile-${index + 1}-${tile}-`);
+          window.append(copy);
+        } else studyMark(window, 'use', { href: '#' + id });
+
+        const l = x + column.low, t = y + row.low, u = x + column.high, v = y + row.high;
+        if (options.guides !== 'none') {
+          const style = { fill: 'none', stroke: '#929d98', 'stroke-width': 0.16, 'data-trim-guides': options.guides },
+            d = options.guides === 'lines' ?
+              [l, u].map(at => `M${at} ${options.margin + tileLabelHeight}V${height - options.margin}`).join(' ') + ' ' +
+              [t, v].map(at => `M${options.margin} ${at}H${width - options.margin}`).join(' ') :
+              [l, u].map(at => `M${at} ${t - 3}V${t - .6} M${at} ${v + .6}V${v + 3}`).join(' ') + ' ' +
+              [t, v].map(at => `M${l - 3} ${at}H${l - .6} M${u + .6} ${at}H${u + 3}`).join(' ');
+          studyMark(page, 'path', { ...style, d });
+        }
+        studyMark(page, 'text', { x: options.margin, y: options.margin + 3, fill: '#43574d',
+          'font-family': 'system-ui, sans-serif', 'font-size': 2.6 },
+        `Drawing ${index + 1} of ${sheets.length} · Tile ${tile} · ${columns.length} across × ${rows.length} down`);
+        pages.push(page);
+      }
+    }
+    return [shared, ...pages];
+  }
+
   // Inline SVG is printed at the same physical size as the downloaded sheets.
-  function prepareVectorPrint(sheets, { width, height }, filename) {
+  function prepareVectorPrint(sheets, paper, filename = drawingFileName([settings.document],sheetScale(sheets))) {
     for (const [page, sheet] of sheets.entries()) namespaceDrawingIds(applyMaterialIntensity(sheet), `print-${page + 1}-`);
-    $('floorPrintPages').replaceChildren(...sheets);
+    const options = settings.tilePrint, layout = options.enabled ? drawingTileLayout(paper, options) : null,
+      { width, height } = layout?.format ?? paper,
+      pages = layout ? tiledPrintSheets(sheets, paper, options, layout) : sheets;
+    $('floorPrintPages').replaceChildren(...pages);
     document.body.classList.add('printing-floor-set');
     pageStyle.textContent = `@page { size: ${width}in ${height}in; margin: 0; }`;
     printTitle ??= document.title;
-    document.title = filename ?? drawingFileName([settings.document],sheetScale(sheets));
+    document.title = filename + (layout ? '-tiles' : '');
   }
 
   function preparePhase3Print() {
@@ -3569,7 +3857,7 @@ const openDrawingWorkspace = (() => {
       for (const { planes, label } of plans) {
         await new Promise((resolve) => setTimeout(resolve, 0));
         if (panel.hidden || printPreparation !== preparation) return;
-        const frame = renderDrawing(
+        const frame = renderProjectDrawing(
           model,
           camera,
           planes,

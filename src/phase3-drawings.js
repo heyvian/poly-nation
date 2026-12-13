@@ -134,7 +134,8 @@ function phase3Index(model, site, photos) {
 }
 
 // Keep the 1:500 plan registered in metres, including the current building rotation and the fitted public approaches.
-function phase3SitePlan(model, { registration, position, bearing, condition, winter, plan, attractions, fitted }, view = 'sheet') {
+function phase3SitePlan(model, { registration, position, bearing, condition, winter, plan, attractions, fitted },
+  view = 'sheet', waterHatch) {
   const sheet = view === 'sheet',
     page = sheet ? phase3Sheet('2A', 'Parcel 4 · Orthographic site plan',
       'Bow River and West Village public routes · 1:500 at A0 · Parcel 4, the civic ring and adjacent district connections.')
@@ -174,10 +175,12 @@ function phase3SitePlan(model, { registration, position, bearing, condition, win
     through: '#855b2e', leisure: '#805c54', gantry: '#52685e'
   };
   polygon(parcel, '#e1e7d9');
+  const waterLayer = waterHatch ? studyMark(layer, 'g', { 'data-layer': 'Water hatch' }) : layer,
+    waterPattern = waterHatch?.(waterLayer);
   function water(triangles, fill) {
     const d = triangles.map(([ax, ay, bx, by, cx, cy]) =>
       'M' + [[ax, ay], [bx, by], [cx, cy]].map(point => project(ground(point)).join(',')).join('L') + 'Z').join('');
-    studyMark(layer, 'path', { d, fill });
+    studyMark(waterLayer, 'path', { d, fill: waterPattern ?? fill });
   }
   water(WEST_VILLAGE_WATER.river, styles.river);
   if (condition === 'proposed') {
@@ -435,7 +438,7 @@ function phase3DrawingKeys(graphic, frame, keys) {
 // All scaled projections use the same metric sheet frame. The lighter preview raster affects colour only.
 function phase3Projection(code, title, note, geometry, renderPens, { az, el = 0, planes = [],
   denominator, color = false, perspective = false, north = false, focus, rect = PHASE3_FRAME, page, sectionLines, keys,
-  exactFit = false } = {}) {
+  exactFit = false, groundFill, waterFill, detailSettings } = {}) {
   page ??= phase3Sheet(code, title, note);
   const pixelsPerMillimetre = 1.5, width = Math.round(rect.width * pixelsPerMillimetre),
     height = Math.round(rect.height * pixelsPerMillimetre), camera = { az, el }, placement = { x: 0, y: 0 },
@@ -446,7 +449,7 @@ function phase3Projection(code, title, note, geometry, renderPens, { az, el = 0,
       : perspective || null;
   const frame = renderDrawing(geometry, camera, planes, PHASE3_PAPER, denominator ?? 'auto', false, placement, color, pens,
     { region: { width, height }, pixelsPerMillimetre, focus, sectionLens: lens, cutFill: planes.length > 0 && !perspective,
-      scales: exactFit ? [] : DRAWING_SCALES });
+      groundFill, waterFill, detailSettings, scales: exactFit ? [] : DRAWING_SCALES });
   const graphic = studySVG(width, height, title);
   phase3Inset(page, graphic, rect);
   const ink = studyMark(graphic, 'g', {});
@@ -512,7 +515,7 @@ async function phase3PresentationSheet(slide, index, total, images) {
   return sheet;
 }
 
-async function buildPhase3DrawingSet(model, site, assignments, photos, renderPens, current, onSheet) {
+async function buildPhase3DrawingSet(model, site, assignments, photos, renderPens, current, onSheet, drawingStyle = {}) {
   const sheets = [], design = site.model, images = projectImageSet(model, assignments, site);
   // The parcel scenes use dense terrain and landscape meshes. Keep their stills before
   // building the section and elevation geometry for the packet.
@@ -528,7 +531,7 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
   const bearing = site.bearing * Math.PI / 180,
     view = { ...state, floors: design.layers.length, inspect: 0, grid: false, xray: false, showRooms: true,
       programEditing: false, supports: true, showFacade: true, showModules: true, showRoofDeck: true, roof: true, craneStage: 'parked' },
-    preview = { assignments, view, craneSettings: view, programColors: false, finishJoints: false, planSymbols: true },
+    preview = { assignments, view, craneSettings: view, programColors: false, finishJoints: false, planSymbols: true, drawingDetail: true },
     layers = { ...Object.fromEntries(Object.keys(BUILD_LAYERS).map(key => [key, true])),
       dockStructure: buildViewLayers().dockStructure, slabThickness: design.slabThickness },
     massing = buildMesh(design, false, view, preview),
@@ -536,11 +539,18 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
     building = ({ layer }) => architecture({ layer }) && !/Plaza|^Crane_(Ground|Runway|Boarding)/.test(layer),
     geometry = drawingGeometry(drawFittedFirehall(massing, design, site.plan, { local: true }), design, { include: architecture }),
     project = (code, title, note, settings, source = geometry) =>
-      phase3Projection(code, title, note, source, renderPens, settings),
+      phase3Projection(code, title, note, source, renderPens, { ...drawingStyle, ...settings }),
     archive = (...args) => () => phase3ArchiveSheet(...args),
     section = (viewAngle, offset = 0) => [{ normal: [Math.cos(viewAngle), 0, Math.sin(viewAngle)], offset }],
     planCamera = -Math.PI / 2 - bearing, axo = -Math.PI / 4 - bearing;
-  let materials;
+  let materials, groundedSections;
+  function sectionGeometry() {
+    if (!site.plan || (drawingStyle.groundFill === 'none' && drawingStyle.waterFill === 'none')) return geometry;
+    return groundedSections ??= drawingGeometry(siteWorkspace.composeDesign(buildMesh(design, false, view, preview),
+      model, { canalGraffiti: false, canalWallDetail: false }), design, {
+      include: ({ layer }) => architecture({ layer }) || /^Site_(?:Foundation|Transfer)/.test(layer)
+    });
+  }
   function materialGeometry() {
     // Show the fabric of the core and docks independent of the full height of the ride mast.
     return materials ??= drawingGeometry(drawFittedFirehall(buildAssemblyMesh(design, { ...layers, swings: false, crane: false }, 0, preview),
@@ -582,7 +592,7 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
     },
     archive('1B1 / 01', 'Urban site analysis · History and geology', archiveReference, 9),
     archive('1B1 / 02', 'Urban site analysis · Water and soil risks', archiveReference, 10),
-    () => phase3SitePlan(design, site),
+    () => phase3SitePlan(design, site, 'sheet', drawingStyle.waterHatch),
     () => phase3Programme(design),
     () => phase3ProgrammeInteriors(design, assignments),
     () => phase3Axonometric('2B2', 'Programme · Exploded axonometric', 'Programme colours stay consistent across floors and docked modules.',
@@ -631,19 +641,19 @@ async function buildPhase3DrawingSet(model, site, assignments, photos, renderPen
   jobs.push(
     () => project('2D2 / AA', 'Section AA · Opposed lobby entries',
       'Follow cut A–A on the ground plan. The heavy cut passes through the two public thresholds.',
-      { az: lobbyCut, planes: section(lobbyCut), denominator: 200, keys: [
+      { az: lobbyCut, planes: section(lobbyCut), denominator: 200, focus: geometry.points, keys: [
         ['Lobby threshold', onAxis(design.lobby.angle, design.R - 2.5, 1.1)],
         ['Glazed canopy', onAxis(design.lobby.angle, design.r * 0.54, atriumCanopy - 2.3)],
         ['Swing mast', [0, atriumCanopy + 24, 0]],
         ['Opposite threshold', onAxis(design.lobby.angle, -design.R + 2.5, 1.1)]
-      ] }),
+      ] }, sectionGeometry()),
     () => project('2D2 / BB', 'Section BB · Ring and cassette bays',
       'Follow cut B–B on the ground plan. It crosses the permanent ring perpendicular to the lobby axis.',
-      { az: lobbyCut + Math.PI / 2, planes: section(lobbyCut + Math.PI / 2), denominator: 200, keys: [
+      { az: lobbyCut + Math.PI / 2, planes: section(lobbyCut + Math.PI / 2), denominator: 200, focus: geometry.points, keys: [
         ['Permanent floor plates', onAxis(lobbyCut, (design.R + design.r) / 2, atriumFloor * 0.46)],
         ['Public roof deck', onAxis(lobbyCut, -(design.R + design.r) / 2, atriumFloor)],
         ['Central atrium', [0, atriumFloor * 0.43, 0]]
-      ] }),
+      ] }, sectionGeometry()),
     async () => {
       const { url, note, source } = images.get('urban'), page = phase3Sheet('3A1 / URBAN', 'Urban materials · 1:1000 axonometric', note);
       await phase3Image(url);

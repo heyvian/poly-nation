@@ -9,6 +9,67 @@ const DRAWING_COMPONENTS = {
   site: ['Roof shops and landscape', 1]
 };
 
+const DRAWING_DETAIL_PENS = {
+  context: { label: 'Site context', width: 0.13, color: '#84928b' },
+  facade: { label: 'Façade detail', width: 0.13, color: '#697c71' },
+  interior: { label: 'Interior detail', width: 0.10, color: '#81796e' }
+};
+
+const DRAWING_HATCHES = {
+  ground: {
+    label: 'Ground cut fill', fill: '#f4ebdc', color: '#a99273', width: 0.20,
+    styles: { '': 'Automatic · earth hatch in sections', 'earth-pattern': 'Earth hatch',
+      hatch: 'Diagonal lines', cross: 'Crosshatch', stipple: 'Sand stipple', solid: 'Solid fill', none: 'None' }
+  },
+  water: {
+    label: 'Water fill', fill: '#e2eef0', color: '#7099a2', width: 0.15,
+    styles: { none: 'None', horizontal: 'Horizontal water lines', waves: 'Water waves',
+      hatch: 'Diagonal lines', cross: 'Crosshatch', solid: 'Solid fill' }
+  }
+};
+
+function drawingHatchSettings(saved) {
+  return Object.fromEntries(Object.entries(DRAWING_HATCHES).map(([kind, defaults]) => {
+    const style = saved?.[kind], color = key => /^#[0-9a-f]{6}$/i.test(style?.[key]) ? style[key] : defaults[key];
+    return [kind, { fill: color('fill'), color: color('color'),
+      width: Number.isFinite(style?.width) ? clamp(style.width, 0, 2) : defaults.width }];
+  }));
+}
+
+function drawingDetailSettings(saved) {
+  return {
+    fitOut: saved?.fitOut !== false,
+    finishes: saved?.finishes !== false,
+    entourage: saved?.entourage !== false,
+    pens: Object.fromEntries(Object.entries(DRAWING_DETAIL_PENS).map(([role, defaults]) => {
+      const pen = saved?.pens?.[role];
+      return [role, {
+        width: Number.isFinite(pen?.width) ? clamp(pen.width, 0, 2) : null,
+        color: /^#[0-9a-f]{6}$/i.test(pen?.color) ? pen.color : defaults.color
+      }];
+    }))
+  };
+}
+
+function drawingGroupDetail({ layer, pick }) {
+  const facadeShell = /^(?:Facade_|Modules_L|Assembly_(?:Exterior_Walls|Module_(?:Skin|Roof)))/.test(layer);
+  const fitOut = [
+    /^Assembly_(?:Core_Interior_|Module_Interior_(?!Partitions|Door_Joinery|Finish|Process_Floor)|Atrium_(?:Accent_|Sconce_))/,
+    /^Circulation_L\d+_Shared_(?:Furniture|Nook_Benches|Planting|Paper_Pendant)/,
+    /^Atrium_(?:Filter_(?:Bench|Bed_(?:.*Planting|Gravel)|Fountain|Inlet_Nozzle)|.*_Water_Ripples)/,
+    /^Infinite_Rinse_Pool_(?:Supply|Return|Trailing_Plants)/
+  ].some(pattern => pattern.test(layer));
+  const context = /^(?:Site[ _]|(?:Entrance|Opposite_Lobby|Public)_Plaza_|Crane_Cycle_Transfer_Barge|Reference)/.test(layer) &&
+    !/^Site_(?:Foundation|Transfer|Firehall_|Canal_Lookout_|Access_(?:Lobby_Walks|Stairs|Ramps|Handrails|Moat_Approaches))/.test(layer);
+  const facade = pick?.drawingFacadeDetail ||
+    /^(?:Dock_(?:Closure|Weather)|Assembly_Module_(?:Windows|Entry|Auto_Door|Private_Door)|Assembly_Lobby_(?:Glazing|Door|Auto_Door)|Module_Solar_Panels|Infinite_Rinse_Slide_Facade_Flange)/.test(layer);
+  const interior = fitOut ||
+    /^(?:Assembly_(?:Room_Partitions|Module_(?:Interior_|Plan_Door)|Core_(?:Room_Door|Atrium_Window))|Atrium_Room_Timber|Infinite_Rinse_Pool_(?:Supply|Return))/.test(layer);
+  const entourage = pick?.entourage ||
+    /^(?:People|Visitors|Entrance_Plaza_(?:Plant|Tree|Seating)|Site_(?:Landscape_|.*(?:Furniture|Planting|Winter_Equipment|Moored_Boats|Rescue_Boat|Canal_Public_Travel)))/.test(layer);
+  return { role: context ? 'context' : facade ? 'facade' : interior ? 'interior' : '', facadeShell, fitOut, entourage };
+}
+
 // Model layer names cover both Massing and Build. Map them to the same drawing categories.
 function drawingComponent(layer) {
   if (/^Site_(Foundation|Transfer)/.test(layer)) return 'core';
@@ -56,6 +117,15 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
   const groups = mesh.groups,
     first = groups.findIndex((group) => group.layer !== 'Reference'),
     parts = groups.map((group) => include(group) ? component(group.layer) : null),
+    details = groups.map(drawingGroupDetail),
+    waterParts = groups.map(({ layer, pick }) => {
+      if (layer === 'Site canal bed' || layer === 'Site moat bed') return { groundBed: layer.split(' ')[1] };
+      const canal = /^Site (canal|moat|Bow River) (?:water|ice|wheel opening)$/.exec(layer);
+      if (canal) return { water: canal[1] };
+      if (/^(?:Atrium_(?:Filter|Bathing)_Water|Crane_Moat_Water)$/.test(layer))
+        return { water: 'surface', waterDepth: pick?.drawingWaterDepth };
+      return null;
+    }),
     surfaceFinish = groups.map(({ layer }) => /^Site_(?:Canal_Graffiti|District_Path_(?:Grain|Joints)|Public_Path_Grain|District_Pedestrian_Bridge_Deck_Joints)/.test(layer)),
     textureLayers = groups.map(({ layer }) => /^Assembly_Module_Interior_(?:Finish|Process_Floor)$/.test(layer)),
     points = [],
@@ -116,6 +186,7 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
         normal: data.slice(i + 3, i + 6),
         color: data.slice(i + 6, i + 9),
         component: parts[group],
+        drawingDetail: details[group],
         body: bodyIds[group],
         glazing: kind === 'glass',
         cutGroup: kind === 'solid' && !texture && !surfaceFinish[group] && !loose[group] && !groups[group].layer.startsWith('Site ') &&
@@ -126,6 +197,7 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
         rememberGroup(group,face.vertices);
       }
       if (groups[group].layer === 'Site terrain') face.ground = true;
+      if (waterParts[group]) Object.assign(face, waterParts[group]);
       if (groups[group].layer === CORE_ROOM_DOOR) face.planDoor = planDoors.get(groups[group].name);
       if (groups[group].layer === 'Assembly_Core_Atrium_Window_Glazing') face.interiorWindow = true;
       if (surfaceFinish[group]) face.surfaceFinish = true;
@@ -155,7 +227,8 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
     if (a !== b) {
       rememberGroup(group,[a,b]);
       const planDoor = groups[group].layer === CORE_ROOM_DOOR_SYMBOL ? planDoors.get(groups[group].name) : undefined;
-      lines.push({ a, b, component, texture: mesh.textureStrokes?.has(i), entourage:loose[group] ? group : undefined, planDoor });
+      lines.push({ a, b, component, drawingDetail: details[group], texture: mesh.textureStrokes?.has(i), surfaceFinish:surfaceFinish[group],
+        entourage:loose[group] ? group : undefined, planDoor });
     }
   }
   return { points, faces, edges: [...edges.values()], lines, model, entourage };
@@ -587,8 +660,7 @@ function drawingCutContours(segments) {
   return contours;
 }
 
-// Keep the intersections by solid group so adjacent assemblies trace their own cut profiles.
-function collectDrawingCut(triangle, plane, groups, group) {
+function drawingCutEdge(triangle, plane) {
   const distances = triangle.map((point) => drawingDistance(point, plane));
   let start, end;
   for (let i = 0; i < 3; i++) {
@@ -600,9 +672,15 @@ function collectDrawingCut(triangle, plane, groups, group) {
     if (a > 1e-7) end = point;
     else start = point;
   }
-  if (!start || !end) return;
+  if (start && end) return [start, end];
+}
+
+// Keep the intersections by solid group so adjacent assemblies trace their own cut profiles.
+function collectDrawingCut(triangle, plane, groups, group) {
+  const edge = drawingCutEdge(triangle, plane);
+  if (!edge) return;
   if (!groups.has(group)) groups.set(group, []);
-  groups.get(group).push([start, end]);
+  groups.get(group).push(edge);
 }
 
 function drawingCutFills(cuts, clips, { optics, depth, width, height, frontDepth, sheetEdges }) {
@@ -721,7 +799,8 @@ function renderDrawing(
   placement,
   hybrid,
   pens,
-  { region, sectionLens, floorSet, focus, cutFill, groundFill = '', washLightness = 0.49, scales = DRAWING_SCALES,
+  { region, sectionLens, floorSet, focus, cutFill, groundFill = '', waterFill = 'none', detailSettings,
+    washLightness = 0.49, scales = DRAWING_SCALES,
     pixelsPerMillimetre = DRAWING_PIXELS_PER_INCH / 25.4 } = {}
 ) {
   const width = Math.floor(region?.width ?? paper.width * DRAWING_PIXELS_PER_INCH),
@@ -813,6 +892,12 @@ function renderDrawing(
     level: level + (x * originX + y * originY) / scale,
     retainDocks
   }));
+  const sheetEdges = [
+    { x: -1, y: 0, z: 0, level: -margin },
+    { x: 1, y: 0, z: 0, level: width - margin },
+    { x: 0, y: -1, z: 0, level: -margin },
+    { x: 0, y: 1, z: 0, level: margin + drawingHeight }
+  ];
   const dockPlane = clips.find(plane => plane.retainDocks),
     foregroundClips = dockPlane && [...clips.filter(plane => plane !== dockPlane),
       { x:-dockPlane.x, y:-dockPlane.y, z:-dockPlane.z, level:-dockPlane.level }],
@@ -820,40 +905,74 @@ function renderDrawing(
     foregroundDepth = foregroundPaint && new Float32Array(depth.length).fill(-Infinity),
     foregroundInk = [];
   const capSegments = cutFill ? clips.map(() => new Map()) : [];
+  const detailPens = Object.fromEntries(Object.entries(detailSettings?.pens ?? {}).filter(([, pen]) => pen.width != null));
+  const hideDetail = item =>
+    (detailSettings?.fitOut === false && item.drawingDetail?.fitOut) ||
+    (detailSettings?.entourage === false && item.drawingDetail?.entourage) ||
+    (detailSettings?.finishes === false && (item.texture || item.surfaceFinish));
   const hiddenEntourage = new Set();
   if (modelClips.length) for (const [group,points] of geometry.entourage ?? []) {
     if ([...points].some(i=>modelClips.some(plane=>drawingDistance(raw[i],plane)>1e-6))) hiddenEntourage.add(group);
   }
-  const groundCut = groundFill && camera.el === Math.PI/2 && Math.min(...planes.filter(({normal,flip})=>
-    !flip && normal[1]>.99999).map(({offset})=>offset));
+  const showWaterHatch = waterFill !== 'none',
+    sectionClips = camera.el === Math.PI / 2 || (groundFill === 'none' && !showWaterHatch) ? [] : clips.flatMap((clip, i) =>
+    Math.abs(planes[i].normal[1]) < 1e-6 && clip.z > 1e-7
+      ? [{ plane: clip, others: clips.filter((_, j) => j !== i) }] : []);
+  const soilStyle = groundFill || (sectionClips.length ? 'earth-pattern' : ''),
+    groundColour = [190, 168, 138],
+    waterColour = [112, 153, 162],
+    soilEdges = [], waterEdges = [], waterSurfaces = [], waterPlans = [], waterLevels = new Map();
   const planCut = camera.el === Math.PI/2 ? Math.min(...planes.filter(({normal,flip}) =>
     !flip && normal[1]>.99999).map(({offset}) => offset)) : Infinity,
     drawDoorSymbol = door => door && planCut > door.low+.035 && planCut < door.high,
-    windowCuts = [];
-  const groundMask = groundFill && Number.isFinite(groundCut) ? new Uint8ClampedArray(width*height*4) : null;
-  if (groundMask) for (const face of geometry.faces) {
-    if (!face.ground) continue;
+    windowCuts = [],
+    showFace = face => !hideDetail(face) && !hiddenEntourage.has(face.entourage) && !drawDoorSymbol(face.planDoor),
+    filteredFaces = hiddenEntourage.size || Number.isFinite(planCut) ||
+      detailSettings?.fitOut === false || detailSettings?.entourage === false || detailSettings?.finishes === false;
+  let groundMask;
+  if (soilStyle && soilStyle !== 'none' && Number.isFinite(planCut)) for (const face of geometry.faces) {
+    if (!face.ground && !face.groundBed) continue;
     const triangle = face.vertices.map(i=>projected[i]);
-    if (triangle.every(p=>p[2]<=groundCut+1e-7)) continue;
-    const cover = clipDrawingPolygon(triangle,{x:0,y:0,z:-1,level:-groundCut})
-      .map(([x,y])=>[x,y,groundCut-0.00001]);
-    rasterDrawingPolygon(depth,width,height,trimDrawingFace(cover,clips),groundMask,[190,168,138]);
+    if (triangle.every(p=>p[2]<=planCut+1e-7)) continue;
+    const cover = clipDrawingPolygon(triangle,{x:0,y:0,z:-1,level:-planCut})
+      .map(([x,y])=>[x,y,planCut-0.00001]);
+    groundMask ??= new Uint8ClampedArray(width * height * 4);
+    rasterDrawingPolygon(depth,width,height,trimDrawingFace(cover,clips),groundMask,groundColour);
   }
   for (const face of geometry.faces) {
-    if (hiddenEntourage.has(face.entourage) || drawDoorSymbol(face.planDoor)) continue;
+    if (!showFace(face)) continue;
     const triangle = face.vertices.map((index) => projected[index]);
+    if ((face.ground && soilStyle !== 'none') || face.groundBed) for (const { plane, others } of sectionClips) {
+      const edge = drawingCutEdge(triangle, plane);
+      if (!edge) continue;
+      if (soilStyle !== 'none') soilEdges.push({ edge, others });
+      if (showWaterHatch && face.groundBed)
+        waterEdges.push({ edge, others, bed: face.groundBed });
+    }
+    if (showWaterHatch && face.water) {
+      if (face.water !== 'surface') waterLevels.set(face.water, geometry.points[face.vertices[0]][1]);
+      if (face.waterDepth > 0) for (const { plane, others } of sectionClips) {
+        const edge = drawingCutEdge(triangle, plane);
+        if (edge) waterEdges.push({ edge, others, depth: -face.waterDepth });
+      }
+    }
+    if (showWaterHatch && Number.isFinite(planCut) && (face.groundBed || face.waterDepth > 0))
+      waterPlans.push({ triangle, bed: face.groundBed, depth: face.waterDepth });
     if (foregroundPaint && face.component === 'docks' && (!face.glazing || !seeThrough)) {
       const exposed = trimDrawingFace(triangle,foregroundClips);
       if (exposed.length >= 3)
         rasterDrawingPolygon(foregroundDepth,width,height,exposed.map(projectView),
           foregroundPaint.data,drawingFaceColor(face,sun,washLightness));
     }
-    if (capSegments.length && face.cutGroup != null)
+    const role = face.drawingDetail?.role,
+      customCut = (role === 'context' || role === 'facade') && detailPens[role];
+    if (capSegments.length && face.cutGroup != null && !customCut)
       for (const [i, groups] of capSegments.entries())
         if (face.component !== 'docks' || !clips[i].retainDocks)
           collectDrawingCut(triangle, clips[i], groups, face.cutGroup);
     const polygon = trimDrawingFace(triangle, clips);
     if (polygon.length < 3) continue;
+    if (showWaterHatch && face.water) waterSurfaces.push(polygon);
     if (!face.glazing || !seeThrough) {
       const color = paint && drawingFaceColor(face, sun, washLightness);
       rasterDrawingPolygon(
@@ -883,9 +1002,59 @@ function renderDrawing(
         if (
           Math.abs(drawingDistance(a, plane)) < 1e-6 &&
           Math.abs(drawingDistance(b, plane)) < 1e-6
-        )
-          (face.interiorWindow ? windowCuts : cutLines).push([a,b]);
+        ) {
+          if (face.interiorWindow) windowCuts.push([a, b]);
+          else if (!customCut || customCut.width > 0) cutLines.push([a, b, customCut ? role : '']);
+        }
       }
+    }
+  }
+  if (soilEdges.length) {
+    // A terrain surface has no underside to cap. Continue each cut edge vertically
+    // down to the paper boundary, using the modeled bed profile under the water.
+    const [x, y, z] = projectToView([0, -1, 0]), down = [x * scale, y * scale, z],
+      lower = point => {
+        const row = projectView(point)[1],
+          step = projectView(point.map((value, i) => value + down[i]))[1] - row,
+          metres = 1 + Math.max(0, margin + drawingHeight - row) / Math.max(step, 1e-6);
+        return point.map((value, i) => value + down[i] * metres);
+      };
+    for (const { edge: [a, b], others } of soilEdges) {
+      const soil = trimDrawingFace([a, b, lower(b), lower(a)], others);
+      const cover = trimDrawingFace(soil.map(projectView), sheetEdges);
+      if (cover.length < 3) continue;
+      groundMask ??= new Uint8ClampedArray(width * height * 4);
+      rasterDrawingPolygon(depth, width, height, cover, groundMask, groundColour, null, 0, gradient);
+    }
+  }
+  let waterMask;
+  if (showWaterHatch) {
+    const drawWater = polygon => {
+      const cover = trimDrawingFace(polygon.map(projectView), sheetEdges);
+      if (cover.length < 3) return;
+      waterMask ??= new Uint8ClampedArray(width * height * 4);
+      // The mask sits on the water surface, which has already written its depth.
+      rasterDrawingPolygon(depth, width, height, cover.map(([x, y, z]) => [x, y, z + 0.00001]),
+        waterMask, waterColour, null, 0, gradient);
+    };
+    if (camera.el !== 0) for (const surface of waterSurfaces) drawWater(surface);
+    for (const { triangle, bed, depth: waterDepth } of waterPlans) {
+      const level = bed ? waterLevels.get(bed) : triangle[0][2];
+      if (!Number.isFinite(level) || planCut >= level || (waterDepth > 0 && planCut < level - waterDepth)) continue;
+      const cap = bed ? clipDrawingPolygon(triangle, { x: 0, y: 0, z: 1, level: planCut }) : triangle;
+      drawWater(trimDrawingFace(cap.map(([x, y]) => [x, y, planCut - 0.00001]), clips));
+    }
+    const acrossY = projectToView([0, 1, 0]),
+      vertical = [acrossY[0] * scale, acrossY[1] * scale, acrossY[2]],
+      heightAt = p => (p[0] - originX) / scale * right[1] - (p[1] - originY) / scale * up[1] + p[2] * back[1];
+    for (const { edge: [a, b], others, bed, depth: waterDepth } of waterEdges) {
+      const level = waterLevels.get(bed);
+      if (waterDepth == null && !Number.isFinite(level)) continue;
+      const opposite = point => {
+        const offset = waterDepth ?? Math.max(0, level - heightAt(point));
+        return point.map((value, i) => value + vertical[i] * offset);
+      };
+      drawWater(trimDrawingFace([a, b, opposite(b), opposite(a)], others));
     }
   }
   const marks = [],
@@ -894,12 +1063,6 @@ function renderDrawing(
     seen = new Set(),
     tolerance = 0.008;
   const coordinate = (p) => p[0].toFixed(1) + ' ' + p[1].toFixed(1);
-  const sheetEdges = [
-    { x: -1, y: 0, z: 0, level: -margin },
-    { x: 1, y: 0, z: 0, level: width - margin },
-    { x: 0, y: -1, z: 0, level: -margin },
-    { x: 0, y: 1, z: 0, level: margin + drawingHeight }
-  ];
   function strokeVisible(startPoint, endPoint, collect, atFrontCut = false) {
     const paperLine = clipDrawingLine(projectView(startPoint), projectView(endPoint), sheetEdges);
     if (!paperLine) return;
@@ -964,19 +1127,24 @@ function renderDrawing(
     frontDepth,
     sheetEdges
   });
-  for (const [a, b] of cutLines) {
+  for (const [a, b, role] of cutLines) {
     const atFrontCut = Math.abs(a[2] - frontDepth) < 1e-7 && Math.abs(b[2] - frontDepth) < 1e-7;
     strokeVisible(
       a,
       b,
       (command, from, to) => {
+        if (role) {
+          marks.push({ command, from, to, depth: (from[2] + to[2]) / 2, role });
+          return;
+        }
         const lines = optics && (from[2] + to[2]) / 2 < -1e-7 ? recedingSection : section;
         lines.push(command);
       },
       atFrontCut
     );
   }
-  function strokeModelEdge(a, b, component, detail, texture = false, bodies = null) {
+  function strokeModelEdge(a, b, component, detail, texture = false, bodies = null, role = '') {
+    if (detailPens[role]?.width === 0) return;
     const clipped = clipDrawingLine(projected[a], projected[b], clips);
     if (clipped)
       strokeVisible(clipped[0], clipped[1], (command, from, to) => {
@@ -987,6 +1155,7 @@ function renderDrawing(
           command,
           depth: (from[2] + to[2]) / 2,
           component,
+          role,
           detail,
           texture,
           from,
@@ -999,12 +1168,12 @@ function renderDrawing(
       if (exposed) strokeVisible(exposed[0],exposed[1],command => foregroundInk.push(command));
     }
   }
-  for (const [a,b] of windowCuts) strokeVisible(a,b,(command,from,to) => marks.push({
-    command,from,to,depth:(from[2]+to[2])/2,component:'core',detail:1
-  }),Math.abs(a[2]-frontDepth)<1e-7 && Math.abs(b[2]-frontDepth)<1e-7);
+  if (detailPens.interior?.width !== 0)
+    for (const [a,b] of windowCuts) strokeVisible(a,b,(command,from,to) => marks.push({
+      command,from,to,depth:(from[2]+to[2])/2,component:'core',detail:1,role:'interior'
+    }),Math.abs(a[2]-frontDepth)<1e-7 && Math.abs(b[2]-frontDepth)<1e-7);
   for (const edge of geometry.edges) {
-    const {start,end} = edge, faces = hiddenEntourage.size || Number.isFinite(planCut) ?
-      edge.faces.filter(face=>!hiddenEntourage.has(face.entourage) && !drawDoorSymbol(face.planDoor)) : edge.faces;
+    const {start,end} = edge, faces = filteredFaces ? edge.faces.filter(showFace) : edge.faces;
     if (!faces.length) continue;
     const first = faces[0];
     // Silhouette edges face the lens itself in a section perspective.
@@ -1030,12 +1199,19 @@ function renderDrawing(
       .some((other) => Math.abs(dot(first.normal, other.normal)) < 0.985);
     const bodies = outline && faces.map((face) => face.body).filter(Boolean);
     const joint = pens.componentOutlines && bodies.some((body) => body !== bodies[0]);
-    if (silhouette || crease || joint)
-      strokeModelEdge(start, end, first.component, silhouette ? 0 : 0.52, faces.every(face => face.texture), bodies);
+    if (silhouette || crease || joint) {
+      const texture = faces.every(face => face.texture),
+        role = first.drawingDetail?.role ||
+          ((!silhouette || texture) && first.drawingDetail?.facadeShell ? 'facade' : '');
+      strokeModelEdge(start, end, first.component, silhouette ? 0 : 0.52, texture, bodies, role);
+    }
   }
-  for (const { a, b, component, texture, entourage, planDoor } of geometry.lines)
-    if (!hiddenEntourage.has(entourage) && (!planDoor || drawDoorSymbol(planDoor)))
-      strokeModelEdge(a, b, component, 1, texture);
+  for (const line of geometry.lines) {
+    if (hideDetail(line) || hiddenEntourage.has(line.entourage) || (line.planDoor && !drawDoorSymbol(line.planDoor))) continue;
+    const { a, b, component, texture, drawingDetail } = line,
+      role = drawingDetail?.role || (texture && drawingDetail?.facadeShell ? 'facade' : '');
+    strokeModelEdge(a, b, component, 1, texture, null, role);
+  }
   const ranked = pens.widths
       .map((width, index) => ({ width, index }))
       .sort((a, b) => b.width - a.width),
@@ -1044,6 +1220,8 @@ function renderDrawing(
   const penPaths = (cuts) => ({
     ink: Array.from({ length: count }, () => [[], [], []]),
     texture: Array.from({ length: count }, () => []),
+    details: Object.fromEntries(Object.keys(detailPens).map(role => [role, []])),
+    detailTextures: Object.fromEntries(Object.keys(detailPens).map(role => [role, []])),
     pencil: [],
     pencilEcho: [],
     silhouetteInk: [],
@@ -1062,8 +1240,12 @@ function renderDrawing(
   // Base the intervals on visible strokes so a clip or a cropped sheet still uses the pen range.
   for (const mark of marks) {
     // Keep the same physical pens while giving the linework behind the cut its own opacity.
-    const { ink, texture, pencil, pencilEcho, silhouetteInk, componentInk } =
+    const { ink, texture, pencil, pencilEcho, silhouetteInk, componentInk, details, detailTextures } =
       behind && mark.depth < -1e-7 ? behind : front;
+    if (details[mark.role]) {
+      (mark.texture ? detailTextures : details)[mark.role].push(mark.command);
+      continue;
+    }
     const position = near > far ? (near - mark.depth) / (near - far) : 0;
     const index =
       pens.mode === 'component'
@@ -1134,28 +1316,34 @@ function renderDrawing(
     }
     image.width = image.height = 1;
   }
-  function joinPaths({ ink, texture, ...lines }) {
+  function joinPaths({ ink, texture, details, detailTextures, ...lines }) {
     const paths = Object.fromEntries(
       Object.entries(lines).map(([name, commands]) => [name, commands.join('')])
     );
     return {
       ...paths,
+      details: Object.fromEntries(Object.entries(details).map(([role, commands]) => [role, commands.join('')])),
+      detailTextures: Object.fromEntries(Object.entries(detailTextures).map(([role, commands]) => [role, commands.join('')])),
       ink: ink.map((pen) => pen.map((commands) => commands.join(''))),
       texture: texture.map((commands) => commands.join(''))
     };
   }
-  const groundFills = groundMask ? traceDrawingFills(groundMask,width,height,1).map(({d})=>d) : [];
+  const groundFills = groundMask ? traceDrawingFills(groundMask,width,height,1).map(({d})=>d) : [],
+    waterFills = waterMask ? traceDrawingFills(waterMask,width,height,1).map(({d})=>d) : [];
   return {
     ...joinPaths(front),
     perspective: behind && joinPaths(behind),
     construction,
     cutFills,
     groundFills,
-    groundFill,
+    groundFill: soilStyle,
+    waterFills,
+    waterFill,
+    detailPens,
     pens,
     heaviest: ranked[0].index,
     populated:
-      marks.length > 0 || section.length > 0 || recedingSection.length > 0 || cutFills.length > 0 || groundFills.length > 0,
+      marks.length > 0 || section.length > 0 || recedingSection.length > 0 || cutFills.length > 0 || groundFills.length > 0 || waterFills.length > 0,
     basis,
     scale,
     originX,
