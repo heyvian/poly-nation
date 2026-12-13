@@ -185,6 +185,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     assert any(node.get('data-hatch-style') == 'cross' for node in root.findall('.//{*}pattern'))
     assert any(node.get('data-detail-role') == 'context' for node in root.findall('.//{*}g'))
 
+    page.locator('#drawingSheetTab').click()
     for orientation, dims in [('landscape',(2592,1728)), ('portrait',(1728,2592))]:
         page.locator('#drawingOrientation').select_option(orientation)
         expect(page.locator('#printDrawing')).to_be_enabled(timeout=60_000)
@@ -198,7 +199,6 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         page.evaluate('window.dispatchEvent(new Event("afterprint"))')
 
     page.locator('#drawingOrientation').select_option('landscape')
-    page.locator('#drawingSheetTab').click()
     page.locator('#drawingTilePrint').check()
     expect(page.locator('#drawingTileSummary')).to_contain_text('4 across × 2 down · 8 portrait tiles')
     expect(page.locator('#printDrawing')).to_be_enabled(timeout=60_000)

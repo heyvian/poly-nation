@@ -15,6 +15,16 @@ const SETTING_KEYWORDS = {
   siteSubgradeMode: 'firehall fireboat rescue slips below ground subgrade basement cutaway',
   drawingSiteContext: 'site context lines opacity light darker',
   drawingSiteExtent: 'whole site all district west village parcel rides drawing coverage',
+  drawingPlaneAngle: 'cut plane section bearing rotation',
+  drawingPlaneOffset: 'cut plane position height distance datum',
+  drawingPlaneMove: 'cut plane angle offset place move drawing section',
+  addDrawingPlane: 'section cut plane vertical create',
+  addDrawingPlanCut: 'floor plan cut plane horizontal create',
+  drawingDockStairSection: 'mooring bank canal stair dock preset',
+  drawingCrossCanalMastSection: 'perpendicular cross section cut stair canal mast centre left',
+  flipDrawingPlane: 'flip kept side dock left reverse section view',
+  drawingGroundCutWidth: 'ground grade section outline thickness weight pen',
+  drawingPaper: 'sheet format arch d tabloid paper size output dimensions',
   drawingModulePlanLayout: 'module cut plans cassette floor sheets tabloid 11x17',
   renderInterior: 'lighting brightness night',
   materialScope: 'assign materials finishes cladding'
@@ -33,11 +43,17 @@ const SETTING_REQUIREMENTS = {
   slidePaintPalette: ['materialScope', 'Choose Water slide to see this setting.'],
   cranePaintPalette: ['materialScope', 'Choose Crane & swing steelwork to see this setting.'],
   atriumMaterialFields: ['materialScope', 'Choose Greenhouse atrium to see this setting.'],
-  drawingPlanCoordinates: ['drawingView', 'Choose a plan view to enter its sheet centre.']
+  drawingPlanCoordinates: ['drawingView', 'Choose a plan view to enter its sheet centre.'],
+  drawingPlanSheetField: ['drawingView', 'Choose Plan to arrange the floor sheets.'],
+  drawingPlaneFields: ['addDrawingPlane', 'Add a cut plane to edit its position.'],
+  drawingAngleField: ['drawingPlaneAxis', 'Select a vertical cut to enter an angle.'],
+  drawingFloorField: ['drawingPlaneAxis', 'Select a horizontal cut to set a floor datum.'],
+  drawingSectionView: ['alignDrawingPlane', 'View the selected section to set its projection.'],
+  drawingSectionLensField: ['drawingSectionProjection', 'Choose Section perspective to change the lens.']
 };
 
 // Tabs, collapsed topology and the Site camera modes can be opened without editing the design.
-const SEARCH_REVEALABLE = '[role="tabpanel"], [data-drawing-document]:not(#drawingPlanCoordinates), [data-model-pens], #drawingScaleField, #topologyControls, #sitePlanPanel, #sitePlanField, #sitePlanExtentField, #siteTerrainPanel';
+const SEARCH_REVEALABLE = '[role="tabpanel"], [data-drawing-document]:not(#drawingPlanCoordinates, #drawingPlanSheetField), [data-model-pens], .drawing-colour-panel, #drawingScaleField, #topologyControls, #sitePlanPanel, #sitePlanField, #sitePlanExtentField, #siteTerrainPanel';
 
 function settingRequirement(control, root) {
   let required = null;
@@ -66,7 +82,7 @@ function settingPath(control, title) {
       : control.closest('#siteTerrainPanel') ? $('siteTerrainMode') : null,
     group = siteMode ?? details?.querySelector(':scope > summary') ??
       control.closest('fieldset')?.querySelector(':scope > legend') ??
-      control.closest('.section, .site-control-group, .drawing-control-group')?.querySelector(':scope > h2, :scope > h3');
+      control.closest('.section, .site-control-group, .drawing-control-group, .build-control-group, .workspace-control-group')?.querySelector(':scope > h2, :scope > h3');
   return [title, tabName, settingText(group)].filter(Boolean).join(' › ');
 }
 
@@ -100,12 +116,12 @@ function initSettingsSearch(settings, workspaces, reveal) {
 
   function updateIndex() {
     index = roots.flatMap(({ root, workspace, title }) =>
-      [...root.querySelectorAll('input:not([type="hidden"], [type="file"], .num-edit), select, textarea, summary, button[aria-pressed]')]
+      [...root.querySelectorAll('input:not([type="hidden"], [type="file"], .num-edit), select, textarea, summary, button[aria-pressed], button[data-setting-search]')]
         .flatMap(control => {
           if (control.closest('.material-swatches, .assembly-cards')) return [];
           const required = settingRequirement(control, root);
           if (required === false) return [];
-          const label = settingText(control.labels?.[0]) || control.getAttribute('aria-label') ||
+          const label = control.getAttribute('aria-label') || settingText(control.labels?.[0]) ||
             (control.matches('button, summary') ? settingText(control) : '');
           if (!label) return [];
           const path = settingPath(control, title),
@@ -125,6 +141,8 @@ function initSettingsSearch(settings, workspaces, reveal) {
         required = settingRequirement(control, entry.root), destination = required ? $(required[0]) : control;
       for (let parent = destination?.parentElement; parent; parent = parent.parentElement)
         if (parent instanceof HTMLDetailsElement) parent.open = true;
+      const picker = destination?.closest('.drawing-colour-panel[hidden]');
+      if (picker) entry.root.querySelector(`button[aria-controls="${picker.id}"]`)?.click();
       if (!destination?.getClientRects().length) return;
       const row = destination.labels?.[0] ?? destination;
       row.scrollIntoView({ block: 'center', inline: 'nearest' });

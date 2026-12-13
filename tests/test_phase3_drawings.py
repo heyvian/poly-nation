@@ -20,7 +20,7 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     page.locator('#openDrawings').click()
     document_set = page.locator('#drawingDocument')
     expect(document_set.locator('option[value="phase3"]')).to_have_text('All deliverables · Phase 3')
-    page.locator('#openPhase3Deliverables').click()
+    document_set.select_option('phase3')
     expect(document_set).to_have_value('phase3')
     print_button = page.locator('#printDocument')
     generate_button = page.get_by_role('button', name='Generate Phase 3 packet')
@@ -65,6 +65,7 @@ with serve_lab(ROOT) as url, sync_playwright() as playwright:
     expect(sheets.locator('xpath=self::*[@data-phase3-code="3A1 / URBAN"]').locator('image')).to_have_attribute('data-project-source', 'reference')
     expect(sheets.locator('xpath=self::*[@data-phase3-code="3C / PANEL"]').locator('image[data-project-source]')).to_have_attribute('data-project-source', 'plan')
 
+    page.locator('#drawingDocumentTab').click()
     page.locator('#phase3EvidenceCategory').select_option('materials')
     sketch = ROOT / 'assets/rationale/design-sketches.webp'
     page.locator('#phase3EvidenceFiles').set_input_files([

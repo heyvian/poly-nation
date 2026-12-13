@@ -633,6 +633,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     page.locator('#renderPlan').click()
     canvas = page.locator('#renderCanvas')
     day = canvas.screenshot()
+    page.locator('#exploreLighting').get_by_text('Sun date and lighting', exact=True).click()
     page.locator('#renderDaylight').fill('0')
     page.locator('#renderInterior').fill('0')
     lights_off = canvas.screenshot()

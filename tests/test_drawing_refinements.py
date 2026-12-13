@@ -144,6 +144,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     }''')
     page.locator('#drawingViewTab').click()
     page.locator('#drawingView').select_option('plan')
+    page.locator('#drawingSheetTab').click()
     page.locator('#drawingPlanSheet').select_option('floors')
     page.wait_for_function('floorCentres.tiles.length===model.layers.length',timeout=60_000)
     page.locator('#printFloorSet').click()
@@ -185,7 +186,8 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       }
       throw Error('No full companion home with two bedrooms and paired wet rooms.');
     }''')
-    page.locator('#openModuleCutPlans').click()
+    page.locator('#drawingDocument').select_option('module-plans')
+    page.locator('#drawingDocumentTab').click()
     page.locator('#drawingModulePlanFloor').select_option(companion[0])
     page.locator('#drawingModulePlanBay').select_option(companion[1])
     module_sheet = page.locator('#drawingDocumentStage svg[aria-label]')
@@ -269,6 +271,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       frame=>frame.populated && !frame.cropped && frame.scale===scale)''', [sum(inventory.values()), int(common_scale)])
     page.evaluate('window.dispatchEvent(new Event("afterprint"))')
     page.locator('#drawingStyleTab').click()
+    page.get_by_text('Project line weights and colours', exact=True).click()
     page.get_by_text('Pen assignment and appearance', exact=True).click()
     page.locator('#drawingAdaptWeights').uncheck()
     page.get_by_role('spinbutton', name='Pen 1 width in millimetres').fill('0.63')

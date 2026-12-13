@@ -113,6 +113,14 @@ const openDrawingWorkspace = (() => {
     inspectorToggle.setAttribute('aria-expanded', String(open));
   }
   inspectorToggle.onclick = () => toggleMobileInspector(!panel.classList.contains('drawing-inspector-open'));
+  function openInspectorTab(tab) {
+    toggleMobileInspector(true);
+    showInspectorTab(tab);
+    tab.focus({ preventScroll: true });
+  }
+  $('openDrawingSections').onclick = () => openInspectorTab($('drawingCutsTab'));
+  for (const id of ['openDrawingSheetSettings', 'openDrawingDocumentSheetSettings'])
+    $(id).onclick = () => openInspectorTab($('drawingSheetTab'));
   inspectorTabs.onkeydown = (event) => {
     const visible = tabs.filter(tab => !tab.hidden), index = visible.indexOf(event.target);
     if (index < 0) return;
@@ -144,6 +152,7 @@ const openDrawingWorkspace = (() => {
     cutFill: true,
     planeGumball: false,
     mastHatch: true,
+    mastFill: 'service-dash',
     groundFill: '',
     waterFill: 'none',
     hatchStyle: drawingHatchSettings(),
@@ -199,6 +208,7 @@ const openDrawingWorkspace = (() => {
     finishDrawing,
     printPreparation = null,
     placing = false,
+    planeEditor = null,
     drag = null,
     planeDrag = null,
     interrupted = false;
@@ -253,6 +263,7 @@ const openDrawingWorkspace = (() => {
         cutFill: saved.cutFill !== false,
         planeGumball: saved.planeGumball === true,
         mastHatch: saved.mastHatch !== false,
+        mastFill: Object.hasOwn(DRAWING_HATCHES.mast.styles, saved.mastFill) ? saved.mastFill : 'service-dash',
         groundFill: saved.groundFill === 'earth' ? 'solid' :
           Object.hasOwn(DRAWING_HATCHES.ground.styles, saved.groundFill) ? saved.groundFill : '',
         waterFill: Object.hasOwn(DRAWING_HATCHES.water.styles, saved.waterFill) ? saved.waterFill : 'none',
@@ -568,11 +579,10 @@ const openDrawingWorkspace = (() => {
     const name = $('drawingSavedView').value,
       {savedViews,pens,weightScale,materialIntensity} = settings, saved = savedViews.find(view=>view.name === name);
     if (!saved) return;
+    endPlaneEditor();
     readDrawingSettings({...structuredClone(saved.view),savedViews,savedViewName:name,pens,weightScale,materialIntensity});
-    if (sourceModel) for (const plane of settings.planes) {
-      if (Number.isInteger(plane.floor)) plane.floor = clamp(plane.floor,0,sourceModel.layers.length-1);
-      plane.offset = clamp(plane.offset,...offsetLimits(plane));
-    }
+    if (sourceModel) for (const plane of settings.planes)
+      if (Number.isInteger(plane.floor)) plane.floor = clamp(plane.floor, 0, sourceModel.layers.length);
     stopPlacing();
     syncSettings();
     showInspectorTab(defaultInspectorTab());
@@ -622,28 +632,41 @@ const openDrawingWorkspace = (() => {
   }
 
   const floorDatum = (plane) =>
-    plane.axis === 'horizontal' && plane.floor != null
+    plane.axis === 'horizontal' && Number.isInteger(plane.floor)
       ? plane.floor === sourceModel.layers.length ? sourceModel.roofPlan.y : buildStorey(sourceModel,plane.floor).base
       : 0;
   const planeHeight = (plane) => floorDatum(plane) + plane.offset;
   const allPlans = () =>
-    !settings.detail && settings.view === 'plan' && settings.planSheet === 'floors';
+    !planeEditor && !settings.detail && settings.view === 'plan' && settings.planSheet === 'floors';
   function offsetLimits(plane) {
-    const reach = Math.ceil(sourceModel.plaza.outer + 2);
-    return plane.axis === 'horizontal'
-      ? [
-          -(sitePlacementVisible() ? Math.max(12,SITE_PILE_DISPLAY_LENGTH+4) : 3) - floorDatum(plane),
-          Math.ceil(sourceModel.feature.ride.height) - floorDatum(plane)
-        ]
-      : [-reach, reach];
+    const reach = Math.ceil(sourceModel.plaza.outer + 2), horizontal = plane.axis === 'horizontal',
+      datum = floorDatum(plane), site = sitePlacementVisible();
+    let min = horizontal ? -(site ? Math.max(12, SITE_PILE_DISPLAY_LENGTH + 4) : 3) : -reach,
+      max = horizontal ? Math.ceil(sourceModel.feature.ride.height) : reach;
+    if (site && geometry?.points.length) {
+      if (!geometry.cutBounds) {
+        const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+        for (const point of geometry.points) for (let axis = 0; axis < 3; axis++) {
+          low[axis] = Math.min(low[axis], point[axis]);
+          high[axis] = Math.max(high[axis], point[axis]);
+        }
+        geometry.cutBounds = { low, high };
+      }
+      const { low, high } = geometry.cutBounds, normal = normalFor(plane),
+        lowest = low.map((value, axis) => normal[axis] < 0 ? high[axis] : value),
+        highest = high.map((value, axis) => normal[axis] < 0 ? value : low[axis]);
+      min = Math.min(min, Math.floor(dot(normal, lowest)) - 2);
+      max = Math.max(max, Math.ceil(dot(normal, highest)) + 2);
+    }
+    return [Math.min(min - datum, plane.offset), Math.max(max - datum, plane.offset)];
   }
   function viewCamera() {
-    const top = Math.PI / 2;
-    if (settings.view === 'plan') return { az: -Math.PI / 2, el: top };
-    if (settings.view === 'elevation')
+    const top = Math.PI / 2, view = planeEditor ?? settings.view;
+    if (view === 'plan') return { az: -Math.PI / 2, el: top };
+    if (view === 'elevation')
       return { az: Math.PI / 2 + (settings.elevation * Math.PI) / 180, el: 0 };
     const plane = currentPlane();
-    if (settings.view === 'aligned' && plane) {
+    if (view === 'aligned' && plane) {
       if (plane.axis === 'horizontal') return { az: -Math.PI / 2, el: plane.flip ? -top : top };
       return { az: (planeAngle(plane) * Math.PI) / 180 + (plane.flip ? Math.PI : 0), el: 0 };
     }
@@ -975,10 +998,13 @@ const openDrawingWorkspace = (() => {
     ['Black', '#000000'], ['Charcoal', '#2b2b2b'], ['Dark grey', '#555555'],
     ['Grey', '#808080'], ['Light grey', '#aaaaaa'], ['Pale grey', '#d5d5d5'], ['White', '#ffffff']
   ];
+  const drawingStyleInputId = label => 'drawing-style-' +
+    label.normalize('NFKD').replace(/\p{Mark}/gu, '').toLowerCase().match(/[a-z0-9]+/g).join('-');
   let drawingColourPanelId = 0, closeDrawingColourPanel;
   function drawingOpacityInput(label, getValue, setValue) {
     const input = document.createElement('input');
     Object.assign(input, { type: 'number', min: 0, max: 100, step: 1 });
+    input.id = drawingStyleInputId(label);
     input.setAttribute('aria-label', label);
     const sync = () => { input.value = getValue(); };
     input.onchange = () => {
@@ -1001,6 +1027,7 @@ const openDrawingWorkspace = (() => {
     panel.id = `drawingColourPanel${++drawingColourPanelId}`;
     panel.hidden = true;
     swatch.type = 'color';
+    swatch.id = drawingStyleInputId(label);
     swatch.setAttribute('aria-label', label);
     toggle.type = 'button';
     toggle.textContent = '⌄';
@@ -1013,6 +1040,7 @@ const openDrawingWorkspace = (() => {
     hex.maxLength = 7;
     hex.spellcheck = false;
     hex.autocomplete = 'off';
+    hex.id = drawingStyleInputId(label + ' hex');
     hex.setAttribute('aria-label', label + ' hex');
     presets.setAttribute('role', 'group');
     presets.setAttribute('aria-label', label + ' grayscale presets');
@@ -1216,8 +1244,9 @@ const openDrawingWorkspace = (() => {
   const hatchFields = Object.fromEntries(Object.entries(DRAWING_HATCHES).map(([kind, spec]) => {
     const field = document.createElement('div'), styles = document.createElement('div'),
       appearance = document.createElement('details'), summary = document.createElement('summary'),
-      select = document.createElement('select'), caption = document.createElement('label');
-    select.id = kind === 'ground' ? 'drawingGroundFill' : 'drawingWaterFill';
+      select = document.createElement('select'), caption = document.createElement('label'),
+      material = kind[0].toUpperCase() + kind.slice(1);
+    select.id = 'drawing' + material + 'Fill';
     caption.className = 'drawing-view-field';
     caption.textContent = spec.label;
     caption.append(select);
@@ -1229,9 +1258,8 @@ const openDrawingWorkspace = (() => {
     };
     styles.className = 'drawing-hatch-appearance';
     appearance.className = 'drawing-hatch-options';
-    summary.textContent = kind === 'ground' ? 'Ground hatch appearance' : 'Water hatch appearance';
-    const material = kind === 'ground' ? 'Ground' : 'Water',
-      current = () => settings.hatchStyle[kind],
+    summary.textContent = material + ' hatch appearance';
+    const current = () => settings.hatchStyle[kind],
       weight = document.createElement('input'), weightLabel = document.createElement('label');
     const pickers = [['fill', 'Fill colour', 'fillOpacity'], ['color', 'Hatch colour', 'lineOpacity']]
       .map(([key, name, opacityKey]) => {
@@ -1270,6 +1298,7 @@ const openDrawingWorkspace = (() => {
     appearance.append(summary, styles);
     field.append(caption, appearance);
     if (kind === 'ground') field.append($('drawingGroundCutLine'));
+    if (kind === 'mast') field.prepend($('drawingMastHatchField'));
     $('drawingHatchStyles').append(field);
     return [kind, { select, pickers, weight, weightLabel, appearance }];
   }));
@@ -1280,7 +1309,9 @@ const openDrawingWorkspace = (() => {
     for (const [kind, { select, pickers, weight, weightLabel, appearance }] of Object.entries(hatchFields)) {
       const mode = settings[kind + 'Fill'];
       select.value = mode;
-      appearance.hidden = mode === 'none';
+      const disabled = kind === 'mast' && !settings.mastHatch;
+      select.disabled = disabled;
+      appearance.hidden = disabled || mode === 'none';
       weightLabel.hidden = mode === 'solid';
       weight.value = settings.hatchStyle[kind].width;
       for (const { key, cell, picker } of pickers) {
@@ -1291,12 +1322,14 @@ const openDrawingWorkspace = (() => {
     }
   }
   $('openDrawingCutStyles').onclick = () => {
-    showInspectorTab($('drawingStyleTab'));
+    openInspectorTab($('drawingStyleTab'));
+    $('drawingSectionStyles').open = true;
     $('drawingGroundFill').focus();
   };
 
   const hatchPatterns = {
     'earth-pattern': [3.5, 'M.08 .31l.23 -.23 M.08 .48l.4 -.4 M.25 .48l.23 -.23 M.56 .56l.25 .25 M.56 .70l.25 .25 M.71 .56l.25 .25'],
+    'service-dash': [3.5, 'M.5 .15V.8', 'rotate(45)'],
     hatch: [2, 'M.5 0V1', 'rotate(35)'],
     cross: [2.4, 'M.5 0V1 M0 .5H1', 'rotate(45)'],
     stipple: [3.5, 'M.22 .2h.012 M.74 .47h.012 M.34 .79h.012'],
@@ -1307,13 +1340,12 @@ const openDrawingWorkspace = (() => {
     return context.width === 0 ? 0 : context.lineOpacity / 100;
   }
   function sectionSurfacePen(kind, site, defaultWidth = 0.16) {
-    const context = site && settings.drawingDetails.pens.context,
-      fade = context ? contextLineOpacity(context) : 1;
     if (kind === 'ground') {
       const { width, color, opacity } = settings.groundCutLine;
-      return { width: width ?? defaultWidth, color, opacity: opacity / 100 * fade };
+      return { width: width ?? defaultWidth, color, opacity: opacity / 100 };
     }
-    const water = settings.hatchStyle.water;
+    const water = settings.hatchStyle.water, context = site && settings.drawingDetails.pens.context,
+      fade = context ? contextLineOpacity(context) : 1;
     return { width: context?.width ?? defaultWidth, color: context?.width != null ? context.color : water.color,
       opacity: water.lineOpacity / 100 * fade };
   }
@@ -1425,14 +1457,8 @@ const openDrawingWorkspace = (() => {
     }
     const service = markSvgLayer(svgElement('g', {}), 'Mast service zone');
     if (frame.mastFills?.length) {
-      const id = `drawing-mast-service-${++hatchCount}`, defs = studyMark(service, 'defs', {}),
-        spacing = 3.5 * frame.pixelsPerMillimetre,
-        pattern = studyMark(defs, 'pattern', { id, width: spacing, height: spacing, viewBox: '0 0 1 1',
-          patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
-      studyMark(pattern, 'rect', { width: 1, height: 1, fill: '#edf0eb' });
-      studyMark(pattern, 'path', { d: 'M.5 .15V.8', fill: 'none', stroke: '#8b9b90',
-        'stroke-opacity': 0.55, 'stroke-width': 0.035, 'stroke-linecap': 'round' });
-      for (const d of frame.mastFills) studyMark(service, 'path', { d, fill: `url(#${id})`, 'fill-rule': 'nonzero' });
+      const fill = hatchFill(service, 'mast', settings.mastFill, frame.pixelsPerMillimetre);
+      for (const d of frame.mastFills) service.append(svgElement('path', { d, fill, 'fill-rule': 'nonzero' }));
     }
     const layers = [colorLayer, ...[ground, water].filter(layer => layer.hasChildNodes())];
     if (frame.concreteFills?.length) {
@@ -2955,10 +2981,10 @@ const openDrawingWorkspace = (() => {
         geometry = drawingGeometry(mesh, sourceModel);
         renderedGeometryMode = mode;
       }
-      const camera = settings.detail ? null : viewCamera();
-      const optics = camera && sectionOptics(), lobby = camera && focusedLobbyPlan();
-      const clips = drawingClips(settings.planes);
-      $('groundDrawing').disabled = !camera || Math.abs(Math.cos(camera.el)) <= 0.01;
+      const camera = settings.detail ? null : viewCamera(),
+        optics = !planeEditor && camera && sectionOptics(), lobby = !planeEditor && camera && focusedLobbyPlan(),
+        clips = planeEditor ? [] : drawingClips(settings.planes);
+      $('groundDrawing').disabled = Boolean(planeEditor) || !camera || Math.abs(Math.cos(camera.el)) <= 0.01;
       if (!allPlans()) floorTiles.replaceChildren();
       rendered = settings.detail
         ? renderConnectionSheet(paper)
@@ -2969,18 +2995,18 @@ const openDrawingWorkspace = (() => {
               camera,
               clips,
               paper,
-              settings.scale,
+              planeEditor ? 'auto' : settings.scale,
               settings.glazing,
-              drawingPlacement(clips),
-              settings.mode !== 'linework',
+              planeEditor ? centeredPlacement() : drawingPlacement(clips),
+              !planeEditor && settings.mode !== 'linework',
               settings.pens,
-              { sectionLens: optics, focus: lobby ? lobbyPlanFrame(lobby, includeSite) : null,
-                cutFill: settings.cutFill, groundFill:settings.groundFill, retainDepth: true,
-                uncutFrame: settings.planeGumball && planeEditingView() }
+              planeEditor ? { groundFill: 'none', waterFill: 'none', mastHatch: false, retainDepth: true }
+                : { sectionLens: optics, focus: lobby ? lobbyPlanFrame(lobby, includeSite) : null,
+                    cutFill: settings.cutFill, groundFill:settings.groundFill, retainDepth: true }
             );
       // Older sheets store their pan in paper millimetres. Convert at the saved scale so
       // subsequent scale changes preserve the current crop.
-      if (rendered.scale && !settings.placement.modelUnits) {
+      if (!planeEditor && rendered.scale && !settings.placement.modelUnits) {
         const metresPerMillimetre = DRAWING_PIXELS_PER_INCH / (25.4 * rendered.scale);
         settings.placement.x *= metresPerMillimetre;
         settings.placement.y *= metresPerMillimetre;
@@ -2991,7 +3017,8 @@ const openDrawingWorkspace = (() => {
         { width, height, margin, denominator } = rendered,
         ruleY = height - margin * 1.8,
         textY = height - margin,
-        viewLabel = lobbyTitle ? lobbyTitle + (optics ? ` · ${optics.millimetres} mm` : '') : settings.detail
+        viewLabel = planeEditor ? `Position cut in ${planeEditor}`
+          : lobbyTitle ? lobbyTitle + (optics ? ` · ${optics.millimetres} mm` : '') : settings.detail
           ? CONNECTION_DETAIL_TITLES[settings.detail]
           : allPlans()
             ? 'Floor plans'
@@ -3011,6 +3038,7 @@ const openDrawingWorkspace = (() => {
       paperLayer.replaceChildren(svgElement('rect', { width: '100%', height: '100%', fill: settings.pens.paper }));
       if (allPlans()) sheetArtwork.replaceChildren();
       else if (!settings.detail) renderPens(sheetArtwork, rendered, true);
+      if (currentPlane()) syncOffset(currentPlane());
       syncPlanCoordinates(camera);
       footerRule.setAttribute('x1', margin);
       const sheetText = sheetInk(settings.pens.paper);
@@ -3026,13 +3054,13 @@ const openDrawingWorkspace = (() => {
         ? settings.siteExtent === 'district' ? ' · West Village' : ' · Parcel 4' : '';
       footerTitle.textContent = 'Poly Nation · ' + viewLabel + siteLabel + runwayLabel;
       $('drawingPreviewTitle').textContent = viewLabel + siteLabel + runwayLabel;
-      $('drawingPreviewMeta').textContent = `${selectedPaperLabel()} · 1:${denominator}`;
+      $('drawingPreviewMeta').textContent = planeEditor ? 'Uncut positioning view' : `${selectedPaperLabel()} · 1:${denominator}`;
       // Elevations and upright sections have an edge-on plan. Their footer only needs the scale.
       const mapBasis = camera && Math.abs(camera.el) > 0.01 ? orbitBasis(camera) : null;
       drawScaleIndicator(footerScale, denominator, width - margin, textY, sheetText, mapBasis);
-      syncPenScaleNote(denominator);
-      exportButton.disabled = printButton.disabled = !rendered.populated;
-      $('printFloorSet').disabled = false;
+      if (!planeEditor) syncPenScaleNote(denominator);
+      exportButton.disabled = printButton.disabled = Boolean(planeEditor) || !rendered.populated;
+      $('printFloorSet').disabled = Boolean(planeEditor);
       resizePaperPreview();
       showStatus();
     } catch (error) {
@@ -3051,6 +3079,8 @@ const openDrawingWorkspace = (() => {
       ? '1:25 connection detail with enlarged exterior fittings. Uses the current Build dock structure and slab.'
       : placing
       ? 'Click the drawing to place the selected plane.'
+      : planeEditor
+      ? ''
       : rendered?.cropped && !rendered.populated && !allPlans()
         ? 'This crop is empty. Use Centre to keep the scale, or Fit to show the full drawing.'
       : rendered?.cropped
@@ -3135,6 +3165,7 @@ const openDrawingWorkspace = (() => {
     resetPrintPreparation();
     clearPrintOutput();
     paperObserver.disconnect();
+    endPlaneEditor();
     stopPlacing();
     finishPlaneDrag(false);
     planeOverlay.setAttribute('hidden', '');
@@ -3160,6 +3191,8 @@ const openDrawingWorkspace = (() => {
       siteWorkspace.designModel(sourceModel).sitePlan;
     elevation.value = `${height.toFixed(2)} m from project datum` +
       (site ? ` · ${(site.terrain.datum+site.foundation+height).toFixed(2)} m elevation` : '');
+    const location = $('drawingPlanes').querySelector(`[data-plane-location="${plane.id}"]`);
+    if (location) location.textContent = drawingPlaneLocation(plane);
   }
   function drawingClips(planes) {
     return planes.map((plane) => ({
@@ -3352,9 +3385,20 @@ const openDrawingWorkspace = (() => {
     $('drawingOrientation').value = orientation;
     $('drawingScale').value = settings.document === 'module-plans' ? settings.modulePlanScale
       : settings.detail ? '25' : settings.scale;
-    $('drawingDocumentMeta').textContent = documentMode ? selectedPaperLabel() : '';
+    $('drawingDocumentMeta').textContent = selectedPaperLabel();
+    if (!rendered) $('drawingPreviewMeta').textContent = selectedPaperLabel();
     $('drawingDocumentStage').classList.toggle('drawing-single-document-page', settings.document === 'module-plans');
     if (inspectorTabs.querySelector('[aria-selected="true"]').hidden) showInspectorTab(defaultInspectorTab());
+  }
+  function drawingPlaneLocation(plane) {
+    const position = value => `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)} m`;
+    return plane.axis === 'horizontal' ? `${position(planeHeight(plane))} from datum` :
+      `${Math.round(planeAngle(plane) * 10) / 10}° · ${position(plane.offset)}`;
+  }
+  function canalSectionPreset() {
+    const plan = sourceModel && siteWorkspace.hasTerrain && siteWorkspace.placedModel(sourceModel).sitePlan;
+    const cut = plan && canalAtriumSectionCut(plan);
+    return cut ? { cut, position: plan.position } : null;
   }
   function syncSettings() {
     syncSavedViews();
@@ -3366,8 +3410,6 @@ const openDrawingWorkspace = (() => {
     $('drawingDocument').value = settings.document;
     const phase3 = settings.document === 'phase3';
     const modulePlans = settings.document === 'module-plans';
-    $('openModuleCutPlans').setAttribute('aria-pressed', String(modulePlans));
-    $('openPhase3Deliverables').setAttribute('aria-pressed', String(phase3));
     $('phase3DrawingControls').hidden = $('phase3DrawingStatus').hidden = generatePhase3Button.hidden = !phase3;
     $('siteDrawingControls').hidden = settings.document !== 'site-sections';
     if (settings.document !== 'site-subgrade' || !siteWorkspace.hasTerrain) subgradeField.hidden = true;
@@ -3401,12 +3443,18 @@ const openDrawingWorkspace = (() => {
       'drawingRendering',
       'drawingGlazing',
       'addDrawingPlane',
+      'addDrawingPlanCut',
       'drawingScale',
       'fitDrawing'
     ])
       $(id).disabled = detail;
     $('drawingPlanes').hidden = detail;
     $('drawingNoPlanes').hidden = detail || settings.planes.length > 0;
+    $('drawingSectionDetailNote').hidden = !detail;
+    $('drawingCutStackNote').hidden = detail || settings.planes.length < 2;
+    const canalCut = !documentMode && !detail && canalSectionPreset();
+    $('drawingDockStairSection').disabled = $('drawingCrossCanalMastSection').disabled = !canalCut;
+    $('drawingDockStairSectionNote').hidden = detail || Boolean(canalCut);
     const availableLobbies = sourceModel?.circulation.hubs.filter((hub) => hub.layout) ?? [];
     for (const id of ['drawingLobbyCut', 'drawingLobbyPlan']) {
       $(id + 'Field').hidden = detail;
@@ -3439,13 +3487,21 @@ const openDrawingWorkspace = (() => {
     $('drawingPlanes').replaceChildren(
       ...settings.planes.map((item, index) => {
         const row = document.createElement('div'),
-          choose = document.createElement('button'),
-          remove = document.createElement('button');
+          choose = document.createElement('button'), remove = document.createElement('button'),
+          name = document.createElement('span'), location = document.createElement('small');
         row.className = 'drawing-plane-row';
         choose.type = remove.type = 'button';
-        choose.textContent = `Plane ${index + 1} · ${item.axis === 'horizontal' ? 'Horizontal' : 'Vertical'}`;
+        name.className = 'drawing-plane-name';
+        name.textContent = `Plane ${index + 1} · ${item.axis === 'horizontal' ? 'Horizontal' : 'Vertical'}`;
+        choose.setAttribute('aria-label', name.textContent);
+        location.className = 'drawing-plane-location';
+        location.dataset.planeLocation = item.id;
+        location.textContent = drawingPlaneLocation(item);
+        choose.append(name, location);
         choose.setAttribute('aria-pressed', String(item.id === settings.selected));
         choose.onclick = () => {
+          if (currentPlane() === item) return;
+          endPlaneEditor();
           settings.selected = item.id;
           stopPlacing();
           syncSettings();
@@ -3455,6 +3511,7 @@ const openDrawingWorkspace = (() => {
         remove.textContent = '×';
         remove.setAttribute('aria-label', 'Remove plane ' + (index + 1));
         remove.onclick = () => {
+          endPlaneEditor();
           settings.planes = settings.planes.filter((candidate) => candidate.id !== item.id);
           stopPlacing();
           syncSettings();
@@ -3467,6 +3524,9 @@ const openDrawingWorkspace = (() => {
     );
     syncPlaneGumball();
     if (!plane) return;
+    $('drawingSelectedPlane').textContent = `Plane ${settings.planes.indexOf(plane) + 1} geometry`;
+    $('drawingPlaneOffsetLabel').textContent = plane.axis === 'horizontal' ? 'Height above datum (m)' : 'Offset (m)';
+    $('alignDrawingPlane').textContent = plane.axis === 'horizontal' ? 'View cut plan' : 'View section';
     $('drawingPlaneAxis').value = plane.axis;
     $('drawingAngleField').hidden = plane.axis !== 'vertical';
     $('drawingFloorField').hidden = plane.axis !== 'horizontal';
@@ -3476,12 +3536,13 @@ const openDrawingWorkspace = (() => {
       plane.axis === 'vertical' ? 'drawingCenterTick' : ''
     );
     $('drawingFloor').value = plane.floor == null ? '' : String(plane.floor);
-    $('drawingPlaneAngle').value = Math.round(planeAngle(plane));
+    $('drawingPlaneAngle').value = Math.round(planeAngle(plane) * 10) / 10;
     $('flipDrawingPlane').checked = plane.flip;
     syncOffset(plane);
   }
 
   $('drawingView').onchange = (event) => {
+    endPlaneEditor();
     settings.view = event.target.value;
     syncCompass();
     syncPlaneGumball();
@@ -3545,6 +3606,7 @@ const openDrawingWorkspace = (() => {
     queueDrawing();
   });
   $('drawingDetail').onchange = (event) => {
+    endPlaneEditor();
     settings.detail = event.target.value;
     stopPlacing();
     syncSettings();
@@ -3552,6 +3614,7 @@ const openDrawingWorkspace = (() => {
   };
   function selectDocument(documentName) {
     if (settings.document === documentName) return;
+    endPlaneEditor();
     if (documentName === 'phase3') {
       // The packet builds independent drawings from the current model.
       geometry = rendered = null;
@@ -3564,7 +3627,6 @@ const openDrawingWorkspace = (() => {
     queueDrawing();
   }
   $('drawingDocument').onchange = (event) => selectDocument(event.target.value);
-  $('openModuleCutPlans').onclick = () => selectDocument('module-plans');
   moduleExport.onclick = () => {
     if (modulePage) {
       const { vector, filename } = modulePage;
@@ -3590,7 +3652,6 @@ const openDrawingWorkspace = (() => {
     subgradeValue.textContent = siteSubgradeHeightLabel(settings.subgradeOffset);
   };
   subgradeHeight.onchange = queueDrawing;
-  $('openPhase3Deliverables').onclick = () => selectDocument('phase3');
   generatePhase3Button.onclick = renderPhase3;
   function syncPhase3Photos(message = '') {
     const count = phase3Photos[$('phase3EvidenceCategory').value]?.length ?? 0;
@@ -3694,6 +3755,7 @@ const openDrawingWorkspace = (() => {
   };
   $('drawingMastHatch').onchange = (event) => {
     settings.mastHatch = event.target.checked;
+    syncHatchFields();
     queueDrawing();
   };
   $('fitDrawing').onclick = () => {
@@ -3712,13 +3774,15 @@ const openDrawingWorkspace = (() => {
     settings.placement.ground = true;
     queueDrawing();
   };
-  $('addDrawingPlane').onclick = () => {
+  function addDrawingCut(axis) {
+    endPlaneEditor();
     const id = Math.max(0, ...settings.planes.map((plane) => plane.id)) + 1,
-      horizontal = settings.view === 'plan',
+      horizontal = axis === 'horizontal',
       angle = Math.round((viewCamera().az * 180) / Math.PI);
+    if (!settings.planes.length) settings.view = 'aligned';
     settings.planes.push({
       id,
-      axis: horizontal ? 'horizontal' : 'vertical',
+      axis,
       offset: horizontal ? 1.2 : 0,
       angle: mod(angle, 360),
       flip: false
@@ -3726,14 +3790,42 @@ const openDrawingWorkspace = (() => {
     settings.selected = id;
     stopPlacing();
     syncSettings();
-    $('drawingPlaneAxis').focus();
+    $(horizontal ? 'drawingPlaneOffset' : 'drawingPlaneAngle').focus({ preventScroll: true });
     queueDrawing();
-  };
+  }
+  $('addDrawingPlane').onclick = () => addDrawingCut('vertical');
+  $('addDrawingPlanCut').onclick = () => addDrawingCut('horizontal');
+  function applyCanalSection(acrossMast) {
+    const preset = canalSectionPreset();
+    if (!preset) return;
+    endPlaneEditor();
+    const { cut, position } = preset,
+      angle = mod(Math.round((cut.angle * 180) / Math.PI) + (acrossMast ? 0 : 90), 360),
+      [x, z] = cut.at(0), radians = angle * Math.PI / 180,
+      offset = acrossMast ? 0 : Math.round(10 * (
+        Math.cos(radians) * (x - position[0]) + Math.sin(radians) * (z - position[1])
+      )) / 10,
+      selected = currentPlane(),
+      plane = selected ?? { id: Math.max(0, ...settings.planes.map((item) => item.id)) + 1 };
+    if (!selected) settings.planes.push(plane);
+    delete plane.lobbyKey;
+    Object.assign(plane, { axis: 'vertical', angle, offset, floor: null, flip: false });
+    settings.selected = plane.id;
+    settings.view = 'aligned';
+    settings.sectionProjection = 'orthographic';
+    settings.siteTerrain = true;
+    stopPlacing();
+    syncSettings();
+    queueDrawing();
+  }
+  $('drawingDockStairSection').onclick = () => applyCanalSection(false);
+  $('drawingCrossCanalMastSection').onclick = () => applyCanalSection(true);
   function applyLobbyCut(key, axis) {
     const hub = sourceModel.circulation.hubs.find(
       (candidate) => candidate.layout && lobbyKey(candidate) === key
     );
     if (!hub) return;
+    endPlaneEditor();
     const selected = currentPlane(),
       // Plan and section are alternative views of a lobby. Reuse their plane so they do not clip each other.
       existing =
@@ -3806,36 +3898,44 @@ const openDrawingWorkspace = (() => {
 
   $('drawingPlaneAxis').onchange = (event) => {
     const plane = currentPlane();
+    finishPlaneDrag(false);
     delete plane.lobbyKey;
     plane.axis = event.target.value;
     plane.floor = null;
     plane.offset = plane.axis === 'horizontal' ? 1.2 : 0;
+    if (planeEditor) planeEditor = plane.axis === 'horizontal' ? 'elevation' : 'plan';
     syncSettings();
     queueDrawing();
   };
   $('drawingFloor').onchange = (event) => {
     const plane = currentPlane(),
-      selected = event.target.value;
-    if (selected === '') plane.offset = 0;
+      selected = event.target.value,
+      floor = selected === '' ? null : Number(selected);
+    if (plane.floor === floor) return;
+    if (floor === null) plane.offset = planeHeight(plane);
     else if (plane.floor == null) plane.offset = settings.modulePlans ? MODULE_PLAN_CUT_HEIGHT : 1.5;
-    const floor = selected === '' ? null : Number(selected);
-    if (plane.floor !== floor && plane.lobbyKey) {
+    if (plane.lobbyKey) {
       delete plane.lobbyKey;
-      settings.placement = centeredPlacement();
+      if (!planeEditor) settings.placement = centeredPlacement();
     }
     plane.floor = floor;
     syncSectionView();
-    movePlane(plane.offset);
+    syncOffset(plane);
+    updatePlaneDrawing();
   };
   $('centerDrawingPlane').onclick = () => movePlane(0);
   $('drawingPlaneAngle').onchange = (event) => {
-    delete currentPlane().lobbyKey;
-    currentPlane().angle = Number.isFinite(event.target.valueAsNumber)
-      ? mod(event.target.valueAsNumber, 360)
-      : currentPlane().angle;
-    event.target.value = currentPlane().angle;
+    const plane = currentPlane(), entered = event.target.valueAsNumber;
+    if (!Number.isFinite(entered)) {
+      event.target.value = Math.round(planeAngle(plane));
+      return;
+    }
+    delete plane.lobbyKey;
+    plane.angle = mod(entered, 360);
+    event.target.value = plane.angle;
     $('drawingLobbyCut').value = '';
-    queueDrawing();
+    syncOffset(plane);
+    updatePlaneDrawing();
   };
   function setPlaneOffset(plane, value) {
     if (Number.isFinite(value)) {
@@ -3852,7 +3952,7 @@ const openDrawingWorkspace = (() => {
     setPlaneOffset(plane, value);
     if (!plane.lobbyKey) $('drawingLobbyCut').value = '';
     syncOffset(plane);
-    queueDrawing();
+    updatePlaneDrawing();
   }
   $('drawingPlaneMove').oninput = (event) => movePlane(event.target.valueAsNumber);
   let sliderPointer = false;
@@ -3874,15 +3974,18 @@ const openDrawingWorkspace = (() => {
   $('drawingPlaneOffset').onchange = (event) => movePlane(event.target.valueAsNumber);
   $('flipDrawingPlane').onchange = (event) => {
     currentPlane().flip = event.target.checked;
-    queueDrawing();
+    updatePlaneDrawing();
   };
-  $('alignDrawingPlane').onclick = () => {
+  function alignDrawingPlane() {
+    if (!currentPlane()) return;
+    endPlaneEditor();
+    stopPlacing();
     settings.view = 'aligned';
-    $('drawingView').value = settings.view;
-    syncCompass();
-    syncPlaneGumball();
+    syncSettings();
     queueDrawing();
-  };
+    sheet.focus({ preventScroll: true });
+  }
+  $('alignDrawingPlane').onclick = $('previewDrawingSection').onclick = alignDrawingPlane;
   $('placeDrawingPlane').onclick = () => {
     placing = !placing;
     $('placeDrawingPlane').setAttribute('aria-pressed', String(placing));
@@ -3891,9 +3994,14 @@ const openDrawingWorkspace = (() => {
     showStatus();
   };
   panel.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && placing) {
+    if (event.key !== 'Escape') return;
+    if (placing) {
       stopPlacing();
       showStatus();
+    } else if (endPlaneEditor()) {
+      syncSettings();
+      queueDrawing();
+      sheet.focus({ preventScroll: true });
     }
   });
   function moveDrawing(x, y) {
@@ -3915,7 +4023,7 @@ const openDrawingWorkspace = (() => {
     return {x:basis.right[0]*across+basis.up[0]*up,y:basis.right[2]*across+basis.up[2]*up};
   }
   function syncPlanCoordinates(camera) {
-    const field = $('drawingPlanCoordinates'), plan = camera?.el === Math.PI/2;
+    const field = $('drawingPlanCoordinates'), plan = !planeEditor && camera?.el === Math.PI/2;
     field.hidden = !plan;
     if (!plan) return;
     const {x,y} = rendered.planCenter ?? centreOfPlan(rendered);
@@ -3959,22 +4067,32 @@ const openDrawingWorkspace = (() => {
   };
   const planeEditingView = () =>
     !settings.document && !settings.detail && Boolean(currentPlane()) &&
-    (settings.view === 'plan' || settings.view === 'elevation') && !allPlans();
+    (Boolean(planeEditor) || ((settings.view === 'plan' || settings.view === 'elevation') && !allPlans()));
 
   function syncPlaneGumball() {
-    const plane = currentPlane(), enabled = settings.planeGumball;
+    const plane = currentPlane(), enabled = settings.planeGumball, view = planeEditor ?? settings.view;
+    $('drawingPlaneEditor').hidden = !planeEditor;
+    if (planeEditor) {
+      sheet.dataset.planeEditor = planeEditor;
+      $('previewDrawingSection').textContent = plane?.axis === 'horizontal' ? 'View cut plan' : 'View section';
+      $('drawingPlaneEditorStatus').textContent = plane?.axis === 'horizontal' && planeEditor === 'plan'
+        ? 'Open elevation to move this cut up or down.'
+        : plane?.axis === 'horizontal' ? 'Drag the handle up or down to set the cut height.'
+        : planeEditor === 'plan' ? 'Drag the arrows to move the cut, or the arc to turn it.'
+        : 'Drag to move the cut. Use plan to position it against the floor layout.';
+    } else delete sheet.dataset.planeEditor;
     $('drawingPlaneGumballField').hidden = !plane || Boolean(settings.detail);
     $('drawingPlaneGumball').checked = enabled;
-    $('drawingPlaneGumballViews').hidden = !enabled;
-    for (const [view, button] of Object.entries(planeEditButtons))
-      button.setAttribute('aria-pressed', String(settings.view === view && !allPlans()));
+    $('drawingPlaneGumballViews').hidden = !plane;
+    for (const [projection, button] of Object.entries(planeEditButtons))
+      button.setAttribute('aria-pressed', String(planeEditor === projection));
     const hint = $('drawingPlaneGumballHint');
-    hint.hidden = !enabled;
+    hint.hidden = !enabled || Boolean(planeEditor);
     hint.textContent = !planeEditingView() ? 'Choose plan or elevation to position the cut.'
-      : plane.axis === 'horizontal' ? settings.view === 'plan'
+      : plane.axis === 'horizontal' ? view === 'plan'
         ? 'Switch to elevation to move this floor cut.'
         : 'Drag the handle up or down to set the cut height.'
-      : settings.view === 'plan' ? 'Drag the arrow to move the cut or drag the arc to turn it.'
+      : view === 'plan' ? 'Drag the arrow to move the cut or drag the arc to turn it.'
         : 'Drag to move the cut. Drag the arc left or right to turn it around the vertical axis.';
     drawPlaneGumball();
   }
@@ -3982,16 +4100,47 @@ const openDrawingWorkspace = (() => {
     settings.planeGumball = event.target.checked;
     stopPlacing();
     syncPlaneGumball();
-    if (planeEditingView()) queueDrawing();
-    else saveDrawing();
+    saveDrawing();
   };
-  for (const [view, button] of Object.entries(planeEditButtons)) button.onclick = () => {
-    settings.view = view;
-    if (view === 'plan') settings.planSheet = 'single';
+  function startPlaneEditor(view) {
+    if (!currentPlane() || settings.detail || settings.document) return;
+    if (planeEditor !== view) {
+      finishPlaneDrag(false);
+      planeEditor = view;
+      rendered = null;
+      stopPlacing();
+      syncSettings();
+      queueDrawing();
+    }
+    toggleMobileInspector(false);
+    sheet.scrollIntoView({ block: 'nearest' });
+    sheet.focus({ preventScroll: true });
+  }
+  for (const [view, button] of Object.entries(planeEditButtons)) button.onclick = () => startPlaneEditor(view);
+  function endPlaneEditor() {
+    if (!planeEditor) return false;
+    planeEditor = null;
+    rendered = null;
+    finishPlaneDrag(false);
     stopPlacing();
+    syncPlaneGumball();
+    return true;
+  }
+  $('exitDrawingPlaneEditor').onclick = () => {
+    if (!endPlaneEditor()) return;
     syncSettings();
     queueDrawing();
+    sheet.focus({ preventScroll: true });
   };
+  function updatePlaneDrawing() {
+    if (!planeEditor) {
+      queueDrawing();
+      return;
+    }
+    saveDrawing();
+    syncPlaneGumball();
+    showStatus();
+  }
 
   function planeGumballPose(plane, frame, pivot) {
     const { basis: { right, up, back }, scale, originX, originY, width, margin, drawingHeight } = frame,
@@ -4016,8 +4165,9 @@ const openDrawingWorkspace = (() => {
   }
 
   function drawPlaneGumball() {
-    const plane = planeDrag?.preview ?? currentPlane(), frame = planeDrag?.frame ?? rendered;
-    const visible = settings.planeGumball && planeEditingView() && !placing && !panel.hidden && frame?.basis;
+    const plane = planeDrag?.preview ?? currentPlane(), frame = planeDrag?.frame ?? rendered,
+      view = planeEditor ?? settings.view;
+    const visible = (planeEditor || settings.planeGumball) && planeEditingView() && !placing && !panel.hidden && frame?.basis;
     planeOverlay.toggleAttribute('hidden', !visible);
     if (!visible) return;
     const matrix = sheet.getScreenCTM(), screenScale = matrix && Math.hypot(matrix.a, matrix.b);
@@ -4033,11 +4183,15 @@ const openDrawingWorkspace = (() => {
         Math.hypot(point[0] - ax, point[1] - ay) > Math.hypot(best[0] - ax, best[1] - ay) ? point : best, [bx, by]);
     planeFace.setAttribute('d', face ? 'M' + line(corners) + 'Z' : '');
     planeTrace.setAttribute('d', face ? '' : 'M' + line([[ax, ay], useDiagonal]));
-    planeDirection.setAttribute('d', visibleNormal < 0.18 ? '' : 'M' + line([[x, y], [x + dx * 27 * units * sign, y + dy * 27 * units * sign]]));
+    const tip = [x + dx * 31 * units * sign, y + dy * 31 * units * sign],
+      tail = [x + dx * 19 * units * sign, y + dy * 19 * units * sign],
+      wings = [-1, 1].map(side => [tip[0] - (dx * sign + side * dy) * units * 5,
+        tip[1] - (dy * sign - side * dx) * units * 5]);
+    planeDirection.setAttribute('d', visibleNormal < 0.18 ? '' : 'M' + line([tail, tip]) + 'M' + line([wings[0], tip, wings[1]]));
     const move = planeHandles.move, rotate = planeHandles.rotate,
       vertical = plane.axis === 'vertical', [min, max] = offsetLimits(plane),
       heading = Math.atan2(dy, dx) * 180 / Math.PI;
-    move.toggleAttribute('hidden', !vertical && settings.view === 'plan');
+    move.toggleAttribute('hidden', !vertical && view === 'plan');
     rotate.toggleAttribute('hidden', !vertical);
     move.setAttribute('transform', `translate(${x} ${y}) scale(${units}) rotate(${heading})`);
     move.setAttribute('aria-label', vertical
@@ -4046,7 +4200,7 @@ const openDrawingWorkspace = (() => {
     move.setAttribute('aria-valuemax', max);
     move.setAttribute('aria-valuenow', plane.offset);
     move.setAttribute('aria-valuetext', `${plane.offset} metres`);
-    const [rx, ry] = settings.view === 'plan' ? [-dy * 44, dx * 44] : [42, -31];
+    const [rx, ry] = view === 'plan' ? [-dy * 44, dx * 44] : [42, -31];
     rotate.setAttribute('transform', `translate(${x + rx * units} ${y + ry * units}) scale(${units})`);
     rotate.setAttribute('aria-label', 'Rotate the vertical cut plane');
     rotate.setAttribute('aria-valuemin', 0);
@@ -4073,7 +4227,7 @@ const openDrawingWorkspace = (() => {
     Object.assign(plane, preview);
     $('drawingPlaneAngle').value = Math.round(planeAngle(plane));
     syncOffset(plane);
-    queueDrawing();
+    updatePlaneDrawing();
     return true;
   }
 
@@ -4101,7 +4255,7 @@ const openDrawingWorkspace = (() => {
       setPlaneOffset(edit.preview, edit.plane.offset + (dx * nx + dy * ny) / (projection * edit.frame.scale));
     } else {
       let angle = edit.startAngle + dx * edit.screenScale;
-      if (settings.view === 'plan') {
+      if ((planeEditor ?? settings.view) === 'plan') {
         const [x, y] = edit.center, { right, up } = edit.frame.basis;
         const azimuth = point => {
           const across = point.x - x, rise = y - point.y;
@@ -4122,12 +4276,14 @@ const openDrawingWorkspace = (() => {
     delete planeOverlay.dataset.dragging;
     if (sheet.hasPointerCapture(id)) sheet.releasePointerCapture(id);
     if (commit && currentPlane() === plane && commitPlaneEdit(plane, preview)) return;
-    if (!timer) exportButton.disabled = printButton.disabled = !rendered?.populated;
+    if (!timer) exportButton.disabled = printButton.disabled = Boolean(planeEditor) || !rendered?.populated;
     drawPlaneGumball();
   }
 
   function nudgePlane(event, action) {
     if (event.key === 'Escape' && planeDrag) {
+      event.preventDefault();
+      event.stopPropagation();
       finishPlaneDrag(false);
       return;
     }
@@ -4156,13 +4312,14 @@ const openDrawingWorkspace = (() => {
     const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
       event.key
     ];
-    if (!delta || settings.detail || placing || allPlans()) return;
+    if (!delta || settings.detail || planeEditor || placing || allPlans()) return;
     event.preventDefault();
     const step = event.shiftKey ? 10 : 2;
     moveDrawing(delta[0] * step, delta[1] * step);
   });
   sheet.addEventListener('pointerdown', (event) => {
-    if (settings.detail || placing || timer || !rendered || allPlans() || event.button !== 0 || event.target.closest('[data-plane-handle]'))
+    if (settings.detail || planeEditor || placing || timer || !rendered || allPlans() || event.button !== 0 ||
+      event.target.closest('[data-plane-handle]'))
       return;
     drag = { id: event.pointerId, start: sheetPoint(event), x: 0, y: 0 };
     sheet.focus({ preventScroll: true });
@@ -4197,14 +4354,15 @@ const openDrawingWorkspace = (() => {
     sheet.dataset.dragging = 'false';
   });
   sheet.addEventListener('click', (event) => {
-    if (!placing || !rendered) return;
+    const plane = currentPlane();
+    if (!placing || !rendered || !plane) return;
     const point = sheetPoint(event);
     const { basis, width, height, scale, originX, originY, optics } = rendered;
     if (point.x < 0 || point.y < 0 || point.x >= width || point.y >= height) return;
     const z = rendered.depthAt(point.x, point.y),
-      normal = normalFor(currentPlane()),
+      normal = normalFor(plane),
       toward = dot(normal, basis.back);
-    if (!Number.isFinite(z) && Math.abs(toward) > 0.1) {
+    if (!Number.isFinite(z) && Math.abs(toward) > 1e-7) {
       status.textContent = 'Click a visible surface or enter an offset.';
       return;
     }
@@ -4213,7 +4371,7 @@ const openDrawingWorkspace = (() => {
     const offset = ((x - originX) / scale) * dot(normal, basis.right) -
       ((y - originY) / scale) * dot(normal, basis.up) + (Number.isFinite(worldDepth) ? worldDepth * toward : 0);
     stopPlacing();
-    movePlane(offset - floorDatum(currentPlane()));
+    movePlane(offset - floorDatum(plane));
   });
 
   function exportArtwork(item, target) {
@@ -4421,6 +4579,7 @@ const openDrawingWorkspace = (() => {
   }
 
   exportButton.onclick = () => {
+    if (planeEditor || !rendered?.populated) return;
     clearPrintOutput();
     downloadBlob(
       new XMLSerializer().serializeToString(vectorDrawingSheet()),
@@ -4429,6 +4588,7 @@ const openDrawingWorkspace = (() => {
     );
   };
   printButton.onclick = () => {
+    if (planeEditor || !rendered?.populated) return;
     clearPrintOutput();
     prepareVectorPrint([vectorDrawingSheet()],paperDimensions(),singleDrawingFileName());
     window.print();
@@ -4521,7 +4681,7 @@ const openDrawingWorkspace = (() => {
     }
   };
   $('printFloorSet').onclick = async () => {
-    if (!geometry || settings.detail || settings.view !== 'plan') return;
+    if (!geometry || planeEditor || settings.detail || settings.view !== 'plan') return;
     clearPrintOutput();
     const button = $('printFloorSet'),
       paper = paperDimensions(),
@@ -4565,7 +4725,7 @@ const openDrawingWorkspace = (() => {
   window.addEventListener('beforeprint', () => {
     const { classList } = document.body;
     if (
-      panel.hidden ||
+      panel.hidden || planeEditor ||
       classList.contains('printing-floor-set')
     )
       return;
@@ -4619,9 +4779,8 @@ const openDrawingWorkspace = (() => {
       geometry = null;
       for (const plane of settings.planes) {
         plane.floor = Number.isInteger(plane.floor)
-          ? clamp(plane.floor, 0, model.layers.length - 1)
+          ? clamp(plane.floor, 0, model.layers.length)
           : null;
-        plane.offset = clamp(plane.offset, ...offsetLimits(plane));
       }
       $('drawingFloor').replaceChildren(
         new Option('Project datum', ''),
@@ -4630,11 +4789,12 @@ const openDrawingWorkspace = (() => {
             new Option(
               (i === 0 ? 'Ground floor' : 'Level ' + (i + 1)) +
                 ' · ' +
-                (i * modelFloorPitch(model)).toFixed(2) +
+                buildStorey(model, i).base.toFixed(2) +
                 ' m',
               String(i)
             )
-        )
+        ),
+        new Option('Roof · ' + model.roofPlan.y.toFixed(2) + ' m', String(model.layers.length))
       );
     }
     stopPlacing();
@@ -4667,10 +4827,12 @@ const openDrawingWorkspace = (() => {
   open.close = close;
   open.revealSetting = (control) => {
     const documentGroup = control.closest('[data-drawing-document]');
-    if (documentGroup) selectDocument(documentGroup.dataset.drawingDocument);
+    if (documentGroup && !(documentGroup.id === 'drawingRenderingControls' && settings.document === 'module-plans'))
+      selectDocument(documentGroup.dataset.drawingDocument);
     else if (control.closest('[data-model-pens]') && !modelPenDrawing()) selectDocument('');
     else if (control.closest('#drawingScaleField[hidden]')) selectDocument('');
-    const target = control.closest('#drawingPlanCoordinates[hidden]') ? $('drawingView') : control,
+    const activeControl = (control.id && $(control.id)) || control,
+      target = activeControl.closest('#drawingPlanCoordinates[hidden], #drawingPlanSheetField[hidden]') ? $('drawingView') : activeControl,
       tabPanel = target.closest('[role="tabpanel"]');
     if (tabPanel) {
       toggleMobileInspector(true);

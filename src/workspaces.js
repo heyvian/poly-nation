@@ -46,8 +46,7 @@ initCraneControls();
   workspaces.massing.panel.classList.remove('layout');
   $('design-panel-1').prepend($('uniqueModules').closest('fieldset'));
   for (const [name, { panel }] of Object.entries(workspaces)) if (name !== 'rationale') views.append(panel);
-  let settingsVisible = true;
-  let drawingProjectSettingsVisible = false;
+  let settingsVisibility = { massing: true };
   let activeWorkspace, lastStudyWorkspace = 'massing';
 
   function syncSharedModuleSettings() {
@@ -55,14 +54,13 @@ initCraneControls();
       materialWorkspace.settings();
   }
   function syncSettings() {
-    const visible = activeWorkspace === 'drawings' ? drawingProjectSettingsVisible : settingsVisible;
+    const visible = !['explore', 'rationale'].includes(activeWorkspace) && Boolean(settingsVisibility[activeWorkspace ?? 'massing']);
     settings.hidden = !visible;
     project.classList.toggle('settings-collapsed', !visible);
     toggle.setAttribute('aria-expanded', String(visible));
   }
   toggle.onclick = () => {
-    if (activeWorkspace === 'drawings') drawingProjectSettingsVisible = !drawingProjectSettingsVisible;
-    else settingsVisible = !settingsVisible;
+    settingsVisibility[activeWorkspace] = settings.hidden;
     syncSettings();
     syncSharedModuleSettings();
     if (!settings.hidden && window.matchMedia('(max-width: 899px)').matches)
@@ -121,6 +119,28 @@ initCraneControls();
 
   for (const [name, { button }] of Object.entries(workspaces))
     button.addEventListener('click', () => showWorkspace(name));
+
+  function revealProjectSetting(control) {
+    const owner = project.hidden ? lastStudyWorkspace : activeWorkspace;
+    if (owner === 'explore') showWorkspace('massing', false);
+    else if (project.hidden) showWorkspace(owner, false);
+    if (settings.hidden) {
+      settingsVisibility[activeWorkspace] = true;
+      syncSettings();
+      syncSharedModuleSettings();
+    }
+    const tab = control.closest('[role="tabpanel"][hidden]');
+    if (tab) $(tab.getAttribute('aria-labelledby')).click();
+    if (control.closest('#topologyControls[hidden]')) setTopologyOpen(true);
+  }
+
+  $('materialModuleDesignSettings').onclick = () => {
+    const target = $('uniqueModules');
+    revealProjectSetting(target);
+    target.scrollIntoView({ block: 'center', inline: 'nearest' });
+    target.focus({ preventScroll: true });
+  };
+
   initSettingsSearch(settings, workspaces, (workspace, control) => {
     if (workspace) {
       showWorkspace(workspace, false);
@@ -134,16 +154,7 @@ initCraneControls();
       if (workspace === 'explore' && control.closest('#exploreSectionControls')) $('openRender').click();
       return;
     }
-    if (activeWorkspace === 'explore') showWorkspace('massing', false);
-    else if (project.hidden) showWorkspace(lastStudyWorkspace, false);
-    if (settings.hidden) {
-      if (activeWorkspace === 'drawings') drawingProjectSettingsVisible = true;
-      else settingsVisible = true;
-      syncSettings();
-    }
-    const tab = control.closest('[role="tabpanel"][hidden]');
-    if (tab) $(tab.getAttribute('aria-labelledby')).click();
-    if (control.closest('#topologyControls[hidden]')) setTopologyOpen(true);
+    revealProjectSetting(control);
   });
   document.addEventListener('west-village-change', () => {
     syncSharedModuleSettings();
@@ -202,7 +213,7 @@ initCraneControls();
   projectNavigation = {
     exportDesign() {
       return {
-        workspace: activeWorkspace, lastStudyWorkspace, settingsVisible,
+        workspace: activeWorkspace, lastStudyWorkspace, settingsVisible: settingsVisibility.massing,
         settingsTab: settings.querySelector('.panel-tabs [aria-selected="true"]')?.id,
         topologyOpen: !$('topologyControls').hidden,
         presentation: presentation.exportDesign()
@@ -212,7 +223,7 @@ initCraneControls();
       if (saved) {
         const tab = typeof saved.settingsTab === 'string' ? $(saved.settingsTab) : null;
         if (tab?.matches('.panel-tabs [role="tab"]')) tab.click();
-        settingsVisible = saved.settingsVisible !== false;
+        settingsVisibility = { massing: saved.settingsVisible !== false };
         syncSettings();
         if (typeof saved.topologyOpen === 'boolean') setTopologyOpen(saved.topologyOpen);
         if (saved.lastStudyWorkspace === 'render') lastStudyWorkspace = 'explore';

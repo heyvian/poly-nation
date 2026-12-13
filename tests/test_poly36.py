@@ -138,6 +138,7 @@ with serve_lab(root) as url, sync_playwright() as p:
  assert page.locator('#drawingLinework').get_attribute('d') != before_compass
  assert north.get_attribute('transform') != before_north
  page.locator('#drawingStyleTab').click()
+ page.get_by_text('Project line weights and colours', exact=True).click()
  page.get_by_text('Pen assignment and appearance', exact=True).click()
  silhouette = page.locator('#drawingSilhouette')
  outlines = page.locator('#drawingComponentOutlines')
@@ -222,7 +223,7 @@ with serve_lab(root) as url, sync_playwright() as p:
  page.locator('#drawingViewTab').click()
  page.locator('#drawingView').select_option('plan')
  page.locator('#drawingCutsTab').click()
- page.locator('#addDrawingPlane').click()
+ page.locator('#addDrawingPlanCut').click()
  expect(drawing_export).to_be_enabled()
  ground_cut = page.locator('#drawingSections').get_attribute('d')
  assert ground_cut
@@ -236,6 +237,8 @@ with serve_lab(root) as url, sync_playwright() as p:
  page.locator('#drawingFloor').select_option('2')
  expect(page.locator('#drawingPlaneOffset')).to_have_value('1.2')
  page.locator('#drawingViewTab').click()
+ page.locator('#drawingView').select_option('plan')
+ page.locator('#drawingSheetTab').click()
  page.locator('#drawingPlanSheet').select_option('floors')
  expect(drawing_export).to_be_enabled()
  level_two_cut = page.evaluate('(buildStorey(model, 1).base + 1.2).toFixed(2)')
@@ -247,7 +250,6 @@ with serve_lab(root) as url, sync_playwright() as p:
  assert len(floor_labels.findall('{*}text')) == 4
  assert len(floor_sheet.findall('./{*}defs/{*}clipPath')) == 4
  page.locator('#drawingPlanSheet').select_option('single')
- page.locator('#drawingSheetTab').click()
  page.locator('#drawingPaper').select_option('tabloid')
  page.locator('#drawingOrientation').select_option('portrait')
  page.locator('#drawingScale').select_option('1000')
@@ -308,7 +310,7 @@ with serve_lab(root) as url, sync_playwright() as p:
  expect(page.locator('#drawingPlaneOffset')).to_have_value('0')
  detail = page.locator('#drawingDetail')
  page.locator('#drawingViewTab').click()
- page.get_by_text('Connection and gantry studies', exact=True).click()
+ page.get_by_text('Connection details and crane studies', exact=True).click()
  detail.select_option('support')
  expect(page.locator('#drawingSheet [data-scale-ratio]')).to_have_text('1:25')
  expect(page.locator('#drawingSheet').get_by_text('Tensioner and locknuts')).to_be_visible()

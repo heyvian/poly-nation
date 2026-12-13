@@ -122,7 +122,7 @@ with serve_lab(root) as url, sync_playwright() as p:
             assert all(reactions.values()), reactions
         page.locator('#openDrawings').click()
         page.locator('#drawingViewTab').click()
-        studies = page.get_by_text('Connection and gantry studies', exact=True)
+        studies = page.get_by_text('Connection details and crane studies', exact=True)
         if studies.locator('..').get_attribute('open') is None:
             studies.click()
         page.locator('#drawingDetail').select_option('support')

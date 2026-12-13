@@ -343,6 +343,7 @@
 }
 /* The Materials palette sits inside the shared workspace, whose sidebar reset removes padding. */
 .layout .material-controls {
+ display: block;
  min-width: 0;
  min-height: 0;
  padding: 14px 14px 20px;
@@ -353,7 +354,10 @@
 @media (min-width: 900px) {
  .layout .material-controls { scrollbar-gutter: stable; }
 }
-.material-controls h2 { margin: 0; }
+.material-control-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 10px; }
+.material-control-heading h2 { margin: 0; font-size: 18px; letter-spacing: -0.02em; }
+.material-control-heading button { font-size: 11px; }
+.material-controls h3 { margin: 0 0 4px; color: var(--accent); font-size: 13px; }
 .material-source, .material-fields, .material-display, .material-rationale {
  margin: 14px 0 0;
  padding: 12px 0 0;
@@ -362,6 +366,7 @@
 }
 .material-source p { margin: 0 0 7px; }
 .material-source #materialStatus { margin: 7px 0 0; }
+.material-source #materialStatus:empty, #moduleDesignArea:empty { display: none; }
 .material-fields, .material-target { display: grid; gap: 6px; }
 .material-fields { container-type: inline-size; }
 .material-target[hidden] { display: none; }
@@ -391,7 +396,9 @@
 #moduleSimilarity input { grid-column: 1 / -1; width: 100%; margin: 0; }
 #moduleSimilarity output { font-variant-numeric: tabular-nums; }
 #moduleDesignArea { margin: 6px 0 0; }
+#moduleExteriorOptions { margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--line); }
 
+.material-rationale summary { cursor: pointer; color: var(--accent); font-weight: 650; }
 .material-rationale label { display: block; margin: 8px 0 4px; font-size: 12px; }
 .material-rationale textarea {
  width: 100%;
@@ -795,27 +802,60 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 .drawing-plane-row {
  display: grid;
  grid-template-columns: minmax(0, 1fr) auto;
- gap: 5px;
+ gap: 6px;
 }
-.drawing-plane-row button:first-child { text-align: left; }
+.drawing-plane-row > button:first-child {
+ display: grid;
+ gap: 2px;
+ min-width: 0;
+ padding: 6px 8px;
+ border-inline-start-width: 3px;
+ text-align: left;
+}
+.drawing-plane-row > button:last-child { min-width: 31px; padding-inline: 5px; }
+.drawing-plane-name { font-weight: 650; }
+.drawing-plane-location { color: #51695c; font-size: 11px; font-weight: 450; font-variant-numeric: tabular-nums; }
 .drawing-plane-row [aria-pressed=true], #placeDrawingPlane[aria-pressed=true],
 #drawingPlaneGumballViews [aria-pressed=true] {
  background: #e2ebe3;
  border-color: #91ac9c;
 }
-.drawing-plane-fields {
- display: grid;
- gap: 9px;
- margin-top: 10px;
- border-top: 1px solid var(--line);
- padding-top: 10px;
-}
-.drawing-plane-fields[hidden], .drawing-plane-fields label[hidden] { display: none; }
+.drawing-plane-row > button[aria-pressed=true] { border-inline-start-color: #34654e; }
 .drawing-offset { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
 .drawing-offset input[type=number] { width: 76px; }
-.drawing-plane-fields input[type=range] { width: 100%; margin: 0; }
 .drawing-plane-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .drawing-plane-actions button { flex: 1; white-space: nowrap; }
+.drawing-section-start, .drawing-plane-positioning { display: grid; gap: 8px; min-width: 0; }
+.drawing-section-start-actions, .drawing-plane-coordinates, .drawing-section-actions {
+ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
+}
+.drawing-section-start-actions button, .drawing-section-actions button {
+ min-width: 0; min-height: 34px; padding-inline: 6px;
+}
+.drawing-section-selected {
+ display: grid;
+ gap: 10px;
+ min-width: 0;
+ padding: 10px;
+ border: 1px solid #c3d2c6;
+ border-radius: 6px;
+ background: var(--paper);
+}
+.drawing-section-selected #drawingPlaneGumballViews:not([hidden]) {
+ display: grid;
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.drawing-section-selected #drawingPlaneGumballViews button {
+ min-width: 0;
+ min-height: 34px;
+ padding-inline: 6px;
+ white-space: normal;
+}
+.drawing-plane-coordinates :is(input[type=number], select) { width: 100%; min-width: 0; }
+.drawing-plane-coordinates:has(#drawingAngleField:not([hidden])) > label:has(#drawingPlaneAxis),
+.drawing-plane-coordinates:has(#drawingFloorField:not([hidden])) > label:has(#drawingPlaneOffset) { grid-column: 1 / -1; }
+.drawing-section-selected .drawing-plane-offset-tools input { flex: 1; width: 100%; margin: 0; }
+#openDrawingCutStyles { width: 100%; margin-top: 12px; }
  .drawing-stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 12px; gap: 8px; }
 .drawing-toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: 8px; }
 .drawing-placement-actions { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -888,7 +928,7 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   max-width: none;
   box-shadow: none;
  }
- #drawingPlaneOverlay { display: none !important; }
+ #drawingPlaneOverlay, #drawingSheet[data-plane-editor] { display: none !important; }
 }
 @media (max-width: 650px) {
  .workspace-nav { flex-wrap: wrap; }
@@ -909,21 +949,29 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  .drawing-library {
   grid-area: library;
   display: flex;
-  align-items: end;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 12px 24px;
-  padding: 13px 20px;
+  gap: 8px 18px;
+  padding: 11px 20px;
   border-bottom: 1px solid #cbd6cb;
   background: #f1f5ef;
  }
+ .drawing-library-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
  .drawing-library h2 {
-  align-self: center;
   margin: 0;
   font-size: 22px;
   letter-spacing: -.45px;
  }
  .drawing-library h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
  #drawingInspectorToggle { display: none; }
+ .drawing-library-main {
+  display: flex;
+  flex: 1 1 255px;
+  flex-wrap: wrap;
+  align-items: end;
+  min-width: 0;
+  gap: 6px 14px;
+ }
  .drawing-library label { color: #4c6155; font-size: 11px; font-weight: 650; }
  .drawing-library select {
   min-width: 214px;
@@ -935,9 +983,12 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   color: var(--ink);
   font: 600 13px system-ui, sans-serif;
  }
- .drawing-page-setup { display: flex; align-items: end; flex-wrap: wrap; gap: 6px 12px; }
- .drawing-page-setup select { min-width: 0; }
- .drawing-shortcuts { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+ .drawing-page-setup {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 8px;
+ }
+ .drawing-page-setup > label:first-of-type { grid-column: 1 / -1; }
+ .drawing-page-setup select { width: 100%; min-width: 0; }
+ .drawing-shortcuts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
  .drawing-saved-views { position: relative; }
  .drawing-saved-views summary {
   display: flex;
@@ -1017,9 +1068,9 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  #drawingInspector .hint { margin: 0; color: #54685c; }
  #drawingInspector .hint:empty, #drawingPlanes:empty { display: none; }
  #drawingInspector :is(select, input[type="file"], input[type="range"]) { min-width: 0; max-width: 100%; }
- #drawingInspector :is(.drawing-compass, .drawing-plane-list, .drawing-plane-fields) { margin-block: 0; }
- #drawingInspector .drawing-plane-fields { padding-top: 10px; }
+ #drawingInspector :is(.drawing-compass, .drawing-plane-list) { margin-block: 0; }
  #drawingInspector .calc-details { margin: 0; }
+ #drawingInspector #drawingStylePanel > .calc-details + .calc-details { margin-block-start: 6px; }
  #drawingInspector .drawing-control-group + .calc-details,
  #drawingStylePanel .calc-details + .drawing-control-group,
  #drawingInspector .drawing-export-help { margin: 14px 0 0; }
@@ -1062,6 +1113,40 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  .drawing-stage-header h3 { margin: 0; font-size: 16px; }
  .drawing-stage-header .hint { color: #52665a; font-variant-numeric: tabular-nums; }
  .drawing-stage-header .hint:empty { display: none; }
+ .drawing-meta-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-block-start: 3px;
+  min-height: 23px;
+  padding: 2px 6px;
+  border-color: #d1ddd2;
+  background: #f2f6ef;
+  color: #425d4e;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+ }
+ .drawing-meta-action::after { content: '›'; font-size: 15px; line-height: 1; }
+ .drawing-plane-editor {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 9px 18px;
+  border-bottom: 1px solid #bed2c3;
+  background: #e6f0e7;
+  color: #234838;
+ }
+ .drawing-plane-editor > :first-child { flex: 1 1 205px; min-width: 0; }
+ .drawing-plane-editor-status { margin: 0; font-variant-numeric: tabular-nums; }
+ #drawingsPhase .drawing-sheet:is([data-plane-editor=plan], [data-plane-editor=elevation]) {
+  outline: 2px solid #8caf98;
+  outline-offset: 2px;
+ }
+ #drawingMainStage:has(#drawingPlaneEditor:not([hidden]))
+  :is(#openDrawingSheetSettings, .drawing-stage-header > .drawing-toolbar, .drawing-placement-actions) { display: none; }
  .drawing-stage-footer { border-top: 1px solid #cbd6cb; padding-block: 8px; }
  .drawing-stage-footer .hint { flex: 1 1 210px; }
  #drawingsPhase .drawing-paper { margin: 16px; }
@@ -1100,22 +1185,22 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  }
  #drawingsPhase:not(.drawing-inspector-open) #drawingInspector { display: none; }
  #drawingInspectorToggle { display: inline-flex; align-items: center; }
- .drawing-library { gap: 8px 14px; padding: 9px 12px; }
+ .drawing-library { display: grid; gap: 8px; padding: 9px 12px; }
+ .drawing-library-title, .drawing-library-main, .drawing-shortcuts { min-width: 0; }
  .drawing-library h2 { font-size: 18px; }
- .drawing-library label { flex: 1; min-width: 175px; }
+ .drawing-library-main { display: grid; gap: 5px; }
+ .drawing-library label { min-width: 0; }
  .drawing-library select { min-width: 0; }
- .drawing-library .drawing-page-setup { flex-basis: 100%; }
- .drawing-library .drawing-page-setup label { flex: 0 1 auto; min-width: 0; }
  .drawing-shortcuts { margin-left: 0; }
  .drawing-saved-view-menu { right: auto; left: 0; }
  #drawingsPhase #drawingInspector { border-right: 0; border-bottom: 1px solid #cbd6cb; }
- .drawing-stage-header, .drawing-stage-footer { padding-inline: 12px; }
+ .drawing-stage-header, .drawing-stage-footer, .drawing-plane-editor { padding-inline: 12px; }
  #drawingsPhase .drawing-paper { min-height: clamp(220px, 43dvh, 360px); margin: 8px; }
  #drawingsPhase #documentPages { padding: 10px; }
 }
 @media print {
  body.drawings-open .drawing-library, body.drawings-open .drawing-stage-header,
- body.drawings-open .drawing-stage-footer, body.drawings-open .drawing-document-feedback,
+ body.drawings-open .drawing-stage-footer, body.drawings-open .drawing-plane-editor, body.drawings-open .drawing-document-feedback,
  body.drawings-open .live-project #design-panel { display: none !important; }
 }
 
@@ -1478,4 +1563,43 @@ body.explore-open #design-panel { display: none; }
  .explore-heading { gap: 8px; justify-content: space-between; }
  .explore-modes button { min-height: 36px; min-width: 45px; padding-inline: 7px; }
  .workspace-nav button { padding: 5px 6px; }
+}
+
+.site-controls .site-disclosure, .explore-controls .explore-lighting-details { margin: 0; }
+.site-disclosure-content { display: grid; gap: 8px; }
+.explore-lighting-details > .drawing-view-field + .drawing-view-field { margin-top: 8px; }
+
+/* Project navigation groups retain a single row of destinations on wide screens. */
+.workspace-nav { align-items: end; gap: 8px 14px; min-width: 0; }
+.workspace-nav-group { display: grid; gap: 3px; min-width: 0; }
+.workspace-nav-group + .workspace-nav-group { border-inline-start: 1px solid var(--line); padding-inline-start: 14px; }
+.workspace-nav-label { padding-inline: 8px; color: #53655b; font-size: 11px; font-weight: 650; line-height: 1.15; }
+.workspace-nav-controls { display: flex; align-items: stretch; flex-wrap: wrap; gap: 3px; }
+.workspace-nav button { align-content: center; min-height: 34px; padding: 5px 8px; font-size: 13px; white-space: nowrap; }
+.workspace-nav button small[hidden] { display: none; }
+
+.project-building-details #designSiteOpen { margin: 6px 0 9px; }
+#materialModuleDesignSettings { justify-self: start; }
+.build-control-group { display: grid; gap: 8px; margin-top: 14px; padding-top: 11px; border-top: 1px solid var(--line); }
+.build-control-group > h3, .build-control-group > .hint, .build-control-group > details { margin: 0; }
+.build-control-group > .build-options { margin-top: 3px; }
+.build-options fieldset { display: grid; gap: 2px; min-inline-size: 0; margin: 0; padding: 3px 8px 5px; border: 1px solid var(--line); border-radius: 4px; }
+.build-options legend { padding-inline: 4px; color: var(--accent); font-size: 12px; font-weight: 650; }
+
+@media (max-width: 899px) {
+ .app-header { padding: 8px 12px 9px; gap: 5px; }
+ .header-actions { width: 100%; }
+ .workspace-nav { width: 100%; margin-bottom: 4px; }
+ .workspace-nav-group { gap: 2px; }
+ .workspace-nav button { min-height: 34px; padding-inline: 6px; font-size: 12px; }
+ .workspace-nav-label { padding-inline: 6px; }
+ .header-actions > button, .header-actions > .file-menu > summary { padding-inline: 7px; font-size: 12px; }
+ .build-workspace > .drawing-stage { grid-row: 1; }
+ .build-workspace > .build-controls { grid-row: 2; }
+}
+@media (max-width: 700px) {
+ .workspace-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; margin-bottom: 2px; }
+ .workspace-nav-group + .workspace-nav-group { border-inline-start: 0; border-top: 1px solid var(--line); padding: 3px 0 0; }
+ .workspace-nav-controls { flex-wrap: nowrap; gap: 2px; }
+ .workspace-nav button { min-width: 0; min-height: 32px; padding-inline: 5px; white-space: normal; }
 }

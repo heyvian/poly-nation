@@ -48,21 +48,27 @@ body.climate-open .header-actions > :not(.workspace-nav) {
 }
 
 .climate-controls {
+  display: block;
+  order: 0;
   min-height: 0;
   padding: 14px;
 }
 
-.climate-controls h3 {
-  margin: 0 0 9px;
+.climate-controls h3, .climate-input-group summary {
+  margin: 0 0 5px;
   color: var(--accent);
   font-size: 14px;
+  font-weight: 650;
 }
 
-.climate-controls h3:not(:first-child) {
+.climate-input-group + .climate-input-group {
   border-top: 1px solid var(--line);
-  margin-top: 15px;
-  padding-top: 13px;
+  margin-top: 12px;
+  padding-top: 10px;
 }
+
+.climate-input-group summary { cursor: pointer; }
+.climate-input-group > :is(h3, summary) + label { margin-top: 8px; }
 
 .climate-controls label {
   display: flex;
@@ -112,6 +118,10 @@ body.climate-open .header-actions > :not(.workspace-nav) {
   align-items: center;
   gap: 6px 18px;
   margin-bottom: 9px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper);
   font-weight: 600;
 }
 
@@ -163,6 +173,7 @@ body.climate-open .header-actions > :not(.workspace-nav) {
   margin: 0;
   padding: 10px 4px 0;
 }
+.climate-day-chart { margin-top: 12px; }
 .climate-diagrams {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
@@ -302,6 +313,8 @@ body.climate-open .header-actions > :not(.workspace-nav) {
   font-weight: 600;
   color: var(--accent);
 }
+
+.climate-readings .climate-table { margin-top: 10px; }
 
 .climate-method a {
   color: var(--accent);

@@ -27,6 +27,14 @@ def result(dialog, title):
     return dialog.get_by_role('button', name=re.compile('^' + re.escape(title) + r'(?:\s|$)'))
 
 
+def use_small_project(page):
+    page.add_init_script('''(() => {
+      const key = 'poly-nation-massing-lab-v2.5';
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({schemaVersion: 18,
+        state: {floors: 2, modules: 6, simRunning: false, animateSwing: false}}));
+    })()''')
+
+
 root = Path(__file__).resolve().parents[1]
 with serve_lab(root) as url, sync_playwright() as playwright:
     browser = playwright.chromium.launch(
@@ -37,6 +45,7 @@ with serve_lab(root) as url, sync_playwright() as playwright:
     desktop.set_default_timeout(60000)
     errors = []
     desktop.on('pageerror', lambda error: errors.append(str(error)))
+    use_small_project(desktop)
     desktop.goto(url)
     desktop.evaluate('state.simRunning = state.animateSwing = false')
     original = desktop.evaluate('JSON.stringify([state.solarMast, state.solarGantry, materialWorkspace.assignments().moduleDesign])')
@@ -92,13 +101,15 @@ with serve_lab(root) as url, sync_playwright() as playwright:
     expect(desktop.locator('#openSettingsSearch')).to_be_focused()
 
     dialog = search(desktop, 'ground cut fill')
-    result(dialog, 'Ground cut fill').click()
-    expect(desktop.locator('#drawingCutsTab')).to_have_attribute('aria-selected', 'true')
+    ground = result(dialog, 'Ground cut fill')
+    expect(ground).to_contain_text('Drawings › Style')
+    ground.click()
+    expect(desktop.locator('#drawingStyleTab')).to_have_attribute('aria-selected', 'true')
     expect(desktop.locator('#drawingGroundFill')).to_be_focused()
     expect(desktop.locator('#design-panel')).to_be_hidden()
-    cuts = desktop.locator('#drawingCutsTab')
-    cuts.focus()
-    cuts.press('ArrowRight')
+    style = desktop.locator('#drawingStyleTab')
+    style.focus()
+    style.press('ArrowLeft')
     expect(desktop.locator('#drawingSheetTab')).to_be_focused()
     expect(desktop.locator('#drawingSheetTab')).to_have_attribute('aria-selected', 'true')
     paper = desktop.locator('#drawingPaper')
@@ -113,6 +124,31 @@ with serve_lab(root) as url, sync_playwright() as playwright:
     width, height = map(float, re.search(rb'/MediaBox\s*\[0 0 ([\d.]+) ([\d.]+)\]', pdf).groups())
     assert abs(width * 25.4 / 72 - 297) < 0.35 and abs(height * 25.4 / 72 - 420) < 0.35
     desktop.evaluate('window.dispatchEvent(new Event("afterprint"))')
+
+    dialog = search(desktop, 'cut plane angle')
+    angle_result = result(dialog, 'Angle (°)')
+    expect(angle_result).to_contain_text('Drawings › Section')
+    expect(angle_result).to_contain_text('Add a cut plane to edit its position.')
+    angle_result.click()
+    add_cut = desktop.locator('#addDrawingPlane')
+    expect(add_cut).to_be_focused()
+    expect(desktop.locator('#drawingPlanes .drawing-plane-row')).to_have_count(0)
+    add_cut.click()
+    angle = desktop.locator('#drawingPlaneAngle')
+    angle.fill('200')
+    angle.press('Tab')
+    dialog = search(desktop, 'cut plane angle')
+    result(dialog, 'Angle (°)').click()
+    expect(angle).to_be_focused()
+    expect(angle).to_have_value('200')
+
+    dialog = search(desktop, 'site context line opacity')
+    opacity = result(dialog, 'Site context line opacity (%)')
+    expect(opacity).to_contain_text('Drawings › Style')
+    opacity.click()
+    expect(desktop.get_by_role('spinbutton', name='Site context line opacity (%)')).to_be_focused()
+    expect(angle).to_have_value('200')
+
     dialog = search(desktop, 'module sheet layout')
     result(dialog, 'Sheet layout').click()
     expect(desktop.locator('#drawingDocument')).to_have_value('module-plans')
@@ -121,6 +157,7 @@ with serve_lab(root) as url, sync_playwright() as playwright:
     assert not errors, errors
 
     phone = browser.new_page(viewport={'width': 320, 'height': 740}, is_mobile=True, has_touch=True)
+    use_small_project(phone)
     phone.goto(url)
     dialog = search(phone, 'gantry solar')
     assert dialog.evaluate("""element => {
@@ -137,6 +174,13 @@ with serve_lab(root) as url, sync_playwright() as playwright:
     phone.locator('#openDrawings').tap()
     phone.locator('#drawingInspectorToggle').tap()
     phone.locator('#drawingStyleTab').tap()
-    expect(phone.locator('#drawingPenCount')).to_be_visible()
+    expect(phone.locator('#drawingGroundFill')).to_be_visible()
+    dialog = search(phone, 'paper size')
+    paper = result(dialog, 'Paper size')
+    expect(paper).to_contain_text('Drawings › Sheet')
+    paper.tap()
+    expect(phone.locator('#drawingPaper')).to_be_focused()
+    expect(phone.locator('#drawingSheetTab')).to_have_attribute('aria-selected', 'true')
+    expect(phone.locator('#drawingInspectorToggle')).to_have_attribute('aria-expanded', 'true')
     assert phone.evaluate('document.documentElement.scrollWidth === innerWidth')
     print('Settings search opens the correct controls on desktop and mobile.', flush=True)

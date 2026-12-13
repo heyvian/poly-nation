@@ -290,6 +290,7 @@ with serve_lab(root) as url, sync_playwright() as p:
 
     page.locator('#openDrawings').click()
     page.locator('#drawingCutsTab').click()
+    page.get_by_text('Section and plan presets', exact=True).click()
     lobby = page.locator('#drawingLobbyCut')
     expect(lobby).to_be_enabled()
     lobby.select_option(index=1)
@@ -454,6 +455,7 @@ with serve_lab(root) as url, sync_playwright() as p:
     expect(lobby_plan).not_to_have_value('')
     expect(page.locator('#drawingPlaneOffset')).to_have_value('1.9')
     page.locator('#drawingCutsTab').click()
+    page.get_by_text('Section and plan presets', exact=True).click()
     lobby.select_option(index=1)
     expect(page.locator('#drawingPlaneAxis')).to_have_value('vertical')
     expect(page.locator('#drawingPlanes .drawing-plane-row')).to_have_count(1)

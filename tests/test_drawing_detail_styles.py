@@ -128,6 +128,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
 
     page.locator('#drawingStyleTab').click()
     page.get_by_text('Drawing detail and context', exact=True).click()
+    page.get_by_text('Project line weights and colours', exact=True).click()
     for label in ['Site context colour', 'Façade detail colour', 'Interior detail colour',
                   'Pen 1 colour', 'Pen 2 colour', 'Pen 3 colour']:
         expect(page.get_by_label(label, exact=True)).to_have_value('#000000')
@@ -136,7 +137,6 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         page.get_by_text(f'{kind} hatch appearance', exact=True).click()
         expect(page.get_by_label(f'{kind} hatch colour', exact=True)).to_have_value('#000000')
         check_swatches(page, f'{kind} hatch colour')
-    page.get_by_text('Pen assignment and appearance', exact=True).click()
     check_swatches(page, 'Set all pen colours')
 
     open_palette(page, 'Site context colour')
@@ -196,9 +196,15 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     grade = page.locator('#drawingSheet [data-layer="Exposed ground edge"] path')
     expect(grade).to_have_attribute('stroke', '#493729')
     assert abs(float(grade.get_attribute('stroke-width')) - .6 * 88/25.4) < 1e-8
-    assert abs(float(grade.get_attribute('stroke-opacity')) - .70*.55) < 1e-8
+    assert abs(float(grade.get_attribute('stroke-opacity')) - .70) < 1e-8
     assert abs(float(page.locator('#drawingSheet [data-layer="Cut ground"] pattern path')
                      .get_attribute('stroke-opacity')) - .45*.55) < 1e-8
+    open_palette(page, 'Site context colour')
+    set_input(page, 'Site context line opacity (%)', 0)
+    expect(export).to_be_enabled(timeout=45_000)
+    expect(grade).to_have_attribute('stroke-opacity', '0.7')
+    set_input(page, 'Site context line opacity (%)', 55)
+    expect(export).to_be_enabled(timeout=45_000)
 
     with page.expect_download() as download:
         export.click()

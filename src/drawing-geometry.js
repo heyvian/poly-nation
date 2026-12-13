@@ -25,6 +25,11 @@ const DRAWING_HATCHES = {
     label: 'Water fill', fill: '#e2eef0', color: '#000000', width: 0.15,
     styles: { none: 'None', horizontal: 'Horizontal water lines', waves: 'Water waves',
       hatch: 'Diagonal lines', cross: 'Crosshatch', solid: 'Solid fill' }
+  },
+  mast: {
+    label: 'Mast service-zone fill', fill: '#edf0eb', color: '#8b9b90', width: 0.12, lineOpacity: 55,
+    styles: { 'service-dash': 'Short diagonal dashes', hatch: 'Diagonal lines',
+      cross: 'Crosshatch', stipple: 'Stipple', solid: 'Solid fill' }
   }
 };
 
@@ -34,7 +39,8 @@ function drawingHatchSettings(saved) {
   return Object.fromEntries(Object.entries(DRAWING_HATCHES).map(([kind, defaults]) => {
     const style = saved?.[kind], color = key => /^#[0-9a-f]{6}$/i.test(style?.[key]) ? style[key] : defaults[key];
     return [kind, { fill: color('fill'), color: color('color'),
-      lineOpacity: drawingOpacity(style?.lineOpacity), fillOpacity: drawingOpacity(style?.fillOpacity),
+      lineOpacity: drawingOpacity(Number.isFinite(style?.lineOpacity) ? style.lineOpacity : defaults.lineOpacity),
+      fillOpacity: drawingOpacity(style?.fillOpacity),
       width: Number.isFinite(style?.width) ? clamp(style.width, 0, 2) : defaults.width }];
   }));
 }
@@ -1479,13 +1485,18 @@ function renderDrawing(
       v = grade.position[1] + right[2] * across + up[2] * rise + back[2] * z;
     return Math.abs(siteTerrainHeight(grade.original, u, v) - siteTerrainHeight(grade.finished, u, v)) < 0.08;
   }
-  for (const { earth, paving, sectionPoint, coreReach } of sectionClips)
+  for (const { plane, earth, paving, sectionPoint, coreReach } of sectionClips) {
+    // A front-facing ground edge sits on the cut itself. Keep its weight even where
+    // nearby terrain or the soil hatch writes a slightly closer depth sample.
+    const atFrontCut = Math.abs(plane.x) < 1e-9 && Math.abs(plane.y) < 1e-9 &&
+      plane.z > 0.999999 && Math.abs(plane.level / plane.z - frontDepth) < 1e-7;
     for (const edge of earth)
       for (const [a, b] of drawingExposedGroundEdges(edge, sectionPoint, paving, coreReach)) {
         if (unchangedGround(drawingMix(a, b, 0.5)))
-          strokeVisible(a, b, (_, from, to) => groundlineSegments.push([from, to]));
-        else strokeVisible(a, b, command => formedGroundline.push(command));
+          strokeVisible(a, b, (_, from, to) => groundlineSegments.push([from, to]), atFrontCut);
+        else strokeVisible(a, b, command => formedGroundline.push(command), atFrontCut);
       }
+  }
   const waterlines = waterlineSegments.map(segments => drawingWaterlinePath(segments, pixelsPerMillimetre)),
     waterlinePath = waterlines.join(''),
     groundlinePath = drawingGroundlinePath(groundlineSegments, pixelsPerMillimetre) + formedGroundline.join('');

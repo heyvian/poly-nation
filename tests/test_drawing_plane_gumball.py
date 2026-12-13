@@ -37,27 +37,43 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     page.goto(url)
     page.locator('#openDrawings').click()
     view = page.locator('#drawingView')
-    view.select_option('plan')
-    page.locator('#drawingCutsTab').click()
+    page.locator('#openDrawingSections').click()
+    expect(page.locator('#drawingCutsTab')).to_have_attribute('aria-selected', 'true')
     page.locator('#addDrawingPlane').click()
     axis = page.locator('#drawingPlaneAxis')
     angle = page.locator('#drawingPlaneAngle')
     offset = page.locator('#drawingPlaneOffset')
-    axis.select_option('vertical')
+    expect(axis).to_have_value('vertical')
     angle.fill('90')
     angle.press('Tab')
+    page.locator('#drawingViewTab').click()
+    view.select_option('axo')
+    page.locator('#openDrawingSheetSettings').click()
+    expect(page.locator('#drawingSheetTab')).to_have_attribute('aria-selected', 'true')
+    page.locator('#drawingScale').select_option('250')
+    page.locator('#centerDrawing').click()
+    page.locator('#drawingCutsTab').click()
 
+    editor = page.locator('#drawingPlaneEditor')
+    sheet = page.locator('#drawingSheet')
     toggle = page.locator('#drawingPlaneGumball')
-    toggle.check()
+    expect(toggle).not_to_be_checked()
     overlay = page.locator('#drawingPlaneOverlay')
     move = overlay.locator('[data-plane-handle="move"]')
     rotate = overlay.locator('[data-plane-handle="rotate"]')
     export = page.locator('#exportDrawing')
     expect(export).to_be_enabled(timeout=45_000)
     before = drawing_state(page)
+    page.locator('#editDrawingPlaneInPlan').click()
+    expect(editor).to_be_visible()
+    expect(sheet).to_have_attribute('data-plane-editor', 'plan')
+    expect(rotate).to_be_visible(timeout=45_000)
+    expect(export).to_be_disabled()
+    expect(page.locator('#printDrawing')).to_be_disabled()
+    expect(sheet.locator('[data-layer="Cut fill"] path')).to_have_count(0)
+    assert drawing_state(page) == before
     drag_handle(page, move, 0, -22)
     expect(offset).not_to_have_value(str(before['planes'][0]['offset']))
-    expect(export).to_be_enabled(timeout=45_000)
     moved = drawing_state(page)
     assert moved['planes'][0]['offset'] > before['planes'][0]['offset']
     assert moved['planes'][0]['angle'] == 90
@@ -65,41 +81,50 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
 
     drag_handle(page, rotate, 24, -25)
     expect(angle).not_to_have_value('90')
-    expect(export).to_be_enabled(timeout=45_000)
     rotated = drawing_state(page)
     assert rotated['planes'][0]['angle'] != moved['planes'][0]['angle']
     assert rotated['placement'] == before['placement']
-    with page.expect_download() as download:
-        export.click()
-    svg = ElementTree.parse(download.value.path()).getroot()
-    assert not any(node.get('id') == 'drawingPlaneOverlay' or 'data-plane-handle' in node.attrib for node in svg.iter())
 
     page.locator('#editDrawingPlaneInElevation').click()
-    expect(view).to_have_value('elevation')
-    expect(export).to_be_enabled(timeout=45_000)
+    expect(sheet).to_have_attribute('data-plane-editor', 'elevation')
+    expect(view).to_have_value(before['view'])
     drag_handle(page, rotate, 22, 0)
     expect(angle).not_to_have_value(str(rotated['planes'][0]['angle']))
-    expect(export).to_be_enabled(timeout=45_000)
     turned = drawing_state(page)['planes'][0]['angle']
     assert 0 < (turned - rotated['planes'][0]['angle']) % 360 < 90
 
     axis.select_option('horizontal')
-    expect(export).to_be_enabled(timeout=45_000)
     level = drawing_state(page)['planes'][0]['offset']
     drag_handle(page, move, 0, -22)
     expect(offset).not_to_have_value(str(level))
-    expect(export).to_be_enabled(timeout=45_000)
     raised = drawing_state(page)
     assert raised['planes'][0]['offset'] > level
     assert raised['planes'][0]['axis'] == 'horizontal'
 
     page.locator('#editDrawingPlaneInPlan').click()
-    expect(view).to_have_value('plan')
+    expect(sheet).to_have_attribute('data-plane-editor', 'plan')
     expect(overlay.locator('.drawing-plane-face')).to_be_visible(timeout=45_000)
     expect(move).to_be_hidden()
-    toggle.uncheck()
+    page.locator('#exitDrawingPlaneEditor').click()
+    expect(editor).to_be_hidden()
     expect(overlay).to_be_hidden()
-    assert drawing_state(page)['planes'] == raised['planes']
+    expect(export).to_be_enabled(timeout=45_000)
+    returned = drawing_state(page)
+    assert returned['planes'] == raised['planes']
+    for setting in ['view', 'scale', 'planSheet', 'placement']:
+        assert returned[setting] == before[setting], setting
+
+    page.locator('#editDrawingPlaneInElevation').click()
+    expect(sheet).to_have_attribute('data-plane-editor', 'elevation')
+    expect(move).to_be_visible(timeout=45_000)
+    editor.get_by_role('button', name='View cut plan').click()
+    expect(view).to_have_value('aligned')
+    expect(editor).to_be_hidden()
+    expect(export).to_be_enabled(timeout=45_000)
+    with page.expect_download() as download:
+        export.click()
+    svg = ElementTree.parse(download.value.path()).getroot()
+    assert not any(node.get('id') == 'drawingPlaneOverlay' or 'data-plane-handle' in node.attrib for node in svg.iter())
 
     # Chrome can reload the same tab after laying out a large drawing is interrupted.
     # Leave the previous settings available without rerunning it as part of startup.
@@ -125,16 +150,20 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     inspector = phone.locator('#drawingInspectorToggle')
     inspector.tap()
     phone.locator('#drawingCutsTab').tap()
-    phone.locator('#drawingPlaneGumball').check()
-    inspector.tap()
+    phone.locator('#editDrawingPlaneInElevation').tap()
+    expect(inspector).to_have_attribute('aria-expanded', 'false')
+    expect(phone.locator('#drawingSheet')).to_have_attribute('data-plane-editor', 'elevation')
     phone_export = phone.locator('#exportDrawing')
-    expect(phone_export).to_be_enabled(timeout=45_000)
+    expect(phone_export).to_be_disabled()
     x, y = handle_center(phone.locator('#drawingPlaneOverlay [data-plane-handle="move"]'))
     touch = phone.context.new_cdp_session(phone)
     touch.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
     touch.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x, 'y': y - 20}]})
     touch.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
+    phone.wait_for_function('openDrawingWorkspace.exportDesign().settings.planes[0].offset > 1.2')
+    phone.locator('#previewDrawingSection').tap()
     expect(phone_export).to_be_enabled(timeout=45_000)
-    assert drawing_state(phone)['planes'][0]['offset'] > 1.2
+    assert drawing_state(phone)['view'] == 'aligned'
+    assert phone.evaluate('document.documentElement.scrollWidth === innerWidth')
     browser.close()
-    print('Verified plan rotation, mouse and touch plane movement, and clean drawing SVG export.')
+    print('Verified uncut plan and elevation editing, unchanged sheet placement, touch movement and clean SVG export.')

@@ -1,5 +1,12 @@
 # Changelog
 
+## Workspace navigation and section editing
+
+- Group navigation into Design and Studies & output. Keep the shared project rail open in Massing and offer it separately in the workspaces that have their own tools.
+- Organize Drawings into View, Section, Sheet and Style, with Contents for document-specific controls. Open paper settings from the preview and find conditional controls or pen settings through search.
+- Position cut planes on an uncut plan or elevation and return to the original sheet. Add section presets for the atrium dock stair and the perpendicular cut through the mast.
+- Keep the exposed ground profile visible at the front cut and give its pen independent opacity. Give the mast service-zone hatch editable patterns, colours, opacity and line weight.
+
 ## Drawing context and canal sections
 
 - Fade site context, façade detail and interior detail with independent line and fill opacity. Give adjustable drawing pens a black default, editable hex colours and seven grayscale swatches.

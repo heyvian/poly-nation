@@ -2075,7 +2075,10 @@ const siteWorkspace = (() => {
       place(westVillageToPage([x + dx, z + dz], registration));
     };
   }
-  $('designSiteOpen').onclick = () => $('openSite').click();
+  $('designSiteOpen').onclick = () => {
+    setMode('plan');
+    $('openSite').click();
+  };
   $('designSiteLoad').onclick = () => load.click();
 
   bindModelCamera({
