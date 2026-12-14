@@ -856,7 +856,12 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
       const surface = part.points.map(([x, z]) => [x, 0, z]).reverse(),
         patches = [trimDrawingFace(surface, viewCuts)].filter(polygon => polygon.length >= 3);
       if (!patches.length) continue;
-      mesh.mark(isDeck ? 'Site_District_Pedestrian_Bridge_Decks' : 'Site_District_Pedestrian_Bridge_Approaches', id);
+      if (isDeck) {
+        const segment = route.locate((part.from + part.to) / 2), [x, z] = segment.at(seatFrom);
+        mesh.mark('Site_District_Pedestrian_Bridge_Decks', id, {
+          finishMaterial: 'deckTimber', finishMap: { kind: 'linear', heading: segment.angle, origin: [x, 0, z] }
+        });
+      } else mesh.mark('Site_District_Pedestrian_Bridge_Approaches', id);
       for (const patch of patches) {
         if (isDeck) face(patch, (p) => bridge.height(station(p)), deck, depth);
         else for (const dry of terrainOutsideSiteWater(patch, [...cutsAt(part), ...deckAt(part)].map(({ planes }) => planes)))
@@ -866,18 +871,6 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     }
     if (!renderedDeck) continue;
     drawSiteBridgeForm(mesh, bridge, viewCuts);
-    mesh.mark('Site_District_Pedestrian_Bridge_Deck_Joints', id);
-    const deckJointColor = deck.map(value => value - 0.067),
-      deckSlope = (bridge.height(seatTo) - bridge.height(seatFrom)) / (seatTo - seatFrom);
-    for (let station = seatFrom + 1.4; station < seatTo; station += bridge.form.kind === 'covered' ? 1.1 : 2.1) {
-      const segment = route.locate(station);
-      if (Math.min(station - segment.from, segment.to - station, seatTo - station) < 0.035) continue;
-      const [x, z] = segment.at(station), y = bridge.height(station) + 0.007,
-        strip = sitePavingJointFootprint(route, station, -0.42 * width, 0.42 * width, 0.019),
-        bounded = trimDrawingFace(strip, viewCuts);
-      if (bounded.length >= 3) face(bounded,
-        ([u, , v]) => y + ((u - x) * Math.cos(segment.angle) + (v - z) * Math.sin(segment.angle)) * deckSlope, deckJointColor);
-    }
     mesh.mark('Site_District_Pedestrian_Bridge_Rails', id);
     // A tight bend can make the inside offset double back across the next
     // leg. Fit the rail to the exterior of the built deck and approaches.

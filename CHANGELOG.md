@@ -1,5 +1,11 @@
 # Changelog
 
+## Studio frame pacing, gantry and bridge decks
+
+- Use a 60 fps default, keep visible windows animating when another app has focus, and show measured fps and physics time in View → Rendering. Use fixed-width live sun shadows to reduce shimmer around moving steelwork.
+- Use the same four-cable chassis clips for module removal and installation. The trolley reaches the fixed dock in both directions.
+- Align pedestrian bridge boards and timber grain across the fitted deck, using each span’s bearing.
+
 ## Continuous drawing linework
 
 - Resolve hidden-line breaks against the projected faces and join connected strokes that share a pen. Keep intersections and genuinely hidden spans readable in the preview, SVG and PDF.

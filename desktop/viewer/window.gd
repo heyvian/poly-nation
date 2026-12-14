@@ -33,7 +33,8 @@ signal update_requested
 const PAPER := "#fcfcf9"
 const Weather = preload("res://weather.gd")
 const MAX_HUMANS: int = preload("res://site_population.gd").MAX_HUMANS
-const FRAME_LIMITS := [30, 45, 60]
+const DEFAULT_FRAME_LIMIT := 60
+const FRAME_LIMITS := [30, 45, 60, 90, 120]
 const LINE := "#d9ddd6"
 const INK := Color("#26322f")
 const GREEN := Color("#294e3e")
@@ -99,6 +100,7 @@ var update_version: Label
 var appearance_box: VBoxContainer
 var quality_picker: OptionButton
 var frame_limit_picker: OptionButton
+var frame_status: Label
 var sound_buttons: Array[CheckButton] = []
 var mode: String = "Model"
 
@@ -509,6 +511,9 @@ func _build_view_page(page: VBoxContainer) -> void:
 		frame_limit_picker.add_item("%d fps" % limit,limit)
 	frame_limit_picker.item_selected.connect(func(index): frame_limit_selected.emit(frame_limit_picker.get_item_id(index)))
 	rendering.add_child(frame_limit_picker)
+	frame_status = label("",12)
+	frame_status.tooltip_text = "Actual frame rate and time spent processing the latest physics step."
+	rendering.add_child(frame_status)
 	rendering.add_child(sound_button())
 
 	var capture := _tool_group(page,"Capture")

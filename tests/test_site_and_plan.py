@@ -188,11 +188,16 @@ with serve_lab(root) as url, sync_playwright() as p:
           return {solid:(next?.solid ?? mesh.solid.length)-group.solid,lines:(next?.lines ?? mesh.lines.length)-group.lines};
         };
       drawSiteDistrictPaths(mesh,terrain,registration,{level:1040},{source,context,showParcel:false});
+      const deck = mesh.groups.find(group=>group.layer==='Site_District_Pedestrian_Bridge_Decks'), frame = deck?.pick?.finishMap;
+      const vertex = (x,z) => [x,1,z,0,1,0,1,1,1,1];
+      const plank = frame && mappedFinishUV(frame,[...vertex(-6,-2),...vertex(-6,2),...vertex(-5,2)],0);
       return {
         unoutlinedPaving: layer('Paths').solid>0 && layer('Path_Perimeter').lines===0,
         unoutlinedAbutments: layer('Pedestrian_Bridge_Abutments').solid>0 && layer('Pedestrian_Bridge_Abutments').lines===0,
-        retainedDetail: ['Path_Joints','Path_Grain','Pedestrian_Bridge_Rails','Pedestrian_Bridge_Deck_Joints']
-          .every(name=>layer(name).solid>0)
+        retainedDetail: ['Path_Joints','Path_Grain','Pedestrian_Bridge_Rails','Pedestrian_Bridge_Decks']
+          .every(name=>layer(name).solid>0),
+        boardsAcross: deck?.pick?.finishMaterial==='deckTimber' && plank[2]-plank[0]===4 &&
+          plank[3]===plank[1] && plank[4]===plank[2] && plank[5]-plank[3]===1
       };
     }''')
     assert all(outlines.values()), outlines

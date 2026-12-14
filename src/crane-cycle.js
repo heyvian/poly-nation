@@ -7,7 +7,7 @@ const GANTRY_CYCLE_STOP = 8.5;
 const GANTRY_CYCLE_MODULE = 'Crane_Cycle_Module_';
 const GANTRY_CYCLE_GATE = 'Crane_Cycle_Gate_';
 
-function fitCraneExchange(model, plan, context, suspendedDock = false) {
+function fitCraneExchange(model, plan, context) {
   const { crane, moduleBerth: berth, water, terrain, angle: bearing, position, foundation, gantryBoarding } = plan;
   if (!gantryBoarding || crane?.runway !== 'elevated') return null;
   const runway = (plan.runway?.head ?? foundation + crane.groundRail) - foundation,
@@ -64,7 +64,7 @@ function fitCraneExchange(model, plan, context, suspendedDock = false) {
   // Bound the rendered inventory so live views only duplicate a few cassettes.
   const choices = shuffle(byBay.values()).map(options=>shuffle(options)), candidates = [], used = new Set(),
     intersects = (a,b) => trimDrawingFace(a.footprint.map(([x,z])=>[x,0,z]),b.planes).length >= 3;
-  const exchange = { berth, station:gantryBoarding.localAngle, suspendedDock };
+  const exchange = { berth, station:gantryBoarding.localAngle };
   for (const { nearby, ...candidate } of [...choices.map(options=>options[0]),
     ...shuffle(choices.flatMap(options=>options.slice(1)))]) {
     if (candidates.some(({ slot })=>slot.j===candidate.slot.j)) continue;
@@ -92,7 +92,7 @@ function craneExchangePlan(model, stage, presentation = false) {
   const exchange = model.sitePlan?.craneExchange, winter = siteWorkspace.renderConditions().winter;
   if (stage !== 'idle' || !exchange) return null;
   if (presentation)
-    return { ...exchange, suspendedDock:true, carriers: winter || !exchange.berth ? ['blimp'] : ['barge','blimp'] };
+    return { ...exchange, carriers: winter || !exchange.berth ? ['blimp'] : ['barge','blimp'] };
   return !winter && exchange.berth ? exchange : null;
 }
 
@@ -103,27 +103,22 @@ const craneCycleHidden = [0,-800,0,0,1];
 
 function craneCycleTimetable(exchange, crane, model, rounds = 4) {
   const phases = [], refs = new Map(), installed = new Map(), docks = new Map(), kinds = ['solid','lines','glass'],
-    station = exchange.station, outer = crane.liftCenter, berth = exchange.berth, suspendedDock = exchange.suspendedDock,
+    station = exchange.station, outer = crane.liftCenter, berth = exchange.berth,
     carriers = exchange.carriers ?? [berth ? 'barge' : 'blimp'],
     hasBarge = carriers.includes('barge'), hasBlimp = carriers.includes('blimp'),
     cruise = Math.max(crane.head,model.feature.ride?.height ?? 0,model.roofPlan.y)+34,
     rail = craneBoomUnderside(crane,outer), parked = rail-2.78,
-    rig = craneCycleRig(crane), bridgeBack = crane.tower - crane.groundGauge/2 - 0.32,
-    bridgeReach = bridgeBack-crane.dockTip-0.04, bridgePark = craneBoomUnderside(crane,bridgeBack)-2.10,
+    rig = craneCycleRig(crane),
     bargeAt = ([x,z])=>[x,berth.floatLevel-MODULE_FLOAT.freeboard,z,berth.cargoBearing,1],
     cargoAt = ([x,z])=>[x,berth.floatLevel + MODULE_CASSETTE_DEPTH + 0.13,z,berth.cargoBearing,1],
     berthLoad = hasBarge ? cargoAt(berth.localPoint) : null,
     blimpParts = ['blimp-hull','blimp-spreader','blimp-hoist',...Array.from({length:4},(_,i)=>'blimp-pin'+i)];
   let time = 0, angle = station, radius = outer, hook = parked, yaw = station, locked = null, bay = null,
-    grip = 0, guideY = bridgePark, guideReach = CRANE_CYCLE_RETRACTED, operation = 0, carrier = carriers[0];
+    grip = 0, operation = 0, carrier = carriers[0];
   const locations = {};
   refs.set('gantry',craneCyclePose(station,0,0));
   refs.set('trolley',craneCyclePose(0,0,0));
   refs.set('spreader',craneCyclePose(0,0,0));
-  if (!suspendedDock) {
-    refs.set('bridge',craneCyclePose(0,0,0));
-    refs.set('bridgeHead',craneCyclePose(0,0,0));
-  }
   if (hasBarge) {
     refs.set('barge',bargeAt(berth.localPoint));
     locations.barge = bargeAt(berth.localLaunch);
@@ -150,23 +145,19 @@ function craneCycleTimetable(exchange, crane, model, rounds = 4) {
   function snapshot() {
     const head = craneBoomUnderside(crane,radius);
     return { ...locations, gantry:craneCyclePose(angle,0,0),
-      trolley:craneCyclePose(angle,radius,head-0.69), hook:craneCyclePose(angle,radius,hook,yaw,grip),
-      ...(!suspendedDock && {bridge:[...craneCyclePose(angle,bridgeBack,guideY),guideReach],
-        bridgeHead:craneCyclePose(angle,bridgeBack,guideY)}) };
+      trolley:craneCyclePose(angle,radius,head-0.69), hook:craneCyclePose(angle,radius,hook,yaw,grip) };
   }
   let previous = snapshot();
   function step(duration, action, { at = angle, radial = radius, height = hook, heading = yaw,
     cargo, load, hull, airship, sling, slingLocked = false, boarding = false, unload = false, ride = false,
     travel = false, attached = false, docking = false,
-    pins = grip, guideLevel = guideY, guideLength = guideReach } = {}) {
+    pins = grip } = {}) {
     const nextAngle = travel ? at : nearby(at,angle);
     yaw = nearby(heading,nextAngle);
     angle = nextAngle;
     radius = radial;
     hook = height;
     grip = pins;
-    guideY = guideLevel;
-    guideReach = guideLength;
     if (cargo && load) locations[cargo] = load;
     if (hull) locations.barge = bargeAt(hull);
     if (airship) locations['blimp-hull'] = airship;
@@ -184,7 +175,7 @@ function craneCycleTimetable(exchange, crane, model, rounds = 4) {
     const next = snapshot(), changed = Object.keys(next).filter(key=>next[key] !== previous[key] &&
       next[key].some((value,i)=>Math.abs(value-previous[key][i])>1e-8));
     if (duration > 0) phases.push({ start:time,end:time+duration,action,carrier,boarding,unload,ride,travel,locked,bay,cargo,attached,docking,
-      from:previous,to:next,changed,arc:changed.filter(key=>['trolley','hook','bridge','bridgeHead'].includes(key) || attached && key === cargo) });
+      from:previous,to:next,changed,arc:changed.filter(key=>(key === 'trolley' || key === 'hook') || attached && key === cargo) });
     previous = next;
     time += duration;
   }
@@ -197,14 +188,6 @@ function craneCycleTimetable(exchange, crane, model, rounds = 4) {
   const release = (docking = false) => step(1.2,'Retract the chassis pins',{pins:0,docking});
   const loaded = (id,a,r,h,heading,label,secs,docking = false) => {
     step(secs,label,{...visit(a,r,h+rig.pinHeight,heading),cargo:id,load:craneCyclePose(a,r,h,heading),attached:true,docking});
-  };
-  const dockGuides = (y) => {
-    step(5,'Lower the dock transfer carriage',{guideLevel:y-MODULE_CASSETTE_DEPTH-0.08});
-    step(5,'Extend the underfloor guides to the dock',{guideLength:bridgeReach});
-  };
-  const stowGuides = () => {
-    step(4,'Retract the underfloor guides',{guideLength:CRANE_CYCLE_RETRACTED});
-    step(5,'Park the dock transfer carriage',{guideLevel:bridgePark});
   };
   const ground = pad=>craneCyclePose(pad.a,pad.r,pad.base);
   const radialTime = (a,b)=>Math.max(8,angDist(a,b)*outer/3.3);
@@ -274,18 +257,10 @@ function craneCycleTimetable(exchange, crane, model, rounds = 4) {
       step(5,'Raise the empty lifting shoes',visit(incomingPad.a,incomingPad.r,high));
     }
     step(radialTime(angle,pin),'Travel empty to the selected dock',visit(pin,outer,high));
-    if (suspendedDock) {
-      step(7,'Bring the unloaded trolley over the dock',{...visit(pin,centre,high),docking:true});
-      pickup(dock,pin,centre,'Gantry locks the wide hoists to the outgoing chassis',true);
-      loaded(outgoing,pin,outer,y,pin,'Slide the outgoing module out on the gantry hoists',12,true);
-    } else {
-      dockGuides(y);
-      const handoff = craneCyclePose(pin,outer,y);
-      step(9,'Roll the outgoing module out along the dock guides',{cargo:outgoing,load:handoff});
-      pickup(handoff,pin,outer,'Connect to the outgoing module outside the stack');
-    }
+    step(7,'Bring the unloaded trolley over the dock',{...visit(pin,centre,high),docking:true});
+    pickup(dock,pin,centre,'Lock the four hoist pins into the outgoing chassis',true);
+    loaded(outgoing,pin,outer,y,pin,'Withdraw the outgoing module on the gantry hoists',12,true);
     loaded(outgoing,pin,outer,carry,pin,'Lift the outgoing module outside the stack',liftTime(y,carry));
-    if (!suspendedDock) stowGuides();
     loaded(outgoing,outgoingPad.a,outgoingPad.r,carry,outgoingPad.a,'Carry the outgoing module to its crib',
       radialTime(pin,outgoingPad.a));
     loaded(outgoing,outgoingPad.a,outgoingPad.r,outgoingPad.base,outgoingPad.a,
@@ -297,20 +272,11 @@ function craneCycleTimetable(exchange, crane, model, rounds = 4) {
     loaded(incoming,incomingPad.a,incomingPad.r,carry,incomingPad.a,'Lift the incoming module from the ground',
       liftTime(incomingPad.base,carry));
     loaded(incoming,pin,outer,carry,pin,'Carry the incoming module to the vacant dock',radialTime(incomingPad.a,pin));
-    if (suspendedDock) {
-      loaded(incoming,pin,outer,y,pin,'Lower the incoming module to dock level',liftTime(carry,y));
-      loaded(incoming,pin,centre,y,pin,'Slide the incoming module home on the gantry hoists',12,true);
-      release(true);
-      step(5,'Reel in the empty hoists',{...visit(pin,centre,high),docking:true});
-      step(7,'Return the empty trolley above the lift zone',{...visit(pin,outer,high),docking:true});
-    } else {
-      dockGuides(y);
-      loaded(incoming,pin,outer,y,pin,'Lower the incoming module onto the extended guides',liftTime(carry,y));
-      release();
-      step(5,'Raise the lifting shoes clear of the transfer lane',visit(pin,outer,high));
-      step(9,'Roll the incoming module into the vacated dock',{cargo:incoming,load:dock});
-      stowGuides();
-    }
+    loaded(incoming,pin,outer,y,pin,'Lower the incoming module to dock level',liftTime(carry,y));
+    loaded(incoming,pin,centre,y,pin,'Seat the incoming module on the fixed dock',12,true);
+    release(true);
+    step(5,'Reel in the empty hoists',{...visit(pin,centre,high),docking:true});
+    step(7,'Return the empty trolley above the lift zone',{...visit(pin,outer,high),docking:true});
     locked = null;
     locations[gate] = craneCycleHidden;
     previous = snapshot();
@@ -419,7 +385,7 @@ function drawCraneExchange(mesh, model, crane, exchange, paint) {
   const timeline=craneCycleTimetable(exchange,crane,model), { refs }=timeline,
     markPart=(layer,part)=>{mesh.mark(layer);mesh.groups.at(-1).cyclePart=part;},
     first=mesh.groups.length, steel=rgb('#515f56'), timber=rgb('#86674d'), amber=rgb('#d2a46b');
-  drawCraneGantry(mesh,crane,{angle:exchange.station,stage:'idle',boarding:1,exchange:true,suspendedDock:exchange.suspendedDock},paint);
+  drawCraneGantry(mesh,crane,{angle:exchange.station,stage:'idle',boarding:1,exchange:true},paint);
   for (const group of mesh.groups.slice(first)) group.cyclePart='gantry';
   markPart('Crane_Cycle_Trolley','trolley');
   for (const t of [-2.91,2.91]) mesh.box(0,-0.14,t,0.58,0.42,2.75,0,steel,true);
@@ -437,19 +403,6 @@ function drawCraneExchange(mesh, model, crane, exchange, paint) {
     mesh.box(0,0.06,0,0.14,0.10,0.15,0,amber);
     markPart('Crane_Cycle_Chassis_Pin','pin'+i);
     mesh.box(0,-0.052,(i%2 ? 1 : -1)*reach/2,reach,0.104,0.135,0,amber,true);
-  }
-  if (refs.has('bridge')) {
-    markPart('Crane_Cycle_Transfer_Guides','bridge');
-    for (const t of [-1.74,1.74]) {
-      mesh.box(-0.50,-CRANE_CYCLE_GUIDE_DEPTH,t,0.34,0.30,1,0,steel,true);
-      mesh.box(-0.50,-0.035,t,0.18,0.115,1,0,amber);
-      mesh.box(-0.22,-0.39,t,0.50,0.08,0.44,0,steel);
-    }
-    for (const r of [-0.12,-0.33,-0.55,-0.77,-0.97])
-      mesh.box(r,-0.27,0,3.78,0.13,0.022,0,steel);
-    markPart('Crane_Cycle_Transfer_Carriage','bridgeHead');
-    mesh.box(0.98,-0.59,0,5.83,0.45,2.45,0,steel,true);
-    for (const t of [-2.78,2.78]) mesh.box(1.65,-0.62,t,0.31,0.73,0.48,0,amber,true);
   }
   if (refs.has('barge')) {
     const [x,y,z,a]=refs.get('barge');

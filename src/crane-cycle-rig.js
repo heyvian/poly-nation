@@ -1,7 +1,5 @@
 'use strict';
 
-const CRANE_CYCLE_RETRACTED = 1.20;
-const CRANE_CYCLE_GUIDE_DEPTH = 0.33;
 const CRANE_CYCLE_HOIST = { topDrop:1.38, cableTop:-0.08, socketTop:0.12, shoeWidth:0.20 };
 
 function craneCycleRig(crane) {
@@ -23,9 +21,8 @@ function craneCycleRigParts(rig, hook) {
 }
 
 function craneCycleDockClear(model, crane, slot, y, runway) {
-  // The mast carriage stays above the rail and the roller bridge stops at the
-  // ends of the fixed cassette guides. Only the cassette enters the bay.
-  if (y - MODULE_CASSETTE_DEPTH - 0.67 < runway + 0.32) return false;
+  // Leave clearance under the cassette throughout the horizontal dock move.
+  if (y - MODULE_CASSETTE_DEPTH < runway + 0.32) return false;
   const slide = model.feature.slide;
   if (!slide) return true;
   const c = Math.cos(slot.angle), s = Math.sin(slot.angle), reach = slide.tubeRadius + 0.40;

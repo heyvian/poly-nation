@@ -26,7 +26,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-14-grass-cover"
+const SCENE_CACHE_EPOCH = "2026-12-14-dock-and-deck"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -143,7 +143,8 @@ var spawn_yaw := 0.0
 var walking_saved := false
 var frame_layer: CanvasLayer
 var current_quality := 0
-var frame_limit := 30
+var frame_limit := StudioWindow.DEFAULT_FRAME_LIMIT
+var frame_status_elapsed := 0.0
 var display_preferences := ConfigFile.new()
 var background_idle := false
 var render_suspended := false
@@ -172,6 +173,7 @@ func _ready() -> void:
 		_save_display_preferences())
 	ui.frame_limit_selected.connect(func(limit: int):
 		frame_limit = limit
+		display_preferences.set_value("rendering","frame_limit_selected",true)
 		_refresh_window_budget()
 		_save_display_preferences())
 	_load_display_preferences()
@@ -329,7 +331,7 @@ func _make_world() -> void:
 	sun = DirectionalLight3D.new()
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.light_angular_distance = 0.7
+	sun.directional_shadow_blend_splits = true
 	add_child(sun)
 	sun.look_at(Vector3(-0.5, -0.8, -0.3))
 	walker = CharacterBody3D.new()
@@ -369,9 +371,11 @@ func _quality(setting: int) -> void:
 func _load_display_preferences() -> void:
 	display_preferences.load(DISPLAY_PREFERENCES)
 	var quality: Variant = display_preferences.get_value("rendering","quality",0)
-	var limit: Variant = display_preferences.get_value("rendering","frame_limit",30)
+	var limit: Variant = display_preferences.get_value("rendering","frame_limit",StudioWindow.DEFAULT_FRAME_LIMIT)
 	current_quality = clampi(quality,0,2) if quality is int else 0
-	frame_limit = limit if limit is int and limit in StudioWindow.FRAME_LIMITS else 30
+	# Previous Studio builds stored 30 when another display setting was saved.
+	var legacy_default: bool = limit == 30 and not display_preferences.get_value("rendering","frame_limit_selected",false)
+	frame_limit = limit if limit is int and limit in StudioWindow.FRAME_LIMITS and not legacy_default else StudioWindow.DEFAULT_FRAME_LIMIT
 	scene_audio.enabled = display_preferences.get_value("audio","enabled",true) == true
 	ui.set_render_preferences(current_quality,frame_limit)
 
@@ -424,14 +428,14 @@ func _refresh_window_budget() -> void:
 	var window := get_window()
 	var minimized := window.mode == Window.MODE_MINIMIZED
 	var capturing := video.active() or photo.capturing or screenshot_capturing or crit_desk.is_streaming()
-	var idle := DisplayServer.get_name() != "headless" and not capturing and (minimized or not window.has_focus())
-	if idle and not background_idle:
+	var idle := DisplayServer.get_name() != "headless" and not capturing and minimized
+	if dragged and not window.has_focus():
 		dragged = false
 	background_idle = idle
 	var ceiling := mini(frame_limit,BACKGROUND_FPS) if idle else frame_limit
 	if Engine.max_fps != ceiling:
 		Engine.max_fps = ceiling
-	var suspend := idle and minimized
+	var suspend := idle
 	if render_suspended != suspend:
 		render_suspended = suspend
 		RenderingServer.render_loop_enabled = not suspend
@@ -1329,7 +1333,7 @@ func _verify_gantry_exchange() -> bool:
 	var parts := [original,replacement,gate,"barge","trolley","spreader","cable0"]
 	var fitted: bool = exchange.data.has("rig")
 	if fitted:
-		parts.append_array(["bridge","bridgeHead","shoe0","pin0"])
+		parts.append_array(["shoe0","pin0","shoe1","pin1","shoe2","pin2","shoe3","pin3"])
 	for part in parts:
 		if site_motion.parts.get(part,[]).is_empty():
 			_fail("Missing gantry geometry for " + part)
@@ -1344,12 +1348,13 @@ func _verify_gantry_exchange() -> bool:
 	for frame in exchange.data.phases:
 		if int(frame.bay) != int(first.bay) or frame.unload or frame.boarding:
 			continue
-		if fitted and original in frame.changed and not original in frame.arc and float(frame.to.bridge[5]) > 5:
+		if fitted and frame.docking and frame.attached and original in frame.arc:
 			exchange.clock = (float(frame.start)+float(frame.end))*0.5
 			site_motion.advance(0.0)
-			var guide: Transform3D = site_motion.transform_for("bridge")
-			var pin: Transform3D = site_motion.transform_for("pin0")
-			transfer_clear = guide.basis.determinant() > 5.0 and is_equal_approx(pin.basis.determinant(),0.06)
+			transfer_clear = not site_motion.transform_for(original).is_equal_approx(Transform3D.IDENTITY)
+			for i in 4:
+				var pin: Transform3D = site_motion.transform_for("pin"+str(i))
+				transfer_clear = transfer_clear and is_equal_approx(pin.basis.determinant(),1.0)
 		exchange.clock = float(frame.end)-0.001
 		site_motion.advance(0.0)
 		if site_motion.transform_for(replacement).is_equal_approx(Transform3D.IDENTITY) and 			not site_motion.transform_for(original).is_equal_approx(Transform3D.IDENTITY):
@@ -1361,7 +1366,7 @@ func _verify_gantry_exchange() -> bool:
 		_fail("The gantry did not install the replacement module.")
 		return false
 	if not transfer_clear:
-		_fail("The loaded module did not roll with guides extended and chassis pins retracted.")
+		_fail("The loaded module did not leave its dock with all four hoist pins engaged.")
 		return false
 	print("NATIVE_GANTRY automatic module exchange verified")
 	return true
@@ -1893,9 +1898,7 @@ func _apply_sun() -> void:
 	var haze := float(weather.preset.get("haze",0.0))
 	sun.light_color = Color("#fff3e3").lerp(Color("#ffc28a"),warm)
 	sun.light_energy = 1.74*pow(maxf(direction.y,0),0.47)*float(weather.preset.get("sun",1.0))
-	# Use a fixed-width shadow filter for the timelapse. A varying contact
-	# penumbra can leave visible sampling patterns on the distant terrain.
-	sun.light_angular_distance = 0.0 if exchange_shadows else lerpf(.70,3.60,cloud)
+	_update_sun_shadow_softness()
 	sky.ambient_light_energy = lerpf(0.16,0.72,twilight)*float(weather.preset.get("diffuse",1.0))
 	_light_atrium_bounce(direction,cloud)
 	sky.fog_enabled = current_quality>0 or haze>.20
@@ -2177,7 +2180,13 @@ func _apply_shadow_profile() -> void:
 	sun.directional_shadow_max_distance = 175.0 if current_quality == 2 and _live_walk_view() \
 		else [95.0,185.0,350.0][current_quality]
 	sun.shadow_normal_bias = .75 if exchange_shadows else 2.0
-	sun.shadow_blur = 5.0 if exchange_shadows else 1.0
+	sun.shadow_blur = 5.0 if exchange_shadows else 1.35
+	_update_sun_shadow_softness()
+
+func _update_sun_shadow_softness() -> void:
+	# The live fixed-width filter keeps shadow edges stable as thin steelwork moves.
+	var cloud := float(weather.preset.get("clouds",0.0))
+	sun.light_angular_distance = lerpf(.70,3.60,cloud) if photo.active and not exchange_shadows else 0.0
 
 func _prepare_presentation_scene() -> void:
 	if not presentation.active or presentation_loading or design_hash.is_empty():
@@ -2513,6 +2522,12 @@ func _live_walk_view() -> bool:
 
 func _process(delta: float) -> void:
 	_refresh_window_budget()
+	if ui.frame_status.is_visible_in_tree() and not background_idle:
+		frame_status_elapsed += delta
+		if frame_status_elapsed >= 0.5:
+			frame_status_elapsed = 0.0
+			ui.frame_status.text = "%d fps · %.1f ms physics" % [Engine.get_frames_per_second(),
+				1000.0*Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)]
 	if background_idle or photo.review_image != null:
 		if not scene_audio.voices.is_empty():
 			scene_audio.silence()
