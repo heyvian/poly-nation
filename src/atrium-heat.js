@@ -177,7 +177,7 @@ function atriumPipeElbows(points, radius) {
   return path;
 }
 
-function drawAtriumServiceTube(mesh, points, diameter, color, steps = 10, profile = null) {
+function drawAtriumServiceTube(mesh, points, diameter, color, steps = 10, profile = null, smoothSides = false) {
   if (points.length < 2) return;
   let side;
   const radius = diameter / 2, rings = points.map((point,i) => {
@@ -191,9 +191,12 @@ function drawAtriumServiceTube(mesh, points, diameter, color, steps = 10, profil
       return point.map((x,k) => x + radius*(profile?.[i] ?? 1)*(side[k]*Math.cos(angle) + normal[k]*Math.sin(angle)));
     });
   });
+  const normals = smoothSides ? rings.map((ring,i)=>ring.map(point=>unit(sub(point,points[i])))) : null;
   for (let i=1; i<rings.length; i++) for (let j=0; j<steps; j++) {
     const k = (j+1)%steps;
-    mesh.quad(rings[i-1][j],rings[i-1][k],rings[i][k],rings[i][j],color);
+    if (!normals) mesh.quad(rings[i-1][j],rings[i-1][k],rings[i][k],rings[i][j],color);
+    else for (const [row,column] of [[i-1,j],[i-1,k],[i,k],[i-1,j],[i,k],[i,j]])
+      mesh.solid.push(...rings[row][column],...normals[row][column],...color,1);
   }
   for (let j=1; j<steps-1; j++) {
     mesh.tri(rings[0][0],rings[0][j+1],rings[0][j],color);

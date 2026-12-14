@@ -279,10 +279,10 @@ function canalDockStairProfile(risers) {
 
 function planCanalWaterDock(model, plan, banks) {
   const { floor, water, position: [x, z] } = plan,
-    dockLevel = water.level, drop = floor - dockLevel,
+    dockLevel = water.level + CANAL_MOORING_DECK.depth, drop = floor - dockLevel,
     risers = Math.max(1, Math.ceil(drop / 0.172)), {treads,run} = canalDockStairProfile(risers),
     segments = model.greenhouse?.approaches ?? [];
-  if (floor < water.level + 0.20 || run > 23 || !segments.length) return {};
+  if (drop <= 0 || run > 23 || !segments.length) return {};
   const cos = Math.cos(plan.angle), sin = Math.sin(plan.angle),
     localToWorld = ([a, b]) => [x + a * cos - b * sin, z + a * sin + b * cos],
     routes = segments.map(segment => segment.map(localToWorld)),

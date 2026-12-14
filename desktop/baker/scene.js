@@ -158,14 +158,12 @@ function desktopFrameworkBuilding(group) {
 
 function desktopAllocationPart({ layer, presentationProgramme, presentationCassette }) {
   if (presentationCassette) return '';
-  if (presentationProgramme) return presentationProgramme;
-  if (/^(?:Assembly_(?:Exterior_Walls_|Exterior_Slab_Edge$|Lobby_Glazing$|Roof_Deck$|Greenhouse_Glazing$)|Site_Roof_Promenade_Snow$|Site_Firehall_(?:Boat_Floor_Plate|Mouth_Enclosure|Garage_Doors_(?:Open|Closed|Moving)|Workshop_Enclosure)$)/.test(layer))
-    return 'envelope';
-  if (/^(?:Assembly_Greenhouse_Ground$|Atrium_(?:Filter_Bed_Media|Bathing_Pool_Ceramic)$)/.test(layer))
-    return 'rinse';
-  if (/^Site_Firehall_(?:Boat_Garage_Deck_Surface|Workshop_Deck_Surface|Crew_Deck_Surface|Roof_Module_Assembly_)/.test(layer))
-    return 'fire';
-  return '';
+  if (layer === 'Desktop_Allocation_Room') return `room/${presentationProgramme}`;
+  const walls = /^(?:Assembly_(?:Exterior_Walls(?:_|$)|Room_Partitions_|Core_(?:Facade_Lining$|Room_Door|Atrium_Window_|Lift_)|Lift_Core_Shear_Walls_|Lobby_(?:Envelope|Glazing|Auto_Door|Door)$)|Infinite_Rinse_Public_Pathroom_(?:Partitions|Portal)$)/,
+    floors = /^(?:Assembly_(?:Floor_\d+|(?:Exterior|Atrium)_Slab_Edge|Lobby_Galleries|Roof_Deck|Greenhouse_Ground)|Core_L\d+_Room_Floor_Pattern|Circulation_L\d+_(?:Floor_Pattern|Shared_Lobby_Approach)|Roof_(?:Public_Deck|Public_Walking_Loop|Pedestrian_Links|Retail_Floor)|Infinite_Rinse_Public_Pathroom_(?:Floor|Inlay))$/,
+    roof = /^(?:Assembly_Greenhouse_Glazing|Atrium_(?:Insulated_Roof_Panels|Solar_Fins)|Site_Roof_Promenade_Snow)$/,
+    waterfront = /^Site_(?:Canal_Atrium_(?:Floor_Edge|Walk_On_Glass)$|Firehall_(?:(?:Boat_Garage|Workshop|Crew)_Deck_Surface$|Boat_Floor_Plate$|Mouth_Enclosure$|Garage_Doors_|Workshop_Enclosure$))/;
+  return walls.test(layer) || floors.test(layer) || roof.test(layer) || waterfront.test(layer) ? 'envelope' : '';
 }
 
 function desktopScene(meshes, center, finishResolver, live = false, floorSections = []) {
@@ -452,8 +450,8 @@ function desktopLightFields(mesh, live) {
   if (live && lights.some(light => light.footprint)) {
     // Batch the fitted receivers in one visual mesh, outside the budget for shadowed lights.
     mesh.mark('Desktop_Site_Light_Pools', 'Warm light on paths and decks');
-    for (const { footprint, intensity } of lights)
-      if (footprint) drawSiteLightFootprint(mesh, footprint, intensity);
+    for (const { footprint, intensity, colour } of lights)
+      if (footprint) drawSiteLightFootprint(mesh, footprint, intensity, colour ? rgb(colour) : undefined);
   }
   return lights.map(({ footprint, ...light }) => light);
 }

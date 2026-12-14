@@ -50,14 +50,20 @@ function fitSiteRinseParks(plan, registration, paths, blocked) {
               const [a,b,c] = walk[i];
               return Math.abs(y-b)/Math.max(0.001,Math.hypot(x-a,z-c));
             }));
-          choices.push({kind,width,depth,angle,center,bounds,level,link,landing,score,pathGrade});
+          choices.push({kind,width,depth,angle,center,bounds,level,link,landing,score,pathGrade,route,station,side});
         }
       }
     }
     const gentle = choices.filter(({pathGrade})=>pathGrade<=0.050001),
       best = (gentle.length ? gentle : choices).sort((a,b)=>a.score-b.score)[0];
     if (!best) continue;
-    parks.push(best);
+    const { route,station,side,...park } = best, from = Math.max(0,station-18), to = Math.min(route.length,station+18),
+      steps = Math.max(1,Math.ceil(to-from));
+    const promenade = Array.from({length:steps+1},(_,i)=>{
+      const t = i/steps, at = route.at(from+(to-from)*(side > 0 ? t : 1-t));
+      return [at[0],grade(at)+SITE_PATH_SURFACE,at[1]];
+    });
+    parks.push({...park,promenade});
     occupied.push(...[best.bounds,best.link.outline].map(siteDistrictRegion));
   }
   return parks;

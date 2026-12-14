@@ -1,5 +1,30 @@
 # Changelog
 
+## Presentation and waterfront details
+
+- Sweep the seasonal split over the same visitors as the splash court becomes a rink and the bicycle becomes a ski-bike. Stage a seated couple, checkers and passersby in the shared lobby.
+- Cycle the dock study through its fitted generated cassettes with programme colours. Ride the gantry between installs and adjust depth of field on the closing shot.
+- Give Topology a detailed placement flowchart, frame the Materials exterior in its site and link the design reflection to the searchable decision record.
+- Bring dock undersides to the waterline, begin the rescue launch turn earlier and add shielded lights at the ride platforms and under selected coaster spans.
+
+## Studio Allocation and water
+
+- Hide the core walls, slabs and roof surfaces in Allocation. Show colour-coded volumes fitted to the core rooms alongside the modules.
+- Give the Bow and canal continuous ripples that remain visible from the roof and soften at a distance.
+
+## Rounded Studio cattails
+
+- Use finer round profiles and smooth shading on the riverbank in-pipes, splash court heaters and cattail planting in the atrium.
+
+## Seated swing presentation
+
+- Hold the seatmate’s opening look a little longer, then return from the rider ahead for a brief smile. The seatmate braces as the camera looks back down over Poly Nation, with a gradual shift in focus.
+- Keep the seat beside the blonde rider empty in the next gondola.
+
+## Smoother Studio playback in Crit Desk
+
+- Render the live view when the browser needs another frame. Encode stream images on a background thread so slide navigation and camera controls can continue during compression.
+
 ## Large Studio project imports
 
 - Write native geometry in bounded pieces with retries for lost local connections. Open the scene once the geometry and project files are complete.

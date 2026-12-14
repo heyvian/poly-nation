@@ -22,14 +22,30 @@ function siteLightFootprint(target, angle, surface, length, width, accepts = () 
 }
 
 // The beam is represented at its receiving surface. The edge fades to zero.
-function drawSiteLightFootprint(mesh, { center, rings }, opacity) {
-  const amber = [1.18,0.83,0.50], count = rings.length;
+function drawSiteLightFootprint(mesh, { center, rings }, opacity, colour = [1.18,0.83,0.50]) {
+  const count = rings.length;
   for (const [i,[inner,outer]] of rings.entries()) {
     const [next,edge] = rings[(i+1)%count], glow = opacity*0.57;
-    mesh.tri(center,next,inner,amber,mesh.glass,[opacity,glow,glow]);
-    mesh.tri(inner,next,edge,amber,mesh.glass,[glow,glow,0]);
-    mesh.tri(inner,edge,outer,amber,mesh.glass,[glow,0,0]);
+    mesh.tri(center,next,inner,colour,mesh.glass,[opacity,glow,glow]);
+    mesh.tri(inner,next,edge,colour,mesh.glass,[glow,glow,0]);
+    mesh.tri(inner,edge,outer,colour,mesh.glass,[glow,0,0]);
   }
+}
+
+function drawSiteRideDownlight(mesh, position, target, angle, index, {
+  size = .29, length = 1.65, width = .76, intensity = .42, surface, accepts, accent = false
+} = {}) {
+  drawFixedRideMarker(mesh,position,angle,index,size);
+  const footprint = siteLightFootprint(target,angle,surface,length,width,accepts,.016);
+  if (!footprint) return;
+  const colour = accent ? '#ffdbab' : ['#ffd292','#ffc19d','#ffe1b3','#efb3a7'][mod(index,4)],
+    [x,y,z] = position, origin = [x,y-size*.57,z],
+    reach = Math.hypot(x-target[0],y-footprint.center[1],z-target[1]),
+    spotAngle = clamp(Math.atan2(Math.max(width,length),reach)*180/Math.PI,12,48);
+  if (mesh.nativeLights) {
+    mesh.nativeLights.push({position:origin,target:footprint.center,reach:reach+Math.max(0.8,length*.35),
+      intensity,spotAngle,colour,outside:true,accent,footprint});
+  } else drawSiteLightFootprint(mesh,footprint,intensity,rgb(colour));
 }
 
 function drawSiteLightPool(mesh, target, angle, surface, length, width, opacity, accepts) {

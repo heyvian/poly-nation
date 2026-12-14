@@ -42,9 +42,15 @@ func configure(model: Node3D, data: Dictionary, nodes: Dictionary, context: Arra
 	for programme in data.get("palette",[]):
 		var colour := Color(programme.color)
 		palette[programme.id] = colour
-		var rooms := _meshes(allocation.get(programme.id,[]),nodes)
+		var rooms := _meshes(allocation.get("room/"+str(programme.id),[]),nodes)
+		var diagram := not rooms.is_empty()
+		if diagram:
+			for mesh in rooms:
+				mesh.hide()
+		else:
+			rooms = _meshes(allocation.get(programme.id,[]),nodes)
 		if not rooms.is_empty():
-			_core_programmes.append({"nodes":rooms,"colour":colour})
+			_core_programmes.append({"nodes":rooms,"colour":colour,"diagram":diagram})
 			occupied[programme.id] = true
 	for module in data.get("slots",[]):
 		var shell := _meshes(module.shell,nodes)
@@ -69,15 +75,23 @@ func _meshes(ids: Array, nodes: Dictionary) -> Array[MeshInstance3D]:
 	return meshes
 
 func start(animate: bool, parts: Dictionary) -> void:
-	if animate:
-		_ghost_context()
-	else:
-		_fade_meshes(_envelope,.10)
-		for programme in _core_programmes:
-			_colour_meshes(programme.nodes,programme.colour)
 	active = not modules.is_empty() or not animate and not _core_programmes.is_empty()
 	if not active:
 		return
+	if animate:
+		_ghost_context()
+	else:
+		for mesh in _envelope:
+			_hide_for_presentation(mesh)
+		var fins := root.get_node_or_null("AtriumSolarFins") as Node3D
+		if fins != null:
+			_hide_for_presentation(fins)
+		for programme in _core_programmes:
+			if programme.diagram:
+				for mesh: MeshInstance3D in programme.nodes:
+					_visibility[mesh] = mesh.visible
+					mesh.show()
+			_colour_meshes(programme.nodes,programme.colour)
 	# Show the installed originals while the freight sequence is paused.
 	for item in modules:
 		for mesh: MeshInstance3D in item.nodes:
@@ -88,8 +102,7 @@ func start(animate: bool, parts: Dictionary) -> void:
 	for name in parts:
 		if (name.begins_with(EXCHANGE_MODULE_PREFIX) and name.ends_with("_1")) or name.begins_with("Crane_Cycle_Gate_"):
 			for mesh: MeshInstance3D in parts[name]:
-				_visibility[mesh] = mesh.visible
-				mesh.hide()
+				_hide_for_presentation(mesh)
 	if not animate:
 		return
 	var eligible := modules.filter(func(item): return item.has("closure") and not item.shutter.is_empty())
@@ -126,6 +139,10 @@ func start(animate: bool, parts: Dictionary) -> void:
 		for mesh: MeshInstance3D in entry.shutter:
 			_visibility[mesh] = mesh.visible
 		moving.append(entry)
+
+func _hide_for_presentation(node: Node3D) -> void:
+	_visibility[node] = node.visible
+	node.hide()
 
 func step(elapsed: float) -> void:
 	for item in moving:
@@ -212,7 +229,7 @@ func stop() -> void:
 		mesh.material_override = _original_materials[mesh]
 	for mesh: MeshInstance3D in _transforms:
 		mesh.transform = _transforms[mesh]
-	for mesh: MeshInstance3D in _visibility:
+	for mesh: Node3D in _visibility:
 		mesh.visible = _visibility[mesh]
 	_transforms.clear()
 	_visibility.clear()

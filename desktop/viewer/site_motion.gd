@@ -177,8 +177,10 @@ func advance(delta: float, feet := Vector3.INF, run_exchange := true, response_t
 		_set_part("gantry",Transform3D(spin,pivot-spin*pivot))
 	for name in tracks:
 		_set_part(name,_track_pose(name,tracks[name],response_time))
-	if not run_exchange:
-		return
+	if run_exchange:
+		sample_exchange(delta,feet)
+
+func sample_exchange(delta: float, feet: Vector3) -> void:
 	var exchange_parts := exchange.advance(delta,feet)
 	for name in exchange_parts:
 		var next: Transform3D = exchange_parts[name]

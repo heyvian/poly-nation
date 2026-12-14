@@ -173,7 +173,9 @@ func configure(root: Node3D, definitions: Array, seats: Array, site_motion: Site
 					record.stop = "unused"
 				break
 	var poles: Array = life.get("cattailPairs",[])
-	public_activities.configure(root_node,life.get("activities",[]),capacities,project_seed,poles,life.get("winterCourts",[]))
+	public_activities.configure(root_node,life.get("activities",[]),capacities,project_seed,poles,
+		life.get("winterCourts",[]),life.get("encounterLobbies",[]),
+		bool(metadata.get("district",false)) and not is_winter)
 	for pole in poles:
 		bounds = bounds.expand(SiteMotion.point(pole.point))
 	set_human_count(human_limit)
@@ -282,6 +284,7 @@ func _advance_swing_visitors(delta: float, observer: Vector3, people: bool, auth
 	if not authored and "tower-swings" in navigation.ride_stops.values():
 		return _board_tower_swings(delta,observer)
 	var seats := swing.public_seat_frames.size()
+	# Keep the whole gondola ahead reserved so the blonde rider sits alone.
 	var ahead := posmod(swing.seat+swing.direction,swing.gondolas)
 	var capacity := seats-4 if swing.seat >= 0 else seats
 	var signed_up := mini(mini(capacity,swing_roster.size()),roundi(human_limit*.45))
@@ -679,7 +682,7 @@ func _place(actor: Dictionary, delta: float, observer: Vector3, sampled := false
 		return Transform3D(Basis(along,up,along.cross(up)).scaled_local(size),p)
 	return Transform3D(Basis(Vector3.UP,-heading).scaled_local(size),p)
 
-func _advance_passengers(delta: float, observer: Vector3, people: bool, show_companions: bool, sampled: bool, expression_time: float) -> Dictionary:
+func _advance_passengers(delta: float, observer: Vector3, people: bool, show_companions: bool, sampled: bool, seatmate_sample: float) -> Dictionary:
 	var riding := {}
 	var queues := {}
 	for record in passengers:
@@ -747,8 +750,9 @@ func _advance_passengers(delta: float, observer: Vector3, people: bool, show_com
 		var previous: Vector3 = record.previous
 		var trail := Figures.motion_trail(frame.origin-previous,delta) if previous.is_finite() and not show_companions else Vector3.ZERO
 		record.previous = frame.origin
-		var seated_time := expression_time if expression_time >= 0.0 else swing.seated_seconds()
-		var sample_time := Figures.seatmate_sample_time(seated_time,swing.clock,swing.brace_start) if i == 0 else 0.0
+		var sample_time := seatmate_sample
+		if i == 0 and sample_time < 0.0:
+			sample_time = Figures.seatmate_sample_time(swing.seated_seconds(),swing.clock,swing.brace_start)
 		figures.draw(record.cast,frame,Figures.swing_pose(swing.clock,swing.companion_wind,i,sample_time),trail,Color.WHITE)
 	return riding
 
@@ -766,7 +770,7 @@ func visitors_near(point: Vector3, forward: Vector3, reach: float) -> bool:
 					return true
 	return false
 
-func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, sample_time := -1.0, show_companions := false, expression_time := -1.0) -> void:
+func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, sample_time := -1.0, show_companions := false, seatmate_sample := -1.0) -> void:
 	var sampled := sample_time >= 0.0
 	time = sample_time if sampled else time+delta
 	figures.begin_frame(show_companions)
@@ -782,7 +786,7 @@ func advance(delta: float, observer: Vector3, people: bool, wildlife: bool, samp
 				var frame := Transform3D(Basis(Vector3.UP,-float(member.heading)).scaled_local(look.size),p)
 				var pose := figures.casual_walk_pose(look.cast,member.travel,look.size.x) if member.walking else 37.0
 				figures.draw(look.cast,frame,pose,Vector3.ZERO,look.colour,p.distance_squared_to(observer)>1600.0)
-	var riding := _advance_passengers(delta,observer,people,show_companions,sampled,expression_time)
+	var riding := _advance_passengers(delta,observer,people,show_companions,sampled,seatmate_sample)
 	riding.merge(_advance_swing_visitors(delta,observer,people,sampled or show_companions))
 	riding_count = riding.size()
 	if not sampled and people:

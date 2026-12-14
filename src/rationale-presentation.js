@@ -209,6 +209,12 @@ function studioRationaleDeck(scene, site, allocationChart, firehallChart, dockPl
       if (node.matches('.dr-evidence-links')) return [{kind:'evidence',title:content(node.querySelector('h3')),
         items:[...node.querySelectorAll('ul>li')].map(row=>({...item(row),image:evidence.get(item(row).href)}))}];
       if (node.matches('h2,button,nav,script,input,dialog,.dr-section-heading,.dr-kicker,.dr-lead')) return [];
+      const presentationLink = tag === 'p' && node.querySelector(':scope > a[data-presentation-link]');
+      if (presentationLink) {
+        const href = presentationLink.getAttribute('href');
+        return [{kind:'link',text:content(presentationLink),href:href.startsWith('assets/') ? href :
+          new URL(href,'https://heyvian.github.io/poly-nation/').href}];
+      }
       if (['h3','h4','summary','p','dt','dd','figcaption','blockquote'].includes(tag)) {
         const value = content(node);
         return value ? [{kind:['h3','h4','summary','dt'].includes(tag) ? 'heading' : 'body',text:value}] : [];

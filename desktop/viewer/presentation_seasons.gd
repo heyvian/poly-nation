@@ -4,6 +4,9 @@ extends Control
 const SUMMER := 1 << 18
 const WINTER := 1 << 19
 const CUT := preload("res://presentation_season_cut.gdshader")
+const SWEEP_SECONDS := 11.0
+const END_HOLD := 1.2
+const SLICE_WIDTH_STEP := 96.0
 var cameras: Array[Camera3D] = []
 var panes: Array[SubViewport] = []
 var pictures: Array[TextureRect] = []
@@ -14,7 +17,11 @@ var layer_changes := {}
 var visibility_changes := {}
 var cut_position := .5
 var cut_angle := 0.0
+var auto_sweep := true
+var sweep_time := 0.0
+var visible_position := .5
 var laid_out := Vector2i.ZERO
+var streamed := false
 
 
 func build(stage: Control, source: SubViewport) -> void:
@@ -79,8 +86,9 @@ func start(summer: Node3D, winter: Node3D) -> void:
 	for pane in panes:
 		pane.scaling_3d_mode = base.scaling_3d_mode
 		pane.scaling_3d_scale = minf(.90,base.scaling_3d_scale)
-		pane.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		pane.render_target_update_mode = SubViewport.UPDATE_DISABLED if streamed else SubViewport.UPDATE_ALWAYS
 	laid_out = Vector2i.ZERO
+	sweep_time = 0.0
 	show()
 
 
@@ -98,42 +106,71 @@ func stop() -> void:
 			node.visible = visibility_changes[node]
 	layer_changes.clear()
 	visibility_changes.clear()
-	base.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	base.render_target_update_mode = SubViewport.UPDATE_DISABLED if streamed else SubViewport.UPDATE_ALWAYS
+
+func set_streamed(enabled: bool) -> void:
+	streamed = enabled
+	if visible:
+		for pane in panes:
+			pane.render_target_update_mode = SubViewport.UPDATE_DISABLED if enabled else SubViewport.UPDATE_ALWAYS
+
+func request_stream_frame() -> void:
+	for pane in panes:
+		pane.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func set_cut(position_fraction: float, angle: float) -> void:
 	cut_position = position_fraction
 	cut_angle = angle
 	laid_out = Vector2i.ZERO
 
+func set_auto_sweep(enabled: bool) -> void:
+	if enabled and not auto_sweep:
+		sweep_time = 0.0
+	auto_sweep = enabled
+	laid_out = Vector2i.ZERO
+
 func _layout_slices() -> void:
 	laid_out = base.size
 	var width := float(laid_out.x)
 	var height := float(laid_out.y)
-	var pivot := width*cut_position
 	var reach := tan(deg_to_rad(cut_angle))*height*.5
+	visible_position = cut_position
+	if auto_sweep:
+		var leg := SWEEP_SECONDS+END_HOLD
+		var phase := fposmod(sweep_time,2.0*leg)
+		var t := smoothstep(0.0,SWEEP_SECONDS,fposmod(phase,leg))
+		var overrun := absf(reach)/width+.012
+		visible_position = lerpf(1.0+overrun,-overrun,t if phase < leg else 1.0-t)
+	var pivot := width*visible_position
 	var cut_x := Vector2(pivot-reach,pivot+reach)
-	# Only the bounding rectangles overlap. A vertical divider uses one frame's pixels.
-	var summer_end := clampi(ceili(maxf(cut_x.x,cut_x.y)),2,laid_out.x)
-	var winter_start := clampi(floori(minf(cut_x.x,cut_x.y)),0,laid_out.x-2)
+	# Quantize the render targets during the sweep. The divider still moves at full resolution.
+	var step := SLICE_WIDTH_STEP if auto_sweep else 1.0
+	var summer_end := clampi(int(ceilf(maxf(cut_x.x,cut_x.y)/step)*step),2,laid_out.x)
+	var winter_start := clampi(int(floorf(minf(cut_x.x,cut_x.y)/step)*step),0,laid_out.x-2)
 	for index in pictures.size():
 		var picture := pictures[index]
 		var start := 0 if index == 0 else winter_start
 		var end := summer_end if index == 0 else laid_out.x
 		picture.position = Vector2(start,0)
 		picture.size = Vector2(end-start,height)
-		panes[index].size = Vector2i(end-start,laid_out.y)
+		var target := Vector2i(end-start,laid_out.y)
+		if panes[index].size != target:
+			panes[index].size = target
 		picture.material.set_shader_parameter("slice_x",Vector2(start,end))
 		picture.material.set_shader_parameter("cut_x",cut_x)
 		var tag := tags[index]
 		var tag_x := 12.0 if index == 0 else width-tag.get_combined_minimum_size().x-12.0
 		var bottom_fits := cut_x.y > tag_x+tag.get_combined_minimum_size().x+8.0 if index == 0 else cut_x.y < tag_x-8.0
+		var top_fits := cut_x.x > tag_x+tag.get_combined_minimum_size().x+8.0 if index == 0 else cut_x.x < tag_x-8.0
+		tag.visible = bottom_fits or top_fits
 		tag.position = Vector2(tag_x,height-28.0 if bottom_fits else 12.0)
 	divider.points = PackedVector2Array([Vector2(cut_x.x,0),Vector2(cut_x.y,height)])
 
-func frame(source: Camera3D) -> void:
+func frame(source: Camera3D, delta := 0.0) -> void:
 	if not visible or base.size.x < 4 or base.size.y < 2:
 		return
-	if laid_out != base.size:
+	sweep_time += delta if auto_sweep else 0.0
+	if laid_out != base.size or auto_sweep and delta > 0.0:
 		_layout_slices()
 	var span := 2.0*source.near*tan(deg_to_rad(source.fov)*.5)
 	var height := maxf(1.0,base.size.y)

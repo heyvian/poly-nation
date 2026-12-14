@@ -161,8 +161,8 @@ function desktopRideMotion({ mesh, motion, placed }, graph, point, authored) {
   const cycle = exchange ? { duration:exchange.duration, pivot:point([0,0,0]), bearing:placed.sitePlan.angle,
     refs:Object.fromEntries(exchange.refs), docks:Object.fromEntries(exchange.docks), rig:exchange.rig,
     time:authored.workspaces?.craneMotion?.exchangeTime ?? 0,
-    phases:exchange.phases.map(({ start,end,from,to,arc,boarding,unload,bay,changed,action,carrier,docking,cargo,attached }) =>
-      ({ start,end,from,to,arc,boarding,unload,bay,changed,action,carrier,docking,cargo,attached }))
+    phases:exchange.phases.map(({ start,end,from,to,arc,boarding,unload,bay,changed,action,carrier,docking,cargo,attached,ride,travel }) =>
+      ({ start,end,from,to,arc,boarding,unload,bay,changed,action,carrier,docking,cargo,attached,ride,travel }))
   } : null;
   return { tracks, rides, ...(cycle && { exchange:cycle }) };
 }
@@ -664,18 +664,25 @@ function desktopPeople(scene, graph, point, ground, wildlife, perches) {
 function desktopLife(scene, graph, point, authored, ground) {
   const courts = (scene.placed.sitePlan?.rinseParks ?? []).map(park => {
     const rink = park.kind === 'splash', [x,z] = siteLine(park.center,park.angle,rink ? -3.2 : .55)(0);
-    return { rink, point:[x,park.level+(rink ? .045 : .072),z], bearing:park.angle };
+    return { rink, point:[x,park.level+(rink ? .045 : .072),z], bearing:park.angle,
+      ...(rink && { promenade:park.promenade.map(desktopCoordinates) }) };
   });
   const transport = desktopRideMotion(scene,graph,point,authored), activities = desktopPublicActivities(scene,ground);
   const atrium = atriumWildlifeLayout(scene.placed),
     place = p=>desktopCoordinates(point(p)), indices = new Map(atrium?.perches.map((perch,i)=>[perch,i])),
     perches = atrium?.perches.map(perch=>({point:place(perch.p),kind:perch.kind,
       options:atriumPerchDepartures(atrium,perch).map(({to,path})=>({to:indices.get(to),path:path.map(place)}))})) ?? [];
+  const encounterLobbies = scene.placed.circulation.hubs.filter(hub=>hub.layout).map(hub=>{
+    const y = buildStorey(scene.placed,hub.f).base+.006;
+    const { passage,tableRadius,couchInner,arch } = hub.layout;
+    return { point:place(sharedLobbyPoint(hub,0,0,y)), along:place(sharedLobbyPoint(hub,1,0,y)),
+      passage,tableRadius,couchInner,arch };
+  });
   return { ...transport, actors: desktopPeople(scene,graph,point,ground,atrium,perches),
-    wildlifePerches:perches,
+    wildlifePerches:perches, encounterLobbies,
     activities, cattailPairs:desktopCattailPairs(scene,ground),
     navigation:desktopCrowdNavigation(scene,graph,point,ground,transport.rides,activities),
-    ...(scene.conditions.winter && {winterCourts:courts}) };
+    winterCourts:courts };
 }
 
 function desktopCattailPairs({placed}, ground) {

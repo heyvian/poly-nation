@@ -32,6 +32,11 @@ var sheet: PanelContainer
 var live_column: VBoxContainer
 var playback_panel: PanelContainer
 var closing_menu: MenuButton
+var closing_focus_panel: PanelContainer
+var closing_focus_amount: HSlider
+var closing_lens := CameraAttributesPractical.new()
+var closing_subject := Vector3.ZERO
+var closing_extent := 48.0
 var panel_motion: Tween
 var panel_reveal := 0.0
 var deck := Graphics.new()
@@ -83,6 +88,7 @@ var replay: Button
 var adjust_split: Button
 var split_controls: HFlowContainer
 var split_position: HSlider
+var split_auto: CheckBox
 var split_angle: HSlider
 var programme_legend: HFlowContainer
 var exchange_tags: Array[Label] = []
@@ -282,11 +288,17 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	split_controls = HFlowContainer.new()
 	split_controls.add_theme_constant_override("h_separation",12)
 	lower_rows.add_child(split_controls)
+	split_auto = CheckBox.new()
+	split_auto.text = "Auto sweep"
+	split_auto.button_pressed = true
+	split_auto.toggled.connect(season_split.set_auto_sweep)
+	split_controls.add_child(split_auto)
 	split_position = _split_slider("Position",8.0,92.0,50.0)
 	split_angle = _split_slider("Angle",-35.0,35.0,0.0)
 	var reset_split: Button = ui.button("Reset split",func():
 		split_position.set_value_no_signal(50.0)
 		split_angle.set_value_no_signal(0.0)
+		split_auto.button_pressed = true
 		season_split.set_cut(.5,0.0))
 	_style_control(reset_split)
 	split_controls.add_child(reset_split)
@@ -356,10 +368,33 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	closing_menu.offset_right = -12
 	closing_menu.offset_bottom = -12
 	var closing_actions := closing_menu.get_popup()
-	for action in ["Previous slide","Edit presentation","Export web views","Full screen","Exit presentation"]:
+	for action in ["Previous slide","Edit presentation","Export web views","Full screen","Exit presentation","Depth of field"]:
 		closing_actions.add_item(action)
 	closing_actions.id_pressed.connect(_closing_action)
 	closing_menu.hide()
+	closing_focus_panel = PanelContainer.new()
+	closing_focus_panel.add_theme_stylebox_override("panel",Graphics.panel(Graphics.PAPER,10))
+	screen.add_child(closing_focus_panel)
+	closing_focus_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT,Control.PRESET_MODE_MINSIZE,14)
+	closing_focus_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	closing_focus_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	closing_focus_panel.offset_right = -12
+	closing_focus_panel.offset_bottom = -65
+	var focus_row := HBoxContainer.new()
+	focus_row.add_theme_constant_override("separation",12)
+	closing_focus_panel.add_child(focus_row)
+	var focus_label := _label("Depth of field",14,INK)
+	focus_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	focus_row.add_child(focus_label)
+	closing_focus_amount = HSlider.new()
+	closing_focus_amount.custom_minimum_size = Vector2(140,24)
+	closing_focus_amount.max_value = 100.0
+	closing_focus_amount.value = 35.0
+	closing_focus_amount.accessibility_name = "Closing shot depth of field"
+	closing_focus_amount.tooltip_text = "0 keeps the whole frame sharp."
+	closing_focus_amount.value_changed.connect(func(_value: float): _focus_closing_shot())
+	focus_row.add_child(closing_focus_amount)
+	closing_focus_panel.hide()
 	screen.resized.connect(func(): _reveal_panel(panel_reveal))
 	_sync_edit_controls()
 	view_hint = PanelContainer.new()
@@ -429,6 +464,7 @@ func _closing_action(action: int) -> void:
 		2: web_views_requested.emit(web_view_settings())
 		3: fullscreen_requested.emit()
 		4: close()
+		5: closing_focus_panel.visible = not closing_focus_panel.visible
 
 func _reveal_panel(value: float) -> void:
 	panel_reveal = value
@@ -448,6 +484,8 @@ func _closing_layout(closing: bool, animate: bool) -> void:
 	if panel_motion and panel_motion.is_valid():
 		panel_motion.kill()
 	playback_panel.visible = not closing
+	if not closing:
+		closing_focus_panel.hide()
 	var reveal := 1.0 if closing else 0.0
 	if not animate or is_equal_approx(panel_reveal,reveal):
 		_reveal_panel(reveal)
@@ -493,6 +531,8 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 			_refresh_atrium_sections(slides[index])
 		elif slides[index].id == "dr05":
 			_refresh_public_route(slides[index])
+		elif slides[index].id == "dr03":
+			_refresh_topology_figure(slides[index])
 		elif slides[index].id == "dr06":
 			_refresh_play_figure(slides[index])
 		elif slides[index].id == "drParcel4":
@@ -503,6 +543,10 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 			_refresh_firehall_figure(slides[index])
 		elif slides[index].id == "drStructure":
 			_pair_dock_drawings(slides[index])
+		elif slides[index].id == "dr11":
+			_refresh_materials_figure(slides[index])
+		elif slides[index].id == "drEvolution":
+			_refresh_design_record(slides[index])
 		_add_live_views(slides[index],has_swing,district,has_exchange,winter)
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == selected:
@@ -559,7 +603,7 @@ func _refresh_firehall_figure(slide: Dictionary) -> void:
 	slide.blocks = [
 		{"kind":"figure","image":"assets/rationale/firehall-access-and-launch.webp",
 			"description":"North-up plan showing the Marine Firehall, the enclosed crew link, the maintenance quay, the covered slips and the eastbound departure.",
-			"text":"The crew approach meets the boats at the maintenance quay. The rescue craft clears the slip before turning east.",
+			"text":"The crew approach meets the boats at the maintenance quay. The rescue craft banks east as it leaves the covered slip.",
 			"credit":"Variation 609 · fitted to the supplied project at 104° in Parcel 4."},
 		{"kind":"heading","text":"Crew access"},
 		{"kind":"body","text":"The enclosed link takes crews directly from the ring to the dry work area. The working quay runs along the slips at water level."},
@@ -578,6 +622,38 @@ func _pair_dock_drawings(slide: Dictionary) -> void:
 			"text":"A different programme uses the same dock opening and collar.",
 			"credit":"Variation 609 · Daycare at level 6, bay 11."}]}
 	slide.blocks.insert(index+1,{"kind":"body","text":"1 Permanent ring · 2 Dock threshold · 3 Removable bay"})
+
+func _refresh_materials_figure(slide: Dictionary) -> void:
+	if not slide.blocks.is_empty() and slide.blocks[0].kind == "comparison":
+		slide.blocks[0] = {"kind":"figure","image":"assets/rationale/materials-industrial-edge.webp",
+			"description":"Poly Nation among the West Village paths, with a gantry track in the foreground and varied modules above the landscape.",
+			"text":"Mixed module skins and exposed steel give the ring its industrial character above the West Village paths.",
+			"credit":"Variation 609 · Parcel 4."}
+
+func _refresh_topology_figure(slide: Dictionary) -> void:
+	if not slide.blocks.any(func(block: Dictionary): return block.get("image") == "assets/rationale/programme-topology.webp"):
+		return
+	slide.title = "How managers decide where a module goes."
+	slide.lead = "Check which bays can take the module, then compare how each available bay would place it beside the other programmes."
+	slide.blocks = [
+		{"kind":"figure","image":"assets/rationale/module-placement-flow.webp",
+			"description":"Follow the inventory, clearance gates, Firehall stacking rules, relationship settings and review of conflicts.",
+			"text":"Follow the clearance checks, programme rules and relationship settings through to a placement decision."},
+		{"kind":"link","text":"Open the full placement diagram",
+			"href":"assets/rationale/module-placement-flow.svg"}]
+
+func _refresh_design_record(slide: Dictionary) -> void:
+	if slide.blocks.any(func(block: Dictionary): return block.kind == "link"):
+		return
+	slide.title = "The design has a history I can return to."
+	slide.lead = "I kept a record of Poly Nation’s design decisions as the building, site and landscape changed. I can follow the reasoning back to an early sketch, compare what changed, and pick up an earlier option when a new question comes up."
+	slide.blocks = [
+		{"kind":"link","text":"Open the illustrated design record","href":"https://heyvian.github.io/poly-nation/Design_Record.html"},
+		{"kind":"comparison","items":[
+			{"kind":"figure","image":"assets/rationale/phase-two-site.webp","text":"The early canal plan held two linked clusters."},
+			{"kind":"figure","image":"assets/rationale/assembly-axo.webp","text":"The studies separated the permanent ring from the modules it could exchange."},
+			{"kind":"figure","image":"assets/rationale/current-site.webp","text":"The Parcel 4 model brought the building, gantry and public landscape together."}]}
+	]
 
 func _refresh_atrium_sections(slide: Dictionary) -> void:
 	# Replace the old illustration and narration in cached decks while keeping their fitted shots.
@@ -703,7 +779,7 @@ func _add_live_views(slide: Dictionary, has_swing: bool, district: bool, has_exc
 			if has_exchange:
 				_add_look(views,base,"Module exchange · seasonal timelapse",
 					{"kind":"gantry","season":"winter" if winter else "summer","weather":"clear","minute":540},true)
-				slide.blocks.push_front({"kind":"body","text":"Two summer deliveries alternate between barge and blimp, followed by a winter blimp exchange. Each exchange represents 2½ modeled hours in 24 seconds. The season and weather change as the sequence repeats."})
+				slide.blocks.push_front({"kind":"body","text":"Two summer deliveries alternate between barge and blimp, followed by a winter blimp exchange. Each exchange shows 2½ modeled hours in 24 seconds. Between installs, the view takes a lap aboard the gantry."})
 
 func _add_look(views: Array, base: Dictionary, label: String, conditions: Dictionary, primary := false) -> void:
 	var shot := base.duplicate()
@@ -721,9 +797,18 @@ func set_crit_handoff(enabled: bool) -> void:
 
 func set_crit_stream(enabled: bool) -> void:
 	browser_playback = enabled
+	season_split.set_streamed(enabled)
+	if active and not season_split.visible and not holding_view:
+		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED if enabled else SubViewport.UPDATE_ALWAYS
 	fullscreen_button.visible = not enabled
 	closing_menu.get_popup().set_item_disabled(3,enabled)
 	_reveal_panel(panel_reveal)
+
+func request_stream_frame() -> void:
+	if season_split.visible:
+		season_split.request_stream_frame()
+	elif not holding_view:
+		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _sync_navigation() -> void:
 	previous.disabled = current == 0
@@ -791,7 +876,10 @@ func handle(event: InputEvent) -> void:
 		return
 	match event.keycode:
 		KEY_ESCAPE:
-			close()
+			if closing_focus_panel.visible:
+				closing_focus_panel.hide()
+			else:
+				close()
 		KEY_LEFT, KEY_PAGEUP:
 			_navigate(current-1)
 		KEY_RIGHT, KEY_PAGEDOWN:
@@ -806,16 +894,17 @@ func handle(event: InputEvent) -> void:
 
 func update(delta := 0.0) -> void:
 	if closing_menu.visible:
-		var show_controls := editing_presentation or closing_menu.has_focus() or closing_menu.get_popup().visible or \
+		var show_controls := editing_presentation or closing_focus_panel.visible or closing_menu.has_focus() or closing_menu.get_popup().visible or \
 			closing_menu.get_global_rect().grow(13.0).has_point(screen.get_global_mouse_position())
 		closing_menu.modulate.a = 1.0 if show_controls else 0.0
+	_focus_closing_shot()
 	if editing_view and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and get_window().has_focus():
 		flight.fly(camera,delta,Drone.controls(),Input.is_physical_key_pressed(KEY_SHIFT))
 	if seated and not flying and not editing_view and get_window().has_focus():
 		var turn := int(Input.is_physical_key_pressed(KEY_D))-int(Input.is_physical_key_pressed(KEY_A))
 		if turn != 0:
 			_look_seated(Vector2(turn*delta*1.22,0))
-	season_split.frame(camera)
+	season_split.frame(camera,delta)
 	if marker.visible:
 		var target: Vector3 = pose.target
 		marker.position = camera.unproject_position(target) - marker.size*.5
@@ -849,6 +938,25 @@ func _handle_seated(event: InputEvent) -> bool:
 func _look_seated(change: Vector2) -> void:
 	manual_look = true
 	head = (head+change).clamp(Vector2(-1.7,-.90),Vector2(1.7,.75))
+
+func _focus_closing_shot() -> void:
+	if not active or slides[current].id != "drClosing":
+		return
+	var strength := closing_focus_amount.value*.0031
+	var depth := (closing_subject-camera.global_position).dot(-camera.global_basis.z)
+	if strength <= 0.0 or depth <= 4.0:
+		camera.attributes = null
+		return
+	var sharp := minf(closing_extent*.77,depth*.63)
+	closing_lens.dof_blur_near_enabled = true
+	closing_lens.dof_blur_far_enabled = true
+	closing_lens.dof_blur_near_distance = depth-sharp
+	closing_lens.dof_blur_far_distance = depth+sharp
+	closing_lens.dof_blur_near_transition = maxf(7.0,sharp*.68)
+	closing_lens.dof_blur_far_transition = maxf(22.0,sharp*1.75)
+	closing_lens.dof_blur_amount = strength
+	if camera.attributes != closing_lens:
+		camera.attributes = closing_lens
 
 func reset_playback_camera() -> void:
 	seated = false
@@ -912,7 +1020,9 @@ func set_playback_status(text: String, can_replay := false) -> void:
 
 func _split_slider(title: String, minimum: float, maximum: float, initial: float) -> HSlider:
 	var row := HBoxContainer.new()
-	row.add_child(_label(title,13,INK))
+	var label := _label(title,13,INK)
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	row.add_child(label)
 	var slider := HSlider.new()
 	slider.accessibility_name = title + " of seasonal split"
 	slider.min_value = minimum
@@ -920,7 +1030,10 @@ func _split_slider(title: String, minimum: float, maximum: float, initial: float
 	slider.step = 1.0
 	slider.value = initial
 	slider.custom_minimum_size = Vector2(104,28)
-	slider.value_changed.connect(func(_value: float): season_split.set_cut(split_position.value/100.0,split_angle.value))
+	slider.value_changed.connect(func(_value: float):
+		if slider == split_position:
+			split_auto.button_pressed = false
+		season_split.set_cut(split_position.value/100.0,split_angle.value))
 	row.add_child(slider)
 	split_controls.add_child(row)
 	return slider
@@ -930,7 +1043,10 @@ func hold_view_while_loading(waiting: bool) -> void:
 	if holding_view == hold:
 		return
 	holding_view = hold
-	viewport.render_target_update_mode = SubViewport.UPDATE_ONCE if hold else SubViewport.UPDATE_ALWAYS
+	if hold:
+		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	elif not season_split.visible:
+		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED if browser_playback else SubViewport.UPDATE_ALWAYS
 
 func _style_control(control: Control) -> void:
 	control.add_theme_color_override("font_focus_color",INK)
@@ -1354,7 +1470,10 @@ func _commit_pose(destination: Dictionary) -> void:
 		look["module_colours"] = true
 	elif slides[current].id == "dr01":
 		look["kind"] = "framework"
+	elif slides[current].id == "dr08":
+		look["lobby_encounters"] = true
 	shot_selected.emit(look)
+	_focus_closing_shot()
 
 func _eye(frame: Dictionary) -> Vector3:
 	var heading: Vector2 = frame.heading

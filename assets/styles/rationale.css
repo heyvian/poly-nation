@@ -345,3 +345,30 @@
   opacity: 0;
   pointer-events: none;
 }
+
+#drEvolution .dr-record-link {
+  display: inline-block;
+  padding: .5em .85em;
+  border: 1px solid #9db19f;
+  border-radius: 5px;
+  background: #f8fbf5;
+  color: #294e40;
+  font-weight: 650;
+}
+#drEvolution h1 {
+  font-size: clamp(32px, 5vw, 54px);
+  line-height: 1.1;
+  letter-spacing: -.04em;
+  margin: .2em 0 .35em;
+}
+#drDecisionSearch {
+  min-width: min(230px, 100%);
+  padding: 7px 9px;
+  border: 1px solid #9db19f;
+  border-radius: 4px;
+  background: #fffefa;
+  font: inherit;
+}
+.dr-record-stage[hidden], .dr-decision-entry[hidden] {
+  display: none;
+}

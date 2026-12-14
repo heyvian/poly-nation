@@ -36,13 +36,27 @@ vec2 current_at(vec3 point, bool river) {
 	return vec2(axis.x*down.x-axis.y*down.y,axis.y*down.x+axis.x*down.y) * (river ? 1.85 : 0.43);
 }
 
-vec3 water_pattern(vec2 uv, vec2 velocity) {
-	// Restart two offset samples out of phase so a long shot does not stretch the grain.
-	float phase = fract(studio_seconds/7.0);
-	vec2 travel = velocity * (7.0/finish.x);
-	vec3 a = texture(finish_maps,vec3(uv-travel*phase,8.0)).rgb;
-	vec3 b = texture(finish_maps,vec3(uv-travel*fract(phase+0.5),8.0)).rgb;
-	return mix(a,b,abs(phase*2.0-1.0));
+float water_ripple(vec2 point, vec2 wave, float rate) {
+	float phase = dot(point,wave);
+	// Attenuate a ripple as its wavelength approaches the pixel footprint.
+	return sin(phase-studio_seconds*rate) * (1.0-smoothstep(0.55,3.0,fwidth(phase)));
+}
+
+vec3 water_pattern(vec2 point, vec2 velocity) {
+	// A small continuous drift follows the fitted current without stretching a tiled texture.
+	vec2 warp = vec2(sin(dot(point,vec2(0.16,0.097)) + studio_seconds*0.19),
+		cos(dot(point,vec2(-0.082,0.176)) - studio_seconds*0.23));
+	warp += 0.48*vec2(sin(dot(point,vec2(-0.25,0.21))),cos(dot(point,vec2(0.197,0.26))));
+	vec2 ripple_point = point + 1.45*warp + velocity*0.24*sin(dot(point,vec2(0.052,-0.038)) + studio_seconds*0.81);
+	float wind = clamp(studio_wind,0.0,1.0);
+	float swell = water_ripple(ripple_point,vec2(1.34,1.12),1.25);
+	float crossing = water_ripple(ripple_point,vec2(-2.76,2.18),1.59);
+	float chop = water_ripple(ripple_point,vec2(5.74,2.93),2.04);
+	float detail = water_ripple(ripple_point,vec2(-9.8,7.11),2.83);
+	float crossing_weight = 0.69 + 0.31*warp.x;
+	float height = 0.5 + 0.18*swell + 0.13*crossing_weight*crossing + mix(0.055,0.12,wind)*chop + 0.034*detail;
+	float tone = 0.5 + 0.058*swell + 0.045*crossing_weight*crossing + 0.039*chop + 0.017*detail;
+	return vec3(tone,height,0.5 + 0.085*crossing + 0.06*chop);
 }
 
 vec3 joinery_pattern(vec2 uv, vec3 point) {
@@ -79,7 +93,7 @@ void fragment() {
 		bool water = family == 8 || family == 29;
 		vec3 grain;
 		if (water) {
-			grain = water_pattern(material_uv,current_at(surface_point,family == 29));
+			grain = water_pattern(surface_point.xz,current_at(surface_point,family == 29));
 		} else if (family == 46) {
 			grain = joinery_pattern(material_uv,surface_point);
 		} else {
@@ -122,12 +136,9 @@ void fragment() {
 			}
 			highlight = highlight * (1.0-smoothstep(28.0,140.0,range)*0.78) + (patch-0.5)*0.62;
 		} else if (water) {
-			vec2 gust = vec2(.84,.37)*max(0.,studio_wind-.24)*studio_seconds*.09/finish.x;
-			float cross_wave = texture(finish_maps,vec3(material_uv.yx*0.63 + gust,8.0)).g;
-			height = grain.g * 0.83 + cross_wave * 0.17;
-			highlight = (grain.r - 0.5) * 0.44;
+			highlight = (grain.r - 0.5) * 0.70;
 			tint *= vec3(0.92, 1.04, 1.06);
-			close = max(0.45, close);
+			close = max(0.64, close);
 		} else if (family == 7 || family == 22) {
 			float drift = texture(finish_maps, vec3(surface_point.xz / 9.8, 7.0)).r;
 			highlight = highlight * 0.33 + (drift - 0.5) * 0.24;

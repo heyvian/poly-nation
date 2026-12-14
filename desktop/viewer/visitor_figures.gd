@@ -58,6 +58,7 @@ const BLOW_KISS_FRAMES := 12.0
 const ACTIVITY_START := 107
 const ACTIVITY_SPAN := 10.0
 const PRESENTATION_OPACITY := 256.0
+const COURT_PLAY_POSE := 131072.0
 const CLOTHING := [
 	Color("#ac7968"), Color("#607e9f"), Color("#647b68"), Color("#a38f66"),
 	Color("#8e7788"), Color("#c2c4bb"), Color("#58616d"), Color("#a69785"),

@@ -71,7 +71,7 @@ func show_slide(slide: Dictionary, available: float) -> void:
 				blocks = [blocks[0].merged({"height_fraction":.58}),
 					{"kind":"columns","items":[blocks.slice(1,3),blocks.slice(3)]}]
 		"dr11":
-			if blocks.size() == 7 and blocks[0].kind == "comparison":
+			if blocks.size() == 7 and blocks[0].kind == "figure":
 				blocks = [blocks[0],{"kind":"columns","items":[blocks.slice(1,3),blocks.slice(3,5)]}] + blocks.slice(5)
 		"dr04","drAtrium":
 			var drawings := blocks.filter(func(block: Dictionary): return block.kind == "figure")
@@ -122,7 +122,7 @@ func _graphic(parent: VBoxContainer, block: Dictionary, pair_width: int) -> void
 		"figure","diagram":
 			_figure(parent,block,pair_width)
 		"comparison":
-			var grid := _grid(parent)
+			var grid := _grid(parent,840,3) if block.items.size() == 3 else _grid(parent)
 			for item in block.items:
 				var column := _column(6)
 				grid.add_child(column)
@@ -215,6 +215,14 @@ func _graphic(parent: VBoxContainer, block: Dictionary, pair_width: int) -> void
 			var box := _card(parent)
 			for item in block.items:
 				_entry(box,item)
+		"link":
+			var link := LinkButton.new()
+			link.text = str(block.text)
+			var path := str(block.href)
+			link.uri = asset_file(path) if path.begins_with("assets/") else path
+			link.add_theme_color_override("font_color",MOSS)
+			link.add_theme_font_size_override("font_size",16)
+			parent.add_child(link)
 
 func _entry(parent: VBoxContainer, copy: Dictionary) -> void:
 	var title := str(copy.get("title",""))

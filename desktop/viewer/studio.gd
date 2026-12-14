@@ -24,7 +24,7 @@ const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-13-fitted-surface-coordinates"
+const SCENE_CACHE_EPOCH = "2026-12-14-presentation-activities"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -178,6 +178,7 @@ func _ready() -> void:
 	ui.presentation_requested.connect(_open_presentation)
 	crit_desk.open_presentation = _open_crit_presentation
 	crit_desk.close_presentation = presentation.close
+	crit_desk.frame_requested.connect(presentation.request_stream_frame)
 	add_child(crit_desk)
 	ui.crit_desk_toggled.connect(_toggle_crit_desk)
 	ui.fullscreen_requested.connect(_toggle_fullscreen)
@@ -2101,13 +2102,14 @@ func _open_crit_presentation(stream: bool) -> bool:
 		presentation.set_crit_handoff(true)
 	elif not _open_presentation(true):
 		return false
-	presentation.set_crit_stream(stream)
 	if stream:
 		if presentation.get_parent() != crit_desk.output:
 			presentation.reparent(crit_desk.output,false)
 		browser_notice.show()
+		presentation.set_crit_stream(true)
 		_update_browser_render_scale()
 	else:
+		presentation.set_crit_stream(false)
 		if get_window().mode == Window.MODE_MINIMIZED:
 			get_window().mode = Window.MODE_WINDOWED
 		get_window().grab_focus.call_deferred()
@@ -2127,6 +2129,8 @@ func _open_presentation(from_crit := false) -> bool:
 		"modules":module_presentation,"doors":move_doors,"meshes":baked_nodes})
 	world.show()
 	floor_study.hide()
+	presentation.closing_subject = vec(scene_meta.focus)
+	presentation.closing_extent = float(scene_meta.extent)
 	presentation.open(from_crit)
 	_apply_shadow_profile()
 	_apply_city_ranges()
@@ -2558,7 +2562,7 @@ func _process(delta: float) -> void:
 		var pane := presentation_playback.visible_scene
 		if not pane.is_empty():
 			var look := presentation_playback.look
-			var season_mix := (1.0-presentation.split_position.value/100.0
+			var season_mix := (1.0-clampf(presentation.season_split.visible_position,0.0,1.0)
 				if not presentation_playback.comparison_winter.is_empty() else -1.0)
 			scene_audio.update(delta,presentation.camera.global_transform,pane.metadata,pane.motion,pane.population,pane.swing,
 				{"people":show_people,"wildlife":show_wildlife,"ride":rides_running or presentation.seated or look.get("firehall_response",false),
@@ -3007,7 +3011,7 @@ func _update_lights(at: Vector3) -> void:
 			var corridor := bool(fixture.get("corridor",false))
 			var target := vec(fixture.target) if fixture.has("target") else light.position + Vector3.DOWN
 			light.look_at(target,Vector3.FORWARD)
-			light.light_color = Color("#ffd49a") if outside else Color("#ffead1")
+			light.light_color = Color(str(fixture.get("colour","#ffd49a"))) if outside else Color("#ffead1")
 			light.light_energy = float(fixture.intensity) * (5.5*darkness if outside else 2.20)
 			light.spot_range = float(fixture.reach) * (1.11 if outside else 1.47)
 			light.spot_angle = float(fixture.get("spotAngle",32.0 if outside else 51.0))

@@ -93,11 +93,15 @@ function drawSiteBumpers(mesh, rides, time, moving, winter, nativeMotion = false
       const deck = approach.levels.at(-1)[1], station = at(0,ride.from+1.18);
       drawSiteRideAccess(mesh,approach,timber,steel,winter);
       mesh.mark('Site_Attraction_Bumper_Dock','Walkable launch float for free-roaming bumper hovercraft');
-      siteRideBox(mesh,station,deck-0.25,SITE_BUMPER_DOCK_WIDTH,0.25,SITE_BUMPER_DOCK_LENGTH,tangent,timber);
+      siteRideBox(mesh,station,water,SITE_BUMPER_DOCK_WIDTH,deck-water,SITE_BUMPER_DOCK_LENGTH,tangent,timber);
       for (const u of [-2.65,-1.7,1.7,2.65]) {
         const post = at(u,ride.from+0.65), fender = at(u,ride.from+2.24);
         drawAssemblyMember(mesh,atY(post,deck-0.43),atY(post,deck+0.92),0.16,steel);
         siteRideBox(mesh,fender,water+0.029,0.22,0.27,0.61,tangent,rubber);
+        const target = at(u*.91,ride.from+1.16);
+        drawSiteRideDownlight(mesh,atY(post,deck+.94),target,tangent,u < 0 ? 1 : 3,
+          { size:.22,length:.57,width:.39,intensity:.37,surface:()=>deck,
+            accepts:point=>Math.hypot(...sub(point,target))<.56 });
       }
       continue;
     }

@@ -160,7 +160,10 @@ function drawSiteGantryBoarding(mesh, plan, winter = false) {
   mesh.mark('Site_Gantry_Ride_Boarding', 'Boarding platforms and steel frames');
   for (const side of [-1,1]) for (const [i,s] of [5.2,8.2,11.2,14.2].entries()) {
     if (s > ends-1.0) continue;
-    drawFixedRideMarker(mesh,p(side*s,outer-0.05,deck+1.10),angle+Math.PI/2,i,0.21);
+    const target = at(side*s,outer-.72);
+    drawSiteRideDownlight(mesh,p(side*s,outer-.09,deck+1.10),target,angle+Math.PI/2,i,
+      { size:.24,length:1.12,width:.48,intensity:.46,surface:()=>deck,
+        accepts:point=>Math.hypot(...sub(point,target))<1.13 });
   }
   for (const [s, [x,z]] of supported) {
     const y = siteTerrainHeight(plan.terrain, x, z);

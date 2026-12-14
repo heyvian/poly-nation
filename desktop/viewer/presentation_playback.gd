@@ -1,14 +1,26 @@
 extends RefCounted
 
+const Figures := preload("res://visitor_figures.gd")
+const SiteMotion := preload("res://site_motion.gd")
+
 # These scenes are played through the same fitted native meshes and clocks.
 const EXCHANGE_SECONDS := 150.0 * 60.0
 const TIMELAPSE_SECONDS := 24.0
+const GANTRY_RIDE_SECONDS := 10.0
+const EXCHANGE_LOOP_SECONDS := 3.0*TIMELAPSE_SECONDS+2.0*GANTRY_RIDE_SECONDS
 const TIMELAPSE_HZ := 8.0
 const TIMELAPSE_SWING_CYCLE := 240.0
 const DUSK_SECONDS := 19.0
 const EXCHANGE_CAMERA_DISTANCE := 150.0
-const SWING_CAMERA_INTRO := 16.25
+const SWING_CAMERA_INTRO := 17.0
 const SWING_CAMERA_LOOP := 16.8
+# Presentation time and sample time in the baked seatmate performance.
+const SWING_SEATMATE_CUES := [
+	Vector2(0.0,.62), Vector2(.45,.85), Vector2(1.12,1.16), Vector2(2.57,1.30),
+	Vector2(3.75,3.72), Vector2(4.45,3.74), Vector2(5.55,3.43), Vector2(9.55,3.48),
+	Vector2(10.54,1.18), Vector2(11.40,1.31), Vector2(12.45,3.72), Vector2(13.08,3.74),
+	Vector2(14.64,4.60),
+]
 
 var deck: CanvasLayer
 var primary: Dictionary = {}
@@ -21,6 +33,7 @@ var alternate_failed := false
 var comparison_winter: Dictionary = {}
 var exchange_failures: Dictionary = {}
 var elapsed := 0.0
+var exchange_local_time := 0.0
 var sample_index := -1
 var cycle: Dictionary = {}
 var exchange_turn := -1
@@ -33,6 +46,7 @@ var dock_passages: Array[Vector2] = []
 var load_ids := PackedStringArray()
 var swing_start := 0.0
 var swing_head := Vector2.ZERO
+var swing_focus_log := NAN
 var swing_lens := CameraAttributesPractical.new()
 
 func open(presentation: CanvasLayer, context: Dictionary) -> void:
@@ -47,6 +61,7 @@ func close() -> void:
 	deck.season_split.stop()
 	comparison_winter = {}
 	visible_scene.population.public_activities.focus_cattail(null)
+	visible_scene.population.public_activities.focus_lobby(null)
 	primary.population.public_activities.focus_cattail(null)
 	visible_scene.population.public_activities.focus_winter_court(null)
 	visible_scene.population.public_activities.compare_courts([])
@@ -86,6 +101,7 @@ func select(conditions: Dictionary) -> bool:
 	look = conditions.duplicate()
 	var previous: Dictionary = visible_scene
 	previous.population.public_activities.focus_cattail(null)
+	previous.population.public_activities.focus_lobby(null)
 	previous.population.public_activities.focus_winter_court(null)
 	previous.population.public_activities.compare_courts([])
 	previous.modules.stop()
@@ -104,6 +120,7 @@ func select(conditions: Dictionary) -> bool:
 	if previous == primary:
 		_restore_primary()
 	elapsed = 0.0
+	exchange_local_time = 0.0
 	sample_index = -1
 	cycle = {}
 	exchange_turn = -1
@@ -158,6 +175,8 @@ func select(conditions: Dictionary) -> bool:
 				deck.viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 				swing_lens.exposure_multiplier = 1.23
 				swing_lens.dof_blur_near_enabled = true
+				swing_lens.dof_blur_far_enabled = true
+				swing_focus_log = NAN
 				deck.camera.attributes = swing_lens
 				deck.set_playback_status("Drag to look around · A / D to turn",true)
 		"gantry":
@@ -214,7 +233,11 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 		elapsed += delta
 	var previous := visible_scene
 	if not cycle.is_empty():
-		var turn := floori(elapsed/TIMELAPSE_SECONDS)
+		var long_leg := TIMELAPSE_SECONDS+GANTRY_RIDE_SECONDS
+		var local := fposmod(elapsed,EXCHANGE_LOOP_SECONDS)
+		var leg := mini(2,int(local/long_leg))
+		var turn := floori(elapsed/EXCHANGE_LOOP_SECONDS)*3+leg
+		exchange_local_time = local-leg*long_leg
 		if exchange_turn != turn:
 			_start_exchange(turn)
 	var scene := visible_scene
@@ -224,25 +247,39 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 	var refresh_sun := false
 	var shader_time := base_time+elapsed
 	if not cycle.is_empty():
-		if not deck.editing_view and not deck.flying and not look.get("saved_camera",false):
-			_frame_exchange()
+		var on_ride := exchange_local_time >= TIMELAPSE_SECONDS and cycle.has("ride_after") and scene.has("gantry_seat")
 		var sample := floori(elapsed*TIMELAPSE_HZ)
-		shader_time = base_time+float(sample)/(TIMELAPSE_SECONDS*TIMELAPSE_HZ)*EXCHANGE_SECONDS
+		shader_time = base_time+float(exchange_turn)*EXCHANGE_SECONDS+_exchange_progress()*EXCHANGE_SECONDS
 		if sample != sample_index:
 			sample_index = sample
 			var progress := _exchange_progress()
 			motion.exchange.clock = lerpf(cycle.start,cycle.end,progress)
+			if on_ride:
+				var ride_progress := (exchange_local_time-TIMELAPSE_SECONDS)/GANTRY_RIDE_SECONDS
+				motion.exchange.clock = lerpf(cycle.ride_after.x,cycle.ride_after.y,ride_progress)
 			if rides:
 				motion.clock = shader_time
 				if not ride.data.is_empty():
 					_sample_swing(ride,_timelapse_swing_clock(shader_time,float(ride.data.duration)),false)
 			motion.advance(0.0)
-			_mark_loads(motion)
+			if on_ride:
+				deck.mark_exchange([])
+			else:
+				_mark_loads(motion)
 			scene.population.advance(0.0,deck.camera.position,people,wildlife,shader_time)
 			var status := "Sampled time · %s · %s · %d / 150 min · %s" % [str(scene.season).capitalize(),format_minutes(sunlight().minute),
 				roundi(progress*EXCHANGE_SECONDS/60.0),str(motion.exchange.phase.get("action","Module exchange"))]
-			deck.set_playback_status(status,true)
+			deck.set_playback_status("Gantry ride · %s" % str(scene.season).capitalize() if on_ride else status,true)
 			refresh_sun = true
+		if on_ride:
+			var ride_progress := (exchange_local_time-TIMELAPSE_SECONDS)/GANTRY_RIDE_SECONDS
+			motion.exchange.clock = lerpf(cycle.ride_after.x,cycle.ride_after.y,ride_progress)
+			motion.sample_exchange(0.0,Vector3.INF)
+		if not deck.editing_view and not deck.flying and not look.get("saved_camera",false):
+			if on_ride:
+				_frame_gantry_ride(motion,scene.gantry_seat)
+			else:
+				_frame_exchange()
 	elif look.get("kind") == "dock_study":
 		if scene.modules.study.step(elapsed):
 			deck.set_playback_status("Illustrative dock layouts · Option %02d" % (scene.modules.study.option+1),true)
@@ -263,12 +300,16 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 			if not ride.data.is_empty():
 				_sample_swing(comparison_winter.swing,ride.clock+ride.completed_cycles*float(ride.data.duration),false)
 		scene.modules.step(elapsed)
+		var activities = scene.population.public_activities
+		activities.presentation_time = elapsed
 		if not deck.flying:
-			scene.population.public_activities.focus_cattail(deck.camera if look.get("cattail_pair",false) else null)
+			activities.focus_cattail(deck.camera if look.get("cattail_pair",false) else null)
 			if look.get("winter_court",false) or not comparison_winter.is_empty():
-				scene.population.public_activities.focus_winter_court(deck.camera)
-		var expression_time := elapsed if deck.seated else -1.0
-		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated,expression_time)
+				activities.focus_winter_court(deck.camera)
+			if look.get("lobby_encounters",false):
+				activities.focus_lobby(deck.camera)
+		var seatmate_sample := _swing_seatmate_sample(elapsed,ride.clock,ride.brace_start) if deck.seated else -1.0
+		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated,seatmate_sample)
 		if look.get("kind") == "dusk":
 			var sample := mini(floori(elapsed*8),roundi(DUSK_SECONDS*8))
 			if sample != sample_index:
@@ -311,9 +352,11 @@ func _frame_swing(ride, delta: float) -> void:
 	# Stay close enough to the partner's sightline that their profile remains on the left.
 	var to_ring := minf(deg_to_rad(20.0),horizontal_half*.55)
 	var ring_glance := Vector2(companion.x+to_ring,maxf(ring_angle.y,companion.y-deg_to_rad(29.0)))
-	var site_glance := friend+Vector2(deg_to_rad(12.0),deg_to_rad(-22.0))
+	var site_glance := ring_angle
 	var glance := _swing_glance(elapsed)
-	var rack := _swing_glance(maxf(0.0,elapsed-.16))
+	# Hold the seatmate in focus through the first reaction before pulling away.
+	var focus_delay := lerpf(.55,.27,_head_ease(4.45,5.22,elapsed))
+	var rack := _swing_glance(maxf(0.0,elapsed-focus_delay))
 	var site_weight := rack.y+rack.w
 	var lean := glance.y+glance.w
 	if deck.manual_look:
@@ -344,31 +387,47 @@ func _frame_swing(ride, delta: float) -> void:
 	var friend_depth := maxf(2.0,(friend_face-eye).dot(aim))
 	var ring_depth := maxf(35.0,(ring-eye).dot(aim))
 	# Interpolate the focus in log distance so the rack moves smoothly at both ends.
-	var focus := exp(rack.dot(Vector4(log(companion_depth),log(ring_depth),log(friend_depth),log(ground_depth))))
+	var target_focus_log := rack.dot(Vector4(log(companion_depth),log(ring_depth),log(friend_depth),log(ground_depth)))
+	if is_nan(swing_focus_log):
+		swing_focus_log = target_focus_log
+	else:
+		swing_focus_log = lerpf(swing_focus_log,target_focus_log,1.0-exp(-4.0*delta))
+	var focus := exp(swing_focus_log)
 	var near := minf(focus*lerpf(.72,.46,rack.x),28.0)
 	var far := maxf(focus*1.48,1.25*rack.x)
+	# Move the far blur beyond the scene on wide looks to avoid a visible toggle.
+	far = exp(lerpf(log(far),log(maxf(deck.camera.far,far)),smoothstep(.45,1.0,site_weight)))
 	var near_falloff := clampf(focus*.44,.15,16.0)
 	var far_falloff := lerpf(maxf(3.2,focus*.66),maxf(75.0,focus),site_weight)
 	swing_lens.dof_blur_near_distance = near
 	swing_lens.dof_blur_near_transition = near_falloff
 	swing_lens.dof_blur_far_distance = far
 	swing_lens.dof_blur_far_transition = far_falloff
-	swing_lens.dof_blur_far_enabled = site_weight < .985
 	swing_lens.dof_blur_amount = lerpf(.090,.073,site_weight)
 
 
 static func _swing_glance(elapsed: float) -> Vector4:
 	if elapsed < SWING_CAMERA_INTRO:
-		# Open on the seatmate once before continuing across the site.
-		var ring := _head_ease(2.10,3.85,elapsed)
-		var ahead := _head_ease(4.95,6.85,elapsed)
-		var site := _head_ease(10.35,12.35,elapsed)
-		return Vector4(1.0-ring,ring-ahead,ahead-site,site)
+		var ring := _head_ease(2.76,4.53,elapsed)
+		var ahead := _head_ease(5.22,7.16,elapsed)
+		var back := _head_ease(8.63,10.54,elapsed)
+		var site := _head_ease(11.84,14.30,elapsed)
+		return Vector4(1.0-ring+back-site,ring-ahead,ahead-back,site)
 	var phase := fposmod(elapsed-SWING_CAMERA_INTRO,SWING_CAMERA_LOOP)
 	var ring := _head_ease(0.0,3.55,phase)
 	var ahead := _head_ease(4.65,6.55,phase)
 	var site := _head_ease(10.05,12.05,phase)
 	return Vector4(0.0,ring-ahead,ahead-site,1.0-ring+site)
+
+static func _swing_seatmate_sample(elapsed: float, ride_clock: float, brace_start: Vector2) -> float:
+	for i in range(1,SWING_SEATMATE_CUES.size()):
+		var next: Vector2 = SWING_SEATMATE_CUES[i]
+		if elapsed <= next.x:
+			var previous: Vector2 = SWING_SEATMATE_CUES[i-1]
+			return lerpf(previous.y,next.y,_head_ease(previous.x,next.x,elapsed))
+	var natural := Figures.seatmate_sample_time(elapsed,ride_clock,brace_start)
+	var last: Vector2 = SWING_SEATMATE_CUES[-1]
+	return lerpf(last.y,natural,_head_ease(last.x,SWING_CAMERA_INTRO,elapsed))
 
 static func _head_ease(start: float, end: float, time: float) -> float:
 	var t := clampf(inverse_lerp(start,end,time),0.0,1.0)
@@ -402,11 +461,21 @@ func add_exchange_preview(context: Dictionary) -> bool:
 		var end := float(phases[last].end)-.015
 		if end > start:
 			var azimuth := float(data.docks[bay].angle)+float(data.bearing)+deg_to_rad(72.0)
-			windows.append({"first":i+1,"last":last,"start":start,"end":end,"azimuth":azimuth,"bay":bay,
-				"carrier":phases[i].get("carrier","barge")})
+			var window := {"first":i+1,"last":last,"start":start,"end":end,"azimuth":azimuth,"bay":bay,
+				"carrier":phases[i].get("carrier","barge")}
+			for after in range(1,phases.size()):
+				var phase: Dictionary = phases[(last+after)%phases.size()]
+				if phase.get("ride",false) and phase.get("travel",false) or str(phase.action).begins_with("Ride lap"):
+					window.ride_after = Vector2(float(phase.start)+.01,float(phase.end)-.01)
+					break
+			windows.append(window)
 	if windows.is_empty():
 		return false
 	context.windows = windows
+	for stop: Dictionary in context.metadata.get("life",{}).get("rides",[]):
+		if stop.id == "gantry-0":
+			context.gantry_seat = stop
+			break
 	exchange_previews[context.season] = context
 	return true
 
@@ -453,8 +522,7 @@ func _start_exchange(turn: int) -> void:
 		exchange_weather = "partly" if lap % 2 == 0 else "precipitation"
 
 func _exchange_progress() -> float:
-	var samples := roundi(TIMELAPSE_SECONDS*TIMELAPSE_HZ)
-	return float(maxi(sample_index,0)%samples)/samples
+	return minf(1.0,floorf(exchange_local_time*TIMELAPSE_HZ)/(TIMELAPSE_SECONDS*TIMELAPSE_HZ))
 
 func _exchange_points(exchange, window: Dictionary) -> Array[Vector3]:
 	var phases: Array = exchange.data.phases.slice(window.first,window.last+1)
@@ -508,12 +576,12 @@ func _frame_exchange() -> void:
 	var aspect := float(deck.viewport.size.x)/maxf(float(deck.viewport.size.y),1.0)
 	var height := maxf(view_bounds[3],view_bounds[2]/maxf(.25,aspect))
 	if not previous_bounds.is_empty():
-		var blend := smoothstep(0.0,1.4,fposmod(elapsed,TIMELAPSE_SECONDS))
+		var blend := smoothstep(0.0,1.4,exchange_local_time)
 		centre = previous_bounds[0].lerp(centre,blend)
 		eye = previous_bounds[1].slerp(eye,blend)
 		height = lerpf(maxf(previous_bounds[3],previous_bounds[2]/maxf(.25,aspect)),height,blend)
 	if exchange_turn == 0 and not dock_passages.is_empty():
-		var progress := fposmod(elapsed,TIMELAPSE_SECONDS)/TIMELAPSE_SECONDS
+		var progress := _exchange_progress()
 		var emphasis := 0.0
 		for passage in dock_passages:
 			emphasis = maxf(emphasis,smoothstep(passage.x-.12,passage.x-.025,progress)*
@@ -529,6 +597,18 @@ func _frame_exchange() -> void:
 	var depth := (camera_position.y-dock_height+orientation.y.y*height*.5+25.0)/eye.y
 	deck.camera.set_orthogonal(height,.10,minf(depth,deck.main_view.far))
 	deck.camera.global_transform = Transform3D(orientation,camera_position)
+
+func _frame_gantry_ride(motion, seat: Dictionary) -> void:
+	var travel: Transform3D = motion.transform_for("gantry")
+	var eye := travel*SiteMotion.point(seat.eye)
+	var forward := travel.basis*SiteMotion.point(seat.forward)
+	var inward: Vector3 = motion.exchange.pivot-eye
+	inward.y = 0.0
+	var progress := (exchange_local_time-TIMELAPSE_SECONDS)/GANTRY_RIDE_SECONDS
+	var angle := .36+.37*sin(PI*progress)
+	var aim := forward.normalized().slerp(inward.normalized(),angle)+Vector3.DOWN*.14
+	deck.camera.set_perspective(78.0,.07,deck.main_view.far)
+	deck.camera.global_transform = Transform3D(Basis.looking_at(aim.normalized()),eye)
 
 func _mark_loads(motion) -> void:
 	var exchange = motion.exchange

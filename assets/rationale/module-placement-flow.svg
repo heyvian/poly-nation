@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1585" viewBox="0 0 1800 1585" role="img" aria-labelledby="title description">
+<title id="title">How Poly Nation places a module</title>
+<desc id="description">A detailed placement decision flow covering the module inventory and pinned edits, clearance gates, the Marine Firehall grade and stacking rules, pairwise relationship weights, same-floor and vertical placement, and review of conflicts and unassigned bays.</desc>
+<defs><marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto"><path d="M1 1L11 6L1 11Z" fill="#49655a"/></marker></defs>
+<rect width="1800" height="1585" fill="#f3f3eb"/>
+
+<text x="39" y="66" font-family="DejaVu Sans, Arial, sans-serif" font-size="50" font-weight="bold" fill="#24473d" letter-spacing="-1.5">How Poly Nation places a module</text>
+<text x="41" y="107" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" font-weight="normal" fill="#24473d">The manager checks what fits, compares what would work best together, and reviews conflicts before confirming a bay.</text>
+<text x="40" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" font-weight="bold" fill="#395e50" letter-spacing="1.2">SET UP THE REQUEST</text>
+<text x="563" y="164" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#456355">Keep the chosen programme inventory and try a fitted dock layout.</text>
+<rect x="40" y="181" width="544" height="130" rx="8" fill="#fffdf7" stroke="#b3c4b7" stroke-width="2"/>
+<text x="59" y="215" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Add, move or reassign a module</text>
+<text x="59" y="244" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Choose Infinite Rinse, Firehall, Senior Care,</text>
+<text x="59" y="271" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Daycare or Love Hotel.</text>
+<rect x="628" y="181" width="544" height="130" rx="8" fill="#fffdf7" stroke="#b3c4b7" stroke-width="2"/>
+<text x="647" y="215" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Check the inventory</text>
+<text x="647" y="244" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Keep the floor-area limit and total module</text>
+<text x="647" y="271" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">count. A reassignment adjusts the programme</text>
+<text x="647" y="298" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">counts.</text>
+<rect x="1216" y="181" width="544" height="130" rx="8" fill="#eef0e8" stroke="#b1c1b3" stroke-width="2"/>
+<text x="1235" y="215" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Keep an authored assignment?</text>
+<text x="1235" y="244" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Pin its programme to an eligible bay. If the bay</text>
+<text x="1235" y="271" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">count changes, recheck the nearest matching</text>
+<text x="1235" y="298" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">position.</text>
+<path d="M584 238L623 238" fill="none" stroke="#49655a" stroke-width="3"  marker-end="url(#arrow)"/>
+<path d="M1172 238L1211 238" fill="none" stroke="#49655a" stroke-width="3"  marker-end="url(#arrow)"/>
+<path d="M900 312L900 335" fill="none" stroke="#49655a" stroke-width="3"  marker-end="url(#arrow)"/>
+<text x="40" y="353" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" font-weight="bold" fill="#395e50" letter-spacing="1.2">SCREEN THE BAYS</text>
+<text x="563" y="353" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#456355">Any failed clearance removes that candidate. Continue with the remaining bays.</text>
+<rect x="40" y="372" width="412" height="133" rx="8" fill="#fffdf7" stroke="#b3c4b7" stroke-width="2"/>
+<text x="59" y="406" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Open position</text>
+<text x="59" y="435" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Check the level, usable bay and</text>
+<text x="59" y="462" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">whether another assignment has</text>
+<text x="59" y="489" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">already reserved it.</text>
+<path d="M452 432L472 432" fill="none" stroke="#49655a" stroke-width="3"  marker-end="url(#arrow)"/>
+<rect x="476" y="372" width="412" height="133" rx="8" fill="#fffdf7" stroke="#b3c4b7" stroke-width="2"/>
+<text x="495" y="406" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Direct approach</text>
+<text x="495" y="435" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Check the corridor and entrance.</text>
+<text x="495" y="462" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Keep lift, stairs and lobby access</text>
+<text x="495" y="489" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">clear.</text>
+<path d="M888 432L908 432" fill="none" stroke="#49655a" stroke-width="3"  marker-end="url(#arrow)"/>
+<rect x="912" y="372" width="412" height="133" rx="8" fill="#fffdf7" stroke="#b3c4b7" stroke-width="2"/>
+<text x="931" y="406" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Ride and building</text>
+<text x="931" y="433" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">clearance</text>
+<text x="931" y="462" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Keep the slide, climb, roof access</text>
+<text x="931" y="489" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">and structural openings clear.</text>
+<path d="M1324 432L1344 432" fill="none" stroke="#49655a" stroke-width="3"  marker-end="url(#arrow)"/>
+<rect x="1348" y="372" width="412" height="133" rx="8" fill="#fffdf7" stroke="#b3c4b7" stroke-width="2"/>
+<text x="1367" y="406" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Site clearance</text>
+<text x="1367" y="435" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Check the canal and neighbouring</text>
+<text x="1367" y="462" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">structures. Reserve the Firehall</text>
+<text x="1367" y="489" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">wing and crew connection.</text>
+<path d="M900 508L900 539" fill="none" stroke="#49655a" stroke-width="3"  marker-end="url(#arrow)"/>
+<text x="40" y="563" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" font-weight="bold" fill="#395e50" letter-spacing="1.2">APPLY PROGRAMME RULES</text>
+<text x="563" y="563" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#456355">Follow the Firehall checks for a Firehall module. Other programmes proceed to relationship scoring.</text>
+<rect x="40" y="585" width="530" height="133" rx="8" fill="#fffdf7" stroke="#b3c4b7" stroke-width="2"/>
+<text x="59" y="619" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Marine Firehall starts at grade</text>
+<text x="59" y="648" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Reserve ground-floor capacity first. Upper</text>
+<text x="59" y="675" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">floors can hold at most as many Firehall</text>
+<text x="59" y="702" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">modules as the floor directly below.</text>
+<rect x="616" y="585" width="568" height="133" rx="8" fill="#fffdf7" stroke="#b3c4b7" stroke-width="2"/>
+<text x="635" y="619" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Can the Firehall stack fit?</text>
+<text x="635" y="648" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Start with eligible docks. An upper-floor pin also</text>
+<text x="635" y="675" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">reserves the capacity below. Prefer the side with</text>
+<text x="635" y="702" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">the canal hall connection.</text>
+<rect x="1230" y="585" width="530" height="133" rx="8" fill="#f4e5da" stroke="#bf987f" stroke-width="2"/>
+<text x="1249" y="619" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">What if it cannot fit?</text>
+<text x="1249" y="648" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Remove the highest unsupported Firehall pin</text>
+<text x="1249" y="675" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">first. Record any remaining unplaced Firehall</text>
+<text x="1249" y="702" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">modules.</text>
+<path d="M570 649L610 649" fill="none" stroke="#49655a" stroke-width="3"  marker-end="url(#arrow)"/>
+<path d="M1184 649L1225 649" fill="none" stroke="#49655a" stroke-width="3"  marker-end="url(#arrow)"/>
+<path d="M900 722L900 762" fill="none" stroke="#49655a" stroke-width="3"  marker-end="url(#arrow)"/>
+<text x="40" y="786" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" font-weight="bold" fill="#395e50" letter-spacing="1.2">RANK ELIGIBLE ARRANGEMENTS</text>
+<text x="563" y="786" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#456355">The solver swaps unfixed programmes while preserving inventory, pinned bays and the Firehall floor counts.</text>
+<rect x="40" y="806" width="412" height="210" rx="8" fill="#e7eee0" stroke="#9cb59f" stroke-width="2"/>
+<text x="59" y="840" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Attract</text>
+<text x="59" y="869" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Reward adjacency to a compatible</text>
+<text x="59" y="896" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">core room, a neighbouring module</text>
+<text x="59" y="923" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">or one at the bay directly above or</text>
+<text x="59" y="950" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">below. Moving two programme</text>
+<text x="59" y="977" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">nodes closer strengthens an active</text>
+<text x="59" y="1004" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">attraction.</text>
+<rect x="476" y="806" width="412" height="210" rx="8" fill="#e7eee0" stroke="#9cb59f" stroke-width="2"/>
+<text x="495" y="840" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Repel</text>
+<text x="495" y="869" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Give same-floor conflicts a high</text>
+<text x="495" y="896" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">penalty. Check both the next</text>
+<text x="495" y="923" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">module and nearby outer core</text>
+<text x="495" y="950" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">rooms. Prefer another bay or level.</text>
+<text x="495" y="977" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Mark any conflict still present.</text>
+<rect x="912" y="806" width="412" height="210" rx="8" fill="#e7eee0" stroke="#9cb59f" stroke-width="2"/>
+<text x="931" y="840" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Neutral</text>
+<text x="931" y="869" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">A neutral pair has no attraction or</text>
+<text x="931" y="896" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">repulsion. Other rules can still</text>
+<text x="931" y="923" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">favour a bay, such as its access or</text>
+<text x="931" y="950" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">same-programme grouping.</text>
+<rect x="1348" y="806" width="412" height="210" rx="8" fill="#e7eee0" stroke="#9cb59f" stroke-width="2"/>
+<text x="1367" y="840" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Cluster (optional)</text>
+<text x="1367" y="869" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Choose each programme</text>
+<text x="1367" y="896" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">separately. Concentrate rooms</text>
+<text x="1367" y="923" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">around its part of the ring, line up</text>
+<text x="1367" y="950" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">modules with that frontage, and</text>
+<text x="1367" y="977" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">reward vertical stacks.</text>
+<path d="M900 1019L900 1061" fill="none" stroke="#49655a" stroke-width="3"  marker-end="url(#arrow)"/>
+<text x="40" y="1084" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" font-weight="bold" fill="#395e50" letter-spacing="1.2">TEST THE CONSEQUENCES</text>
+<text x="563" y="1084" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#456355">Review the fitted layout with the public route and any co-location in view.</text>
+<rect x="40" y="1107" width="530" height="181" rx="8" fill="#eef0e8" stroke="#b1c1b3" stroke-width="2"/>
+<text x="59" y="1141" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Can an attracted pair share a</text>
+<text x="59" y="1168" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">lobby?</text>
+<text x="59" y="1197" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Check enough room area remains on either</text>
+<text x="59" y="1224" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">side. Fit the route past both doors, the seating</text>
+<text x="59" y="1251" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">and the dock openings. Keep separate</text>
+<text x="59" y="1278" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">thresholds if there is no room.</text>
+<rect x="616" y="1107" width="568" height="181" rx="8" fill="#fffdf7" stroke="#b3c4b7" stroke-width="2"/>
+<text x="635" y="1141" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">Is there a remaining conflict?</text>
+<text x="635" y="1170" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Review the flagged bays and core rooms. Try</text>
+<text x="635" y="1197" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">another dock arrangement or revise the pinned</text>
+<text x="635" y="1224" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">decision. Keep the same inventory when</text>
+<text x="635" y="1251" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">comparing layouts.</text>
+<rect x="1230" y="1107" width="530" height="181" rx="8" fill="#eef0e8" stroke="#b1c1b3" stroke-width="2"/>
+<text x="1249" y="1141" font-family="DejaVu Sans, Arial, sans-serif" font-size="25" font-weight="bold" fill="#24473d">What can an empty bay do?</text>
+<text x="1249" y="1170" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">Keep a reserved bay clear. An eligible vacancy</text>
+<text x="1249" y="1197" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">can remain open or become a balcony, garden</text>
+<text x="1249" y="1224" font-family="DejaVu Sans, Arial, sans-serif" font-size="21" font-weight="normal" fill="#24473d">or retail bay as the design allows.</text>
+<path d="M900 1291L900 1311" fill="none" stroke="#49655a" stroke-width="3"  marker-end="url(#arrow)"/>
+<rect x="40" y="1320" width="1720" height="130" rx="10" fill="#244e40" stroke="#244e40" stroke-width="2"/>
+<text x="63" y="1366" font-family="DejaVu Sans, Arial, sans-serif" font-size="33" font-weight="bold" fill="#fffdf6">Confirm the placement, or record why a module remains unplaced.</text>
+<text x="63" y="1410" font-family="DejaVu Sans, Arial, sans-serif" font-size="24" font-weight="normal" fill="#ecf2e7">For comparisons, save the arrangement and change only the variable you want to test.</text>
+<text x="40" y="1510" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" font-weight="bold" fill="#24473d">Example relationship set</text>
+<text x="40" y="1546" font-family="DejaVu Sans, Arial, sans-serif" font-size="23" font-weight="normal" fill="#24473d">Variation 609 attracts Infinite Rinse and Marine Firehall, and separates Daycare and Love Hotel on the same floor.</text>
+</svg>

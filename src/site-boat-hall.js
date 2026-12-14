@@ -627,26 +627,29 @@ function fitFirehallResponse(plan, features) {
     fits = (point, heading) => {
       // Enclose the fenders and the additional projection of the cabin as the boat banks.
       const banks = Math.abs(fireboatTurn(bay.angle,heading))>.001,
-        corners = siteFootprintAt(point,bay.boat.beam+(banks ? .8 : .36),length+.54,heading);
+        beam = bay.boat.beam+(banks ? .8 : .36),
+        corners = SITE_FIREBOAT_HULL.map(([u,v])=>siteLine(point,heading,v*beam)(u*(length+.54)));
       return !blocked(corners) && corners.every((p,i)=>[p,drawingMix(p,corners[(i+1)%corners.length],.5)]
         .every(q=>siteInsideOutline(q,bay.outline) || wet.overlaps(q)));
     },
     connects = (a,b) => {
       const turn = fireboatTurn(a.heading,b.heading);
-      return fits(b.p,b.heading) && fits(drawingMix(a.p,b.p,.5),a.heading+turn/2);
+      const checks = Math.abs(turn) > .0001 ? [.25,.5,.75,1] : [.5,1];
+      return checks.every(t=>fits(drawingMix(a.p,b.p,t),a.heading+turn*t));
     };
   let best = null;
   for (const [index,offset] of bay.slipCenters.entries()) {
     const parked = bay.rim-length/2-1.2, rest = bay.point(parked,offset);
-    // The turn starts after the stern clears the sectional door.
-    for (const depth of [length/2+.45,7.4,8.6,10,11.5,13]) {
+    // Try bending while the stern is still in the mouth. The padded hull
+    // must clear both jambs and the opposite bank for the entire turn.
+    for (const depth of [length*.18,length*.29,length*.39,length/2+.15,length/2+.45,7.4,8.6,10,11.5,13]) {
       const station = bay.rim+depth, start = bay.point(station,offset), steps = Math.ceil(station-parked),
         straight = Array.from({length:steps+1},(_,i)=>({p:bay.point(parked+(station-parked)*i/steps,offset),heading:bay.angle}));
       if (!fits(straight[0].p,bay.angle) || !straight.slice(1).every((sample,i)=>connects(straight[i],sample))) continue;
       for (const degrees of [0,10,-10,20,-20,30,-30,40,-40]) {
         // The West Village drawing coordinates increase toward geographic west.
         const east = Math.PI+degrees*Math.PI/180, turn = fireboatTurn(bay.angle,east);
-        for (const radius of [12,9,7,5]) {
+        for (const radius of [24,18,14,12,9,7,5]) {
           const bank = Math.sign(turn)*radius, arc = Array.from({length:Math.abs(turn) > .0001 ? 16 : 0},(_,j)=>{
             const heading = bay.angle+turn*(j+1)/16;
             return {p:[start[0]+bank*(Math.sin(heading)-Math.sin(bay.angle)),
@@ -660,10 +663,39 @@ function fitFirehallResponse(plan, features) {
             samples.push(sample);
           }
           const eastward = rest[0]-samples.at(-1).p[0];
-          if (eastward >= 18 && eastward > (best?.eastward ?? 0))
-            best = { index, offset, samples, eastward, turnStart:steps, turnEnd:steps+arc.length };
+          const score = eastward-5.0*depth;
+          if (eastward >= 18 && score > (best?.score ?? -Infinity))
+            best = { index, offset, samples, eastward, score, turnStart:steps, turnEnd:steps+arc.length };
         }
       }
+    }
+  }
+  if (best) {
+    // Start feeding the wheel in while the bow comes through the mouth.
+    // Keep the fitted centerline and test the gently advancing heading at
+    // the same clearance as the full arc before accepting the earlier steer.
+    const distances = [0];
+    for (let i=1;i<best.samples.length;i++)
+      distances.push(distances[i-1]+Math.hypot(...sub(best.samples[i].p,best.samples[i-1].p)));
+    const bend = distances[best.turnStart];
+    for (const lead of [3.6,3.0,2.5,1.9,1.4,.8]) {
+      let ahead = 1;
+      const steered = best.samples.map((sample,i)=>{
+        const fade = clamp(1-(distances[i]-bend)/3.5,0,1);
+        if (fade <= 0) return sample;
+        const at = Math.min(distances.at(-1),distances[i]+lead);
+        while (ahead < distances.length-1 && distances[ahead] < at) ahead++;
+        const a = best.samples[ahead-1].heading, b = best.samples[ahead].heading,
+          t = (at-distances[ahead-1])/(distances[ahead]-distances[ahead-1]),
+          look = a+fireboatTurn(a,b)*t,
+          change = fade*clamp(fireboatTurn(sample.heading,look)*.55,-.058,.058);
+        return {...sample,heading:sample.heading+change};
+      });
+      if (!steered.slice(1).every((sample,i)=>connects(steered[i],sample))) continue;
+      best.samples = steered;
+      const first = steered.findIndex(sample=>Math.abs(fireboatTurn(bay.angle,sample.heading))>.008);
+      if (first >= 0) best.turnStart = first;
+      break;
     }
   }
   const route = best && timeFirehallResponse(bay,best);

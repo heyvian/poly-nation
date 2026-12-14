@@ -1,13 +1,16 @@
 extends Node
 ## Loopback presentation control and a live view of Studio's composed deck.
 
+signal frame_requested
+
 const PORT := 17609
 const ORIGIN := "https://heyvian.github.io"
 const HOST := "127.0.0.1:17609"
 const API := "/crit-desk/v1/"
 const MAX_REQUEST := 8192
 const MAX_PAYLOAD := 256
-const FRAME_INTERVAL := 50
+const FRAME_INTERVAL := 33
+const FRAME_REQUEST_TIMEOUT := 250
 const STARTUP_TIMEOUT := 60000
 const STREAM_TIMEOUT := 15000
 const FRAME_SIZE := Vector2i(1920,1080)
@@ -25,9 +28,12 @@ var status := ""
 var streaming := false
 var identifier := RegEx.new()
 var last_activity := 0
+var last_frame_request := -FRAME_REQUEST_TIMEOUT
 var last_capture := -FRAME_INTERVAL
 var capture_revision := 0
 var frame_pending := false
+var encoder := Thread.new()
+var encoding_revision := 0
 var frame_sent := false
 var frame := PackedByteArray()
 var pointer_buttons := 0
@@ -42,6 +48,10 @@ func _ready() -> void:
 	output.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(output)
 	set_process(false)
+
+func _exit_tree() -> void:
+	if encoder.is_started():
+		encoder.wait_to_finish()
 
 func enable(enabled: bool) -> Error:
 	if enabled:
@@ -82,6 +92,7 @@ func _reset_stream() -> void:
 	streaming = false
 	output.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_discard_frame()
+	last_frame_request = -FRAME_REQUEST_TIMEOUT
 	frame_sent = false
 	pointer_buttons = 0
 	pointer_position = Vector2.ZERO
@@ -106,6 +117,11 @@ func _fit_output(requested: Vector2i) -> void:
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
+	if encoder.is_started() and not encoder.is_alive():
+		var encoded: PackedByteArray = encoder.wait_to_finish()
+		if capture_revision == encoding_revision:
+			frame_pending = false
+			frame = encoded
 	var timeout := STREAM_TIMEOUT if frame_sent else STARTUP_TIMEOUT
 	if is_streaming() and now - last_activity > timeout:
 		_detach()
@@ -119,6 +135,13 @@ func _process(_delta: float) -> void:
 		if _serve(client,now):
 			client.peer.disconnect_from_host()
 			clients.remove_at(index)
+	# Keep one frame ready for the browser and stop rendering when it stops polling.
+	if is_streaming() and now - last_frame_request < FRAME_REQUEST_TIMEOUT \
+			and now - last_capture >= FRAME_INTERVAL and not frame_pending \
+			and not encoder.is_started() and frame.is_empty():
+		last_capture = now
+		frame_pending = true
+		_capture.call_deferred(capture_revision)
 
 func _serve(client: Dictionary, now: int) -> bool:
 	var peer: StreamPeerTCP = client.peer
@@ -215,10 +238,7 @@ func _start(id: String, stream: bool) -> PackedByteArray:
 	return _text(200,status)
 
 func _next_frame() -> PackedByteArray:
-	if not frame_pending and last_activity - last_capture >= FRAME_INTERVAL:
-		last_capture = last_activity
-		frame_pending = true
-		_capture.call_deferred(capture_revision)
+	last_frame_request = last_activity
 	if frame.is_empty():
 		return _text(204,"")
 	var response := _response(200,frame,"image/jpeg")
@@ -229,15 +249,20 @@ func _next_frame() -> PackedByteArray:
 func _capture(revision: int) -> void:
 	if not is_streaming() or capture_revision != revision:
 		return
+	frame_requested.emit()
 	output.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	# An old in-flight render cannot populate a replacement session.
 	if not is_streaming() or capture_revision != revision:
 		return
-	frame_pending = false
 	var image := output.get_texture().get_image()
 	if image != null and image.get_size() == output.size:
+		encoding_revision = revision
+		# The captured Image belongs to the encoder until the job finishes.
+		if encoder.start(func() -> PackedByteArray: return image.save_jpg_to_buffer(0.88)) == OK:
+			return
 		frame = image.save_jpg_to_buffer(0.88)
+	frame_pending = false
 
 func _present_input(command: Variant) -> bool:
 	if not command is Dictionary:

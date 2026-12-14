@@ -271,14 +271,20 @@ function drawSiteRinseMonuments(mesh, monuments, includes = () => true) {
 }
 
 function drawSiteRinseCattail(mesh, tower, footing) {
-  const sleeve = rgb('#566e6c'), steel = rgb('#657d74'), concrete = rgb('#b5b3a5'), count = 24,
+  const studio = globalThis.polyNationNativeLife === true, count = studio ? 64 : 24,
+    sleeve = rgb('#566e6c'), steel = rgb('#657d74'), concrete = rgb('#b5b3a5'),
     {point:[x,z],base,level,height,head,radius,color,band} = tower,
     top = level+height, bottom = top-head, tint = rgb(color), accent = rgb(band),
-    tube = (a,b,d,paint)=>drawAtriumServiceTube(mesh,[[x,a,z],[x,b,z]],d,paint,16),
+    tube = (a,b,d,paint)=>drawAtriumServiceTube(mesh,[[x,a,z],[x,b,z]],d,paint,studio ? 48 : 16,null,studio),
     profile = [[0,.20],[.045,.55],[.12,.87],[.20,.98],[.37,1],[.44,.997],[.47,.997],
       [.63,.985],[.66,.98],[.80,.94],[.90,.81],[.966,.58],[1,.20]],
-    ring = ([fraction,ratio],i)=>[x+ratio*radius*Math.cos(i*TAU/count),bottom+fraction*head,
-      z+ratio*radius*Math.sin(i*TAU/count)];
+    directions = Array.from({length:count+1},(_,i)=>[Math.cos(i*TAU/count),Math.sin(i*TAU/count)]),
+    rings = profile.map(([fraction,ratio])=>directions.map(([c,s])=>[x+ratio*radius*c,bottom+fraction*head,z+ratio*radius*s])),
+    normals = studio ? profile.map((_,i)=>{
+      const [from,inner] = profile[Math.max(0,i-1)], [to,outer] = profile[Math.min(i+1,profile.length-1)],
+        slope = (outer-inner)*radius/((to-from)*head);
+      return directions.map(([c,s])=>unit([c,-slope,s]));
+    }) : null;
   tube(base,footing.top,footing.radius*2,concrete);
   tube(footing.top-.02,bottom+.06,radius*.51,steel);
   tube(footing.top-.02,footing.top+.115,radius*.77,sleeve);
@@ -286,12 +292,14 @@ function drawSiteRinseCattail(mesh, tower, footing) {
   tube(top-.015,top+.59,radius*.24,sleeve);
   tube(top+.52,top+.62,radius*.30,steel);
   for (let j=0;j<count;j++) {
-    mesh.tri([x,bottom,z],ring(profile[0],j),ring(profile[0],j+1),sleeve);
-    mesh.tri([x,top,z],ring(profile.at(-1),j+1),ring(profile.at(-1),j),sleeve);
-    for (let i=1;i<profile.length;i++) {
-      const a=profile[i-1], b=profile[i],
-        paint = i===6 || i===8 ? accent : tint.map(value=>value*(j%6===0 ? .84 : i<3 || i>10 ? .93 : 1));
-      mesh.quad(ring(a,j+1),ring(a,j),ring(b,j),ring(b,j+1),paint);
+    const k = j+1;
+    mesh.tri([x,bottom,z],rings[0][j],rings[0][k],sleeve);
+    mesh.tri([x,top,z],rings.at(-1)[k],rings.at(-1)[j],sleeve);
+    for (let i=1;i<rings.length;i++) {
+      const paint = i===6 || i===8 ? accent : tint.map(value=>value*(!studio && j%6===0 ? .84 : i<3 || i>10 ? .93 : 1));
+      if (!normals) mesh.quad(rings[i-1][k],rings[i-1][j],rings[i][j],rings[i][k],paint);
+      else for (const [row,column] of [[i-1,k],[i-1,j],[i,j],[i-1,k],[i,j],[i,k]])
+        mesh.solid.push(...rings[row][column],...normals[row][column],...paint,1);
     }
   }
 }

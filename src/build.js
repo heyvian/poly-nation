@@ -1224,12 +1224,10 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     for (const [start,end] of openArcs(openings))
       sector(model.R-0.16,model.R+0.020,start,end,underside-0.002,level-underside+0.004,concrete,null,false,null,outline);
   }
-  function markProgrammeRoom(layer, room) {
-    const finishMap = !preview.structureView && !preview.programColors && layer.startsWith('Assembly_Room_Partitions_')
+  function markRoomPartition(layer, room) {
+    const finishMap = !preview.structureView && !preview.programColors
       ? {kind:'ringWall',radius:room.r,wood:true} : null;
     mark(layer,undefined,finishMap ? {finishMap} : null);
-    if (preview.nativeMotion && PROGRAMS[room.id])
-      mesh.groups.at(-1).presentationProgramme = PROGRAMS[room.id].id;
   }
   function fittedDrawingRoomInterior(room, base, soffit, wall) {
     const side = wall / (room.r + room.R),
@@ -1396,7 +1394,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         point = outline?.point ?? ringPoint;
       for (const [index,room] of model.rooms.entries()) {
         if (room.f !== f || room.R - room.r < 0.16) continue;
-        markProgrammeRoom(partitionLayer, room);
+        markRoomPartition(partitionLayer, room);
         const wall = Math.min(0.12,(room.R-room.r)/4),
           [low,high] = room.facadeFacing ? [room.r,room.r+wall] : [room.R-wall,room.R],
           detail = roomUses.get(room),
@@ -1434,7 +1432,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           drawCoreRoomDoor(mesh,index+'/corridor',...ends.map(a => point(radius,a,base)),doorHead,
             detail?.name ?? PROGRAMS[room.id]?.name,preview.planSymbols);
         }
-        markProgrammeRoom(partitionLayer, room);
+        markRoomPartition(partitionLayer, room);
         for (const angle of [room.start,room.end]) {
           const portal = room.sharedLobby, half = wall/(room.r+room.R),
             sideWall = (a,b,bottom,top) => {
@@ -1458,7 +1456,7 @@ function buildAssemblyMesh(model, layers, levels, preview) {
           sideWall(from,to,base+lobbyHead,soffit);
           drawCoreRoomDoor(mesh,index+'/lobby',...ends.map(r => point(r,angle,base)),lobbyHead,
             detail?.name ?? PROGRAMS[room.id]?.name,preview.planSymbols);
-          markProgrammeRoom(partitionLayer, room);
+          markRoomPartition(partitionLayer, room);
         }
         if (openings.length) {
           for (const [i,window] of openings.entries()) drawCoreRoomWindow(mesh,outline,room.r,room.r+wall,window,
@@ -1488,10 +1486,9 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     }
     if (layers.slabs) {
       const floorLayer = `Core_L${f + 1}_Room_Floor_Pattern`;
-      if (!preview.nativeMotion) mark(floorLayer);
+      mark(floorLayer);
       for (const room of model.rooms) {
         if (room.f !== f) continue;
-        if (preview.nativeMotion) markProgrammeRoom(floorLayer, room);
         sector(room.r, room.R, room.start, room.end, base, 0.006, ROOM_FLOOR_FINISH, null, false, null, outline);
         drawInteriorFloorPattern(mesh, room, base + 0.006, ROOM_FLOOR_FINISH, false, room, outline);
       }
@@ -1507,6 +1504,16 @@ function buildAssemblyMesh(model, layers, levels, preview) {
         sector(q.r, q.R, q.start, q.end, base, finish, CIRCULATION_FLOOR_FINISH, null, false, null, outline);
         drawInteriorFloorPattern(mesh, q, base + finish, CIRCULATION_FLOOR_FINISH, true, q, outline);
       }
+    }
+    if (preview.nativeMotion) for (const room of model.rooms) {
+      const programme = PROGRAMS[room.id];
+      if (room.f !== f || !programme || room.R-room.r < .16) continue;
+      // The allocation diagram uses the fitted room extents without the walls or slab finishes.
+      const gap = .075 / (room.r+room.R), height = Math.min(1.6,(soffit-base)*.54);
+      if (room.end-room.start <= 2*gap || height <= .10) continue;
+      mark('Desktop_Allocation_Room',programme.name);
+      mesh.groups.at(-1).presentationProgramme = programme.id;
+      sector(room.r+.045,room.R-.045,room.start+gap,room.end-gap,base+.12,height,rgb(programme.color),null,false,null,outline);
     }
   }
   if (layers.slabs || layers.walls) for (const lounge of bridgeLounges(model)) {

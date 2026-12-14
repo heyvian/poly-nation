@@ -482,7 +482,7 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
       dockObstacles.push(region);
     }
   }
-  return { wheel, swings, docks, bumpers, coaster: coasters.find(Boolean) ?? null, coasters, plazas, rinseParks };
+  return { wheel, swings, docks, bumpers, coaster: coasters.find(Boolean) ?? null, coasters, plazas, rinseParks, water };
 }
 
 function readSiteWheelOBJ(source) {
@@ -834,13 +834,16 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       drawSiteRideAccess(mesh, p.approach, wood, steel, winter);
       mesh.mark('Site_Attraction_River_Wheel_Boarding', 'Fixed side boarding landing outside the paddle sweep');
       const landing = STUDIO_WHEEL_LANDING;
-      siteRideBox(mesh,p.at(0,p.center-landing),p.water+0.25,SITE_WHEEL_LANDING_WIDTH,0.226,2*SITE_WHEEL_LANDING_HALF_DEPTH,p.normal,wood);
+      siteRideBox(mesh,p.at(0,p.center-landing),p.water,SITE_WHEEL_LANDING_WIDTH,.476,2*SITE_WHEEL_LANDING_HALF_DEPTH,p.normal,wood);
       for (const side of [-1, 1]) {
         const a = p.at(side*1.21,p.center-landing-0.62), b = p.at(side*1.21,p.center-landing+0.62);
         member(at3(a, p.water + 1.51), at3(b, p.water + 1.51), 0.071);
         member(at3(a, p.water + 0.46), at3(a, p.water + 1.51), 0.071);
         member(at3(b, p.water + 0.46), at3(b, p.water + 1.51), 0.071);
-        drawFixedRideMarker(mesh,at3(p.at(side*1.11,p.center-landing-0.37),p.water+1.49),p.normal,side+1,0.21);
+        const target = p.at(side*.65,p.center-landing);
+        drawSiteRideDownlight(mesh,at3(p.at(side*1.11,p.center-landing-0.37),p.water+1.49),target,p.normal,side+1,
+          { size:.23,length:.50,width:.51,intensity:.43,surface:()=>p.water+.476,
+            accepts:point=>Math.hypot(...sub(target,point))<.62 });
       }
       if (winter) drawSiteWheelIceProtection(mesh, p, terrain);
       mesh.mark('Site_Attraction_River_Wheel_Control');
@@ -982,6 +985,29 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         member(railPoint(-0.55,-0.08), railPoint(0.55,-0.08), 0.11, framePaint);
         for (const side of [-1,1]) member(railPoint(side * 0.46,-0.1), weld, 0.11, framePaint);
       }
+      mesh.mark('Site_Attraction_Coaster_Track_Lights','Small recessed lamps under the running rails and shielded downlights above dry ground');
+      let spacing = 4.5, washSpacing = 22, lamp = 0;
+      for (let i=0;i<count;i++) {
+        if (i) {
+          const step = Math.hypot(...sub(track[i],track[i-1]));
+          spacing += step;
+          washSpacing += step;
+        }
+        if (spacing < 4.5 || sections[i] === 'station') continue;
+        spacing = 0;
+        const frame = frames[i], axis = Math.atan2(frame.forward[2],frame.forward[0]),
+          fixing = project(track[i],frame,0,0,-.70), x = fixing[0], z = fixing[2],
+          beneath = [x,Math.min(fixing[1]-.23,track[i][1]-.24),z];
+        member(fixing,beneath,.085,framePaint);
+        const ground = (a,b)=>siteTerrainHeight(terrain,a,b),
+          drop = beneath[1]-ground(x,z), dry = point=>!plans.water.overlaps(point,.9);
+        if (plans.water && washSpacing >= 22 && drop > 6 && drop < 17 &&
+            frame.up[1] > .62 && !plans.water.overlaps([x,z],3.1)) {
+          drawSiteRideDownlight(mesh,beneath,[x,z],axis,lamp++,
+            { size:.34,length:2.5,width:1.8,intensity:.29,surface:ground,accepts:dry,accent:true });
+          washSpacing = 0;
+        } else drawFixedRideMarker(mesh,beneath,axis,lamp++,.18);
+      }
       // A visible chain trough and service stair distinguish the lift from the gravity-driven rails.
       for (const kind of ['lift','brakes']) {
         const lift = kind==='lift';
@@ -1051,7 +1077,11 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       for (let i=0, lights=Math.max(3,Math.min(8,Math.round(length/2.7))); i<lights; i++) {
         const along = length*((i+0.5)/lights-0.5);
         member(roof(along,side*1.18,2.66),roof(along,side*0.82,2.66),0.04,framePaint);
-        drawFixedRideMarker(mesh,roof(along,side*0.82,2.67),stationAngle,i,0.29);
+        const target = siteLine(station,stationAngle,side*.20)(along);
+        drawSiteRideDownlight(mesh,roof(along,side*.76,2.64),target,stationAngle,i,
+          { size:.35,length:1.7,width:.83,intensity:.64,surface:()=>level,
+            accepts:point=>Math.abs(dot(sub(point,station),alongAxis))<length/2 &&
+              Math.abs(dot(sub(point,station),axisOffset))<.94 });
       }
       for (const along of [-length * 0.43, 0, length * 0.43]) {
         if (Math.abs(along - gate) < gateHalf) continue;
@@ -1186,7 +1216,8 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       member(chord(banks[1],-1),chord(banks[1],1),0.15,dark);
       drawSiteRideAccess(mesh, p.approach, wood, steel, winter);
       mesh.mark('Site_Attraction_Canal_Swing_Boarding', 'Fixed dock floor and rails outside the swing envelope');
-      siteRideBox(mesh, landing, p.water + 0.45, SITE_SWING_LANDING_WIDTH, 0.19, SITE_SWING_LANDING_LENGTH, p.tangent, wood);
+      siteRideBox(mesh, landing, p.water, SITE_SWING_LANDING_WIDTH, .45, SITE_SWING_LANDING_LENGTH, p.tangent, dark);
+      siteRideBox(mesh, landing, p.water+.45, SITE_SWING_LANDING_WIDTH, .19, SITE_SWING_LANDING_LENGTH, p.tangent, wood);
       const gateSide = middle - 1.35, top = p.water + 1.62;
       for (const [from,to] of [[-3.50,-0.89],[0.89,3.50]]) {
         member(at3(p.at(from,gateSide),top),at3(p.at(to,gateSide),top),0.065,dark);
@@ -1195,7 +1226,10 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
       mesh.mark('Site_Attraction_Swing_Boat_Shielded_Lights', 'Low boarding markers recessed behind their hoods');
       for (const s of [-3.1, 3.1]) {
         const marker = siteLine(landing, p.tangent, 0.58)(s);
-        drawFixedRideMarker(mesh,at3(marker,p.water+0.78),p.tangent,s<0 ? 0 : 3,0.23);
+        const centre = siteLine(landing,p.tangent,.15)(s*.88);
+        drawSiteRideDownlight(mesh,at3(marker,p.water+.98),centre,p.tangent,s<0 ? 0 : 3,
+          { size:.25,length:.88,width:.41,intensity:.41,surface:()=>p.water+.64,
+            accepts:point=>Math.hypot(...sub(centre,point))<.83 });
       }
       if (p.control) {
         mesh.mark('Site_Attraction_Swing_Boat_Control');
@@ -1243,7 +1277,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
     mesh.mark('Site_Attraction_Canal_Dock','Seasonal boarding float',{
       finishMaterial:'deckTimber',finishMap:{kind:'linear',heading:p.tangent,origin:[center[0],y,center[1]]}
     });
-    siteRideBox(mesh, center, y - 0.27, width, 0.27, length, p.tangent, wood);
+    siteRideBox(mesh, center, p.water, width, y-p.water, length, p.tangent, wood);
     mesh.mark('Site_Attraction_Canal_Dock','Float pontoons and board joints',{finishMaterial:'enamel'});
     for (const side of [-1, 1]) {
       const pontoon = siteLine(center, p.tangent, side * 0.56)(0);

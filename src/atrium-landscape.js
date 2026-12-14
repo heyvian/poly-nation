@@ -383,7 +383,8 @@ function drawAtriumFilterFountain(mesh, frame, waterline, width, height) {
 }
 
 function drawAtriumCattails(mesh, frame, length, width, waterline, tones, rng, highDetail, plantingSpace) {
-  const heads=['#654132','#795443','#50392e'].map(rgb), groups=Math.max(2,Math.ceil(length/2.9)),
+  const studio = globalThis.polyNationNativeLife === true,
+    heads=['#654132','#795443','#50392e'].map(rgb), groups=Math.max(2,Math.ceil(length/2.9)),
     a=frame(0,0), b=frame(1,0), angle=Math.atan2(b[1]-a[1],b[0]-a[0]), media=rgb('#81866d'),
     roots=waterline-.14;
   mesh.mark('Atrium_Filter_Bed_Cattail_Planting','Tall cattails echo the district monuments');
@@ -398,8 +399,8 @@ function drawAtriumCattails(mesh, frame, length, width, waterline, tones, rng, h
       const [a,b]=frame(u+(rng()-.5)*.43*spread,v+(rng()-.5)*.29*spread),
         h=1.07+rng()*.72, lean=(rng()-.5)*.24*spread, bottom=[a,roots,b],
         top=[a+lean,waterline+h,b+lean*.68], end=top.map((p,k)=>p+[lean*.18,.14+rng()*.13,lean*.12][k]);
-      drawAtriumServiceTube(mesh,[bottom,end],.018,tones[(i+j)%tones.length],6);
-      drawAtriumServiceTube(mesh,[top,end],.058+rng()*.022,heads[j%3],8);
+      drawAtriumServiceTube(mesh,[bottom,end],.018,tones[(i+j)%tones.length],studio ? 12 : 6,null,studio);
+      drawAtriumServiceTube(mesh,[top,end],.058+rng()*.022,heads[j%3],studio ? 24 : 8,null,studio);
     }
   }
 }

@@ -2,6 +2,7 @@ extends RefCounted
 
 const Figures = preload("res://visitor_figures.gd")
 const SiteMotion = preload("res://site_motion.gd")
+const CourtPlay = preload("res://seasonal_court_activity.gd")
 const WOMEN := ["braided", "curly", "senior-bob", "long"]
 const MEN := ["short", "cropped", "wavy", "bald"]
 const COATS := [Color("#383638"), Color("#783642"), Color("#444d45"), Color("#493846"),
@@ -27,9 +28,18 @@ var winter_courts: Array[Dictionary] = []
 var comparison_courts: Array[Dictionary] = []
 var active_court := -1
 var winter_court_allowed := false
+var court_play := CourtPlay.new()
+var lobby_frames: Array[Dictionary] = []
+var lobby := {}
+var lobby_props: Node3D
+var lobby_looks: Array[Dictionary] = []
+var lobby_piece: Node3D
+var lobby_cup: Node3D
+var presentation_time := 0.0
 
 
-func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int, poles: Array = [], courts: Array = []) -> void:
+func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int, poles: Array,
+		courts: Array, lobbies: Array, seasonal: bool) -> void:
 	groups.clear()
 	winter_courts.clear()
 	comparison_courts.clear()
@@ -41,6 +51,8 @@ func configure(parent: Node3D, entries: Array, capacities: Dictionary, seed: int
 	props = Node3D.new()
 	props.name = "PublicActivities"
 	parent.add_child(props)
+	court_play.configure(props,capacities,seed,seasonal)
+	_configure_lobbies(lobbies,capacities,seed)
 	var placements := entries.duplicate()
 	if not poles.is_empty():
 		placements.append({"kind":"cattail","style":0,"point":poles[0].point,"bearing":poles[0].bearing})
@@ -152,12 +164,18 @@ func _court_group(court: Dictionary, seed: int, index: int) -> Dictionary:
 			# Both meshes have the seated poses. Keep shoe height close to the paving.
 			looks[i].cast = ["short","curly"][i]
 			looks[i].size.y = .96
-	return {"kind":"winter-court","rink":court.rink,"looks":looks,"styled":true,
+	return {"kind":"winter-court","rink":court.rink,"looks":looks,"styled":true,"promenade":court.get("promenade",[]),
 		"frame":Transform3D(Basis(Vector3.UP,-float(court.bearing)),SiteMotion.point(court.point)), "bench":0}
 
 func compare_courts(winter_groups: Array, metadata := {}) -> void:
 	comparison_courts.assign(winter_groups.filter(func(court: Dictionary): return court.rink).duplicate(true))
 	active_court = -1
+	court_play.stop()
+	if not comparison_courts.is_empty():
+		return
+	if metadata.is_empty():
+		return
+	comparison_courts.assign(winter_courts.filter(func(court: Dictionary): return court.rink).duplicate(true))
 	if not comparison_courts.is_empty():
 		return
 	# Older scene caches store the centre and bearing in the fitted splash-court shot.
@@ -175,6 +193,7 @@ func compare_courts(winter_groups: Array, metadata := {}) -> void:
 func focus_winter_court(camera: Camera3D) -> void:
 	active_court = -1
 	if camera == null:
+		court_play.stop()
 		return
 	var center := camera.get_viewport().get_visible_rect().get_center()
 	var best := INF
@@ -345,6 +364,13 @@ func advance(figures: Figures, time: float, observer: Vector3, people: bool) -> 
 	if winter_court_allowed and active_court >= 0:
 		var courts := comparison_courts if not comparison_courts.is_empty() else winter_courts
 		_use_winter_court(figures,courts[active_court],time,observer)
+	if not comparison_courts.is_empty() and active_court >= 0 and winter_court_allowed:
+		var court: Dictionary = comparison_courts[active_court]
+		court_play.advance(figures,court.frame,court.promenade,presentation_time)
+	else:
+		court_play.stop()
+	if not lobby.is_empty():
+		_play_lobby(figures,presentation_time,observer)
 	for group in groups:
 		var frame: Transform3D = group.frame
 		if not group.active or frame.origin.distance_squared_to(observer) > 280.0*280.0:
@@ -452,7 +478,7 @@ func _person(figures: Figures, group: Dictionary, index: int, offset: Vector3, h
 	var styled_pose := pose
 	if group.styled or pose >= Figures.ACTIVITY_START:
 		styled_pose += -Figures.CapturedWalk.STREET_BAND if pose <= -Figures.CapturedWalk.POSE_OFFSET else 128.0
-	if group.kind in ["cattail","winter-court"]:
+	if group.kind in ["cattail","winter-court","lobby"]:
 		styled_pose += Figures.PRESENTATION_OPACITY
 	figures.draw(look.cast, person, styled_pose, trail, look.colour,
 		person.origin.distance_squared_to(observer) > Figures.DETAIL_DISTANCE*Figures.DETAIL_DISTANCE)
@@ -675,3 +701,166 @@ func _balance(figures: Figures, group: Dictionary, time: float, observer: Vector
 	var pose := Figures.BALANCE+.5-.5*cos(time*4.8)
 	var heading := PI*smoothstep(9.25,10.75,path)*(1.0-smoothstep(19.25,20.0,path))
 	_person(figures,group,0,frame.affine_inverse()*p,heading,pose,observer)
+
+func _configure_lobbies(entries: Array, capacities: Dictionary, seed: int) -> void:
+	lobby_frames.clear()
+	lobby.clear()
+	lobby_looks.clear()
+	lobby_props = null
+	if entries.is_empty():
+		return
+	for entry: Dictionary in entries:
+		var centre := SiteMotion.point(entry.point)
+		var axis := (SiteMotion.point(entry.along)-centre).normalized()
+		lobby_frames.append({"frame":Transform3D(Basis(axis,Vector3.UP,axis.cross(Vector3.UP)),centre),
+			"edge":float(entry.passage)*.5,"table":float(entry.tableRadius),
+			"couch":float(entry.couchInner),"arch":float(entry.arch)})
+	for i in 6:
+		var look := Figures.generated_look(seed,"encounters/%d" % i,"adult")
+		look.cast = ["elder-woman","elder-man","short","curly","braided","wavy"][i]
+		if i < 2:
+			look.size = Vector3.ONE*(.975 if i == 0 else 1.01)
+			look.colour = Color("#9a697c" if i == 0 else "#607975").srgb_to_linear()
+			look.colour.a = float(5 | ((6+i) << 3) | (2 << 6))/255.0
+		capacities[look.cast] = int(capacities.get(look.cast,0))+1
+		lobby_looks.append(look)
+
+
+func focus_lobby(camera: Camera3D) -> void:
+	if camera == null:
+		lobby.clear()
+		if is_instance_valid(lobby_props):
+			lobby_props.hide()
+		return
+	if not lobby.is_empty() and camera.global_position.distance_to(lobby.frame.origin) < 8.5:
+		return
+	var nearest := {}
+	var distance := 8.5
+	for entry in lobby_frames:
+		var at: Vector3 = entry.frame.origin
+		var gap := camera.global_position.distance_to(at)
+		if gap < distance and camera.is_position_in_frustum(at+Vector3.UP*1.12):
+			distance = gap
+			nearest = entry
+	if nearest.is_empty():
+		focus_lobby(null)
+		return
+	lobby = nearest.duplicate()
+	var camera_local: Vector3 = lobby.frame.affine_inverse()*camera.global_position
+	var entrance := 1.0 if camera_local.x >= 0.0 else -1.0
+	var side := 1.0 if camera_local.z < 0.0 else -1.0
+	var inward := Basis(Vector3.UP,side*PI*.5)
+	var seat := Vector3(entrance*.10,.52,side*(float(lobby.edge)+float(lobby.couch)+.22))
+	lobby.couple = {"kind":"lobby","styled":true,"frame":lobby.frame*Transform3D(inward,seat),
+		"looks":lobby_looks.slice(0,2).duplicate(true)}
+	lobby.game_side = -side
+	lobby.entrance = entrance
+	if not is_instance_valid(lobby_props):
+		_build_lobby_game()
+	var table_z := float(lobby.game_side)*(float(lobby.edge)+float(lobby.table)*.64)
+	lobby_props.transform = lobby.frame*Transform3D(Basis(Vector3.UP,PI if lobby.game_side < 0.0 else 0.0),
+		Vector3(entrance*.09,.765,table_z))
+	lobby_props.show()
+
+
+func _build_lobby_game() -> void:
+	lobby_props = Node3D.new()
+	lobby_props.name = "Shared lobby checkers and drinks"
+	props.add_child(lobby_props)
+	var board_size := .43
+	var tray := _shape(BoxMesh.new(),Vector3(0,.010,0),Vector3(.47,.02,.47),Color("#77513d"))
+	tray.reparent(lobby_props,false)
+	var squares := Image.create_empty(8,8,false,Image.FORMAT_RGB8)
+	for row in 8:
+		for column in 8:
+			squares.set_pixel(column,row,Color("#e8d2a0") if (row+column)%2 == 0 else Color("#595447"))
+	var tiles := PlaneMesh.new()
+	tiles.size = Vector2.ONE*board_size
+	var surface := StandardMaterial3D.new()
+	surface.albedo_texture = ImageTexture.create_from_image(squares)
+	surface.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	surface.roughness = .82
+	tiles.material = surface
+	var top := MeshInstance3D.new()
+	top.mesh = tiles
+	top.position.y = .021
+	lobby_props.add_child(top)
+	var pieces := CylinderMesh.new()
+	pieces.radial_segments = 12
+	pieces.rings = 1
+	for play_side in [-1,1]:
+		var colour := Color("#952f27") if play_side < 0 else Color("#2c3c47")
+		for index in 6:
+			var row := 0 if index < 4 else 1
+			var column := 2*(index%4)+(1-row if play_side < 0 else row)
+			var site := Vector3((float(column)-3.5)*board_size/8.0,.033,play_side*(3.5-row)*board_size/8.0)
+			var piece := _shape(pieces,site,Vector3(.040,.018,.040),colour)
+			piece.reparent(lobby_props,false)
+		var drink := _canal_drink("wine" if play_side < 0 else "beer")
+		drink.reparent(lobby_props,false)
+		drink.position = Vector3(play_side*.33,.059,-play_side*.16)
+		if play_side > 0:
+			lobby_cup = drink
+	lobby_piece = _shape(pieces,Vector3.ZERO,Vector3(.041,.018,.041),Color("#952f27"))
+	lobby_piece.reparent(lobby_props,false)
+
+
+func _play_lobby(figures: Figures, clock: float, observer: Vector3) -> void:
+	var couple: Dictionary = lobby.couple
+	var beat := fposmod(clock+1.8,18.0)
+	var kiss := smoothstep(2.6,4.3,beat)*(1.0-smoothstep(6.3,8.4,beat))
+	var cuddle := 1.0-smoothstep(10.0,15.0,beat)
+	var seats := [Vector3(0,-.125*couple.looks[0].size.y,-.257),Vector3(0,-.125*couple.looks[1].size.y,.257)]
+	if not couple.has("kiss_offset"):
+		couple.kiss_offset = _fit_kiss(figures,couple,Figures.BENCH_KISS,Figures.BENCH_KISS,0.0,
+			seats[1]-seats[0],1.05,-1.05)
+	seats[1] += couple.kiss_offset*kiss
+	var turn := lerpf(.19,1.05,kiss)
+	_person(figures,couple,0,seats[0],turn,lerpf(Figures.BENCH,Figures.BENCH_KISS,kiss),observer)
+	_person(figures,couple,1,seats[1],-turn,lerpf(lerpf(Figures.BENCH,Figures.BENCH_LEAN,cuddle),Figures.BENCH_KISS,kiss),observer)
+
+	var side: float = lobby.game_side
+	var frame: Transform3D = lobby.frame
+	var group := {"kind":"lobby","styled":true,"frame":frame,"looks":lobby_looks}
+	var game_time := fposmod(clock,11.0)
+	var move := smoothstep(2.8,4.25,game_time)
+	var piece_from := Vector3(.026875,.033,-.080625)
+	var piece_to := Vector3(-.026875,.033,-.026875)
+	lobby_piece.position = piece_from.lerp(piece_to,move)+Vector3.UP*(.041*sin(PI*move))
+	var chat := smoothstep(3.65,4.50,game_time)*(1.0-smoothstep(7.4,8.0,game_time))
+	for i in 2:
+		var angle := .28+float(i)*.77
+		var radius := float(lobby.couch)+.23
+		var at := Vector3(lobby.entrance*cos(angle)*radius,.52-.125*lobby_looks[2+i].size.y,
+			side*(float(lobby.edge)+sin(angle)*radius))
+		var toward := Vector3(-at.x,0,side*(float(lobby.edge)+.22)-at.z)
+		var to_visitor := Vector3(lobby.entrance*1.24-at.x,0,side*float(lobby.edge)*.51-at.z)
+		var facing := toward.normalized().lerp(to_visitor.normalized(),chat*(.55 if i == 0 else .80))
+		var think := sin(PI*move) if i == 0 else .25+.20*sin(clock*1.4)
+		var pose := lerpf(Figures.BENCH,Figures.BENCH_KISS,think*.66)
+		var sip := smoothstep(8.0,10.7,game_time)*Figures.ACTIVITY_SPAN
+		if i == 0 and game_time >= 8.0:
+			pose = figures.activity_pose(lobby_looks[2].cast,sip,pose)
+		var actor := _person(figures,group,2+i,at,atan2(facing.z,facing.x),pose,observer)
+		if i == 0:
+			var table_cup := Vector3(.33,.059,-.16)
+			var grip := figures.activity_prop(lobby_looks[2].cast,sip)
+			var hold := smoothstep(8.0,8.5,game_time)*(1.0-smoothstep(10.5,11.0,game_time))
+			lobby_cup.position = table_cup if grip == Vector3.ZERO else table_cup.lerp(
+				lobby_props.global_transform.affine_inverse()*(actor*grip),hold)
+			lobby_cup.rotation.z = .28*sin(hold*PI*.5)*sin(sip*PI/Figures.ACTIVITY_SPAN)
+
+	var along: float = lobby.arch+.38
+	var halt := float(lobby.entrance)*1.24
+	var toward_game := smoothstep(0.0,4.3,game_time)
+	var onward := smoothstep(7.25,11.0,game_time)
+	var x := lerpf(float(lobby.entrance)*along,halt,toward_game)
+	x = lerpf(x,-float(lobby.entrance)*along,onward)
+	var look_to_game := smoothstep(3.55,4.6,game_time)*(1.0-smoothstep(7.45,8.55,game_time))
+	var along_aisle := 0.0 if lobby.entrance < 0 else PI
+	var facing_game := atan2(side, .3*lobby.entrance)
+	var walker := 4+posmod(floori(clock/11.0),2)
+	var pose := Figures.walking_pose(absf(x-along*lobby.entrance),lobby_looks[walker].size.y)
+	var trail: Vector3 = frame.basis.x*(-lobby.entrance*.068*(1.0-look_to_game))
+	_person(figures,group,walker,Vector3(x,.029,side*float(lobby.edge)*.51),
+		lerp_angle(along_aisle,facing_game,look_to_game),pose,observer,trail)
