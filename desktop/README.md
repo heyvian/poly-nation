@@ -84,9 +84,11 @@ Map data © OpenStreetMap contributors under ODbL 1.0. Contains information lice
 
 ## ARCH 606 Crit Desk
 
-Open your saved project and turn on **Link ARCH 606 Crit Desk** beside the project tools. In the [Crit Desk](https://heyvian.github.io/arch-606-presentations/?view=present), choose **Open in Studio** on Parcel 4. If the browser asks for local network access, allow it for this session. Studio opens the native deck at the cover. **Return to Crit Desk**, Escape, or advancing past the closing slide returns the browser to Parcel 3.
+Use Studio 1.0.74 or later. Open your saved project, choose **View → Rendering → Ultra** if desired, and turn on **Link ARCH 606 Crit Desk** under **Present** in the project tools. Open Parcel 4 in the Crit Desk on the same computer and choose **Play Studio here**. Allow local network access if your browser prompts you. [ARCH 606 Crit Desk](https://heyvian.github.io/arch-606-presentations/?view=present)
 
-The link only listens on this computer’s loopback address while enabled. It accepts presentation requests from the Crit Desk’s GitHub Pages origin. Turn it off from the same checkbox after the crit. If Windows keeps the browser in front, switch to the running Studio window.
+Studio renders the live deck using its selected quality preset and sends the composed picture to the browser’s presentation frame. Keep Studio open while presenting. Click the deck or use the arrow keys to change slides. **Return to Crit Desk**, Escape, or advancing past the closing slide returns the browser to Parcel 3. The native-window launch is also available from the Crit Desk.
+
+The link listens on this computer’s loopback address while enabled and only accepts browser requests from the Crit Desk’s GitHub Pages origin. Turn it off from the same checkbox after the crit.
 
 ## Project and release handling
 

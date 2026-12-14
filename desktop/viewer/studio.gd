@@ -176,6 +176,7 @@ func _ready() -> void:
 	ui.photo_requested.connect(_toggle_photo)
 	ui.presentation_requested.connect(_open_presentation)
 	crit_desk.open_presentation = _open_crit_presentation
+	crit_desk.close_presentation = presentation.close
 	add_child(crit_desk)
 	ui.crit_desk_toggled.connect(_toggle_crit_desk)
 	ui.fullscreen_requested.connect(_toggle_fullscreen)
@@ -403,7 +404,7 @@ func _update_render_scale() -> void:
 func _refresh_window_budget() -> void:
 	var window := get_window()
 	var minimized := window.mode == Window.MODE_MINIMIZED
-	var capturing := video.active() or photo.capturing or screenshot_capturing
+	var capturing := video.active() or photo.capturing or screenshot_capturing or crit_desk.is_streaming()
 	var idle := DisplayServer.get_name() != "headless" and not capturing and (minimized or not window.has_focus())
 	if idle and not background_idle:
 		dragged = false
@@ -2065,14 +2066,16 @@ func _toggle_crit_desk(enabled: bool) -> void:
 	var result := crit_desk.enable(enabled)
 	ui.set_crit_desk_ready(enabled and result == OK, result != OK)
 
-func _open_crit_presentation() -> bool:
+func _open_crit_presentation(stream: bool) -> bool:
 	if presentation.active:
 		presentation.set_crit_handoff(true)
 	elif not _open_presentation(true):
 		return false
+	presentation.set_crit_stream(stream)
 	if get_window().mode == Window.MODE_MINIMIZED:
 		get_window().mode = Window.MODE_WINDOWED
-	get_window().grab_focus.call_deferred()
+	if not stream:
+		get_window().grab_focus.call_deferred()
 	return true
 
 func _open_presentation(from_crit := false) -> bool:

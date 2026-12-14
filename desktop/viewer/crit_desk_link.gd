@@ -1,18 +1,33 @@
 extends Node
-## A short-lived handoff for the ARCH 606 browser on this computer.
+## Loopback presentation control and a live view of Studio's composed deck.
 
 const PORT := 17609
 const ORIGIN := "https://heyvian.github.io"
 const HOST := "127.0.0.1:17609"
 const API := "/crit-desk/v1/"
-const MAX_REQUEST := 4096
+const MAX_REQUEST := 8192
+const MAX_PAYLOAD := 256
+const FRAME_INTERVAL := 50
+const STREAM_TIMEOUT := 15000
+const FRAME_SIZE := Vector2i(1920,1080)
+const KEYS := {"left":KEY_LEFT,"right":KEY_RIGHT,"space":KEY_RIGHT,"escape":KEY_ESCAPE}
+const BUTTONS := [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_MIDDLE,MOUSE_BUTTON_RIGHT]
 
 var server := TCPServer.new()
 var clients: Array[Dictionary] = []
 var open_presentation: Callable
+var close_presentation: Callable
 var session := ""
 var status := ""
+var streaming := false
 var identifier := RegEx.new()
+var last_activity := 0
+var last_capture := -FRAME_INTERVAL
+var capture_revision := 0
+var frame_pending := false
+var frame := PackedByteArray()
+var pointer_buttons := 0
+var pointer_position := Vector2.ZERO
 
 func _ready() -> void:
 	identifier.compile("^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\\z")
@@ -23,6 +38,7 @@ func enable(enabled: bool) -> Error:
 		var result := server.listen(PORT,"127.0.0.1")
 		set_process(result == OK)
 		return result
+	_detach()
 	server.stop()
 	for client in clients:
 		client.peer.disconnect_from_host()
@@ -32,29 +48,68 @@ func enable(enabled: bool) -> Error:
 	status = ""
 	return OK
 
+func is_streaming() -> bool:
+	return streaming and status == "running"
+
 func complete() -> bool:
 	if status != "running":
 		return false
+	var handoff := not streaming
 	status = "finished"
-	return true
+	_reset_stream()
+	return handoff
+
+func _detach() -> void:
+	if status != "running":
+		return
+	var close_stream := streaming
+	status = "detached"
+	_reset_stream()
+	if close_stream and close_presentation.is_valid():
+		close_presentation.call()
+
+func _reset_stream() -> void:
+	streaming = false
+	capture_revision += 1
+	frame_pending = false
+	frame = PackedByteArray()
+	pointer_buttons = 0
+	pointer_position = Vector2.ZERO
 
 func _process(_delta: float) -> void:
+	var now := Time.get_ticks_msec()
+	if is_streaming() and now - last_activity > STREAM_TIMEOUT:
+		_detach()
 	while server.is_connection_available() and clients.size() < 6:
 		var peer := server.take_connection()
 		if peer == null:
 			break
-		clients.append({"peer":peer,"request":"","deadline":Time.get_ticks_msec()+1800})
+		clients.append({"peer":peer,"request":"","response":PackedByteArray(),"deadline":now+1800})
 	for index in range(clients.size()-1,-1,-1):
 		var client := clients[index]
-		if _receive(client):
+		if _serve(client,now):
 			client.peer.disconnect_from_host()
 			clients.remove_at(index)
 
-func _receive(client: Dictionary) -> bool:
+func _serve(client: Dictionary, now: int) -> bool:
 	var peer: StreamPeerTCP = client.peer
 	peer.poll()
-	if peer.get_status() != StreamPeerTCP.STATUS_CONNECTED or Time.get_ticks_msec() > client.deadline:
+	if peer.get_status() != StreamPeerTCP.STATUS_CONNECTED or now > client.deadline:
 		return true
+	if client.response.is_empty():
+		if _read(client):
+			return true
+		if client.response.is_empty():
+			return false
+	var sent := peer.put_partial_data(client.response)
+	if sent[0] != OK or sent[1] == client.response.size():
+		return true
+	if sent[1] > 0:
+		client.response = client.response.slice(sent[1])
+	return false
+
+func _read(client: Dictionary) -> bool:
+	var peer: StreamPeerTCP = client.peer
 	var size := peer.get_available_bytes()
 	if size == 0:
 		return false
@@ -79,52 +134,146 @@ func _receive(client: Dictionary) -> bool:
 			return true
 		headers[line.left(divider).to_lower()] = line.substr(divider+1).strip_edges()
 	if headers.get("host") != HOST or headers.get("origin") != ORIGIN:
-		_reply(peer,403,"forbidden",false)
-		return true
-	var length: String = headers.get("content-length","0")
-	if not length.is_valid_int() or int(length) < 0 or int(length) > 64 or headers.has("transfer-encoding"):
-		_reply(peer,400,"invalid request")
-		return true
-	if request.length() < end+4+int(length):
+		client.response = _text(403,"forbidden",false)
 		return false
-	_route(peer,fields[0],fields[1],request.substr(end+4,int(length)))
-	return true
+	var length: String = headers.get("content-length","0")
+	if not length.is_valid_int() or int(length) < 0 or int(length) > MAX_PAYLOAD or headers.has("transfer-encoding"):
+		client.response = _text(400,"invalid request")
+		return false
+	if request.length() >= end+4+int(length):
+		client.response = _route(fields[0],fields[1],request.substr(end+4,int(length)))
+	return false
 
-func _route(peer: StreamPeerTCP, method: String, path: String, body: String) -> void:
+func _route(method: String, path: String, body: String) -> PackedByteArray:
 	if not path.begins_with(API):
-		_reply(peer,404,"not found")
-		return
+		return _text(404,"not found")
 	var action := path.trim_prefix(API)
 	if method == "OPTIONS":
-		_reply(peer,204,"")
-	elif method == "POST" and action == "start":
-		if identifier.search(body) == null:
-			_reply(peer,400,"invalid session")
-		elif body == session and status != "detached":
-			_reply(peer,200,status)
-		elif status == "running":
-			_reply(peer,409,"already presenting")
-		elif not open_presentation.is_valid() or not open_presentation.call():
-			_reply(peer,409,"open the saved project and exit Studio tools before starting")
-		else:
-			session = body
-			status = "running"
-			_reply(peer,200,status)
-	elif method == "GET" and identifier.search(action) != null and action == session:
-		_reply(peer,200,status)
-	elif method == "POST" and action == "detach" and body == session and status == "running":
-		status = "detached"
-		_reply(peer,204,"")
-	else:
-		_reply(peer,404,"not found")
+		return _text(204,"")
+	if method == "POST" and action in ["start","stream"]:
+		return _start(body,action == "stream")
+	if method == "POST" and action == "detach" and not session.is_empty() and body == session:
+		_detach()
+		return _text(204,"")
+	if not session.is_empty() and method == "GET" and action == session:
+		last_activity = Time.get_ticks_msec()
+		return _text(200,status)
+	if is_streaming() and method == "GET" and action == session+"/frame":
+		last_activity = Time.get_ticks_msec()
+		return _next_frame()
+	if is_streaming() and method == "POST" and action == session+"/input":
+		last_activity = Time.get_ticks_msec()
+		if _present_input(JSON.parse_string(body)):
+			return _text(204,"")
+		return _text(400,"invalid presentation input")
+	return _text(404,"not found")
 
-func _reply(peer: StreamPeerTCP, code: int, body: String, cors := true) -> void:
+func _start(id: String, stream: bool) -> PackedByteArray:
+	if identifier.search(id) == null:
+		return _text(400,"invalid session")
+	if id == session and status != "detached":
+		return _text(200,status)
+	if status == "running":
+		return _text(409,"already presenting")
+	if not open_presentation.is_valid() or not open_presentation.call(stream):
+		return _text(409,"open the saved project and exit Studio tools before starting")
+	session = id
+	streaming = stream
+	status = "running"
+	last_activity = Time.get_ticks_msec()
+	return _text(200,status)
+
+func _next_frame() -> PackedByteArray:
+	if not frame_pending and last_activity - last_capture >= FRAME_INTERVAL:
+		last_capture = last_activity
+		frame_pending = true
+		_capture.call_deferred(capture_revision)
+	if frame.is_empty():
+		return _text(204,"")
+	var response := _response(200,frame,"image/jpeg")
+	frame = PackedByteArray()
+	return response
+
+func _capture(revision: int) -> void:
+	await RenderingServer.frame_post_draw
+	# An old in-flight render cannot populate a replacement session.
+	if not is_streaming() or capture_revision != revision:
+		return
+	frame_pending = false
+	var image := get_viewport().get_texture().get_image()
+	if image == null or image.is_empty():
+		return
+	var size := image.get_size()
+	var scale := minf(float(FRAME_SIZE.x)/size.x,float(FRAME_SIZE.y)/size.y)
+	if scale < 1.0:
+		image.resize(roundi(size.x*scale),roundi(size.y*scale),Image.INTERPOLATE_BILINEAR)
+	frame = image.save_jpg_to_buffer(0.88)
+
+func _present_input(command: Variant) -> bool:
+	if not command is Dictionary:
+		return false
+	var viewport := get_viewport()
+	if command.get("kind") == "key":
+		var code: Key = KEYS.get(command.get("key"),KEY_NONE)
+		if code == KEY_NONE:
+			return false
+		for pressed: bool in [true,false]:
+			var key := InputEventKey.new()
+			key.keycode = code
+			key.pressed = pressed
+			viewport.push_input(key,true)
+		return true
+	if command.get("kind") != "pointer":
+		return false
+	var x: Variant = command.get("x")
+	var y: Variant = command.get("y")
+	if not (x is float or x is int) or not (y is float or y is int):
+		return false
+	if not is_finite(x) or not is_finite(y) or x < 0.0 or x > 1.0 or y < 0.0 or y > 1.0:
+		return false
+	var point := Vector2(x,y)*(viewport.get_visible_rect().size-Vector2.ONE)
+	var action: Variant = command.get("action")
+	var event: InputEventMouse
+	match action:
+		"move":
+			var motion := InputEventMouseMotion.new()
+			motion.relative = point-pointer_position
+			event = motion
+		"down","up","wheel":
+			var click := InputEventMouseButton.new()
+			click.pressed = action != "up"
+			if action == "wheel":
+				var direction: Variant = command.get("delta")
+				if direction != -1 and direction != 1:
+					return false
+				click.button_index = MOUSE_BUTTON_WHEEL_UP if direction < 0 else MOUSE_BUTTON_WHEEL_DOWN
+			else:
+				var button: Variant = command.get("button")
+				if button != 0 and button != 1 and button != 2:
+					return false
+				click.button_index = BUTTONS[int(button)]
+				var mask := 1 << (click.button_index-1)
+				pointer_buttons = pointer_buttons | mask if click.pressed else pointer_buttons & ~mask
+			event = click
+		_:
+			return false
+	pointer_position = point
+	event.position = point
+	event.global_position = point
+	event.button_mask = pointer_buttons
+	viewport.push_input(event,true)
+	return true
+
+func _text(code: int, body: String, cors := true) -> PackedByteArray:
+	return _response(code,body.to_utf8_buffer(),"text/plain; charset=utf-8",cors)
+
+func _response(code: int, data: PackedByteArray, type: String, cors := true) -> PackedByteArray:
 	var reason: String = {200:"OK",204:"No Content",400:"Bad Request",403:"Forbidden",404:"Not Found",409:"Conflict"}[code]
-	var response := "HTTP/1.1 %d %s\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\n" % [code,reason]
+	var response := "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nCache-Control: no-store\r\nConnection: close\r\n" % [code,reason,type]
 	if cors:
 		response += "Access-Control-Allow-Origin: %s\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nAccess-Control-Allow-Private-Network: true\r\nVary: Origin\r\n" % ORIGIN
-	var data := body.to_utf8_buffer()
-	response += "Content-Length: %d\r\n\r\n" % data.size()
-	var packet := response.to_utf8_buffer()
+	if code != 204:
+		response += "Content-Length: %d\r\n" % data.size()
+	var packet := (response+"\r\n").to_utf8_buffer()
 	packet.append_array(data)
-	peer.put_data(packet)
+	return packet

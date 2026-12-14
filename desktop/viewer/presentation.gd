@@ -712,6 +712,10 @@ func set_crit_handoff(enabled: bool) -> void:
 	closing_menu.get_popup().set_item_text(4,"Return to Crit Desk" if enabled else "Exit presentation")
 	_sync_navigation()
 
+func set_crit_stream(enabled: bool) -> void:
+	fullscreen_button.visible = not enabled
+	closing_menu.get_popup().set_item_disabled(3,enabled)
+
 func _sync_navigation() -> void:
 	previous.disabled = current == 0
 	next.disabled = current == slides.size()-1 and not crit_handoff
@@ -753,6 +757,7 @@ func close() -> void:
 	set_playback_status("")
 	active = false
 	crit_handoff = false
+	set_crit_stream(false)
 	holding_view = false
 	season_split.stop()
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED

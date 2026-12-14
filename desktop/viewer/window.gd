@@ -104,7 +104,7 @@ var mode: String = "Model"
 
 func set_crit_desk_ready(enabled: bool, failed: bool) -> void:
 	crit_desk_checkbox.set_pressed_no_signal(enabled)
-	crit_desk_checkbox.tooltip_text = "Allow the ARCH 606 presentation desk on this computer to launch this project."
+	crit_desk_checkbox.tooltip_text = "Let the ARCH 606 Crit Desk play this project's live presentation in the browser."
 	if failed:
 		crit_desk_checkbox.tooltip_text = "Crit Desk is already in use by another Studio window."
 

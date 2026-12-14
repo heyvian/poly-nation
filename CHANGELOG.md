@@ -1,5 +1,9 @@
 # Changelog
 
+## Play Studio in ARCH 606 Crit Desk
+
+- Stream the native Studio presentation into the browser’s Parcel 4 frame using the selected Studio rendering preset. Route slide navigation and deck clicks back to Studio and return to the desk when the presentation ends.
+
 ## Tapered gantry end
 
 - Join the upper and lower chords at the inner roof bearing of the elevated and moat gantries. The print panels use a solid tip at that joint.
