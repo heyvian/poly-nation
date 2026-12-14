@@ -48,13 +48,89 @@ function siteGantryBoarding(model, plan, network, context) {
       ].map(siteDistrictRegion),
         // Keep an inward passage past the existing shaft within the rest of the boarding deck's radius.
         liftBypass = liftTie ? { from:-4, to:1, edge:platformInside+0.18, lane:platformInside+0.86 } : null;
-      waiting.push({ angle, localAngle: mod(angle - plan.angle, TAU), at, deck, lift: liftTie ? footing : null, liftTie, supported, stair, tie,
+      waiting.push({ angle, localAngle: mod(angle - plan.angle, TAU), at, deck, tower, lift: liftTie ? footing : null, liftTie, supported, stair, tie,
         cars, limit, protection, platformInside, platformOutside, liftBypass,
         cost: nearest.distance + reach * 0.57 + path.distance * 0.18 + (5 - cars) * 16 });
       break;
     }
   }
   return waiting.sort((a, b) => a.cost - b.cost)[0] ?? null;
+}
+
+function drawSiteGantryBoardingGuards(mesh, plan, station, edges, point, rail) {
+  const { angle, deck, tower, lift, stair, cars, platformOutside: outer } = station,
+    { position } = plan, margin = 0.08, rim = outer - margin,
+    start = edges[0].from, end = edges.at(-1).to;
+  function arc(from, to, radius) {
+    const bays = Math.max(1, Math.ceil((to - from) / 1.5));
+    return Array.from({length:bays + 1}, (_, i) => point(from + (to - from) * i / bays, radius));
+  }
+  function stationOf([x, , z]) {
+    const bearing = Math.atan2(z - position[1], x - position[0]) - angle;
+    return tower * Math.atan2(Math.sin(bearing), Math.cos(bearing));
+  }
+  function rimCrossing(a, b, extend = 1) {
+    const [dx, , dz] = sub(b, a), x = a[0] - position[0], z = a[2] - position[1],
+      length = dx ** 2 + dz ** 2, dot = x * dx + z * dz,
+      discriminant = dot ** 2 - length * (x ** 2 + z ** 2 - rim ** 2);
+    if (length < 1e-8 || discriminant < 0) return null;
+    const root = Math.sqrt(discriminant),
+      t = [(-dot - root) / length, (-dot + root) / length].find(value => value >= -1e-7 && value <= extend + 1e-7);
+    return t === undefined ? null : drawingMix(a, b, t);
+  }
+
+  mesh.mark('Site_Gantry_Ride_Platform_Guards', 'Continuous platform guards and openings aligned with the boarding cars');
+  const stopped = craneCaterpillarPose({tower, boarding:{angle:0, cars}}, 0, 1),
+    openings = stopped.map(({ angle: bearing }) => tower * Math.atan2(Math.sin(bearing), Math.cos(bearing)))
+      .sort((a, b) => a - b), halfOpening = 0.74 * tower / (station.platformInside + margin);
+  function trackSide(from, to) {
+    const points = edges.flatMap(edge => {
+      const a = Math.max(from, edge.from), b = Math.min(to, edge.to);
+      return b > a ? arc(a, b, edge.radius + margin) : [];
+    });
+    if (from === start) points.unshift(point(start, rim));
+    if (to === end) points.push(point(end, rim));
+    drawGuardRun(mesh, points, rail);
+  }
+  let from = start;
+  for (const gate of openings) {
+    trackSide(from, gate - halfOpening);
+    from = gate + halfOpening;
+  }
+  trackSide(from, end);
+
+  // Locate the guard breaks from the actual shaft walls and stair handrails.
+  const stairContacts = [-1, 1].map(side => {
+    const hand = (stair.guardLevels ?? stair.levels).map(node => siteRideEdge(stair, node, side));
+    for (let i = hand.length - 1; i > 0; i--) {
+      const hit = rimCrossing(hand[i - 1], hand[i]);
+      if (hit) return hit;
+    }
+    const last = hand.at(-1),
+      crossing = rimCrossing(hand.at(-2), last, 3) ?? point(stationOf(last), rim);
+    crossing[1] = deck;
+    drawGuardRun(mesh, [crossing, last], rail);
+    return crossing;
+  }).sort((a, b) => stationOf(a) - stationOf(b));
+  const exteriorBreaks = [stairContacts];
+  if (lift) {
+    const corners = siteFootprintAt(lift, 2.20, 2.25, angle).map(([x, z]) => [x, deck, z]),
+      crossings = corners.map((a, i) => rimCrossing(a, corners[(i + 1) % corners.length]))
+        .filter(Boolean).sort((a, b) => stationOf(a) - stationOf(b));
+    if (crossings.length === 2) exteriorBreaks.push(crossings);
+  }
+  let first = point(start, rim);
+  const exteriorRun = (a, b) => {
+    const from = stationOf(a), to = stationOf(b);
+    if (to - from <= 0.045) return;
+    const points = arc(from, to, rim);
+    drawGuardRun(mesh, [a, ...points.slice(1, -1), b], rail);
+  };
+  for (const [left, right] of exteriorBreaks.sort((a, b) => stationOf(a[0]) - stationOf(b[0]))) {
+    exteriorRun(first, left);
+    if (stationOf(right) > stationOf(first)) first = right;
+  }
+  exteriorRun(first, point(end, rim));
 }
 
 function drawSiteGantryBoarding(mesh, plan, winter = false) {
@@ -64,37 +140,24 @@ function drawSiteGantryBoarding(mesh, plan, winter = false) {
     steel = rgb('#597069'), wood = rgb('#b3a388'), rail = rgb('#61756a'), concrete = rgb('#a8ad9f'),
     p = (s,r,y = deck) => { const [x,z] = at(s,r); return [x,y,z]; };
   mesh.mark('Site_Gantry_Ride_Boarding', 'Two elevated boarding platforms connected to a ground-level public approach');
-  const ends = Math.floor(limit);
-  for (let i = -ends; i < ends; i += 1) {
-    const widened = liftBypass && i >= liftBypass.from && i < liftBypass.to,
-      edge = i < -4 || i >= 4 ? inner : widened ? liftBypass.edge : outer - 1.67;
-    mesh.quad(p(i,edge), p(i+1,edge), p(i+1,outer), p(i,outer), wood);
-    drawAssemblyMember(mesh, p(i,outer,deck - 0.13), p(i+1,outer,deck - 0.13), 0.18, steel);
-    if (widened) drawAssemblyMember(mesh, p(i,edge,deck-0.13), p(i+1,edge,deck-0.13), 0.18, steel);
-  }
-  if (liftBypass) {
-    const { from,to,edge } = liftBypass, inside = Array.from({length:to-from+1},(_,i)=>p(from+i,edge));
-    drawGuardRun(mesh,[...inside,p(to,outer-1.67)],rail);
-  }
-  // Keep the stair opening clear and return each guard to its side of the upper landing.
-  const tangent = [-Math.sin(angle), Math.cos(angle)], stairEdges = [-1, 1].map(side => siteRideEdge(stair, stair.levels.at(-1), side))
-    .sort((a, b) => dot([a[0] - b[0], a[2] - b[2]], tangent));
-  for (const [side, [from, to]] of [[-ends, -2.8], [2.8, ends]].entries()) {
-    const count = Math.ceil((to - from) / 2.5), points = Array.from({ length: count + 1 },
-      (_, i) => p(from + (to - from) * i / count, outer)), end = stairEdges[side],
-      radius = Math.hypot(end[0] - plan.position[0], end[2] - plan.position[1]);
-    if (radius >= outer - 1.65 && radius <= outer + 0.02 &&
-        Math.hypot(...sub(end, points[side ? 0 : count])) < 3.1)
-      points.splice(side ? 0 : points.length, 0, end);
-    drawGuardRun(mesh, points, rail);
-  }
-  for (let i = -ends; i < ends; i += 2.5) {
-    if (Math.abs(i) > 4.5) {
-      const landing = 7 + Math.round((Math.abs(i) - 7) / 3.95) * 3.95;
-      if (Math.abs(Math.abs(i) - landing) > 0.8) drawAssemblyMember(mesh,
-        p(i,inner,deck+1.10), p(i,inner), 0.073, rail);
+  const ends = Math.floor(limit), edges = [
+    {from:-ends, to:-4, radius:inner},
+    ...(liftBypass ? [{from:liftBypass.from, to:liftBypass.to, radius:liftBypass.edge}] : []),
+    {from:liftBypass?.to ?? -4, to:4, radius:outer - 1.67},
+    {from:4, to:ends, radius:inner}
+  ];
+  const beam = (a, b) => drawAssemblyMember(mesh, a, b, 0.18, steel), base = deck - 0.13;
+  for (const [index, {from, to, radius}] of edges.entries()) {
+    for (let i = from; i < to; i++) {
+      mesh.quad(p(i,radius), p(i+1,radius), p(i+1,outer), p(i,outer), wood);
+      beam(p(i,outer,base), p(i+1,outer,base));
+      beam(p(i,radius,base), p(i+1,radius,base));
     }
+    beam(p(from,edges[index - 1]?.radius ?? outer,base), p(from,radius,base));
   }
+  beam(p(ends,inner,base), p(ends,outer,base));
+  drawSiteGantryBoardingGuards(mesh, plan, station, edges, p, rail);
+  mesh.mark('Site_Gantry_Ride_Boarding', 'Boarding platforms and steel frames');
   for (const side of [-1,1]) for (const [i,s] of [5.2,8.2,11.2,14.2].entries()) {
     if (s > ends-1.0) continue;
     drawFixedRideMarker(mesh,p(side*s,outer-0.05,deck+1.10),angle+Math.PI/2,i,0.21);

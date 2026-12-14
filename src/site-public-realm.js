@@ -12,8 +12,16 @@ function siteLobbyGroundRegions(accesses) {
   });
 }
 
-// Aim for a short, dry ground connection that can follow nearby grades.
-function sitePublicPathLink(a, b, width, terrain, water, context, low = null, targetLevel = null, { startHeading, arrival } = {}) {
+// Let the branch edge turn into the receiving edge with a rounded apron.
+function sitePathApron(distance, radius) {
+  if (!radius || distance >= radius) return 0;
+  const progress = clamp(1 - distance / radius, 0, 1);
+  return radius * (1 - Math.sqrt(1 - progress ** 2));
+}
+
+function sitePublicPathLink(a, b, width, terrain, water, context, low = null, targetLevel = null, {
+  startHeading, departureEdge, arrival
+} = {}) {
   const grade = p => siteTerrainHeight(terrain, ...p), start = low ?? grade(a) + SITE_PATH_SURFACE,
     target = targetLevel ?? grade(b) + SITE_PATH_SURFACE, length = Math.hypot(...sub(b, a));
   if (length < 0.20) return !water.overlaps(b) && Math.abs(start - target) <= 0.08 ? { joined: true } : null;
@@ -36,28 +44,40 @@ function sitePublicPathLink(a, b, width, terrain, water, context, low = null, ta
       high = seam && arrival.level == null ? grade(point) + SITE_PATH_SURFACE : target,
       handle = Math.min(run*0.28,width*0.72+0.35),
       departure = Number.isFinite(startHeading) && [Math.cos(startHeading),Math.sin(startHeading)],
-      from = departure && dot(departure,forward) > 0.36 ? departure : forward;
+      from = departure && dot(departure,forward) > 0.36 ? departure : forward,
+      apron = (span, center) => span ? Math.max(0,Math.min(width*0.76,run*0.42,
+        ...span.map(p=>Math.hypot(...sub(p,center))-width/2))) : 0,
+      startApron = from === departure ? apron(departureEdge,a) : 0,
+      endApron = seam && !atCap ? apron(seam,point) : 0;
     if (Math.abs(start-high) > run*0.05+0.07) continue;
-    for (const reach of [handle,Math.min(run*0.42,width*1.5+0.65),0]) {
+    const reaches = [handle,Math.min(run*0.42,width*1.5+0.65),0],
+      finishes = startApron > 0.18 || endApron > 0.18 ? [true,false] : [false],
+      options = finishes.flatMap(rounded => reaches.map(reach => ({ reach,rounded })));
+    for (const { reach,rounded } of options) {
       const exit = reach && seam ? inward : forward, length = reach || run/3,
         p = a.map((value,i)=>value+(reach ? from : forward)[i]*length),
         q = point.map((value,i)=>value-exit[i]*length),
-        count = Math.max(2,Math.ceil((run+2*reach)/1.15)),
+        count = Math.max(2,Math.ceil((run+2*reach)/(rounded ? 0.40 : 1.15))),
         points = Array.from({length:count+1},(_,i)=>{
-          const t=i/count, u=1-t;
+          const fraction = i/count, t = rounded ? 0.65*fraction + 0.175*(1-Math.cos(Math.PI*fraction)) : fraction,
+            u=1-t;
           return a.map((value,j)=>u*u*u*value+3*u*u*t*p[j]+3*u*t*t*q[j]+t*t*t*point[j]);
         }),
-        route = siteDistrictRoute(points), {rails} = siteDistrictPathBoundary({points,width});
+        route = siteDistrictRoute(points), {rails} = siteDistrictPathBoundary({points,width}),
+        stations = [0,...route.segments.map(({to})=>to)];
       if (rails.length !== points.length) continue;
-      if (departure && dot(departure,forward) > 0.36)
+      if (from === departure)
         rails[0] = [-1,1].map(sign=>[a[0]-departure[1]*sign*width/2,a[1]+departure[0]*sign*width/2]);
       if (seam) {
         const tangent = unit(sub(seam[1],seam[0])),
           direction = dot(tangent,rails.at(-1)[1].map((value,i)=>value-point[i])) >= 0 ? 1 : -1;
         rails[count] = [-1,1].map(sign=>point.map((value,i)=>value+tangent[i]*sign*direction*width/2));
       }
-      const stations = [0,...route.segments.map(({to})=>to)],
-        surface = points.map((center,i)=>{
+      if (rounded) for (const [i, station] of stations.entries()) {
+        const extra = sitePathApron(station,startApron)+sitePathApron(route.length-station,endApron);
+        if (extra > 0) rails[i] = rails[i].map(p=>drawingMix(points[i],p,1+extra*2/width));
+      }
+      const surface = points.map((center,i)=>{
           const blend = seam ? clamp(1-(route.length-stations[i])/Math.min(1.8,run),0,1) : 0;
           return rails[i].map(pointOnEdge=>{
             const level = start+(high-start)*stations[i]/route.length,
@@ -88,6 +108,20 @@ function sitePathLinkPoints(tie) {
   if (tie?.walk) return tie.walk;
   if (!tie?.a) return [];
   return [[tie.a[0],tie.low+0.012,tie.a[1]],[tie.b[0],tie.high+0.009,tie.b[1]]];
+}
+
+// Start on a usable terrace face and leave space at its corners.
+function siteTerracePathEntry(bounds, center, destination) {
+  let best = null;
+  for (const [i,a] of bounds.entries()) {
+    const b = bounds[(i+1)%bounds.length], middle = drawingMix(a,b,.5),
+      tangent = unit(sub(b,a)), outward = unit(sub(middle,center)), room = Math.hypot(...sub(b,a))*.22;
+    if (dot(sub(destination,middle),outward) < 0.12) continue;
+    const offset = clamp(dot(sub(destination,middle),tangent)*0.42,-room,room),
+      point = middle.map((value,j)=>value+tangent[j]*offset), score = Math.hypot(...sub(destination,point));
+    if (!best || score < best.score) best = { point, score, startHeading:Math.atan2(outward[1],outward[0]), departureEdge:[a,b] };
+  }
+  return best;
 }
 
 // A district route can pass through the atrium where it can reconnect to the same network at both lobbies.
@@ -232,15 +266,43 @@ function sitePublicRealm(model, plan, registration, network, context) {
     const levels = [...bounds, center].map(p => siteTerrainHeight(terrain, ...p)), level = Math.max(...levels),
       relief = level - Math.min(...levels);
     if (relief > (sport ? 0.85 : 1.4)) return null;
-    const along = [Math.cos(heading),Math.sin(heading)], across = [-along[1],along[0]];
+    const walkTo = near => {
+      const entry = siteTerracePathEntry(bounds,center,near.point),
+        connects = (point, options) => sitePublicPathLink(point,near.point,1.85,terrain,water,context,level+.025,near.level,
+          {...options,arrival:near}),
+        clear = link => link?.outline && link.outline.every(within) && !collision(link.outline,occupied);
+      let link = entry && connects(entry.point,entry);
+      if (!clear(link)) {
+        const toward = unit(sub(near.point,center)), along = [Math.cos(heading),Math.sin(heading)], across = [-along[1],along[0]],
+          edge = Math.min(depth/2/Math.max(0.001,Math.abs(dot(toward,along))),
+            width/2/Math.max(0.001,Math.abs(dot(toward,across)))),
+          distance = Math.min(near.distance*.8,edge-.08);
+        link = connects(center.map((value,j)=>value+toward[j]*distance));
+      }
+      return clear(link) ? link : null;
+    };
+    const mouthWidth = link => Math.hypot(...sub(...link.surface.at(-1)));
     let near = network.nearest(center,21);
     for (let i=0; near && i<2; i++) {
-      const toward = unit(sub(near.point,center)),
-        edge = Math.min(depth/2/Math.max(0.001,Math.abs(dot(toward,along))),width/2/Math.max(0.001,Math.abs(dot(toward,across)))),
-        entry = Math.min(near.distance*.8,edge-.08), a = center.map((x,j)=>x+toward[j]*entry),
-        link = sitePublicPathLink(a,near.point,1.85,terrain,water,context,level+.025,near.level,{arrival:near});
-      if (link?.outline && link.outline.every(within) && !collision(link.outline,occupied))
-        return { bounds, level, relief, near, link };
+      let selected = near, link = walkTo(near);
+      // A short facet of the main curve can leave no edge for an apron.
+      // Ease the branch into the same walk a little farther along when clear.
+      if (near.edges && (!link || mouthWidth(link) < 2.30)) {
+        const along = [Math.cos(near.heading),Math.sin(near.heading)];
+        for (const shift of [-1.8,1.8,-3.6,3.6]) {
+          const probe = near.point.map((value,j)=>value+shift*along[j]), next = network.nearest(probe,2),
+            distance = next && Math.hypot(...sub(next.point,center));
+          if (next?.id !== near.id || next.distance > 1.15 ||
+            Math.hypot(...sub(next.point,near.point)) < 0.55 || distance > 21) continue;
+          const arrival = {...next,distance}, alternate = walkTo(arrival);
+          if (alternate && mouthWidth(alternate) >= 2.30) {
+            selected = arrival;
+            link = alternate;
+            break;
+          }
+        }
+      }
+      if (link) return { bounds, level, relief, near:selected, link };
       near = network.nearest(center,21,near.id);
     }
     return null;
@@ -324,9 +386,10 @@ function drawSitePublicRealm(mesh, plan, winter = false, onlyZones = null) {
     for (const { top, color } of grain) drawSitePavingGrain(mesh, top, color);
   }
   for (const [index, zone] of (onlyZones ?? plan.publicZones ?? []).entries()) {
-    const paving = rgb('#c4c3ad'), top = zone.level + 0.025,
+    const top = zone.level + 0.025,
       upper = zone.bounds.map(([x, z]) => [x, top, z]),
-      grade = zone.bounds.map(([x, z]) => [x, siteTerrainHeight(terrain, x, z), z]);
+      grade = zone.bounds.map(([x, z]) => [x, siteTerrainHeight(terrain, x, z), z]),
+      paving = zone.small ? sitePavingTone(upper,sitePavingColor(winter)) : rgb('#c4c3ad');
     mesh.mark('Site_Public_Realm_Terraces', 'Shallow landings on local grade');
     mesh.quad(upper[0], upper[3], upper[2], upper[1], paving);
     for (let i = 0; i < 4; i++) {

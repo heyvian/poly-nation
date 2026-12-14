@@ -1,5 +1,10 @@
 # Changelog
 
+## Site path junctions and boarding guards
+
+- Round the mouths of side paths and match the small seating terraces to the adjoining concrete paving. Remove decorative outlines across paths and bridge approaches.
+- Join the Caterpillar platform guards to the stair and lift landings and wrap the platform ends. Line up the boarding openings with the stopped cars.
+
 ## Browser-sized Studio presentations
 
 - Render the Crit Desk deck offscreen at the browser stage’s aspect ratio. Keep the deck and its controls fitted through window resizes and full screen, with a stop control in Studio.

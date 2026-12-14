@@ -125,24 +125,77 @@ with serve_lab(root) as url, sync_playwright() as p:
       return bridges(false).length === 2 && proposed.length === 39 &&
         proposed.filter(bridge => bridge.id.startsWith('route-074-')).length === 3;
     }''')
-    assert page.evaluate('''() => {
+    junction = page.evaluate('''() => {
       const terrain = {size:100,count:3,datum:1040,elevations:Array(9).fill(1040)},
         water = {overlaps:()=>false,overlapsFootprint:()=>false},
+        width = 2.5, paving = SITE_PATH_SURFACE, terraceLevel = paving + .25,
         bend = siteDistrictRoundedPath([[0,0],[20,0],[20,20]],4),
         paths = siteDistrictPathGeometry([{id:'main',points:[[0,0],[20,0]],width:6}]),
         near = paths.nearest([5,13],20),
-        fit = (context = null) => sitePublicPathLink([5,13],near.point,2.5,terrain,water,context,
-          0.085,0.085,{arrival:near,startHeading:-2}),
-        link = fit(), last = link?.surface.at(-1) ?? [], visitor = sitePathLinkPoints(link),
+        fit = (context = null) => sitePublicPathLink([5,13],near.point,width,terrain,water,context,
+          paving,paving,{arrival:near,startHeading:-2}),
+        link = fit(), shoulder = patch => patch.some(([x,z])=>x>6.55 && z>=2.9999 && z<3.25),
+        constrained = fit(shoulder), center = [3,18], boundary = siteFootprintAt(center,8),
+        terrace = siteTerracePathEntry(boundary,center,near.point),
+        apron = sitePublicPathLink(terrace.point,near.point,width,terrain,water,null,terraceLevel,paving,
+          {...terrace,arrival:near}),
+        span = row => Math.hypot(...sub(row[0],row[1])),
+        flatSeam = (row, level, edge) => row.every(([,y,z])=>Math.abs(y-level)<1e-6 && Math.abs(z-edge)<1e-6),
+        visitor = sitePathLinkPoints(apron), mesh = meshBuilder(),
+        network = sitePedestrianNetwork({terrain,water,accesses:[],publicZones:[{link:apron}]},
+          {vectors:paths,plan:{bridges:[]},cutsAt:()=>[],bridgesAt:()=>[]}),
+        joined = network.nodes.find(node=>node.kind==='plaza' && Math.hypot(...sub(node.p,visitor.at(-1)))<1e-6),
         cap = paths.nearest([-8,-0.3],20),
-        continuation = sitePublicPathLink([-8,-0.3],cap.point,2.5,terrain,water,null,
-          0.085,0.085,{arrival:cap,startHeading:0});
-      return bend.length > 8 && bend[0].join() === '0,0' && bend.at(-1).join() === '20,20' &&
-        bend.every(([x,z])=>x>=0 && x<=20 && z>=0 && z<=20) &&
-        last.length === 2 && last.every(([,y,z])=>Math.abs(y-0.085)<1e-6 && Math.abs(z-3)<1e-6) &&
-        Math.abs(visitor.at(-1)[2])<1e-6 && fit(patch=>patch.some(([,z])=>z>6&&z<8)) === null &&
-        continuation?.surface.at(-1).every(([x])=>Math.abs(x)<1e-6);
+        continuation = sitePublicPathLink([-8,-0.3],cap.point,width,terrain,water,null,
+          paving,paving,{arrival:cap,startHeading:0});
+      drawSiteLobbyTie(mesh,apron);
+      const ground = exploreGround(mesh), first = apron.surface[0], last = apron.surface.at(-1);
+      return {
+        roundedBend: bend.length > 8 && bend[0].join() === '0,0' && bend.at(-1).join() === '20,20' &&
+          bend.every(([x,z])=>x>=0 && x<=20 && z>=0 && z<=20),
+        widenedMouth: flatSeam(link.surface.at(-1),paving,3) && span(link.surface.at(-1)) > width + .25,
+        flushTerrace: flatSeam(first,terraceLevel,14) && span(first) > width + .25 &&
+          first.every(([x])=>x>=-1 && x<=7) && Math.abs(visitor[1][0]-visitor[0][0]) < .15*Math.abs(visitor[1][2]-visitor[0][2]),
+        walkingGrade: flatSeam(last,paving,3) && visitor.slice(0,-1).every(([x,y,z],i)=>{
+          const floor = ground.surface(x,z,y,.015,.015), previous = visitor[i-1];
+          return floor !== null && Math.abs(floor-y)<1e-6 && (!previous ||
+            (previous[1]-y >= -1e-6 && previous[1]-y <= .05*Math.hypot(previous[0]-x,previous[2]-z)));
+        }),
+        throughRoute: Math.hypot(...sub(visitor.at(-1),[near.point[0],paving,near.point[1]]))<1e-6 &&
+          Boolean(joined && network.edges[joined.id].some(edge=>network.nodes[edge.to].kind==='path' && edge.kind==='walk')),
+        narrowFallback: Boolean(constrained && flatSeam(constrained.surface.at(-1),paving,3) &&
+          Math.abs(span(constrained.surface.at(-1))-width)<1e-6 &&
+          JSON.stringify(constrained.surface) === JSON.stringify(fit(shoulder).surface)),
+        blockedBranch: fit(patch=>patch.some(([,z])=>z>6&&z<8)) === null,
+        openCap: continuation?.surface.at(-1).every(([x])=>Math.abs(x)<1e-6)
+      };
     }''')
+    assert all(junction.values()), junction
+    outlines = page.evaluate('''() => {
+      const terrain = {size:60,count:3,datum:1040,elevations:Array(9).fill(1040)},
+        registration = {a:1,b:0,page:[0,0],ground:[0,0]},
+        source = {triangles:[],paths:[{id:'walk',width:4,points:[[-20,0],[20,0]]}]},
+        vectors = siteDistrictPathGeometry(source.paths), route = siteDistrictRoute(source.paths[0].points),
+        bridge = {id:'walk-1',route,width:4,depth:.47,from:11,to:29,seatFrom:14,seatTo:26,
+          landingFrom:14,landingTo:26,waterLevel:0,form:{kind:'beam',color:'#54746a',panels:4,phase:0},
+          height:station=>SITE_PATH_SURFACE+Math.max(0,Math.min(1,(station-11)/3,(29-station)/3))};
+      bridge.parts = siteDistrictBridgeParts(bridge);
+      const context = {vectors,plan:{bridges:[bridge],interruptions:[]},cutsAt:()=>[],bridgesAt:siteDistrictIndex(bridge.parts)},
+        mesh = meshBuilder(), layer = name => {
+          const i = mesh.groups.findIndex(group=>group.layer==='Site_District_'+name);
+          if (i<0) return {solid:0,lines:0};
+          const group = mesh.groups[i], next = mesh.groups[i+1];
+          return {solid:(next?.solid ?? mesh.solid.length)-group.solid,lines:(next?.lines ?? mesh.lines.length)-group.lines};
+        };
+      drawSiteDistrictPaths(mesh,terrain,registration,{level:1040},{source,context,showParcel:false});
+      return {
+        unoutlinedPaving: layer('Paths').solid>0 && layer('Path_Perimeter').lines===0,
+        unoutlinedAbutments: layer('Pedestrian_Bridge_Abutments').solid>0 && layer('Pedestrian_Bridge_Abutments').lines===0,
+        retainedDetail: ['Path_Joints','Path_Grain','Pedestrian_Bridge_Rails','Pedestrian_Bridge_Deck_Joints']
+          .every(name=>layer(name).solid>0)
+      };
+    }''')
+    assert all(outlines.values()), outlines
     assert page.evaluate('''() => {
       // Seasonal paving keeps its grain and joint positions in model units.
       const terrain = {size:60, count:3, datum:1040, elevations:Array(9).fill(1040)},

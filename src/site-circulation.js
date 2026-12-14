@@ -670,8 +670,8 @@ function siteDistrictWalkCuts(terrain, registration, surface, model, supportPlan
   return { vectors, plan, cutsAt, bridgesAt };
 }
 
-// Remove overlapping slabs and recover the perimeter of their union. Probing
-// just outside an edge also suppresses seams where two ribbons share a side.
+// Remove overlapping slabs. When fitting guard runs, probe just outside each
+// edge to find the union perimeter without seams between adjoining ribbons.
 function siteJoinedPaving(pieces, cover, outline) {
   const regions = pieces.map((points,i)=>({ ...siteDistrictRegion(points.map(([x,,z])=>[x,z])), points,i }))
     .filter(region=>region.planes);
@@ -679,6 +679,7 @@ function siteJoinedPaving(pieces, cover, outline) {
   for (const region of regions) {
     const { points,i,planes } = region, others = nearby(region).filter(other=>other!==region);
     if (cover) for (const face of outsideDrawingRegions(points,others.filter(other=>other.i<i).map(other=>other.planes))) cover(face);
+    if (!outline) continue;
     for (const [j,a] of points.entries()) {
       const b = points[(j+1)%points.length], dx=b[0]-a[0], dz=b[2]-a[2], length=Math.hypot(dx,dz);
       if (length < 0.008) continue;
@@ -767,14 +768,7 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
     const dry = terrainOutsideSiteWater(bounded, [...cutsAt(entry), ...bridgesAt(entry)].map(({ planes }) => planes));
     landPaving.push(...dry);
   }
-  const perimeter = [];
-  siteJoinedPaving(landPaving,piece=>siteDistrictDrape(piece,terrain,concreteSurface),(a,b)=>perimeter.push([a,b]));
-  mesh.mark('Site_District_Path_Perimeter','Joined pavement edges');
-  for (const [a,b] of perimeter) {
-    const count = Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/1.7)),
-      at = i=>{ const p=drawingMix(a,b,i/count); return [p[0],pavement(p)+.015,p[2]]; };
-    for (let i=0;i<count;i++) mesh.line(at(i),at(i+1),rgb('#8e9384'));
-  }
+  siteJoinedPaving(landPaving, piece => siteDistrictDrape(piece, terrain, concreteSurface));
   mesh.mark('Site_District_Path_Joints', 'Narrow saw cuts in the cast concrete paving');
   for (const path of vectors.paths) {
     const route = siteDistrictRoute(path.points), half = path.width / 2, spacing = clamp(path.width, 4.1, 6.2),
@@ -932,7 +926,7 @@ function drawSiteDistrictPaths(mesh, terrain, registration, surface, {
       const [x, z] = route.at(station), grade = siteTerrainHeight(terrain, x, z) - 0.55,
         top = bridge.height(station) - depth;
       if (top > grade && visible([x, 0, z])) mesh.box(x, grade, z, width - 0.18, top - grade + 0.06, 0.94,
-        route.locate(station).angle, concrete, true);
+        route.locate(station).angle, concrete);
     }
     const count = Math.ceil((seatTo - seatFrom) / 32);
     for (let i = 1; i < count; i++) {
