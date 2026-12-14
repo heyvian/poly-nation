@@ -109,7 +109,7 @@ with serve_lab(root) as url, sync_playwright() as playwright:
     expect(desktop.locator('#design-panel')).to_be_hidden()
     style = desktop.locator('#drawingStyleTab')
     style.focus()
-    style.press('ArrowLeft')
+    style.press('ArrowRight')
     expect(desktop.locator('#drawingSheetTab')).to_be_focused()
     expect(desktop.locator('#drawingSheetTab')).to_have_attribute('aria-selected', 'true')
     paper = desktop.locator('#drawingPaper')
@@ -127,7 +127,7 @@ with serve_lab(root) as url, sync_playwright() as playwright:
 
     dialog = search(desktop, 'cut plane angle')
     angle_result = result(dialog, 'Angle (°)')
-    expect(angle_result).to_contain_text('Drawings › Section')
+    expect(angle_result).to_contain_text('Drawings › Cuts')
     expect(angle_result).to_contain_text('Add a cut plane to edit its position.')
     angle_result.click()
     add_cut = desktop.locator('#addDrawingPlane')
