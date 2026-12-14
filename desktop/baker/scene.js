@@ -407,10 +407,11 @@ function desktopScene(meshes, center, finishResolver, live = false, floorSection
   }
   doc.buffers[0].byteLength = size;
   const json = new TextEncoder().encode(JSON.stringify(doc)), padding = (4-json.length%4)%4,
-    chunkHead = (length, id) => new Uint32Array([length,id]), total = 12+8+json.length+padding+8+size;
+    words = values => new Uint8Array(new Uint32Array(values).buffer),
+    total = 12+8+json.length+padding+8+size;
   return { moving, finishes, occupied, litNodes, fixtureLights, cityNodes, cityRanges, cassetteNodes, frameworkContext, allocationNodes, studyFixtures, twoSidedGuardNodes,
-    geometry:new Blob([new Uint32Array([0x46546c67,2,total]),chunkHead(json.length+padding,0x4e4f534a),
-    json,' '.repeat(padding),chunkHead(size,0x004e4942),bytes],{type:'model/gltf-binary'}) };
+    geometry:[words([0x46546c67,2,total]),words([json.length+padding,0x4e4f534a]),
+      json,new Uint8Array(padding).fill(32),words([size,0x004e4942]),new Uint8Array(bytes)] };
 }
 
 function desktopCassettePresentation(cassetteNodes, model, point, angle, allocation, studyFixtures) {
@@ -488,13 +489,47 @@ function desktopSwing(scene, graph, point, angle) {
     }) };
 }
 
+// Send bounded pieces directly from the GLB buffers. Constructing and sending
+// one Blob can require a second copy of the entire scene in the browser.
+const desktopSceneChunkBytes = 8 << 20;
+
+async function writeDesktopGeometry(geometry, write) {
+  const total = geometry.reduce((n, part) => n + part.byteLength,0);
+  let offset = 0;
+  for (const part of geometry) for (let i=0;i<part.byteLength;i+=desktopSceneChunkBytes) {
+    const chunk = part.subarray(i,i+desktopSceneChunkBytes);
+    await write(chunk,offset,total);
+    offset += chunk.byteLength;
+  }
+}
+
 async function bakeDesktopProject() {
+  class BakeConnectionError extends Error {}
   const api = new URLSearchParams(location.search).get('key');
   const endpoint = name => './' + name + '?key=' + encodeURIComponent(api);
   const stage = phase => fetch(endpoint('__stage'),{method:'POST',body:phase}).catch(()=>{});
+  async function request(path, action, options) {
+    let response;
+    for (let attempt=0;attempt<3;attempt++) {
+      try {
+        response = await fetch(path, options);
+        break;
+      } catch (error) {
+        if (!(error instanceof TypeError) || attempt === 2)
+          throw new BakeConnectionError(`The local importer lost its connection while ${action}.`, {cause:error});
+        await new Promise(resolve => setTimeout(resolve,400*(attempt+1)));
+      }
+    }
+    if (!response.ok) {
+      const detail = (await response.text()).trim();
+      throw new Error(detail || `The local importer could not finish ${action} (HTTP ${response.status}).`);
+    }
+    return response;
+  }
+  const send = (name, action, body, query = '') =>
+    request(endpoint(name)+query, action, {method:'POST',body});
   try {
-    const response = await fetch(endpoint('__project'));
-    if (!response.ok) throw new Error('The selected project could not be opened.');
+    const response = await request(endpoint('__project'),'reading the project JSON');
     const authored = await response.json();
     if (!authored?.state || typeof authored.state !== 'object') throw new Error('Choose a Poly Nation project JSON file.');
     await stage('layout');
@@ -594,17 +629,17 @@ async function bakeDesktopProject() {
       }))
     };
     await stage('save');
-    const notes = await fetch(endpoint('__metadata'),{method:'POST',body:JSON.stringify(metadata)});
-    if (!notes.ok) throw new Error('Could not write the native scene description.');
+    await send('__metadata','saving the scene description',JSON.stringify(metadata));
     const updated = exportProjectData();
     if (authored.workspaces?.navigation) updated.workspaces.navigation = authored.workspaces.navigation;
     if (authored.workspaces?.studio) updated.workspaces.studio = authored.workspaces.studio;
-    const project = await fetch(endpoint('__save'),{method:'POST',body:JSON.stringify(updated)});
-    if (!project.ok) throw new Error('Could not retain the authoring state.');
-    const uploaded = await fetch(endpoint('__scene'),{method:'POST',body:geometry});
-    if (!uploaded.ok) throw new Error('Could not write the native geometry file.');
+    await send('__save','saving the project settings',JSON.stringify(updated));
+    await writeDesktopGeometry(geometry,(chunk,offset,total) =>
+      send('__scene','transferring the native geometry',chunk,`&offset=${offset}&total=${total}`));
+    await send('__ready','opening the completed scene');
   } catch (error) {
-    await fetch(endpoint('__error'),{method:'POST',body:String(error.stack || error)});
+    const kind = error instanceof BakeConnectionError ? '&kind=connection' : '';
+    await fetch(endpoint('__error')+kind,{method:'POST',body:String(error.message || error)});
   } finally {
     // The hidden Windows renderer can close its own window before the helper exits.
     window.chrome?.webview?.postMessage('poly-nation-bake-done');

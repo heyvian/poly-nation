@@ -131,6 +131,8 @@ func bake(project, out string, live, exchange bool) error {
 	progress := filepath.Join(out, "progress.txt")
 	_ = os.Remove(progress)
 	defer os.Remove(progress)
+	scene := &sceneUpload{folder: out}
+	defer scene.close()
 	complete := func(err error) {
 		select {
 		case finished <- err:
@@ -164,6 +166,8 @@ func bake(project, out string, live, exchange bool) error {
 		}
 	}
 	mux.HandleFunc("/__project", private("GET", func(w http.ResponseWriter, r *http.Request) {
+		// A fallback browser must begin with an empty geometry transfer.
+		scene.close()
 		select {
 		case opened <- struct{}{}:
 		default:
@@ -197,17 +201,27 @@ func bake(project, out string, live, exchange bool) error {
 				return
 			}
 			w.WriteHeader(http.StatusNoContent)
-			if name == "scene.glb" {
-				complete(os.WriteFile(filepath.Join(out, "ready"), []byte("1"), 0600))
-			}
 		})
 	}
 	mux.HandleFunc("/__metadata", save("scene.json", 32<<20))
 	mux.HandleFunc("/__save", save("project.json", maxProject))
-	mux.HandleFunc("/__scene", save("scene.glb", maxScene))
+	mux.HandleFunc("/__scene", private("POST", scene.writeChunk))
+	mux.HandleFunc("/__ready", private("POST", func(w http.ResponseWriter, r *http.Request) {
+		if err := scene.publish(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			complete(err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		complete(nil)
+	}))
 	mux.HandleFunc("/__error", private("POST", func(w http.ResponseWriter, r *http.Request) {
 		message, _ := io.ReadAll(io.LimitReader(r.Body, 8192))
-		complete(errors.New(string(message)))
+		if r.URL.Query().Get("kind") == "connection" {
+			complete(&rendererConnectionError{message: string(message)})
+		} else {
+			complete(errors.New(string(message)))
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}

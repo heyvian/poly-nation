@@ -18,6 +18,10 @@ type sceneRunner struct {
 	embedded      bool
 }
 
+type rendererConnectionError struct{ message string }
+
+func (e *rendererConnectionError) Error() string { return e.message }
+
 func sceneRunners(exe, profiles, url string) []sceneRunner {
 	if override := os.Getenv("POLY_NATION_BROWSER"); override != "" {
 		return []sceneRunner{browserRunner(override, filepath.Join(profiles, "override"), url)}
@@ -65,15 +69,25 @@ func browserRunner(path, profile, url string) sceneRunner {
 
 func waitForProject(ctx context.Context, exe, profiles, url string, opened <-chan struct{}, finished <-chan error) error {
 	var failures []string
+	hadConnectionError := false
 	for _, runner := range sceneRunners(exe, profiles, url) {
 		complete, err := runSceneRenderer(ctx, runner, opened, finished)
-		if complete {
+		var connection *rendererConnectionError
+		if complete && !errors.As(err, &connection) {
 			return err
 		}
+		hadConnectionError = hadConnectionError || connection != nil
 		failures = append(failures, runner.name+": "+err.Error())
+		select {
+		case <-opened:
+		default:
+		}
 	}
 	if len(failures) == 0 {
 		return errors.New("No local project runtime was found.")
+	}
+	if hadConnectionError {
+		return fmt.Errorf("Studio could not finish transferring the scene. %s", strings.Join(failures, " / "))
 	}
 	return fmt.Errorf("No local project runtime completed the import. Install or repair the Microsoft Edge WebView2 Runtime, then try again. %s", strings.Join(failures, " / "))
 }

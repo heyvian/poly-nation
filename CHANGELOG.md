@@ -1,5 +1,10 @@
 # Changelog
 
+## Large Studio project imports
+
+- Write native geometry in bounded pieces with retries for lost local connections. Open the scene once the geometry and project files are complete.
+- Include the import stage in messages for failed transfers.
+
 ## Windows Studio download
 
 - Link the web app's Windows download menu to the current Studio installer feed so it can retrieve multipart releases larger than the old 240 MiB limit.

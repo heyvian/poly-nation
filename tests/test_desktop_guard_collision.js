@@ -15,6 +15,18 @@ const context = vm.createContext({
 vm.runInContext(groundSource, context);
 vm.runInContext(source.replace(/\nbakeDesktopProject\(\);\s*$/, ''), context);
 
+test('the native geometry transfer sends bounded pieces in file order', async () => {
+  const limit = 8 << 20;
+  const header = Uint8Array.of(1, 2, 3), vertices = new Uint8Array(limit + 1);
+  vertices[limit] = 7;
+  const pieces = [];
+  await context.writeDesktopGeometry([header, vertices], (chunk, offset, total) => {
+    assert.equal(total, limit + 4);
+    pieces.push([offset, chunk.byteLength, chunk[0]]);
+  });
+  assert.deepEqual(pieces, [[0, 3, 1], [3, limit, 0], [limit + 3, 1, 7]]);
+});
+
 function verticalPane(left, right) {
   return [[left, .1, 0], [right, .1, 0], [right, 1.1, 0], [left, .1, 0], [right, 1.1, 0], [left, 1.1, 0]];
 }
@@ -26,7 +38,7 @@ async function bakeSurfaces(...panes) {
     mesh[kind].push(...points.flatMap(point => [...point, ...normal, .7, .7, .7, kind === 'glass' ? .4 : 1]));
   }
   const { geometry, twoSidedGuardNodes } = context.desktopScene([mesh], [0, 0, 0], () => style => [style, 0, false]);
-  const bytes = await geometry.arrayBuffer(), buffer = new DataView(bytes);
+  const bytes = await new Blob(geometry).arrayBuffer(), buffer = new DataView(bytes);
   const size = buffer.getUint32(12, true);
   const gltf = JSON.parse(new TextDecoder().decode(bytes.slice(20, 20 + size)));
   return { mesh, gltf, buffer, binStart: 28 + size, twoSidedGuardNodes: Array.from(twoSidedGuardNodes) };
