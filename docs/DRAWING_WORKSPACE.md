@@ -24,6 +24,8 @@ Saved views include the projection, cuts, crop, paper and current document optio
 
 Double-click a single drawing or choose **Orbit view** to navigate in the sheet. Drag to orbit, Shift-drag to pan, and scroll to zoom. Double-click the model to set the orbit centre. **Apply view** redraws the sheet from the new framing. **Cancel** or Escape returns to the original view.
 
+The **Poses** tab fixes the gantry bearing and tower swing height for a single drawing. Chair tilt follows the ascent at the selected height. With Parcel 4 or the district visible, set the Ocean Motion boat angle, the train’s distance along the coaster loop, and the Ferris wheel’s rotation. The sheet redraws when you release a slider. The settings travel with saved drawing views and apply to SVG and PDF output.
+
 Use **Cuts → Add vertical cut** for a section or **Add horizontal cut** for a floor plan. Select a plane to edit it. Every plane in the list clips the final drawing. Use **Position in plan** to move a vertical cut or turn it with the arc, or **Position in elevation** to set a floor cut's height. The positioning view shows the uncut model and holds its framing while you move the handles. **Return to sheet** keeps the prior projection, scale and crop. **View section** or **View cut plan** aligns the output with the selected plane.
 
 **Section and plan presets** includes fitted shared lobbies, the atrium dock stair and a cross section through the mast. In Project 609, **Across the canal through the mast** sets **189° / 0.0 m** with the canal on the left. Use **Reverse the kept side** to look from the other side of the same plane. Presets apply to the selected cut plane. Create a second drawing with **Saved views** when you want another cut without losing the first setup.

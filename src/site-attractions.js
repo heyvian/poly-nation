@@ -705,11 +705,11 @@ function siteWheelPose(time) {
   return { spokes, phase, angle: turn * TAU / spokes, docked: phase < 5 };
 }
 
-function siteSwingBoatPose(ride, terrain, time) {
+function siteSwingBoatPose(ride, terrain, time, angle) {
   const { bank, to, from, at, water } = ride, banks = [bank, to + 2.1], middle = (from + to) / 2,
     axle = Math.max(water + 7.8, ...banks.map(station => siteTerrainHeight(terrain, ...at(0, station)) + 5.2)),
     phase = mod(time, 34), amplitude = coasterEase((phase-5)/9)*(1-coasterEase((phase-23)/6)),
-    pitch = Math.sin((phase-5)*TAU/6.4)*amplitude*0.91,
+    pitch = angle === undefined ? Math.sin((phase-5)*TAU/6.4)*amplitude*0.91 : clamp(angle,-0.91,0.91),
     arm = axle - water - 0.35, c = Math.cos(pitch), sin = Math.sin(pitch),
     center = at(arm*sin,middle), base = axle - arm*c,
     point = (along, across, height) => {
@@ -759,7 +759,7 @@ function siteSwingBoatGate(time) {
   return phase < 5 || phase >= 29 ? coasterEase(Math.min(Math.abs(phase-5),Math.abs(phase-29))/0.8) : 0;
 }
 
-function siteCoasterTrainPose(coaster, time) {
+function siteCoasterTrainPose(coaster, time, trackPosition) {
   const { track, sections, frames, cars } = coaster, count = track.length;
   coaster.trainTiming ??= siteCoasterTiming(track,sections);
   function interval(values, value) {
@@ -773,8 +773,10 @@ function siteCoasterTrainPose(coaster, time) {
   }
   const { distances, times, total } = coaster.trainTiming, dwell = 6.5,
     phase = mod(time, times.at(-1) + dwell), elapsed = Math.max(0, phase - dwell), segment = interval(times, elapsed),
-    distance = distances[segment] + (distances[segment + 1] - distances[segment]) *
-      (elapsed - times[segment]) / Math.max(1e-6, times[segment + 1] - times[segment]);
+    distance = trackPosition === undefined
+      ? distances[segment] + (distances[segment + 1] - distances[segment]) *
+        (elapsed - times[segment]) / Math.max(1e-6, times[segment + 1] - times[segment])
+      : total * clamp(trackPosition / 100,0,1);
   function car(index) {
     const carDistance = mod(distance + ((cars-1)/2 - index) * SITE_COASTER_CAR_PITCH, total),
       k = interval(distances, carDistance), next = (k + 1) % count,
@@ -784,7 +786,7 @@ function siteCoasterTrainPose(coaster, time) {
       side = unit(sub(blended, forward.map(value => value * dot(blended, forward))));
     return { p, forward, side, up: cross(forward, side) };
   }
-  return { car, docked: phase < dwell };
+  return { car, docked: trackPosition === undefined ? phase < dwell : distance === 0 || distance === total };
 }
 
 // Native viewers bind separate rigid parts while the web still updates its contiguous moving buffer.
@@ -794,7 +796,7 @@ function markSiteMotionPart(mesh, layer, id, nativeMotion) {
   mesh.groups.at(-1).nativeMotion = id;
 }
 
-function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOBJ = null, winter = false, nativeMotion = false) {
+function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOBJ = null, winter = false, nativeMotion = false, poses) {
   const steel = rgb('#54746a'), dark = rgb('#405b57'), wood = rgb('#b89a70'), concrete = rgb('#b9beb3'),
     accent = rgb('#b37661'), cream = rgb('#e2d8c4'), glass = rgb('#8aaeb0'), orange = rgb('#d2a267'),
     at3 = ([x, z], y) => [x, y, z],
@@ -806,7 +808,8 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
     member = (a, b, width = 0.18, paint = steel) => drawAssemblyMember(mesh, a, b, width, paint);
   if (plans.wheel) {
     const p = plans.wheel, rotor = (x, y, depth = 0) => at3(p.at(x, p.center + depth), p.y + y),
-      r = SITE_WHEEL_RADIUS, { spokes, phase, angle } = siteWheelPose(time);
+      r = SITE_WHEEL_RADIUS, { spokes, phase, angle: cycleAngle } = siteWheelPose(time),
+      angle = poses ? poses.wheel * Math.PI / 180 : cycleAngle;
     if (!moving) {
       mesh.mark('Site_Attraction_River_Wheel_Structure', 'Dry south-bank trussed cantilever and axle');
       for (let i = 0; i < 2; i++) {
@@ -1114,7 +1117,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         siteRideBox(mesh,outer(along),level+0.97,0.18,0.16,0.18,stationAngle,steel);
       }
     } else {
-      const train = siteCoasterTrainPose(coaster, time);
+      const train = siteCoasterTrainPose(coaster, time, poses?.coaster);
       mesh.mark('Site_Attraction_Coaster_Cars', 'Poly Nation train with teal frames, timber bands and programme colours');
       let previousHitch;
       const cars = coaster.cars, programmeColours = PROGRAMS.map(({ color }) => rgb(color)),
@@ -1189,7 +1192,8 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
   }
   drawSiteBumpers(mesh, plans.bumpers, time, moving, winter, nativeMotion);
   for (const [rideIndex, p] of (plans.swings ?? []).filter(Boolean).entries()) {
-    const { middle, banks, axle: y, pitch, arm, center, base, point: boat } = siteSwingBoatPose(p, terrain, time),
+    const { middle, banks, axle: y, pitch, arm, center, base, point: boat } =
+      siteSwingBoatPose(p, terrain, time, poses ? poses.ocean * Math.PI / 180 : undefined),
       pivot = side => at3(p.at(0, middle + side * 0.86), y), landing = p.landing;
     if (!moving) {
       // Keep the side frames on dry ground. The axle spans between them above the boat's sweep.
@@ -1255,7 +1259,7 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         drawFixedRideMarker(mesh,boat(along,side*0.79,1.08),p.tangent,i,0.20);
       }
       // The dock stays outside the hull. Only the hinged threshold reaches across during boarding.
-      const open = siteSwingBoatGate(time), atGate = (u,v,h) => at3(p.at(u,middle+v),p.water+h);
+      const open = poses?.ocean ? 0 : siteSwingBoatGate(time), atGate = (u,v,h) => at3(p.at(u,middle+v),p.water+h);
       markSiteMotionPart(mesh,'Site_Attraction_Canal_Swing_Boarding',`boat-${rideIndex}-threshold`,nativeMotion);
       mesh.quad(atGate(-0.68,-1.36,0.66),atGate(0.68,-1.36,0.66),
         atGate(0.68,-1.36+0.30*open,0.96-0.18*open),atGate(-0.68,-1.36+0.30*open,0.96-0.18*open),wood);

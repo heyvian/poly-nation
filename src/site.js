@@ -2227,7 +2227,7 @@ const siteWorkspace = (() => {
         canalWallDetail, canalGraffiti, contextRadius, winter:renderConditions().winter,
         attractionCuts: features ? siteBankAccessCuts(features) : [] });
     },
-    composeDrawing(mesh, model, includeTerrain = true, extent = 'building') {
+    composeDrawing(mesh, model, includeTerrain = true, extent = 'building', poses) {
       if (!terrain) return mesh;
       const support = supportPlan(model), features = includeTerrain ? fittedSiteAttractions(support) : null,
         { winter } = renderConditions(),
@@ -2240,7 +2240,7 @@ const siteWorkspace = (() => {
           limitsOnPage = extent === 'district' ? [[a,b],[c,b],[c,d],[a,d]] : parcel,
           landscape = siteLandscapeFit(placed,support,features,registration);
         drawSiteAttractions(context,features,support.terrain,0,false,null,winter);
-        drawSiteAttractions(context,features,support.terrain,0,true,wheelOBJ,winter);
+        drawSiteAttractions(context,features,support.terrain,0,true,wheelOBJ,winter,false,poses);
         drawSitePublicRealm(context,support,winter,features.plazas.filter(Boolean));
         drawSiteGroves(context,support,registration,attractions.forests,landscape,winter);
         connectGuardEnds(context);

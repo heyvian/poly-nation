@@ -702,6 +702,7 @@
   <div id="drawingInspectorTabs" class="drawing-inspector-tabs" role="tablist" aria-label="Drawing settings">
    <button type="button" role="tab" id="drawingViewTab" aria-controls="drawingViewPanel" aria-selected="true">View</button>
    <button type="button" role="tab" id="drawingCutsTab" aria-controls="drawingCutsPanel" aria-selected="false" tabindex="-1">Cuts</button>
+   <button type="button" role="tab" id="drawingPosesTab" aria-controls="drawingPosesPanel" aria-selected="false" tabindex="-1">Poses</button>
    <button type="button" role="tab" id="drawingDocumentTab" aria-controls="drawingDocumentControls" aria-selected="false" tabindex="-1" hidden>Contents</button>
    <button type="button" role="tab" id="drawingLayersTab" aria-controls="drawingLayersPanel" aria-selected="false" tabindex="-1">Layers</button>
    <button type="button" role="tab" id="drawingStyleTab" aria-controls="drawingStylePanel" aria-selected="false" tabindex="-1">Pens &amp; fills</button>
@@ -755,11 +756,34 @@
       <label class="drawing-view-field">Crane support study
        <select id="drawingCraneRunway"><option value="design">Current design</option><option value="elevated">Elevated runway</option><option value="moat">Moat with drawbridges</option><option value="cantilever">Roof-only cantilever</option></select>
       </label>
-      <label class="drawing-view-field">Gantry position (°)
-       <input id="drawingCraneBearing" type="number" min="0" max="359" step="1" placeholder="Current design">
-      </label>
      </div>
     </details>
+   </section>
+   <section id="drawingPosesPanel" role="tabpanel" data-drawing-document="" aria-labelledby="drawingPosesTab" tabindex="0" hidden>
+    <div class="drawing-control-group">
+     <h3>Building rides</h3>
+     <label class="drawing-orbit">Gantry position <output id="drawingCraneBearingValue"></output>
+      <input id="drawingCraneBearing" type="range" min="0" max="359" step="1">
+     </label>
+     <label class="drawing-orbit">Tower swing height <output id="drawingSwingHeightValue"></output>
+      <input id="drawingSwingHeight" type="range" min="0" max="100" step="1">
+     </label>
+    </div>
+    <div class="drawing-control-group">
+     <h3>Site rides</h3>
+     <p class="hint" id="drawingSitePoseNote" hidden></p>
+     <button type="button" id="showDrawingSiteRides" hidden>Show Parcel 4 and rides</button>
+     <label class="drawing-orbit">Ocean Motion angle <output id="drawingOceanAngleValue"></output>
+      <input id="drawingOceanAngle" type="range" min="-52" max="52" step="1">
+     </label>
+     <label class="drawing-orbit">Roller coaster train position <output id="drawingCoasterPositionValue"></output>
+      <input id="drawingCoasterPosition" type="range" min="0" max="100" step="1">
+     </label>
+     <label class="drawing-orbit">Ferris wheel rotation <output id="drawingWheelAngleValue"></output>
+      <input id="drawingWheelAngle" type="range" min="0" max="359" step="1">
+     </label>
+    </div>
+    <button type="button" id="resetDrawingPoses">Reset poses</button>
    </section>
    <section id="drawingCutsPanel" role="tabpanel" data-drawing-document="" aria-labelledby="drawingCutsTab" tabindex="0" hidden>
     <div class="drawing-control-group drawing-section-start">
@@ -1902,7 +1926,7 @@
 <script defer src="src/web-frame-rate.js?v=frame-rate-limit"></script>
 <script defer src="src/model.js?v=frosted-boarding"></script>
 <script defer src="src/guard-rails.js?v=connected-guard-rails"></script>
-<script defer src="src/geometry.js?v=fitted-deck-finish"></script>
+<script defer src="src/geometry.js?v=sheet-ride-poses"></script>
 <script defer src="src/casual-walk.js?v=mixamo-standard-walk"></script>
 <script defer src="src/population-geometry.js?v=seatmate-reaction"></script>
 <script defer src="src/atrium-heat.js?v=atrium-pipe-stand-offs"></script>
@@ -1935,7 +1959,7 @@
 <script defer src="src/project-credits.js"></script>
 <script defer src="src/materials-catalog.js"></script>
 <script defer src="src/drawing-water-line.js?v=water-and-earth-edges"></script>
-<script defer src="src/drawing-geometry.js?v=technical-vectors"></script>
+<script defer src="src/drawing-geometry.js?v=face-aligned-fills"></script>
 <script defer src="src/connection-details.js"></script>
 <script defer src="src/drawing-documents.js?v=pool-rim-seating"></script>
 <script defer src="src/phase3-drawings.js?v=section-mast-service-hatch"></script>
@@ -1948,8 +1972,8 @@
 <script defer src="src/rationale.js?v=placement-flow"></script>
 <script defer src="src/rationale-presentation.js?v=swing-shadow-fill"></script>
 <script defer src="src/drawing-orbit.js"></script>
-<script defer src="src/drawings.js?v=orbit-and-timestamps"></script>
-<script defer src="src/build.js?v=raised-inner-roof-rail"></script>
+<script defer src="src/drawings.js?v=sheet-ride-poses"></script>
+<script defer src="src/build.js?v=sheet-ride-poses"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/site/calgary-bow-near.js?v=connected-reaches"></script>
 <script defer src="assets/data/west-village-circulation.js"></script>
@@ -1972,7 +1996,7 @@
 <script defer src="src/site-coaster-design.js?v=site-approaches"></script>
 <script defer src="src/site-bumper.js?v=site-approaches"></script>
 <script defer src="src/site-dock-fleet.js?v=site-approaches"></script>
-<script defer src="src/site-attractions.js?v=fitted-deck-finish"></script>
+<script defer src="src/site-attractions.js?v=sheet-ride-poses"></script>
 <script defer src="src/site-cargo-blimp.js?v=smooth-envelope"></script>
 <script defer src="src/site-lighting.js?v=dock-tread-guide-lights"></script>
 <script defer src="src/site-season.js?v=winter-roof-sheets"></script>
@@ -1984,7 +2008,7 @@
 <script defer src="src/site-foundation.js?v=dock-hoists"></script>
 <script defer src="src/site-subgrade.js"></script>
 <script defer src="src/atrium-envelope.js?v=fitted-deck-finish"></script>
-<script defer src="src/site.js?v=fireboat-clearance"></script>
+<script defer src="src/site.js?v=sheet-ride-poses"></script>
 <script defer src="src/materials.js?v=atrium-pitch-roof-rails"></script>
 <script defer src="src/climate.js?v=frosted-boarding"></script>
 <script defer src="src/print-section.js?v=609-fabrication-kit"></script>

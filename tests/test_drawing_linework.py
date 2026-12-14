@@ -126,5 +126,24 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     assert downloaded.value.suggested_filename.endswith(stamp + '.svg'), downloaded.value.suggested_filename
     page.get_by_role('button', name='Print / PDF').click()
     assert page.evaluate('window.printedDrawing').endswith(stamp)
+    page.evaluate("dispatchEvent(new Event('afterprint'))")
+    page.get_by_role('tab', name='Poses').click()
+    expect(page.locator('#drawingPosesPanel')).to_be_visible()
+    page.evaluate('''() => {
+      for (const [id,value] of [['drawingCraneBearing',78],['drawingSwingHeight',62]]) {
+        $(id).value = value;
+        $(id).dispatchEvent(new Event('input'));
+        $(id).dispatchEvent(new Event('change'));
+      }
+    }''')
+    expect(page.locator('#drawingCraneBearingValue')).to_have_text('78°')
+    expect(page.locator('#drawingSwingHeightValue')).to_have_text('62%')
+    expect(export).to_be_enabled(timeout=60000)
+    assert page.evaluate('''() => {
+      const {settings} = openDrawingWorkspace.exportDesign();
+      return settings.craneBearing === 78 && settings.ridePoses.tower === 62;
+    }''')
+    page.get_by_role('button', name='Reset poses').click()
+    expect(page.locator('#drawingSwingHeightValue')).to_have_text('100%')
     browser.close()
-    print('Verified joined strokes, geometry-aligned fills, in-sheet orbit and timestamped drawing files.')
+    print('Verified joined strokes, geometry-aligned fills, drawing orbit, filenames and pose controls.')

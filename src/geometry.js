@@ -417,6 +417,12 @@ function swingPose(ride, clock) {
     speed: omega * v * rad * 3.6, wind: v, tilt,
     gondolas: ride.gondolas ?? SWING_GONDOLAS };
 }
+
+function swingPoseAtHeight(ride, percent) {
+  // Invert the ascent's smooth height curve and reuse its chair attitude and rotation.
+  const fraction = clamp(percent / 100,0,1), ascent = .5 - Math.sin(Math.asin(1 - 2*fraction) / 3);
+  return swingPose(ride, SWING_CYCLE.ascent * (ascent - 1));
+}
 // Seat width is radial, and the open front points along the direction of travel.
 const SWING_SUSPENSION = {
   crownDrop: 0.075, seatAnchor: 0.275,
@@ -2430,7 +2436,7 @@ function drawSwingBoardingFloor(b, ride, circulation, landingColor) {
   }
 }
 
-function drawSwingAboveRoof(b, m, assembly = false) {
+function drawSwingAboveRoof(b, m, assembly = false, height) {
   const { mark, sector, quad, line, glass, box } = b,
     { curvedGlassGuard } = glassGuards(b,true),
     ride = m.feature.ride,
@@ -2490,7 +2496,7 @@ function drawSwingAboveRoof(b, m, assembly = false) {
     );
   }
   mark('Swing_Crown_and_Seats');
-  buildSwing(b, ride, swingPose(ride, 0));
+  buildSwing(b, ride, height === undefined ? swingPose(ride,0) : swingPoseAtHeight(ride,height));
 }
 
 const BUILD_SLIDE_SIDES = 36;
@@ -4815,7 +4821,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
   drawSwingMast(b, m, cut ? Math.min(cutY, ride.height) : ride.height, preview);
   drawAtriumMastTimber(b, m, cutY, atrium ?? atriumMaterialSettings(preview?.assignments ?? massingAssignments));
   if (exporting || !view.inspect) {
-    drawSwingAboveRoof(b, m);
+    drawSwingAboveRoof(b, m, false, preview?.swingHeight);
     const pitch = ride.roofPitch,
       aBridge = m.circulation.bridgeAngle;
     if (exporting || (view.roof && !view.xray)) {

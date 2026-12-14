@@ -38,6 +38,25 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         features = {wheel:fitted.wheel,coasters:[],swings:[],docks:[],bumpers:[]},
         airship = siteCargoFlight(m,plan,features,registration),
         blimp = craneCycleTimetable(craneExchangePlan(m,'idle',true),m.crane,m);
+      const park = swingPoseAtHeight(m.feature.ride,0), rising = swingPoseAtHeight(m.feature.ride,62),
+        top = swingPoseAtHeight(m.feature.ride,100);
+      check(park.crown < rising.crown && rising.crown < top.crown && Math.abs((rising.crown-park.crown)/(top.crown-park.crown)-.62)<1e-7 &&
+        park.tilt === 0 && rising.tilt > 0 && rising.tilt < top.tilt && rising.rad > park.rad,
+        'The tower height and chair splay must follow the same ascent pose');
+      const rides = {wheel:fitted.wheel,coasters:fitted.coasters,swings:fitted.swings,docks:[],bumpers:[]},
+        rideParts = ['Site_Attraction_River_Wheel_Rotor','Site_Attraction_Coaster_Cars','Site_Attraction_Canal_Swing_Boat'],
+        posedRideMesh = poses => {
+          const mesh = meshBuilder();
+          drawSiteAttractions(mesh,rides,plan.terrain,0,true,null,false,false,poses);
+          return mesh;
+        },
+        baseRides = posedRideMesh(), movedRides = posedRideMesh({wheel:13,coaster:42,ocean:-33});
+      for (const layer of rideParts) {
+        const before = baseRides.groups.find(group=>group.layer === layer),
+          after = movedRides.groups.find(group=>group.layer === layer);
+        check(before && after && baseRides.solid.slice(before.solid,before.solid+90).some((value,i)=>
+          Math.abs(value-movedRides.solid[after.solid+i])>.01),layer+' ignored its drawing pose');
+      }
       check(features.wheel && blimp.refs.has('blimp-hull'),'The rotation test needs a wheel and a crane-managed blimp');
       $('siteAnimateAttractions').checked = true;
       for (const exchange of [cycle,blimp]) {

@@ -1,5 +1,9 @@
 # Changelog
 
+## Drawing ride poses
+
+- Choose a fixed gantry bearing, tower swing height, Ocean Motion angle, coaster train position and Ferris wheel rotation in the **Poses** tab. The sheet and its exports use the same pose. Saved drawing views recall those settings.
+
 ## Drawing orbit and colour edges
 
 - Double-click a single drawing to orbit within the sheet, then apply the new framing or cancel. Append the local date and time to SVG exports and suggested PDF names.

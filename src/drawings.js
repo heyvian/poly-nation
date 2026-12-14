@@ -59,6 +59,13 @@ const openDrawingWorkspace = (() => {
     moduleFloorGap = 12;
   const documentDefaultPaper = { programme:'tabloid', circulation:'letter', structure:'letter',
     cranes:'tabloid','site-sections':'tabloid','site-subgrade':'tabloid',phase3:'a0' };
+  const ridePoseFields = {
+    tower: ['drawingSwingHeight',100,'%'], ocean: ['drawingOceanAngle',0,'°'],
+    coaster: ['drawingCoasterPosition',0,'%'], wheel: ['drawingWheelAngle',0,'°']
+  };
+  const drawingRidePoses = saved => Object.fromEntries(Object.entries(ridePoseFields).map(([ride,[id,fallback]]) => [
+    ride, Number.isFinite(saved?.[ride]) ? clamp(Math.round(saved[ride]),Number($(id).min),Number($(id).max)) : fallback
+  ]));
   const floorSetPlacement = () => settings.placement.planCenter || settings.placement.mastCenter
     ? { ...settings.placement, ground:false,
         planCenter:settings.placement.mastCenter ? {x:0,y:0} : settings.placement.planCenter }
@@ -202,6 +209,7 @@ const openDrawingWorkspace = (() => {
     source: 'massing',
     craneRunway: 'design',
     craneBearing: null,
+    ridePoses: drawingRidePoses(),
     craneSetSupport: 'all',
     siteTerrain: null,
     siteExtent: 'building',
@@ -295,6 +303,7 @@ const openDrawingWorkspace = (() => {
         source: saved.source === 'build' ? 'build' : 'massing',
         craneRunway: Object.hasOwn(CRANE_RUNWAYS, saved.craneRunway) ? saved.craneRunway : 'design',
         craneBearing: Number.isFinite(saved.craneBearing) ? clamp(Math.round(saved.craneBearing), 0, 359) : null,
+        ridePoses: drawingRidePoses(saved.ridePoses),
         craneSetSupport: Object.hasOwn(CRANE_RUNWAYS, saved.craneSetSupport) ? saved.craneSetSupport : 'all',
         sectionProjection: saved.sectionProjection === 'perspective' ? 'perspective' : 'orthographic',
         sectionLens: clamp(Number(saved.sectionLens) || 35, 8, 200),
@@ -3239,9 +3248,9 @@ const openDrawingWorkspace = (() => {
       const includeSite = sitePlacementVisible(), includeTerrain = siteTerrainVisible(),
         { winter } = siteWorkspace.renderConditions(),
         runway = settings.craneRunway === 'design' ? sourceModel.crane?.runway : settings.craneRunway,
-        caterpillar = runway === 'elevated' && craneRideStage(state.craneStage),
+        { ridePoses } = settings, caterpillar = runway === 'elevated' && craneRideStage(state.craneStage),
         craneBearing = settings.craneBearing ?? (caterpillar ? craneTravelPreview().craneBearing : state.craneBearing),
-        mode = `${settings.source}/${settings.mode}/${settings.modulePlans}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}/${settings.siteExtent}/${winter}`;
+        mode = `${settings.source}/${settings.mode}/${settings.modulePlans}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${Object.values(ridePoses).join('/')}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}/${settings.siteExtent}/${winter}`;
       if (!settings.detail && (!geometry || renderedGeometryMode !== mode)) {
         geometry = null;
         sheetArtwork.replaceChildren();
@@ -3266,6 +3275,7 @@ const openDrawingWorkspace = (() => {
           structureView: false,
           planSymbols: true,
           drawingDetail: true,
+          swingHeight: ridePoses.tower,
           furnishedModules: settings.modulePlans,
           craneSettings: view,
           programColors: settings.mode === 'combined' || settings.mode === 'program',
@@ -3294,7 +3304,7 @@ const openDrawingWorkspace = (() => {
             lines: mesh.lines.length, glass: mesh.glass.length });
           for (const value of snow.solid) mesh.solid.push(value);
         }
-        if (includeSite) mesh = siteWorkspace.composeDrawing(mesh, model, includeTerrain, settings.siteExtent);
+        if (includeSite) mesh = siteWorkspace.composeDrawing(mesh, model, includeTerrain, settings.siteExtent, ridePoses);
         geometry = drawingGeometry(mesh, sourceModel);
         renderedGeometryMode = mode;
       }
@@ -3682,6 +3692,23 @@ const openDrawingWorkspace = (() => {
     $('drawingSiteNote').hidden = detail || loaded;
   }
 
+  function syncPoseControls() {
+    const loaded = siteWorkspace.hasTerrain, visible = siteTerrainVisible() && settings.siteExtent !== 'building',
+      runway = settings.craneRunway === 'design' ? sourceModel?.crane?.runway : settings.craneRunway,
+      designBearing = runway === 'elevated' && craneRideStage(state.craneStage)
+        ? craneTravelPreview().craneBearing : state.craneBearing;
+    $('drawingCraneBearing').value = settings.craneBearing ?? designBearing;
+    $('drawingCraneBearingValue').value = $('drawingCraneBearing').value + '°';
+    for (const [ride,[id,,unit]] of Object.entries(ridePoseFields)) {
+      $(id).value = settings.ridePoses[ride];
+      $(id + 'Value').value = $(id).value + unit;
+      $(id).disabled = ride !== 'tower' && !visible;
+    }
+    $('drawingSitePoseNote').hidden = visible || loaded;
+    $('drawingSitePoseNote').textContent = 'Load West Village terrain in Site to pose the outdoor rides.';
+    $('showDrawingSiteRides').hidden = visible || !loaded;
+  }
+
   function defaultInspectorTab() {
     if (!settings.document) return settings.detail || settings.mode === 'linework' ? $('drawingViewTab') : $('drawingLayersTab');
     if (settings.document === 'site-sections') return $('drawingLayersTab');
@@ -3693,6 +3720,7 @@ const openDrawingWorkspace = (() => {
     const documentMode = Boolean(settings.document),
       {paper,orientation} = selectedFormat();
     $('drawingViewTab').hidden = $('drawingCutsTab').hidden = documentMode;
+    $('drawingPosesTab').hidden = documentMode || Boolean(settings.detail);
     $('drawingDocumentTab').hidden = defaultInspectorTab().id !== 'drawingDocumentTab';
     $('drawingScaleField').hidden = documentMode && settings.document !== 'module-plans';
     $('drawingRenderingControls').hidden = documentMode && settings.document !== 'module-plans';
@@ -3795,10 +3823,8 @@ const openDrawingWorkspace = (() => {
     $('drawingSource').value = settings.source;
     $('drawingModulePlans').checked = settings.modulePlans;
     $('drawingCraneRunway').value = settings.craneRunway;
-    $('drawingCraneBearing').value = settings.craneBearing ?? '';
-    $('drawingCraneBearing').placeholder = `${state.craneBearing}° · Design`;
-    $('drawingCraneBearing').disabled = detail;
     syncSiteControl();
+    syncPoseControls();
     $('drawingPlanSheet').value = settings.planSheet;
     syncHatchFields();
     $('drawingMastHatch').checked = settings.mastHatch;
@@ -3904,13 +3930,33 @@ const openDrawingWorkspace = (() => {
   };
   $('drawingCraneRunway').onchange = (event) => {
     settings.craneRunway = event.target.value;
+    syncPoseControls();
     queueDrawing();
   };
+  $('drawingCraneBearing').oninput = (event) => {
+    $('drawingCraneBearingValue').value = event.target.value + '°';
+  };
   $('drawingCraneBearing').onchange = (event) => {
-    const value = event.target.valueAsNumber;
-    settings.craneBearing = Number.isFinite(value) ? clamp(Math.round(value), 0, 359) : null;
-    event.target.value = settings.craneBearing ?? '';
+    settings.craneBearing = event.target.valueAsNumber;
     queueDrawing();
+  };
+  for (const [ride,[id,,unit]] of Object.entries(ridePoseFields)) {
+    $(id).oninput = event => { $(id + 'Value').value = event.target.value + unit; };
+    $(id).onchange = event => {
+      settings.ridePoses[ride] = event.target.valueAsNumber;
+      queueDrawing();
+    };
+  }
+  $('resetDrawingPoses').onclick = () => {
+    settings.craneBearing = null;
+    settings.ridePoses = drawingRidePoses();
+    syncPoseControls();
+    queueDrawing();
+  };
+  $('showDrawingSiteRides').onclick = () => {
+    settings.siteTerrain = true;
+    $('drawingSiteExtent').value = 'parcel';
+    $('drawingSiteExtent').dispatchEvent(new Event('change'));
   };
   $('drawingSite').onchange = (event) => {
     settings.siteTerrain = event.target.checked;
