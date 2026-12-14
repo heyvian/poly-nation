@@ -91,7 +91,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       rectangle('Assembly_Core_Floor', 0, '#b44543');
       rectangle('Assembly_Module_Windows', 3, '#375f9f');
       rectangle('Site_Infinite_Rinse_Monument_Towers', -.32, '#325030', .22, .25);
-      rectangle('Site_Firehall_Boat_Garage', -4.4, '#725448');
+      rectangle('Site_Firehall_Boat_Garage', -4.4, '#b44543');
       rectangle('Site_Access_Lobby_Walks', 1.5, '#3f7270');
       rectangle('Site_Foundation_Stem_Walls', -1.55, '#576c78');
       const land = (layer, y, left, right) => {
@@ -126,16 +126,19 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         Number(water?.getAttribute('stroke-width')) < Math.max(...weights);
     }''')
     full = sheet_pixels(page, view)
-    assert len({tuple(pixel) for pixel in full.values()}) == 6 and full['cattail'] == full['overlap'], full
+    assert len({tuple(pixel) for pixel in full.values()}) == 5 and full['cattail'] == full['overlap'], full
+    shade = .82 + .18 * .65 / (.4**2 + 1 + .65**2)**.5
+    assert full['firehall'] == full['building'] == [round(channel * shade) for channel in [180, 69, 67]] + [255]
     context_samples = ['cattail', 'firehall', 'walks', 'overlap']
     building_samples = ['building', 'facade', 'foundation']
     distance = lambda a, b: sum(abs(a[i] - b[i]) for i in range(3))
 
-    page.locator('#drawingStyleTab').click()
+    page.locator('#drawingLayersTab').click()
     site_line = page.get_by_role('slider', name='Site lines', exact=True)
     site_fill = page.get_by_role('slider', name='Site colour and fills', exact=True)
+    building_line = page.get_by_role('slider', name='Building lines', exact=True)
     building_fill = page.get_by_role('slider', name='Building colour and fills', exact=True)
-    for strength in [site_line, site_fill, building_fill]:
+    for strength in [site_line, site_fill, building_line, building_fill]:
         expect(strength).to_have_value('100')
     page.locator('#drawingSiteStyle > summary').click()
     open_palette(page, 'Site context colour')
@@ -165,6 +168,8 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     assert context_style(page)['width'] is None
     expect(export).to_be_enabled(timeout=45_000)
     expect(context_ink).to_have_count(0)
+    for layer in ['Cut ground', 'Water hatch', 'Exposed ground edge', 'Site water surface', 'Concrete canal lining']:
+        expect(page.locator(f'#drawingSheet [data-layer="{layer}"]')).to_have_count(0)
     hidden = sheet_pixels(page, view)
     assert all(focused[key] == hidden[key] == full[key] for key in building_samples)
     assert hidden['overlap'] == full['building']
@@ -191,14 +196,22 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         export.click()
     clear_export = sheet_pixels(page, Path(clear_download.value.path()).read_text())
     assert all(distance(clear_building[key], clear_export[key]) <= 6 for key in clear_building)
+    building_line.fill('0')
+    expect(export).to_be_enabled(timeout=45_000)
+    expect(context_ink.first).to_have_attribute('stroke-opacity', '1')
+    expect(page.locator('#drawingSheet #drawingLinework')).to_have_count(0)
+    assert sheet_pixels(page, view) == clear_building
+    building_line.fill('100')
     building_fill.fill('100')
     expect(export).to_be_enabled(timeout=45_000)
     assert sheet_pixels(page, view) == full
 
     page.locator('#drawingBuildingStyle > summary').click()
-    page.get_by_text('Project line weights and colours', exact=True).click()
-    for label in ['Site context colour', 'Façade detail colour', 'Interior detail colour',
-                  'Pen 1 colour', 'Pen 2 colour', 'Pen 3 colour']:
+    for label in ['Site context colour', 'Façade detail colour', 'Interior detail colour']:
+        expect(page.get_by_label(label, exact=True)).to_have_value('#000000')
+        check_swatches(page, label)
+    page.locator('#drawingStyleTab').click()
+    for label in ['Pen 1 colour', 'Pen 2 colour', 'Pen 3 colour']:
         expect(page.get_by_label(label, exact=True)).to_have_value('#000000')
         check_swatches(page, label)
     for kind in ['Ground', 'Water']:
@@ -207,6 +220,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         check_swatches(page, f'{kind} hatch colour')
     check_swatches(page, 'Set all pen colours')
 
+    page.locator('#drawingLayersTab').click()
     open_palette(page, 'Site context colour')
     set_input(page, 'Site context fill opacity (%)', 0)
     expect(export).to_be_enabled(timeout=45_000)
@@ -235,7 +249,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     set_input(page, 'Site context fill opacity (%)', 35)
     expect(site_line).to_have_value('55')
     expect(site_fill).to_have_value('35')
-    open_palette(page, 'Pen 1 colour')
+    page.locator('#drawingStyleTab').click()
     set_input(page, 'Pen 1 opacity (%)', 65)
     open_palette(page, 'Ground hatch colour')
     set_input(page, 'Ground hatch colour opacity (%)', 45)
@@ -247,9 +261,9 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     set_input(page, 'Water hatch colour opacity (%)', 65)
     expect(export).to_be_enabled(timeout=45_000)
     for label, element, attribute, opacity in [
-        ('Cut ground', 'path', 'stroke-opacity', .45),
+        ('Cut ground', 'path', 'stroke-opacity', .45*.55),
         ('Cut ground', 'rect', 'fill-opacity', .60*.35),
-        ('Water hatch', 'path', 'stroke-opacity', .65),
+        ('Water hatch', 'path', 'stroke-opacity', .65*.55),
         ('Water hatch', 'rect', 'fill-opacity', .25*.35),
     ]:
         hatch = page.locator(f'#drawingSheet [data-layer="{label}"] pattern {element}')
@@ -268,9 +282,10 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     grade = page.locator('#drawingSheet [data-layer="Exposed ground edge"] path')
     expect(grade).to_have_attribute('stroke', '#493729')
     assert abs(float(grade.get_attribute('stroke-width')) - .6 * 88/25.4) < 1e-8
-    assert abs(float(grade.get_attribute('stroke-opacity')) - .70) < 1e-8
+    assert abs(float(grade.get_attribute('stroke-opacity')) - .70*.55) < 1e-8
     assert abs(float(page.locator('#drawingSheet [data-layer="Cut ground"] pattern path')
-                     .get_attribute('stroke-opacity')) - .45) < 1e-8
+                     .get_attribute('stroke-opacity')) - .45*.55) < 1e-8
+    page.locator('#drawingLayersTab').click()
     open_palette(page, 'Site context colour')
     page.locator('[data-drawing-context-preset="full"]').click()
     assert context_style(page)['width'] == .35
@@ -278,10 +293,10 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     set_input(page, 'Site context line opacity (%)', 0)
     set_input(page, 'Site context (mm)', 0)
     expect(export).to_be_enabled(timeout=45_000)
-    expect(grade).to_have_attribute('stroke-opacity', '0.7')
-    for layer, opacity in [('Cut ground', '0.45'), ('Water hatch', '0.65')]:
-        expect(page.locator(f'#drawingSheet [data-layer="{layer}"] pattern path')).to_have_attribute('stroke-opacity', opacity)
-    expect(page.locator('#drawingSheet [data-layer="Site water surface"] path')).to_have_attribute('stroke-opacity', '0.65')
+    expect(grade).to_have_count(0)
+    for layer in ['Cut ground', 'Water hatch']:
+        expect(page.locator(f'#drawingSheet [data-layer="{layer}"] pattern path')).to_have_attribute('stroke-opacity', '0')
+    expect(page.locator('#drawingSheet [data-layer="Site water surface"] path')).to_have_count(0)
     set_input(page, 'Site context (mm)', .35)
     set_input(page, 'Site context line opacity (%)', 55)
     expect(export).to_be_enabled(timeout=45_000)
@@ -322,5 +337,31 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     assert building_opacity == 40
     page.reload()
     assert saved_style() == saved
+    page.locator('#openDrawings').click()
+    page.locator('#drawingStyleTab').click()
+
+    def drawing_setup():
+        return page.evaluate('''() => {
+          const { view, paper, scale, placement, planes, savedViews } = openDrawingWorkspace.exportDesign().settings;
+          return { view, paper, scale, placement, planes, savedViews };
+        }''')
+
+    setup = drawing_setup()
+    width = page.locator('#drawingSheet').bounding_box()['width']
+    page.get_by_role('button', name='Zoom preview in', exact=True).click()
+    expect(page.get_by_role('button', name='Fit preview', exact=True)).to_have_text('141%')
+    assert page.locator('#drawingSheet').bounding_box()['width'] > width and drawing_setup() == setup
+    page.get_by_role('button', name='Fit preview', exact=True).click()
+    assert abs(page.locator('#drawingSheet').bounding_box()['width'] - width) < 1
+    reset = page.get_by_role('button', name='Reset styles', exact=True)
+    reset.click()
+    assert saved_style() == [
+        {'width': None, 'lineOpacity': 100, 'fillOpacity': 100, 'color': '#000000'}, 100, 100, 100, 100,
+        {'width': None, 'color': '#000000', 'opacity': 100}, 100,
+    ]
+    assert drawing_setup() == setup
+    expect(page.locator('#drawingRendering')).to_have_value('linework')
+    page.get_by_role('button', name='Undo reset', exact=True).click()
+    assert saved_style() == saved and drawing_setup() == setup
     browser.close()
-    print('Verified separate site strokes and fills, grayscale/hex controls, preview/SVG/PDF parity and restored styles.')
+    print('Verified matching materials, opacity endpoints, SVG/PDF parity, and style reset and undo.')

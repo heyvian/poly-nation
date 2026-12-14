@@ -1,5 +1,11 @@
 # Changelog
 
+## Drawing workspace
+
+- Keep the sheet beside a Layers panel and a Pens & fills panel. Put rendering and Reset styles in the top bar and make preview zoom independent of print scale.
+- Use one treatment for building and site materials. Give both groups independent line and fill opacity, including ground, water and canal lining on site sections.
+- Show width in millimetres, colour, opacity and a stroke sample in the project pen table. Reset styles with an undo and keep the current drawing setup.
+
 ## Softer blimp shadows
 
 - Give the cargo blimp a filled shadow with a soft edge that widens at altitude. The shadow follows the sun and the airship in Studio.

@@ -1137,7 +1137,7 @@ function renderDrawing(
   pens,
   { region, sectionLens, floorSet, focus, cutFill, groundFill = '', waterFill = 'none',
     waterline = true, groundline = true, mastHatch = true, buriedServices = true, detailSettings, interiorPoche,
-    washLightness = 0.49, previewWash = true, buildingFillOpacity = 100,
+    washLightness = 0.49, previewWash = true, buildingLineOpacity = 100, buildingFillOpacity = 100,
     scales = DRAWING_SCALES, retainDepth = true, uncutFrame = false,
     pixelsPerMillimetre = DRAWING_PIXELS_PER_INCH / 25.4 } = {}
 ) {
@@ -1240,9 +1240,11 @@ function renderDrawing(
   const projectToSheet = point => {
     const [x, y, z] = projectToView(point);
     return [originX + x * scale, originY + y * scale, z];
-  }, interiorSections = drawingInteriorSections(geometry.interiors, interiorPoche, planes, clips, sheetEdges,
-    projectToSheet, optics, geometry.interiorDry);
-  const buildingOpacity = drawingOpacity(buildingFillOpacity),
+  };
+  const buildingOpacity = drawingOpacity(buildingFillOpacity), buildingInk = drawingOpacity(buildingLineOpacity),
+    buildingHidden = buildingOpacity === 0 && buildingInk === 0,
+    interiorSections = drawingInteriorSections(geometry.interiors, buildingHidden ? null : interiorPoche, planes, clips,
+      sheetEdges, projectToSheet, optics, geometry.interiorDry),
     dockPlane = clips.find(plane => plane.retainDocks),
     foregroundClips = dockPlane && [...clips.filter(plane => plane !== dockPlane),
       { x:-dockPlane.x, y:-dockPlane.y, z:-dockPlane.z, level:-dockPlane.level }],
@@ -1252,31 +1254,34 @@ function renderDrawing(
   const capSegments = cutFill ? clips.map(() => new Map()) : [],
     liftWallCuts = capSegments.map((_, i) => Math.abs(planes[i].normal[1]) < 1e-7 &&
       Math.abs(clips[i].x) < 1e-9 && Math.abs(clips[i].y) < 1e-9 && clips[i].z > 0.999999 ? new Map() : null);
-  const contextPen = detailSettings?.pens?.context ?? DRAWING_DETAIL_PENS.context,
+  const contextPen = detailSettings?.pens?.context ?? drawingDetailSettings().pens.context,
+    siteHidden = contextPen.lineOpacity === 0 && contextPen.fillOpacity === 0,
     graffitiOpacity = geometry.hasGraffiti ? detailSettings?.graffitiOpacity ?? 100 : 100,
     separateGraffiti = graffitiOpacity > 0 && graffitiOpacity < 100,
     detailRole = item => separateGraffiti && item.drawingDetail?.graffiti ? 'graffiti' : item.drawingDetail?.role,
-    detailStyles = { ...detailSettings?.pens, ...(separateGraffiti && { graffiti: {
+    detailStyles = { ...detailSettings?.pens, context: contextPen, ...(separateGraffiti && { graffiti: {
       width: contextPen.width ?? DRAWING_DETAIL_PENS.context.width,
       color: contextPen.color, lineOpacity: (contextPen.lineOpacity ?? 100) * graffitiOpacity / 100,
       fillOpacity: (contextPen.fillOpacity ?? 100) * graffitiOpacity / 100
-    } }) },
-    detailPens = Object.fromEntries(Object.entries(detailStyles).filter(([, pen]) => pen.width != null)),
-    inheritedPens = Object.entries(detailStyles).filter(([, pen]) => pen.width == null && pen.lineOpacity < 100),
+    } }) };
+  const detailFills = { ...detailStyles };
+  for (const role of ['facade', 'interior']) {
+    const pen = detailStyles[role];
+    if (!pen) continue;
+    if (buildingInk < 100) detailStyles[role] = { ...pen, lineOpacity: pen.lineOpacity * buildingInk / 100 };
+    if (pen.fillOpacity < 100 && buildingOpacity < 100)
+      detailFills[role] = { ...pen, fillOpacity: pen.fillOpacity * buildingOpacity / 100 };
+  }
+  const detailPens = Object.fromEntries(Object.entries(detailStyles).filter(([, pen]) => pen.width != null)),
+    inheritedPens = Object.entries(detailStyles).filter(([role, pen]) => pen.width == null &&
+      (pen.lineOpacity < 100 || role === 'context' && buildingInk < 100)),
     inheritedRoles = new Set(inheritedPens.map(([role]) => role)),
     hiddenRoles = new Set(Object.entries(detailStyles).filter(([, pen]) =>
       pen.fillOpacity === 0 && (pen.width === 0 || pen.lineOpacity === 0)).map(([role]) => role)),
-    detailCaps = Object.fromEntries(Object.entries(detailStyles)
-      .filter(([, pen]) => cutFill && pen.fillOpacity < 100)
+    detailCaps = Object.fromEntries(Object.entries(detailFills)
+      .filter(([role, pen]) => cutFill && (pen.fillOpacity < 100 || role === 'context' && buildingOpacity < 100))
       .map(([role, pen]) => [role, pen.fillOpacity > 0 ? clips.map(() => new Map()) : []]));
-  const washStyles = { ...detailStyles };
-  if (buildingOpacity < 100) {
-    washStyles.building = { fillOpacity: buildingOpacity };
-    for (const role of ['facade', 'interior']) {
-      const fillOpacity = detailStyles[role]?.fillOpacity ?? 100;
-      if (fillOpacity < 100) washStyles[role] = { fillOpacity: fillOpacity * buildingOpacity / 100 };
-    }
-  }
+  const washStyles = { ...detailFills, building: { fillOpacity: buildingOpacity } };
   function washRole(role) {
     if (buildingOpacity === 100 || role === 'context' || role === 'graffiti') return role;
     return detailStyles[role]?.fillOpacity < 100 ? role : 'building';
@@ -1289,7 +1294,8 @@ function renderDrawing(
     (detailSettings?.fitOut === false && item.drawingDetail?.fitOut) ||
     (detailSettings?.entourage === false && item.drawingDetail?.entourage) ||
     (detailSettings?.finishes === false && (item.texture || item.surfaceFinish)) ||
-    (hiddenRoles.has(detailRole(item)) && !item.ground && !item.groundBed && !item.water);
+    (item.drawingDetail?.role === 'context' ? siteHidden : buildingHidden) ||
+    (hiddenRoles.has(detailRole(item)) && !item.ground && !item.groundBed && !item.water && !item.canalConcrete);
   const hiddenEntourage = new Set();
   if (modelClips.length) for (const [group,points] of geometry.entourage ?? []) {
     for (const point of points) {
@@ -1330,11 +1336,11 @@ function renderDrawing(
     drawDoorSymbol = door => door && planCut > door.low+.035 && planCut < door.high,
     windowCuts = [],
     showFace = face => !hideDetail(face) && !hiddenEntourage.has(face.entourage) && !drawDoorSymbol(face.planDoor),
-    filteredFaces = hiddenEntourage.size || hiddenRoles.size || graffitiOpacity === 0 || Number.isFinite(planCut) ||
+    filteredFaces = hiddenEntourage.size || hiddenRoles.size || siteHidden || buildingHidden || graffitiOpacity === 0 || Number.isFinite(planCut) ||
       detailSettings?.fitOut === false || detailSettings?.entourage === false || detailSettings?.finishes === false;
   const triangle = [null, null, null];
   let groundMask;
-  if (soilStyle && soilStyle !== 'none' && Number.isFinite(planCut)) for (const face of geometry.faces) {
+  if (!siteHidden && soilStyle && soilStyle !== 'none' && Number.isFinite(planCut)) for (const face of geometry.faces) {
     if (!face.ground && !face.groundBed) continue;
     readDrawingTriangle(face, projected, triangle);
     if (triangle.every(p=>p[2]<=planCut+1e-7)) continue;
@@ -1344,15 +1350,13 @@ function renderDrawing(
     rasterDrawingPolygon(depth, columns, rows, trimDrawingFace(cover, clips), groundMask, null, null, 0, null, resolution);
   }
   for (const face of geometry.faces) {
-    const visibleFace = showFace(face);
-    // Canal caps remain part of the technical section at zero site context opacity.
-    if (!visibleFace && !face.canalConcrete) continue;
+    if (!showFace(face)) continue;
     readDrawingTriangle(face, projected, triangle);
     const role = detailRole(face), site = role === 'context',
       soil = soilStyle !== 'none' && (face.ground || face.groundBed),
       waterBed = showWaterHatch && face.groundBed,
       exposedTerrain = groundline && face.exposedTerrain,
-      terrainCover = visibleFace && groundline && face.groundCover,
+      terrainCover = groundline && face.groundCover,
       concrete = face.canalConcrete || face.groundBed;
     if (soil || waterBed || exposedTerrain || terrainCover || concrete)
       for (const { plane, others, earth, paving, sectionPoint } of sectionClips) {
@@ -1375,7 +1379,6 @@ function renderDrawing(
           else paving.push(visible.map(sectionPoint).sort((a, b) => a[0] - b[0]));
         }
       }
-    if (!visibleFace) continue;
     if (face.water) {
       if (showWaterHatch && face.water !== 'surface')
         waterLevels.set(face.water, geometry.points[face.a ?? face.vertices[0]][1]);
@@ -1448,7 +1451,8 @@ function renderDrawing(
           Math.abs(drawingDistance(b, plane)) < 1e-6
         ) {
           if (face.interiorWindow) windowCuts.push([a, b]);
-          else if (!styledCut || detailPens[role]?.width !== 0) cutLines.push([a, b, styledCut ? role : '']);
+          else if (styledCut ? detailPens[role]?.width !== 0 && detailStyles[role].lineOpacity > 0 : buildingInk > 0)
+            cutLines.push([a, b, styledCut ? role : '']);
         }
       }
     }
@@ -1576,7 +1580,7 @@ function renderDrawing(
     concreteFills = drawingCutFills(concreteCaps, clips, cutVisibility),
     detailCutFills = Object.fromEntries(Object.entries(detailCaps).filter(([, caps]) => caps.length)
       .map(([role, caps]) => [role, drawingCutFills(caps, clips, cutVisibility)])),
-    mastFills = mastHatch ? drawingMastFills(geometry.mastBore, planes, clips, projectToSheet, cutVisibility) : [];
+    mastFills = mastHatch && !buildingHidden ? drawingMastFills(geometry.mastBore, planes, clips, projectToSheet, cutVisibility) : [];
   for (const [a, b, role] of cutLines) {
     const atFrontCut = Math.abs(a[2] - frontDepth) < 1e-7 && Math.abs(b[2] - frontDepth) < 1e-7;
     strokeVisible(
@@ -1620,7 +1624,7 @@ function renderDrawing(
     waterlinePath = waterlines.join(''),
     groundlinePath = drawingGroundlinePath(groundlineSegments, pixelsPerMillimetre) + formedGroundline.join('');
   function strokeModelEdge(a, b, component, detail, texture = false, bodies = null, role = '') {
-    if (detailPens[role]?.width === 0) return;
+    if (detailPens[role]?.width === 0 || (detailStyles[role]?.lineOpacity ?? buildingInk) === 0) return;
     const clipped = clipDrawingLine(projected[a], projected[b], clips);
     if (clipped)
       strokeVisible(clipped[0], clipped[1], (command, from, to) => {
@@ -1644,7 +1648,7 @@ function renderDrawing(
       if (exposed) strokeVisible(exposed[0],exposed[1],command => foregroundInk.push(command));
     }
   }
-  if (detailPens.interior?.width !== 0)
+  if (buildingInk > 0 && detailPens.interior?.width !== 0 && detailStyles.interior?.lineOpacity !== 0)
     for (const [a,b] of windowCuts) strokeVisible(a,b,(command,from,to) => marks.push({
       command,from,to,depth:(from[2]+to[2])/2,component:'core',detail:1,role:'interior'
     }),Math.abs(a[2]-frontDepth)<1e-7 && Math.abs(b[2]-frontDepth)<1e-7);
@@ -1783,7 +1787,7 @@ function renderDrawing(
       pencilEcho.push('M' + coordinate(start) + 'L' + coordinate(end));
     }
   }
-  const construction = sketch
+  const construction = sketch && buildingInk > 0
     ? constructionGuides(
         geometry.model,
         camera,
@@ -1846,7 +1850,9 @@ function renderDrawing(
     interiorFills: interiorSections.fills,
     concreteFills,
     detailCutFills,
-    detailCutOpacity: Object.fromEntries(Object.keys(detailCutFills).map(role => [role, detailStyles[role].fillOpacity / 100])),
+    detailCutOpacity: Object.fromEntries(Object.keys(detailCutFills).map(role => [role, detailFills[role].fillOpacity / 100])),
+    buildingLineOpacity: buildingInk / 100,
+    buildingFillOpacity: buildingOpacity / 100,
     mastFills,
     groundFills,
     groundFill: soilStyle,

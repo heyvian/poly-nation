@@ -103,8 +103,8 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
       const hiddenSite = render(canalSingle,camera,[plane],{
         detailSettings:drawingDetailSettings({pens:{context:{width:0,lineOpacity:0,fillOpacity:0}}})
       });
-      check(JSON.stringify(hiddenSite.concreteFills) === JSON.stringify(singleSection.concreteFills),
-        'Canal cut geometry stays visible when the surrounding site is hidden');
+      check(!hiddenSite.concreteFills.length && !hiddenSite.groundFills.length && !hiddenSite.waterFills.length,
+        'Hiding the site also hides its section fills');
 
       const pool = meshBuilder(), poolOutline = [[-2,-1], [2,-1], [2,1], [-2,1]],
         poolDepth = .55, waterline = .05, footing = -.65;
@@ -169,6 +169,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     page.get_by_label('Ground hatch line weight (mm)').press('Tab')
     expect(soil.locator('pattern')).to_have_attribute('data-weight-mm', '0.24', timeout=60_000)
     expect(soil.locator('pattern path')).to_have_attribute('stroke', '#8e5431')
+    page.locator('#drawingLayersTab').click()
     page.locator('#drawingSiteStyle > summary').click()
     page.get_by_label('Site context (mm)', exact=True).fill('0.17')
     page.get_by_label('Site context (mm)', exact=True).press('Tab')

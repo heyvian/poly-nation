@@ -83,7 +83,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     }''')
     export = page.locator('#exportDrawing')
     expect(export).to_be_enabled(timeout=45_000)
-    page.locator('#drawingStyleTab').click()
+    page.locator('#drawingLayersTab').click()
     page.locator('#drawingSiteStyle > summary').click()
     slider = page.get_by_role('slider', name='Canal graffiti opacity')
     expect(slider).to_have_value('100')

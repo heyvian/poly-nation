@@ -371,8 +371,6 @@ with serve_lab(root) as url, sync_playwright() as p:
       return $('drawingSectionLensNumber').value === '24';
     }''')
     expect(sheet).to_have_attribute('data-section-lens', '24')
-    page.locator('#drawingStyleTab').click()
-    page.locator('#drawingColourStyle > summary').click()
     page.locator('#drawingRendering').select_option('program')
     expect(page.locator('#exportDrawing')).to_be_enabled()
     with page.expect_download() as result:

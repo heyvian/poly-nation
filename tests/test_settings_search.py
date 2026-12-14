@@ -102,7 +102,7 @@ with serve_lab(root) as url, sync_playwright() as playwright:
 
     dialog = search(desktop, 'ground cut fill')
     ground = result(dialog, 'Ground cut fill')
-    expect(ground).to_contain_text('Drawings › Style')
+    expect(ground).to_contain_text('Drawings › Pens & fills')
     ground.click()
     expect(desktop.locator('#drawingStyleTab')).to_have_attribute('aria-selected', 'true')
     expect(desktop.locator('#drawingGroundFill')).to_be_focused()
@@ -144,7 +144,7 @@ with serve_lab(root) as url, sync_playwright() as playwright:
 
     dialog = search(desktop, 'site context line opacity')
     opacity = result(dialog, 'Site context line opacity (%)')
-    expect(opacity).to_contain_text('Drawings › Style')
+    expect(opacity).to_contain_text('Drawings › Layers')
     opacity.click()
     expect(desktop.get_by_role('spinbutton', name='Site context line opacity (%)')).to_be_focused()
     expect(desktop.locator('#drawingSiteStyle')).to_have_js_property('open', True)

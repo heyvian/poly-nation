@@ -737,9 +737,12 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 }
 .drawing-colour-presets button[aria-pressed=true] { box-shadow: inset 0 0 0 1px #fffefa; outline: 2px solid #426957; }
 .drawing-colour-presets button:hover { background: var(--drawing-swatch); border-color: #426957; }
-/* Keep each pen's slider, millimetre field and ink swatch together in the narrow drawing rail. */
-.drawing-pen-row { display: grid; grid-template-columns: minmax(0, 1fr) 51px 76px; align-items: center; gap: 4px 6px; margin: 8px 0; }
-.drawing-pen-row span { grid-column: 1/-1; }
+.drawing-pen-table { --pen-columns: minmax(44px, 1fr) minmax(48px, 1fr) minmax(54px, 1.12fr) minmax(54px, 1.12fr); }
+.drawing-pen-columns, .drawing-pen-row { display: grid; grid-template-columns: var(--pen-columns); align-items: center; gap: 5px; }
+.drawing-pen-columns { padding-block: 6px; border-block-end: 1px solid var(--line); color: var(--muted); font-size: 11px; }
+.drawing-pen-row { margin-block: 7px; }
+.drawing-pen-name { display: grid; justify-items: start; gap: 4px; font-size: 12px; }
+.drawing-pen-sample { display: block; width: min(100%, 2.25rem); min-height: 1px; background: currentColor; }
 .drawing-pen-row input { width: 100%; min-width: 0; }
 .drawing-export-help .hint { margin: 7px 0; }
 .drawing-export-help a { color: var(--accent); }
@@ -947,8 +950,8 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
 @media screen {
  #drawingsPhase {
   --drawing-panel: #f9faf6;
-  --drawing-board: #e6ebe4;
-  grid-template: "library library" auto "inspector preview" minmax(0, 1fr) / 292px minmax(0, 1fr);
+  --drawing-board: #dce4dc;
+  grid-template: "library library" auto "preview inspector" minmax(0, 1fr) / minmax(0, 1fr) clamp(305px, 24vw, 350px);
   background: var(--drawing-board);
  }
  #drawingsPhase [hidden] { display: none !important; }
@@ -972,7 +975,7 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  #drawingInspectorToggle { display: none; }
  .drawing-library-main {
   display: flex;
-  flex: 1 1 255px;
+  flex: 1 1 405px;
   flex-wrap: wrap;
   align-items: end;
   min-width: 0;
@@ -980,7 +983,7 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  }
  .drawing-library label { color: #4c6155; font-size: 11px; font-weight: 650; }
  .drawing-library select {
-  min-width: 214px;
+  min-width: min(100%, 188px);
   max-width: 100%;
   padding: 8px 10px;
   border: 1px solid #b9c7b9;
@@ -989,6 +992,7 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   color: var(--ink);
   font: 600 13px system-ui, sans-serif;
  }
+ .drawing-viewport-mode { padding-inline-start: 14px; border-inline-start: 1px solid #cbd6cb; }
  .drawing-page-setup {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 8px;
  }
@@ -1034,7 +1038,8 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   padding: 0;
   overflow: hidden;
   background: var(--drawing-panel);
-  border-color: #cbd6cb;
+  border: 0;
+  border-inline-start: 1px solid #cbd6cb;
  }
  .drawing-inspector-tabs {
   display: grid;
@@ -1045,12 +1050,13 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   padding: 0 9px;
  }
  .drawing-inspector-tabs button {
-  min-height: 45px;
+  min-height: 44px;
   padding: 7px 3px 5px;
   border: 0;
   border-radius: 0;
   border-bottom: 3px solid transparent;
   background: transparent;
+  font-size: 12px;
  }
  .drawing-inspector-tabs button:hover { background: #e3ece2; }
  .drawing-inspector-tabs button[aria-selected="true"] {
@@ -1091,23 +1097,24 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   border: 0;
   padding: 0;
  }
- #drawingInspector .drawing-pen-row { grid-template-columns: minmax(0, 1fr) 62px 76px; }
- #drawingInspector #drawingPenWidths .drawing-pen-row:first-child { margin-top: 0; }
- #drawingStylePanel { display: grid; align-content: start; gap: 8px; }
- #drawingStylePanel :is(.drawing-style-overview, .drawing-style-section) {
+ :is(#drawingStylePanel, #drawingLayersPanel) { display: grid; align-content: start; gap: 10px; }
+ #drawingInspector :is(.drawing-style-overview, .drawing-style-section, .drawing-layer-appearance) {
   min-width: 0;
   border: 1px solid #c9d7cb;
   border-radius: 6px;
  }
- #drawingStylePanel .drawing-style-overview {
+ #drawingInspector .drawing-style-overview {
   display: grid;
   gap: 10px;
   padding: 11px 10px;
   background: #edf3ec;
  }
- #drawingStylePanel .drawing-style-overview h3 { color: #284b3a; font-size: 14px; }
- #drawingStylePanel .drawing-style-context { margin: 0; color: #4c6556; }
- #drawingStylePanel .drawing-style-context:empty { display: none; }
+ #drawingInspector .drawing-style-overview h3 { color: #284b3a; font-size: 15px; }
+ .drawing-layer { display: grid; gap: 5px; padding: 8px 9px 6px; background: var(--drawing-panel); border: 1px solid #d6e1d7; border-radius: 5px; }
+ .drawing-layer h4 { margin: 0 0 1px; font-size: 13px; color: #234e39; }
+ .drawing-layer-appearance { padding: 9px 10px 6px; background: var(--paper); }
+ #drawingInspector .drawing-style-context { margin: 0; color: #4c6556; }
+ #drawingResetStyles { min-height: 33px; }
  .drawing-style-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
  .drawing-style-presets > button {
   min-width: 0;
@@ -1133,10 +1140,10 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  }
  .drawing-style-range input[type=range]:disabled { cursor: not-allowed; }
  .drawing-style-range input[type=range]:focus-visible { outline: 2px solid #527b67; outline-offset: 1px; }
- #drawingInspector #drawingStylePanel > .drawing-style-section {
+ #drawingInspector .drawing-style-section {
   margin: 0; padding: 0; background: var(--paper);
  }
- #drawingStylePanel .drawing-style-section > summary {
+ #drawingInspector .drawing-style-section > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1151,8 +1158,8 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   line-height: 1.25;
   list-style: none;
  }
- #drawingStylePanel .drawing-style-section > summary::-webkit-details-marker { display: none; }
- #drawingStylePanel .drawing-style-section > summary::after {
+ #drawingInspector .drawing-style-section > summary::-webkit-details-marker { display: none; }
+ #drawingInspector .drawing-style-section > summary::after {
   content: '';
   flex: 0 0 auto;
   width: 6px;
@@ -1161,16 +1168,16 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   border-width: 0 1.5px 1.5px 0;
   transform: translateY(-2px) rotate(45deg);
  }
- #drawingStylePanel .drawing-style-section > summary:hover { background: #f0f5ed; }
- #drawingStylePanel .drawing-style-section > summary:focus-visible { outline-offset: -3px; }
- #drawingStylePanel .drawing-style-section[open] > summary {
+ #drawingInspector .drawing-style-section > summary:hover { background: #f0f5ed; }
+ #drawingInspector .drawing-style-section > summary:focus-visible { outline-offset: -3px; }
+ #drawingInspector .drawing-style-section[open] > summary {
   border-bottom-color: #d4ded2;
   border-end-start-radius: 0;
   border-end-end-radius: 0;
   background: #f0f5ed;
  }
- #drawingStylePanel .drawing-style-section[open] > summary::after { transform: translateY(2px) rotate(225deg); }
- #drawingStylePanel .drawing-style-section > .drawing-control-group { padding: 10px; min-width: 0; }
+ #drawingInspector .drawing-style-section[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+ #drawingInspector .drawing-style-section > .drawing-control-group { padding: 10px; min-width: 0; }
  #drawingPlanCoordinates button { justify-self: start; }
  #drawingsPhase .drawing-stage {
   grid-area: preview;
@@ -1229,17 +1236,22 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
   outline-offset: 2px;
  }
  #drawingMainStage:has(#drawingPlaneEditor:not([hidden]))
-  :is(#openDrawingSheetSettings, .drawing-stage-header > .drawing-toolbar, .drawing-placement-actions) { display: none; }
+  :is(#openDrawingSheetSettings, .drawing-stage-header > .drawing-toolbar, .drawing-placement-actions, .drawing-preview-zoom) { display: none; }
  .drawing-stage-footer { border-top: 1px solid #cbd6cb; padding-block: 8px; }
  .drawing-stage-footer .hint { flex: 1 1 210px; }
- #drawingsPhase .drawing-paper { margin: 16px; }
+ #drawingsPhase .drawing-paper { display: block; margin: 16px; overflow: hidden; }
+ #drawingsPhase .drawing-paper.drawing-preview-enlarged { overflow: auto; }
+ .drawing-preview-enlarged #drawingSheet { touch-action: pan-x pan-y; }
+ .drawing-preview-surface { display: grid; place-items: center; min-width: 100%; min-height: 100%; width: max-content; height: max-content; padding: 8px; }
+ .drawing-preview-zoom { display: flex; gap: 3px; }
+ .drawing-preview-zoom button { min-width: 32px; }
  #drawingsPhase .drawing-sheet { box-shadow: 0 1px 4px #203b2d24, 0 7px 18px #203b2d12; }
  #drawingsPhase #documentPages { width: min(100%, 1380px); margin-inline: auto; padding: 16px; }
  .drawing-document-feedback:has(> :not([hidden]):not(:empty)) { padding: 10px 18px 0; }
  .drawing-document-feedback [hidden], .drawing-document-feedback :empty { display: none; }
 }
 @media screen and (pointer: coarse) {
- .drawing-style-presets > button, #drawingStylePanel .drawing-style-section > summary { min-height: 42px; }
+ .drawing-style-presets > button, #drawingInspector .drawing-style-section > summary { min-height: 42px; }
  .drawing-style-range input[type=range] { min-height: 32px; }
 }
 @media screen and (min-width: 900px) {
@@ -1276,12 +1288,13 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  .drawing-library-title, .drawing-library-main, .drawing-shortcuts { min-width: 0; }
  .drawing-library h2 { font-size: 18px; }
  .drawing-library-main { display: grid; gap: 5px; }
+ .drawing-viewport-mode { padding: 0; border: 0; }
  .drawing-library label { min-width: 0; }
  .drawing-library select { min-width: 0; }
  .drawing-shortcuts { margin-left: 0; }
  .drawing-saved-view-menu { right: auto; left: 0; }
- #drawingsPhase #drawingInspector { border-right: 0; border-bottom: 1px solid #cbd6cb; }
- #drawingStylePanel .drawing-style-overview { gap: 7px; padding-block: 8px; }
+ #drawingsPhase #drawingInspector { border-inline-start: 0; border-bottom: 1px solid #cbd6cb; }
+ #drawingInspector .drawing-style-overview { gap: 7px; padding-block: 8px; }
  .drawing-stage-header, .drawing-stage-footer, .drawing-plane-editor { padding-inline: 12px; }
  #drawingsPhase .drawing-paper { min-height: clamp(220px, 43dvh, 360px); margin: 8px; }
  #drawingsPhase #documentPages { padding: 10px; }
