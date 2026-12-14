@@ -13,7 +13,7 @@ destination=$(realpath -m "$2")
 mkdir -p "$destination"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-mkdir -p "$stage/generator/desktop/baker" "$stage/viewer"
+mkdir -p "$stage/generator/desktop/baker" "$stage/generator/desktop/viewer" "$stage/viewer"
 version=$(tr -d '\r\n' < "$app_root/desktop/viewer/version.txt")
 printf 'Exporting Poly Nation Studio %s\n' "$version"
 tar -C "$app_root/desktop/viewer" --exclude='./.godot' --exclude='./dist' -cf - . | tar -C "$stage/viewer" -xf -
@@ -31,6 +31,7 @@ ${GODOT_BIN:-godot} --headless --path "$stage/viewer" --export-release "Windows 
   GOOS=windows GOARCH=amd64 CGO_ENABLED=0 ${GO_BIN:-go} build -trimpath -ldflags='-s -w -H windowsgui -X main.windowsSetup=yes' -o "$destination/Poly-Nation-Studio-Setup.exe" .
 )
 cp -R "$app_root/index.html" "$app_root/favicon.png" "$app_root/src" "$app_root/assets" "$stage/generator/"
+cp "$app_root/desktop/viewer/version.txt" "$stage/generator/desktop/viewer/"
 cp "$app_root/desktop/baker/"{scene,life,studio_host}.js "$stage/generator/desktop/baker/"
 cp "$app_root/desktop/WINDOWS.txt" "$stage/README.txt"
 cp -R "$app_root/desktop/licenses" "$stage/"

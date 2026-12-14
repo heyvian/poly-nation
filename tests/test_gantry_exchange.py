@@ -52,9 +52,10 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
         },
         baseRides = posedRideMesh(), movedRides = posedRideMesh({wheel:13,coaster:42,ocean:-33});
       for (const layer of rideParts) {
-        const before = baseRides.groups.find(group=>group.layer === layer),
+        const index = baseRides.groups.findIndex(group=>group.layer === layer), before = baseRides.groups[index],
+          end = baseRides.groups[index+1]?.solid ?? baseRides.solid.length,
           after = movedRides.groups.find(group=>group.layer === layer);
-        check(before && after && baseRides.solid.slice(before.solid,before.solid+90).some((value,i)=>
+        check(before && after && baseRides.solid.slice(before.solid,end).some((value,i)=>
           Math.abs(value-movedRides.solid[after.solid+i])>.01),layer+' ignored its drawing pose');
       }
       check(features.wheel && blimp.refs.has('blimp-hull'),'The rotation test needs a wheel and a crane-managed blimp');

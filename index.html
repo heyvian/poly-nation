@@ -6,7 +6,7 @@
 /* Keep inactive views out of the layout, including with a cached app stylesheet. */
 .drawing-workspace[hidden], .live-project-views > [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="assets/styles/laboratory.css?v=drawing-orbit">
+<link rel="stylesheet" href="assets/styles/laboratory.css?v=header-version">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=atrium-stacked">
 <link rel="stylesheet" href="assets/styles/climate.css?v=workspace-groups"><link rel="stylesheet" href="assets/styles/print-kit.css?v=workspace-groups"></head><body>
 <div id="appWorking" class="app-working" hidden>
@@ -36,7 +36,7 @@
    <circle cx="24" cy="24" r="14.5" fill="none" stroke="#315847" stroke-width="5.2"/>
    <circle cx="24" cy="24" r="8.4" fill="none" stroke="#7d9a88" stroke-width="0.9"/>
   </svg>
-  <h1><span class="app-brand-name">Poly Nation</span> <span class="app-brand-caption">Cross Pollination Laboratory</span></h1>
+  <h1><span class="app-brand-name">Poly Nation <small id="webAppVersion" class="app-version" title="Application version" hidden></small></span> <span class="app-brand-caption">Cross Pollination Laboratory</span></h1>
  </div><div class="header-actions">
 <!-- Read the project from massing and assembly to siting, seasonal rendering and drawing. -->
 <nav class="workspace-nav" aria-label="Project views">
@@ -80,6 +80,20 @@
   <button id="openProjectCredits" type="button" aria-haspopup="dialog" aria-controls="projectCredits">Credits</button>
  </div>
 </details><span aria-live="polite" id="exportStatus" role="status"></span><span class="credit" id="saveStatus" style="align-self:center"></span></div></header>
+<script>
+if (!window.polyNationSceneBake && location.protocol !== 'file:') {
+  fetch('desktop/viewer/version.txt', {cache:'no-cache'})
+    .then(response => response.ok ? response.text() : '')
+    .then(text => {
+      const version = text.trim(), label = document.getElementById('webAppVersion');
+      if (/^\d+\.\d+\.\d+$/.test(version)) {
+        label.textContent = `v${version}`;
+        label.hidden = false;
+      }
+    })
+    .catch(() => {});
+}
+</script>
 <dialog id="settingsSearchDialog" class="settings-search" aria-labelledby="settingsSearchTitle">
  <div class="settings-search-heading">
   <h2 id="settingsSearchTitle">Find settings</h2>

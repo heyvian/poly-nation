@@ -71,7 +71,8 @@ func hostStudio(session, owner string) error {
 		default:
 			if strings.HasPrefix(req.URL.Path, "/assets/") || strings.HasPrefix(req.URL.Path, "/src/") ||
 				strings.HasPrefix(req.URL.Path, "/references/") || strings.HasPrefix(req.URL.Path, "/tools/") ||
-				req.URL.Path == "/desktop/baker/studio_host.js" || req.URL.Path == "/favicon.png" {
+				req.URL.Path == "/desktop/baker/studio_host.js" || req.URL.Path == "/desktop/viewer/version.txt" ||
+				req.URL.Path == "/favicon.png" {
 				files.ServeHTTP(out, req)
 			} else {
 				http.NotFound(out, req)

@@ -321,6 +321,7 @@
 .app-brand svg { display: block; width: 39px; height: 39px; flex: none; }
 .app-brand h1 { display: grid; gap: 3px; margin: 0; line-height: 1; }
 .app-brand-name { color: #26483b; font-size: 25px; font-weight: 780; letter-spacing: -0.043em; }
+.app-version { margin-inline-start: .35em; color: #5b7064; font-size: 11px; font-weight: 650; letter-spacing: 0; white-space: nowrap; }
 .app-brand-caption {
  color: #5b7064;
  font-size: 8px;

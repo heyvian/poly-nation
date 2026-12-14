@@ -3,6 +3,7 @@
 ## Drawing ride poses
 
 - Choose a fixed gantry bearing, tower swing height, Ocean Motion angle, coaster train position and Ferris wheel rotation in the **Poses** tab. The sheet and its exports use the same pose. Saved drawing views recall those settings.
+- Show the release number beside the Poly Nation wordmark in the web header and the bundled project editor.
 
 ## Drawing orbit and colour edges
 
