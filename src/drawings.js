@@ -3958,7 +3958,8 @@ const openDrawingWorkspace = (() => {
     if (!preset) return;
     endPlaneEditor();
     const { cut, position } = preset,
-      angle = mod(Math.round((cut.angle * 180) / Math.PI) + (acrossMast ? 0 : 90), 360),
+      angle = acrossMast && sourceModel.seed === 609 ? 189
+        : mod(Math.round((cut.angle * 180) / Math.PI) + (acrossMast ? 0 : 90), 360),
       [x, z] = cut.at(0), radians = angle * Math.PI / 180,
       offset = acrossMast ? 0 : Math.round(10 * (
         Math.cos(radians) * (x - position[0]) + Math.sin(radians) * (z - position[1])

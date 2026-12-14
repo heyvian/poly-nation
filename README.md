@@ -63,7 +63,7 @@ In **Materials → Apply to → Greenhouse atrium**, choose the mast wrap, walkw
 
 In **Drawings**, choose a single drawing or document set. **View** gives the projection, model source and site extent. **Section** contains cut planes, floor datums and placement. **Sheet** contains paper size, scale, crop and tiled printing. Click the paper and scale label above the preview to open Sheet. **Style** controls lines, colour and cut fills. **Saved views** recalls a named drawing setup and stores it with the project JSON. [Drawing workspace design notes](docs/DRAWING_WORKSPACE.md)
 
-In **Section**, add a vertical or horizontal cut or choose a preset. Use **Position in plan** to turn a vertical plane or **Position in elevation** to set a floor cut's height. **Return to sheet** keeps your original view and framing. **View section** aligns the drawing with that plane. In Project 609, the **Across the canal through the mast** preset sets a perpendicular cut with the canal on the left.
+In **Section**, add a vertical or horizontal cut or choose a preset. Use **Position in plan** to turn a vertical plane or **Position in elevation** to set a floor cut's height. **Return to sheet** keeps your original view and framing. **View section** aligns the drawing with that plane. In Project 609, **Across the canal through the mast** sets **189° / 0.0 m** through the dock deck and mast, with the canal on the left.
 
 Use **Drawing or document set** to choose a prepared set. **Contents** then shows the options specific to that set, such as a module floor or a site section's distant landmark strength. Project pen weights carry between drawing types. Technical views use the printed weights. Schematic diagrams use them proportionally within their page layout.
 

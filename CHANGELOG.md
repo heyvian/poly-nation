@@ -1,5 +1,9 @@
 # Changelog
 
+## Across the canal through the mast preset
+
+- Set the Project 609 preset to 189° at 0.0 m to cut through the dock deck, the mast centre and both lift shafts.
+
 ## Lift car between floors in drawings
 
 - Centre the upper lift car between adjacent landings in model-based drawings. Show the lower car at its landing.

@@ -28,6 +28,53 @@ def drawing_state(page):
     return page.evaluate('openDrawingWorkspace.exportDesign().settings')
 
 
+def check_canal_presets(page, seed):
+    result = page.evaluate('''seed => {
+      const project = structuredClone(POLY_NATION_DEFAULT_PROJECT);
+      Object.assign(project.state, {seed, simRunning:false, animateSwing:false});
+      restoreProjectInputs(project);
+      const saved = openDrawingWorkspace.exportDesign(), settings = {...saved.settings, document:'', detail:'',
+        view:'plan', selected:1, source:'build', paper:'tabloid', orientation:'landscape', scale:250,
+        planes:[{id:1,axis:'horizontal',angle:0,offset:1.2,flip:true}],
+        placement:{x:1,y:-2,ground:true,modelUnits:true,mastCenter:true}};
+      openDrawingWorkspace.restoreDesign({...saved,settings});
+      if ($('drawingsPhase').hidden) $('openDrawings').click();
+      else openDrawingWorkspace(model,materialWorkspace.assignments());
+      $('drawingCutsTab').click();
+      $('drawingCutPresets').open = true;
+
+      const {sitePlan} = siteWorkspace.placedModel(model), cut = canalAtriumSectionCut(sitePlan),
+        canalAngle = mod(Math.round(cut.angle*180/Math.PI),360), stairAngle = mod(canalAngle+90,360),
+        radians = stairAngle*Math.PI/180, [x,z] = cut.at(0),
+        stairOffset = Math.round(10*(Math.cos(radians)*(x-sitePlan.position[0]) +
+                         Math.sin(radians)*(z-sitePlan.position[1])))/10;
+      function choose(id) {
+        const button = $(id);
+        if (button.disabled || !button.getClientRects().length) throw Error(id+' is unavailable');
+        button.click();
+        return structuredClone(openDrawingWorkspace.exportDesign().settings);
+      }
+      const mast = choose('drawingCrossCanalMastSection'), stair = choose('drawingDockStairSection');
+      // The preset updates the selected plane synchronously. Leave these expensive sheets unqueued.
+      openDrawingWorkspace.close();
+      return {mast,stair,canalAngle,stairAngle,stairOffset};
+    }''', seed)
+    if seed != 609:
+        assert result['canalAngle'] != 189, result
+    for kind, angle, offset in [
+        ('mast', 189 if seed == 609 else result['canalAngle'], 0),
+        ('stair', result['stairAngle'], result['stairOffset']),
+    ]:
+        state = result[kind]
+        assert state['selected'] == 1 and len(state['planes']) == 1, (seed, kind, state['planes'])
+        plane = state['planes'][0]
+        assert (plane['axis'], plane['angle'], plane['offset'], plane['flip']) == ('vertical', angle, offset, False), (
+            seed, kind, plane)
+        assert state['view'] == 'aligned' and state['sectionProjection'] == 'orthographic' and state['siteTerrain']
+        assert state['source'] == 'build' and state['scale'] == '250' and state['paper'] == 'tabloid'
+        assert state['placement'] == {'x':1,'y':-2,'ground':True,'modelUnits':True,'mastCenter':True}
+
+
 with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as playwright:
     browser = playwright.chromium.launch(
         executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'), args=['--disable-webgl']
@@ -138,6 +185,13 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     expect(page.locator('#retryDrawing')).to_be_hidden()
     assert page.evaluate("sessionStorage.getItem('poly-nation-drawing-preparation') === null")
 
+    canal_page = browser.new_page(viewport={'width': 1440, 'height': 960})
+    canal_page.add_init_script('window.polyNationSceneBake = true')
+    canal_page.goto(url)
+    check_canal_presets(canal_page, 609)
+    check_canal_presets(canal_page, 610)
+    canal_page.close()
+
     phone = browser.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
     phone.add_init_script('window.polyNationSceneBake = true')
     phone.goto(url)
@@ -166,4 +220,4 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     assert drawing_state(phone)['view'] == 'aligned'
     assert phone.evaluate('document.documentElement.scrollWidth === innerWidth')
     browser.close()
-    print('Verified uncut plan and elevation editing, unchanged sheet placement, touch movement and clean SVG export.')
+    print('Verified cut-plane editing and export, sheet placement, and 609 and placement-derived canal presets.')
