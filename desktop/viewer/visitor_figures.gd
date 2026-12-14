@@ -28,14 +28,12 @@ const SWING := 50.0
 const SEATMATE_TAKE_SECONDS := 8.0
 const SEATMATE_CALM_START := 4.6
 const SEATMATE_CALM_PERIOD := 12.5
-const SEATMATE_SETTLING_SECONDS := .28
+const SEATMATE_SETTLING_SECONDS := .65
 const SEATMATE_GLANCES := [0.0,31.75,75.75]
 const SEATMATE_GLANCE_SECONDS := 2.1
 const SEATMATE_ASCENT_SECONDS := 1.9
 const SEATMATE_DESCENT_SECONDS := 1.8
 const SEATMATE_POSE_BAND := 192.0
-const SEATMATE_WIND_BAND := 128.0
-const SEATMATE_WIND_STEPS := 64.0
 const BENCH := 38.0
 const BENCH_KISS := 39.0
 const HOLD_LEFT := 42
@@ -387,7 +385,7 @@ static func holding_hands_pose(walk: float, side: int) -> float:
 	return -walk-1.0 if side < 0 else -walk-24.0
 
 
-static func seatmate_sample_time(elapsed: float, ride_clock: float, brace_start: Vector2) -> float:
+static func seatmate_pose(elapsed: float, ride_clock: float, brace_start: Vector2) -> Vector3:
 	elapsed = maxf(0.0,elapsed)
 	var phase := .5*(1.0-cos(elapsed*TAU/SEATMATE_CALM_PERIOD))
 	var calm := lerpf(SEATMATE_TAKE_SECONDS,SEATMATE_CALM_START,phase)
@@ -403,9 +401,9 @@ static func seatmate_sample_time(elapsed: float, ride_clock: float, brace_start:
 		if glance >= -SEATMATE_SETTLING_SECONDS and glance < SEATMATE_GLANCE_SECONDS+SEATMATE_SETTLING_SECONDS:
 			# Skip the whole glance if a change in ride timing makes these events collide.
 			if _seatmate_glance_overlaps(rising-glance,SEATMATE_ASCENT_SECONDS) or _seatmate_glance_overlaps(falling-glance,SEATMATE_DESCENT_SECONDS):
-				return calm
+				return Vector3(calm,calm,0.0)
 			return _seatmate_event(glance,SEATMATE_GLANCE_SECONDS,0.0,SEATMATE_GLANCE_SECONDS,calm)
-	return calm
+	return Vector3(calm,calm,0.0)
 
 
 static func _seatmate_glance_overlaps(at: float, brace_duration: float) -> bool:
@@ -413,22 +411,24 @@ static func _seatmate_glance_overlaps(at: float, brace_duration: float) -> bool:
 	return at > -SEATMATE_GLANCE_SECONDS-margins and at < brace_duration+margins
 
 
-static func _seatmate_event(elapsed: float, duration: float, first: float, last: float, calm: float) -> float:
-	# Start and end each fitted event at the same forward pose as the calm bank.
-	if elapsed < 0.0:
-		return lerpf(calm,SEATMATE_TAKE_SECONDS,smoothstep(-SEATMATE_SETTLING_SECONDS,0.0,elapsed))
-	if elapsed > duration:
-		return lerpf(SEATMATE_TAKE_SECONDS,calm,smoothstep(duration,duration+SEATMATE_SETTLING_SECONDS,elapsed))
-	return lerpf(first,last,elapsed/duration)
+static func _seatmate_event(elapsed: float, duration: float, first: float, last: float, calm: float) -> Vector3:
+	var blend := smoothstep(-SEATMATE_SETTLING_SECONDS,0.0,elapsed)
+	blend *= 1.0-smoothstep(duration,duration+SEATMATE_SETTLING_SECONDS,elapsed)
+	return Vector3(calm,lerpf(first,last,smoothstep(0.0,duration,elapsed)),blend)
 
 
-static func swing_pose(clock: float, wind: float, companion: int, sample_time := SEATMATE_TAKE_SECONDS) -> float:
+func set_seatmate_pose(pose: Vector3) -> void:
+	if not companion_nodes.has("knit"):
+		return
+	var material: ShaderMaterial = companion_nodes.knit.material_override
+	material.set_shader_parameter("seatmate_pose",pose)
+	if material.next_pass != null:
+		material.next_pass.set_shader_parameter("seatmate_pose",pose)
+
+
+static func swing_pose(clock: float, wind: float, companion: int) -> float:
 	if companion == 0:
-		# The lower part of each wind band retains a continuous pose sample.
-		# Match the decoder in visitor_figure.gdshaderinc.
-		var sample := clampf(sample_time,0.0,SEATMATE_TAKE_SECONDS)*120.0/SEATMATE_TAKE_SECONDS
-		var wind_band := roundf(clampf(wind,0.0,1.25)*SEATMATE_WIND_STEPS)
-		return SEATMATE_POSE_BAND+wind_band*SEATMATE_WIND_BAND+sample
+		return SEATMATE_POSE_BAND+clampf(wind,0.0,1.25)
 	var phase := fposmod(clock+8.0,15.0)/15.0
 	return SWING+roundf(phase*120.0)+clampf(wind,0.0,1.25)*.48
 

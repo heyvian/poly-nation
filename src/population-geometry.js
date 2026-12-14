@@ -248,20 +248,25 @@ function drawSwingHalterDress(mesh, at, torso, skin) {
   ],cloth);
 }
 
-function swingKnitExpression(elapsed, rideTime = 0) {
+function swingKnitExpression(elapsed, rideTime = 0, presented = false) {
   const ease = (time, from, to) => {
     const t = clamp((time-from)/(to-from),0,1);
-    return t*t*(3-2*t);
+    return t*t*t*(t*(t*6-15)+10);
   };
   const pulse = (time, start, peak, release, end) => ease(time,start,peak)*(1-ease(time,release,end)),
     ascent = rideTime - SWING_CYCLE.boarding,
     descent = ascent - SWING_CYCLE.ascent - SWING_CYCLE.cruise,
-    brace = Math.max(pulse(ascent,4.5,5.15,5.6,6.4),pulse(descent,0,.44,1.03,1.8)),
-    glance = Math.max(pulse(elapsed,.45,.94,1.36,1.94),pulse(elapsed,32.6,33.04,33.28,33.8),
-      pulse(elapsed,76.65,77.1,77.4,78))*(1-brace),
+    naturalBrace = 1-(1-pulse(ascent,4.12,5.12,5.64,6.90))*(1-pulse(descent,-.38,.53,1.12,2.15)),
+    phase = mod(elapsed,20.1),
+    firstBrace = pulse(phase,2.05,3.45,4.60,6.29),
+    brace = presented ? firstBrace : naturalBrace,
+    naturalGlance = pulse(elapsed,.25,1.28,1.70,2.85)+pulse(elapsed,31.95,33.00,33.42,34.35)
+      +pulse(elapsed,76.00,77.02,77.45,78.35),
+    eyeContact = (1-ease(phase,2.05,3.45))*ease(elapsed,.19,1.42)+ease(phase,16.95,18.50),
+    glance = (presented ? eyeContact : naturalGlance)*(1-brace*.65),
     blink = pulse(mod(elapsed,5.7),2.12,2.20,2.22,2.34);
-  return { yaw: -.12 + 1.30*glance + .093*Math.sin(elapsed*.43)*(1-glance),
-    pitch: .059*Math.sin(elapsed*.72) + .043*glance - .17*brace, glance, blink, brace };
+  return { yaw: -.12 + 1.18*glance + .035*Math.sin(elapsed*.43)*(1-glance),
+    pitch: .035*Math.sin(elapsed*.72) + .037*glance - .17*brace, glance, blink, brace };
 }
 
 function drawSwingKnitHead(mesh, at, y, skin, expression, wind, clock) {
@@ -315,10 +320,10 @@ function drawSwingKnitHead(mesh, at, y, skin, expression, wind, clock) {
   }
 }
 
-function drawSwingCompanion(mesh, at, blonde, outfit = '', elapsed = 0, wind = 0, clock = 0, rideTime = 0) {
+function drawSwingCompanion(mesh, at, blonde, outfit = '', elapsed = 0, wind = 0, clock = 0, rideTime = 0, presented = false) {
   const skin = rgb(blonde ? '#dfad88' : '#ad765e'),
     boot = rgb('#37353c'), cloth = rgb('#47636f'), denim = rgb('#434d5e'),
-    expression = blonde ? null : swingKnitExpression(elapsed,rideTime), brace = expression?.brace ?? 0,
+    expression = blonde ? null : swingKnitExpression(elapsed,rideTime,presented), brace = expression?.brace ?? 0,
     shoulder = blonde ? 0.85 : 1.01 + .022*brace, headY = blonde ? 1.13 : 1.19 - .014*brace,
     halter = blonde && outfit === 'halter';
   const torso = t => [0.022 - (0.075 - .027*brace)*t, 0.26+(shoulder-0.26)*t, 0,
@@ -346,12 +351,15 @@ function drawSwingCompanion(mesh, at, blonde, outfit = '', elapsed = 0, wind = 0
   if (blonde) figureHead(mesh,at,[-.050,headY,0],.24,{skin:'#dfad88',hair:'#d6a560',hairStyle:'flowing'});
   else drawSwingKnitHead(mesh,at,headY,skin,expression,wind,clock);
   for (const side of [-1,1]) {
-    const v = side*0.122, elbow = [0.075,.49+.016*brace,side*(.214-.022*brace)], hand = [0.335,0.505,side*0.175],
+    const v = side*0.122,
+      elbow = blonde ? [0.075,.49,side*.214] : [.060+.026*brace,.543+.017*brace,side*(.222-.025*brace)],
+      wrist = blonde ? [.335,.505,side*.175] : [.274,.528,side*.149],
+      hand = blonde ? wrist : [.326,.512,side*.149],
       sleeve = halter ? skin : blonde ? cloth : rgb(SWING_KNIT_STRIPES[side < 0 ? 4 : 3]),
       forearm = halter ? skin : blonde ? cloth : rgb(SWING_KNIT_STRIPES[2]),
       legs = blonde && !halter ? denim : skin;
     figureLimb(mesh,at,[-0.038+.027*brace,shoulder-0.04,side*0.177],elbow,0.106,0.083,sleeve);
-    figureLimb(mesh,at,elbow,hand,0.078,0.054,forearm);
+    figureLimb(mesh,at,elbow,wrist,0.078,0.054,forearm);
     figureVolume(mesh,at,hand,[0.081,0.048,0.058],skin);
     figureLimb(mesh,at,[0.01,0.28,v],[0.387,0.196,v],0.145,0.114,legs);
     figureLimb(mesh,at,[0.385,0.20,v],[0.440,-0.193,v],0.109,0.073,legs);

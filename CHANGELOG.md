@@ -1,5 +1,11 @@
 # Changelog
 
+## Smoother swing seatmate
+
+- Blend the seatmate’s gaze, smile and bracing poses through the Play scene. Sample the expression on each rendered Studio frame and pace the browser ride with its chosen frame rate.
+- Loop from the seatmate to Poly Nation, to the blonde rider, down to the site again and back to the seatmate. Keep each rider at the edge of their site shot and pull focus between faces and ground in Studio.
+- Fit both of the seatmate’s hands to the gondola restraint, with shoulder and elbow movement around the fixed grip.
+
 ## Shared presentation settings and design record
 
 - Share the latest presentation views between Studio and the web. Studio saves publish to GitHub with a recoverable history.

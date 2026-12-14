@@ -25,7 +25,9 @@ are not bundled with Studio. The props and exposure shader were made for
 Poly Nation. The left tower swing rider's nervous smile, head motion and
 startled look adapt the designer's CC0 ARKit coefficient take,
 seatmate-expression.csv, to the MPFB face, eyes and teeth. The take was
-authored procedurally. The walk bake uses a
+authored procedurally. Two-bone inverse kinematics fit both wrists to the
+modeled lap bar and let the shoulders and elbows follow the seated motion.
+The walk bake uses a
 small reference curve sampled from CMU
 Motion Capture Database trial 02_01, with fitted sole contact, limb targets
 and adaptation to each body. The database was created with funding from

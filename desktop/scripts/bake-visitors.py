@@ -635,21 +635,31 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
             wrist = shoulder.head + FRONT * (side * 0.095) - UP * 0.39 + RIGHT * (side * 0.145)
         elif kind == "swing":
             # The foam restraint is centred at x=.340, y=.211 in the seat frame.
-            # Place the wrist behind it with the palm wrapping over the top.
-            # The hand nearest the seatmate rests low on the upper thigh.
             forward, height, across = (.286, .251, -.140) if side < 0 else (.204, .174, .118)
+            if seatmate:
+                # Both palms wrap the bar. Compensate for Studio's fitted
+                # 1.753 m body scale so the contact is in the gondola frame.
+                fit = 1.70 / 1.753
+                forward, height, across = .274*fit, .249*fit, side*.149*fit
+                collar = bones["clavicle" + suffix]
+                aim(collar, (collar.tail-collar.head).normalized()+FRONT*(.09+.075*brace)-UP*.07)
+                bpy.context.view_layer.update()
             wrist = (FRONT * forward + UP * height + RIGHT * across) / scale
         else:
             wrist = (FRONT * 0.285 + UP * 0.18 + RIGHT * (side * 0.160)) / scale
         elbow = -UP - .31 * FRONT + RIGHT * (side * .24) if social else -FRONT + RIGHT * (side * 0.46)
         if kind == "swing":
             elbow = -UP - .56 * FRONT + RIGHT * (side * .095)
+            if seatmate:
+                elbow = -UP - .44 * FRONT + RIGHT * (side * (.18-.075*brace))
         solve_chain(shoulder, forearm, wrist, elbow)
         hand_direction = (forearm.tail - forearm.head).normalized()
         if with_cane and side > 0:
             hand_direction = (FRONT-.18*UP).normalized()
         elif kind == "swing":
-            hand_direction = (FRONT - UP * (.19 if side < 0 else .16) - RIGHT * side * .26).normalized()
+            palm_pitch = .23 if seatmate else .19 if side < 0 else .16
+            palm_turn = .13 if seatmate else .26
+            hand_direction = (FRONT - UP * palm_pitch - RIGHT * side * palm_turn).normalized()
         elif kind == "sitting_drinking" and side > 0:
             hand_direction = (FRONT+.30*UP-.13*RIGHT).normalized()
         elif kind == "sitting_clap":
@@ -667,7 +677,8 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
             curl_fingers(bones,suffix,-UP,1.70)
             prop = hand.head*scale + hand_direction*.075-UP*.016
         elif kind == "swing":
-            curl_fingers(bones,suffix,-UP,(1.68 if side < 0 else .68) + .12 * brace)
+            curl = 1.62 if seatmate else 1.68 if side < 0 else .68
+            curl_fingers(bones,suffix,-UP,curl + .12 * brace)
             # Bring the thumb in toward the palm so it reads as a grip and not a gesture.
             thumb = bones["thumb_01" + suffix]
             direction = (thumb.tail - thumb.head).normalized()

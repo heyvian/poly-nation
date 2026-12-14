@@ -7,6 +7,7 @@ render_mode blend_mix, depth_draw_always, cull_back, shadows_disabled, world_ver
 uniform bool depth_only = false;
 uniform bool authored_companion = false;
 uniform bool dark_swing_hair = false;
+uniform vec3 seatmate_pose = vec3(8.0, 8.0, 0.0);
 global uniform float studio_seconds;
 global uniform float studio_winter_clothing;
 uniform float rest_top = 1.7;
@@ -67,12 +68,9 @@ void vertex() {
 	if (court_play) {
 		phase = 256.0 + (season == 524288u ? 36.0 : phase - 131072.0);
 	}
-	// The knit rider has a continuous face sample and a separate hair wind band.
-	// Keep this decoder ahead of the ordinary visitor's pose flags.
-	bool seatmate_take = authored_companion && dark_swing_hair && phase >= 192.0;
-	float seatmate_payload = seatmate_take ? phase - 192.0 : 0.0;
-	float seatmate_sample = mod(seatmate_payload,128.0);
-	float seatmate_wind = floor(seatmate_payload / 128.0) / 64.0;
+	// The seated knit rider blends two samples while the instance retains its motion trail.
+	bool seatmate_take = authored_companion && dark_swing_hair && phase >= 192.0 && phase <= 193.25;
+	float seatmate_wind = seatmate_take ? phase - 192.0 : 0.0;
 	if (seatmate_take) { phase = 50.0; }
 	bool captured = phase <= -512.0 && capture_frames > 1;
 	// Keep in sync with the capture pose encoding in captured_walk.gd.
@@ -114,8 +112,8 @@ void vertex() {
 	bool on_swing = authored_companion && phase >= 50.0;
 	bool walking = phase <= 20.0 && pose_count > 21;
 	float seat_sample = max(0.0, phase - 50.0);
-	float swing_sample = seatmate_take ? seatmate_sample : floor(seat_sample);
-	float frame = on_swing ? mix(22.0, float(pose_count - 1), swing_sample / 120.0)
+	float swing_sample = seatmate_take ? seatmate_pose.x / 8.0 : floor(seat_sample) / 120.0;
+	float frame = on_swing ? mix(22.0, float(pose_count - 1), swing_sample)
 		: clamp(phase, 0.0, float(pose_count - 1));
 	if (cane) { frame = float(pose_count - 22) + phase; }
 	float active_frame = captured ? captured_frame : frame;
@@ -129,6 +127,17 @@ void vertex() {
 	vec2 from_normal = captured ? texelFetch(capture_normals, current, 0).rg : texelFetch(normals, current, 0).rg;
 	vec2 to_normal = captured ? texelFetch(capture_normals, next, 0).rg : texelFetch(normals, next, 0).rg;
 	vec3 normal = mix(decode_normal(from_normal),decode_normal(to_normal),fract(active_frame));
+	if (seatmate_take && seatmate_pose.z > 0.0) {
+		float next_frame = mix(22.0, float(frames - 1), seatmate_pose.y / 8.0);
+		ivec2 blend_from = visit_texel(VERTEX_ID, int(next_frame));
+		ivec2 blend_to = visit_texel(VERTEX_ID, min(int(next_frame) + 1, frames - 1));
+		vec3 pose_point = mix(texelFetch(positions, blend_from, 0).xyz,
+			texelFetch(positions, blend_to, 0).xyz, fract(next_frame));
+		vec3 pose_normal = mix(decode_normal(texelFetch(normals, blend_from, 0).rg),
+			decode_normal(texelFetch(normals, blend_to, 0).rg), fract(next_frame));
+		point = mix(point, pose_point, seatmate_pose.z);
+		normal = mix(normal, pose_normal, seatmate_pose.z);
+	}
 	if (on_swing && UV2.x > 2.5) {
 		float lock = UV2.y;
 		float wind = (seatmate_take ? seatmate_wind : fract(seat_sample) / 0.48) * lock * lock;

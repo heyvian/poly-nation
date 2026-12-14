@@ -12,15 +12,7 @@ const TIMELAPSE_HZ := 8.0
 const TIMELAPSE_SWING_CYCLE := 240.0
 const DUSK_SECONDS := 19.0
 const EXCHANGE_CAMERA_DISTANCE := 150.0
-const SWING_CAMERA_INTRO := 17.0
-const SWING_CAMERA_LOOP := 16.8
-# Presentation time and sample time in the baked seatmate performance.
-const SWING_SEATMATE_CUES := [
-	Vector2(0.0,.62), Vector2(.45,.85), Vector2(1.12,1.16), Vector2(2.57,1.30),
-	Vector2(3.75,3.72), Vector2(4.45,3.74), Vector2(5.55,3.43), Vector2(9.55,3.48),
-	Vector2(10.54,1.18), Vector2(11.40,1.31), Vector2(12.45,3.72), Vector2(13.08,3.74),
-	Vector2(14.64,4.60),
-]
+const SWING_CAMERA_LOOP := 20.1
 
 var deck: CanvasLayer
 var primary: Dictionary = {}
@@ -45,6 +37,7 @@ var dock_focus := []
 var dock_passages: Array[Vector2] = []
 var load_ids := PackedStringArray()
 var swing_start := 0.0
+var swing_turn_seconds := 0.0
 var swing_head := Vector2.ZERO
 var swing_focus_log := NAN
 var swing_lens := CameraAttributesPractical.new()
@@ -129,6 +122,7 @@ func select(conditions: Dictionary) -> bool:
 	dock_focus = []
 	dock_passages.clear()
 	swing_start = 0.0
+	swing_turn_seconds = 0.0
 	deck.reset_playback_camera()
 	# Both architectural diagrams can use the fitted project in either season.
 	if look.get("module_colours",false):
@@ -166,6 +160,13 @@ func select(conditions: Dictionary) -> bool:
 			if not ride.data.is_empty():
 				# Start within the sustained top-speed portion of the fitted cycle.
 				swing_start = float(ride.data.duration)*0.42
+				var interval: float = ride.data.interval
+				var index := floori(swing_start/interval)
+				if index+1 < ride.data.frames.size():
+					var step := absf(float(ride.data.frames[index+1][3])-float(ride.data.frames[index][3]))
+					var turn := TAU*interval/maxf(.0001,step)
+					if swing_start+turn < ride.brace_start.y:
+						swing_turn_seconds = turn
 				deck.seated = true
 				deck.dynamic_camera = true
 				deck.head = Vector2(deg_to_rad(-83.0),0.0)
@@ -225,6 +226,9 @@ func render_population(fraction: float) -> void:
 	if visible_scene.is_empty() or look.get("kind") == "dock_study" or not cycle.is_empty():
 		return
 	visible_scene.population.render_interpolated(fraction,deck.camera.position)
+	if deck.seated:
+		var offset := fraction/Engine.physics_ticks_per_second if not deck.flying else 0.0
+		visible_scene.population.figures.set_seatmate_pose(_swing_seatmate_pose(elapsed+offset))
 
 func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: float) -> Dictionary:
 	if visible_scene.is_empty():
@@ -285,7 +289,10 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 			deck.set_playback_status("Illustrative dock layouts · Option %02d" % (scene.modules.study.option+1),true)
 	else:
 		if deck.seated:
-			_sample_swing(ride,swing_start+elapsed,true)
+			var ride_time := fposmod(elapsed,swing_turn_seconds) if swing_turn_seconds > 0.0 else elapsed
+			_sample_swing(ride,swing_start+ride_time,true)
+			if swing_turn_seconds > 0.0:
+				ride.companion_wind = .94+.16*sin(elapsed*6.9)+.08*sin(elapsed*11.8)
 			if not deck.editing_view and not deck.flying:
 				_frame_swing(ride,delta)
 		elif rides:
@@ -308,8 +315,8 @@ func step(delta: float, rides: bool, people: bool, wildlife: bool, base_time: fl
 				activities.focus_winter_court(deck.camera)
 			if look.get("lobby_encounters",false):
 				activities.focus_lobby(deck.camera)
-		var seatmate_sample := _swing_seatmate_sample(elapsed,ride.clock,ride.brace_start) if deck.seated else -1.0
-		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated,seatmate_sample)
+		var seatmate := _swing_seatmate_pose(elapsed) if deck.seated else Vector3.INF
+		scene.population.advance(delta,deck.camera.position,people,wildlife,-1.0,deck.seated,seatmate)
 		if look.get("kind") == "dusk":
 			var sample := mini(floori(elapsed*8),roundi(DUSK_SECONDS*8))
 			if sample != sample_index:
@@ -340,34 +347,30 @@ func _frame_swing(ride, delta: float) -> void:
 	var heading: float = ride.view_heading()
 	var along := Vector3(cos(heading),0,sin(heading))
 	var right := along.cross(up).normalized()
+	var glance := _swing_glance(elapsed)
+	var lean := 0.0 if deck.manual_look else glance.y+glance.w
+	eye += along*(.041*lean+.006*sin(elapsed*3.86))+right*(.026*lean+.005*sin(elapsed*5.28))
+	eye += up*(.026*lean+.008*sin(elapsed*4.55))
 	var companion_face := _swing_face(ride,0,eye-right)
 	var friend_face := _swing_face(ride,1,eye+along*10.0)
 	var companion := _swing_angles(companion_face-eye,along,up,right)
 	var friend := _swing_angles(friend_face-eye,along,up,right)
-	var ring: Vector3 = ride.pivot+Vector3.UP*minf(35.0,ride.pose().x*.42)
-	var ring_angle := _swing_angles(ring-eye,along,up,right)
-	var aspect := float(deck.viewport.size.x)/maxf(1.0,deck.viewport.size.y)
-	var fov := clampf(72.0*maxf(1.0,.75/maxf(.25,aspect)),72,105)
-	var horizontal_half := atan(tan(deg_to_rad(fov*.5))*aspect)
-	# Stay close enough to the partner's sightline that their profile remains on the left.
-	var to_ring := minf(deg_to_rad(20.0),horizontal_half*.55)
-	var ring_glance := Vector2(companion.x+to_ring,maxf(ring_angle.y,companion.y-deg_to_rad(29.0)))
-	var site_glance := ring_angle
-	var glance := _swing_glance(elapsed)
-	# Hold the seatmate in focus through the first reaction before pulling away.
-	var focus_delay := lerpf(.55,.27,_head_ease(4.45,5.22,elapsed))
-	var rack := _swing_glance(maxf(0.0,elapsed-focus_delay))
+	var fov := clampf(72.0*maxf(1.0,.75/maxf(.25,float(deck.viewport.size.x)/maxf(1.0,deck.viewport.size.y))),72,105)
+	var tangent := tan(deg_to_rad(fov*.5))
+	var lens := Vector2(tangent*float(deck.viewport.size.x)/maxf(1.0,deck.viewport.size.y),tangent)
+	var site_left := _swing_edge_angle(companion,lens,Vector2(-.86,.64))
+	var site_right := _swing_edge_angle(friend,lens,Vector2(.73,.83))
+	var rack := _swing_glance(maxf(0.0,elapsed-.26))
 	var site_weight := rack.y+rack.w
-	var lean := glance.y+glance.w
 	if deck.manual_look:
 		swing_head = swing_head.lerp(deck.head,1.0-exp(-13.0*delta))
 		var near := 1.0-smoothstep(.15,.42,swing_head.distance_to(companion))
 		var ahead := 1.0-smoothstep(.12,.32,swing_head.distance_to(friend))
 		rack = Vector4(near,0.0,ahead,1.0-maxf(near,ahead))
 		site_weight = rack.w
-		lean = rack.w*.45
 	else:
-		swing_head = companion*glance.x+ring_glance*glance.y+friend*glance.z+site_glance*glance.w
+		var opening := deg_to_rad(13.0)*(1.0-_head_ease(0.0,.90,elapsed))
+		swing_head = (companion+Vector2(opening,0.0))*glance.x+site_left*glance.y+friend*glance.z+site_right*glance.w
 		deck.head = swing_head
 	# A quiet head bob and a little roll during turns, independent of frame rate.
 	var stillness := lerpf(1.0,.64,glance.x)
@@ -376,58 +379,60 @@ func _frame_swing(ride, delta: float) -> void:
 	var roll := .0037*sin(elapsed*3.15)+.020*(glance.x*glance.y-glance.y*glance.z+glance.z*glance.w)
 	var aim := along.rotated(up,-(swing_head.x+yaw_bob*stillness))
 	aim = aim.rotated(aim.cross(up).normalized(),swing_head.y+pitch_bob*stillness)
-	var view := Basis.looking_at(aim,up.slerp(Vector3.UP,lean*.30)).rotated(aim,roll)
-	eye += along*(.041*lean+.006*sin(elapsed*3.86))+right*(.026*lean+.005*sin(elapsed*5.28))
-	eye += up*(.026*lean+.008*sin(elapsed*4.55))
+	var view := Basis.looking_at(aim,up).rotated(aim,roll)
 	deck.camera.fov = fov
 	deck.camera.global_transform = Transform3D(view,eye)
 	var surface_y: float = ride.pivot.y
 	var ground_depth := clampf((eye.y-surface_y)/maxf(.13,-aim.y),45.0,560.0)
 	var companion_depth := maxf(.35,(companion_face-eye).dot(aim))
 	var friend_depth := maxf(2.0,(friend_face-eye).dot(aim))
-	var ring_depth := maxf(35.0,(ring-eye).dot(aim))
 	# Interpolate the focus in log distance so the rack moves smoothly at both ends.
-	var target_focus_log := rack.dot(Vector4(log(companion_depth),log(ring_depth),log(friend_depth),log(ground_depth)))
+	var target_focus_log := rack.dot(Vector4(log(companion_depth),log(ground_depth),log(friend_depth),log(ground_depth)))
 	if is_nan(swing_focus_log):
 		swing_focus_log = target_focus_log
 	else:
 		swing_focus_log = lerpf(swing_focus_log,target_focus_log,1.0-exp(-4.0*delta))
 	var focus := exp(swing_focus_log)
-	var near := minf(focus*lerpf(.72,.46,rack.x),28.0)
-	var far := maxf(focus*1.48,1.25*rack.x)
+	var near := focus*lerpf(.61,.78,site_weight)
+	var far := focus*lerpf(1.32,1.58,site_weight)
 	# Move the far blur beyond the scene on wide looks to avoid a visible toggle.
 	far = exp(lerpf(log(far),log(maxf(deck.camera.far,far)),smoothstep(.45,1.0,site_weight)))
 	var near_falloff := clampf(focus*.44,.15,16.0)
-	var far_falloff := lerpf(maxf(3.2,focus*.66),maxf(75.0,focus),site_weight)
+	var far_falloff := lerpf(maxf(1.3,focus*.56),maxf(75.0,focus),site_weight)
 	swing_lens.dof_blur_near_distance = near
 	swing_lens.dof_blur_near_transition = near_falloff
 	swing_lens.dof_blur_far_distance = far
 	swing_lens.dof_blur_far_transition = far_falloff
-	swing_lens.dof_blur_amount = lerpf(.090,.073,site_weight)
+	swing_lens.dof_blur_amount = lerpf(.095,.082,site_weight)
 
+
+static func _swing_edge_angle(face: Vector2, lens: Vector2, screen: Vector2) -> Vector2:
+	# Solve camera yaw and pitch for a rider at a chosen point in view.
+	var ray := Vector3(screen.x*lens.x,screen.y*lens.y,1.0).normalized()
+	var pitch := asin(clampf(sin(face.y)/Vector2(ray.y,ray.z).length(),-1.0,1.0))-atan2(ray.y,ray.z)
+	return Vector2(face.x-atan2(ray.x,ray.z*cos(pitch)-ray.y*sin(pitch)),pitch)
 
 static func _swing_glance(elapsed: float) -> Vector4:
-	if elapsed < SWING_CAMERA_INTRO:
-		var ring := _head_ease(2.76,4.53,elapsed)
-		var ahead := _head_ease(5.22,7.16,elapsed)
-		var back := _head_ease(8.63,10.54,elapsed)
-		var site := _head_ease(11.84,14.30,elapsed)
-		return Vector4(1.0-ring+back-site,ring-ahead,ahead-back,site)
-	var phase := fposmod(elapsed-SWING_CAMERA_INTRO,SWING_CAMERA_LOOP)
-	var ring := _head_ease(0.0,3.55,phase)
-	var ahead := _head_ease(4.65,6.55,phase)
-	var site := _head_ease(10.05,12.05,phase)
-	return Vector4(0.0,ring-ahead,ahead-site,1.0-ring+site)
+	var phase := fposmod(elapsed,SWING_CAMERA_LOOP)
+	var ground_left := _head_ease(3.12,4.84,phase)
+	var ahead := _head_ease(6.96,8.84,phase)
+	var ground_right := _head_ease(11.28,13.18,phase)
+	var back := _head_ease(15.58,18.14,phase)
+	return Vector4(1.0-ground_left+back,ground_left-ahead,ahead-ground_right,ground_right-back)
 
-static func _swing_seatmate_sample(elapsed: float, ride_clock: float, brace_start: Vector2) -> float:
-	for i in range(1,SWING_SEATMATE_CUES.size()):
-		var next: Vector2 = SWING_SEATMATE_CUES[i]
-		if elapsed <= next.x:
-			var previous: Vector2 = SWING_SEATMATE_CUES[i-1]
-			return lerpf(previous.y,next.y,_head_ease(previous.x,next.x,elapsed))
-	var natural := Figures.seatmate_sample_time(elapsed,ride_clock,brace_start)
-	var last: Vector2 = SWING_SEATMATE_CUES[-1]
-	return lerpf(last.y,natural,_head_ease(last.x,SWING_CAMERA_INTRO,elapsed))
+static func _swing_seatmate_pose(elapsed: float) -> Vector3:
+	var phase := fposmod(elapsed,SWING_CAMERA_LOOP)
+	var watching := 1.26+.056*sin(TAU*phase/SWING_CAMERA_LOOP)
+	var down := lerpf(4.58,5.43,_head_ease(4.72,17.16,phase))
+	if elapsed < 1.42:
+		return Vector3(4.78,watching,_head_ease(.19,1.42,elapsed))
+	if phase < 4.60:
+		var brace := lerpf(3.61,3.80,_head_ease(2.05,4.60,phase))
+		return Vector3(watching,brace,_head_ease(2.05,3.45,phase))
+	if phase < 6.29:
+		return Vector3(3.80,down,_head_ease(4.60,6.29,phase))
+	return Vector3(down,watching,_head_ease(16.95,18.50,phase))
+
 
 static func _head_ease(start: float, end: float, time: float) -> float:
 	var t := clampf(inverse_lerp(start,end,time),0.0,1.0)

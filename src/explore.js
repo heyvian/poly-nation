@@ -405,7 +405,8 @@ const exploreWorkspace = (() => {
   }
 
   registerModelMotion(world, () => scene && !panel.hidden ?
-    { mesh:scene.mesh,context,renderer,cut:Infinity,present,tick,simulationRate:1 } : null);
+    { mesh:scene.mesh,context,renderer,cut:Infinity,present,tick,simulationRate:1,
+      seatedMotion:Boolean(renderer && navigation === 'walk' && passenger?.ride.companionSeats) } : null);
 
   function look(dx,dy) {
     if (navigation === 'drone') {

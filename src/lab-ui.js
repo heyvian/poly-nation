@@ -881,7 +881,9 @@ function swingPlaybackStep(ride, elapsed) {
 
 function rotateSwingMesh(mesh, context, renderer) {
   if (!mesh.swingParts?.length) return;
-  const pose = renderedSwingPose(mesh.swingRide), b = meshBuilder();
+  const cruise = mesh.swingPresentationCruise, pose = cruise
+    ? { ...cruise.pose, angle:cruise.pose.angle+(liveSwingClock-cruise.start)*cruise.speed }
+    : renderedSwingPose(mesh.swingRide), b = meshBuilder();
   buildSwing(b, mesh.swingRide, pose);
   for (const part of mesh.swingParts) {
     const { kind, start, length } = part;
@@ -901,12 +903,12 @@ function rotateSwingMesh(mesh, context, renderer) {
     info.textContent = `${pose.phase} · ${Math.round(pose.speed)} km/h · ${Math.round(pose.t)} s / ${SWING_CYCLE_TOTAL} s`;
 }
 
-function updateSwingCompanions(mesh, context, renderer, seat, elapsed) {
+function updateSwingCompanions(mesh, context, renderer, seat, elapsed, presented = false) {
   renderer.lengths.swing_companions = 0;
   if (seat === undefined || !mesh.swingRide) return;
   const pose = renderedSwingPose(mesh.swingRide, mesh), [left,ahead] = swingCompanionSeats(pose,seat),
     people = meshBuilder(), blonde = swingRiderFrame(pose,ahead).at;
-  drawSwingCompanion(people,swingRiderFrame(pose,left).at,false,'',elapsed,pose.wind,liveSwingClock,pose.t);
+  drawSwingCompanion(people,swingRiderFrame(pose,left).at,false,'',elapsed,pose.wind,liveSwingClock,pose.t,presented);
   drawSwingCompanion(people,blonde,true);
   for (const [lock,shape] of SWING_BLONDE_LOCKS.entries())
     drawSwingHairLock(people,blonde,shape,swingHairBend(lock,pose.wind,liveSwingClock));
@@ -940,10 +942,11 @@ function animateSwingFrame(now) {
   }
   if ($('appWorking').hidden) {
     let changed = false;
-    const swingRunning = state.animateSwing || state.simRunning,
-      holdsSwing = !state.simRunning && occupancy?.people.some(a => a.rideSeat != null || a.rideQueued);
+    const swingRunning = state.animateSwing || state.simRunning || target?.seatedMotion,
+      holdsSwing = !target?.seatedMotion && !state.simRunning &&
+        occupancy?.people.some(a => a.rideSeat != null || a.rideQueued);
     swingElapsed = swingRunning && !holdsSwing ? swingElapsed + dt : 0;
-    if (target && swingRunning && now - swingDrawLast >= (target.renderer ? 30 : 180)) {
+    if (target && swingRunning && (target.seatedMotion || now - swingDrawLast >= (target.renderer ? 30 : 180))) {
       const ride = target.mesh.swingRide ?? model?.feature.ride;
       liveSwingClock += swingPlaybackStep(ride, swingElapsed);
       swingDrawLast = now;

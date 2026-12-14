@@ -338,7 +338,7 @@ function initRationalePresentation(root, inputs) {
     webSound.listen(scene,view,canvas,{slide:slideId,riding:Boolean(rideStarted),rides:rideStarted || scene.motion?.firehallCue ? true : undefined,
       seasonMix:winter ? 1-visibleSplit : null});
     if (renderer) {
-      updateSwingCompanions(mesh,context,renderer,seated ? 0 : undefined,elapsed);
+      updateSwingCompanions(mesh,context,renderer,seated ? 0 : undefined,elapsed,true);
       paintWebGL(canvas,context,renderer,view,canvas,winter ? .80 : undefined);
     } else if (fallback) paintSoftware(mesh,fallback,camera,canvas,1);
     if (winter) {
@@ -360,21 +360,38 @@ function initRationalePresentation(root, inputs) {
 
   function rideView(elapsed) {
     const pose = renderedSwingPose(scene.mesh.swingRide,scene.mesh), here = swingRiderFrame(pose,0),
-      neighbour = swingRiderFrame(pose,1), ahead = swingRiderFrame(pose,2*mod(pose.direction,pose.gondolas)),
-      plan = scene.district && scene.placed.sitePlan,
-      localEye = here.point(SWING_RIDER_EYE), centre = [0,scene.placed.roofPlan.y*.60,0],
-      intro = elapsed < 16.25, phase = intro ? elapsed : mod(elapsed-16.25,16.8),
-      ease = (start,end)=>{ const t=clamp((phase-start)/(end-start),0,1); return t*t*(3-2*t); },
-      ring = intro ? ease(2.10,3.85) : ease(0,3.55),
-      friend = intro ? ease(4.95,6.85) : ease(4.65,6.55),
-      ground = intro ? ease(10.35,12.35) : ease(10.05,12.05),
-      aims = [neighbour.point(1.19),centre,ahead.point(1.13),here.at(19,-12,1.55)],
-      weights = [intro ? 1-ring : 0,ring-friend,friend-ground,intro ? ground : 1-ring+ground],
-      aim = unit(aims.reduce((combined,point,i)=>combined.map((v,k)=>v+weights[i]*unit(sub(point,localEye))[k]),[0,0,0])),
+      [left,next] = swingCompanionSeats(pose,0),
+      neighbour = swingRiderFrame(pose,left), ahead = swingRiderFrame(pose,next),
+      plan = scene.district && scene.placed.sitePlan, localEye = here.point(SWING_RIDER_EYE),
+      along = unit(sub(here.at(1,SWING_RIDER_EYE,0),localEye)), right = unit(cross(along,here.up)),
+      phase = mod(elapsed,20.1),
+      ease = (start,end,time = phase)=>{
+        const t = clamp((time-start)/(end-start),0,1);
+        return t*t*t*(t*(t*6-15)+10);
+      },
+      groundLeft = ease(3.12,4.84), blonde = ease(6.96,8.84),
+      groundRight = ease(11.28,13.18), backToSeatmate = ease(15.58,18.14),
+      weights = [1-groundLeft+backToSeatmate,groundLeft-blonde,blonde-groundRight,groundRight-backToSeatmate],
+      fov = clamp(72*Math.max(1,.75/Math.max(.25,aspect())),72,105), half = Math.tan(fov*Math.PI/360),
+      angleTo = point => {
+        const aim = unit(sub(point,localEye));
+        return [Math.atan2(dot(aim,right),dot(aim,along)),Math.asin(clamp(dot(aim,here.up),-1,1))];
+      },
+      frameEdge = ([yaw,elevation], x,y) => {
+        const [a,b,c] = unit([x*half*aspect(),y*half,1]),
+          pitch = Math.asin(clamp(Math.sin(elevation)/Math.hypot(b,c),-1,1))-Math.atan2(b,c);
+        return [yaw-Math.atan2(a,c*Math.cos(pitch)-b*Math.sin(pitch)),pitch];
+      },
+      seatmateFace = angleTo(neighbour.point(1.075)), blondeFace = angleTo(ahead.point(1.035)),
+      opening = .227*(1-ease(0,.90,elapsed)),
+      angles = [[seatmateFace[0]+opening,seatmateFace[1]],frameEdge(seatmateFace,-.86,.64),
+        blondeFace,frameEdge(blondeFace,.73,.83)],
+      [yaw,pitch] = angles.reduce(([a,b],[x,y],i)=>[a+weights[i]*x,b+weights[i]*y],[0,0]),
+      aim = unit(along.map((v,i)=>Math.cos(pitch)*(v*Math.cos(yaw)+right[i]*Math.sin(yaw))+here.up[i]*Math.sin(pitch))),
       rotate = ([x,y,z])=>!plan ? [x,y,z] : [x*Math.cos(plan.angle)-z*Math.sin(plan.angle),y,x*Math.sin(plan.angle)+z*Math.cos(plan.angle)],
       eye = rotate(localEye).map((v,i)=>v+(plan ? [plan.position[0],plan.foundation,plan.position[1]][i] : 0)),
-      rear = rotate(aim).map(v=>-v), up = rotate(here.up), right = unit(cross(up,rear));
-    return {eye,basis:{back:rear,right,up:unit(cross(rear,right))}};
+      rear = rotate(aim).map(v=>-v), up = rotate(here.up), screenRight = unit(cross(up,rear));
+    return {eye,fov,basis:{back:rear,right:screenRight,up:unit(cross(rear,screenRight))}};
   }
 
   function frameSplit(now = performance.now()) {
@@ -551,6 +568,7 @@ function initRationalePresentation(root, inputs) {
     savedCamera = null;
     rideStarted = 0;
     if (scene.mesh.reservedSwingSeats) {
+      scene.mesh.swingPresentationCruise = null;
       scene.mesh.reservedSwingSeats = null;
       updateScenePopulation(scene.mesh,context,renderer,scene.cut,true);
     }
@@ -567,6 +585,9 @@ function initRationalePresentation(root, inputs) {
         savedCamera = incoming.camera;
         if (!savedCamera && incoming.look?.kind === 'swing' && mesh.swingParts?.length && !rideStarted) {
           liveSwingClock = SWING_CYCLE_TOTAL*.42-SWING_CYCLE.boarding-SWING_CYCLE.ascent;
+          const pose = swingPose(mesh.swingRide,liveSwingClock),
+            speed = (swingPose(mesh.swingRide,liveSwingClock+.25).angle-pose.angle)*4;
+          mesh.swingPresentationCruise = {pose,speed,start:liveSwingClock};
           rotateSwingMesh(mesh,context,renderer);
           mesh.reservedSwingSeats = new Set([0,...swingCompanionSeats(mesh.swingRenderPose,0)]);
           updateScenePopulation(mesh,context,renderer,scene.cut,true);
@@ -739,6 +760,7 @@ function initRationalePresentation(root, inputs) {
     document.addEventListener(name,schedule);
   registerModelMotion(panel,()=>scene && isVisible() ? {mesh:scene.mesh,context,renderer,cut:scene.cut,
     present:()=>{ if (!travel) present(); },
+    seatedMotion:Boolean(renderer && rideStarted && !travel && !savedCamera),
     focusedMotion:Boolean(scene.motion?.firehallCue),
     tick:now=>{
       if (scene.mesh.dockStudy) return showDockOption(now);
