@@ -1,5 +1,6 @@
 """Exercise direct cutting-plane editing on the orthographic sheet preview."""
 import os
+import re
 import shutil
 from pathlib import Path
 from xml.etree import ElementTree
@@ -191,7 +192,9 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     assert drawing_state(page)['planes'] == raised['planes']
     with page.expect_download() as restored:
         export.click()
-    assert Path(restored.value.path()).read_text() == before_svg
+    # Each render generates fresh IDs for the hatch definitions.
+    hatch_id = r'(drawing-[a-z-]+-hatch)-[0-9]+'
+    assert re.sub(hatch_id, r'\1', Path(restored.value.path()).read_text()) == re.sub(hatch_id, r'\1', before_svg)
     page.evaluate("""() => {
       sessionStorage.setItem('poly-nation-drawing-preparation', 'interrupted');
       sessionStorage.setItem('poly-nation-drawing-recovery-attempted', '1');
