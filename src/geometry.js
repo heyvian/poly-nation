@@ -5056,7 +5056,7 @@ function buildMesh(m, exporting = false, view = state, preview = null, massingAs
     atriumFins: b.atriumFins,
     textureStrokes: b.textureStrokes,
     textureFaces: b.textureFaces,
-    H: cut ? view.inspect * floorH : ride.height,
+    H: cut ? view.inspect * floorH : Math.max(ride.height,cranePose ? craneBoomCrown(m.crane) : 0),
     extent,
     craneMoat,
     craneExchange: b.craneExchange

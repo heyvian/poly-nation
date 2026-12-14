@@ -20,6 +20,7 @@ const MOAT_HINGE_HEIGHT = 0.24;
 const MOAT_BARRIER_HEIGHT = 0.92;
 const MOAT_BARRIER_POST = MOAT_BRIDGE_WIDTH / 2 + 0.25;
 const CRANE_BALLAST = 245; // kN, conceptual ballast over the inner bogies
+const CRANE_INBOARD_RISE = 2.0;
 const CRANE_ELEVATED_GIRDER_DEPTH = 1.28;
 const ELEVATED_ARRIVAL_WIDTH = 10.4;
 const CATERPILLAR_COLOURS = ['#b96c58', '#cf9e59', '#899872', '#5f8882', '#ab7b7d'];
@@ -104,15 +105,26 @@ function planModuleCrane(model, runway = 'elevated') {
       return gap > 1.25 * pitch ? [{ side, from, to, panels: Math.ceil(gap / pitch - 1e-5) }] : [];
     });
   });
-  return {
+  const crane = {
     dockTip, liftInner, liftOuter, liftCenter: (liftInner + liftOuter) / 2,
     tower, runway, extent: tower + (runway === 'moat' ? 7.1 : runway === 'elevated' ? 6 : 3.2), groundRail, groundGauge: 3.1, roofRail, head,
+    roofInnerRail: roofRail + CRANE_INBOARD_RISE,
     supports, roofBents, roofTies, roofTransfers,
     moatHalf: 4.25, gateAngles: [model.lobby.angle, model.lobby.angle + Math.PI],
     roofInner, roofOuter, atriumClearRadius, roofTransferClearance: roofPlan.y + roofHeight + 0.22, solar: model.solarGantry === true,
     width: 5.7, depth: cantilever ? clamp((tower - rings.outside) / 5.6, 6.5, 9.0) :
       clamp((tower - rings.outside) / 10, 3.75, 5.75)
   };
+  crane.crown = Math.max(...craneBoomStations(crane).map(radius=>craneBoomTop(crane,radius))) + 0.30;
+  return crane;
+}
+
+function craneRoofTrackLevel(crane, side) {
+  return side === 'inner' ? crane.roofInnerRail ?? crane.roofRail + CRANE_INBOARD_RISE : crane.roofRail;
+}
+
+function craneBoomCrown(crane) {
+  return crane.crown ?? crane.head + CRANE_INBOARD_RISE + crane.depth + 0.55;
 }
 
 function runwayRoofBents(crane, model) {
@@ -237,7 +249,9 @@ function craneFrame(mesh, angle) {
 
 function drawCraneInfrastructure(mesh, model, crane, paint, roofVisible, cutY = Infinity, pose = null, animate = false, showCore = true) {
   const { sector, mark } = mesh,
-    { roofInner, roofOuter, roofRail, roofTies } = crane, bents = runwayRoofBents(crane, model),
+    { roofInner, roofOuter, roofTies } = crane, bents = runwayRoofBents(crane, model),
+    rings = ['inner','outer'].map(side=>({ side, radius:side==='inner' ? roofInner : roofOuter,
+      level:craneRoofTrackLevel(crane,side) })),
     tread = rgb('#3e5552'), cantilever = crane.runway === 'cantilever';
   if (crane.runway === 'moat') drawCraneMoat(mesh, model, crane, paint, pose?.angle ?? 316 * Math.PI / 180, animate);
   if (crane.runway === 'elevated') drawElevatedCraneRunway(mesh, crane, paint, cutY);
@@ -259,37 +273,35 @@ function drawCraneInfrastructure(mesh, model, crane, paint, roofVisible, cutY = 
     }
   }
   if (!roofVisible) return;
+  const belt = cantilever ? 0.64 : 0.36, girder = cantilever ? 1.84 : 0.75,
+    tieDrop = cantilever ? 1.12 : 0.69, innerRail = craneRoofTrackLevel(crane,'inner'),
+    tieLevel = radius => innerRail+(crane.roofRail-innerRail)*(radius-roofInner)/(roofOuter-roofInner)-tieDrop;
   mark('Crane_Roof_Collectors', 'Roof ring collectors above the permanent core');
-  for (const radius of [roofInner, roofOuter]) {
-    const belt = cantilever ? 0.64 : 0.36, girder = cantilever ? 1.84 : 0.75;
+  for (const { side, radius, level } of rings) {
     sector(radius - belt, radius + belt, 0, TAU, model.roofPlan.y - (cantilever ? 1.37 : 0.80),
       cantilever ? 1.22 : 0.58, paint);
-    sector(radius - (cantilever && radius === roofInner ? 0.20 : 0.42),
-      radius + (cantilever && radius === roofInner ? 0.20 : 0.42), 0, TAU, roofRail - 0.21 - girder, girder, paint);
+    const half = cantilever && side==='inner' ? 0.20 : 0.42;
+    sector(radius-half,radius+half,0,TAU,level-0.21-girder,girder,paint);
   }
   mark('Crane_Roof_Bents', 'Steel runway posts and knee braces');
   for (const bent of bents) {
     const { angle } = bent;
     const { block, member } = craneFrame(mesh, angle);
     const base = model.roofPlan.y;
-    for (const side of ['inner', 'outer']) {
+    for (const { side, radius, level } of rings) {
       if (!bent[side]) continue;
-      const radius = side === 'inner' ? roofInner : roofOuter;
-      const size = cantilever ? 0.85 : 0.51;
-      block(radius, 0, base, size, roofRail - (cantilever ? 2.05 : 0.96) - base, size, paint, true);
+      const size = cantilever ? 0.85 : 0.51, seat = level-0.21-girder,
+        reach = Math.min(0.92,(roofOuter-roofInner)*0.34), toward = radius+(side==='inner' ? reach : -reach),
+        rise = tieLevel(toward);
+      block(radius, 0, base, size, seat-base, size, paint, true);
       block(radius, 0, base, size + 0.14, 0.15, size + 0.14, tread);
-    }
-    for (const side of [-1, 1]) {
-      if (!(side < 0 ? bent.inner : bent.outer)) continue;
-      const from = side < 0 ? roofInner : roofOuter;
-      const y = roofRail - (cantilever ? 1.16 : 0);
-      member([from, 0, y - 2.18], [from - side * 0.92, 0, y - 0.77], cantilever ? 0.28 : 0.16, paint);
+      member([radius,0,Math.min(seat-0.15,rise-1.34)],[toward,0,rise],cantilever ? 0.28 : 0.16,paint);
     }
   }
   mark('Crane_Roof_Transfer_Trusses', 'High ring trusses carry reactions to the adjacent stacked columns at roof openings');
   for (const { side, from, to, panels } of crane.roofTransfers ?? []) {
-    const radius = side === 'inner' ? roofInner : roofOuter, upper = roofRail - 0.32,
-      lower = Math.max(roofRail - (cantilever ? 2.68 : 1.56), crane.roofTransferClearance ?? 0),
+    const { radius, level } = rings.find(ring=>ring.side===side), upper = level - 0.32,
+      lower = Math.max(level - (cantilever ? 2.68 : 1.56), crane.roofTransferClearance ?? 0),
       point = (i, height) => mesh.ringPoint(radius, from + (to - from) * i / panels, height);
     sector(radius - 0.11, radius + 0.11, from, to, lower - 0.095, 0.18, paint);
     for (let i = 0; i < panels; i++)
@@ -299,19 +311,19 @@ function drawCraneInfrastructure(mesh, model, crane, paint, roofVisible, cutY = 
   mark('Crane_Roof_Ties', 'Overhead radial ties between roof collectors');
   for (const angle of roofTies) {
     const { member } = craneFrame(mesh, angle);
-    member([roofInner, 0, roofRail - 0.69], [roofOuter, 0, roofRail - 0.69],
+    member([roofInner,0,tieLevel(roofInner)],[roofOuter,0,tieLevel(roofOuter)],
       cantilever ? 0.44 : 0.24, paint, cantilever ? 0.56 : 0.33);
-    if (cantilever) member([roofInner, 0, roofRail - 1.78], [roofOuter, 0, roofRail - 1.78], 0.31, paint, 0.40);
+    if (cantilever) member([roofInner,0,innerRail-1.78],[roofOuter,0,crane.roofRail-1.78],0.31,paint,0.40);
   }
   mark('Crane_Roof_Rails', 'Concentric rack and flanged wheel runways');
-  for (const radius of [roofInner, roofOuter]) {
-    sector(radius - 0.24, radius + 0.24, 0, TAU, roofRail - 0.23, 0.075, tread);
-    sector(radius - 0.065, radius + 0.065, 0, TAU, roofRail - 0.155, 0.11, paint);
-    sector(radius - 0.115, radius + 0.115, 0, TAU, roofRail - 0.045, 0.045, tread);
+  for (const { radius, level } of rings) {
+    sector(radius - 0.24, radius + 0.24, 0, TAU, level - 0.23, 0.075, tread);
+    sector(radius - 0.065, radius + 0.065, 0, TAU, level - 0.155, 0.11, paint);
+    sector(radius - 0.115, radius + 0.115, 0, TAU, level - 0.045, 0.045, tread);
   }
   if (cantilever) {
     mark('Crane_Cantilever_Hold_Down_Rail', 'Continuous inner hold-down flange for the captured rollers');
-    sector(roofInner - 0.59, roofInner + 0.59, 0, TAU, roofRail - 0.47, 0.16, tread);
+    sector(roofInner - 0.59, roofInner + 0.59, 0, TAU, innerRail - 0.47, 0.16, tread);
   }
 }
 
@@ -351,8 +363,29 @@ function drawCantileverAnchorage(mesh, model, crane, paint, cutY, showCore) {
   }
 }
 
-function craneBoomUnderside({ head, roofInner, tower }, radius) {
-  return head + 0.25 * (radius - roofInner) / (tower - roofInner);
+function craneBoomUnderside(crane, radius) {
+  const { head, roofInner, roofOuter, tower } = crane,
+    original = head + 0.25*(radius-roofInner)/(tower-roofInner);
+  if (radius>=roofOuter) return original;
+  const rise = craneRoofTrackLevel(crane,'inner')-crane.roofRail;
+  return original + rise*clamp((roofOuter-radius)/(roofOuter-roofInner),0,1);
+}
+
+function craneBoomTop(crane,radius) {
+  const {roofInner,roofOuter,tower,depth,runway} = crane,
+    profile = runway === 'cantilever' ? radius <= roofOuter
+      ? 0.60+0.40*(radius-roofInner)/(roofOuter-roofInner)
+      : 1-0.68*(radius-roofOuter)/(tower-roofOuter)
+      : 0.55+0.45*Math.sin(Math.PI*(radius-roofInner)/(tower-roofInner));
+  return craneBoomUnderside(crane,radius) + depth*profile;
+}
+
+function craneBoomStations({roofInner,roofOuter,tower},start=roofInner,end=tower,maxSpan=3.9) {
+  const cuts = start<roofOuter && roofOuter<end ? [start,roofOuter,end] : [start,end];
+  return [start,...cuts.slice(1).flatMap((last,i)=>{
+    const first = cuts[i], count = Math.max(1,Math.ceil((last-first)/maxSpan));
+    return Array.from({length:count},(_,i)=>i===count-1 ? last : first+(last-first)*(i+1)/count);
+  })];
 }
 
 function craneHoistStations(crane, pose) {
@@ -371,27 +404,19 @@ function drawCraneGantry(mesh, crane, pose, paint) {
     { block, member } = craneFrame(mesh, angle),
     dark = rgb('#3f5652'), steel = materialTint(paint, 1.24),
     amber = rgb('#d2a771'),
-    { roofInner, roofOuter, tower, groundRail, groundGauge, roofRail, head, depth } = crane,
+    { roofInner, roofOuter, tower, groundRail, groundGauge, head } = crane,
     cantilever = crane.runway === 'cantilever', cross = crane.width / 2, foot = (groundRail ?? 0) + 0.47,
-    divisions = Math.ceil((tower - roofInner) / 3.9),
     bottom = (r) => craneBoomUnderside(crane, r),
-    top = (r) => bottom(r) + depth * (cantilever ? r <= roofOuter
-      ? 0.60 + 0.40 * (r - roofInner) / (roofOuter - roofInner)
-      : 1 - 0.68 * (r - roofOuter) / (tower - roofOuter)
-      : 0.55 + 0.45 * Math.sin(Math.PI * (r - roofInner) / (tower - roofInner))),
+    top = (r) => craneBoomTop(crane,r),
     towerLeg = (radius, y) => radius + (tower - radius) * (y - foot) / (head - foot),
     innerLeg = (y) => towerLeg(tower - groundGauge / 2, y),
-    stations = Array.from({ length: divisions + 1 }, (_, i) => roofInner + (tower - roofInner) * i / divisions);
-  if (cantilever) {
-    stations.push(roofOuter);
-    stations.sort((a, b) => a - b);
-  }
+    stations = craneBoomStations(crane);
   mark('Crane_Traveling_Gantry', cantilever ? 'Deep cantilever and inboard backspan' : 'Traveling double lattice bridge');
   for (const t of [-cross, cross]) {
     // Chords and a Warren web on both sides give the hoist a wide torsion box.
     for (const [i, r] of stations.entries()) {
-      const next = stations[i + 1], atRoot = cantilever && r === roofOuter;
-      member([r, t, bottom(r)], [r, t, top(r)], atRoot ? 0.46 : 0.23, paint);
+      const next = stations[i + 1], atRoot = r === roofOuter;
+      member([r,t,bottom(r)],[r,t,top(r)],atRoot ? cantilever ? 0.46 : 0.36 : 0.23,paint);
       if (t < 0) {
         member([r, -cross, top(r)], [r, cross, top(r)], 0.22, paint);
         member([r, -cross, bottom(r)], [r, cross, bottom(r)], 0.24, dark);
@@ -418,24 +443,24 @@ function drawCraneGantry(mesh, crane, pose, paint) {
       bogie(radius, t, groundRail, 0.54);
     }
     if (!cantilever) block(tower, t, head - 0.12, 0.63, bottom(tower) - head + 0.16, 0.66, paint, true);
-    for (const radius of [roofInner, roofOuter]) {
-      bogie(radius, t, roofRail, 0.43);
-      member([Math.sqrt(radius ** 2 - t ** 2), t, roofRail + 0.39], [radius, t, bottom(radius)], cantilever ? 0.61 : 0.35, paint);
+    for (const side of ['inner','outer']) {
+      const radius = side==='inner' ? roofInner : roofOuter, level = craneRoofTrackLevel(crane,side);
+      bogie(radius,t,level,cantilever && side==='outer' ? 0.52 : 0.43);
+      member([Math.sqrt(radius**2-t**2),t,level+0.39],[radius,t,bottom(radius)],cantilever ? 0.61 : 0.35,paint);
     }
   }
   if (cantilever) {
     mark('Crane_Cantilever_Restraints', 'Inboard ballast and hook rollers beneath the rail flange');
+    const level = craneRoofTrackLevel(crane,'inner');
     block(roofInner + 0.45, 0, bottom(roofInner) + 0.23, crane.width - 0.24, 1.38, 2.05, dark, true);
     for (const t of [-cross, cross]) {
       const r = Math.sqrt(roofInner ** 2 - t ** 2);
+      // Keep the hanger outside the flange and bring the roller in below it.
       for (const side of [-1, 1]) {
-        const face = r + side * 0.49;
-        block(face, t, roofRail - 0.65, 0.65, 0.96, 0.22, paint, true);
-        block(face - side * 0.14, t, roofRail - 0.66, 0.28, 0.18, 0.30, dark);
+        block(r+side*0.75,t,level-0.65,0.65,0.96,0.20,paint,true);
+        block(r+side*0.62,t,level-0.66,0.28,0.18,0.34,dark);
       }
-      block(r, t, roofRail + 0.25, 0.68, 0.20, 1.22, paint, true);
-      bogie(roofOuter, t * 0.61, roofRail, 0.52);
-      member([roofOuter, t * 0.61, roofRail + 0.49], [roofOuter, t, bottom(roofOuter)], 0.44, paint);
+      block(r,t,level+0.25,0.68,0.20,1.70,paint,true);
     }
   }
   function bogie(radius, t, y, width) {
@@ -921,7 +946,7 @@ function initCraneControls() {
     camera.el = 0.34;
     const { right, up } = orbitBasis(camera);
     for (const radius of [ride ? crane.tower - 6 : crane.roofInner - 2, crane.tower + (ride ? 6 : 3)])
-      for (const t of [ride ? -26 : -4, ride ? 26 : 4]) for (const y of [0, ride ? crane.groundRail + 12 : crane.head + crane.depth + 1])
+      for (const t of [ride ? -26 : -4, ride ? 26 : 4]) for (const y of [0,ride ? crane.groundRail+12 : craneBoomCrown(crane)+0.7])
         corners.push(sub(point(radius, t, y), pivot));
     const x = corners.map((p) => dot(p, right)), y = corners.map((p) => dot(p, up)),
       half = Math.max((Math.max(...x) - Math.min(...x)) / aspect, Math.max(...y) - Math.min(...y)) * 0.59;

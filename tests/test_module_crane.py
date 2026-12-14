@@ -101,7 +101,41 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         rideEnvelope = Math.max(...Array.from({length: 273}, (_, i) => swingPose(m.feature.ride, i / 2).rad)) +
           Math.hypot(SWING_SEAT_WIDTH / 2, SWING_SEAT_DEPTH / 2) + 0.70;
       const atDistance = meters => axis + meters / (moat.tower - moat.moatHalf), full = moatLiftFullyOpenAt(moat);
+      const roofHeight = Math.max(3.45, ...m.roofPlan.lifts.map(lift => lift.accessHeight + lift.serviceHeight + 0.12),
+        ...m.roofPlan.pavilions.map(pavilion => pavilion.upper ? 6.45 : 3.45));
+      const steppedRoof = [[elevated,meshBuilder()], [moat,open], [cantilever,fixed]].every(([crane,fixedMesh]) => {
+        if (!fixedMesh.groups.length) drawCraneInfrastructure(fixedMesh,m,crane,paint,true);
+        const rails = layerData(fixedMesh,'Crane_Roof_Rails'), runningHeight = radius => {
+          let top = -Infinity;
+          for (let i=0; i<rails.length; i+=10) {
+            if (Math.abs(Math.hypot(rails[i],rails[i+2])-radius)<0.25) top = Math.max(top,rails[i+1]);
+          }
+          return top;
+        };
+        const formerOuter = yRoof + Math.max(7.4,roofHeight + (crane.runway === 'cantilever' ? 2.05 : 0.96) + 0.48),
+          formerUnderside = radius => formerOuter+1.16+0.25*(radius-crane.roofInner)/(crane.tower-crane.roofInner),
+          moving = meshBuilder(), wheelBoxes = [], box = moving.box;
+        moving.box = (...args) => {
+          if (close(args[3],0.28) && close(args[4],0.28)) wheelBoxes.push(args);
+          return box(...args);
+        };
+        drawCraneGantry(moving,crane,{ angle:0, stage:'parked' },paint);
+        const truss = layerData(moving,'Crane_Traveling_Gantry');
+        const contact = [['inner',crane.roofInner,2], ['outer',crane.roofOuter,0]].every(([side,radius,rise]) => {
+          const tread = runningHeight(radius), bottom = formerUnderside(radius)+rise,
+            wheels = wheelBoxes.filter(([x,,z])=>close(Math.hypot(x,z),radius));
+          return close(tread,formerOuter+rise) && close(craneRoofTrackLevel(crane,side),tread) &&
+            wheels.length >= 4 && wheels.every(([,y])=>close(y,tread)) && close(craneBoomUnderside(crane,radius),bottom) &&
+            truss.some((x,i)=>i%10===0 && Math.abs(x-radius)<0.35 && Math.abs(truss[i+1]-bottom)<0.36 &&
+              Math.abs(Math.abs(truss[i+2])-crane.width/2)<0.37);
+        });
+        return contact && ['pickup','hoist','transfer','insert'].every(craneStage => {
+          const pose = moduleCranePose(m,crane,{ ...settings, craneStage });
+          return craneHoistStations(crane,pose).every(({radius,boomY})=>radius>crane.roofOuter && close(boomY,formerUnderside(radius)));
+        });
+      });
       return {
+        steppedRoof,
         spanClear,
         tiedAcrossOpenings: [elevated, moat].every(crane => crane.roofTies.length >= crane.supports.length &&
           crane.supports.every(angle => crane.roofTies.includes(angle)) &&

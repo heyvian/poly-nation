@@ -96,7 +96,8 @@ const materialWorkspace = (() => {
     }
     try {
       const model = study.model, migrated = restoreLegacyCorridors(model.circulation),
-        refreshCrane = !Object.hasOwn(model, 'crane') || (model.crane && !Number.isFinite(model.crane.atriumClearRadius));
+        refreshCrane = !Object.hasOwn(model, 'crane') || (model.crane &&
+          (!Number.isFinite(model.crane.atriumClearRadius) || !Number.isFinite(model.crane.roofInnerRail)));
       if (refreshCrane) model.crane = planModuleCrane(model, model.crane?.runway);
       const moat = craneMoatBounds(model.crane), refreshPlaza = moat && model.plaza.outer > moat.inner ||
         model.crane?.runway === 'elevated' && !Array.isArray(model.plaza.arrivals);

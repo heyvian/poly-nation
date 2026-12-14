@@ -1,5 +1,10 @@
 # Changelog
 
+## Raised inner roof gantry rail
+
+- Raise the inner roof rail 2 m above the outer rail. Fit the inner posts, collectors, bearing, hold-down and inboard backspan to the raised level in the roof runway variants.
+- Carry the two running levels into model-based drawings, geometry bounds and generated gantry print parts.
+
 ## Drawing contrast controls
 
 - Bring independent site lines, site wash and building wash together in Style with three site contrast presets. Group site pen, graffiti and entourage settings apart from façade and interior detail, while keeping section hatches and shared project pens easy to find.

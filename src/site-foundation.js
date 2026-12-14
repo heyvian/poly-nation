@@ -1320,7 +1320,7 @@ function siteStructuralCut(plan, dockStructure, overCanal = false) {
     }).filter(({ wet }) => !overCanal || wet).sort((a, b) => a.rank - b.rank)[0];
   if (!ranked) return null;
   const { axis, bearings, wet, bent, dockFloor, pole } = ranked, angle = axis.angle + plan.angle,
-    roof = foundation + (bent ? crane.roofRail : roofLevel), top = roof + 0.55,
+    roof = side=>foundation+(bent ? craneRoofTrackLevel(crane,side) : roofLevel), top = roof('inner')+0.55,
     deck = floor + (dockFloor ?? 0) * plan.pitch,
     dockPaths = {
       'side-truss': ['Side truss roots feed the jambs.', 'The chord couple resolves into the', 'two floor rings and radial beams.'],
@@ -1331,7 +1331,7 @@ function siteStructuralCut(plan, dockStructure, overCanal = false) {
       columns: ['Tip posts bear at the plaza edge.', 'Roots take lateral loads into the core.', 'Wet bays use side trusses.']
     },
     notes = [
-      ['Roof and columns', ...(bent ? ['Roof rail loads land on this bent.', 'The posts share the dock-jamb axes.'] :
+      ['Roof and columns', ...(bent ? ['The inner runway is 2 m higher.', 'The posts share the dock-jamb axes.'] :
         ['Inner and perimeter stacks share', 'a single dock-divider axis.'])],
       ['Dock reactions', ...dockPaths[dockStructure]],
       ['Lateral load path', 'Radial beams tie the ring girders.', 'Slab diaphragms carry sideways', 'forces to the paired lift cores.'],
@@ -1346,7 +1346,7 @@ function siteStructuralCut(plan, dockStructure, overCanal = false) {
     const r = grid[side], foot = wet ? plan.crossingSoffit : foundation - 0.28, x = r + (side === 'inner' ? -0.62 : 0.62),
       uplift = bent && side === 'inner' && crane.runway === 'cantilever';
     const arrow = (a, b) => uplift ? [b, a, 'lateral'] : [a, b, 'gravity'];
-    return [arrow([x, roof - 0.24], [x, roof - 3.3]), arrow([x, foot + 2.5], [x, foot - 0.14])];
+    return [arrow([x,roof(side)-0.24],[x,roof(side)-3.3]),arrow([x,foot+2.5],[x,foot-0.14])];
   });
   if (pole && Math.abs(pole.depth) <= 0.27) {
     for (const r of runway.radii) {

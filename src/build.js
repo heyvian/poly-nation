@@ -1734,7 +1734,8 @@ function buildAssemblyMesh(model, layers, levels, preview) {
     }
   }
   if (layers.slabs) drawElevatedArrivals(mesh, model);
-  const H = layers.swings && full ? ride.height : crane && full ? crane.head + crane.depth : (floors + Number(full)) * floorHeight;
+  const H = full ? Math.max((floors+1)*floorHeight,layers.swings ? ride.height : 0,
+    crane ? craneBoomCrown(crane) : 0) : floors*floorHeight;
   connectGuardEnds(mesh);
   delete mesh.guardPosts;
   return { ...mesh, H, extent, craneMoat: craneMoatBounds(crane) };

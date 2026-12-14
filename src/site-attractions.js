@@ -377,7 +377,7 @@ function planSiteAttractions(options, terrain, surface, registration, project = 
       let top = r <= project.radius + MODULE.depth + 1.2 + pad ? floor + project.roofLevel + 1.7 : -Infinity;
       if (project.mastRadius && r < project.mastRadius + 6.5 + pad) top = Math.max(top, floor + project.rideHeight + 1.4);
       if (crane && r < crane.extent + 1.0 + pad && r > crane.roofInner - 1.9 - pad)
-        top = Math.max(top, floor + crane.head + crane.depth);
+        top = Math.max(top,floor+craneBoomCrown(crane));
       return top;
     },
     wetAt = (p, pad) => water.overlaps(p,pad) || Boolean(project?.moat?.footprint.overlaps(p,pad)),

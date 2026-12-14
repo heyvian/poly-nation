@@ -325,12 +325,7 @@ function printGantrySideFrames(ctx, crane, angle, functional) {
   const { mm } = ctx, cantilever = crane.runway === 'cantilever', r0 = crane.roofInner, r1 = crane.tower,
     thick = Math.max(2, ctx.minWall * 1.65), chord = Math.max(2, ctx.minWall * 1.8),
     half = Math.max(mm(crane.width) / 2, 4), lattice = ctx.detail !== 'massing',
-    split = Math.max(1, Math.ceil(mm(r1 - r0) / (ctx.limit - 10))),
-    top = (radius) => craneBoomUnderside(crane, radius) + crane.depth * (cantilever
-      ? radius <= crane.roofOuter
-        ? 0.60 + 0.40 * (radius - r0) / (crane.roofOuter - r0)
-        : 1 - 0.68 * (radius - crane.roofOuter) / (r1 - crane.roofOuter)
-      : 0.55 + 0.45 * Math.sin(Math.PI * (radius - r0) / (r1 - r0)));
+    split = Math.max(1, Math.ceil(mm(r1 - r0) / (ctx.limit - 10)));
   const acrossBar = (id, label, radial, width, bottom, height) => {
     ctx.add(id, 'Gantry', label, printBox(radial - width / 2, -half, bottom,
       radial + width / 2, half, bottom + height), {
@@ -340,10 +335,9 @@ function printGantrySideFrames(ctx, crane, angle, functional) {
   };
   for (let s = 0; s < split; s++) {
     const start = r0 + (r1 - r0) * s / split, end = r0 + (r1 - r0) * (s + 1) / split,
-      panels = Math.max(1, Math.ceil((end - start) / 4.0)),
-      stations = Array.from({ length: panels + 1 }, (_, i) => {
-        const r = start + (end - start) * i / panels, low = mm(craneBoomUnderside(crane, r));
-        return [mm(r), low, Math.max(low + chord * 2.6, mm(top(r)))];
+      stations = craneBoomStations(crane,start,end,4.0).map(r=>{
+        const low = mm(craneBoomUnderside(crane,r));
+        return [mm(r),low,Math.max(low+chord*2.6,mm(craneBoomTop(crane,r)))];
       });
     for (const side of [-1, 1]) {
       const t = side * half, sideName = side < 0 ? 'Left' : 'Right';
@@ -367,16 +361,17 @@ function printGantrySideFrames(ctx, crane, angle, functional) {
       mm(craneBoomUnderside(crane, (start + end) / 2)), chord);
   }
   const shoeRise = (clearance) => functional ? PRINT_RUNNER.clipTop + clearance : 0,
-    roofClipHeight = mm(crane.roofRail) + shoeRise(PRINT_RUNNER.clearance),
+    roofClipHeight = mm(craneRoofTrackLevel(crane,'outer')) + shoeRise(PRINT_RUNNER.clearance),
     roofSill = mm(craneBoomUnderside(crane, crane.roofOuter)) + 0.2;
   acrossBar('gantry-roof-carrier', 'Roof bogie crossbar', mm(crane.roofOuter), 5.1, roofClipHeight,
     Math.max(chord, roofSill - roofClipHeight));
-  if (cantilever) {
-    const innerClipHeight = mm(crane.roofRail) + shoeRise(PRINT_RUNNER.guideClearance);
-    acrossBar('gantry-hold-down-carrier', 'Cantilever inboard hold-down crossbar', mm(crane.roofInner), 4.2,
+  if (cantilever || !functional) {
+    const innerClipHeight = mm(craneRoofTrackLevel(crane,'inner')) + shoeRise(PRINT_RUNNER.guideClearance);
+    acrossBar(cantilever ? 'gantry-hold-down-carrier' : 'gantry-inner-carrier',
+      cantilever ? 'Cantilever inboard hold-down crossbar' : 'Inner roof bogie crossbar',mm(crane.roofInner),4.2,
       innerClipHeight, Math.max(chord, mm(craneBoomUnderside(crane, crane.roofInner)) + 0.3 - innerClipHeight));
-    return;
   }
+  if (cantilever) return;
 
   const low = mm(crane.groundRail) + shoeRise(PRINT_RUNNER.guideClearance),
     high = mm(craneBoomUnderside(crane, crane.tower)) + 0.65,
@@ -460,7 +455,7 @@ function planPrintGantry(ctx) {
         { ...options, material: 'silver-silk', keepPrintOrientation: true });
     } } : ctx,
     angle = printGantryBearing(ctx, crane, plane),
-    roofHeight = mm(crane.roofRail), roofBase = mm(model.roofPlan.y), primary = mm(crane.roofOuter),
+    outerRoofHeight = mm(craneRoofTrackLevel(crane,'outer')), roofBase = mm(model.roofPlan.y), primary = mm(crane.roofOuter),
     { clearance, guideClearance } = PRINT_RUNNER, outboard = crane.runway !== 'cantilever',
     roofGauge = mm(crane.roofOuter - crane.roofInner), outboardGauge = outboard ? mm(crane.groundGauge) : Infinity,
     functional = !filamentKit && roofGauge >= (outboard ? 7.3 : 9) && outboardGauge >= 7.3,
@@ -469,7 +464,8 @@ function planPrintGantry(ctx) {
   for (const [kind, title, radius] of [['inner', 'Inner roof rail', mm(crane.roofInner)], ['outer', 'Outer roof rail', primary]]) {
     const bearings = runwayRoofBents(crane, model).filter(bent => bent[kind]).map(bent => bent.angle),
       positions = selectPiers ? printGantryPierStations(bearings, radius, 2) : bearings,
-      section = Math.max(2.8, mm(crane.runway === 'cantilever' ? 0.85 : 0.51));
+      section = Math.max(2.8, mm(crane.runway === 'cantilever' ? 0.85 : 0.51)),
+      roofHeight = mm(craneRoofTrackLevel(crane,kind));
     if (compactTracks) {
       printCompactTrack(print, `roof-${kind}`, title, radius, roofHeight, fixedWidth,
         positions.map(at => ({ angle: at, base: roofBase, width: section })));
@@ -520,10 +516,10 @@ function planPrintGantry(ctx) {
     ctx.instructions.push('Glue the fixed gantry crossbars to the roof and outboard rails, or leave them unglued for display placement.');
     return;
   }
-  printGantryClip(ctx, 'gantry-roof-clip', 'Roof rail drive shoe', primary, roofHeight, angle, clearance);
+  printGantryClip(ctx, 'gantry-roof-clip', 'Roof rail drive shoe', primary, outerRoofHeight, angle, clearance);
   if (crane.runway === 'cantilever')
     printGantryClip(ctx, 'gantry-hold-down-clip', 'Inboard hold-down guide shoe',
-      mm(crane.roofInner), roofHeight, angle, guideClearance);
+      mm(crane.roofInner),mm(craneRoofTrackLevel(crane,'inner')),angle,guideClearance);
   else printGantryClip(ctx, 'gantry-outboard-clip', 'Outboard guide shoe',
     mm(crane.tower - crane.groundGauge / 2), mm(crane.groundRail), angle, guideClearance);
 
@@ -533,8 +529,8 @@ function planPrintGantry(ctx) {
       guide: true,
       notes: ['Print this sample and both shoe coupons with the same slicer profile and materials as the final parts.']
     });
-  printGantryClip(ctx, 'gantry-clip-fit-test', 'Roof shoe fit coupon', primary, roofHeight, angle, clearance, true);
-  printGantryClip(ctx, 'gantry-guide-fit-test', 'Guide shoe fit coupon', primary, roofHeight, angle, guideClearance, true);
+  printGantryClip(ctx, 'gantry-clip-fit-test', 'Roof shoe fit coupon', primary, outerRoofHeight, angle, clearance, true);
+  printGantryClip(ctx, 'gantry-guide-fit-test', 'Guide shoe fit coupon', primary, outerRoofHeight, angle, guideClearance, true);
 
   ctx.instructions.push(
     'Print the rail coupon flange-down and the shoe coupons end-on. Use PETG for the spring shoes, a 0.4 mm nozzle and 0.16–0.20 mm layers. Use a brim if an end-on shoe lifts.',

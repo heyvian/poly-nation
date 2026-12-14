@@ -3006,7 +3006,7 @@ const openDrawingWorkspace = (() => {
             showBoom = stage === 'insert',
             focus = craneStudyFocus(heading, model.R - 1.8, crane.tower + 0.8,
               Math.max(-1.3, pose.payloadY - (showBoom ? 1.6 : 4.5)),
-              showBoom ? crane.head + crane.depth + 0.25 : pose.payloadY + 9.2),
+              showBoom ? craneBoomCrown(crane) + 0.25 : pose.payloadY + 9.2),
             camera = showBoom ? { az: heading + 1.14, el: 0.16 }
               : i ? elevation : { az: heading + 1.08, el: 0.35 },
             frame = tile(page.svg, geometry, camera, { ...bounds, title: `${i + 1}. ${title}`, note, focus,
