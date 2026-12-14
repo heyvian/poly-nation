@@ -5,10 +5,17 @@ package main
 import (
 	"context"
 	"errors"
+	"log"
 	"os"
 	"os/exec"
 	"strings"
 )
+
+func runDrawingWindow(url, profile string) error {
+	return runProjectEditor(url, profile, "", nil)
+}
+
+func reportDrawingStartup(err error) { log.Fatal(err) }
 
 func runEmbedded(_, _ string) error {
 	return errors.New("WebView2 is only available on Windows")

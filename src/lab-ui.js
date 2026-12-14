@@ -2518,8 +2518,10 @@ function openProject(data) {
   saveNow();
 }
 
-function openDefaultProject() {
-  openProject(structuredClone(POLY_NATION_DEFAULT_PROJECT));
+function openDefaultProject(workspace) {
+  const project = structuredClone(POLY_NATION_DEFAULT_PROJECT);
+  if (workspace) project.workspaces.navigation = { ...project.workspaces.navigation, workspace };
+  openProject(project);
 }
 
 async function resetDefaultProject() {

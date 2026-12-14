@@ -681,9 +681,10 @@ function drawingFacePartition(polygon, other, priority) {
 }
 
 function drawingFacePaint(face, sun, lightness, role, opacity) {
-  if (!opacity) return null;
+  // A site fade changes the ink on the paper. Its solid surfaces still occlude the drawing.
+  if (!opacity && role !== 'context') return null;
   const [r, g, b] = drawingFaceColor(face, sun, lightness).map(channel => Math.round(channel));
-  return { rgb: (r << 16) + (g << 8) + b, role: opacity === 1 ? '' : role, opacity };
+  return { rgb: (r << 16) + (g << 8) + b, role: opacity === 1 || role === 'context' ? '' : role, opacity };
 }
 
 // Use shallow, consistently wound subpaths so adjoining pieces of the same
@@ -714,7 +715,7 @@ function drawingExportFills(faces, points, seeThrough, clips, width, height, sun
   for (const face of faces) {
     if (face.glazing && seeThrough) continue;
     const role = materialRole(face), opacity = (washStyles[role]?.fillOpacity ?? 100) / 100;
-    if (!opacity) continue;
+    if (!opacity && role !== 'context') continue;
     const trimmed = trimDrawingFace(readDrawingTriangle(face, projected, triangle), clips);
     if (trimmed.length < 3) continue;
     const polygon = projectView ? trimmed.map(projectView) : trimmed,
@@ -1279,7 +1280,7 @@ function drawingInkVisibility(width, height, raster) {
         const { values } = blockFor(other), at = offsetFor(other);
         if (depths[other] < far - 1e-6 || values[at + 1] <= minX + 1e-8 || values[at] >= maxX - 1e-8 ||
           values[at + 3] <= minY + 1e-8 || values[at + 2] >= maxY - 1e-8) return;
-        if (!paint.role && !pigment.role && pigment.rgb === paint.rgb) return;
+        if (!paint.role && !pigment.role && pigment.rgb === paint.rgb && pigment.opacity === paint.opacity) return;
         if (pigment.role && pigment.role !== paint.role) {
           if (paint.role) {
             let role = over.get(pigment.role);
@@ -1351,7 +1352,7 @@ function drawingInkVisibility(width, height, raster) {
     }
     const span = 48;
     for (let face = 1; face < faceCount; face++) {
-      if (!materials[face]) continue;
+      if (!materials[face]?.opacity) continue;
       const { values } = blockFor(face), at = offsetFor(face),
         minX = values[at], maxX = values[at + 1], minY = values[at + 2], maxY = values[at + 3],
         polygon = trimDrawingFace([corners[face * 3], corners[face * 3 + 1], corners[face * 3 + 2]], crop);
@@ -1380,7 +1381,46 @@ function drawingInkVisibility(width, height, raster) {
     paints.clear();
     testPlane.a = null;
   }
-  return { owners, add, hiddenIntervals, fills, release };
+  async function nativeFills(crop, signal) {
+    const roles = new Map([['', 0]]), palette = [], paintsByFace = new Map();
+    for (const paint of materials) {
+      if (!paint || paintsByFace.has(paint)) continue;
+      if (!roles.has(paint.role)) roles.set(paint.role, roles.size);
+      palette.push(paint.rgb, paint.opacity, roles.get(paint.role));
+      paintsByFace.set(paint, palette.length / 3);
+    }
+    const header = new Float64Array(8 + crop.length * 4 + palette.length);
+    header.set([width, height, raster.columns, raster.rows, raster.resolution,
+      faceCount - 1, palette.length / 3, crop.length]);
+    header.set(crop.flatMap(({ x, y, z, level }) => [x, y, z, level]), 8);
+    header.set(palette, 8 + crop.length * 4);
+    const payload = [header];
+    for (let first = 1; first < faceCount; first += blockSize) {
+      const end = Math.min(first + blockSize, faceCount), packed = new Float64Array((end - first) * 10);
+      for (let face = first; face < end; face++) {
+        const paint = materials[face];
+        if (!paint) continue;
+        const slot = (face - first) * 10;
+        for (let point = 0; point < 3; point++) packed.set(corners[face * 3 + point], slot + point * 3);
+        packed[slot + 9] = paintsByFace.get(paint);
+      }
+      payload.push(packed);
+    }
+    try {
+      const body = new Blob([...payload, owners]);
+      payload.length = 0;
+      const response = await fetch(window.polyNationNativeDrawing, {
+        method: 'POST', body, signal
+      });
+      if (!response.ok) throw new Error(`Native fills returned ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      if (signal.aborted) throw error;
+      console.warn('Using the drawing workspace fill engine', error);
+      return fills(crop);
+    }
+  }
+  return { owners, add, hiddenIntervals, fills, nativeFills, release };
 }
 
 // Only join connected, equal-pen strokes. Keep junctions and distinct depths
@@ -1444,7 +1484,7 @@ function renderDrawing(
   { region, sectionLens, floorSet, focus, cutFill, groundFill = '', waterFill = 'none',
     waterline = true, groundline = true, mastHatch = true, buriedServices = true, detailSettings, interiorPoche,
     washLightness = 0.49, previewWash = true, buildingLineOpacity = 100, buildingFillOpacity = 100,
-    scales = DRAWING_SCALES, retainDepth = true, uncutFrame = false,
+    scales = DRAWING_SCALES, retainDepth = true, uncutFrame = false, nativeSignal,
     pixelsPerMillimetre = DRAWING_PIXELS_PER_INCH / 25.4 } = {}
 ) {
   const width = Math.floor(region?.width ?? paper.width * DRAWING_PIXELS_PER_INCH),
@@ -2093,90 +2133,94 @@ function renderDrawing(
         coordinate
       )
     : '';
-  const colourFills = paint ? inkVisibility.fills(sheetEdges) : [],
-    foregroundFills = foregroundVisibility
+  function finish(colourFills) {
+    const foregroundFills = foregroundVisibility
       ? foregroundVisibility.fills(sheetEdges).map(fill => ({ ...fill, opacity: fill.opacity * buildingOpacity / 100 }))
       : [];
-  inkVisibility.release();
-  if (foregroundVisibility) foregroundVisibility.release();
-  const joinInk = strokes => joinedDrawingInk(strokes, coordinate);
-  function joinInheritedPaths(byRole) {
-    return Object.fromEntries(inheritedPens.map(([role, { lineOpacity }]) => [
-      role, { opacity: lineOpacity / 100, paths: byRole[role].map(joinInk) }
-    ]));
-  }
-  function joinPaths({ ink, texture, details, detailTextures, inheritedDetails, inheritedDetailTextures,
-    pencil, pencilEcho, section, silhouetteInk, componentInk }) {
+    inkVisibility.release();
+    if (foregroundVisibility) foregroundVisibility.release();
+    const joinInk = strokes => joinedDrawingInk(strokes, coordinate);
+    function joinInheritedPaths(byRole) {
+      return Object.fromEntries(inheritedPens.map(([role, { lineOpacity }]) => [
+        role, { opacity: lineOpacity / 100, paths: byRole[role].map(joinInk) }
+      ]));
+    }
+    function joinPaths({ ink, texture, details, detailTextures, inheritedDetails, inheritedDetailTextures,
+      pencil, pencilEcho, section, silhouetteInk, componentInk }) {
+      return {
+        pencil: pencil.join(''), pencilEcho: pencilEcho.join(''),
+        section: joinInk(section), silhouetteInk: joinInk(silhouetteInk), componentInk: joinInk(componentInk),
+        details: Object.fromEntries(Object.entries(details).map(([role, strokes]) => [role, joinInk(strokes)])),
+        detailTextures: Object.fromEntries(Object.entries(detailTextures).map(([role, strokes]) => [role, joinInk(strokes)])),
+        inheritedDetails: joinInheritedPaths(inheritedDetails),
+        inheritedDetailTextures: joinInheritedPaths(inheritedDetailTextures),
+        ink: ink.map((pen) => pen.map(joinInk)),
+        texture: texture.map(joinInk)
+      };
+    }
+    const groundFills = groundMask ? traceDrawingFills(groundMask, columns, rows, resolution).map(({d})=>d) : [],
+      waterFillGroups = waterMasks.map(mask => mask ? traceDrawingFills(mask, columns, rows, resolution).map(({d})=>d) : []),
+      waterFills = waterFillGroups.flat();
     return {
-      pencil: pencil.join(''), pencilEcho: pencilEcho.join(''),
-      section: joinInk(section), silhouetteInk: joinInk(silhouetteInk), componentInk: joinInk(componentInk),
-      details: Object.fromEntries(Object.entries(details).map(([role, strokes]) => [role, joinInk(strokes)])),
-      detailTextures: Object.fromEntries(Object.entries(detailTextures).map(([role, strokes]) => [role, joinInk(strokes)])),
-      inheritedDetails: joinInheritedPaths(inheritedDetails),
-      inheritedDetailTextures: joinInheritedPaths(inheritedDetailTextures),
-      ink: ink.map((pen) => pen.map(joinInk)),
-      texture: texture.map(joinInk)
+      ...joinPaths(front),
+      perspective: behind && joinPaths(behind),
+      construction,
+      cutFills,
+      liftWallFills,
+      interiorFills: interiorSections.fills,
+      concreteFills,
+      detailCutFills,
+      detailCutOpacity: Object.fromEntries(Object.keys(detailCutFills).map(role => [role, detailFills[role].fillOpacity / 100])),
+      buildingLineOpacity: buildingInk / 100,
+      buildingFillOpacity: buildingOpacity / 100,
+      mastFills,
+      groundFills,
+      groundFill: soilStyle,
+      waterFills,
+      waterFillGroups,
+      waterFill,
+      waterline: waterlinePath,
+      waterlines,
+      groundline: groundlinePath,
+      detailPens,
+      pens,
+      heaviest: ranked[0].index,
+      populated:
+        marks.length > 0 || section.length > 0 || recedingSection.length > 0 || cutFills.length > 0 || liftWallFills.length > 0 || concreteFills.length > 0 || mastFills.length > 0 || groundFills.length > 0 || waterFills.length > 0 || interiorSections.used.size > 0 || Boolean(waterlinePath || groundlinePath),
+      basis,
+      scale,
+      originX,
+      originY,
+      centeredY,
+      frameCenter: sameView ? savedCenter : [midX, midY, camera.az, camera.el],
+      grounded,
+      depth: retainDepth ? depth : null,
+      depthAt: drawingDepthAt,
+      raster,
+      optics,
+      colourFills,
+      foregroundFills,
+      foregroundInk:foregroundInk.join(''),
+      exportFills: paint ? finishedDrawingFills.bind(null, colourFills) : hybrid
+        ? drawingExportFills.bind(null,
+            filteredFaces || hideBuriedServices ? geometry.faces.filter(showFace) : geometry.faces,
+            geometry.points, seeThrough, clips, width, height, sun, optics ? projectView : null, washLightness, washStyles,
+            { basis, originX, originY, scale, materialRole: face => washRole(detailRole(face)) })
+        : null,
+      width,
+      height,
+      pixelsPerMillimetre,
+      denominator,
+      margin,
+      drawingHeight,
+      cropped:
+        originX + bounds.left * scale < margin - 0.1 ||
+        originX + bounds.right * scale > width - margin + 0.1 ||
+        originY + bounds.top * scale < margin - 0.1 ||
+        originY + bounds.bottom * scale > margin + drawingHeight + 0.1
     };
   }
-  const groundFills = groundMask ? traceDrawingFills(groundMask, columns, rows, resolution).map(({d})=>d) : [],
-    waterFillGroups = waterMasks.map(mask => mask ? traceDrawingFills(mask, columns, rows, resolution).map(({d})=>d) : []),
-    waterFills = waterFillGroups.flat();
-  return {
-    ...joinPaths(front),
-    perspective: behind && joinPaths(behind),
-    construction,
-    cutFills,
-    liftWallFills,
-    interiorFills: interiorSections.fills,
-    concreteFills,
-    detailCutFills,
-    detailCutOpacity: Object.fromEntries(Object.keys(detailCutFills).map(role => [role, detailFills[role].fillOpacity / 100])),
-    buildingLineOpacity: buildingInk / 100,
-    buildingFillOpacity: buildingOpacity / 100,
-    mastFills,
-    groundFills,
-    groundFill: soilStyle,
-    waterFills,
-    waterFillGroups,
-    waterFill,
-    waterline: waterlinePath,
-    waterlines,
-    groundline: groundlinePath,
-    detailPens,
-    pens,
-    heaviest: ranked[0].index,
-    populated:
-      marks.length > 0 || section.length > 0 || recedingSection.length > 0 || cutFills.length > 0 || liftWallFills.length > 0 || concreteFills.length > 0 || mastFills.length > 0 || groundFills.length > 0 || waterFills.length > 0 || interiorSections.used.size > 0 || Boolean(waterlinePath || groundlinePath),
-    basis,
-    scale,
-    originX,
-    originY,
-    centeredY,
-    frameCenter: sameView ? savedCenter : [midX, midY, camera.az, camera.el],
-    grounded,
-    depth: retainDepth ? depth : null,
-    depthAt: drawingDepthAt,
-    raster,
-    optics,
-    colourFills,
-    foregroundFills,
-    foregroundInk:foregroundInk.join(''),
-    exportFills: paint ? finishedDrawingFills.bind(null, colourFills) : hybrid
-      ? drawingExportFills.bind(null,
-          filteredFaces || hideBuriedServices ? geometry.faces.filter(showFace) : geometry.faces,
-          geometry.points, seeThrough, clips, width, height, sun, optics ? projectView : null, washLightness, washStyles,
-          { basis, originX, originY, scale, materialRole: face => washRole(detailRole(face)) })
-      : null,
-    width,
-    height,
-    pixelsPerMillimetre,
-    denominator,
-    margin,
-    drawingHeight,
-    cropped:
-      originX + bounds.left * scale < margin - 0.1 ||
-      originX + bounds.right * scale > width - margin + 0.1 ||
-      originY + bounds.top * scale < margin - 0.1 ||
-      originY + bounds.bottom * scale > margin + drawingHeight + 0.1
-  };
+  if (paint && nativeSignal && window.polyNationNativeDrawing)
+    return inkVisibility.nativeFills(sheetEdges, nativeSignal).then(finish);
+  return finish(paint ? inkVisibility.fills(sheetEdges) : []);
 }

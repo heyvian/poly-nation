@@ -264,14 +264,15 @@ initCraneControls();
     initCrossUI();
     wheelRender();
     if (initialWorkspace === 'render') exploreWorkspace.restoreRenderView();
-    showWorkspace(startupWorkspace, startupWorkspace !== 'massing');
+    const workspace = window.polyNationNativeDrawing ? 'drawings' : startupWorkspace;
+    showWorkspace(workspace, workspace !== 'massing');
     if (openPresentation) {
       presentation.showFragment();
       livePresentation.open();
     }
   } else {
     appWork.run('Opening Poly Nation…', () => {
-      openDefaultProject();
+      openDefaultProject(window.polyNationNativeDrawing && !openPresentation ? 'drawings' : undefined);
       if (openPresentation) {
         showWorkspace('rationale');
         presentation.showFragment();

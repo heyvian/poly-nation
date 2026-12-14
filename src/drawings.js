@@ -260,6 +260,7 @@ const openDrawingWorkspace = (() => {
     phase3Photos = {},
     printTitle = null,
     drawingRevision = 0,
+    nativeDrawing = null,
     materialSignature = '',
     geometry = null,
     renderedGeometryMode = null,
@@ -3291,7 +3292,7 @@ const openDrawingWorkspace = (() => {
     $('phase3DrawingStatus').textContent = `${phase3Pages.length} sheets · ${selectedPaperLabel()}`;
   }
 
-  function render(revision) {
+  async function render(revision, nativeSignal) {
     timer = 0;
     if (!sourceModel || panel.hidden) return;
     // Release superseded frames before allocating the buffers for the new sheet.
@@ -3416,7 +3417,7 @@ const openDrawingWorkspace = (() => {
         clips = planeEditor ? [] : drawingClips(settings.planes);
       $('groundDrawing').disabled = Boolean(planeEditor) || !camera || Math.abs(Math.cos(camera.el)) <= 0.01;
       if (!allPlans()) floorTiles.replaceChildren();
-      rendered = settings.detail
+      const nextFrame = settings.detail
         ? renderConnectionSheet(paper)
         : allPlans()
           ? renderFloorSheet(paper, camera)
@@ -3433,8 +3434,11 @@ const openDrawingWorkspace = (() => {
               planeEditor ? { groundFill: 'none', waterFill: 'none', mastHatch: false, retainDepth: true }
                 : { sectionLens: optics, focus: lobby ? lobbyPlanFrame(lobby, includeSite) : null,
                     cutFill: settings.cutFill, groundFill: settings.groundFill, buriedServices: !settings.planes.some(plane => plane.axis === 'vertical'),
-                    interiorPoche: interiorPocheOptions(), retainDepth: true }
+                    interiorPoche: interiorPocheOptions(), retainDepth: true, nativeSignal }
             );
+      const frame = nextFrame instanceof Promise ? await nextFrame : nextFrame;
+      if (revision !== drawingRevision || panel.hidden) return;
+      rendered = frame;
       // Older sheets store their pan in paper millimetres. Convert at the saved scale so
       // subsequent scale changes preserve the current crop.
       if (!planeEditor && rendered.scale && !settings.placement.modelUnits) {
@@ -3497,6 +3501,7 @@ const openDrawingWorkspace = (() => {
       showStatus();
       if (posesTab.getAttribute('aria-selected') === 'true' && !posesTab.hidden) startDrawingPoses();
     } catch (error) {
+      if (nativeSignal?.aborted || revision !== drawingRevision) return;
       console.error('Drawing render failed', error);
       status.textContent = 'The drawing could not be rendered.';
       if (settings.document) {
@@ -3538,6 +3543,7 @@ const openDrawingWorkspace = (() => {
     $('drawingInterrupted').hidden = $('retryDrawing').hidden = true;
     saveDrawing();
     drawingRevision++;
+    nativeDrawing?.abort();
     resetPrintPreparation();
     // A cancelled print may leave its SVGs mounted if the browser skips afterprint.
     clearPrintOutput();
@@ -3578,9 +3584,13 @@ const openDrawingWorkspace = (() => {
   }
   async function renderPending() {
     const revision = drawingRevision, clearPreparation = trackPreparation(revision);
+    const request = window.polyNationNativeDrawing ? new AbortController() : null;
+    nativeDrawing?.abort();
+    nativeDrawing = request;
     try {
-      await render(revision);
+      await render(revision, request?.signal);
     } finally {
+      if (nativeDrawing === request) nativeDrawing = null;
       clearPreparation();
       if (revision === drawingRevision) {
         finishDrawing?.();
@@ -3598,6 +3608,7 @@ const openDrawingWorkspace = (() => {
     closeDrawingPoses();
     // Cancel pending sheets and release preview vectors. Drawing choices and attached evidence stay in the tab.
     drawingRevision++;
+    nativeDrawing?.abort();
     clearTimeout(timer);
     timer = 0;
     finishDrawing?.();

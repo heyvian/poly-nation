@@ -38,6 +38,12 @@ var bakeStages = map[string]string{
 var windowsSetup string
 
 func main() {
+	if windowsDrawings == "yes" {
+		if err := launchDrawings(); err != nil {
+			reportDrawingStartup(err)
+		}
+		return
+	}
 	if windowsSetup == "yes" {
 		setupStudio()
 		return

@@ -204,6 +204,16 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     context_ink = page.locator('#drawingSheet [data-detail-role="context"][data-project-pen-widths] path')
     expect(context_ink.first).to_have_attribute('stroke-opacity', '0.25')
 
+    site_fill.fill('74')
+    expect(export).to_be_enabled(timeout=45_000)
+    faded = sheet_pixels(page, view)
+    assert faded['overlap'] == faded['cattail'] and faded['building'] == full['building'], faded
+    with page.expect_download() as faded_download:
+        export.click()
+    faded_export = sheet_pixels(page, Path(faded_download.value.path()).read_text())
+    assert faded_export['overlap'] == faded_export['cattail']
+    assert distance(faded['overlap'], faded_export['overlap']) <= 6
+
     page.locator('[data-drawing-context-preset="hidden"]').click()
     expect(site_line).to_have_value('0')
     expect(site_fill).to_have_value('0')
@@ -215,8 +225,10 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     hidden = sheet_pixels(page, view)
     assert all(focused[key] == hidden[key] == full[key] for key in building_samples)
     assert hidden['overlap'] == full['building']
+    assert focused['overlap'] == focused['cattail']
+    paper = [255, 255, 255, 255]
     for key in context_samples:
-        assert .30 < distance(focused[key], hidden[key]) / distance(full[key], hidden[key]) < .41
+        assert .30 < distance(focused[key], paper) / distance(full[key], paper) < .41
 
     page.locator('[data-drawing-context-preset="full"]').click()
     expect(site_line).to_have_value('100')
@@ -269,7 +281,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     fill_only = sheet_pixels(page, view)
     assert all(fill_only[key] != full[key] for key in context_samples), (full, fill_only)
     assert all(fill_only[key] == full[key] for key in building_samples), (full, fill_only)
-    assert fill_only['overlap'] == full['building'], (full, fill_only)
+    assert fill_only['overlap'] == fill_only['cattail'] == paper, (full, fill_only)
     assert page.evaluate('openDrawingWorkspace.exportDesign().settings.drawingDetails.pens.context.width') is None
     set_input(page, 'Site context fill opacity (%)', 100)
     page.get_by_role('button', name='Site context colour Dark grey', exact=True).click()
@@ -283,10 +295,10 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     set_input(page, 'Site context fill opacity (%)', 0)
     expect(export).to_be_enabled(timeout=45_000)
     invisible = sheet_pixels(page, view)
-    assert invisible == fill_only, ('The cattail fill did not hide independently', fill_only, invisible)
+    assert invisible == hidden, ('The fully hidden site still affects the drawing', invisible)
     set_input(page, 'Site context line opacity (%)', 55)
     expect(export).to_be_enabled(timeout=45_000)
-    assert sheet_pixels(page, view) == invisible, 'Restoring line art also restored the site fill'
+    assert sheet_pixels(page, view) == fill_only, 'Restoring the site lines should also restore occlusion'
 
     set_input(page, 'Site context fill opacity (%)', 35)
     expect(site_line).to_have_value('55')
@@ -313,7 +325,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     partial = sheet_pixels(page, view)
     assert all(partial[key] == invisible[key] for key in building_samples), (partial, invisible)
     for key in context_samples:
-        assert .30 < distance(partial[key], invisible[key]) / distance(full[key], invisible[key]) < .41
+        assert .30 < distance(partial[key], paper) / distance(full[key], paper) < .41
 
     page.get_by_text('Ground cut line', exact=True).click()
     open_palette(page, 'Ground cut line colour')

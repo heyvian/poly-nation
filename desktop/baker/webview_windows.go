@@ -11,6 +11,28 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+func runDrawingWindow(url, profile string) error {
+	view := webview.NewWithOptions(webview.WebViewOptions{
+		DataPath: profile, AutoFocus: true,
+		WindowOptions: webview.WindowOptions{
+			Title: "Poly Nation Drawings", Width: 1500, Height: 950, Center: true,
+		},
+	})
+	if view == nil {
+		return errors.New("Poly Nation Drawings needs the Microsoft Edge WebView2 Runtime.")
+	}
+	view.Navigate(url)
+	view.Run()
+	return nil
+}
+
+func reportDrawingStartup(err error) {
+	user32 := windows.NewLazySystemDLL("user32.dll")
+	title, _ := windows.UTF16PtrFromString("Poly Nation Drawings")
+	message, _ := windows.UTF16PtrFromString(err.Error())
+	user32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(message)), uintptr(unsafe.Pointer(title)), 0x10)
+}
+
 func runProjectEditor(url, profile, owner string, finished <-chan struct{}) error {
 	view := webview.NewWithOptions(webview.WebViewOptions{
 		DataPath: profile, AutoFocus: true,

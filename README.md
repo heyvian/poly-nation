@@ -7,6 +7,8 @@ A student-directed architectural research instrument for the Poly Nation / Infin
 
 In the web app, open **Files & export → Download Windows Studio** for the current Windows 11 x64 installer.
 
+**Poly Nation Drawings** opens the drawing workspace in a separate Windows app with native multicore vector fills for single colour sheets. Extract the ZIP and open **Poly Nation Drawings.exe**. [Download Drawings for Windows x64](https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/drawings-v1.0.94/Poly-Nation-Drawings-Windows-x64.zip)
+
 Poly Nation Studio opens the same saved project in a native Godot Forward+ workspace. Use Model or Plan to inspect the design and Explore to walk at eye height. The renderer shades each fitted material at its real scale, with separate looks for grass, paving, concrete, timber, metal, snow, ice and moving water. Warm cutoff lights illuminate the paths and landings after dark. Choose Ultra for indirect lighting, screen-space reflections and contact shadows on a dedicated GPU. Studio caches the solved scene locally and checks for newer Windows releases on launch. [Windows download](https://github.com/heyvian/poly-nation/tree/desktop-distribution) · [Desktop build and feature coverage](desktop/README.md)
 
 Click **Edit project** in Studio to edit the loaded project in the bundled authoring workspace, including atrium bridges, solar fins, circulation, materials, site placement and rides. Choose **Apply and rebuild** to test the changes in the native viewer. **Save project as** writes the edited design to a portable JSON file.

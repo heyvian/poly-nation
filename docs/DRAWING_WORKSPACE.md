@@ -2,6 +2,8 @@
 
 Choose a drawing or document set in the top bar, where you can also switch the rendering mode, recall saved views, and reset styles. The sheet stays beside its inspector. Open **Drawing tools** to show the inspector on narrow screens.
 
+**Site colour and fills** fades the colour of visible site surfaces toward the paper. Foreground terrain and other solid site geometry still hide the building behind them, including at 0% fill with site lines on. Use **Hide site** to remove the site from the drawing and reveal geometry behind it.
+
 | Application | Workflow pattern | Application to Poly Nation |
 | --- | --- | --- |
 | Rhino | Layers expose display properties, and print setup sets physical widths and scale. [Layers](https://docs.mcneel.com/rhino/8/help/en-us/commands/layer.htm), [Print](https://docs.mcneel.com/rhino/8/help/en-us/commands/print.htm) | **Pens &amp; fills** puts widths in millimetres next to colour and opacity. **Sheet** handles paper and scale. **Fit view** changes the on-screen magnification independently. |

@@ -1,5 +1,10 @@
 # Changelog
 
+## Poly Nation Drawings for Windows
+
+- Open the drawing workspace in its own Windows app. Single sheets use a multicore Go engine to clip material fills against projected geometry. The app uses the same project files, controls, SVG paths and print layout as the web workspace.
+- Keep the building hidden behind foreground site surfaces when the site fill colour fades. **Hide site** removes site geometry from the drawing.
+
 ## Studio Ultra edge stability
 
 - Soften the live upscaler's sharpening to reduce flicker along thin railings, cables and facade details. Ultra retains temporal antialiasing, indirect light, reflections and its existing resolution budget.
