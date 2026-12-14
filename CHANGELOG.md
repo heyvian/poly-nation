@@ -1,5 +1,9 @@
 # Changelog
 
+## Roof gantry pitch
+
+- Match the rise between the two roof gantry rails to the radial slope of the atrium glazing. Use the spacing between the rails to set the rise for each runway layout.
+
 ## Smooth tower swing playback on the web
 
 - Advance the displayed tower swings on a separate ride clock and limit each rendered step to less than half a gondola spacing. Interactive boarding samples that same pose, while independent trials use their deterministic simulation clock.

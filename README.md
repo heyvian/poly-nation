@@ -45,7 +45,7 @@ Use **Project settings → Modules → Module crane** to drag **Gantry position*
 
 Choose an **elevated runway** with space under its piers, a **moat** with two 10 m clear drawbridges, or a **roof-only cantilever**. The plaza ends at the inner bank, and the raised rails sit on piers over a continuous water surface. Site and site-inclusive drawings cut the terrain at both banks. As the gantry approaches either moat crossing, the approach barriers close, then the counterweighted leaf rises. The barriers reopen once the leaf is seated again. The cantilever uses an inner hold-down rail and an outer compression rail. Deeper collectors, reinforced piers and tied pile caps carry those forces into the core. The inner rail stays outside the glazing and swing envelope. The piers leave the boarding approach, roof pavilions and lift access clear.
 
-The inner roof rail runs 2 m higher than the outer roof rail. A sloping inboard backspan connects the bearings at the two levels, and taller inner posts carry the raised rail into its roof collectors.
+The inner roof rail is raised at the same slope as the atrium glazing. Its rise follows the radial spacing between the rails. The sloping inboard backspan meets both bearings, and taller inner posts carry the raised rail into its roof collectors.
 
 For the **Elevated outboard runway**, choose **Study stage → Caterpillar ride**. The gantry pushes five coupled cars. The bogies stay on the level rails while the cabins rise, dip, and sway over both edges. **Pause ride** holds the pose, and **Focus on crane** frames the train. Both ground-level lobby axes pass between the runway piers to planted forecourts beyond the track. The inner gathering terraces lead to the lobbies and atrium crossing.
 

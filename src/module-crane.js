@@ -20,7 +20,6 @@ const MOAT_HINGE_HEIGHT = 0.24;
 const MOAT_BARRIER_HEIGHT = 0.92;
 const MOAT_BARRIER_POST = MOAT_BRIDGE_WIDTH / 2 + 0.25;
 const CRANE_BALLAST = 245; // kN, conceptual ballast over the inner bogies
-const CRANE_INBOARD_RISE = 2.0;
 const CRANE_ELEVATED_GIRDER_DEPTH = 1.28;
 const ELEVATED_ARRIVAL_WIDTH = 10.4;
 const CATERPILLAR_COLOURS = ['#b96c58', '#cf9e59', '#899872', '#5f8882', '#ab7b7d'];
@@ -56,6 +55,15 @@ function craneTouchesZone(zone, radius, angle, buffer) {
     angDist(angle, (zone.start + zone.end) / 2) <= (zone.end - zone.start) / 2 + buffer / radius;
 }
 
+function craneAtriumRoofSlope(model) {
+  const ride = model.feature.ride, pitch = ride?.roofPitch;
+  if (!pitch || !(model.r > ride.platformRadius)) return 0;
+  // Match the glazed cone between the eave and ridge glazing, below the boarding curb.
+  const eave = pitch.canopyEaveY ?? pitch.eaveY - 0.045,
+    ridge = pitch.ridgeGlazingY ?? pitch.canopyRidgeY ?? eave + pitch.rise;
+  return Number.isFinite(ridge - eave) ? (ridge - eave) / (model.r - ride.platformRadius) : 0;
+}
+
 function planModuleCrane(model, runway = 'elevated') {
   const { r, R, roofPlan, slotN } = model,
     slide = model.feature.slide,
@@ -74,6 +82,7 @@ function planModuleCrane(model, runway = 'elevated') {
     roofHeight = Math.max(3.45, ...roofPlan.lifts.map((lift) => lift.accessHeight + lift.serviceHeight + 0.12),
       ...roofPlan.pavilions.map((pavilion) => pavilion.upper ? 6.45 : 3.45)),
     roofRail = roofPlan.y + Math.max(7.4, roofHeight + (cantilever ? 2.05 : 0.96) + 0.48),
+    atriumRoofSlope = craneAtriumRoofSlope(model),
     head = roofRail + 1.16,
     groundRail = cantilever ? null : runway === 'moat' ? -0.25 : 6.08,
     supports = [], roofBents = [], roofTies = [],
@@ -108,23 +117,23 @@ function planModuleCrane(model, runway = 'elevated') {
   const crane = {
     dockTip, liftInner, liftOuter, liftCenter: (liftInner + liftOuter) / 2,
     tower, runway, extent: tower + (runway === 'moat' ? 7.1 : runway === 'elevated' ? 6 : 3.2), groundRail, groundGauge: 3.1, roofRail, head,
-    roofInnerRail: roofRail + CRANE_INBOARD_RISE,
+    atriumRoofSlope, roofInnerRail: roofRail + atriumRoofSlope * (roofOuter - roofInner),
     supports, roofBents, roofTies, roofTransfers,
     moatHalf: 4.25, gateAngles: [model.lobby.angle, model.lobby.angle + Math.PI],
     roofInner, roofOuter, atriumClearRadius, roofTransferClearance: roofPlan.y + roofHeight + 0.22, solar: model.solarGantry === true,
     width: 5.7, depth: cantilever ? clamp((tower - rings.outside) / 5.6, 6.5, 9.0) :
       clamp((tower - rings.outside) / 10, 3.75, 5.75)
   };
-  crane.crown = Math.max(...craneBoomStations(crane).map(radius=>craneBoomTop(crane,radius))) + 0.30;
+  crane.crown = craneBoomCrown(crane);
   return crane;
 }
 
 function craneRoofTrackLevel(crane, side) {
-  return side === 'inner' ? crane.roofInnerRail ?? crane.roofRail + CRANE_INBOARD_RISE : crane.roofRail;
+  return side === 'inner' ? crane.roofInnerRail ?? crane.roofRail : crane.roofRail;
 }
 
 function craneBoomCrown(crane) {
-  return crane.crown ?? crane.head + CRANE_INBOARD_RISE + crane.depth + 0.55;
+  return crane.crown ?? Math.max(...craneBoomStations(crane).map(radius => craneBoomTop(crane, radius))) + 0.30;
 }
 
 function runwayRoofBents(crane, model) {

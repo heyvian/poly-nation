@@ -1331,7 +1331,7 @@ function siteStructuralCut(plan, dockStructure, overCanal = false) {
       columns: ['Tip posts bear at the plaza edge.', 'Roots take lateral loads into the core.', 'Wet bays use side trusses.']
     },
     notes = [
-      ['Roof and columns', ...(bent ? ['The inner runway is 2 m higher.', 'The posts share the dock-jamb axes.'] :
+      ['Roof and columns', ...(bent ? ['The rail pitch follows the atrium roof.', 'The posts share the dock-jamb axes.'] :
         ['Inner and perimeter stacks share', 'a single dock-divider axis.'])],
       ['Dock reactions', ...dockPaths[dockStructure]],
       ['Lateral load path', 'Radial beams tie the ring girders.', 'Slab diaphragms carry sideways', 'forces to the paired lift cores.'],

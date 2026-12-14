@@ -43,9 +43,9 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       stage(open, axis);
       drawCraneGantry(lifting, elevated, hoist, paint);
       drawCraneGantry(released, elevated, set, paint);
-      const layerData = (b, layer) => {
+      const layerData = (b, layer, field = 'solid') => {
         const i = b.groups.findIndex(group => group.layer === layer);
-        return b.solid.slice(b.groups[i].solid, b.groups[i + 1]?.solid ?? b.solid.length);
+        return b[field].slice(b.groups[i][field], b.groups[i + 1]?.[field] ?? b[field].length);
       };
       const jaws = (b) => layerData(b, 'Crane_Lifting_Jaws').filter((_, j) => j % 10 < 3),
         center = hoist.payloadStart + MODULE.depth / 2,
@@ -103,7 +103,19 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       const atDistance = meters => axis + meters / (moat.tower - moat.moatHalf), full = moatLiftFullyOpenAt(moat);
       const roofHeight = Math.max(3.45, ...m.roofPlan.lifts.map(lift => lift.accessHeight + lift.serviceHeight + 0.12),
         ...m.roofPlan.pavilions.map(pavilion => pavilion.upper ? 6.45 : 3.45));
-      const steppedRoof = [[elevated,meshBuilder()], [moat,open], [cantilever,fixed]].every(([crane,fixedMesh]) => {
+      const canopy = buildAssemblyMesh(m, { facade: true, climbing: false }, 0, { assignments: {}, view: state }),
+        glazing = layerData(canopy, 'Assembly_Greenhouse_Glazing', 'glass');
+      let ridgeRadius = Infinity, eaveRadius = -Infinity, ridgeY, eaveY;
+      for (let i = 0; i < glazing.length; i += 10) {
+        const radius = Math.hypot(glazing[i], glazing[i + 2]);
+        // The cap over the boarding platform is horizontal and outside the roof pitch.
+        if (radius < m.feature.ride.platformRadius - 1e-6) continue;
+        if (radius < ridgeRadius) [ridgeRadius, ridgeY] = [radius, glazing[i + 1]];
+        if (radius > eaveRadius) [eaveRadius, eaveY] = [radius, glazing[i + 1]];
+      }
+      const glassSlope = (ridgeY - eaveY) / (eaveRadius - ridgeRadius);
+      const roofGantryMeshes = [[elevated, meshBuilder()], [moat, open], [cantilever, fixed]];
+      const pitchedRoofGantries = glassSlope > 0 && roofGantryMeshes.every(([crane,fixedMesh]) => {
         if (!fixedMesh.groups.length) drawCraneInfrastructure(fixedMesh,m,crane,paint,true);
         const rails = layerData(fixedMesh,'Crane_Roof_Rails'), runningHeight = radius => {
           let top = -Infinity;
@@ -120,8 +132,12 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
           return box(...args);
         };
         drawCraneGantry(moving,crane,{ angle:0, stage:'parked' },paint);
-        const truss = layerData(moving,'Crane_Traveling_Gantry');
-        const contact = [['inner',crane.roofInner,2], ['outer',crane.roofOuter,0]].every(([side,radius,rise]) => {
+        const truss = layerData(moving,'Crane_Traveling_Gantry'),
+          gauge = crane.roofOuter - crane.roofInner,
+          innerRise = glassSlope * gauge,
+          mid = (crane.roofInner + crane.roofOuter) / 2,
+          midUnderside = formerUnderside(mid) + innerRise / 2;
+        const contact = [['inner',crane.roofInner,innerRise], ['outer',crane.roofOuter,0]].every(([side,radius,rise]) => {
           const tread = runningHeight(radius), bottom = formerUnderside(radius)+rise,
             wheels = wheelBoxes.filter(([x,,z])=>close(Math.hypot(x,z),radius));
           return close(tread,formerOuter+rise) && close(craneRoofTrackLevel(crane,side),tread) &&
@@ -129,13 +145,14 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
             truss.some((x,i)=>i%10===0 && Math.abs(x-radius)<0.35 && Math.abs(truss[i+1]-bottom)<0.36 &&
               Math.abs(Math.abs(truss[i+2])-crane.width/2)<0.37);
         });
-        return contact && ['pickup','hoist','transfer','insert'].every(craneStage => {
-          const pose = moduleCranePose(m,crane,{ ...settings, craneStage });
-          return craneHoistStations(crane,pose).every(({radius,boomY})=>radius>crane.roofOuter && close(boomY,formerUnderside(radius)));
-        });
+        return contact && close(craneBoomUnderside(crane,mid),midUnderside) &&
+          ['pickup','hoist','transfer','insert'].every(craneStage => {
+            const pose = moduleCranePose(m,crane,{ ...settings, craneStage });
+            return craneHoistStations(crane,pose).every(({radius,boomY})=>radius>crane.roofOuter && close(boomY,formerUnderside(radius)));
+          });
       });
       return {
-        steppedRoof,
+        pitchedRoofGantries,
         spanClear,
         tiedAcrossOpenings: [elevated, moat].every(crane => crane.roofTies.length >= crane.supports.length &&
           crane.supports.every(angle => crane.roofTies.includes(angle)) &&
