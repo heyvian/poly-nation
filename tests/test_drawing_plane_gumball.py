@@ -238,6 +238,8 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     touch.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': x, 'y': y - 20}]})
     touch.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []})
     phone.wait_for_function('openDrawingWorkspace.exportDesign().settings.planes[0].offset > 1.2')
+    # Chromium suppresses a synthetic tap immediately after the interrupted touch gesture.
+    phone.wait_for_timeout(800)
     phone.locator('#previewDrawingSection').tap()
     expect(phone_export).to_be_enabled(timeout=45_000)
     assert drawing_state(phone)['view'] == 'aligned'
