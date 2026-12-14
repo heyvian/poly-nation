@@ -1,5 +1,9 @@
 # Changelog
 
+## Smooth tower swing playback on the web
+
+- Advance the displayed tower swings on a separate ride clock and limit each rendered step to less than half a gondola spacing. Interactive boarding samples that same pose, while independent trials use their deterministic simulation clock.
+
 ## Raised inner roof gantry rail
 
 - Raise the inner roof rail 2 m above the outer rail. Fit the inner posts, collectors, bearing, hold-down and inboard backspan to the raised level in the roof runway variants.

@@ -1093,9 +1093,9 @@ function vRepels(a, b) {
   );
 }
 // Use the same ride phase as the renderer to queue, seat, move, and unload simulated riders.
-function advanceRide(s) {
+function advanceRide(s, swingClock = s.clock) {
   const ride = s.m.feature.ride,
-    pose = swingPose(ride, s.clock + (s.swingOffset ?? 0)),
+    pose = swingPose(ride, swingClock),
     node = s.graph.nodes.find((n) => n.kind === 'swing');
   if (!node) return;
   const queue = s.people
@@ -1149,10 +1149,10 @@ function advanceRide(s) {
   }
 }
 // Step agent position, dwell, and activity state by simulation time.
-function advanceOccupancy(s, dt) {
+function advanceOccupancy(s, dt, swingClock) {
   if (!s) return;
   s.clock = (s.clock || 0) + dt;
-  advanceRide(s);
+  advanceRide(s, swingClock);
   for (const bank of s.lifts.values()) advanceVisitorLift(bank,dt);
   for (const a of [...s.people, ...s.animals]) {
     if (a.atriumWildlife) {
@@ -1429,10 +1429,10 @@ function scoreSample(s, dt) {
   for (const [k, v] of q.pairs) if (s.clock - v.last > 9) q.pairs.delete(k);
 }
 // Use fixed quarter-second movement steps and sample encounters once per simulated second.
-function advanceScored(s, dt) {
+function advanceScored(s, dt, swingClock) {
   s.stepBalance += dt;
   while (s.stepBalance >= 0.25 - 1e-8) {
-    advanceOccupancy(s, 0.25);
+    advanceOccupancy(s, 0.25, swingClock);
     s.stepBalance -= 0.25;
     s.sampleClock += 0.25;
     if (s.sampleClock >= 1) {
@@ -1441,8 +1441,8 @@ function advanceScored(s, dt) {
     }
   }
 }
-function tickOccupancy(dt, rate = state.simSpeed) {
-  if (occupancy) advanceScored(occupancy, Math.min(dt, 0.6) * rate);
+function tickOccupancy(dt, rate = state.simSpeed, swingClock) {
+  if (occupancy) advanceScored(occupancy, Math.min(dt, 0.6) * rate, swingClock);
 }
 // Normalize credited points per 100 active-agent-minutes.
 function crossRate(s) {

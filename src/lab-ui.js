@@ -6,7 +6,7 @@ function makePopulationMesh(cut = Infinity, roofVisible = true, districtExtent, 
   const b = meshBuilder();
   if (expose) b.exposure = exposurePeopleMesh();
   if (!occupancy) return b;
-  const g = occupancy.graph, swing = renderedSwingPose(occupancy.m.feature.ride), placement = view?.motionPlacement,
+  const g = occupancy.graph, swing = renderedSwingPose(occupancy.m.feature.ride, view), placement = view?.motionPlacement,
     eye = view?.exploreObserver, c = Math.cos(placement?.angle ?? 0), s = Math.sin(placement?.angle ?? 0),
     visitors = [];
   if (view?.crowdFeet) {
@@ -834,6 +834,7 @@ function placeMotionVertices(vertices, start, length, placement, inverse = false
 
 let swingLast = 0,
   swingDrawLast = 0,
+  swingElapsed = 0,
   liveSwingClock = 0,
   companionDrawAfter = 0,
   modelMotionFrame = 0;
@@ -846,6 +847,7 @@ function startModelMotion() {
 function stopModelMotion() {
   cancelAnimationFrame(modelMotionFrame);
   modelMotionFrame = swingLast = simLast = craneAnimation.last = companionDrawAfter = 0;
+  swingDrawLast = swingElapsed = 0;
 }
 // Cache the geometry ranges that move with the crown and chairs.
 function prepareSwingMesh(mesh, ride = model.feature.ride) {
@@ -866,6 +868,17 @@ function prepareSwingMesh(mesh, ride = model.feature.ride) {
 function renderedSwingPose(ride, mesh) {
   return mesh?.swingRenderPose ?? swingPose(ride, liveSwingClock);
 }
+
+function swingPlaybackStep(ride, elapsed) {
+  const seconds = Math.max(0, elapsed);
+  if (!ride || ride.speedKmh <= 0) return seconds;
+  // Keep repeated chairs below half a seat pitch per displayed frame.
+  // Larger steps can make the next chair look like it moved backwards.
+  const angularSpeed = ride.speedKmh / 3.6 / ride.flightRadius,
+    seatPitch = TAU / (ride.gondolas ?? SWING_GONDOLAS);
+  return Math.min(seconds, 0.45 * seatPitch / angularSpeed);
+}
+
 function rotateSwingMesh(mesh, context, renderer) {
   if (!mesh.swingParts?.length) return;
   const pose = renderedSwingPose(mesh.swingRide), b = meshBuilder();
@@ -920,23 +933,38 @@ function animateSwingFrame(now) {
   const target = showingModel && mesh ? { mesh, context: gl, renderer: gpu, present: draw, massing: true } :
     companion?.renderer || now >= companionDrawAfter ? companion : null;
   if (companion?.mesh.dockStudy || companion?.focusedMotion) {
+    swingElapsed = 0;
     if (target?.tick(now)) target.present();
     startModelMotion();
     return;
   }
   if ($('appWorking').hidden) {
     let changed = false;
+    const swingRunning = state.animateSwing || state.simRunning,
+      holdsSwing = !state.simRunning && occupancy?.people.some(a => a.rideSeat != null || a.rideQueued);
+    swingElapsed = swingRunning && !holdsSwing ? swingElapsed + dt : 0;
+    if (target && swingRunning && now - swingDrawLast >= (target.renderer ? 30 : 180)) {
+      const ride = target.mesh.swingRide ?? model?.feature.ride;
+      liveSwingClock += swingPlaybackStep(ride, swingElapsed);
+      swingDrawLast = now;
+      swingElapsed = 0;
+      if (target.mesh.swingParts?.length) {
+        const previous = target.mesh.swingRenderPose;
+        rotateSwingMesh(target.mesh, target.context, target.renderer);
+        const pose = target.mesh.swingRenderPose;
+        if (state.showPeople && (pose.angle !== previous?.angle || pose.seatY !== previous?.seatY) &&
+            occupancy?.people.some(a => a.rideSeat != null)) target.mesh.populationDirty = true;
+        changed = true;
+      }
+    }
     if ((showingModel || companion) && occupancy && state.simRunning &&
         now - simDrawLast >= (target?.renderer ? 45 : 180)) {
       const elapsed = simLast ? Math.min(1.5, (now - simLast) / 1000) : 0;
       simLast = now;
       simDrawLast = now;
-      // A paused or rebuilt visitor simulation picks up the current ride phase.
-      // Trial simulations keep their own deterministic time.
-      const previous = occupancy.clock;
-      occupancy.swingOffset = liveSwingClock - previous;
-      tickOccupancy(elapsed, companion?.simulationRate);
-      liveSwingClock += occupancy.clock - previous;
+      // Interactive visitors see the displayed swing phase, even while their
+      // movement is accelerated. Independent trials use simulation time.
+      tickOccupancy(elapsed, companion?.simulationRate, liveSwingClock);
       if (target) {
         if (target.massing) {
           refreshPopulation();
@@ -946,19 +974,6 @@ function animateSwingFrame(now) {
         changed = true;
       }
     } else if (!state.simRunning || (!showingModel && !companion)) simLast = now;
-    if (
-      target &&
-      (state.animateSwing || state.simRunning) &&
-      target.mesh.swingParts?.length
-    ) {
-      if (!state.simRunning && !occupancy?.people.some((a) => a.rideSeat != null || a.rideQueued))
-        liveSwingClock += dt;
-      if (now - swingDrawLast >= (target.renderer ? 30 : 180)) {
-        swingDrawLast = now;
-        rotateSwingMesh(target.mesh, target.context, target.renderer);
-        changed = true;
-      }
-    }
     if ((target?.mesh.craneExchange || target?.mesh.craneMotion && (craneTravelStage(state.craneStage) || target.mesh.craneLogistics)) && !craneAnimation.paused &&
         now - craneAnimation.last >= (target.renderer ? (target.mesh.craneLogistics ? 85 : 40) : 180)) {
       const elapsed = craneAnimation.last ? Math.min(0.25, (now - craneAnimation.last) / 1000) : 0;
@@ -973,7 +988,8 @@ function animateSwingFrame(now) {
       changed = true;
     }
     if (target?.mesh.populationDirty) {
-      updateScenePopulation(target.mesh,target.context,target.renderer,target.cut,!Number.isFinite(target.cut));
+      if (target.massing && occupancy) refreshPopulation();
+      else updateScenePopulation(target.mesh,target.context,target.renderer,target.cut,!Number.isFinite(target.cut));
       changed = true;
     }
     if (changed) {
