@@ -304,7 +304,6 @@
     object-fit: contain;
   }
   .dr-slide-deck .dr-section-drawings img { max-height: min(29dvh, 320px); }
-  #dr03 .dr-model-figure img { max-height: min(49dvh, 520px); }
   #dr09 .dr-model-figure img { max-height: min(51dvh, 550px); }
   .dr-slide-deck .dr-figure-notes { max-width: none; }
   .dr-slide-deck .dr-visual-notes {
@@ -387,4 +386,51 @@
 [data-scene-sound][aria-checked="true"] .scene-sound-state {
   color: #fff;
   background: #315f4e;
+}
+
+.dr-placement-flow { container-type: inline-size; }
+.dr-placement-flow h3 { margin: 0 0 3px; color: #285346; font-size: 14px; }
+.dr-placement-flow small { display: block; margin-bottom: 5px; color: #586d62; font-size: 12px; }
+.rationale .dr-placement-cards {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rationale .dr-placement-cards[data-columns="4"] { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.rationale .dr-placement-cards li {
+  padding: 7px 8px;
+  border: 1px solid #d4ddd1;
+  border-radius: 5px;
+  background: #fffefa;
+}
+.rationale .dr-placement-cards li[data-tone="blocked"] { background: #f5e7dd; }
+.rationale .dr-placement-cards li[data-tone="preferred"] { background: #e8eee2; }
+.dr-placement-cards h4 { margin: 0 0 2px; font-size: 13px; line-height: 1.27; }
+.rationale .dr-placement-cards p, .rationale .dr-placement-result p { margin: 0; font-size: 12px; line-height: 1.35; }
+.dr-placement-stage + .dr-placement-stage::before, .dr-placement-result::before {
+  content: "";
+  display: block;
+  width: 7px;
+  height: 7px;
+  margin: 2px auto 5px;
+  border-right: 1px solid #315c4e;
+  border-bottom: 1px solid #315c4e;
+  transform: rotate(45deg);
+}
+.dr-placement-result { margin-top: 13px; position: relative; padding: 8px 10px; border-radius: 5px; background: #1e5a47; color: #fff; }
+.dr-placement-result::before { position: absolute; top: -13px; left: calc(50% - 4px); }
+@container (max-width: 591px) {
+  .rationale .dr-placement-cards[data-columns="4"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container (max-width: 443px) {
+  .rationale .dr-placement-cards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container (max-width: 394px) {
+  .rationale .dr-placement-cards, .rationale .dr-placement-cards[data-columns="4"] { grid-template-columns: 1fr; }
+}
+@media print {
+  .dr-placement-stage, .dr-placement-result { break-inside: avoid; }
 }

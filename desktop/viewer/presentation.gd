@@ -532,7 +532,9 @@ func configure(content: Array, initial: String, has_swing := false, district := 
 	for index in slides.size():
 		slides[index].topic = _unnumbered_label(str(slides[index].topic))
 		slides[index].eyebrow = _unnumbered_label(str(slides[index].get("eyebrow",slides[index].topic)))
-		if slides[index].id == "drSite":
+		if slides[index].id == "drTitle":
+			_refresh_cover_figure(slides[index])
+		elif slides[index].id == "drSite":
 			# Geographic north is +Z. Project it into the river diagram's PDF page axes.
 			var page := preload("res://river_registration.gd").ground_to_page(landmarks)
 			slides[index].river_north = rad_to_deg(atan2(page.y,-page.x))
@@ -641,15 +643,26 @@ func _refresh_materials_figure(slide: Dictionary) -> void:
 			"text":"Mixed module skins and exposed steel give the ring its industrial character above the West Village paths.",
 			"credit":"Variation 609 · Parcel 4."}
 
-func _refresh_topology_figure(slide: Dictionary) -> void:
-	if not slide.blocks.any(func(block: Dictionary): return block.get("image") == "assets/rationale/programme-topology.webp"):
+func _refresh_cover_figure(slide: Dictionary) -> void:
+	var image := "assets/rationale/cover-sketchbook.webp"
+	if not FileAccess.file_exists(Graphics.asset_file(image)):
 		return
-	slide.title = "How managers decide where a module goes."
-	slide.lead = "Check which bays can take the module, then compare how each available bay would place it beside the other programmes."
+	var cover := {"kind":"figure","image":image,"height_fraction":.60,"show_tooltip":false,
+		"description":"Sex, Support and Safety overlap beside a faceted sketch whose coloured areas represent the five programmes in Variation 609."}
+	slide.blocks = [cover] + slide.blocks.filter(func(block: Dictionary): return block.kind != "figure")
+
+func _refresh_topology_figure(slide: Dictionary) -> void:
+	var path := Graphics.asset_file("src/rationale-topology.js")
+	if not FileAccess.file_exists(path):
+		return
+	var source := FileAccess.get_file_as_string(path).strip_edges()
+	var flow: Variant = JSON.parse_string(source.trim_prefix("const MODULE_PLACEMENT = ").trim_suffix(";"))
+	if not flow is Dictionary:
+		return
+	slide.title = flow.title
+	slide.lead = flow.lead
 	slide.blocks = [
-		{"kind":"figure","image":"assets/rationale/module-placement-flow.webp",
-			"description":"Follow the inventory, clearance gates, Firehall stacking rules, relationship settings and review of conflicts.",
-			"text":"Follow the clearance checks, programme rules and relationship settings through to a placement decision."},
+		{"kind":"placement_flow","flow":flow},
 		{"kind":"link","text":"Open the full placement diagram",
 			"href":"assets/rationale/module-placement-flow.svg"}]
 

@@ -58,9 +58,6 @@ func show_slide(slide: Dictionary, available: float) -> void:
 	header.add_child(HSeparator.new())
 	var blocks: Array = slide.blocks
 	match slide.id:
-		"dr03":
-			blocks = blocks.map(func(block: Dictionary):
-				return block.merged({"height_fraction":.52}) if block.kind == "figure" else block)
 		"dr08":
 			var examples := blocks.filter(func(block: Dictionary): return block.kind in ["bars","calculation"])
 			if examples.size() == 2:
@@ -121,6 +118,8 @@ func _graphic(parent: VBoxContainer, block: Dictionary, pair_width: int) -> void
 	match block.kind:
 		"figure","diagram":
 			_figure(parent,block,pair_width)
+		"placement_flow":
+			_placement_flow(parent,block.flow)
 		"comparison":
 			var grid := _grid(parent,840,3) if block.items.size() == 3 else _grid(parent)
 			for item in block.items:
@@ -232,6 +231,61 @@ func _entry(parent: VBoxContainer, copy: Dictionary) -> void:
 	if not content.is_empty():
 		parent.add_child(label(content,13,BODY))
 
+func _placement_flow(parent: VBoxContainer, flow: Dictionary) -> void:
+	var diagram := _column(3)
+	parent.add_child(diagram)
+	for stage: Dictionary in flow.stages:
+		if diagram.get_child_count() > 0:
+			_placement_connector(diagram)
+		var heading := _column(0)
+		diagram.add_child(heading)
+		if stage.has("note"):
+			var line := HBoxContainer.new()
+			line.add_theme_constant_override("separation",7)
+			heading.add_child(line)
+			var title := label(stage.title,13,MOSS,true)
+			title.autowrap_mode = TextServer.AUTOWRAP_OFF
+			line.add_child(title)
+			var note := label(stage.note,12,MUTED)
+			note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.add_child(note)
+		else:
+			heading.add_child(label(stage.title,13,MOSS,true))
+		var grid := _grid(diagram)
+		grid.set_meta("placement_columns",stage.cards.size())
+		grid.add_theme_constant_override("h_separation",6)
+		grid.add_theme_constant_override("v_separation",6)
+		_size_grid(grid)
+		for item: Dictionary in stage.cards:
+			var fill := CARD
+			match item.get("tone",""):
+				"blocked": fill = Color("#f5e7dd")
+				"preferred": fill = WASH
+			var frame := PanelContainer.new()
+			frame.add_theme_stylebox_override("panel",panel(fill,5.0))
+			frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			grid.add_child(frame)
+			var copy := _column(1)
+			frame.add_child(copy)
+			copy.add_child(label(item.title,13,INK,true))
+			var details := label(item.text,12,BODY)
+			details.add_theme_constant_override("line_spacing",0)
+			copy.add_child(details)
+	_placement_connector(diagram)
+	var outcome := _card(diagram,"",MOSS)
+	outcome.add_child(label(flow.result,15,Color.WHITE,true))
+	outcome.add_child(label(flow.note,12,Color("#e7f0e9")))
+
+func _placement_connector(diagram: VBoxContainer) -> void:
+	var arrow := Control.new()
+	arrow.custom_minimum_size.y = 8
+	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	arrow.draw.connect(func():
+		var base := Vector2(arrow.size.x*.5,7.0)
+		arrow.draw_line(base-Vector2(0,7),base,MOSS,1.0,true)
+		arrow.draw_polyline(PackedVector2Array([base-Vector2(3,3),base,base+Vector2(3,-3)]),MOSS,1.0,true))
+	diagram.add_child(arrow)
+
 func _bar(box: VBoxContainer, row: Dictionary) -> void:
 	var line := HBoxContainer.new()
 	line.add_theme_constant_override("separation",8)
@@ -293,7 +347,9 @@ func _figure(parent: VBoxContainer, block: Dictionary, pair_width: int) -> void:
 		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		art.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		art.texture = texture
-		art.tooltip_text = str(block.get("description",""))
+		art.accessibility_name = str(block.get("description",""))
+		if block.get("show_tooltip",true):
+			art.tooltip_text = art.accessibility_name
 		art.set_meta("pair_width",pair_width)
 		art.set_meta("height_fraction",float(block.get("height_fraction",.44)))
 		if not site_map.is_empty():
@@ -396,6 +452,10 @@ func _grid(parent: VBoxContainer, pair_width := 440, wide_columns := 2) -> GridC
 	return grid
 
 func _size_grid(grid: GridContainer) -> void:
+	var placement: int = grid.get_meta("placement_columns",0)
+	if placement > 0:
+		grid.columns = placement if measured_width >= placement*148.0 else 2 if measured_width >= 395.0 else 1
+		return
 	var wide: int = grid.get_meta("wide_columns")
 	grid.columns = 1 if measured_width < float(grid.get_meta("pair_width")) else 2
 	if wide > 2 and measured_width >= 720.0:

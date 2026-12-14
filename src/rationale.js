@@ -31,9 +31,41 @@ function addWaterCityOrigin(root) {
   root.querySelector('#drSite').before(article);
 }
 
+function addPlacementFlow(root) {
+  const target = root.querySelector('[data-placement-flow]');
+  if (!target) return;
+  const flow = MODULE_PLACEMENT;
+  const copy = (tag,text) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    return element;
+  };
+  for (const stage of flow.stages) {
+    const section = document.createElement('section'), row = document.createElement('ul');
+    section.className = 'dr-placement-stage';
+    row.className = 'dr-placement-cards';
+    row.dataset.columns = stage.cards.length;
+    for (const card of stage.cards) {
+      const item = document.createElement('li');
+      if (card.tone) item.dataset.tone = card.tone;
+      item.append(copy('h4',card.title),copy('p',card.text));
+      row.append(item);
+    }
+    section.append(copy('h3',stage.title));
+    if (stage.note) section.append(copy('small',stage.note));
+    section.append(row);
+    target.append(section);
+  }
+  const result = document.createElement('section');
+  result.className = 'dr-placement-result';
+  result.append(copy('strong',flow.result),copy('p',flow.note));
+  target.append(result);
+}
+
 // Keep the jury deck's navigation independent of the lab. Print CSS reveals every topic.
 function initRationaleSlides(root, onSlide) {
   addWaterCityOrigin(root);
+  addPlacementFlow(root);
   const slides = [...root.querySelectorAll('.dr-hero, article.dr-section')],
     previous = root.querySelector('#drPrevious'),
     next = root.querySelector('#drNext'),

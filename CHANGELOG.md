@@ -1,5 +1,15 @@
 # Changelog
 
+## Swing rider reaction
+
+- Animate the seatmate’s head turn through consecutive rigged poses. Her eyes widen and her smile drops as she starts to look forward and down.
+- Lift the ambient shadows on the seated night ride so the rider and site are easier to see.
+
+## Presentation graphics
+
+- Redraw the cover from the Phase 2 sketchbook’s programme overlaps and faceted form studies. The coloured faces show the allocated floor areas in Variation 609.
+- Lay out the module placement flowchart as readable text cards that reflow with the slide width.
+
 ## Smoother swing seatmate
 
 - Blend the seatmate’s gaze, smile and bracing poses through the Play scene. Sample the expression on each rendered Studio frame and pace the browser ride with its chosen frame rate.

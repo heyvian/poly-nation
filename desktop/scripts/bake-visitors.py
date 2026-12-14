@@ -199,20 +199,23 @@ def smooth(value):
 
 def seatmate_expression(phase, capture):
     seconds = phase * SEATMATE_TAKE_SECONDS
-    look = smooth((seconds - .85) / .28) * (1.0 - smooth((seconds - 1.37) / .28))
+    look = smooth((seconds - .85) / .28) * (1.0 - smooth((seconds - 1.40) / .86))
+    gaze = look * (1.0 - smooth((seconds - 1.34) / .30))
     delight = smooth((seconds - 1.19) / .15) * (1.0 - smooth((seconds - 1.39) / .25))
-    brace = smooth((seconds - 3.20) / .50) * (1.0 - smooth((seconds - 3.74) / .66))
+    turning = smooth((seconds - 1.31) / .58) * (1.0 - smooth((seconds - 2.57) / .38))
+    ride_brace = smooth((seconds - 3.20) / .50) * (1.0 - smooth((seconds - 3.74) / .66))
+    brace = max(turning, ride_brace)
     blink = 0.91 * smooth((seconds - 5.59) / .11) * (1.0 - smooth((seconds - 5.70) / .15))
     sample = min(seconds * SEATMATE_CAPTURE_FPS, len(capture) - 1)
     before = int(sample)
     weight = sample - before
     micro_pose = capture[before] * (1.0 - weight) + capture[min(before + 1, len(capture) - 1)] * weight
-    # The independent glance, brace and calm ranges join on the same forward pose.
-    boundaries = (0.0, 2.1, 3.0, 4.6, SEATMATE_TAKE_SECONDS)
+    # Keep fine head motion continuous through the turn and settle around the brace clip.
+    boundaries = (0.0, 3.0, 4.6, SEATMATE_TAKE_SECONDS)
     motion = smooth(min(abs(seconds - boundary) for boundary in boundaries) / .24)
     amount = motion * (1.0 - .65 * look) * (1.0 - .7 * brace)
     yaw, pitch, roll = np.radians(micro_pose) * amount * np.array((.26, .31, .24))
-    return {"look": look, "delight": delight, "brace": brace, "blink": blink, "motion": motion,
+    return {"look": look, "gaze": gaze, "delight": delight, "brace": brace, "blink": blink, "motion": motion,
             "yaw": yaw, "pitch": pitch, "roll": roll}
 
 
@@ -481,7 +484,7 @@ def pose(arm, kind, t, scale, soles, walk_curve, walk_amount, elder_portrait=Fal
         head_pitch = 0.0
         if expression is not None:
             head_yaw += expression["yaw"]
-            head_pitch = expression["pitch"] + .031 * look - .045 * brace
+            head_pitch = expression["pitch"] + .031 * look - .107 * brace
         turn = Quaternion(UP, head_yaw) @ Quaternion(RIGHT, head_pitch)
         roll = expression["roll"] if expression is not None else 0.0
         tilt = Quaternion(FRONT, (-.021 + .032 * breath if seatmate else -.055 + .062 * breath) + roll + .022 * brace)
@@ -949,7 +952,11 @@ def bake(cast):
             closure = TargetService.load_target(body, str(face / f"eye-{side}-closure.target.gz"),
                                                 name=f"Swing blink {side}")
             slit = body.data.shape_keys.key_blocks[f"eye-{side}-slit"]
-            eyelids.append((closure, slit, slit.value))
+            opened = TargetService.load_target(body, str(face / f"eye-{side}-opened-up.target.gz"),
+                                               weight=0.0, name=f"Swing wide eye {side}")
+            brow_lift = TargetService.load_target(body, str(face / f"eyebrows-{side}-inner-up.target.gz"),
+                                                  weight=0.0, name=f"Swing brow lift {side}")
+            eyelids.append((closure, slit, slit.value, opened, brow_lift))
     arm = HumanService.add_builtin_rig(body, "default" if options.face_trial else "game_engine")
 
     def garment(path, kind):
@@ -1150,12 +1157,14 @@ def bake(cast):
                 expression = seatmate_expression(time, seatmate_take)
                 brace = expression["brace"]
                 delight = expression["delight"]
-                smile.value = resting_smile*.72 + .12*expression["look"] + .41*delight - .11*brace
-                body.data.shape_keys.key_blocks["mouth-open"].value = .006 + .051*brace + .032*delight
-                for closure, slit, slit_rest in eyelids:
+                smile.value = (resting_smile*.72 + .12*expression["look"] + .41*delight)*(1.0-.92*brace)
+                body.data.shape_keys.key_blocks["mouth-open"].value = .006 + .155*brace + .032*delight*(1.0-brace)
+                for closure, slit, slit_rest, opened, brow_lift in eyelids:
                     blink = expression["blink"]
-                    closure.value = blink + (.14 + .18 * brace) * (1.0 - blink)
-                    slit.value = (slit_rest + .15 + .16*brace + .09*delight) * (1.0 - blink)
+                    closure.value = blink + .14*(1.0-.85*brace)*(1.0-blink)
+                    slit.value = (slit_rest + .15 + .09*delight)*(1.0-.68*brace)*(1.0-blink)
+                    opened.value = .40*brace*(1.0-blink)
+                    brow_lift.value = .48*brace
             else:
                 emphasis = (1.0-math.cos(math.tau*time))*.5
                 smile.value = resting_smile+.16*emphasis
@@ -1166,20 +1175,20 @@ def bake(cast):
             positions[i,start,3] = 2.0 if kind in ("cane","cane_idle") else 1.0
         if kind in ("cane","cane_idle"):
             positions[i,start+1,:3] = scene_coordinates(np.array([cane_tip(kind,time)]))[0]
-        if expression is not None and expression["look"] > 0.0:
+        if expression is not None and (expression["gaze"] > 0.0 or expression["brace"] > 0.0):
             head = arm.pose.bones["head"]
             head_transform = head.matrix @ head.bone.matrix_local.inverted()
             head_rotation = head_transform.to_quaternion()
             # Paired eyes share one restrained direction change and keep their
             # own pivots. The eyelids are controlled independently of gaze.
-            gaze = Quaternion(head_rotation @ UP, -.18 * expression["look"])
-            gaze = gaze @ Quaternion(head_rotation @ RIGHT, .018 * expression["look"])
+            gaze = Quaternion(head_rotation @ UP, -.18 * expression["gaze"])
+            gaze = gaze @ Quaternion(head_rotation @ RIGHT, .018*expression["gaze"]-.075*expression["brace"])
             gaze_rotation = np.asarray(gaze.to_matrix()).T
         skin_surface = BVHTree.FromObject(body, graph) if name == "knit" else None
         cursor = 0
         for part in parts:
             coords, normal = part.sample(graph)
-            if part.obj == eyes and expression is not None and expression["look"] > 0.0:
+            if part.obj == eyes and expression is not None and (expression["gaze"] > 0.0 or expression["brace"] > 0.0):
                 for mask, pivot in eye_globes:
                     centre = np.array(head_transform @ pivot)
                     coords[mask] = (coords[mask] - centre) @ gaze_rotation + centre

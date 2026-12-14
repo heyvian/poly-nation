@@ -422,18 +422,22 @@ static func _swing_glance(elapsed: float) -> Vector4:
 
 static func _swing_seatmate_pose(elapsed: float) -> Vector3:
 	var phase := fposmod(elapsed,SWING_CAMERA_LOOP)
-	var smile := 1.0-_head_ease(.42,1.70,phase) if elapsed >= SWING_CAMERA_LOOP else 0.0
-	smile = maxf(smile,_head_ease(17.55,18.84,phase))
-	var watching := lerpf(1.17,1.34,smile)
 	var down := lerpf(4.58,5.43,_head_ease(4.72,17.16,phase))
+	# Play neighboring samples through each head turn so the face keeps its volume.
 	if elapsed < 1.42:
-		return Vector3(4.78,watching,_head_ease(.19,1.42,elapsed))
+		return Vector3(lerpf(.80,1.17,_head_ease(.19,1.42,elapsed)),0.0,0.0)
+	if phase < 2.02:
+		var smile := 1.0-_head_ease(.42,1.70,phase) if elapsed >= SWING_CAMERA_LOOP else 0.0
+		return Vector3(lerpf(1.17,1.34,smile),0.0,0.0)
+	if phase < 3.63:
+		return Vector3(lerpf(1.17,2.32,_head_ease(2.02,3.63,phase)),0.0,0.0)
 	if phase < 4.60:
-		var brace := lerpf(3.61,3.80,_head_ease(2.05,4.60,phase))
-		return Vector3(watching,brace,_head_ease(2.05,3.45,phase))
+		return Vector3(lerpf(2.32,2.53,_head_ease(3.63,4.60,phase)),0.0,0.0)
 	if phase < 6.29:
-		return Vector3(3.80,down,_head_ease(4.60,6.29,phase))
-	return Vector3(down,watching,_head_ease(16.95,18.50,phase))
+		return Vector3(2.53,down,_head_ease(4.60,6.29,phase))
+	if phase < 17.08:
+		return Vector3(down,.80,_head_ease(16.25,17.08,phase))
+	return Vector3(lerpf(.80,1.34,_head_ease(17.08,18.84,phase)),0.0,0.0)
 
 
 static func _head_ease(start: float, end: float, time: float) -> float:

@@ -435,7 +435,8 @@ function initRationalePresentation(root, inputs) {
       conditions = siteWorkspace.renderConditions(undefined,master),
       {daylight,interior} = openRenderWorkspace.exportDesign();
     const extent = compare ? 'parcel' : 'district',
-      lighting = [conditions.date,conditions.minutes,conditions.weather,conditions.winter,daylight,interior].join('/'),
+      nightSwing = master.kind === 'swing' && conditions.light.darkness > .95,
+      lighting = [conditions.date,conditions.minutes,conditions.weather,conditions.winter,daylight,interior,nightSwing].join('/'),
       rebuild = scene.conditions.winter !== conditions.winter || scene.presentationExtent !== extent,
       relight = rebuild || lighting !== lightKey;
     if (!restartCue && !relight) return;
@@ -453,6 +454,7 @@ function initRationalePresentation(root, inputs) {
       target.conditions = climate;
       target.mesh.renderLighting.roofTransmission = renderRoofTransmission(climateEnvelope(target.placed,climate.winter),climate.light);
       lightRenderScene(target.mesh,climate,daylight/100,interior/100);
+      if (nightSwing) target.mesh.siteLighting.ambient *= 1.55;
     };
     if (relight) light(scene,conditions);
     if (compare) {

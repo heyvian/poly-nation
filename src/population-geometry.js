@@ -258,14 +258,14 @@ function swingKnitExpression(elapsed, rideTime = 0, presented = false) {
     descent = ascent - SWING_CYCLE.ascent - SWING_CYCLE.cruise,
     naturalBrace = 1-(1-pulse(ascent,4.12,5.12,5.64,6.90))*(1-pulse(descent,-.38,.53,1.12,2.15)),
     phase = mod(elapsed,20.1),
-    firstBrace = pulse(phase,2.05,3.45,4.60,6.29),
+    firstBrace = pulse(phase,2.16,3.17,4.60,6.29),
     brace = presented ? firstBrace : naturalBrace,
     naturalGlance = pulse(elapsed,.25,1.28,1.70,2.85)+pulse(elapsed,31.95,33.00,33.42,34.35)
       +pulse(elapsed,76.00,77.02,77.45,78.35),
-    eyeContact = (1-ease(phase,2.05,3.45))*ease(elapsed,.19,1.42)+ease(phase,16.95,18.50),
-    glance = (presented ? eyeContact : naturalGlance)*(1-brace*.65),
+    eyeContact = (1-ease(phase,2.02,3.50))*ease(elapsed,.19,1.42)+ease(phase,16.95,18.50),
+    glance = presented ? eyeContact : naturalGlance*(1-brace*.65),
     smile = presented ? Math.max(elapsed >= 20.1 ? 1-ease(phase,.42,1.70) : 0,ease(phase,17.55,18.84)) : .35*glance,
-    blink = pulse(mod(elapsed,5.7),2.12,2.20,2.22,2.34);
+    blink = pulse(mod(elapsed,5.7),2.12,2.20,2.22,2.34)*(1-brace);
   return { yaw: -.12 + 1.18*glance + .035*Math.sin(elapsed*.43)*(1-glance),
     pitch: .035*Math.sin(elapsed*.72) + .037*glance - .17*brace, glance, smile, blink, brace };
 }
@@ -283,7 +283,7 @@ function drawSwingKnitHead(mesh, at, y, skin, expression, wind, clock) {
   figureShell(mesh,head,[[.082,-.034,0,.028,.032],[.092,-.020,0,.058,.031],
     [.092,.003,0,.032,.024],[.087,.036,0,.020,.019]],skin,FIGURE_CHAMFER);
   const white = rgb('#c7afa1'), iris = rgb('#4c3731'), lid = rgb('#886353'), brow = rgb('#453536'),
-    opening = .006*(1-.95*blink)*(1-.43*brace), eyeY = .023,
+    opening = .006*(1-.95*blink)*(1+.68*brace), eyeY = .023,
     curvature = [[-1,.02],[-.66,.69],[0,1],[.66,.63],[1,.02]];
   for (const side of [-1,1]) {
     const centre = side*.034,
@@ -295,21 +295,28 @@ function drawSwingKnitHead(mesh, at, y, skin, expression, wind, clock) {
       mesh.quad(eye(a,h*opening,.102),eye(a,h*opening+.0007,.102),
         eye(b,k*opening+.0007,.102),eye(b,k*opening,.102),lid);
     }
-    const pupil = .225*glance, irisShape = [[-.25,.48,0],[0,.94,-.4],[.25,.48,0]];
+    const pupil = .225*glance*(1-.85*brace), irisShape = [[-.25,.48,0],[0,.94,-.4],[.25,.48,0]];
     for (let i = 1; i < irisShape.length; i++) {
       const [a,h,l] = irisShape[i-1], [b,k,m] = irisShape[i];
       mesh.quad(eye(a+pupil,l*opening,.1025),eye(a+pupil,h*opening,.1025),
         eye(b+pupil,k*opening,.1025),eye(b+pupil,m*opening,.1025),iris);
     }
     const browEnd = centre+side*.020, browStart = centre-side*.018, arch = centre+side*.005;
-    mesh.quad(head(.101,.046+.003*brace,browStart),head(.101,.050+.003*brace,browStart),
-      head(.101,.054,arch),head(.101,.050,arch),brow);
+    mesh.quad(head(.101,.046+.009*brace,browStart),head(.101,.050+.009*brace,browStart),
+      head(.101,.054+.003*brace,arch),head(.101,.050+.003*brace,arch),brow);
     mesh.quad(head(.101,.050,arch),head(.101,.054,arch),head(.101,.048,browEnd),head(.101,.045,browEnd),brow);
   }
-  const lip = rgb('#8c514b'), lipEnd = -.064 + .004*glance + .007*smile - .001*brace;
-  for (const side of [-1,1])
-    mesh.quad(head(.093,lipEnd,side*.030),head(.097,-.065,0),
-      head(.097,-.068 - .002*brace,0),head(.093,lipEnd-.001,side*.030),lip);
+  const lip = rgb('#8c514b'), mouth = rgb('#4a2324'), mouthTop = -.065, mouthBottom = -.066-.010*brace,
+    cornerY = -.064 + (.004*glance + .007*smile)*(1-brace) - .002*brace;
+  mesh.quad(head(.096,cornerY,-.030),head(.098,mouthTop,0),
+    head(.096,cornerY,.030),head(.098,mouthBottom,0),mouth);
+  for (const side of [-1,1]) {
+    const corner = side*.030;
+    mesh.quad(head(.096,cornerY,corner),head(.099,mouthTop,0),
+      head(.099,mouthTop+.0016,0),head(.096,cornerY+.001,corner),lip);
+    mesh.quad(head(.096,cornerY,corner),head(.099,mouthBottom,0),
+      head(.099,mouthBottom-.002,0),head(.096,cornerY-.001,corner),lip);
+  }
   figureShell(mesh,head,[[-.017,.065,0,.191,.213],[-.028,.114,0,.185,.200],[-.031,.141,0,.137,.157]],hair);
   const looseHair = (x,h,z) => {
     const attached = head(x,h,z), hanging = at(-.05+x,y+h,z), grip = clamp(1 + h/.42,0,1);

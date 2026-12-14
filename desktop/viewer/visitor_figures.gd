@@ -402,7 +402,10 @@ static func seatmate_pose(elapsed: float, ride_clock: float, brace_start: Vector
 			# Skip the whole glance if a change in ride timing makes these events collide.
 			if _seatmate_glance_overlaps(rising-glance,SEATMATE_ASCENT_SECONDS) or _seatmate_glance_overlaps(falling-glance,SEATMATE_DESCENT_SECONDS):
 				return Vector3(calm,calm,0.0)
-			return _seatmate_event(glance,SEATMATE_GLANCE_SECONDS,0.0,SEATMATE_GLANCE_SECONDS,calm)
+			var blend := smoothstep(-SEATMATE_SETTLING_SECONDS,0.0,glance)
+			blend *= 1.0-smoothstep(SEATMATE_GLANCE_SECONDS,SEATMATE_GLANCE_SECONDS+SEATMATE_SETTLING_SECONDS,glance)
+			var look := smoothstep(.1,.98,glance)*(1.0-smoothstep(1.12,2.02,glance))
+			return Vector3(calm,lerpf(.80,1.17,look),blend)
 	return Vector3(calm,calm,0.0)
 
 

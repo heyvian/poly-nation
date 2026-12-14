@@ -1907,12 +1907,12 @@ func _apply_sun() -> void:
 	sky.background_color = Color("#e9eee6")
 	if weather.drops != null:
 		weather.drops.transparency = .78 if framework else 0.0
-	# Keep the seated night view readable through the exposure change from the close rider to the site.
+	# Lift the ambient shadows in the seated night scene while keeping fixture output the same.
 	var seated_night := presentation.active and presentation.seated and darkness > .95
 	sky.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if cut or seated_night else Environment.AMBIENT_SOURCE_SKY
-	sky.ambient_light_color = Color("#485970") if seated_night else Color("#f4f1e8")
+	sky.ambient_light_color = Color("#63758d") if seated_night else Color("#f4f1e8")
 	if seated_night:
-		sky.ambient_light_energy *= 1.55
+		sky.ambient_light_energy *= 1.86
 	weather.visible = not cut
 	finishes.daylight(1.0-darkness)
 	live.get("swing",swing).lighting.set_darkness(0.0 if cut else darkness)

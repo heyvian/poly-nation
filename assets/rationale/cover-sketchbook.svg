@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 560" width="1100" height="560" role="img" aria-labelledby="title desc">
+  <title id="title">Poly Nation from the sketchbook</title>
+  <desc id="desc">Sex, Support and Safety overlap around a shared sanctuary. Beside the Venn diagram, a faceted shape gives each programme a face area proportional to its allocated floor area in Variation 609. The colour key gives the areas in square metres.</desc>
+  <metadata>{&quot;variation&quot;:609,&quot;actualArea&quot;:{&quot;rinse&quot;:4509.45368799875,&quot;love&quot;:5196.471223533538,&quot;fire&quot;:1173.8606319849255,&quot;day&quot;:444.4060710617551,&quot;senior&quot;:1327.714332987673}}</metadata>
+  <defs>
+    <pattern id="paper" width="19" height="23" patternUnits="userSpaceOnUse">
+      <path d="M2 4h.45m7 10h.45m7-9h.5" stroke="#877d69" opacity=".20" stroke-width=".75"/>
+    </pattern>
+    <pattern id="pencil-steep" width="5.5" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+      <path d="M1 0v13m2.9-12v5m-2.9 7v1" stroke="#263d34" opacity=".35" stroke-width=".62"/>
+    </pattern>
+    <pattern id="pencil-shallow" width="8" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(-25)">
+      <path d="M1 0v16m4.5-16v8m-1 4v4" stroke="#453b39" opacity=".28" stroke-width=".8"/>
+    </pattern>
+    <pattern id="pencil-cross" width="10" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(65)">
+      <path d="M1 0v13m4.5-10v8m-.5-11v1" stroke="#394e46" opacity=".27" stroke-width=".7"/>
+    </pattern>
+    <clipPath id="sex"><ellipse cx="215" cy="146" rx="109" ry="103"/></clipPath>
+    <clipPath id="support"><ellipse cx="144" cy="246" rx="104" ry="101"/></clipPath>
+    <clipPath id="safety"><ellipse cx="289" cy="245" rx="104" ry="102"/></clipPath>
+  </defs>
+  <rect width="1100" height="560" fill="#f4f1e7"/>
+  <rect width="1100" height="560" fill="url(#paper)"/>
+  <g font-family="DejaVu Sans, sans-serif" fill="#234038">
+    <text x="40" y="30" font-size="18" font-weight="700" letter-spacing=".45">What happens inside?</text>
+    <g fill-opacity=".58">
+      <ellipse cx="215" cy="146" rx="109" ry="103" fill="#dca3ac"/>
+      <ellipse cx="144" cy="246" rx="104" ry="101" fill="#b5c397"/>
+      <ellipse cx="289" cy="245" rx="104" ry="102" fill="#9ac1c8"/>
+    </g>
+    <g clip-path="url(#sex)">
+      <g clip-path="url(#support)">
+        <g clip-path="url(#safety)">
+          <rect x="185" y="148" width="102" height="124" fill="#f5e4a8"/>
+          <rect x="185" y="148" width="102" height="124" fill="url(#pencil-cross)"/>
+        </g>
+      </g>
+    </g>
+    <g fill="none" stroke-width="2">
+      <path d="M106 146c0-58 50-103 109-103 58 0 109 44 109 103 0 59-50 103-109 103-61 0-109-45-109-103Z" stroke="#a3626f"/>
+      <path d="M40 246c0-55 48-102 104-101 58 0 103 44 104 101 1 57-46 101-104 101-57 0-104-45-104-101Z" stroke="#6d815b"/>
+      <path d="M185 244c0-57 47-102 104-101 59 1 104 46 104 101 0 58-48 103-103 103-60 0-105-44-105-103Z" stroke="#4e7f87"/>
+      <path d="M111 128c11-46 59-80 109-80s91 36 103 85M47 259c6 46 42 78 92 83 36 3 78-19 97-52M198 217c17-39 50-68 93-68 46 0 82 31 94 67" stroke="#4c5e50" stroke-width=".85" opacity=".42"/>
+    </g>
+    <g text-anchor="middle">
+      <text x="215" y="124" font-size="36" font-weight="700">Sex</text>
+      <text x="215" y="148" font-size="18">Love Hotel</text>
+      <text x="111" y="251" font-size="29" font-weight="700">Support</text>
+      <text x="113" y="274" font-size="17">Senior Care</text>
+      <text x="113" y="294" font-size="17">Daycare</text>
+      <text x="325" y="251" font-size="29" font-weight="700">Safety</text>
+      <text x="325" y="275" font-size="16">Marine Firehall</text>
+    </g>
+    <path d="M216 210c-4 37-5 65-1 91s6 44 2 57m-6-7 6 7 7-7" fill="none" stroke="#4f7263" stroke-width="1.3" stroke-dasharray="4 4"/>
+    <text x="217" y="387" text-anchor="middle" font-size="26" font-weight="700">Sanctuary</text>
+    <text x="217" y="409" text-anchor="middle" font-size="17" fill="#526b60">Shared public ground</text>
+  </g>
+
+  <path d="M403 197c26-10 50-11 73-4m-8-7 8 7-9 3" fill="none" stroke="#6c8275" stroke-width="1.2"/>
+  <path d="m464 329 354 57 221-126M580 101l116-44 357 208M492 321l88-234" fill="none" stroke="#7e9181" stroke-width="1" stroke-dasharray="3 5" opacity=".46"/>
+  <path d="m482 335 338 50 199-111-192 107Z" fill="#769082" opacity=".12"/>
+  <g stroke-linejoin="round">
+    <polygon points="691.0000,207.0000 492.0000,321.0000 600.0000,106.0000" fill="#84b5c8" data-programme="rinse"/>
+    <polygon points="691.0000,207.0000 492.0000,321.0000 600.0000,106.0000" fill="#283832" opacity="0.19"/>
+    <polygon points="691.0000,207.0000 492.0000,321.0000 600.0000,106.0000" fill="url(#pencil-steep)" stroke="#29483e" stroke-width="1.75"/>
+    <polygon points="691.0000,207.0000 600.0000,106.0000 697.0000,71.0000" fill="#84b5c8" data-programme="rinse"/>
+    <polygon points="691.0000,207.0000 600.0000,106.0000 697.0000,71.0000" fill="#283832" opacity="0.02"/>
+    <polygon points="691.0000,207.0000 600.0000,106.0000 697.0000,71.0000" fill="url(#pencil-steep)" stroke="#29483e" stroke-width="1.75"/>
+    <polygon points="691.0000,207.0000 697.0000,71.0000 858.6715,163.8114" fill="#84b5c8" data-programme="rinse"/>
+    <polygon points="691.0000,207.0000 697.0000,71.0000 858.6715,163.8114" fill="url(#pencil-shallow)" stroke="#29483e" stroke-width="1.75"/>
+    <polygon points="691.0000,207.0000 858.6715,163.8114 981.8770,234.5405" fill="#d8947e" data-programme="fire"/>
+    <polygon points="691.0000,207.0000 858.6715,163.8114 981.8770,234.5405" fill="url(#pencil-shallow)" stroke="#29483e" stroke-width="1.75"/>
+    <polygon points="691.0000,207.0000 981.8770,234.5405 1021.0000,257.0000" fill="#e5c079" data-programme="day"/>
+    <polygon points="691.0000,207.0000 981.8770,234.5405 1021.0000,257.0000" fill="url(#pencil-shallow)" stroke="#29483e" stroke-width="1.75"/>
+    <polygon points="691.0000,207.0000 1021.0000,257.0000 1016.6510,259.5190" fill="#e5c079" data-programme="day"/>
+    <polygon points="691.0000,207.0000 1021.0000,257.0000 1016.6510,259.5190" fill="#283832" opacity="0.06"/>
+    <polygon points="691.0000,207.0000 1021.0000,257.0000 1016.6510,259.5190" fill="url(#pencil-cross)" stroke="#29483e" stroke-width="1.75"/>
+    <polygon points="691.0000,207.0000 1016.6510,259.5190 936.0663,306.1943" fill="#9fba87" data-programme="senior"/>
+    <polygon points="691.0000,207.0000 1016.6510,259.5190 936.0663,306.1943" fill="#283832" opacity="0.06"/>
+    <polygon points="691.0000,207.0000 1016.6510,259.5190 936.0663,306.1943" fill="url(#pencil-cross)" stroke="#29483e" stroke-width="1.75"/>
+    <polygon points="691.0000,207.0000 936.0663,306.1943 819.0000,374.0000" fill="#cc879f" data-programme="love"/>
+    <polygon points="691.0000,207.0000 936.0663,306.1943 819.0000,374.0000" fill="#283832" opacity="0.06"/>
+    <polygon points="691.0000,207.0000 936.0663,306.1943 819.0000,374.0000" fill="url(#pencil-cross)" stroke="#29483e" stroke-width="1.75"/>
+    <polygon points="691.0000,207.0000 819.0000,374.0000 492.0000,321.0000" fill="#cc879f" data-programme="love"/>
+    <polygon points="691.0000,207.0000 819.0000,374.0000 492.0000,321.0000" fill="#283832" opacity="0.13"/>
+    <polygon points="691.0000,207.0000 819.0000,374.0000 492.0000,321.0000" fill="url(#pencil-shallow)" stroke="#29483e" stroke-width="1.75"/>
+    <path d="M492 321 600 106 697 71 1021 257 819 374Z" fill="none" stroke="#273e35" stroke-width="3.0"/>
+    <path d="m486 315 109-207 102-40 317 187m-510 72 316 51 205-121" fill="none" stroke="#405f50" stroke-width="1" opacity=".55"/>
+    <circle cx="691" cy="207" r="3" fill="#253d33"/>
+  </g>
+  <path d="M40 439h1020" stroke="#9caea0" stroke-width="1"/>
+  <g font-family="DejaVu Sans, sans-serif" fill="#234038">
+    <text x="40" y="463" font-size="17" font-weight="700">Allocated floor area</text>
+    <text x="1060" y="463" font-size="15" text-anchor="end" fill="#526b60">Each face is drawn to scale · Variation 609</text>
+    <path d="M40 485h20l-4 13h-16Z" fill="#84b5c8" stroke="#476456" stroke-width="1.0"/>
+    <text x="68" y="496" font-size="17">Infinite Rinse</text>
+    <text x="68" y="526" font-size="25" font-weight="700">4,509 <tspan font-size="16" font-weight="400">m²</tspan></text>
+    <path d="M245 485h20l-4 13h-16Z" fill="#cc879f" stroke="#476456" stroke-width="1.0"/>
+    <text x="273" y="496" font-size="17">Love Hotel</text>
+    <text x="273" y="526" font-size="25" font-weight="700">5,196 <tspan font-size="16" font-weight="400">m²</tspan></text>
+    <path d="M450 485h20l-4 13h-16Z" fill="#d8947e" stroke="#476456" stroke-width="1.0"/>
+    <text x="478" y="496" font-size="17">Marine Firehall</text>
+    <text x="478" y="526" font-size="25" font-weight="700">1,174 <tspan font-size="16" font-weight="400">m²</tspan></text>
+    <path d="M655 485h20l-4 13h-16Z" fill="#e5c079" stroke="#476456" stroke-width="1.0"/>
+    <text x="683" y="496" font-size="17">Daycare</text>
+    <text x="683" y="526" font-size="25" font-weight="700">444 <tspan font-size="16" font-weight="400">m²</tspan></text>
+    <path d="M860 485h20l-4 13h-16Z" fill="#9fba87" stroke="#476456" stroke-width="1.0"/>
+    <text x="888" y="496" font-size="17">Senior Care</text>
+    <text x="888" y="526" font-size="25" font-weight="700">1,328 <tspan font-size="16" font-weight="400">m²</tspan></text>
+  </g>
+</svg>
