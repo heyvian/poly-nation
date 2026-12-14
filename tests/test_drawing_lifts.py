@@ -1,4 +1,4 @@
-"""Check shaft continuity and visible, staggered cabins in building section output."""
+"""Check continuous shafts and cabins at and between landings in building sections."""
 
 import os
 import shutil
@@ -17,6 +17,27 @@ def export_svg(page):
     with page.expect_download() as download:
         page.locator('#exportDrawing').click()
     return Path(download.value.path()).read_text()
+
+
+def lift_geometry(page, source):
+    expect(page.locator('#exportDrawing')).to_be_enabled(timeout=70_000)
+    geometry = page.evaluate('''() => {
+      const {cabins,shafts,frameNames,leafNames,landings,stopLevels,projection} = liftTest;
+      return {cabins:cabins.map(({name,bottom,top})=>({name,bottom,top})),
+        shafts,frameNames,leafNames,landings,stopLevels,projection};
+    }''')
+    assert sorted(cab['name'] for cab in geometry['cabins']) == ['0','1'], (source, geometry['cabins'])
+    cabins = {cab['name']: cab for cab in geometry['cabins']}
+    lower_stops = sorted(stop['base'] for stop in geometry['stopLevels'] if stop['bank'] == '0')
+    upper_stops = sorted(stop['base'] for stop in geometry['stopLevels'] if stop['bank'] == '1')
+    lower_landing = lower_stops[len(lower_stops)//4]
+    next_stop = len(upper_stops)*3//4
+    before, after = upper_stops[next_stop-1:next_stop+1]
+    lower, upper = cabins['0'], cabins['1']
+    assert abs(lower['bottom'] + .13 - lower_landing) < 1e-6, (source, lower, lower_landing)
+    assert before < upper['bottom'] < upper['top'] < after, (source, upper, before, after)
+    assert abs((upper['bottom'] + upper['top'])/2 - (before + after)/2) < 1e-6, (source, upper, before, after)
+    return geometry
 
 
 def cabin_pixels(page, with_cabins, without_cabins, projection):
@@ -86,8 +107,8 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         if (liftTest.showCabins) {
           liftTest.cabins = mesh.groups.flatMap(({layer,name},i)=>{
             if (layer !== 'Assembly_Core_Lift_Cab') return [];
-            const vertices = solidPoints(mesh,i);
-            return [{name,vertices,floor:Math.min(...vertices.map(point=>point[1]))+.13}];
+            const vertices = solidPoints(mesh,i), elevations = vertices.map(point=>point[1]);
+            return [{name,vertices,bottom:Math.min(...elevations),top:Math.max(...elevations)}];
           });
           liftTest.shafts = mesh.groups.flatMap(({layer,name},i)=>{
             if (layer !== 'Assembly_Core_Lift_Shaft') return [];
@@ -120,16 +141,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       $('openDrawings').click();
     }''')
     export = page.locator('#exportDrawing')
-    expect(export).to_be_enabled(timeout=70_000)
-    geometry = page.evaluate('''() => {
-      const {cabins,shafts,frameNames,leafNames,landings,stopLevels,projection} = liftTest;
-      return {cabins:cabins.map(({name,floor})=>({name,floor})),shafts,frameNames,leafNames,landings,stopLevels,projection};
-    }''')
-    assert sorted(cab['name'] for cab in geometry['cabins']) == ['0', '1'], geometry['cabins']
-    assert abs(geometry['cabins'][0]['floor'] - geometry['cabins'][1]['floor']) > 3, geometry['cabins']
-    for cabin in geometry['cabins']:
-        assert any(stop['bank'] == cabin['name'] and abs(stop['base'] - cabin['floor']) < .02
-                   for stop in geometry['stopLevels']), cabin
+    geometry = lift_geometry(page, 'Build')
     assert sorted(shaft['name'] for shaft in geometry['shafts']) == ['0','1'], geometry['shafts']
     assert all(not shaft['junctionFaces'] for shaft in geometry['shafts']), geometry['shafts']
     assert set(geometry['landings']) <= set(geometry['frameNames']), geometry['frameNames']
@@ -153,6 +165,10 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
                                            ('print',printed,empty_vector)]:
         differences = cabin_pixels(page, with_cabs, without_cabs, geometry['projection'])
         assert len(differences) == 2 and all(bank['changed'] >= 12 for bank in differences), (label,differences)
+    page.evaluate('liftTest.showCabins = true')
+    page.locator('#drawingViewTab').click()
+    page.locator('#drawingSource').select_option('massing')
+    lift_geometry(page, 'Massing')
     assert not errors, errors
     browser.close()
-    print('Verified continuous lift shafts, landing doors, and two cabins visible in preview, SVG, and print.')
+    print('Verified lift shafts and landing doors, one cabin between floors in both drawing sources, and SVG/print parity.')

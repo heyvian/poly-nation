@@ -2,6 +2,7 @@
 
 const CORE_LIFT_WALL = 0.30;
 const CORE_LIFT_CAB_CLEARANCE = 0.02;
+const CORE_LIFT_CAB_HEIGHT = 2.38;
 const CORE_LIFT_DOOR_HEAD = 2.22;
 
 // Lift entrances use the corridor-facing side of each reserved bay. Cab dimensions
@@ -121,7 +122,7 @@ function drawCoreLiftCab(mesh, lift) {
   const { q, radius, depth, width, base, window, opening } = lift, { point } = craneFrame(mesh, q.end),
     floor = rgb('#ab9a80'), lining = rgb('#a9b6ae'), trim = rgb('#4d665d'), sillMetal = rgb('#a6aaa0'),
     leaf = rgb('#83958c'), glass = rgb('#c9dfd8'), lamp = rgb('#f1d5a2'),
-    height = 2.38, doorHead = CORE_LIFT_DOOR_HEAD, bodyDepth = depth - 0.08,
+    height = CORE_LIFT_CAB_HEIGHT, doorHead = CORE_LIFT_DOOR_HEAD, bodyDepth = depth - 0.08,
     light = point(radius, window.along, base + height - .065);
   const panel = (offset, along, bottom, span, h, thickness, color) => {
     const [x, y, z] = point(radius + offset, along, base + bottom);
@@ -188,10 +189,12 @@ function drawCoreLiftCabs(mesh, stops, stagger) {
     banks.get(bank).push(lift);
   }
   for (const [bank, landings] of banks) {
-    // Static sections show the two cars at different served landings. Live cabs
-    // start at the first landing, which is also the datum used by their bindings.
+    // Live cabs start at the first landing, the datum used by their bindings.
+    // In drawings, centre the upper car body between two served landings.
     const index = stagger ? Math.floor(landings.length * (bank === 0 ? 0.25 : 0.75)) : 0;
-    drawCoreLiftCab(mesh, landings[index]);
+    const lift = landings[index], previous = bank === 1 && landings[index - 1],
+      base = previous ? (previous.base + lift.base - CORE_LIFT_CAB_HEIGHT) / 2 : lift.base;
+    drawCoreLiftCab(mesh, { ...lift, base });
   }
 }
 

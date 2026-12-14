@@ -1,5 +1,9 @@
 # Changelog
 
+## Lift car between floors in drawings
+
+- Centre the upper lift car between adjacent landings in model-based drawings. Show the lower car at its landing.
+
 ## Lift walls in lengthwise sections
 
 - Hatch broad cuts along a lift shaft wall lightly so the entire shaft profile does not read as a solid black column. Narrow shaft-wall cuts keep the shared structural poché.
