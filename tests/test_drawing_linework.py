@@ -1,9 +1,10 @@
 """Check joined SVG strokes and hidden lines in the projected drawing."""
 import os
 import shutil
+from datetime import datetime, timezone
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 from browser_fixture import serve_lab
 
@@ -12,10 +13,10 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     browser = playwright.chromium.launch(
         executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'), args=['--disable-webgl']
     )
-    page = browser.new_page()
+    page = browser.new_page(viewport={'width': 1440, 'height': 960}, timezone_id='America/Edmonton')
     page.add_init_script('window.polyNationSceneBake = true')
     page.goto(url)
-    page.evaluate('''() => {
+    page.evaluate(r'''() => {
       const check = (condition, message) => { if (!condition) throw Error(message); };
       function draw({ pieces = 1, cover = 0, scale = 50 } = {}) {
         // A shallow viewing angle makes this face a poor match for its neighbour's
@@ -69,6 +70,61 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       for (let y=7; y<12; y++) for (let x=7; x<12; x++) pixels.set([0,0,0,0], (y*size+x)*4);
       const holed = traceDrawingFills(pixels,size,size,1).map(({d}) => new Path2D(d));
       check(holed.every(path => !canvas.isPointInPath(path,9.2,9.75)), 'A transparent opening must stay open');
+
+      const width = 48, slope = .43, intercept = 12.15, end = x => x*slope+intercept,
+        field = new Uint8ClampedArray(width*width*4), depth = new Float32Array(width*width).fill(-Infinity),
+        visibility = drawingFillFaceIndex(width,width),
+        drawPlane = (points,color) => rasterDrawingPolygon(depth,width,width,points,field,color,
+          null,0,null,1,null,visibility),
+        left = [4,end(4),1], right = [44,end(44),1];
+      drawPlane([[0,0,0],[width,0,0],[width,width,0],[0,width,0]],[240,240,230]);
+      drawPlane([left,right,[44,45,1],[4,45,1]],[70,103,81]);
+      const surfaces = traceDrawingFills(field,width,width,1,visibility);
+      check(surfaces.length === 2,'The background and steel should remain independently editable');
+      const steel = new Path2D(surfaces.find(({fill}) => fill === '#466751').d);
+      for (let x=10; x<38; x+=.31) {
+        check(!canvas.isPointInPath(steel,x,end(x)-.12) && canvas.isPointInPath(steel,x,end(x)+.12),
+          'The diagonal fill retained a raster step');
+      }
     }''')
+    page.clock.set_fixed_time(datetime(2026, 12, 14, 16, 37, 24, tzinfo=timezone.utc))
+    local_time = page.evaluate("new Date().toTimeString().slice(0,8).replaceAll(':','-')")
+    stamp = f'_2026-12-14_{local_time}'
+    page.evaluate('''() => {
+      window.print = () => { window.printedDrawing = document.title; };
+      $('openDrawings').click();
+    }''')
+    sheet = page.locator('#drawingSheet')
+    orbit = page.locator('#drawingOrbitCanvas')
+    export = page.locator('#exportDrawing')
+    expect(export).to_be_enabled(timeout=60000)
+    sheet.dblclick()
+    expect(orbit).to_be_visible()
+    expect(export).to_be_disabled()
+    expect(page.get_by_role('button', name='Apply view')).to_be_enabled(timeout=30000)
+    page.wait_for_function("$('drawingOrbitCanvas').width > 10")
+    orbit.press('Escape')
+    expect(orbit).to_be_hidden()
+    expect(export).to_be_enabled()
+    assert not page.evaluate('openDrawingWorkspace.exportDesign().settings.orbitCamera')
+
+    page.get_by_role('button', name='Orbit view').click()
+    expect(page.get_by_role('button', name='Apply view')).to_be_enabled(timeout=30000)
+    bounds = orbit.bounding_box()
+    x, y = bounds['x']+bounds['width']/2, bounds['y']+bounds['height']/2
+    page.mouse.move(x,y)
+    page.mouse.down()
+    page.mouse.move(x+54,y+31,steps=4)
+    page.mouse.up()
+    page.mouse.wheel(0,-140)
+    page.get_by_role('button', name='Apply view').click()
+    expect(export).to_be_enabled(timeout=60000)
+    assert page.evaluate('openDrawingWorkspace.exportDesign().settings.orbitCamera.el > .7')
+    assert page.evaluate('openDrawingWorkspace.exportDesign().settings.placement.modelAnchor.length === 3')
+    with page.expect_download() as downloaded:
+        export.click()
+    assert downloaded.value.suggested_filename.endswith(stamp + '.svg'), downloaded.value.suggested_filename
+    page.get_by_role('button', name='Print / PDF').click()
+    assert page.evaluate('window.printedDrawing').endswith(stamp)
     browser.close()
-    print('Verified connected SVG strokes, hidden-line gaps, and adjoining vector fill contours.')
+    print('Verified joined strokes, geometry-aligned fills, in-sheet orbit and timestamped drawing files.')

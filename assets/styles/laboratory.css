@@ -882,6 +882,10 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  box-shadow: 0 1px 5px #304c3730;
 }
 .drawing-sheet { cursor: grab; touch-action: none; }
+.drawing-preview-surface { position: relative; }
+.drawing-orbit-canvas { position: absolute; cursor: grab; touch-action: none; background: var(--paper, #fff); }
+.drawing-orbit-canvas[data-dragging=true] { cursor: grabbing; }
+.drawing-orbit-canvas:focus-visible { outline: 2px solid var(--accent); }
 .drawing-sheet[data-dragging=true] { cursor: grabbing; }
 .drawing-sheet[data-placing=true] { cursor: crosshair; }
 .drawing-sheet:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }

@@ -617,7 +617,57 @@ function simplifyDrawingFillLoop(points, junctions, stride) {
   return output.length >= 3 ? output : points;
 }
 
-function traceDrawingFills(pixels, width, height, resolution) {
+function drawingFillFaceIndex(width, height) {
+  const owners = new Uint32Array(width * height), faces = [null];
+  return { owners, add: (a,b,c) => faces.push({a,b,c})-1, faceAt: id => faces[id] };
+}
+
+function alignDrawingFillCorner(point, stride, height, colors, resolution, { owners, faceAt }) {
+  const column = point % stride, row = Math.floor(point / stride), width = stride - 1,
+    x = column / resolution, y = row / resolution, half = .5 / resolution;
+  if (!row || !column || row === height || column === width) return [x,y];
+  const pixel = row * width + column,
+    around = [pixel-width-1,pixel-width,pixel,pixel-1], labels = around.map(i => colors[i]),
+    first = labels[0], second = labels.find(label => label !== first);
+  // Keep the endpoints of colour junctions fixed so adjoining paths use the same corner.
+  if (second === undefined || labels.some(label => label !== first && label !== second)) return [x,y];
+  const ox = [-half,half,half,-half], oy = [-half,-half,half,half];
+  const limit = (.8/resolution) ** 2;
+  let result = [x,y], best = limit, front = -Infinity;
+  const tried = new Set();
+  function tryFace(id) {
+    if (tried.has(id)) return;
+    tried.add(id);
+    const face = faceAt(id);
+    if (!face) return;
+    for (const [a,b] of [[face.a,face.b],[face.b,face.c],[face.c,face.a]]) {
+      const dx = b[0]-a[0], dy = b[1]-a[1], length = dx*dx+dy*dy;
+      if (length < 1e-10) continue;
+      const t = clamp(((x-a[0])*dx+(y-a[1])*dy)/length,0,1),
+        px = a[0]+t*dx, py = a[1]+t*dy, depth = a[2]+t*(b[2]-a[2]), distance = (x-px)**2+(y-py)**2;
+      if (distance >= limit || depth < front-1e-5 || depth <= front+1e-5 && distance >= best) continue;
+      const sides = labels.map((label,i) => (label === first ? 1 : -1) *
+        (dx*(y+oy[i]-a[1])-dy*(x+ox[i]-a[0])));
+      if (sides.some(side => side > 1e-7) && sides.some(side => side < -1e-7)) continue;
+      result = [px,py];
+      best = distance;
+      front = depth;
+    }
+  }
+  for (const i of around) tryFace(owners[i]);
+  if (result[0] === x && result[1] === y) {
+    // The four samples can all miss the triangle on one side of a surface's
+    // internal tessellation edge. Check the surrounding ring for that face.
+    for (let r = Math.max(0,row-2); r < Math.min(height,row+2); r++)
+      for (let c = Math.max(0,column-2); c < Math.min(width,column+2); c++) {
+        const i = r*width+c;
+        if (colors[i] === first || colors[i] === second) tryFace(owners[i]);
+      }
+  }
+  return result;
+}
+
+function traceDrawingFills(pixels, width, height, resolution, visibility) {
   const stride = width + 1,
     steps = [1, stride, -1, -stride],
     size = width * height,
@@ -645,8 +695,15 @@ function traceDrawingFills(pixels, width, height, resolution) {
     const at = y * width + x;
     return colors[at] === color && (edges[at] & (1 << direction)) ? at : -1;
   }
-  const coordinate = value => Math.round(value / resolution * 100) / 100,
-    position = point => `${coordinate(point % stride)} ${coordinate(Math.floor(point / stride))}`;
+  const aligned = !singleColour && visibility && new Map(), coordinate = value => Math.round(value * 100) / 100;
+  function position(point) {
+    if (!aligned) return `${coordinate((point % stride) / resolution)} ${coordinate(Math.floor(point / stride) / resolution)}`;
+    if (!aligned.has(point)) {
+      const [x,y] = alignDrawingFillCorner(point,stride,height,colors,resolution,visibility);
+      aligned.set(point,`${coordinate(x)} ${coordinate(y)}`);
+    }
+    return aligned.get(point);
+  }
   function adjoiningColour(pixel, direction) {
     if (direction === 0) return pixel < width ? 0 : colors[pixel - width];
     if (direction === 1) return pixel % width === width - 1 ? 0 : colors[pixel + 1];
@@ -792,6 +849,8 @@ function drawingExportFills(
     pixels = new Uint8ClampedArray(columns * rows * 4),
     wash = drawingWashLayers(pixels, washStyles),
     base = wash?.base ?? { pixels, depth: new Float32Array(columns * rows).fill(-Infinity) },
+    visibleDepth = wash ? new Float32Array(columns * rows).fill(-Infinity) : base.depth,
+    visibility = drawingFillFaceIndex(columns,rows),
     projected = points.map(point => [
       originX + dot(point, basis.right) * scale,
       originY - dot(point, basis.up) * scale,
@@ -805,11 +864,11 @@ function drawingExportFills(
     if (!target) continue;
     const polygon = trimDrawingFace(readDrawingTriangle(face, projected, triangle), clips);
     if (polygon.length >= 3)
-      rasterDrawingPolygon(target.depth, columns, rows, projectView ? polygon.map(projectView) : polygon, target.pixels,
-        drawingFaceColor(face, sun, washLightness), null, 0, null, resolution);
+      rasterDrawingPolygon(visibleDepth, columns, rows, projectView ? polygon.map(projectView) : polygon, target.pixels,
+        drawingFaceColor(face, sun, washLightness), null, 0, null, resolution, wash ? target.depth : null, visibility);
   }
   if (wash) compositeDrawingWash(wash);
-  return traceDrawingFills(pixels, columns, rows, resolution);
+  return traceDrawingFills(pixels, columns, rows, resolution, visibility);
 }
 
 const DRAWING_SCALES = [25, 50, 100, 200, 250, 500, 1000, 2000, 2500, 5000];
@@ -1226,7 +1285,7 @@ function drawingInkVisibility(width, height, raster) {
       minY = a[1] + Math.min(0, by, cy), maxY = a[1] + Math.max(0, by, cy),
       [left, right] = tileRange(minX, maxX, columns), [top, bottom] = tileRange(minY, maxY, rows);
     if (left > right || top > bottom) return 0;
-    const face = { a, minX, maxX, minY, maxY, ux: cy / area, uy: -cx / area, vx: -by / area, vy: bx / area,
+    const face = { a, b, c, minX, maxX, minY, maxY, ux: cy / area, uy: -cx / area, vx: -by / area, vy: bx / area,
       zu: b[2] - a[2], zv: c[2] - a[2], near: Math.max(a[2], b[2], c[2]), pass: 0 };
     for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++)
       (tiles[y * columns + x] ??= []).push(face);
@@ -1301,7 +1360,7 @@ function drawingInkVisibility(width, height, raster) {
     }
     return hidden.sort((a, b) => a[0] - b[0]);
   }
-  return { owners, add, hiddenIntervals };
+  return { owners, add, faceAt: id => faces[id], hiddenIntervals };
 }
 
 // Only join connected, equal-pen strokes. Keep junctions and distinct depths
@@ -1477,6 +1536,7 @@ function renderDrawing(
       { x:-dockPlane.x, y:-dockPlane.y, z:-dockPlane.z, level:-dockPlane.level }],
     foregroundPaint = paint && foregroundClips && buildingOpacity > 0 && new ImageData(columns, rows),
     foregroundDepth = foregroundPaint && new Float32Array(depth.length).fill(-Infinity),
+    foregroundVisibility = foregroundPaint && drawingFillFaceIndex(columns,rows),
     foregroundInk = [];
   const capSegments = cutFill ? clips.map(() => new Map()) : [],
     liftWallCuts = capSegments.map((_, i) => Math.abs(planes[i].normal[1]) < 1e-7 &&
@@ -1628,7 +1688,7 @@ function renderDrawing(
       const exposed = trimDrawingFace(triangle,foregroundClips);
       if (exposed.length >= 3)
         rasterDrawingPolygon(foregroundDepth, columns, rows, exposed.map(projectView),
-          foregroundPaint.data, drawingFaceColor(face, sun, washLightness), null, 0, null, resolution);
+          foregroundPaint.data, drawingFaceColor(face, sun, washLightness), null, 0, null, resolution, null, foregroundVisibility);
     }
     const styledCut = (role === 'context' || role === 'facade') && (detailPens[role] || inheritedRoles.has(role)),
       caps = detailCaps[role] ?? capSegments;
@@ -2014,9 +2074,9 @@ function renderDrawing(
       )
     : '';
   if (washLayers) compositeDrawingWash(washLayers);
-  const colourFills = paint ? traceDrawingFills(paint.data, columns, rows, resolution) : [],
+  const colourFills = paint ? traceDrawingFills(paint.data, columns, rows, resolution, inkVisibility) : [],
     foregroundFills = foregroundPaint
-      ? traceDrawingFills(foregroundPaint.data, columns, rows, resolution).map(fill => ({ ...fill,
+      ? traceDrawingFills(foregroundPaint.data, columns, rows, resolution, foregroundVisibility).map(fill => ({ ...fill,
           opacity: fill.opacity * buildingOpacity / 100 }))
       : [];
   const joinInk = strokes => joinedDrawingInk(strokes, coordinate);

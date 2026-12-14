@@ -6,7 +6,7 @@
 /* Keep inactive views out of the layout, including with a cached app stylesheet. */
 .drawing-workspace[hidden], .live-project-views > [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="assets/styles/laboratory.css?v=drawing-workspace-pens-and-layers">
+<link rel="stylesheet" href="assets/styles/laboratory.css?v=drawing-orbit">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=atrium-stacked">
 <link rel="stylesheet" href="assets/styles/climate.css?v=workspace-groups"><link rel="stylesheet" href="assets/styles/print-kit.css?v=workspace-groups"></head><body>
 <div id="appWorking" class="app-working" hidden>
@@ -1110,6 +1110,8 @@
     </button>
    </div>
    <div class="drawing-toolbar">
+    <button type="button" id="orbitDrawing" disabled>Orbit view</button>
+    <button type="button" id="cancelDrawingOrbit" hidden>Cancel</button>
     <button type="button" id="exportDrawing" disabled>Export SVG</button>
     <button type="button" class="primary" id="printDrawing" disabled>Print / PDF</button>
     <button type="button" id="printFloorSet" hidden>Print floor set</button>
@@ -1125,6 +1127,7 @@
   <div id="drawingPaperFrame" class="drawing-paper">
    <div class="drawing-preview-surface">
     <svg id="drawingSheet" class="drawing-sheet" role="group" tabindex="0" aria-describedby="drawingStatus" aria-label="Drawing preview" xmlns="http://www.w3.org/2000/svg"></svg>
+    <canvas id="drawingOrbitCanvas" class="drawing-orbit-canvas" tabindex="0" aria-label="Orbit preview of the drawing" aria-describedby="drawingStatus" hidden></canvas>
    </div>
   </div>
   <div class="drawing-stage-footer">
@@ -1944,7 +1947,8 @@
 <script defer src="src/shared-presentation.js"></script>
 <script defer src="src/rationale.js?v=placement-flow"></script>
 <script defer src="src/rationale-presentation.js?v=swing-shadow-fill"></script>
-<script defer src="src/drawings.js?v=technical-vectors"></script>
+<script defer src="src/drawing-orbit.js"></script>
+<script defer src="src/drawings.js?v=orbit-and-timestamps"></script>
 <script defer src="src/build.js?v=raised-inner-roof-rail"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/site/calgary-bow-near.js?v=connected-reaches"></script>

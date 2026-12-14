@@ -1,5 +1,10 @@
 # Changelog
 
+## Drawing orbit and colour edges
+
+- Double-click a single drawing to orbit within the sheet, then apply the new framing or cancel. Append the local date and time to SVG exports and suggested PDF names.
+- Align sampled fill boundaries with the projected faces so diagonal members keep crisp colour edges in the preview, SVG and PDF.
+
 ## Studio frame pacing, gantry and bridge decks
 
 - Use a 60 fps default, keep visible windows animating when another app has focus, and show measured fps and physics time in View → Rendering. Use fixed-width live sun shadows to reduce shimmer around moving steelwork.

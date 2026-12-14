@@ -20,7 +20,9 @@ Choose a drawing or document set in the top bar, where you can also switch the r
 | Programme, circulation, structure and crane | Layout and selected study options | Any format. The document fits its composed panels proportionally to the paper. |
 | Phase 3 | Evidence and manual packet generation | Any format. The packet uses its A0 composition and updates numerical scales when fitted to different paper. |
 
-Saved views include the projection, cuts, crop, paper and current document options. They travel with the project JSON and use the current project pen palette when recalled. SVG downloads and suggested PDF names include a short view description and the saved name when present.
+Saved views include the projection, cuts, crop, paper and current document options. They travel with the project JSON and use the current project pen palette when recalled. SVG downloads and suggested PDF names include a short view description, the saved name when present, and the local date and time of export.
+
+Double-click a single drawing or choose **Orbit view** to navigate in the sheet. Drag to orbit, Shift-drag to pan, and scroll to zoom. Double-click the model to set the orbit centre. **Apply view** redraws the sheet from the new framing. **Cancel** or Escape returns to the original view.
 
 Use **Cuts → Add vertical cut** for a section or **Add horizontal cut** for a floor plan. Select a plane to edit it. Every plane in the list clips the final drawing. Use **Position in plan** to move a vertical cut or turn it with the arc, or **Position in elevation** to set a floor cut's height. The positioning view shows the uncut model and holds its framing while you move the handles. **Return to sheet** keeps the prior projection, scale and crop. **View section** or **View cut plan** aligns the output with the selected plane.
 
@@ -32,7 +34,7 @@ In Project 609, **189° / 0.0 m** cuts through both lift shafts, the mast centre
 
 The pen table in **Pens &amp; fills** shows a stroke sample, width, colour and opacity for each project pen. Technical studies map their assigned line roles to these pens. Schematic vector figures use them as relative adjustments to their authored strokes. Colour options accept a hex value and provide seven grayscale presets. Photographs and archived raster artwork retain their original appearance.
 
-Choose **Technical linework** for the visible model edges, silhouettes and section cuts. Edges that meet in the model and share a pen form connected SVG paths in the preview, SVG and PDF. Colour modes trace the visible colours into filled vector paths. Shared colour boundaries simplify together to reduce steps and preserve adjoining fills and openings.
+Choose **Technical linework** for the visible model edges, silhouettes and section cuts. Edges that meet in the model and share a pen form connected SVG paths in the preview, SVG and PDF. Colour modes trace visible regions into filled vector paths. Shared boundaries simplify together and align to the projected faces where they separate the same colours, preserving adjoining fills and openings.
 
 **Layers → Building and site** gives each group independent line and fill sliders. At 100%, both use their full material colours and project pens, with any category overrides applied. **Building focus** sets site lines to 25% and fills to 35%. **Hide site** sets both to zero, including the site ground, water and canal lining. **Overall colour and texture** fades material colours and finish marks together. Preview, SVG and PDF use the same values. **Reset styles** restores colour, pens, opacity, rendering and section fills while preserving the current drawing setup and saved views.
 

@@ -8,6 +8,7 @@ const openDrawingWorkspace = (() => {
     status = $('drawingStatus'),
     exportButton = $('exportDrawing'),
     printButton = $('printDrawing'),
+    orbitButton = $('orbitDrawing'), orbitCanvas = $('drawingOrbitCanvas'), orbitCancel = $('cancelDrawingOrbit'),
     generatePhase3Button = $('generatePhase3Packet'),
     moduleExport = $('exportModuleDrawing'),
     inspectorToggle = $('drawingInspectorToggle'),
@@ -245,6 +246,7 @@ const openDrawingWorkspace = (() => {
     planeEditor = null,
     drag = null,
     planeDrag = null,
+    orbitSession = null,
     previewZoom = 1,
     interrupted = false;
   try {
@@ -288,6 +290,8 @@ const openDrawingWorkspace = (() => {
           : saved.view === 'side'
             ? 315
             : 225,
+        orbitCamera: Number.isFinite(saved.orbitCamera?.az) && Number.isFinite(saved.orbitCamera?.el)
+          ? { az:mod(saved.orbitCamera.az,TAU), el:clamp(saved.orbitCamera.el,-Math.PI/2,Math.PI/2) } : null,
         source: saved.source === 'build' ? 'build' : 'massing',
         craneRunway: Object.hasOwn(CRANE_RUNWAYS, saved.craneRunway) ? saved.craneRunway : 'design',
         craneBearing: Number.isFinite(saved.craneBearing) ? clamp(Math.round(saved.craneBearing), 0, 359) : null,
@@ -333,7 +337,8 @@ const openDrawingWorkspace = (() => {
         savedViews: Array.isArray(saved.savedViews) ? saved.savedViews.filter(view =>
           typeof view?.name === 'string' && view.name.trim() && Array.isArray(view.view?.planes)) : [],
         savedViewName: typeof saved.savedViewName === 'string' ? saved.savedViewName : '',
-        scale: selectableScales.includes(Number(saved.scale)) ? String(saved.scale) : 'auto',
+        scale: Number.isInteger(Number(saved.scale)) && Number(saved.scale) >= 10 && Number(saved.scale) <= 5000
+          ? String(saved.scale) : 'auto',
         mode: ['linework', 'program', 'material', 'combined'].includes(saved.mode)
           ? saved.mode
           : 'linework',
@@ -348,6 +353,8 @@ const openDrawingWorkspace = (() => {
           ground: saved.placement?.ground === true,
           ...(saved.placement?.mastCenter === true && {mastCenter:true}),
           modelUnits: saved.placement?.modelUnits === true,
+          ...(Array.isArray(saved.placement?.modelAnchor) && saved.placement.modelAnchor.length === 3 && saved.placement.modelAnchor.every(Number.isFinite) &&
+            { modelAnchor:saved.placement.modelAnchor.slice() }),
           ...(Number.isFinite(saved.placement?.planCenter?.x) && Number.isFinite(saved.placement?.planCenter?.y) &&
             {planCenter:{x:saved.placement.planCenter.x,y:saved.placement.planCenter.y}})
         },
@@ -469,6 +476,13 @@ const openDrawingWorkspace = (() => {
       .filter(part=>part != null && part !== '').join('-').normalize('NFKD').replace(/\p{Mark}/gu,'').toLowerCase()
       .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
   }
+  function drawingTimestamp() {
+    const now = new Date(), pad = value => String(value).padStart(2,'0');
+    return `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+  }
+  function downloadDrawingSVG(drawing, filename) {
+    downloadBlob(new XMLSerializer().serializeToString(drawing),'image/svg+xml',`${filename}_${drawingTimestamp()}.svg`);
+  }
   const fileCoordinate = value => (value < -0.005 ? 'm' : '')+Math.abs(value).toFixed(2).replace('.', 'p');
   function sheetScale(sheets) {
     const scales = new Set(sheets.flatMap(page=>[...page.querySelectorAll('[data-scale-ratio]')]
@@ -480,7 +494,7 @@ const openDrawingWorkspace = (() => {
       orientation = compassPoints[settings.azimuth], detail = CONNECTION_DETAIL_TITLES[settings.detail];
     let parts;
     if (detail) parts = ['detail',detail];
-    else if (settings.view === 'axo') parts = ['axo',orientation];
+    else if (settings.view === 'axo') parts = ['axo',settings.orbitCamera ? 'orbit' : orientation];
     else if (settings.view === 'elevation') {
       parts = ['elevation',compassPoints[Math.round(settings.elevation/45)%8],
         settings.elevation%45 ? settings.elevation+'deg' : ''];
@@ -584,6 +598,7 @@ const openDrawingWorkspace = (() => {
     }
     sheet.style.setProperty('--drawing-paper-width', width + 'in');
     sheet.style.setProperty('--drawing-paper-height', height + 'in');
+    if (orbitSession) resizeDrawingOrbit(orbitSession);
     drawPlaneGumball();
   }
   function setPreviewZoom(zoom) {
@@ -727,6 +742,7 @@ const openDrawingWorkspace = (() => {
       if (plane.axis === 'horizontal') return { az: -Math.PI / 2, el: plane.flip ? -top : top };
       return { az: (planeAngle(plane) * Math.PI) / 180 + (plane.flip ? Math.PI : 0), el: 0 };
     }
+    if (view === 'axo' && settings.orbitCamera) return settings.orbitCamera;
     // Plan north is world +Z. Moving clockwise on the compass follows the plan axes.
     return { az: Math.PI / 2 + (settings.azimuth * Math.PI) / 4, el: 0.57 };
   }
@@ -748,7 +764,10 @@ const openDrawingWorkspace = (() => {
   }
   addCompassButtons(compass, 'View from ', (index) => {
     if (settings.view === 'elevation') settings.elevation = index * 45;
-    else settings.azimuth = index;
+    else {
+      settings.azimuth = index;
+      settings.orbitCamera = null;
+    }
     syncCompass();
   });
   addCompassButtons(lobbyCompass, 'Lobby view from ', (index) => {
@@ -780,7 +799,7 @@ const openDrawingWorkspace = (() => {
         'aria-pressed',
         String(
           Number(button.dataset.azimuth) ===
-            (elevation ? settings.elevation / 45 : settings.azimuth)
+            (elevation ? settings.elevation / 45 : settings.orbitCamera ? -1 : settings.azimuth)
         )
       );
     $('drawingPlanSheetField').hidden = $('printFloorSet').hidden =
@@ -2047,7 +2066,7 @@ const openDrawingWorkspace = (() => {
     tile.setAttribute('aria-label', title + ' · ' + subtitle);
     return { tile,denominator:frame.denominator,vector:()=>vectorFloorPage(paper,frame,title+' · '+subtitle,tile),
       filename:()=>drawingFileName(['module-plan',firehall ? 'firehall-roof' : 'level-'+(f+1),
-        'bay-'+(selected.j+1)],frame.denominator,model.seed)+'.svg' };
+        'bay-'+(selected.j+1)],frame.denominator,model.seed) };
   }
 
   function prepareModuleFloorSet(model,slots,balconies,paper) {
@@ -2145,7 +2164,7 @@ const openDrawingWorkspace = (() => {
     tile.setAttribute('role','img');
     tile.setAttribute('aria-label',title);
     return {tile,denominator,vector:()=>tile.cloneNode(true),
-      filename:()=>drawingFileName(['module-plans',moduleFloorName(floor,model)],denominator,model.seed)+'.svg' };
+      filename:()=>drawingFileName(['module-plans',moduleFloorName(floor,model)],denominator,model.seed) };
   }
 
   function modulePlanAnnotations(frame,plan,foot,angle,chassis,firehall) {
@@ -2273,7 +2292,7 @@ const openDrawingWorkspace = (() => {
         frame.depth = null;
         if (roomLabels.hasChildNodes()) area.append(roomLabels);
         tile.append(header);
-        const filename = () => drawingFileName(['lobby-'+view,caption,'level-'+(hub.f+1),index+1],denominator)+'.svg';
+        const filename = () => drawingFileName(['lobby-'+view,caption,'level-'+(hub.f+1),index+1],denominator);
         function vector() {
           return vectorFloorPage(paper, frame, title + ' · ' + label, tile);
         }
@@ -2287,11 +2306,7 @@ const openDrawingWorkspace = (() => {
           `Export lobby ${index + 1} ${isPlan ? 'plan' : 'axonometric'} as SVG`
         );
         button.onclick = () =>
-          downloadBlob(
-            new XMLSerializer().serializeToString(vector()),
-            'image/svg+xml',
-            filename()
-          );
+          downloadDrawingSVG(vector(),filename());
         preview.append(button, tile);
         return { preview, vector };
       });
@@ -2307,8 +2322,7 @@ const openDrawingWorkspace = (() => {
     button.type = 'button';
     button.textContent = 'Export SVG';
     button.setAttribute('aria-label', `Export ${title} as SVG`);
-    button.onclick = () => downloadBlob(new XMLSerializer().serializeToString(vector()), 'image/svg+xml',
-      drawingFileName(['site',title.split(' · ')[0],index+1],sheetScale([svg]))+'.svg');
+    button.onclick = () => downloadDrawingSVG(vector(),drawingFileName(['site',title.split(' · ')[0],index+1],sheetScale([svg])));
     preview.append(button, svg);
     return { preview, vector };
   }
@@ -2989,8 +3003,7 @@ const openDrawingWorkspace = (() => {
       button.type = 'button';
       button.textContent = 'Export SVG';
       button.setAttribute('aria-label', `Export ${number} as SVG`);
-      button.onclick = () => downloadBlob(new XMLSerializer().serializeToString(vector()), 'image/svg+xml',
-        drawingFileName([number,svg.dataset.craneView,title],sheetScale([svg]),view.seed)+'.svg');
+      button.onclick = () => downloadDrawingSVG(vector(),drawingFileName([number,svg.dataset.craneView,title],sheetScale([svg]),view.seed));
       preview.append(button, svg);
       cranePages.push({ vector });
       target.append(preview);
@@ -3365,6 +3378,7 @@ const openDrawingWorkspace = (() => {
       drawScaleIndicator(footerScale, denominator, width - margin, textY, sheetText, mapBasis);
       if (!planeEditor) syncPenScaleNote(denominator);
       exportButton.disabled = printButton.disabled = Boolean(planeEditor) || !rendered.populated;
+      orbitButton.disabled = !drawingCanOrbit();
       $('printFloorSet').disabled = Boolean(planeEditor);
       resizePaperPreview();
       showStatus();
@@ -3396,11 +3410,13 @@ const openDrawingWorkspace = (() => {
           ? 'The planes clip all the visible geometry.'
           : allPlans()
             ? 'Floor plans share a drawing scale.'
-            : 'Drag the drawing or use the arrow keys to reposition it.';
+            : 'Drag to reposition. Double-click to orbit.';
   }
   // Defer rendering so a sequence of drawing control changes can share one redraw.
   function queueDrawing() {
     if (panel.hidden) return;
+    closeDrawingOrbit();
+    orbitButton.disabled = true;
     interrupted = false;
     $('drawingInterrupted').hidden = $('retryDrawing').hidden = true;
     saveDrawing();
@@ -3461,6 +3477,7 @@ const openDrawingWorkspace = (() => {
   });
 
   function close() {
+    closeDrawingOrbit();
     // Cancel pending sheets and release preview vectors. Drawing choices and attached evidence stay in the tab.
     drawingRevision++;
     clearTimeout(timer);
@@ -3686,7 +3703,14 @@ const openDrawingWorkspace = (() => {
     $('drawingPaper').value = paper;
     syncTilePrint();
     $('drawingOrientation').value = orientation;
-    $('drawingScale').value = settings.document === 'module-plans' ? settings.modulePlanScale
+    const scalePicker = $('drawingScale');
+    scalePicker.querySelector('[data-orbit-scale]')?.remove();
+    if (settings.scale !== 'auto' && !selectableScales.includes(Number(settings.scale))) {
+      const custom = new Option(`1:${settings.scale}`,settings.scale);
+      custom.dataset.orbitScale = '';
+      scalePicker.add(custom);
+    }
+    scalePicker.value = settings.document === 'module-plans' ? settings.modulePlanScale
       : settings.detail ? '25' : settings.scale;
     $('drawingDocumentMeta').textContent = selectedPaperLabel();
     if (!rendered) $('drawingPreviewMeta').textContent = selectedPaperLabel();
@@ -3847,6 +3871,7 @@ const openDrawingWorkspace = (() => {
   $('drawingView').onchange = (event) => {
     endPlaneEditor();
     settings.view = event.target.value;
+    settings.orbitCamera = null;
     syncCompass();
     syncPlaneGumball();
     queueDrawing();
@@ -3934,7 +3959,7 @@ const openDrawingWorkspace = (() => {
   moduleExport.onclick = () => {
     if (modulePage) {
       const { vector, filename } = modulePage;
-      downloadBlob(new XMLSerializer().serializeToString(vector()), 'image/svg+xml', filename());
+      downloadDrawingSVG(vector(),filename());
     }
   };
   $('drawingModulePlanLayout').onchange = event => {
@@ -4302,7 +4327,11 @@ const openDrawingWorkspace = (() => {
   };
   panel.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (placing) {
+    if (orbitSession) {
+      event.preventDefault();
+      closeDrawingOrbit();
+      orbitButton.focus({preventScroll:true});
+    } else if (placing) {
       stopPlacing();
       showStatus();
     } else if (endPlaneEditor()) {
@@ -4475,7 +4504,7 @@ const openDrawingWorkspace = (() => {
   function drawPlaneGumball() {
     const plane = planeDrag?.preview ?? currentPlane(), frame = planeDrag?.frame ?? rendered,
       view = planeEditor ?? settings.view;
-    const visible = (planeEditor || settings.planeGumball) && planeEditingView() && !placing && !panel.hidden && frame?.basis;
+    const visible = (planeEditor || settings.planeGumball) && planeEditingView() && !placing && !orbitSession && !panel.hidden && frame?.basis;
     planeOverlay.toggleAttribute('hidden', !visible);
     if (!visible) return;
     const matrix = sheet.getScreenCTM(), screenScale = matrix && Math.hypot(matrix.a, matrix.b);
@@ -4610,6 +4639,86 @@ const openDrawingWorkspace = (() => {
     }
   }
 
+  function drawingCanOrbit() {
+    return Boolean(geometry && rendered?.populated && !settings.document && !settings.detail &&
+      !placing && !planeEditor && !allPlans());
+  }
+
+  function resizeDrawingOrbit(session) {
+    const transform = sheet.getScreenCTM();
+    if (!transform) return;
+    const parent = orbitCanvas.parentElement.getBoundingClientRect(), {margin,width,drawingHeight} = session.frame,
+      from = new DOMPoint(margin,margin).matrixTransform(transform),
+      to = new DOMPoint(width-margin,margin+drawingHeight).matrixTransform(transform);
+    Object.assign(orbitCanvas.style, {left:`${from.x-parent.left}px`,top:`${from.y-parent.top}px`,
+      width:`${to.x-from.x}px`,height:`${to.y-from.y}px`});
+    session.viewer?.redraw();
+  }
+
+  async function startDrawingOrbit() {
+    if (orbitSession || !drawingCanOrbit() || timer) return;
+    const frame = rendered, {basis,originX,originY,width,margin,drawingHeight,scale} = frame,
+      middleX = width/2, middleY = margin+drawingHeight/2,
+      across = (middleX-originX)/scale, rise = (originY-middleY)/scale, depth = frame.depthAt(middleX,middleY),
+      centre = basis.right.map((value,i) => value*across+basis.up[i]*rise+basis.back[i]*(Number.isFinite(depth) ? depth : 0));
+    const session = {frame,viewer:null};
+    orbitSession = session;
+    orbitButton.disabled = exportButton.disabled = printButton.disabled = $('printFloorSet').disabled = true;
+    orbitButton.textContent = 'Apply view';
+    orbitCanvas.hidden = orbitCancel.hidden = false;
+    resizeDrawingOrbit(session);
+    drawPlaneGumball();
+    status.textContent = 'Opening the orbit view…';
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve,0)));
+    if (orbitSession !== session) return;
+    try {
+      const mesh = drawingOrbitMesh(geometry,drawingClips(settings.planes),settings);
+      session.viewer = createDrawingOrbit(orbitCanvas,mesh,{...viewCamera()},centre,drawingHeight/(2*scale),settings.pens.paper);
+      if (!session.viewer) throw Error('No drawing context is available.');
+      orbitButton.disabled = false;
+      orbitCanvas.focus({preventScroll:true});
+      status.textContent = 'Drag to orbit · Shift-drag to pan · Scroll to zoom · Double-click to set orbit centre';
+    } catch (error) {
+      closeDrawingOrbit();
+      status.textContent = 'The orbit view could not open.';
+      console.error(error);
+    }
+  }
+
+  function closeDrawingOrbit() {
+    if (!orbitSession) return;
+    orbitSession.viewer?.close();
+    orbitSession = null;
+    orbitCanvas.hidden = orbitCancel.hidden = true;
+    orbitButton.textContent = 'Orbit view';
+    orbitButton.disabled = !drawingCanOrbit();
+    exportButton.disabled = printButton.disabled = Boolean(planeEditor) || !rendered?.populated;
+    $('printFloorSet').disabled = Boolean(planeEditor);
+    drawPlaneGumball();
+    showStatus();
+  }
+
+  orbitButton.onclick = () => {
+    if (!orbitSession) return void startDrawingOrbit();
+    if (!orbitSession.viewer) return;
+    const {camera,target,half} = orbitSession.viewer.snapshot(), {drawingHeight,pixelsPerMillimetre} = orbitSession.frame;
+    closeDrawingOrbit();
+    settings.view = 'axo';
+    settings.orbitCamera = camera;
+    settings.placement = {...centeredPlacement(),modelAnchor:target};
+    settings.scale = String(clamp(Math.round(2000*pixelsPerMillimetre*half/drawingHeight),10,5000));
+    syncSettings();
+    queueDrawing();
+    sheet.focus({preventScroll:true});
+  };
+  orbitCancel.onclick = () => {
+    closeDrawingOrbit();
+    orbitButton.focus({preventScroll:true});
+  };
+  sheet.addEventListener('dblclick',event => {
+    if (!event.target.closest('[data-plane-handle]')) void startDrawingOrbit();
+  });
+
   sheet.addEventListener('pointerup', event => {
     if (planeDrag?.id === event.pointerId) finishPlaneDrag(true);
   });
@@ -4620,13 +4729,13 @@ const openDrawingWorkspace = (() => {
     const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
       event.key
     ];
-    if (!delta || settings.detail || planeEditor || placing || allPlans()) return;
+    if (!delta || settings.detail || planeEditor || placing || orbitSession || allPlans()) return;
     event.preventDefault();
     const step = event.shiftKey ? 10 : 2;
     moveDrawing(delta[0] * step, delta[1] * step);
   });
   sheet.addEventListener('pointerdown', (event) => {
-    if (settings.detail || planeEditor || placing || timer || !rendered || allPlans() || event.button !== 0 ||
+    if (settings.detail || planeEditor || placing || orbitSession || timer || !rendered || allPlans() || event.button !== 0 ||
       previewZoom > 1 && event.pointerType === 'touch' || event.target.closest('[data-plane-handle]'))
       return;
     drag = { id: event.pointerId, start: sheetPoint(event), x: 0, y: 0 };
@@ -4866,7 +4975,7 @@ const openDrawingWorkspace = (() => {
     document.body.classList.add('printing-floor-set');
     pageStyle.textContent = `@page { size: ${width}in ${height}in; margin: 0; }`;
     printTitle ??= document.title;
-    document.title = filename + (layout ? '-tiles' : '');
+    document.title = `${filename}${layout ? '-tiles' : ''}_${drawingTimestamp()}`;
   }
 
   function preparePhase3Print() {
@@ -4888,16 +4997,12 @@ const openDrawingWorkspace = (() => {
   }
 
   exportButton.onclick = () => {
-    if (planeEditor || !rendered?.populated) return;
+    if (planeEditor || orbitSession || !rendered?.populated) return;
     clearPrintOutput();
-    downloadBlob(
-      new XMLSerializer().serializeToString(vectorDrawingSheet()),
-      'image/svg+xml',
-      singleDrawingFileName()+'.svg'
-    );
+    downloadDrawingSVG(vectorDrawingSheet(),singleDrawingFileName());
   };
   printButton.onclick = () => {
-    if (planeEditor || !rendered?.populated) return;
+    if (planeEditor || orbitSession || !rendered?.populated) return;
     clearPrintOutput();
     prepareVectorPrint([vectorDrawingSheet()],paperDimensions(),singleDrawingFileName());
     window.print();
@@ -4951,7 +5056,7 @@ const openDrawingWorkspace = (() => {
     }
     if (settings.document === 'module-plans') {
       if (!modulePage) return;
-      prepareVectorPrint([modulePage.vector()],modulePage.paper,modulePage.filename().replace(/\.svg$/,''));
+      prepareVectorPrint([modulePage.vector()],modulePage.paper,modulePage.filename());
       window.print();
       return;
     }
@@ -5034,7 +5139,7 @@ const openDrawingWorkspace = (() => {
   window.addEventListener('beforeprint', () => {
     const { classList } = document.body;
     if (
-      panel.hidden || planeEditor ||
+      panel.hidden || planeEditor || orbitSession ||
       classList.contains('printing-floor-set')
     )
       return;
@@ -5058,7 +5163,7 @@ const openDrawingWorkspace = (() => {
         paperDimensions()
       );
     else if (settings.document === 'module-plans') {
-      if (modulePage) prepareVectorPrint([modulePage.vector()],modulePage.paper,modulePage.filename().replace(/\.svg$/,''));
+      if (modulePage) prepareVectorPrint([modulePage.vector()],modulePage.paper,modulePage.filename());
     }
     else if (settings.document) {
       const pages = [...$('documentPages').querySelectorAll(':scope > svg')];
