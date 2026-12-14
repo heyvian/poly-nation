@@ -436,7 +436,7 @@ function swingGondolaFrame(pose, index) {
     direction: pose.direction,
     heading: a + pose.direction * Math.PI / 2,
     forward, up,
-    // The middle of the four lower chain anchors is the pivot of the chair frame.
+    // The middle of the four lower cable anchors is the pivot of the chair frame.
     seat: (across, along, height) => at(pose.rad + across * vertical - (height - lift) * bank,
       pose.seatY + lift + across * bank + (height - lift) * vertical, along),
     crown: (across, along, height) => at(pose.attach + across, pose.crown + height, along)
@@ -456,25 +456,24 @@ function swingCompanionSeats(pose, rightSeat) {
   return [2 * gondola + 1, 2 * mod(gondola + pose.direction, pose.gondolas)];
 }
 
-function drawSwingChain(mesh, eye, anchor, forward, steel) {
+function drawSwingCable(mesh, eye, anchor, forward, steel, articulated) {
   const direction = unit(sub(anchor, eye)), length = Math.hypot(...sub(anchor, eye)),
-    crossChain = cross(direction, forward),
-    step = Math.min(0.135, length / 8),
-    point = (distance, across, axis) => eye.map((v,k) => v + direction[k] * distance + axis[k] * across);
-  // Model alternating open links at the fittings and a slender strand across the span.
-  // A fixed number of faces keeps the live mesh ranges the same throughout the cycle.
-  drawAssemblyMember(mesh, point(step * 1.65, 0, forward), point(length - step * 1.65, 0, forward), 0.027, steel);
-  const profile = [[0, -0.62], [0.47, -0.34], [0.47, 0.34], [0, 0.62], [-0.47, 0.34], [-0.47, -0.34]];
-  for (const end of [0, length]) for (let link = 0; link < 2; link++) {
-    const station = end ? end - step * (link + 0.49) : step * (link + 0.49),
-      axis = link % 2 ? forward : crossChain,
-      outer = profile.map(([x,y]) => point(station + y * step, x * 0.078, axis)),
-      inner = profile.map(([x,y]) => point(station + y * step * 0.73, x * 0.049, axis));
-    for (let j = 0; j < profile.length; j++) {
-      const k = (j + 1) % profile.length;
-      mesh.quad(outer[j], outer[k], inner[k], inner[j], steel);
-      mesh.quad(inner[j], inner[k], outer[k], outer[j], steel);
-    }
+    across = cross(direction, forward), radius = .016,
+    at = (station, x, y) => eye.map((v,k)=>v+direction[k]*station+forward[k]*x+across[k]*y),
+    onCable = (station, angle, r) => at(station,r*Math.cos(angle),r*Math.sin(angle)),
+    sides = 8;
+  for (let i=0;i<sides;i++) {
+    const a = TAU*i/sides, b = TAU*(i+1)/sides;
+    mesh.quad(onCable(0,a,radius),onCable(0,b,radius),onCable(length,b,radius),onCable(length,a,radius),steel);
+  }
+  if (articulated) return; // Studio supplies the same cable with full wrap detail.
+  // Keep the face count constant as the chairs bank. Lenses change sides as
+  // they follow the wrapped lead and sit only millimetres proud of the rope.
+  const leds = 43, warm = rgb('#ffd39b');
+  for (let i=0;i<leds;i++) {
+    const station = .14+(length-.28)*i/(leds-1), a = i*TAU*.31, spread = .34, r = radius+.005;
+    mesh.quad(onCable(station-.010,a-spread,r),onCable(station-.010,a+spread,r),
+      onCable(station+.010,a+spread,r),onCable(station+.010,a-spread,r),warm,mesh.solid,RIDE_LENS);
   }
 }
 
@@ -555,8 +554,8 @@ function buildSwing(b, ride, pose, articulated = false) {
       box(...chair.crown(across, along, -0.12), 0.16, 0.19, 0.17, chair.heading, rail);
     for (const [link, [across, along]] of SWING_SUSPENSION.eyes.entries()) {
       if (articulated) b.mark('Desktop_Swing_Chain', i + '/' + link);
-      drawSwingChain(b, chair.crown(across, along, -SWING_SUSPENSION.crownDrop),
-        chair.seat(across, along, SWING_SUSPENSION.seatAnchor), chair.forward, steel);
+      drawSwingCable(b, chair.crown(across, along, -SWING_SUSPENSION.crownDrop),
+        chair.seat(across, along, SWING_SUSPENSION.seatAnchor), chair.forward, steel, articulated);
     }
     if (articulated) b.mark('Desktop_Swing_Seat', String(i));
     drawSwingGondola(b, chair, i, steel, rail);

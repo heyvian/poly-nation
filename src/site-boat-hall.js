@@ -3,6 +3,7 @@
 // Compact response craft study envelope drawn from the user's 1:200 firehall plan.
 // Draft and operating clearances are schematic allowances.
 const SITE_FIREBOAT = Object.freeze({ length: 11.6, beam: 3.6, draft: 1.1, airDraft: 3.5 });
+const SITE_FIREBOAT_HULL = [[-.5,-.48],[-.5,.48],[.22,.5],[.41,.31],[.5,0],[.41,-.31],[.22,-.5]];
 const SITE_MIN_FIREBOAT_DEPTH = Number((SITE_FIREBOAT.draft + 0.55).toFixed(2));
 const SITE_BOAT_SLIP = 5.25;
 const SITE_BOAT_QUAY = 1.65;
@@ -525,12 +526,79 @@ function drawSiteFirehallPanel(mesh, bay, door, row, offset, opening) {
   }
 }
 
-function siteFirehallDispatch(bay, winter) {
+function siteFirehallObstacles(plan, features) {
+  const bay = plan.boatBay, door = siteFirehallDoor(bay),
+    dock = plan.canalAtrium, berth = plan.moduleBerth,
+    footprints = (features?.docks ?? []).filter(Boolean).flatMap(({float,approach})=>[
+      float.footprint, ...float.fleet.summer.map(({footprint})=>footprint),
+      siteWaterRideAccessFootprint(approach.at(0),approach.at(approach.levels.at(-1)[0]),approach.width)
+    ]);
+  for (const portal of [dock?.portal,dock?.otherPortal].filter(Boolean)) {
+    const { point, stair } = portal, { half, front } = CANAL_DOCK_LANDING,
+      outline = (a,b,edge)=>[[a,0],[b,0],[b,edge],[a,edge]].map(([s,w])=>{
+        const [x,,z] = point(s,w);
+        return [x,z];
+      });
+    footprints.push(outline(-half,half,front));
+    if (stair.run > .045) footprints.push(outline(stair.side*half,stair.side*(half+stair.run),front));
+    if (portal.fleet) footprints.push(...portal.fleet.summer.map(({footprint})=>footprint));
+  }
+  if (berth) {
+    const travel = sub(berth.launch,berth.point), c = Math.cos(berth.heading), s = Math.sin(berth.heading);
+    footprints.push(siteFootprintAt(drawingMix(berth.point,berth.launch,.5),
+      MODULE_FLOAT.width+Math.abs(dot(travel,[-s,c]))+.4,
+      MODULE_FLOAT.length+Math.abs(dot(travel,[c,s]))+.4,berth.heading));
+  }
+  const { slips } = siteFirehallSlipGrid(bay),
+    jambs = [[-bay.halfWidth,slips[0].left], ...slips.map(({right},i)=>[right,slips[i+1]?.left ?? bay.halfWidth])];
+  for (const [left,right] of jambs) footprints.push([
+    bay.point(door.face-.32,left),bay.point(bay.rim+.3,left),
+    bay.point(bay.rim+.3,right),bay.point(door.face-.32,right)
+  ]);
+  return siteFirehallFootprintCheck([
+    ...footprints.map(siteDistrictRegion),canalMooringDeckRegion(plan),...siteRunwayPierFootprints(plan)
+  ]);
+}
+
+function siteFirehallFootprintCheck(regions) {
+  const nearby = siteDistrictIndex(regions.filter(Boolean),12);
+  return footprint => {
+    const points = footprint.map(([x,z])=>[x,0,z]);
+    return nearby(siteDistrictRegion(footprint)).some(({planes})=>trimDrawingFace(points,planes).length>=3);
+  };
+}
+
+// Sweep the padded outline of the hull along a straight launch and return lane.
+function siteFireboatLaunchFootprint(bay, point, travel) {
+  const beam = bay.boat.beam+.36, length = bay.boat.length+.54,
+    corners = SITE_FIREBOAT_HULL.map(([u,v])=>[u*length,v*beam]),
+    swept = corners.flatMap(([u,v],i)=> {
+      // During a straight move the widest points form parallel sides between the two poses.
+      if (travel && (i===2 || i===6)) return i===2 ? [[u,v],[u+travel,v]] : [[u+travel,v],[u,v]];
+      return [[u+(i>=3 && i<=5 ? travel : 0),v]];
+    });
+  return swept.map(([u,v])=>siteLine(point,bay.angle,v)(u));
+}
+
+function siteFirehallDispatch(plan, winter, features) {
+  const bay = plan?.boatBay;
   if (winter || !bay?.clearance) return null;
   const [x,z] = bay.clearance[1], [a,b] = bay.origin, half = bay.boat.length/2,
     limit = (x-a)*Math.cos(bay.angle)+(z-b)*Math.sin(bay.angle),
     lead = bay.rim-half-1.2, out = limit-half-0.40;
   if (out < bay.rim+half+0.55) return null;
+  const blocked = siteFirehallObstacles(plan,features), exits = bay.slipCenters.map(offset=>{
+    const travel = out-lead,
+      clear = distance => !blocked(siteFireboatLaunchFootprint(bay,bay.point(lead,offset),distance));
+    if (clear(travel)) return out;
+    let lower = 0, upper = travel;
+    while (upper-lower > .1) {
+      const middle = (lower+upper)/2;
+      if (clear(middle)) lower = middle;
+      else upper = middle;
+    }
+    return lower >= 1.2 ? lead+lower : lead;
+  });
   const period = 12+bay.slipCenters.length*34, door = siteFirehallDoor(bay),
     ease = (time,start,stop) => {
       const t = clamp((time-start)/(stop-start),0,1);
@@ -539,9 +607,9 @@ function siteFirehallDispatch(bay, winter) {
   return { bay, door, period, state(index,time) {
     const phase = mod(time,period)-6-index*34;
     return {
-      opening: ease(phase,0.7,5.7)-ease(phase,28.2,32.4),
-      center: lead+(out-lead)*(ease(phase,6.2,15.6)-ease(phase,17.1,27.6)),
-      warning: phase >= 0 && phase < 15.6 && mod(phase,1.05) < 0.55
+      opening: exits[index]>lead ? ease(phase,0.7,5.7)-ease(phase,28.2,32.4) : 0,
+      center: lead+(exits[index]-lead)*(ease(phase,6.2,15.6)-ease(phase,17.1,27.6)),
+      warning: exits[index]>lead && phase >= 0 && phase < 15.6 && mod(phase,1.05) < 0.55
     };
   } };
 }
@@ -551,15 +619,21 @@ const firehallRoutes = new WeakMap();
 function fitFirehallResponse(plan, features) {
   const bay = plan?.boatBay;
   if (!bay?.clearance) return null;
-  if (firehallRoutes.has(plan)) return firehallRoutes.get(plan);
-  const { length, beam } = bay.boat,
+  const cached = firehallRoutes.get(plan);
+  if (cached && cached.features === features) return cached.route;
+  const { length } = bay.boat,
     wet = siteFoundationWater(plan.surface,bay.at(bay.rim),185),
-    docks = (features?.docks ?? []).filter(dock=>dock?.float).map(dock=>dock.float.footprint),
+    blocked = siteFirehallObstacles(plan,features),
     fits = (point, heading) => {
-      const corners = siteFootprintAt(point,beam+.28,length+.35,heading);
-      return [...corners,point,drawingMix(corners[0],corners[1],.5),drawingMix(corners[2],corners[3],.5)]
-        .every(p=>(siteInsideOutline(p,bay.outline) || wet.overlaps(p)) &&
-          !docks.some(dock=>siteInsideOutline(p,dock)));
+      // Enclose the fenders and the additional projection of the cabin as the boat banks.
+      const banks = Math.abs(fireboatTurn(bay.angle,heading))>.001,
+        corners = siteFootprintAt(point,bay.boat.beam+(banks ? .8 : .36),length+.54,heading);
+      return !blocked(corners) && corners.every((p,i)=>[p,drawingMix(p,corners[(i+1)%corners.length],.5)]
+        .every(q=>siteInsideOutline(q,bay.outline) || wet.overlaps(q)));
+    },
+    connects = (a,b) => {
+      const turn = fireboatTurn(a.heading,b.heading);
+      return fits(b.p,b.heading) && fits(drawingMix(a.p,b.p,.5),a.heading+turn/2);
     };
   let best = null;
   for (const [index,offset] of bay.slipCenters.entries()) {
@@ -568,7 +642,7 @@ function fitFirehallResponse(plan, features) {
     for (const depth of [length/2+.45,7.4,8.6,10,11.5,13]) {
       const station = bay.rim+depth, start = bay.point(station,offset), steps = Math.ceil(station-parked),
         straight = Array.from({length:steps+1},(_,i)=>({p:bay.point(parked+(station-parked)*i/steps,offset),heading:bay.angle}));
-      if (!straight.every(({p,heading})=>fits(p,heading))) continue;
+      if (!fits(straight[0].p,bay.angle) || !straight.slice(1).every((sample,i)=>connects(straight[i],sample))) continue;
       for (const degrees of [0,10,-10,20,-20,30,-30,40,-40]) {
         // The West Village drawing coordinates increase toward geographic west.
         const east = Math.PI+degrees*Math.PI/180, turn = fireboatTurn(bay.angle,east);
@@ -578,10 +652,13 @@ function fitFirehallResponse(plan, features) {
             return {p:[start[0]+bank*(Math.sin(heading)-Math.sin(bay.angle)),
               start[1]+bank*(Math.cos(bay.angle)-Math.cos(heading))],heading};
           });
-          if (!arc.every(({p,heading})=>fits(p,heading))) continue;
+          if (!arc.every((sample,i)=>connects(arc[i-1] ?? straight.at(-1),sample))) continue;
           const samples = [...straight,...arc], tangent = siteLine(samples.at(-1).p,east);
-          for (let distance=1; distance<=97 && fits(tangent(distance),east); distance++)
-            samples.push({p:tangent(distance),heading:east});
+          for (let distance=1; distance<=97; distance++) {
+            const sample = {p:tangent(distance),heading:east};
+            if (!connects(samples.at(-1),sample)) break;
+            samples.push(sample);
+          }
           const eastward = rest[0]-samples.at(-1).p[0];
           if (eastward >= 18 && eastward > (best?.eastward ?? 0))
             best = { index, offset, samples, eastward, turnStart:steps, turnEnd:steps+arc.length };
@@ -590,8 +667,13 @@ function fitFirehallResponse(plan, features) {
     }
   }
   const route = best && timeFirehallResponse(bay,best);
-  firehallRoutes.set(plan,route);
+  firehallRoutes.set(plan,{ features,route });
   return route;
+}
+
+function siteFirehallResponseClearance(plan, features, winter) {
+  const route = winter ? null : fitFirehallResponse(plan,features);
+  return route?.blocks ?? (()=>false);
 }
 
 function fireboatTurn(from,to) {
@@ -600,6 +682,12 @@ function fireboatTurn(from,to) {
 
 function timeFirehallResponse(bay, route) {
   const { samples, turnStart, turnEnd } = route, distances = [0], times = [0], castOff = 2.95;
+  const swept = samples.slice(1).map(({p,heading},i)=>{
+    const start = samples[i], turn = fireboatTurn(start.heading,heading),
+      shift = Math.hypot(...sub(start.p,p)), angle = start.heading+turn/2,
+      pad = shift+Math.hypot(bay.boat.beam,bay.boat.length)*Math.abs(turn)/2;
+    return siteDistrictRegion(siteFootprintAt(drawingMix(start.p,p,.5),bay.boat.beam+.8+pad,bay.boat.length+.54+pad,angle));
+  });
   for (let i=1;i<samples.length;i++) distances.push(distances.at(-1)+Math.hypot(...sub(samples[i].p,samples[i-1].p)));
   const speeds = distances.map(distance=>Math.min(Math.sqrt(4.4*distance),
     3.9+1.4*clamp((distance-distances[turnStart])/7,0,1)+3.1*clamp((distance-distances[turnEnd])/12,0,1)));
@@ -610,7 +698,7 @@ function timeFirehallResponse(bay, route) {
         t = clamp((distance-distances[i-1])/(distances[i]-distances[i-1]),0,1);
       return { p:drawingMix(a.p,b.p,t), yaw:a.heading+fireboatTurn(a.heading,b.heading)*t };
     };
-  return { ...route, duration, castOff, state(time) {
+  return { ...route, duration, castOff, blocks:siteFirehallFootprintCheck(swept), state(time) {
     const drive = clamp(time-castOff,0,times.at(-1)), i = span(times,drive),
       dt = times[i]-times[i-1], t = drive-times[i-1], acceleration = (speeds[i]-speeds[i-1])/dt,
       speed = speeds[i-1]+acceleration*t,
@@ -959,7 +1047,7 @@ function drawSiteFireboat(mesh, bay, center, offset, hullLevel, winter = false) 
     const {boat, point, angle} = bay,
       red = rgb('#a7483c'), white = rgb('#eadfca'), dark = rgb('#344440'), glass = rgb('#678788'), steel = rgb('#8d9a92'),
       rubber = rgb('#363934'), deck = rgb('#9caba2'), signal = rgb('#d9a85b'),
-      hull = [[-0.5, -0.48], [-0.5, 0.48], [0.22, 0.5], [0.41, 0.31], [0.5, 0], [0.41, -0.31], [0.22, -0.5]],
+      hull = SITE_FIREBOAT_HULL,
       hullPoint = ([u, v], y, scale = 1) => {
         const [x,z] = point(center + u*boat.length*scale, offset + v*boat.beam*scale);
         return [x,y,z];

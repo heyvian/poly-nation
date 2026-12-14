@@ -1,9 +1,9 @@
 extends RefCounted
 
-const SwingChain := preload("res://swing_chain.gd")
+const SwingCable := preload("res://swing_chain.gd")
 
 # The baker samples the shared web ride cycle. These transforms articulate its
-# fitted steel crown, chains and gondolas at the same pose the passenger sees.
+# fitted steel crown, cables and gondolas at the same pose the passenger sees.
 var data: Dictionary = {}
 var pieces: Dictionary = {}
 var lighting := preload("res://swing_lighting.gd").new()
@@ -89,7 +89,7 @@ func _fit_chains() -> void:
 	var length := Vector2(float(rest[1])-float(data.attach),float(rest[0])-float(rest[2])-seat_anchor-crown_drop).length()
 	if length < .3:
 		return
-	chain_mesh = SwingChain.build(length)
+	chain_mesh = SwingCable.build(length,lighting.cable_leds)
 	for key: String in pieces:
 		if not key.begins_with("Desktop_Swing_Chain/") or pieces[key].is_empty():
 			continue
@@ -143,14 +143,10 @@ func _fit_lighting() -> void:
 			var eye := pivot+radial*(attach+across)+forward*along+Vector3.UP*(rest.x-crown_drop)
 			var inward := -signf(across)*radial
 			var axis := -forward*.62+inward*.28+Vector3.DOWN*.70
-			# The lower clips illuminate the faces. One higher lens per chair marks the hanging chain.
-			var low := lower.lerp(eye,.35)+inward*.063-forward*.025
-			lighting.add_fixture(chain_binding,"ChainRiderLight",low,axis,Vector3(.09,.10,.10),
-				2 if across*direction > 0 else 0,Vector3(3.8,38,1.06))
-			if link%2 == i%2:
-				var high := lower.lerp(eye,.61)+inward*.057
-				lighting.add_fixture(chain_binding,"ChainMarker",high,Vector3.DOWN+inward*.52,
-					Vector3(.076,.09,.085),colour,Vector3(2.6,29,.23))
+			# One pooled light represents the contribution of several LEDs to the riders.
+			var low := lower.lerp(eye,.35)+inward*.025-forward*.014
+			lighting.add_fixture(chain_binding,"CableRiderFill",low,axis,Vector3.ZERO,
+				2 if across*direction > 0 else 0,Vector3(3.8,38,.84))
 
 
 func point(p: Array) -> Vector3:

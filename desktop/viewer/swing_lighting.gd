@@ -14,6 +14,7 @@ var fixtures: Array[Dictionary] = []
 var lights: Array[SpotLight3D] = []
 var tower_fills: Array[SpotLight3D] = []
 var lens_materials: Array[StandardMaterial3D] = []
+var cable_leds: StandardMaterial3D
 var housing: ArrayMesh
 var lens: BoxMesh
 var night := 0.0
@@ -40,6 +41,11 @@ func configure(parent: Node3D) -> void:
 		material.emission_enabled = true
 		material.emission = tint
 		lens_materials.append(material)
+	cable_leds = StandardMaterial3D.new()
+	cable_leds.albedo_color = Color("#917659")
+	cable_leds.roughness = .8
+	cable_leds.emission_enabled = true
+	cable_leds.emission = Color("#ffd39b")
 	set_darkness(0.0)
 
 
@@ -77,19 +83,20 @@ func add_fixture(binding: String, label: String, position: Vector3, direction: V
 	fixture.name = label
 	fixture.transform = Transform3D(Basis.looking_at(direction,Vector3.FORWARD),position)
 	mounts[binding].add_child(fixture,true)
-	var hood := MeshInstance3D.new()
-	hood.mesh = housing
-	hood.scale = dimensions
-	hood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	fixture.add_child(hood)
-	var diffuser := MeshInstance3D.new()
-	diffuser.mesh = lens
-	diffuser.scale = dimensions
-	diffuser.position.z = -.21*dimensions.z
-	diffuser.material_override = lens_materials[tint]
-	diffuser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	diffuser.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	fixture.add_child(diffuser)
+	if dimensions != Vector3.ZERO:
+		var hood := MeshInstance3D.new()
+		hood.mesh = housing
+		hood.scale = dimensions
+		hood.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fixture.add_child(hood)
+		var diffuser := MeshInstance3D.new()
+		diffuser.mesh = lens
+		diffuser.scale = dimensions
+		diffuser.position.z = -.21*dimensions.z
+		diffuser.material_override = lens_materials[tint]
+		diffuser.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		diffuser.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		fixture.add_child(diffuser)
 	# Keep the light origin at the opening so the housing doesn't hide the beam.
 	fixtures.append({"node":fixture,"offset":.51*dimensions.z,"tint":tint,"beam":beam})
 
@@ -128,6 +135,8 @@ func set_darkness(darkness: float) -> void:
 	night = smoothstep(.12,.91,darkness)
 	for material in lens_materials:
 		material.emission_energy_multiplier = .70*night
+	if cable_leds:
+		cable_leds.emission_energy_multiplier = 1.6*night
 	for index in tower_fills.size():
 		tower_fills[index].light_energy = TOWER_FILL_ENERGIES[index]*night
 		tower_fills[index].visible = night > .001

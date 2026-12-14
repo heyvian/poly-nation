@@ -202,6 +202,7 @@ function desktopFirehallResponse(plan, features, dispatch, tracks) {
 // to a fitted canal course when the hull fits along the connecting leg.
 function desktopDockTrips(motion, plan, tracks, board) {
   const { features, canal, winter } = motion, privateReach = plan.boatBay?.clearance,
+    rescueLane = siteFirehallResponseClearance(plan,features,winter),
     open = p => plan.water?.overlaps(p) && !(privateReach && siteInsideOutline(p,privateReach)),
     kindHeight = { electric:1.27, rowboat:0.96, kayak:0.89, canoe:1.02, sled:0.94, iceBike:1.57, snowmobile:1.48 };
   for (const [i,dock] of (features.docks ?? []).entries()) if (dock) {
@@ -212,8 +213,8 @@ function desktopDockTrips(motion, plan, tracks, board) {
       const { kind, point:[x,z], y, angle, width, length, tie, label } = item,
         out = siteLine([x,z],normal), launch = out(Math.max(1.50,width+0.52)),
         hull = (p, heading) => siteFootprintAt(p,width+0.10,length+0.15,heading),
-        clear = (p, heading) => hull(p,heading).every(q=>open(q) &&
-          !otherDocks.some(outline=>siteInsideOutline(q,outline))),
+        clear = (p, heading) => !rescueLane(siteFootprintAt(p,width+.72,length+.76,heading)) &&
+          hull(p,heading).every(q=>open(q) && !otherDocks.some(outline=>siteInsideOutline(q,outline))),
         reach = (a,b,heading) => {
           const segments = Math.max(1,Math.ceil(Math.hypot(...sub(a,b))/0.60));
           return Array.from({length:segments+1},(_,j)=>drawingMix(a,b,j/segments)).every(p=>clear(p,heading));

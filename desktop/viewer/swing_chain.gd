@@ -1,65 +1,75 @@
 extends RefCounted
 
-const WIRE_RADIUS := .0057
-const LINK_HALF_WIDTH := .024
-const LINK_PITCH := .093
-const ARC_SEGMENTS := 6
-const WIRE_SIDES := 6
+const CABLE_RADIUS := .016
+const CABLE_SIDES := 8
+const WRAP_RADIUS := .018
+const LED_COUNT := 43
 
 
-static func build(length: float) -> ArrayMesh:
-	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var links := PackedInt32Array()
-	var count := maxi(2,roundi((length-4.0*WIRE_RADIUS)/LINK_PITCH))
-	var pitch := (length-4.0*WIRE_RADIUS)/count
-	var straight := pitch*.5+WIRE_RADIUS-LINK_HALF_WIDTH
-	var ring_count := 2*(ARC_SEGMENTS+1)
-	for link in count:
-		var first := vertices.size()
-		var twist := Basis(Vector3.DOWN,.34+float(link%2)*PI*.5)
-		var centre := Vector3.DOWN*(2.0*WIRE_RADIUS+(float(link)+.5)*pitch)
-		for ring in ring_count:
-			var top := ring <= ARC_SEGMENTS
-			var sample := ring if top else ring-ARC_SEGMENTS-1
-			var angle := PI*float(sample)/ARC_SEGMENTS+(0.0 if top else PI)
-			var outward := Vector3(cos(angle),sin(angle),0.0)
-			var bend := outward*LINK_HALF_WIDTH+Vector3.UP*(straight if top else -straight)
-			for side in WIRE_SIDES:
-				var sweep := TAU*float(side)/WIRE_SIDES
-				var normal := outward*cos(sweep)+Vector3.BACK*sin(sweep)
-				vertices.append(centre+twist*(bend+normal*WIRE_RADIUS))
-				normals.append(twist*normal)
-		for ring in ring_count:
-			var a := first+ring*WIRE_SIDES
-			var b := first+((ring+1)%ring_count)*WIRE_SIDES
-			for side in WIRE_SIDES:
-				var next := (side+1)%WIRE_SIDES
-				links.append_array([a+side,a+next,b+side,a+next,b+next,b+side])
-
-	# The same draw switches to a slim round strand once its link openings are subpixel.
-	var far := PackedInt32Array()
-	var first := vertices.size()
-	for side in WIRE_SIDES:
-		var angle := TAU*float(side)/WIRE_SIDES
-		var normal := Vector3(cos(angle),0.0,sin(angle))
-		var edge := normal*.017
-		vertices.append_array([edge,edge+Vector3.DOWN*length])
-		normals.append_array([normal,normal])
-		var a := first+2*side
-		var b := first+2*((side+1)%WIRE_SIDES)
-		far.append_array([a,a+1,b,b,a+1,b+1])
-
-	var surface := []
-	surface.resize(Mesh.ARRAY_MAX)
-	surface[Mesh.ARRAY_VERTEX] = vertices
-	surface[Mesh.ARRAY_NORMAL] = normals
-	surface[Mesh.ARRAY_INDEX] = links
+static func build(length: float, lenses: StandardMaterial3D) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,surface,[],{.018:far})
-	var steel := StandardMaterial3D.new()
-	steel.albedo_color = Color("#788582")
-	steel.metallic = .46
-	steel.roughness = .43
-	mesh.surface_set_material(0,steel)
+	var metal := StandardMaterial3D.new()
+	metal.albedo_color = Color("#788582")
+	metal.metallic = .56
+	metal.roughness = .37
+	var strand := SurfaceTool.new()
+	strand.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in CABLE_SIDES:
+		var a := TAU*float(side)/CABLE_SIDES
+		var b := TAU*float(side+1)/CABLE_SIDES
+		_band(strand,0.0,length,a,b,CABLE_RADIUS)
+	strand.set_material(metal)
+	strand.commit(mesh)
+
+	var wire := SurfaceTool.new()
+	wire.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# The insulated lead winds around the rope. Only the tiny lenses emit light.
+	var span := length-.28
+	var turns := float(LED_COUNT-1)*1.31
+	var steps := ceili(turns*10.0)
+	for i in steps:
+		var start := float(i)/steps
+		var end := float(i+1)/steps
+		var a := start*turns*TAU
+		var b := end*turns*TAU
+		var s := .14+span*start
+		var t := .14+span*end
+		_quad(wire,[
+			_point(s-.002,a,WRAP_RADIUS),_point(s+.002,a,WRAP_RADIUS),
+			_point(t+.002,b,WRAP_RADIUS),_point(t-.002,b,WRAP_RADIUS)
+		],[a,a,b,b])
+	var insulation := StandardMaterial3D.new()
+	insulation.albedo_color = Color("#4f5550")
+	insulation.roughness = .83
+	wire.set_material(insulation)
+	wire.commit(mesh)
+
+	var leds := SurfaceTool.new()
+	leds.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in LED_COUNT:
+		var s := .14+span*float(i)/(LED_COUNT-1)
+		var a := TAU*float(i)*1.31
+		_band(leds,s-.010,s+.010,a-.34,a+.34,WRAP_RADIUS+.003)
+	leds.set_material(lenses)
+	leds.commit(mesh)
 	return mesh
+
+
+static func _normal(angle: float) -> Vector3:
+	return Vector3(cos(angle),0.0,sin(angle))
+
+
+static func _point(station: float, angle: float, radius: float) -> Vector3:
+	return _normal(angle)*radius+Vector3.DOWN*station
+
+
+static func _band(surface: SurfaceTool, start: float, end: float, a: float, b: float, radius: float) -> void:
+	_quad(surface,[
+		_point(start,a,radius),_point(end,a,radius),_point(end,b,radius),_point(start,b,radius)
+	],[a,a,b,b])
+
+
+static func _quad(surface: SurfaceTool, vertices: Array[Vector3], angles: Array[float]) -> void:
+	for i in [0,1,2,0,2,3]:
+		surface.set_normal(_normal(angles[i]))
+		surface.add_vertex(vertices[i])

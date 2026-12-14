@@ -1,6 +1,6 @@
 'use strict';
 
-// Fit public canal trips around the response apron and the amusement ride envelopes.
+// Fit public canal trips around the emergency route and the amusement ride envelopes.
 function fitSiteCanalLife(plan, features, winter) {
   const docks = (features.docks ?? []).filter(dock => dock?.float), routes = [], ramps = [];
   if (!docks.length || !plan.surface.proposed?.length) return { routes, ramps };
@@ -10,6 +10,7 @@ function fitSiteCanalLife(plan, features, winter) {
     berth = plan.moduleBerth, shipping = berth && [siteLine(berth.point,berth.heading)(-MODULE_FLOAT.length/2),
       siteLine(berth.point,berth.heading)(MODULE_FLOAT.length/2),berth.launch],
     privateWater = [plan.boatBay?.clearance, ...docks.map(dock=>dock.float.footprint)],
+    rescueLane = siteFirehallResponseClearance(plan,features,winter),
     clear = p => wet(p) && !privateWater.some(outline=>outline?.length && siteInsideOutline(p,outline)) &&
       !(shipping && (canalWalkDistance(p,shipping.slice(0,2)).distance<MODULE_FLOAT.width/2+0.5 ||
         canalWalkDistance(p,[berth.point,berth.launch]).distance<MODULE_FLOAT.width/2+0.5)) &&
@@ -54,6 +55,7 @@ function fitSiteCanalLife(plan, features, winter) {
             angle = Math.atan2(next[2]-before[2],next[0]-before[0]),
             corners = siteFootprintAt([u,v],1.65,3.85,angle);
           return clear([u,v]) && corners.every(clear) &&
+            !rescueLane(siteFootprintAt([u,v],2.45,4.8,angle)) &&
             !routes.some(route=>route.points.some(([x,,z])=>Math.hypot(u-x,v-z)<2.1));
         })) continue;
         points = samples;

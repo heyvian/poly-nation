@@ -1,5 +1,10 @@
 # Changelog
 
+## Fireboat clearance and swing cable lights
+
+- Fit each fireboat exit against the full hull footprint, the atrium and outdoor docking structures, moored boats, and the freight float's travel envelope. Keep public boat trips clear of the presentation's eastbound course.
+- Suspend the tower swing chairs from steel wire ropes with small warm LEDs on a wrapped lead. Studio retains the pooled rider lighting at dusk with the light fixtures integrated into the cable.
+
 ## Site path junctions and boarding guards
 
 - Round the mouths of side paths and match the small seating terraces to the adjoining concrete paving. Remove decorative outlines across paths and bridge approaches.

@@ -230,7 +230,7 @@ The model shows the wheels captive on the rails and the articulated mounts that 
 
 ### A swing through the atrium
 
-The Prater-inspired ride puts the mast at the centre of occupied space. Its boarding platform sits at the ridge of the greenhouse roof. Stairs rise over the glazing. Tapered radial trusses carry the chair suspension back to the rotating collar, following the designer’s section sketch. The designer chose side-by-side seats so two people can share the ride and the view. Each place has its own back and lap bar, with four chains linking the shared yoke to the crown. Smaller platforms fit fewer pairs.
+The Prater-inspired ride puts the mast at the centre of occupied space. Its boarding platform sits at the ridge of the greenhouse roof. Stairs rise over the glazing. Tapered radial trusses carry the chair suspension back to the rotating collar, following the designer’s section sketch. The designer chose side-by-side seats so two people can share the ride and the view. Each place has its own back and lap bar. Four fine steel wire ropes link the shared yoke to the crown, with tiny warm LEDs along a lead wrapped around each rope. Smaller platforms fit fewer pairs.
 
 ### Play along the canal
 
@@ -326,7 +326,7 @@ An available bay can stay ready for a future module or carry a public balcony, g
 
 ## From the ring to the canal.
 
-The Marine Firehall slide follows crew access and the rescue launch as two routes at different levels. In the fitted variation 609, the enclosed link meets the upper gallery over six covered slips. The gallery leads to the dry workshop, with maintenance access down to the quay. The boat clears the sectional door before turning into the canal beneath the ring and heading east toward downtown.
+The Marine Firehall slide follows crew access and the rescue launch as two routes at different levels. In the fitted variation 609, the enclosed link meets the upper gallery over six covered slips. The gallery leads to the dry workshop, with maintenance access down to the quay. The boat clears the sectional door before turning into the canal beneath the ring. Its eastbound course clears the public atrium landing and the craft moored alongside it.
 
 *Figure. Current fitted plan of crew access, the boat hall and the illustrative eastbound launch.*
 

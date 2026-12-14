@@ -658,7 +658,7 @@ const siteWorkspace = (() => {
     if (!terrain) return { mesh: assembly, motion: null };
     const plan = supportPlan(model), placed = placedModel(model),
       features = fittedSiteAttractions(plan),
-      dispatch = staticScene ? null : siteFirehallDispatch(plan.boatBay,winter),
+      dispatch = staticScene ? null : siteFirehallDispatch(plan,winter,features),
       attractionCuts = siteBankAccessCuts(features),
       study = districtWalkingStudy(placed, features),
       walking = staticScene ? null : districtNetwork(placed, features),
