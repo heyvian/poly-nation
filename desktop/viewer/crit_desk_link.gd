@@ -8,6 +8,7 @@ const API := "/crit-desk/v1/"
 const MAX_REQUEST := 8192
 const MAX_PAYLOAD := 256
 const FRAME_INTERVAL := 50
+const STARTUP_TIMEOUT := 60000
 const STREAM_TIMEOUT := 15000
 const FRAME_SIZE := Vector2i(1920,1080)
 const KEYS := {"left":KEY_LEFT,"right":KEY_RIGHT,"space":KEY_RIGHT,"escape":KEY_ESCAPE}
@@ -25,6 +26,7 @@ var last_activity := 0
 var last_capture := -FRAME_INTERVAL
 var capture_revision := 0
 var frame_pending := false
+var frame_sent := false
 var frame := PackedByteArray()
 var pointer_buttons := 0
 var pointer_position := Vector2.ZERO
@@ -72,13 +74,15 @@ func _reset_stream() -> void:
 	streaming = false
 	capture_revision += 1
 	frame_pending = false
+	frame_sent = false
 	frame = PackedByteArray()
 	pointer_buttons = 0
 	pointer_position = Vector2.ZERO
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
-	if is_streaming() and now - last_activity > STREAM_TIMEOUT:
+	var timeout := STREAM_TIMEOUT if frame_sent else STARTUP_TIMEOUT
+	if is_streaming() and now - last_activity > timeout:
 		_detach()
 	while server.is_connection_available() and clients.size() < 6:
 		var peer := server.take_connection()
@@ -192,6 +196,7 @@ func _next_frame() -> PackedByteArray:
 		return _text(204,"")
 	var response := _response(200,frame,"image/jpeg")
 	frame = PackedByteArray()
+	frame_sent = true
 	return response
 
 func _capture(revision: int) -> void:
