@@ -2227,28 +2227,45 @@ const siteWorkspace = (() => {
         canalWallDetail, canalGraffiti, contextRadius, winter:renderConditions().winter,
         attractionCuts: features ? siteBankAccessCuts(features) : [] });
     },
-    composeDrawing(mesh, model, includeTerrain = true, extent = 'building', poses) {
+    composeDrawing(mesh, model, includeTerrain = true, extent = 'building', poses, { separateContext = false } = {}) {
       if (!terrain) return mesh;
       const support = supportPlan(model), features = includeTerrain ? fittedSiteAttractions(support) : null,
         { winter } = renderConditions(),
         pathRooms = features ? districtWalkingStudy(placedModel(model),features)?.pathRooms ?? [] : [],
         closeRadius = Math.max(support.gradeReach,support.contextReach)+25;
-      const wider = features && extent !== 'building', context = wider ? meshBuilder() : null;
-      let contextBounds = null;
+      const wider = features && extent !== 'building', contextParts = [], kinds = ['solid','glass','lines'];
+      let context = wider ? meshBuilder() : null, contextBounds = null;
+      function finishContextPart() {
+        // Convert completed batches before the next landscape generator runs.
+        // Keep double precision and release the growable JS backing arrays.
+        for (const kind of kinds) {
+          const vertices = context[kind];
+          context[kind] = Float64Array.from(vertices);
+          vertices.length = 0;
+        }
+        contextParts.push(context);
+        context = meshBuilder();
+      }
       if (context) {
         const placed = placedModel(model), [a,b,c,d] = limits,
           limitsOnPage = extent === 'district' ? [[a,b],[c,b],[c,d],[a,d]] : parcel,
           landscape = siteLandscapeFit(placed,support,features,registration);
         drawSiteAttractions(context,features,support.terrain,0,false,null,winter);
+        if (separateContext) finishContextPart();
         drawSiteAttractions(context,features,support.terrain,0,true,wheelOBJ,winter,false,poses);
+        if (separateContext) finishContextPart();
         drawSitePublicRealm(context,support,winter,features.plazas.filter(Boolean));
+        if (separateContext) finishContextPart();
         drawSiteGroves(context,support,registration,attractions.forests,landscape,winter);
+        if (separateContext) context.guardEnds = [...contextParts.flatMap(part => part.guardEnds ?? []), ...(context.guardEnds ?? [])];
         connectGuardEnds(context);
+        if (separateContext) finishContextPart();
+        else contextParts.push(context);
         const points = limitsOnPage.map(p=>westVillageToGround(p,registration));
         let minX = Math.min(...points.map(p=>p[0])), maxX = Math.max(...points.map(p=>p[0])),
           minZ = Math.min(...points.map(p=>p[1])), maxZ = Math.max(...points.map(p=>p[1]));
-        for (const kind of ['solid','glass','lines']) for (let i=0;i<context[kind].length;i+=10) {
-          const x = context[kind][i], z = context[kind][i+2];
+        for (const part of contextParts) for (const kind of kinds) for (let i=0;i<part[kind].length;i+=10) {
+          const x = part[kind][i], z = part[kind][i+2];
           minX = Math.min(minX,x); maxX = Math.max(maxX,x);
           minZ = Math.min(minZ,z); maxZ = Math.max(maxZ,z);
         }
@@ -2262,20 +2279,19 @@ const siteWorkspace = (() => {
         contextRadius: wider ? null : closeRadius, pathRooms,
         attractionCuts: features ? siteBankAccessCuts(features) : [] });
       drawing.drawingSitePose = { angle:support.angle, position:support.position, foundation:support.foundation,
-        features:context && features, terrain:support.terrain, wheelOBJ, winter };
+        features:wider && features, terrain:support.terrain, wheelOBJ, winter };
       if (includeTerrain) drawing.drawingGroundGrade = {
         position: support.position, original: support.originalTerrain ?? terrain, finished: support.terrain
       };
-      if (context) {
-        const kinds = ['solid','glass','lines'];
-        for (const group of context.groups) drawing.groups.push({ ...group,
+      const placement = { ...support, angle:0 };
+      for (const part of contextParts) {
+        for (const kind of kinds) placeMotionVertices(part[kind],0,part[kind].length,placement,true);
+        if (separateContext) continue;
+        for (const group of part.groups) drawing.groups.push({ ...group,
           ...Object.fromEntries(kinds.map(kind=>[kind,group[kind]+drawing[kind].length])) });
-        const placement = { ...support, angle:0 };
-        for (const kind of kinds) {
-          placeMotionVertices(context[kind],0,context[kind].length,placement,true);
-          for (const value of context[kind]) drawing[kind].push(value);
-        }
+        for (const kind of kinds) for (const value of part[kind]) drawing[kind].push(value);
       }
+      if (separateContext) drawing.drawingParts = contextParts;
       return drawing;
     },
     composeExport(mesh, model, assignments) {

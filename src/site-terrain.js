@@ -513,8 +513,18 @@ function siteAssemblyMesh(
     for (const kind of ['solid', 'glass', 'lines']) {
       const target = mesh[kind];
       for (let i = 0; i < target.length; i += 10) {
-        const vertex = toLocal(target.slice(i, i + 10));
-        for (let j = 0; j < 6; j++) target[i + j] = vertex[j];
+        const x = target[i] - siteX, z = target[i + 2] - siteZ;
+        target[i + 1] -= foundation;
+        if (buildingCoordinates) {
+          const nx = target[i + 3], nz = target[i + 5];
+          target[i] = cos * x + sin * z;
+          target[i + 2] = -sin * x + cos * z;
+          target[i + 3] = cos * nx + sin * nz;
+          target[i + 5] = -sin * nx + cos * nz;
+        } else {
+          target[i] = x;
+          target[i + 2] = z;
+        }
       }
     }
     const siteEnds = { guardEnds:mesh.guardEnds };

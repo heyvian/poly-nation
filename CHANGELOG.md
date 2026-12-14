@@ -1,5 +1,11 @@
 # Changelog
 
+## Custom drawing sheets and print-resolution photography
+
+- Set a custom sheet width and height in millimetres or inches. Preview, SVG, PDF and the tiled-print master use the same format.
+- Keep district geometry in separate compact buffers, reduce mesh-building allocations and release drawing visibility data after each sheet.
+- Render a print-resolution still from Photo mode and save the DPI-tagged PNG in the background. The live camera and display resolution stay available while the image saves.
+
 ## Geometry-based fills, live poses and drawing recovery
 
 - Use a lightweight shaded preview while setting ride poses. Leaving **Poses** updates the vector sheet once.

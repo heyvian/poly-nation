@@ -166,8 +166,10 @@ function drawingMastBore(backing, points) {
 }
 
 // Weld drawing vertices so silhouettes and creases can be found across adjacent faces.
-function drawingGeometry(mesh, model, { include = () => true, component = drawingComponent, posePart, detailSettings } = {}) {
-  const groups = mesh.groups,
+function drawingGeometry(mesh, model, {
+  include = () => true, component = drawingComponent, posePart, detailSettings, consumeMesh = false
+} = {}) {
+  const sources = [mesh, ...(mesh.drawingParts ?? [])], groups = sources.flatMap(source => source.groups),
     first = groups.findIndex((group) => group.layer !== 'Reference'),
     details = groups.map(drawingGroupDetail),
     parts = groups.map((group, i) => {
@@ -196,14 +198,26 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
     lines = [],
     indices = new Map(), entourage = new Map(), planDoors = new Map(),
     // An incoming vertex is ten scalars. This stride exceeds every possible welded point index.
-    edgeStride = (mesh.solid.length + mesh.glass.length + mesh.lines.length) / 10,
+    edgeStride = sources.reduce((sum, source) => sum + source.solid.length + source.glass.length + source.lines.length, 0) / 10,
     numericEdges = edgeStride * edgeStride <= Number.MAX_SAFE_INTEGER,
     colors = new Map();
   let edgeData = new Uint32Array(1024), edgeCount = 0, normal, color;
-  for (const [i,group] of groups.entries()) {
-    if (parts[i] && group.layer === CORE_ROOM_DOOR_SYMBOL) {
-      const symbolY = mesh.lines[group.lines+1];
-      planDoors.set(group.name,{ low:symbolY-.035,high:symbolY-.035+group.pick.doorHeight });
+  function* ranges(kind) {
+    let group = 0;
+    for (const source of sources) {
+      const data = source[kind], layers = source.groups;
+      for (let i = 0; i < layers.length; i++, group++) {
+        if (group < first || !parts[group]) continue;
+        const start = layers[i][kind], end = layers[i + 1]?.[kind] ?? data.length;
+        if (start < end) yield { group, data, start, end, source };
+      }
+    }
+  }
+  for (const { group, data, start } of ranges('lines')) {
+    const { layer, name, pick } = groups[group];
+    if (layer === CORE_ROOM_DOOR_SYMBOL) {
+      const low = data[start + 1] - .035;
+      planDoors.set(name, { low, high: low + pick.doorHeight });
     }
   }
   const loose = groups.map(({layer,pick}) => pick?.entourage || /^(?:Site_Firehall_(?:Rescue_Boat|Winter_Boat_Storage)|Crane_Cycle_Transfer_Barge|Site_(?:Canal_Public_Travel|Canal_Moored_Boats)|People|Visitors)(?:_|$)/.test(layer));
@@ -269,85 +283,90 @@ function drawingGeometry(mesh, model, { include = () => true, component = drawin
     }
   }
   if (first < 0) return { points, faces, poseFaces, edges: [], lines };
-  function groupAt(kind) {
-    // The mesh stores layer boundaries as offsets into vertex buffers, one range per kind.
-    let index = first;
-    return (offset) => {
-      while (groups[index + 1]?.[kind] <= offset) index++;
-      return index;
-    };
-  }
   for (const kind of ['solid', 'glass']) {
-    const data = mesh[kind];
-    const groupAtOffset = groupAt(kind);
-    for (let i = groups[first][kind]; i < data.length; i += 30) {
-      const group = groupAtOffset(i);
-      if (!parts[group]) continue;
-      const texture = kind === 'solid' && (textureLayers[group] || mesh.textureFaces?.has(i));
-      if (detailSettings?.finishes === false && (texture || surfaceFinish[group])) continue;
-      const a = vertex(data, i), b = vertex(data, i + 10), c = vertex(data, i + 20);
-      if (a === b || b === c || c === a) continue;
-      if (!normal || normal[0] !== data[i + 3] || normal[1] !== data[i + 4] || normal[2] !== data[i + 5])
-        normal = [data[i + 3], data[i + 4], data[i + 5]];
-      if (!color || color[0] !== data[i + 6] || color[1] !== data[i + 7] || color[2] !== data[i + 8]) {
-        const key = `${data[i + 6]},${data[i + 7]},${data[i + 8]}`;
-        color = colors.get(key);
-        if (!color) {
-          color = [data[i + 6], data[i + 7], data[i + 8]];
-          if (colors.size < 4096) colors.set(key, color);
+    const glazing = kind === 'glass';
+    for (const { group, data, start, end, source } of ranges(kind)) {
+      const layer = groups[group].layer, diffuseFinish = surfaceFinish[group],
+        canCut = !glazing && !diffuseFinish && !loose[group] && !layer.startsWith('Site ') &&
+          !/Assembly_Module_Interior_(?!Partitions|Door_Joinery)/.test(layer),
+        drawEdge = !diffuseFinish && !layer.startsWith('Site ') && layer !== 'Site_District_Paths';
+      for (let i = start; i < end; i += 30) {
+        const texture = !glazing && (textureLayers[group] || source.textureFaces?.has(i));
+        if (detailSettings?.finishes === false && (texture || diffuseFinish)) continue;
+        const a = vertex(data, i), b = vertex(data, i + 10), c = vertex(data, i + 20);
+        if (a === b || b === c || c === a) continue;
+        if (!normal || normal[0] !== data[i + 3] || normal[1] !== data[i + 4] || normal[2] !== data[i + 5])
+          normal = [data[i + 3], data[i + 4], data[i + 5]];
+        if (!color || color[0] !== data[i + 6] || color[1] !== data[i + 7] || color[2] !== data[i + 8]) {
+          const key = `${data[i + 6]},${data[i + 7]},${data[i + 8]}`;
+          color = colors.get(key);
+          if (!color) {
+            color = [data[i + 6], data[i + 7], data[i + 8]];
+            if (colors.size < 4096) colors.set(key, color);
+          }
         }
+        const face = {
+          a, b, c,
+          normal,
+          color,
+          component: parts[group],
+          drawingDetail: details[group],
+          body: bodyIds[group],
+          glazing: kind === 'glass',
+          cutGroup: canCut && !texture ? group : null
+        };
+        if (loose[group]) {
+          face.entourage = group;
+          rememberGroup(group, [a, b, c]);
+        }
+        if (groups[group].layer === 'Site terrain' || groups[group].layer === 'Site pool excavation bed') face.ground = true;
+        if (groups[group].layer === 'Site terrain') face.exposedTerrain = true;
+        if (groundCovers[group]) face.groundCover = true;
+        if (canalConcrete[group]) face.canalConcrete = true;
+        if (groups[group].layer === 'Assembly_Core_Lift_Shaft') face.liftShaft = true;
+        if (groups[group].drawingInteriorProxy) face.interiorProxy = groups[group].drawingInterior;
+        if (waterParts[group]) Object.assign(face, waterParts[group]);
+        if (groups[group].layer === CORE_ROOM_DOOR) face.planDoor = planDoors.get(groups[group].name);
+        if (groups[group].layer === 'Assembly_Core_Atrium_Window_Glazing') face.interiorWindow = true;
+        if (surfaceFinish[group]) face.surfaceFinish = true;
+        if (texture) face.texture = true;
+        if (poseGroups?.[group]) poseFaces.set(face,poseGroups[group]);
+        if (groups[group].layer === 'Atrium_Mast_Timber_Backing') mastBacking.push(face);
+        const faceIndex = faces.push(face) - 1;
+        // DEM triangles occlude geometry and carry color. Their contours and shoreline
+        // strokes are supplied by Site, so the triangulation never becomes drawing ink.
+        // Painted and cast surface details contribute to the wash without outlining every fleck.
+        if (!drawEdge) continue;
+        addEdge(a, b, faceIndex);
+        addEdge(b, c, faceIndex);
+        addEdge(c, a, faceIndex);
       }
-      const face = {
-        a, b, c,
-        normal,
-        color,
-        component: parts[group],
-        drawingDetail: details[group],
-        body: bodyIds[group],
-        glazing: kind === 'glass',
-        cutGroup: kind === 'solid' && !texture && !surfaceFinish[group] && !loose[group] && !groups[group].layer.startsWith('Site ') &&
-          !/Assembly_Module_Interior_(?!Partitions|Door_Joinery)/.test(groups[group].layer) ? group : null
-      };
-      if (loose[group]) {
-        face.entourage = group;
-        rememberGroup(group, [a, b, c]);
-      }
-      if (groups[group].layer === 'Site terrain' || groups[group].layer === 'Site pool excavation bed') face.ground = true;
-      if (groups[group].layer === 'Site terrain') face.exposedTerrain = true;
-      if (groundCovers[group]) face.groundCover = true;
-      if (canalConcrete[group]) face.canalConcrete = true;
-      if (groups[group].layer === 'Assembly_Core_Lift_Shaft') face.liftShaft = true;
-      if (groups[group].drawingInteriorProxy) face.interiorProxy = groups[group].drawingInterior;
-      if (waterParts[group]) Object.assign(face, waterParts[group]);
-      if (groups[group].layer === CORE_ROOM_DOOR) face.planDoor = planDoors.get(groups[group].name);
-      if (groups[group].layer === 'Assembly_Core_Atrium_Window_Glazing') face.interiorWindow = true;
-      if (surfaceFinish[group]) face.surfaceFinish = true;
-      if (texture) face.texture = true;
-      if (poseGroups?.[group]) poseFaces.set(face,poseGroups[group]);
-      if (groups[group].layer === 'Atrium_Mast_Timber_Backing') mastBacking.push(face);
-      const faceIndex = faces.push(face) - 1;
-      // DEM triangles occlude geometry and carry color. Their contours and shoreline
-      // strokes are supplied by Site, so the triangulation never becomes drawing ink.
-      // Painted and cast surface details contribute to the wash without outlining every fleck.
-      if (surfaceFinish[group] || groups[group].layer.startsWith('Site ') || groups[group].layer === 'Site_District_Paths') continue;
-      addEdge(a, b, faceIndex);
-      addEdge(b, c, faceIndex);
-      addEdge(c, a, faceIndex);
+    }
+    if (consumeMesh) for (const source of sources) {
+      if (Array.isArray(source[kind])) source[kind].length = 0;
+      else source[kind] = [];
+      if (!glazing) source.textureFaces?.clear();
     }
   }
   edgeIndices.clear();
-  const groupAtLine = groupAt('lines');
-  for (let i = groups[first].lines; i < mesh.lines.length; i += 20) {
-    const group = groupAtLine(i), component = parts[group];
-    if (!component || detailSettings?.finishes === false && (surfaceFinish[group] || mesh.textureStrokes?.has(i))) continue;
-    const a = vertex(mesh.lines, i),
-      b = vertex(mesh.lines, i + 10);
-    if (a !== b) {
-      rememberGroup(group,[a,b]);
-      const planDoor = groups[group].layer === CORE_ROOM_DOOR_SYMBOL ? planDoors.get(groups[group].name) : undefined;
-      lines.push({ a, b, component, drawingDetail: details[group], texture: mesh.textureStrokes?.has(i), surfaceFinish:surfaceFinish[group],
-        entourage:loose[group] ? group : undefined, planDoor });
+  for (const { group, data, start, end, source } of ranges('lines')) {
+    const component = parts[group], layer = groups[group],
+      planDoor = layer.layer === CORE_ROOM_DOOR_SYMBOL ? planDoors.get(layer.name) : undefined;
+    for (let i = start; i < end; i += 20) {
+      const texture = source.textureStrokes?.has(i);
+      if (detailSettings?.finishes === false && (surfaceFinish[group] || texture)) continue;
+      const a = vertex(data, i), b = vertex(data, i + 10);
+      if (a !== b) {
+        rememberGroup(group, [a, b]);
+        lines.push({ a, b, component, drawingDetail: details[group], texture, surfaceFinish: surfaceFinish[group],
+          entourage: loose[group] ? group : undefined, planDoor });
+      }
     }
+  }
+  if (consumeMesh) for (const source of sources) {
+    if (Array.isArray(source.lines)) source.lines.length = 0;
+    else source.lines = [];
+    source.textureStrokes?.clear();
   }
   const interiors = [];
   for (const [i, group] of groups.entries()) if (parts[i]) {
@@ -466,6 +485,10 @@ function rasterDrawingFace(depth, width, height, a, b, c, pixels, color, outline
 function trimDrawingFace(triangle, clips) {
   let polygon = triangle;
   for (const plane of clips) {
+    let inside = 0;
+    for (const point of polygon) if (drawingDistance(point, plane) <= 1e-7) inside++;
+    if (inside === polygon.length) continue;
+    if (!inside) return [];
     polygon = clipDrawingPolygon(polygon, plane);
     if (polygon.length < 3) break;
   }
@@ -676,6 +699,8 @@ function drawingFacePath(points) {
   const format = point => Number(point[0].toFixed(3)) + ' ' + Number(point[1].toFixed(3));
   return 'M' + (area > 0 ? points : points.slice().reverse()).map(format).join('L') + 'Z';
 }
+
+const finishedDrawingFills = fills => fills;
 
 function drawingExportFills(faces, points, seeThrough, clips, width, height, sun, projectView, washLightness, washStyles,
   { basis, originX, originY, scale, materialRole }) {
@@ -1098,10 +1123,31 @@ function drawingDepthAt(x, y) {
 // coordinates. A depth sample from an adjacent triangle can hide the wrong edge.
 function drawingInkVisibility(width, height, raster) {
   const pitch = 8, columns = Math.ceil(width / pitch), rows = Math.ceil(height / pitch),
-    tiles = new Array(columns * rows), faces = [null],
+    tiles = new Array(columns * rows),
     owners = raster && new Uint32Array(raster.columns * raster.rows);
-  let pass = 0;
-  const paints = new Map();
+  // Tile lists store face IDs. Pack the exact double-precision bounds and plane
+  // coefficients in fixed blocks so a district does not allocate a JS object per triangle.
+  const blockBits = 14, blockSize = 1 << blockBits, blockMask = blockSize - 1,
+    stride = 11, blocks = [], corners = [], depths = [0], materials = [null], paints = new Map();
+  let pass = 0, faceCount = 1;
+  const blockFor = index => blocks[index >>> blockBits],
+    offsetFor = index => (index & blockMask) * stride;
+  function visit(index, stamp) {
+    const { visits } = blockFor(index), slot = index & blockMask;
+    if (visits[slot] === stamp) return false;
+    visits[slot] = stamp;
+    return true;
+  }
+  function readPlane(index, plane) {
+    const { values } = blockFor(index), at = offsetFor(index);
+    plane.a = corners[index * 3];
+    plane.ux = values[at + 5];
+    plane.uy = values[at + 6];
+    plane.vx = values[at + 7];
+    plane.vy = values[at + 8];
+    plane.zu = values[at + 9];
+    plane.zv = values[at + 10];
+  }
   function tileRange(a, b, count) {
     return [Math.max(0, Math.floor(Math.min(a, b) / pitch)),
       Math.min(count - 1, Math.floor(Math.max(a, b) / pitch))];
@@ -1121,14 +1167,29 @@ function drawingInkVisibility(width, height, raster) {
       if (saved && saved.opacity === paint.opacity) paint = saved;
       else palette.set(paint.rgb, paint);
     }
-    const face = { a, b, c, minX, maxX, minY, maxY, ux: cy / area, uy: -cx / area, vx: -by / area, vy: bx / area,
-      zu: b[2] - a[2], zv: c[2] - a[2], near: Math.max(a[2], b[2], c[2]), far: Math.min(a[2], b[2], c[2]),
-      id: faces.length, paint, pass: 0 };
+    const index = faceCount++, block = index >>> blockBits, at = offsetFor(index),
+      { values } = blocks[block] ??= { values: new Float64Array(blockSize * stride), visits: new Uint32Array(blockSize) };
+    values[at] = minX;
+    values[at + 1] = maxX;
+    values[at + 2] = minY;
+    values[at + 3] = maxY;
+    depths.push(Math.max(a[2], b[2], c[2]));
+    values[at + 4] = Math.min(a[2], b[2], c[2]);
+    values[at + 5] = cy / area;
+    values[at + 6] = -cx / area;
+    values[at + 7] = -by / area;
+    values[at + 8] = bx / area;
+    values[at + 9] = b[2] - a[2];
+    values[at + 10] = c[2] - a[2];
+    corners[index * 3] = a;
+    corners[index * 3 + 1] = b;
+    corners[index * 3 + 2] = c;
+    materials.push(paint);
     for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++)
-      (tiles[y * columns + x] ??= []).push(face);
-    return faces.push(face) - 1;
+      (tiles[y * columns + x] ??= []).push(index);
+    return index;
   }
-  const frontFirst = (a, b) => b.near - a.near;
+  const frontFirst = (a, b) => depths[b] - depths[a], testPlane = {};
   function cover(face, a, dx, dy, dz, tolerance) {
     const { a: origin, ux, uy, vx, vy, zu, zv } = face,
       x = a[0] - origin[0], y = a[1] - origin[1],
@@ -1162,10 +1223,10 @@ function drawingInkVisibility(width, height, raster) {
       y = Math.floor((a[1] + dy / 2) * raster.resolution - 0.5);
     for (let row = Math.max(0, y); row <= Math.min(y + 1, raster.rows - 1); row++)
       for (let col = Math.max(0, x); col <= Math.min(x + 1, raster.columns - 1); col++) {
-        const owner = faces[owners[row * raster.columns + col]];
-        if (!owner || owner.pass === stamp || owner.near <= near) continue;
-        owner.pass = stamp;
-        const span = cover(owner, a, dx, dy, dz, tolerance);
+        const owner = owners[row * raster.columns + col];
+        if (!owner || depths[owner] <= near || !visit(owner, stamp)) continue;
+        readPlane(owner, testPlane);
+        const span = cover(testPlane, a, dx, dy, dz, tolerance);
         if (span) {
           if (span[0] === 0 && span[1] === 1) return [span];
           hidden.push(span);
@@ -1183,11 +1244,12 @@ function drawingInkVisibility(width, height, raster) {
           tile.sorted = true;
         }
         for (const face of tile) {
-          if (face.near <= near) break;
-          if (face.pass === stamp) continue;
-          face.pass = stamp;
-          if (face.maxX < minX || face.minX > maxX || face.maxY < minY || face.minY > maxY) continue;
-          const span = cover(face, a, dx, dy, dz, tolerance);
+          const { values } = blockFor(face), at = offsetFor(face);
+          if (depths[face] <= near) break;
+          if (!visit(face, stamp)) continue;
+          if (values[at + 1] < minX || values[at] > maxX || values[at + 3] < minY || values[at + 2] > maxY) continue;
+          readPlane(face, testPlane);
+          const span = cover(testPlane, a, dx, dy, dz, tolerance);
           if (span) {
             if (span[0] === 0 && span[1] === 1) return [span];
             hidden.push(span);
@@ -1198,7 +1260,7 @@ function drawingInkVisibility(width, height, raster) {
     return hidden.sort((a, b) => a[0] - b[0]);
   }
   function fills(crop = []) {
-    const layers = [], tie = (face, other) => other.id < face.id;
+    const layers = [];
     function addPiece(polygon, colour, rank) {
       const d = drawingFacePath(polygon);
       if (!d) return;
@@ -1208,42 +1270,43 @@ function drawingInkVisibility(width, height, raster) {
       layer.get(key).paths.push(d);
     }
     function paintArea(face, polygon, minX, maxX, minY, maxY) {
-      const { a, b, c, far, paint } = face;
+      const at = offsetFor(face), far = blockFor(face).values[at + 4], paint = materials[face];
       let visible = [polygon];
       const stamp = ++pass, over = new Map();
       const test = other => {
-        if (!other?.paint || other === face || other.pass === stamp) return;
-        other.pass = stamp;
-        if (other.near < far - 1e-6 || other.maxX <= minX + 1e-8 || other.minX >= maxX - 1e-8 ||
-          other.maxY <= minY + 1e-8 || other.minY >= maxY - 1e-8) return;
-        if (!paint.role && !other.paint.role && other.paint.rgb === paint.rgb) return;
-        if (other.paint.role && other.paint.role !== paint.role) {
+        const pigment = materials[other];
+        if (!pigment || other === face || !visit(other, stamp)) return;
+        const { values } = blockFor(other), at = offsetFor(other);
+        if (depths[other] < far - 1e-6 || values[at + 1] <= minX + 1e-8 || values[at] >= maxX - 1e-8 ||
+          values[at + 3] <= minY + 1e-8 || values[at + 2] >= maxY - 1e-8) return;
+        if (!paint.role && !pigment.role && pigment.rgb === paint.rgb) return;
+        if (pigment.role && pigment.role !== paint.role) {
           if (paint.role) {
-            let role = over.get(other.paint.role);
-            if (!role) over.set(other.paint.role, role = []);
+            let role = over.get(pigment.role);
+            if (!role) over.set(pigment.role, role = []);
             role.push(other);
           }
           return;
         }
-        // The same colour would cover this area either way, but it must still
-        // participate in visibility when it occludes another material.
+        readPlane(other, testPlane);
         if (visible.length === 1) {
-          const part = drawingFacePartition(visible[0], other, tie(face, other));
+          const part = drawingFacePartition(visible[0], testPlane, other < face);
           if (part) visible = part.outside;
           return;
         }
         const remaining = [];
         for (const piece of visible) {
-          const part = drawingFacePartition(piece, other, tie(face, other));
+          const part = drawingFacePartition(piece, testPlane, other < face);
           if (part) remaining.push(...part.outside);
           else remaining.push(piece);
         }
         visible = remaining;
       };
       if (owners) {
-        const x = Math.floor((a[0] + b[0] + c[0]) * raster.resolution / 3),
+        const a = corners[face * 3], b = corners[face * 3 + 1], c = corners[face * 3 + 2],
+          x = Math.floor((a[0] + b[0] + c[0]) * raster.resolution / 3),
           y = Math.floor((a[1] + b[1] + c[1]) * raster.resolution / 3);
-        if (x >= 0 && y >= 0 && x < raster.columns && y < raster.rows) test(faces[owners[y * raster.columns + x]]);
+        if (x >= 0 && y >= 0 && x < raster.columns && y < raster.rows) test(owners[y * raster.columns + x]);
       }
       const [left, right] = tileRange(minX, maxX, columns), [top, bottom] = tileRange(minY, maxY, rows);
       for (let y = top; visible.length && y <= bottom; y++) for (let x = left; visible.length && x <= right; x++) {
@@ -1254,7 +1317,7 @@ function drawingInkVisibility(width, height, raster) {
           tile.sorted = true;
         }
         for (const other of tile) {
-          if (other.near < far - 1e-6 || !visible.length) break;
+          if (depths[other] < far - 1e-6 || !visible.length) break;
           test(other);
         }
       }
@@ -1272,8 +1335,9 @@ function drawingInkVisibility(width, height, raster) {
           let separate = [piece];
           for (const other of occluders) {
             if (!separate.length) break;
+            readPlane(other, testPlane);
             separate = separate.flatMap(polygon => {
-              const part = drawingFacePartition(polygon, other, tie(face, other));
+              const part = drawingFacePartition(polygon, testPlane, other < face);
               if (!part) return [polygon];
               next.push({ piece: part.inside, rank: rank + 1 });
               return part.outside;
@@ -1286,11 +1350,11 @@ function drawingInkVisibility(width, height, raster) {
       for (const { piece, rank } of ordered) addPiece(piece, paint, rank);
     }
     const span = 48;
-    for (let index = 1; index < faces.length; index++) {
-      const face = faces[index];
-      if (!face.paint) continue;
-      const { a, b, c, minX, maxX, minY, maxY } = face,
-        polygon = trimDrawingFace([a, b, c], crop);
+    for (let face = 1; face < faceCount; face++) {
+      if (!materials[face]) continue;
+      const { values } = blockFor(face), at = offsetFor(face),
+        minX = values[at], maxX = values[at + 1], minY = values[at + 2], maxY = values[at + 3],
+        polygon = trimDrawingFace([corners[face * 3], corners[face * 3 + 1], corners[face * 3 + 2]], crop);
       if (polygon.length < 3) continue;
       if ((maxX - minX) * (maxY - minY) <= span * span * 4) {
         paintArea(face, polygon, minX, maxX, minY, maxY);
@@ -1311,7 +1375,12 @@ function drawingInkVisibility(width, height, raster) {
     return [layers[0], ...layers.slice(1).reverse()].flatMap(layer => layer
       ? Array.from(layer.values(), ({ fill, opacity, paths }) => ({ fill, opacity, d: paths.join('') })) : []);
   }
-  return { owners, add, hiddenIntervals, fills };
+  function release() {
+    tiles.length = blocks.length = corners.length = materials.length = depths.length = 0;
+    paints.clear();
+    testPlane.a = null;
+  }
+  return { owners, add, hiddenIntervals, fills, release };
 }
 
 // Only join connected, equal-pen strokes. Keep junctions and distinct depths
@@ -2028,6 +2097,8 @@ function renderDrawing(
     foregroundFills = foregroundVisibility
       ? foregroundVisibility.fills(sheetEdges).map(fill => ({ ...fill, opacity: fill.opacity * buildingOpacity / 100 }))
       : [];
+  inkVisibility.release();
+  if (foregroundVisibility) foregroundVisibility.release();
   const joinInk = strokes => joinedDrawingInk(strokes, coordinate);
   function joinInheritedPaths(byRole) {
     return Object.fromEntries(inheritedPens.map(([role, { lineOpacity }]) => [
@@ -2090,7 +2161,7 @@ function renderDrawing(
     colourFills,
     foregroundFills,
     foregroundInk:foregroundInk.join(''),
-    exportFills: paint ? () => colourFills : hybrid
+    exportFills: paint ? finishedDrawingFills.bind(null, colourFills) : hybrid
       ? drawingExportFills.bind(null,
           filteredFaces || hideBuriedServices ? geometry.faces.filter(showFace) : geometry.faces,
           geometry.points, seeThrough, clips, width, height, sun, optics ? projectView : null, washLightness, washStyles,

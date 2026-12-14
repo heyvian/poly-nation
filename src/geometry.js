@@ -177,25 +177,28 @@ function meshBuilder() {
       pick
     });
   }
-  function vertex(out, p, n, c, a = 1) {
-    out.push(...p, ...n, ...c, a);
+  function vertex(out, p, nx, ny, nz, c, a = 1) {
+    out.push(p[0], p[1], p[2], nx, ny, nz, c[0], c[1], c[2], a);
   }
   function tri(a, b, c, col, out = solid, alpha = 1) {
-    const normal = unit(cross(sub(b, a), sub(c, a)));
-    if (Array.isArray(alpha)) {
-      // A feathered light pool fades to the surface at its outer vertices.
-      vertex(out,a,normal,col,alpha[0]);
-      vertex(out,b,normal,col,alpha[1]);
-      vertex(out,c,normal,col,alpha[2]);
-    } else for (const p of [a, b, c]) vertex(out, p, normal, col, alpha);
+    // This runs for every terrain, ride and building triangle. Keep the cross
+    // product in scalars to avoid several short-lived arrays per face.
+    const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2],
+      cx = c[0] - a[0], cy = c[1] - a[1], cz = c[2] - a[2],
+      x = by * cz - bz * cy, y = bz * cx - bx * cz, z = bx * cy - by * cx,
+      length = Math.hypot(x, y, z) || 1, nx = x / length, ny = y / length, nz = z / length,
+      feathered = Array.isArray(alpha);
+    vertex(out, a, nx, ny, nz, col, feathered ? alpha[0] : alpha);
+    vertex(out, b, nx, ny, nz, col, feathered ? alpha[1] : alpha);
+    vertex(out, c, nx, ny, nz, col, feathered ? alpha[2] : alpha);
   }
   function quad(a, b, c, d, col, out = solid, alpha = 1) {
     tri(a, b, c, col, out, alpha);
     tri(a, c, d, col, out, alpha);
   }
   function line(a, b, col) {
-    vertex(lines, a, [0, 0, 0], col);
-    vertex(lines, b, [0, 0, 0], col);
+    vertex(lines, a, 0, 0, 0, col);
+    vertex(lines, b, 0, 0, 0, col);
   }
   function textureLine(a, b, col) {
     textureStrokes.add(lines.length);

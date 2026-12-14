@@ -1,8 +1,10 @@
 """Check joined SVG strokes and hidden lines in the projected drawing."""
+import math
 import os
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
+from xml.etree import ElementTree
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -186,5 +188,34 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     with page.expect_download() as downloaded:
         export.click()
     assert '#123456' in downloaded.value.path().read_text()
+    page.get_by_role('tab', name='Sheet').click()
+    paper = page.locator('#drawingPaper')
+    redraws = page.evaluate('window.vectorRedraws')
+    paper.select_option('custom')
+    expect(page.locator('#drawingOrientation')).to_be_hidden()
+    assert page.evaluate('window.vectorRedraws') == redraws
+    page.locator('#drawingPaperUnits').select_option('mm')
+    page.locator('#drawingCustomPaperWidth').fill('819')
+    page.locator('#drawingCustomPaperHeight').fill('511.5')
+    page.get_by_role('button', name='Apply sheet size').click()
+    expect(export).to_be_enabled(timeout=60000)
+    assert page.evaluate('window.vectorRedraws') == redraws + 1
+    expect(page.locator('#drawingPreviewMeta')).to_contain_text('819 × 511.5 mm')
+    with page.expect_download() as custom_download:
+        export.click()
+    svg = ElementTree.parse(custom_download.value.path()).getroot()
+    for key, mm in [('width', 819), ('height', 511.5)]:
+        assert math.isclose(float(svg.get(key).removesuffix('in')) * 25.4, mm)
+    page.get_by_role('button', name='Print / PDF').click()
+    assert page.evaluate('''([width,height]) => {
+      const sheet = $('floorPrintPages').firstElementChild;
+      return Math.abs(parseFloat(sheet.getAttribute('width'))*25.4-width) < .001 &&
+        Math.abs(parseFloat(sheet.getAttribute('height'))*25.4-height) < .001;
+    }''', [819, 511.5])
+    page.evaluate("dispatchEvent(new Event('afterprint'))")
+    assert page.evaluate('''() => {
+      const saved = openDrawingWorkspace.exportDesign();
+      return saved.settings.paper === 'custom' && JSON.parse(localStorage.getItem('poly-nation-drawings-v1')).customPaper.height === 511.5;
+    }''')
     browser.close()
-    print('Verified joined strokes, geometry-aligned fills, drawing orbit, filenames, live posing and independent line styling.')
+    print('Verified joined strokes, geometry-aligned fills, drawing orbit, filenames, live posing, independent line styling and custom sheet sizes.')

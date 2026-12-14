@@ -109,6 +109,7 @@ const openDrawingWorkspace = (() => {
     const group = key.startsWith('arch-') ? 'Architectural' : unit === 'mm' ? 'ISO A series' : 'Office';
     paperGroups[group].append(new Option(`${label} · ${short} × ${long} ${unit}`, key));
   }
+  $('drawingPaper').add(new Option('Custom', 'custom'));
   $('drawingTilePaper').replaceChildren(...Object.values(paperGroups).map(group => group.cloneNode(true)));
 
   function showInspectorTab(tab) {
@@ -239,6 +240,7 @@ const openDrawingWorkspace = (() => {
     planes: [],
     paper: 'letter',
     orientation: 'landscape',
+    customPaper: null,
     tilePrint: readTilePrint(),
     documentFormats: {},
     savedViews: [],
@@ -359,13 +361,12 @@ const openDrawingWorkspace = (() => {
         modulePlanScale: selectableScales.includes(Number(saved.modulePlanScale)) ? String(saved.modulePlanScale) : 'auto',
         azimuth:
           Number.isInteger(saved.azimuth) && compassPoints[saved.azimuth] ? saved.azimuth : 5,
-        paper: Object.hasOwn(paperSizes, saved.paper) ? saved.paper : 'letter',
-        orientation: saved.orientation === 'portrait' ? 'portrait' : 'landscape',
+        ...readPaperFormat(saved),
         tilePrint: readTilePrint(saved.tilePrint),
         documentFormats: Object.fromEntries(DRAWING_DOCUMENTS.flatMap(name => {
           const format = saved.documentFormats?.[name];
-          return Object.hasOwn(paperSizes,format?.paper)
-            ? [[name,{paper:format.paper,orientation:format.orientation === 'portrait' ? 'portrait' : 'landscape'}]] : [];
+          return format && (Object.hasOwn(paperSizes, format.paper) || format.paper === 'custom')
+            ? [[name, readPaperFormat(format)]] : [];
         })),
         savedViews: Array.isArray(saved.savedViews) ? saved.savedViews.filter(view =>
           typeof view?.name === 'string' && view.name.trim() && Array.isArray(view.view?.planes)) : [],
@@ -418,16 +419,37 @@ const openDrawingWorkspace = (() => {
 
   const currentPlane = () => settings.planes.find((plane) => plane.id === settings.selected);
   const modelPenDrawing = () => ['', 'module-plans', 'lobbies'].includes(settings.document);
-  function selectedFormat() {
-    const { document, paper, orientation, documentFormats, modulePlanLayout } = settings,
-      preset = document === 'module-plans' && modulePlanLayout === 'floor' ? 'tabloid' : documentDefaultPaper[document];
-    return documentFormats[document] ?? (preset ? {paper:preset,orientation:'landscape'} : {paper,orientation});
+  function readPaperFormat(saved) {
+    const custom = saved.customPaper, unit = custom?.unit === 'in' ? 'in' : 'mm',
+      valid = [custom?.width, custom?.height].every(size => Number.isFinite(size) && size >= 50.8 && size <= 5080);
+    return {
+      paper: saved.paper === 'custom' && valid ? 'custom' : Object.hasOwn(paperSizes, saved.paper) ? saved.paper : 'letter',
+      orientation: saved.orientation === 'portrait' ? 'portrait' : 'landscape',
+      customPaper: valid ? { width: custom.width, height: custom.height, unit } : null
+    };
   }
-  function paperDimensions({paper,orientation} = selectedFormat()) {
+  function selectedFormat() {
+    const { document, paper, orientation, customPaper, documentFormats, modulePlanLayout } = settings,
+      preset = document === 'module-plans' && modulePlanLayout === 'floor' ? 'tabloid' : documentDefaultPaper[document];
+    return documentFormats[document] ?? (preset ? { paper: preset, orientation: 'landscape' } : { paper, orientation, customPaper });
+  }
+  function paperDimensions({ paper, orientation, customPaper } = selectedFormat()) {
+    if (paper === 'custom') return { width: customPaper.width / 25.4, height: customPaper.height / 25.4 };
     const [, short, long, unit] = paperSizes[paper], units = unit === 'mm' ? 25.4 : 1;
     return orientation === 'portrait'
       ? { width: short / units, height: long / units }
       : { width: long / units, height: short / units };
+  }
+  const paperUnitFactor = unit => unit === 'in' ? 25.4 : 1;
+  function syncCustomPaperFields({ width, height, unit }) {
+    const factor = paperUnitFactor(unit);
+    $('drawingPaperUnits').value = unit;
+    for (const [id, size] of [['drawingCustomPaperWidth', width], ['drawingCustomPaperHeight', height]]) {
+      const field = $(id);
+      field.min = 50.8 / factor;
+      field.max = 5080 / factor;
+      field.value = Number((size / factor).toFixed(5));
+    }
   }
   function readTilePrint(saved) {
     return {
@@ -505,7 +527,12 @@ const openDrawingWorkspace = (() => {
   };
   const paperViewBox = ({ width, height }) => `0 0 ${width * DRAWING_PIXELS_PER_INCH} ${height * DRAWING_PIXELS_PER_INCH}`;
   const selectedPaperLabel = () => {
-    const {paper,orientation} = selectedFormat(), [name, short, long, unit = 'in'] = paperSizes[paper],
+    const { paper, orientation, customPaper } = selectedFormat();
+    if (paper === 'custom') {
+      const { width, height, unit } = customPaper, factor = paperUnitFactor(unit);
+      return `Custom · ${Number((width / factor).toFixed(4))} × ${Number((height / factor).toFixed(4))} ${unit}`;
+    }
+    const [name, short, long, unit = 'in'] = paperSizes[paper],
       [width, height] = orientation === 'portrait' ? [short, long] : [long, short];
     return `${name} · ${width} × ${height} ${unit}`;
   };
@@ -3378,10 +3405,10 @@ const openDrawingWorkspace = (() => {
             lines: mesh.lines.length, glass: mesh.glass.length });
           for (const value of snow.solid) mesh.solid.push(value);
         }
-        if (includeSite) mesh = siteWorkspace.composeDrawing(mesh, model, includeTerrain, settings.siteExtent, ridePoses);
+        if (includeSite) mesh = siteWorkspace.composeDrawing(mesh, model, includeTerrain, settings.siteExtent, ridePoses, { separateContext: true });
         drawingPoseSource = {model:placed, stage:view.craneStage, paint:rgb(cranePaint(sourceAssignments)),
           site:mesh.drawingSitePose, bearing:craneBearing, poses:{...ridePoses}};
-        geometry = drawingGeometry(mesh, sourceModel, { posePart: drawingPosePart, detailSettings: drawingDetails });
+        geometry = drawingGeometry(mesh, sourceModel, { posePart: drawingPosePart, detailSettings: drawingDetails, consumeMesh: true });
         renderedGeometryMode = mode;
       }
       const camera = settings.detail ? null : viewCamera(),
@@ -3802,7 +3829,7 @@ const openDrawingWorkspace = (() => {
   }
   function syncInspector() {
     const documentMode = Boolean(settings.document),
-      {paper,orientation} = selectedFormat();
+      { paper, orientation, customPaper } = selectedFormat();
     $('drawingViewTab').hidden = $('drawingCutsTab').hidden = documentMode;
     $('drawingPosesTab').hidden = documentMode || Boolean(settings.detail);
     $('drawingDocumentTab').hidden = defaultInspectorTab().id !== 'drawingDocumentTab';
@@ -3813,6 +3840,12 @@ const openDrawingWorkspace = (() => {
     $('drawingGlazing').closest('label').hidden = documentMode;
     if (documentMode) $('drawingPlanCoordinates').hidden = true;
     $('drawingPaper').value = paper;
+    $('drawingCustomPaper').hidden = paper !== 'custom';
+    $('drawingOrientationField').hidden = paper === 'custom';
+    if (paper === 'custom') {
+      syncCustomPaperFields(customPaper);
+      customPaperFieldUnit = customPaper.unit;
+    }
     syncTilePrint();
     $('drawingOrientation').value = orientation;
     const scalePicker = $('drawingScale');
@@ -4206,15 +4239,50 @@ const openDrawingWorkspace = (() => {
     saveDrawing();
   };
   function changePaper(choice) {
-    if (settings.document) settings.documentFormats[settings.document] = {...selectedFormat(),...choice};
-    else Object.assign(settings,choice);
+    const before = paperDimensions(), format = readPaperFormat({ ...selectedFormat(), ...choice });
+    if (settings.document) settings.documentFormats[settings.document] = format;
+    else Object.assign(settings, format);
+    const after = paperDimensions(),
+      sameSize = Math.abs(before.width - after.width) < 1e-9 && Math.abs(before.height - after.height) < 1e-9;
     syncInspector();
-    if (settings.document === 'phase3') {
+    if (sameSize) {
+      saveDrawing();
+      if (!settings.document && rendered && !planeEditor)
+        $('drawingPreviewMeta').textContent = `${selectedPaperLabel()} · 1:${rendered.denominator}`;
+    } else if (settings.document === 'phase3') {
       saveDrawing();
       if (phase3Pages.length) showPhase3Paper();
     } else queueDrawing();
   }
-  $('drawingPaper').onchange = event => changePaper({paper:event.target.value});
+  let customPaperFieldUnit = 'mm';
+  $('drawingPaper').onchange = event => {
+    const paper = event.target.value;
+    if (paper !== 'custom') {
+      changePaper({ paper });
+      return;
+    }
+    const current = selectedFormat(), size = paperDimensions(current),
+      customPaper = current.customPaper ?? { width: size.width * 25.4, height: size.height * 25.4,
+        unit: paperSizes[current.paper]?.[3] === 'mm' ? 'mm' : 'in' };
+    changePaper({ paper, customPaper });
+  };
+  $('drawingPaperUnits').onchange = event => {
+    const current = selectedFormat().customPaper, factor = paperUnitFactor(customPaperFieldUnit),
+      width = $('drawingCustomPaperWidth').valueAsNumber * factor,
+      height = $('drawingCustomPaperHeight').valueAsNumber * factor;
+    customPaperFieldUnit = event.target.value;
+    syncCustomPaperFields({ width: Number.isFinite(width) ? width : current.width,
+      height: Number.isFinite(height) ? height : current.height, unit: customPaperFieldUnit });
+  };
+  $('drawingCustomPaper').onsubmit = event => {
+    event.preventDefault();
+    const unit = $('drawingPaperUnits').value, factor = paperUnitFactor(unit);
+    changePaper({ paper: 'custom', customPaper: {
+      width: $('drawingCustomPaperWidth').valueAsNumber * factor,
+      height: $('drawingCustomPaperHeight').valueAsNumber * factor,
+      unit
+    } });
+  };
   $('drawingOrientation').onchange = event => changePaper({orientation:event.target.value});
   $('drawingScale').onchange = (event) => {
     if (settings.document === 'module-plans') settings.modulePlanScale = event.target.value;

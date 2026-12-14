@@ -3,6 +3,7 @@ extends CanvasLayer
 signal close_requested
 signal capture_requested
 signal save_requested
+signal print_requested(dimensions: Vector2i, dpi: int)
 
 const StackShader = preload("res://photo_stack.gdshader")
 const Glazing = preload("res://glazing.gdshader")
@@ -14,6 +15,7 @@ const APERTURES := [1.4, 2.0, 2.8, 4.0, 5.6, 8.0, 11.0, 16.0, 22.0]
 const ISO := [50, 100, 200, 400, 800, 1600, 3200, 6400]
 const ND_STOPS := [0, 3, 6, 10]
 const ADJUSTMENT_RADIUS := 3.0
+const PRINT_PIXEL_LIMIT := 48000000
 const PAPER := Color("#edf3e9")
 const MUTED := Color("#becfc4")
 const ACCENT := Color("#e4edba")
@@ -54,6 +56,12 @@ var _preview: TextureRect
 var _photo_size: Label
 var _review_status: Label
 var _review_save: Button
+var _print_width: SpinBox
+var _print_dpi: SpinBox
+var _print_summary: Label
+var _print_status: Label
+var _print_button: Button
+var _print_busy := false
 
 func build(ui: Node, camera: Camera3D) -> void:
 	_camera = camera
@@ -114,6 +122,7 @@ func build(ui: Node, camera: Camera3D) -> void:
 	rows.add_child(_pick_focus)
 	_flight_help = ui.label("",14,MUTED)
 	rows.add_child(_flight_help)
+	_build_print_controls(ui,rows)
 	_build_actions(ui)
 	_build_review(ui)
 	hide()
@@ -259,6 +268,120 @@ func _resize() -> void:
 	scale = Vector2.ONE * zoom
 	_layout.size = viewport_size / zoom
 	_panel.offset_bottom = minf(-106.0,668.0-_layout.size.y)
+	_update_print_controls()
+
+func _build_print_controls(ui: Node, rows: VBoxContainer) -> void:
+	rows.add_child(_section(ui,"Print resolution"))
+	_print_width = SpinBox.new()
+	_print_width.min_value = 1
+	_print_width.max_value = 64
+	_print_width.step = .1
+	_print_width.value = 24.0
+	_print_width.suffix = "in"
+	rows.add_child(_row(ui,"Print width",_print_width))
+	_print_dpi = SpinBox.new()
+	_print_dpi.min_value = 72
+	_print_dpi.max_value = 600
+	_print_dpi.step = 1
+	_print_dpi.value = 300
+	_print_dpi.suffix = "dpi"
+	rows.add_child(_row(ui,"Resolution",_print_dpi))
+	_print_summary = ui.label("",14,MUTED)
+	rows.add_child(_print_summary)
+	_print_button = ui.button("Render still to PNG…",func():
+		print_requested.emit(_print_dimensions(),int(_print_dpi.value)))
+	rows.add_child(_print_button)
+	_print_status = ui.label("",14,MUTED)
+	rows.add_child(_print_status)
+	_print_width.value_changed.connect(func(_value): _update_print_controls())
+	_print_dpi.value_changed.connect(func(_value): _update_print_controls())
+	_update_print_controls()
+
+func _print_dimensions() -> Vector2i:
+	var preview := get_viewport().get_visible_rect().size
+	var width := roundi(_print_width.value * _print_dpi.value)
+	return Vector2i(width,roundi(width * preview.y / maxf(1.0,preview.x)))
+
+func print_size_supported(size: Vector2i) -> bool:
+	var device := RenderingServer.get_rendering_device()
+	var limit := device.limit_get(RenderingDevice.LIMIT_MAX_TEXTURE_SIZE_2D) if device != null else 8192
+	return size.x > 0 and size.y > 0 and size.x <= limit and size.y <= limit and size.x * size.y <= PRINT_PIXEL_LIMIT
+
+func _update_print_controls() -> void:
+	if _print_button == null:
+		return
+	var size := _print_dimensions()
+	var supported := print_size_supported(size)
+	_print_summary.text = "%d × %d px · %.1f × %.1f in" % [size.x,size.y,_print_width.value,size.y / _print_dpi.value]
+	if not supported:
+		_print_summary.text += "\nChoose a smaller size or DPI. Limit 48 megapixels and the GPU’s texture size."
+	_print_button.disabled = _print_busy or not supported
+
+func set_print_status(busy: bool, message: String) -> void:
+	_print_busy = busy
+	_print_status.text = message
+	_update_print_controls()
+
+func print_camera_settings() -> Dictionary:
+	return {
+		"transform": _camera.global_transform, "projection": _camera.projection, "fov": _camera.fov,
+		"size": _camera.size, "keep_aspect": _camera.keep_aspect, "near": _camera.near, "far": _camera.far,
+		"frustum_offset": _camera.frustum_offset, "h_offset": _camera.h_offset, "v_offset": _camera.v_offset,
+		"cull_mask": _camera.cull_mask, "environment": _camera.environment,
+		"attributes": _camera.attributes.duplicate() if _camera.attributes != null else null
+	}
+
+func render_print_frame(dimensions: Vector2i, settings: Dictionary) -> Image:
+	var source := get_viewport()
+	var target := SubViewport.new()
+	target.world_3d = source.get_world_3d()
+	target.size = dimensions
+	target.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	target.scaling_3d_scale = 1.0
+	# A still does not have motion history. Use the renderer's spatial filter
+	# in the full-resolution output and leave the interactive AA mode alone.
+	target.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	target.mesh_lod_threshold = source.mesh_lod_threshold
+	add_child(target)
+	var camera := Camera3D.new()
+	target.add_child(camera)
+	for key in settings:
+		camera.set("global_transform" if key == "transform" else key, settings[key])
+	camera.make_current()
+	target.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	var image := target.get_texture().get_image()
+	target.queue_free()
+	return image
+
+# PNG stores the intended print resolution as pixels per metre in pHYs.
+# The file is encoded on the save worker with its own image and file handle.
+static func write_print_png(image: Image, path: String, dpi: int) -> Error:
+	var png := image.save_png_to_buffer()
+	if png.size() <= 33:
+		return ERR_CANT_CREATE
+	var metres := roundi(dpi / .0254)
+	var physical := PackedByteArray([112,72,89,115])
+	for _axis in range(2):
+		for shift in [24,16,8,0]:
+			physical.append((metres >> shift) & 255)
+	physical.append(1)
+	var crc := 0xffffffff
+	for byte in physical:
+		crc ^= byte
+		for _bit in range(8):
+			crc = (crc >> 1) ^ (0xedb88320 if crc & 1 else 0)
+	crc ^= 0xffffffff
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return FileAccess.get_open_error()
+	file.store_buffer(png.slice(0,33))
+	file.store_buffer(PackedByteArray([0,0,0,9]))
+	file.store_buffer(physical)
+	file.store_buffer(PackedByteArray([(crc >> 24) & 255,(crc >> 16) & 255,(crc >> 8) & 255,crc & 255]))
+	file.store_buffer(png.slice(33))
+	file.flush()
+	return file.get_error()
 
 func _row(ui: Node, title: String, control: Control) -> HBoxContainer:
 	var row := HBoxContainer.new()

@@ -22,6 +22,8 @@ Choose a drawing or document set in the top bar, where you can also switch the r
 
 Saved views include the projection, cuts, crop, paper and current document options. They travel with the project JSON and use the current project pen palette when recalled. SVG downloads and suggested PDF names include a short view description, the saved name when present, and the local date and time of export.
 
+Under **Sheet → Paper size → Custom**, enter a width and height in millimetres or inches and select **Apply sheet size**. Both dimensions can be between 2 and 200 inches. The chosen size applies to the SVG, PDF and the master sheet used for tiled printing. Individual drawing sets and saved views remember their sizes.
+
 The drawing crop is saved in model coordinates. If drawing preparation is interrupted and you reload the tab, the workspace retries once at the same position. **Retry drawing** stays available if the second attempt also stops.
 
 Double-click a single drawing or choose **Orbit view** to navigate in the sheet. Drag to orbit, Shift-drag to pan, and scroll to zoom. Double-click the model to set the orbit centre. **Apply view** redraws the sheet from the new framing. **Cancel** or Escape returns to the original view.

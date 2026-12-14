@@ -106,6 +106,9 @@ var presentation_preview: Dictionary = {}
 var exchange_shadows := false
 var last_window_mode := Window.MODE_WINDOWED
 var photo := Photos.new()
+var print_photo_pending := false
+var print_photo_worker: Thread
+var print_photo_path := ""
 var video := ExploreVideo.new()
 var video_title := ""
 var daylight_duration := 0
@@ -243,6 +246,7 @@ func _ready() -> void:
 	photo.close_requested.connect(_toggle_photo)
 	photo.capture_requested.connect(_take_photo)
 	photo.save_requested.connect(_save_photo)
+	photo.print_requested.connect(_choose_print_photo)
 	_refresh_window_budget()
 	var args := OS.get_cmdline_user_args()
 	if args.size() >= 2 and args[0] == "--smoke":
@@ -274,6 +278,8 @@ func _ready() -> void:
 	_restore_project_session()
 
 func _exit_tree() -> void:
+	if print_photo_worker != null:
+		print_photo_worker.wait_to_finish()
 	if render_suspended:
 		RenderingServer.render_loop_enabled = true
 	if not restarting_update:
@@ -427,7 +433,8 @@ func _update_browser_render_scale() -> void:
 func _refresh_window_budget() -> void:
 	var window := get_window()
 	var minimized := window.mode == Window.MODE_MINIMIZED
-	var capturing := video.active() or photo.capturing or screenshot_capturing or crit_desk.is_streaming()
+	var printing_frame := print_photo_pending and print_photo_worker == null
+	var capturing := video.active() or photo.capturing or screenshot_capturing or printing_frame or crit_desk.is_streaming()
 	var idle := DisplayServer.get_name() != "headless" and not capturing and minimized
 	if dragged and not window.has_focus():
 		dragged = false
@@ -592,6 +599,57 @@ func _save_photo() -> void:
 		if preferences.save(PHOTO_PREFERENCES) != OK:
 			message += ". The save folder preference could not be stored."
 		photo.review_status(message),true,directory)
+
+func _choose_print_photo(dimensions: Vector2i, dpi: int) -> void:
+	if not photo.active or world == null or working or print_photo_pending or photo.capturing:
+		return
+	if not photo.print_size_supported(dimensions):
+		photo.set_print_status(false,"Choose a smaller print size or DPI.")
+		return
+	var framing := photo.print_camera_settings()
+	var preferences := ConfigFile.new()
+	preferences.load(PHOTO_PREFERENCES)
+	var directory := str(preferences.get_value("save","directory",OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)))
+	_dialog("Save a high-resolution photograph","png",func(path: String):
+		_render_print_photo(path,dimensions,dpi,framing),true,directory)
+
+func _render_print_photo(path: String, dimensions: Vector2i, dpi: int, framing: Dictionary) -> void:
+	if print_photo_pending or working or world == null:
+		return
+	print_photo_pending = true
+	print_photo_path = path if path.to_lower().ends_with(".png") else path + ".png"
+	photo.set_print_status(true,"Rendering %d × %d…" % [dimensions.x,dimensions.y])
+	_refresh_window_budget()
+	var image := await photo.render_print_frame(dimensions,framing)
+	if image == null or image.is_empty() or image.get_size() != dimensions:
+		_finish_print_photo(ERR_CANT_CREATE)
+		return
+	photo.set_print_status(true,"Saving the print PNG…")
+	print_photo_worker = Thread.new()
+	var error := print_photo_worker.start(Photos.write_print_png.bind(image,print_photo_path,dpi))
+	if error != OK:
+		print_photo_worker = null
+		_finish_print_photo(error)
+
+func _poll_print_photo() -> void:
+	if print_photo_worker == null or print_photo_worker.is_alive():
+		return
+	var error: int = print_photo_worker.wait_to_finish()
+	print_photo_worker = null
+	_finish_print_photo(error)
+
+func _finish_print_photo(error: int) -> void:
+	print_photo_pending = false
+	var message := "The print photograph could not be saved."
+	if error == OK:
+		message = "Saved " + print_photo_path.get_file()
+		var preferences := ConfigFile.new()
+		preferences.load(PHOTO_PREFERENCES)
+		preferences.set_value("save","directory",print_photo_path.get_base_dir())
+		preferences.save(PHOTO_PREFERENCES)
+	photo.set_print_status(false,message)
+	ui.set_status(message)
+	print_photo_path = ""
 
 func _baker() -> String:
 	var override := OS.get_environment("POLY_NATION_BAKER")
@@ -2521,6 +2579,7 @@ func _live_walk_view() -> bool:
 	return mode == "Explore" and not photo.active and not presentation.active
 
 func _process(delta: float) -> void:
+	_poll_print_photo()
 	_refresh_window_budget()
 	if ui.frame_status.is_visible_in_tree() and not background_idle:
 		frame_status_elapsed += delta
