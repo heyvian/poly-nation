@@ -73,7 +73,7 @@ function drawingGroupDetail({ layer, pick }) {
     /^Infinite_Rinse_Pool_(?:Supply|Return|Trailing_Plants)/
   ].some(pattern => pattern.test(layer));
   const context = /^(?:Site[ _]|(?:Entrance|Opposite_Lobby|Public)_Plaza_|Crane_Cycle_Transfer_Barge|People|Visitors|Reference)/.test(layer) &&
-    !/^Site_(?:Foundation|Transfer)/.test(layer);
+    !/^Site_(?:Foundation|Transfer|Core_Transfer|Mast_)/.test(layer);
   const facade = pick?.drawingFacadeDetail ||
     /^(?:Dock_(?:Closure|Weather)|Assembly_Module_(?:Windows|Entry|Auto_Door|Private_Door)|Assembly_Lobby_(?:Glazing|Door|Auto_Door)|Module_Solar_Panels|Infinite_Rinse_Slide_Facade_Flange)/.test(layer);
   const interior = fitOut ||
@@ -702,12 +702,12 @@ function drawingExportFills(
   sun,
   projectView,
   washLightness,
-  detailStyles,
-  { basis, originX, originY, scale, detailRole }
+  washStyles,
+  { basis, originX, originY, scale, materialRole }
 ) {
   const { resolution, columns, rows } = drawingRasterSize(width, height, DRAWING_EXPORT_PIXELS, 2),
     pixels = new Uint8ClampedArray(columns * rows * 4),
-    wash = drawingWashLayers(pixels, detailStyles),
+    wash = drawingWashLayers(pixels, washStyles),
     base = wash?.base ?? { pixels, depth: new Float32Array(columns * rows).fill(-Infinity) },
     projected = points.map(point => [
       originX + dot(point, basis.right) * scale,
@@ -717,7 +717,7 @@ function drawingExportFills(
     triangle = [null, null, null];
   for (const face of faces) {
     if (face.glazing && seeThrough) continue;
-    const role = detailRole(face),
+    const role = wash && materialRole(face),
       target = wash && Object.hasOwn(wash.byRole, role) ? wash.byRole[role] : base;
     if (!target) continue;
     const polygon = trimDrawingFace(readDrawingTriangle(face, projected, triangle), clips);
@@ -1137,7 +1137,8 @@ function renderDrawing(
   pens,
   { region, sectionLens, floorSet, focus, cutFill, groundFill = '', waterFill = 'none',
     waterline = true, groundline = true, mastHatch = true, buriedServices = true, detailSettings, interiorPoche,
-    washLightness = 0.49, previewWash = true, scales = DRAWING_SCALES, retainDepth = true, uncutFrame = false,
+    washLightness = 0.49, previewWash = true, buildingFillOpacity = 100,
+    scales = DRAWING_SCALES, retainDepth = true, uncutFrame = false,
     pixelsPerMillimetre = DRAWING_PIXELS_PER_INCH / 25.4 } = {}
 ) {
   const width = Math.floor(region?.width ?? paper.width * DRAWING_PIXELS_PER_INCH),
@@ -1241,10 +1242,11 @@ function renderDrawing(
     return [originX + x * scale, originY + y * scale, z];
   }, interiorSections = drawingInteriorSections(geometry.interiors, interiorPoche, planes, clips, sheetEdges,
     projectToSheet, optics, geometry.interiorDry);
-  const dockPlane = clips.find(plane => plane.retainDocks),
+  const buildingOpacity = drawingOpacity(buildingFillOpacity),
+    dockPlane = clips.find(plane => plane.retainDocks),
     foregroundClips = dockPlane && [...clips.filter(plane => plane !== dockPlane),
       { x:-dockPlane.x, y:-dockPlane.y, z:-dockPlane.z, level:-dockPlane.level }],
-    foregroundPaint = paint && foregroundClips && new ImageData(columns, rows),
+    foregroundPaint = paint && foregroundClips && buildingOpacity > 0 && new ImageData(columns, rows),
     foregroundDepth = foregroundPaint && new Float32Array(depth.length).fill(-Infinity),
     foregroundInk = [];
   const capSegments = cutFill ? clips.map(() => new Map()) : [],
@@ -1260,12 +1262,26 @@ function renderDrawing(
       fillOpacity: (contextPen.fillOpacity ?? 100) * graffitiOpacity / 100
     } }) },
     detailPens = Object.fromEntries(Object.entries(detailStyles).filter(([, pen]) => pen.width != null)),
+    inheritedPens = Object.entries(detailStyles).filter(([, pen]) => pen.width == null && pen.lineOpacity < 100),
+    inheritedRoles = new Set(inheritedPens.map(([role]) => role)),
     hiddenRoles = new Set(Object.entries(detailStyles).filter(([, pen]) =>
       pen.fillOpacity === 0 && (pen.width === 0 || pen.lineOpacity === 0)).map(([role]) => role)),
-    washLayers = drawingWashLayers(paint?.data, detailStyles),
     detailCaps = Object.fromEntries(Object.entries(detailStyles)
       .filter(([, pen]) => cutFill && pen.fillOpacity < 100)
       .map(([role, pen]) => [role, pen.fillOpacity > 0 ? clips.map(() => new Map()) : []]));
+  const washStyles = { ...detailStyles };
+  if (buildingOpacity < 100) {
+    washStyles.building = { fillOpacity: buildingOpacity };
+    for (const role of ['facade', 'interior']) {
+      const fillOpacity = detailStyles[role]?.fillOpacity ?? 100;
+      if (fillOpacity < 100) washStyles[role] = { fillOpacity: fillOpacity * buildingOpacity / 100 };
+    }
+  }
+  function washRole(role) {
+    if (buildingOpacity === 100 || role === 'context' || role === 'graffiti') return role;
+    return detailStyles[role]?.fillOpacity < 100 ? role : 'building';
+  }
+  const washLayers = drawingWashLayers(paint?.data, washStyles);
   const hideBuriedServices = !buriedServices && geometry.hasBuriedServices;
   const hideDetail = item =>
     (hideBuriedServices && item.drawingDetail?.buriedService) ||
@@ -1383,7 +1399,7 @@ function renderDrawing(
         rasterDrawingPolygon(foregroundDepth, columns, rows, exposed.map(projectView),
           foregroundPaint.data, drawingFaceColor(face, sun, washLightness), null, 0, null, resolution);
     }
-    const customCut = (role === 'context' || role === 'facade') && detailPens[role],
+    const styledCut = (role === 'context' || role === 'facade') && (detailPens[role] || inheritedRoles.has(role)),
       caps = detailCaps[role] ?? capSegments;
     if (face.cutGroup != null)
       for (const [i, groups] of caps.entries())
@@ -1395,7 +1411,8 @@ function renderDrawing(
     if (showWaterHatch && face.water && camera.el !== 0)
       waterSurfaces.push({ polygon: polygon === triangle ? triangle.slice() : polygon, site });
     if (!face.glazing || !seeThrough) {
-      const target = washLayers && (Object.hasOwn(washLayers.byRole, role) ? washLayers.byRole[role] : washLayers.base),
+      const material = washLayers && washRole(role),
+        target = washLayers && (Object.hasOwn(washLayers.byRole, material) ? washLayers.byRole[material] : washLayers.base),
         pixels = washLayers ? target?.pixels : paint?.data,
         color = pixels && drawingFaceColor(face, sun, washLightness);
       rasterDrawingPolygon(
@@ -1431,7 +1448,7 @@ function renderDrawing(
           Math.abs(drawingDistance(b, plane)) < 1e-6
         ) {
           if (face.interiorWindow) windowCuts.push([a, b]);
-          else if (!customCut || customCut.width > 0) cutLines.push([a, b, customCut ? role : '']);
+          else if (!styledCut || detailPens[role]?.width !== 0) cutLines.push([a, b, styledCut ? role : '']);
         }
       }
     }
@@ -1567,7 +1584,7 @@ function renderDrawing(
       b,
       (command, from, to) => {
         if (role) {
-          marks.push({ command, from, to, depth: (from[2] + to[2]) / 2, role });
+          marks.push({ command, from, to, depth: (from[2] + to[2]) / 2, role, cut: true });
           return;
         }
         const lines = optics && (from[2] + to[2]) / 2 < -1e-7 ? recedingSection : section;
@@ -1681,11 +1698,16 @@ function renderDrawing(
       .sort((a, b) => b.width - a.width),
     count = ranked.length,
     sketch = pens.style === 'sketch';
+  const inheritedPaths = () => Object.fromEntries(inheritedPens.map(([role]) => [
+    role, Array.from({ length: count }, () => [])
+  ]));
   const penPaths = (cuts) => ({
     ink: Array.from({ length: count }, () => [[], [], []]),
     texture: Array.from({ length: count }, () => []),
     details: Object.fromEntries(Object.keys(detailPens).map(role => [role, []])),
     detailTextures: Object.fromEntries(Object.keys(detailPens).map(role => [role, []])),
+    inheritedDetails: inheritedPaths(),
+    inheritedDetailTextures: inheritedPaths(),
     pencil: [],
     pencilEcho: [],
     silhouetteInk: [],
@@ -1704,21 +1726,29 @@ function renderDrawing(
   // Base the intervals on visible strokes so a clip or a cropped sheet still uses the pen range.
   for (const mark of marks) {
     // Keep the same physical pens while giving the linework behind the cut its own opacity.
-    const { ink, texture, pencil, pencilEcho, silhouetteInk, componentInk, details, detailTextures } =
+    const { ink, texture, pencil, pencilEcho, silhouetteInk, componentInk, details, detailTextures,
+      inheritedDetails, inheritedDetailTextures } =
       behind && mark.depth < -1e-7 ? behind : front;
     if (details[mark.role]) {
       (mark.texture ? detailTextures : details)[mark.role].push(mark.command);
       continue;
     }
     const position = near > far ? (near - mark.depth) / (near - far) : 0;
-    const index =
-      pens.mode === 'component'
+    const index = mark.cut ? ranked[0].index
+      : pens.mode === 'component'
         ? pens.components[mark.component]
         : ranked[
             pens.mode === 'distance'
               ? Math.min(count - 1, Math.floor(position * count))
               : Math.round((count - 1) * mark.detail)
           ].index;
+    const silhouette = pens.silhouette && mark.boundary === 'silhouette',
+      component = pens.componentOutlines && mark.boundary;
+    if (inheritedDetails[mark.role]) {
+      const output = mark.texture ? inheritedDetailTextures : inheritedDetails;
+      output[mark.role][!mark.texture && (silhouette || component) ? ranked[0].index : index].push(mark.command);
+      continue;
+    }
     if (mark.texture) {
       texture[index].push(mark.command);
       continue;
@@ -1728,8 +1758,8 @@ function renderDrawing(
       variation = noise - Math.floor(noise),
       pressure = sketch && mark.detail < 1 ? (variation < 0.22 ? 1 : variation > 0.78 ? 2 : 0) : 0;
     // Promote each stroke once. When both options apply, the overall silhouette owns the stroke.
-    if (pens.silhouette && mark.boundary === 'silhouette') silhouetteInk.push(mark.command);
-    else if (pens.componentOutlines && mark.boundary) componentInk.push(mark.command);
+    if (silhouette) silhouetteInk.push(mark.command);
+    else if (component) componentInk.push(mark.command);
     else ink[index][pressure].push(mark.command);
     if (!sketch || mark.detail >= 1 || (mark.detail > 0 && variation > 0.38)) continue;
 
@@ -1776,12 +1806,21 @@ function renderDrawing(
     ctx.putImageData(paint, 0, 0);
     wash = image.toDataURL('image/png');
     if (foregroundPaint) {
+      if (buildingOpacity < 100) {
+        const pixels = foregroundPaint.data;
+        for (let i = 3; i < pixels.length; i += 4) pixels[i] *= buildingOpacity / 100;
+      }
       ctx.putImageData(foregroundPaint,0,0);
       foregroundWash = image.toDataURL('image/png');
     }
     image.width = image.height = 1;
   }
-  function joinPaths({ ink, texture, details, detailTextures, ...lines }) {
+  function joinInheritedPaths(byRole) {
+    return Object.fromEntries(inheritedPens.map(([role, { lineOpacity }]) => [
+      role, { opacity: lineOpacity / 100, paths: byRole[role].map(commands => commands.join('')) }
+    ]));
+  }
+  function joinPaths({ ink, texture, details, detailTextures, inheritedDetails, inheritedDetailTextures, ...lines }) {
     const paths = Object.fromEntries(
       Object.entries(lines).map(([name, commands]) => [name, commands.join('')])
     );
@@ -1789,6 +1828,8 @@ function renderDrawing(
       ...paths,
       details: Object.fromEntries(Object.entries(details).map(([role, commands]) => [role, commands.join('')])),
       detailTextures: Object.fromEntries(Object.entries(detailTextures).map(([role, commands]) => [role, commands.join('')])),
+      inheritedDetails: joinInheritedPaths(inheritedDetails),
+      inheritedDetailTextures: joinInheritedPaths(inheritedDetailTextures),
       ink: ink.map((pen) => pen.map((commands) => commands.join(''))),
       texture: texture.map((commands) => commands.join(''))
     };
@@ -1805,6 +1846,7 @@ function renderDrawing(
     interiorFills: interiorSections.fills,
     concreteFills,
     detailCutFills,
+    detailCutOpacity: Object.fromEntries(Object.keys(detailCutFills).map(role => [role, detailStyles[role].fillOpacity / 100])),
     mastFills,
     groundFills,
     groundFill: soilStyle,
@@ -1835,8 +1877,8 @@ function renderDrawing(
     exportFills: hybrid
       ? drawingExportFills.bind(null,
           filteredFaces || hideBuriedServices ? geometry.faces.filter(showFace) : geometry.faces,
-          geometry.points, seeThrough, clips, width, height, sun, optics ? projectView : null, washLightness, detailStyles,
-          { basis, originX, originY, scale, detailRole })
+          geometry.points, seeThrough, clips, width, height, sun, optics ? projectView : null, washLightness, washStyles,
+          { basis, originX, originY, scale, materialRole: face => washRole(detailRole(face)) })
       : null,
     width,
     height,

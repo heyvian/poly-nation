@@ -138,6 +138,8 @@ with serve_lab(root) as url, sync_playwright() as p:
  assert page.locator('#drawingLinework').get_attribute('d') != before_compass
  assert north.get_attribute('transform') != before_north
  page.locator('#drawingStyleTab').click()
+ page.locator('#drawingBuildingStyle > summary').click()
+ page.locator('#drawingColourStyle > summary').click()
  page.get_by_text('Project line weights and colours', exact=True).click()
  page.get_by_text('Pen assignment and appearance', exact=True).click()
  silhouette = page.locator('#drawingSilhouette')

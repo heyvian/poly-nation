@@ -212,6 +212,7 @@ const openDrawingWorkspace = (() => {
     scale: 'auto',
     mode: 'linework',
     materialIntensity: 100,
+    buildingFillOpacity: 100,
     drawingDetails: drawingDetailSettings(),
     weightScale: 100,
     pens: drawingPens(),
@@ -332,6 +333,7 @@ const openDrawingWorkspace = (() => {
           ? saved.mode
           : 'linework',
         materialIntensity: Number.isFinite(saved.materialIntensity) ? clamp(Math.round(saved.materialIntensity), 0, 100) : 100,
+        buildingFillOpacity: drawingOpacity(saved.buildingFillOpacity),
         drawingDetails: drawingDetailSettings(saved.drawingDetails),
         weightScale: Number.isFinite(saved.weightScale) ? clamp(saved.weightScale, 25, 200) : 100,
         placement: {
@@ -1179,6 +1181,39 @@ const openDrawingWorkspace = (() => {
     settings.drawingDetails.graffitiOpacity = graffitiOpacity.valueAsNumber;
     queueDrawing();
   };
+  const siteContrast = { full: [100, 100], focus: [25, 35], hidden: [0, 0] },
+    contrastButtons = [...$('drawingContrastControls').querySelectorAll('[data-drawing-context-preset]')],
+    contextStyle = () => settings.drawingDetails.pens.context,
+    detailTargets = { context: 'drawingSiteContextPen', facade: 'drawingFacadePen', interior: 'drawingInteriorPen' };
+  function contrastRange(id, get, set) {
+    const input = $(id), output = $(id + 'Value');
+    const readout = () => {
+      output.value = input.value + '%';
+      input.setAttribute('aria-valuetext', output.value);
+    };
+    input.oninput = readout;
+    // Update the readouts during a drag and prepare the sheet when the value commits.
+    input.onchange = () => {
+      set(input.valueAsNumber);
+      syncDrawingDetails();
+      queueDrawing();
+    };
+    return () => {
+      input.value = get();
+      readout();
+    };
+  }
+  const contrastRanges = [
+    contrastRange('drawingSiteLineStrength', () => contextStyle().lineOpacity, value => { contextStyle().lineOpacity = value; }),
+    contrastRange('drawingSiteFillStrength', () => contextStyle().fillOpacity, value => { contextStyle().fillOpacity = value; }),
+    contrastRange('drawingBuildingFillStrength', () => settings.buildingFillOpacity, value => { settings.buildingFillOpacity = value; })
+  ];
+  for (const button of contrastButtons) button.onclick = () => {
+    const [lineOpacity, fillOpacity] = siteContrast[button.dataset.drawingContextPreset];
+    Object.assign(contextStyle(), { lineOpacity, fillOpacity });
+    syncDrawingDetails();
+    queueDrawing();
+  };
   const detailFields = Object.fromEntries(Object.entries(DRAWING_DETAIL_PENS).map(([role, pen]) => {
     const group = document.createElement('fieldset'), heading = document.createElement('legend'),
       controls = document.createElement('div'), widthLabel = document.createElement('label'),
@@ -1197,7 +1232,7 @@ const openDrawingWorkspace = (() => {
     width.step = 0.01;
     width.placeholder = 'Project';
     width.setAttribute('aria-label', pen.label + ' (mm)');
-    width.setAttribute('aria-describedby','drawingDetailPenNote');
+    width.title = 'Enter 0 to hide lines or clear the width to use project pens';
     width.onchange = () => {
       if (width.validity.badInput) return;
       current().width = Number.isFinite(width.valueAsNumber)
@@ -1216,14 +1251,14 @@ const openDrawingWorkspace = (() => {
       getOpacity: () => current().lineOpacity,
       setOpacity: value => {
         current().lineOpacity = value;
-        current().width ??= pen.width;
-        width.value = current().width;
+        syncContrastControls();
         queueDrawing();
       },
       opacityLabel: pen.label + ' line opacity (%)'
     });
     const fill = drawingOpacityInput(pen.label + ' fill opacity (%)', () => current().fillOpacity, value => {
       current().fillOpacity = value;
+      syncContrastControls();
       queueDrawing();
     });
     widthLabel.append(width);
@@ -1231,9 +1266,29 @@ const openDrawingWorkspace = (() => {
     fillLabel.append(fill.input);
     controls.append(widthLabel, colorCell, fillLabel, color.panel);
     group.append(heading, controls);
-    $('drawingDetailPens').append(group);
+    $(detailTargets[role]).append(group);
     return [role, { width, color, fill }];
   }));
+  function syncContrastControls() {
+    const { lineOpacity, fillOpacity, width } = contextStyle(), siteSections = settings.document === 'site-sections',
+      hasModelWash = !siteSections && settings.mode !== 'linework',
+      isSection = siteSections || settings.planes.some(plane => plane.axis === 'vertical');
+    for (const sync of contrastRanges) sync();
+    for (const button of contrastButtons) {
+      const [line, fill] = siteContrast[button.dataset.drawingContextPreset];
+      button.setAttribute('aria-pressed', String(line === lineOpacity && fill === fillOpacity));
+    }
+    $('drawingBuildingFillField').hidden = siteSections;
+    $('drawingBuildingFillStrength').disabled = !hasModelWash;
+    $('drawingContrastNote').textContent = width === 0 && lineOpacity > 0
+      ? 'The site pen width is 0 mm. Clear it in Site details to use the project pens.'
+      : !hasModelWash && !siteSections
+        ? 'Choose a colour rendering in Drawing colour and paper to show material fills.'
+        : !siteSections && settings.materialIntensity < 100
+          ? `Overall colour and texture is at ${settings.materialIntensity}%, reducing both site and building washes.`
+          : isSection ? 'Use Section fills and cut pens to adjust cut ground, water and structural poché.'
+            : 'At 100%, site colours use the model’s muted material palette.';
+  }
   function syncDrawingDetails() {
     for (const [key, checkbox] of Object.entries(detailToggles)) checkbox.checked = settings.drawingDetails[key];
     graffitiOpacity.value = settings.drawingDetails.graffitiOpacity;
@@ -1243,6 +1298,7 @@ const openDrawingWorkspace = (() => {
       color.sync();
       fill.sync();
     }
+    syncContrastControls();
   }
 
   const allDrawingInk = drawingColourPicker('Set all pen colours', {
@@ -1294,7 +1350,7 @@ const openDrawingWorkspace = (() => {
   function renderProjectDrawing(geometry, camera, planes, paper, scale, glazing, placement, hybrid, pens, options) {
     return renderDrawing(geometry, camera, planes, paper, scale, glazing, placement, hybrid, pens,
       { detailSettings: settings.drawingDetails, waterFill: settings.waterFill, mastHatch: settings.mastHatch,
-        retainDepth: false, ...options });
+        buildingFillOpacity: settings.buildingFillOpacity, retainDepth: false, ...options });
   }
 
   function drawingSelectField(id, label, options) {
@@ -1644,6 +1700,24 @@ const openDrawingWorkspace = (() => {
       }
       if (layer.hasChildNodes()) layers.push(layer);
     }
+    const inheritedRoles = new Set(strokes.flatMap(([lines]) => Object.keys(lines.inheritedDetails ?? {})));
+    for (const role of inheritedRoles) {
+      const layer = markSvgLayer(svgElement('g', { 'data-detail-role': role, 'data-project-pen-widths': '' }),
+        DRAWING_DETAIL_PENS[role].label);
+      for (const [lines, recedes] of strokes) {
+        for (const [set, texture] of [[lines.inheritedDetails, false], [lines.inheritedDetailTextures, true]]) {
+          const inherited = set?.[role];
+          if (!inherited?.opacity) continue;
+          inherited.paths.forEach((d, i) => {
+            if (!d) return;
+            const stroke = path(d, widths[i], lineColors[i], recedes, lineOpacities[i] * inherited.opacity);
+            if (texture) for (const [key, value] of Object.entries(material)) stroke.setAttribute(key, value);
+            layer.append(stroke);
+          });
+        }
+      }
+      if (layer.hasChildNodes()) layers.push(layer);
+    }
     if (frame.foregroundInk) {
       const foreground = markSvgLayer(svgElement('g', {}), 'Dock members in front of the cut'),
         dashed = path(frame.foregroundInk,0.22,lineColors[heaviest],false,lineOpacities[heaviest]);
@@ -1715,7 +1789,9 @@ const openDrawingWorkspace = (() => {
     }
     for (const [role, paths] of Object.entries(frame.detailCutFills ?? {})) {
       if (!paths.length) continue;
-      const fill = markSvgLayer(svgElement('g', poche), (DRAWING_DETAIL_PENS[role]?.label ?? DRAWING_GRAFFITI_LABEL) + ' cut fill');
+      const opacity = poche['fill-opacity'] * (frame.detailCutOpacity?.[role] ?? 1);
+      const fill = markSvgLayer(svgElement('g', { ...poche, 'fill-opacity': opacity }),
+        (DRAWING_DETAIL_PENS[role]?.label ?? DRAWING_GRAFFITI_LABEL) + ' cut fill');
       for (const d of paths) fill.append(svgElement('path', { d, 'fill-rule': 'nonzero' }));
       layers.push(fill);
     }
@@ -3525,6 +3601,7 @@ const openDrawingWorkspace = (() => {
 
   function defaultInspectorTab() {
     if (!settings.document) return $('drawingViewTab');
+    if (settings.document === 'site-sections') return $('drawingStyleTab');
     const documentControls = [...$('drawingDocumentControls').querySelectorAll('[data-drawing-document]')];
     return documentControls.some(group => group.dataset.drawingDocument === settings.document)
       ? $('drawingDocumentTab') : $('drawingSheetTab');
@@ -3536,6 +3613,8 @@ const openDrawingWorkspace = (() => {
     $('drawingDocumentTab').hidden = defaultInspectorTab().id !== 'drawingDocumentTab';
     $('drawingScaleField').hidden = documentMode && settings.document !== 'module-plans';
     $('drawingRenderingControls').hidden = documentMode && settings.document !== 'module-plans';
+    const contrast = !settings.detail && (!documentMode || ['site-sections', 'lobbies', 'module-plans'].includes(settings.document));
+    for (const id of ['drawingContrastControls', 'drawingSiteStyle', 'drawingBuildingStyle']) $(id).hidden = !contrast;
     $('drawingGlazing').closest('label').hidden = documentMode;
     if (documentMode) $('drawingPlanCoordinates').hidden = true;
     $('drawingPaper').value = paper;
@@ -3879,12 +3958,14 @@ const openDrawingWorkspace = (() => {
   };
   $('drawingRendering').onchange = (event) => {
     settings.mode = event.target.value;
+    syncContrastControls();
     queueDrawing();
   };
   $('drawingMaterialIntensity').oninput = (event) => {
     settings.materialIntensity = event.target.valueAsNumber;
     $('drawingMaterialIntensityValue').value = settings.materialIntensity + '%';
     applyMaterialIntensity(panel);
+    syncContrastControls();
     saveDrawing();
   };
   function changePaper(choice) {
@@ -4989,6 +5070,14 @@ const openDrawingWorkspace = (() => {
     const documentGroup = control.closest('[data-drawing-document]');
     if (documentGroup && !(documentGroup.id === 'drawingRenderingControls' && settings.document === 'module-plans'))
       selectDocument(documentGroup.dataset.drawingDocument);
+    else if (control.closest('#drawingContrastControls[hidden], #drawingBuildingFillField[hidden], #drawingSiteStyle[hidden], #drawingBuildingStyle[hidden]')) {
+      settings.detail = '';
+      if (settings.document) selectDocument('');
+      else {
+        syncSettings();
+        queueDrawing();
+      }
+    }
     else if (control.closest('[data-model-pens]') && !modelPenDrawing()) selectDocument('');
     else if (control.closest('#drawingScaleField[hidden]')) selectDocument('');
     const activeControl = (control.id && $(control.id)) || control,

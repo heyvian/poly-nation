@@ -1,5 +1,10 @@
 # Changelog
 
+## Drawing contrast controls
+
+- Bring independent site lines, site wash and building wash together in Style with three site contrast presets. Group site pen, graffiti and entourage settings apart from façade and interior detail, while keeping section hatches and shared project pens easy to find.
+- Preserve the assigned project line weights when fading site ink. Keep building material opacity independent of site fills in the preview and vector exports.
+
 ## Across the canal through the mast preset
 
 - Set the Project 609 preset to 189° at 0.0 m to cut through the dock deck, the mast centre and both lift shafts.

@@ -1076,7 +1076,6 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  #drawingInspector :is(select, input[type="file"], input[type="range"]) { min-width: 0; max-width: 100%; }
  #drawingInspector :is(.drawing-compass, .drawing-plane-list) { margin-block: 0; }
  #drawingInspector .calc-details { margin: 0; }
- #drawingInspector #drawingStylePanel > .calc-details + .calc-details { margin-block-start: 6px; }
  #drawingInspector .drawing-control-group + .calc-details,
  #drawingStylePanel .calc-details + .drawing-control-group,
  #drawingInspector .drawing-export-help { margin: 14px 0 0; }
@@ -1094,6 +1093,84 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  }
  #drawingInspector .drawing-pen-row { grid-template-columns: minmax(0, 1fr) 62px 76px; }
  #drawingInspector #drawingPenWidths .drawing-pen-row:first-child { margin-top: 0; }
+ #drawingStylePanel { display: grid; align-content: start; gap: 8px; }
+ #drawingStylePanel :is(.drawing-style-overview, .drawing-style-section) {
+  min-width: 0;
+  border: 1px solid #c9d7cb;
+  border-radius: 6px;
+ }
+ #drawingStylePanel .drawing-style-overview {
+  display: grid;
+  gap: 10px;
+  padding: 11px 10px;
+  background: #edf3ec;
+ }
+ #drawingStylePanel .drawing-style-overview h3 { color: #284b3a; font-size: 14px; }
+ #drawingStylePanel .drawing-style-context { margin: 0; color: #4c6556; }
+ #drawingStylePanel .drawing-style-context:empty { display: none; }
+ .drawing-style-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+ .drawing-style-presets > button {
+  min-width: 0;
+  min-height: 39px;
+  padding: 5px 4px;
+  border-color: #bfcfc2;
+  color: #314d3f;
+  font-size: 12px;
+  line-height: 1.15;
+  white-space: normal;
+ }
+ .drawing-style-presets > button[aria-pressed="true"] {
+  border-color: #6c947e;
+  background: #d8e7d9;
+  color: #214736;
+ }
+ .drawing-style-presets > button:disabled { cursor: not-allowed; }
+ .drawing-style-range { display: grid; gap: 2px; min-width: 0; }
+ .drawing-style-range .render-light-label { align-items: baseline; }
+ .drawing-style-range output { color: #425d4e; font-size: 12px; font-variant-numeric: tabular-nums; }
+ .drawing-style-range input[type=range] {
+  width: 100%; min-height: 25px; margin: 0; accent-color: #456e57; cursor: ew-resize;
+ }
+ .drawing-style-range input[type=range]:disabled { cursor: not-allowed; }
+ .drawing-style-range input[type=range]:focus-visible { outline: 2px solid #527b67; outline-offset: 1px; }
+ #drawingInspector #drawingStylePanel > .drawing-style-section {
+  margin: 0; padding: 0; background: var(--paper);
+ }
+ #drawingStylePanel .drawing-style-section > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  margin: 0;
+  padding: 7px 10px;
+  border-bottom: 1px solid transparent;
+  border-radius: 5px;
+  color: #294e3e;
+  font-size: 13px;
+  line-height: 1.25;
+  list-style: none;
+ }
+ #drawingStylePanel .drawing-style-section > summary::-webkit-details-marker { display: none; }
+ #drawingStylePanel .drawing-style-section > summary::after {
+  content: '';
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-2px) rotate(45deg);
+ }
+ #drawingStylePanel .drawing-style-section > summary:hover { background: #f0f5ed; }
+ #drawingStylePanel .drawing-style-section > summary:focus-visible { outline-offset: -3px; }
+ #drawingStylePanel .drawing-style-section[open] > summary {
+  border-bottom-color: #d4ded2;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  background: #f0f5ed;
+ }
+ #drawingStylePanel .drawing-style-section[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+ #drawingStylePanel .drawing-style-section > .drawing-control-group { padding: 10px; min-width: 0; }
  #drawingPlanCoordinates button { justify-self: start; }
  #drawingsPhase .drawing-stage {
   grid-area: preview;
@@ -1161,6 +1238,10 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  .drawing-document-feedback:has(> :not([hidden]):not(:empty)) { padding: 10px 18px 0; }
  .drawing-document-feedback [hidden], .drawing-document-feedback :empty { display: none; }
 }
+@media screen and (pointer: coarse) {
+ .drawing-style-presets > button, #drawingStylePanel .drawing-style-section > summary { min-height: 42px; }
+ .drawing-style-range input[type=range] { min-height: 32px; }
+}
 @media screen and (min-width: 900px) {
  #drawingsPhase .drawing-single-document-page #documentPages:has(> figure:only-child) {
   flex: 1;
@@ -1200,6 +1281,7 @@ body.dr-open .header-actions > :not(.workspace-nav){display:none}
  .drawing-shortcuts { margin-left: 0; }
  .drawing-saved-view-menu { right: auto; left: 0; }
  #drawingsPhase #drawingInspector { border-right: 0; border-bottom: 1px solid #cbd6cb; }
+ #drawingStylePanel .drawing-style-overview { gap: 7px; padding-block: 8px; }
  .drawing-stage-header, .drawing-stage-footer, .drawing-plane-editor { padding-inline: 12px; }
  #drawingsPhase .drawing-paper { min-height: clamp(220px, 43dvh, 360px); margin: 8px; }
  #drawingsPhase #documentPages { padding: 10px; }

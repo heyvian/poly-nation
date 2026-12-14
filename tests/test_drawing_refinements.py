@@ -195,6 +195,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     page.locator('#drawingModulePlanFloor').select_option('-1')
     expect(module_sheet.locator('[data-layer="Module dimensions and room key"]')).to_contain_text('Briefing room')
     page.locator('#drawingStyleTab').click()
+    page.locator('#drawingColourStyle > summary').click()
     page.locator('#drawingRendering').select_option('combined')
     wash = module_sheet.locator('[data-layer="Colour wash"]')
     expect(wash.locator('image')).to_be_attached()

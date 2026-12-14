@@ -13,7 +13,12 @@ const SETTING_KEYWORDS = {
   siteVisitors: 'people walkers occupancy population crowd',
   siteAttractionTool: 'rides attractions ocean motion rollercoaster ferris wheel coaster track loop corkscrew inversion overpass crossover',
   siteSubgradeMode: 'firehall fireboat rescue slips below ground subgrade basement cutaway',
-  drawingSiteContext: 'site context lines opacity light darker',
+  drawingSiteContext: 'west village district section distant projected landmark line fade',
+  drawingSiteLineStrength: 'site context fade surroundings background line opacity soften contrast lighter darker',
+  drawingSiteFillStrength: 'site context fade surroundings background fill wash opacity colour lighter darker',
+  drawingBuildingFillStrength: 'poly nation main building fill colour wash opacity pop contrast',
+  drawingMaterialIntensity: 'material and texture intensity global colour wash opacity',
+  drawingSilhouette: 'building focus outline perimeter silhouette contrast heaviest pen',
   drawingGraffitiOpacity: 'background graffiti graffitti mural canal wall lettering street art hide fade',
   drawingSiteExtent: 'whole site all district west village parcel rides drawing coverage',
   drawingPlaneAngle: 'cut plane section bearing rotation',
@@ -56,7 +61,7 @@ const SETTING_REQUIREMENTS = {
 };
 
 // Tabs, collapsed topology and the Site camera modes can be opened without editing the design.
-const SEARCH_REVEALABLE = '[role="tabpanel"], [data-drawing-document]:not(#drawingPlanCoordinates, #drawingPlanSheetField), [data-model-pens], .drawing-colour-panel, #drawingScaleField, #topologyControls, #sitePlanPanel, #sitePlanField, #sitePlanExtentField, #siteTerrainPanel';
+const SEARCH_REVEALABLE = '[role="tabpanel"], [data-drawing-document]:not(#drawingPlanCoordinates, #drawingPlanSheetField), [data-model-pens], .drawing-colour-panel, #drawingContrastControls, #drawingBuildingFillField, #drawingSiteStyle, #drawingBuildingStyle, #drawingScaleField, #topologyControls, #sitePlanPanel, #sitePlanField, #sitePlanExtentField, #siteTerrainPanel';
 
 function settingRequirement(control, root) {
   let required = null;

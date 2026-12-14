@@ -71,6 +71,10 @@ def vector_stroke(page, svg):
     }''', svg)
 
 
+def context_style(page):
+    return page.evaluate('openDrawingWorkspace.exportDesign().settings.drawingDetails.pens.context')
+
+
 with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as playwright:
     browser = playwright.chromium.launch(
         executable_path=os.environ.get('CHROMIUM_PATH') or shutil.which('chromium'), args=['--disable-webgl']
@@ -125,9 +129,73 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     assert len({tuple(pixel) for pixel in full.values()}) == 6 and full['cattail'] == full['overlap'], full
     context_samples = ['cattail', 'firehall', 'walks', 'overlap']
     building_samples = ['building', 'facade', 'foundation']
+    distance = lambda a, b: sum(abs(a[i] - b[i]) for i in range(3))
 
     page.locator('#drawingStyleTab').click()
-    page.get_by_text('Drawing detail and context', exact=True).click()
+    site_line = page.get_by_role('slider', name='Site lines', exact=True)
+    site_fill = page.get_by_role('slider', name='Site colour and fills', exact=True)
+    building_fill = page.get_by_role('slider', name='Building colour and fills', exact=True)
+    for strength in [site_line, site_fill, building_fill]:
+        expect(strength).to_have_value('100')
+    page.locator('#drawingSiteStyle > summary').click()
+    open_palette(page, 'Site context colour')
+    focus_preset = page.locator('[data-drawing-context-preset="focus"]')
+    focus_preset.click()
+    expect(focus_preset).to_have_attribute('aria-pressed', 'true')
+    expect(site_line).to_have_value('25')
+    expect(site_fill).to_have_value('35')
+    expect(page.get_by_label('Site context line opacity (%)', exact=True)).to_have_value('25')
+    expect(page.get_by_label('Site context fill opacity (%)', exact=True)).to_have_value('35')
+    assert context_style(page)['width'] is None
+    site_line.fill('40')
+    site_fill.fill('55')
+    expect(page.get_by_label('Site context line opacity (%)', exact=True)).to_have_value('40')
+    expect(page.get_by_label('Site context fill opacity (%)', exact=True)).to_have_value('55')
+    expect(focus_preset).to_have_attribute('aria-pressed', 'false')
+    assert context_style(page)['width'] is None
+    focus_preset.click()
+    expect(export).to_be_enabled(timeout=45_000)
+    focused = sheet_pixels(page, view)
+    context_ink = page.locator('#drawingSheet [data-detail-role="context"][data-project-pen-widths] path')
+    expect(context_ink.first).to_have_attribute('stroke-opacity', '0.25')
+
+    page.locator('[data-drawing-context-preset="hidden"]').click()
+    expect(site_line).to_have_value('0')
+    expect(site_fill).to_have_value('0')
+    assert context_style(page)['width'] is None
+    expect(export).to_be_enabled(timeout=45_000)
+    expect(context_ink).to_have_count(0)
+    hidden = sheet_pixels(page, view)
+    assert all(focused[key] == hidden[key] == full[key] for key in building_samples)
+    assert hidden['overlap'] == full['building']
+    for key in context_samples:
+        assert .30 < distance(focused[key], hidden[key]) / distance(full[key], hidden[key]) < .41
+
+    page.locator('[data-drawing-context-preset="full"]').click()
+    expect(site_line).to_have_value('100')
+    expect(site_fill).to_have_value('100')
+    assert context_style(page)['width'] is None
+    expect(export).to_be_enabled(timeout=45_000)
+    assert sheet_pixels(page, view) == full
+
+    hatches = page.locator('#drawingSheet pattern[data-hatch-style]')
+    patterns = hatches.evaluate_all('(nodes) => nodes.map(node => node.innerHTML)')
+    assert patterns
+    building_fill.fill('0')
+    expect(export).to_be_enabled(timeout=45_000)
+    clear_building = sheet_pixels(page, view)
+    assert all(clear_building[key] == full[key] for key in context_samples)
+    assert all(clear_building[key] == [255, 255, 255, 255] for key in building_samples)
+    assert hatches.evaluate_all('(nodes) => nodes.map(node => node.innerHTML)') == patterns
+    with page.expect_download() as clear_download:
+        export.click()
+    clear_export = sheet_pixels(page, Path(clear_download.value.path()).read_text())
+    assert all(distance(clear_building[key], clear_export[key]) <= 6 for key in clear_building)
+    building_fill.fill('100')
+    expect(export).to_be_enabled(timeout=45_000)
+    assert sheet_pixels(page, view) == full
+
+    page.locator('#drawingBuildingStyle > summary').click()
     page.get_by_text('Project line weights and colours', exact=True).click()
     for label in ['Site context colour', 'Façade detail colour', 'Interior detail colour',
                   'Pen 1 colour', 'Pen 2 colour', 'Pen 3 colour']:
@@ -165,6 +233,8 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     assert sheet_pixels(page, view) == invisible, 'Restoring line art also restored the site fill'
 
     set_input(page, 'Site context fill opacity (%)', 35)
+    expect(site_line).to_have_value('55')
+    expect(site_fill).to_have_value('35')
     open_palette(page, 'Pen 1 colour')
     set_input(page, 'Pen 1 opacity (%)', 65)
     open_palette(page, 'Ground hatch colour')
@@ -186,7 +256,6 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         assert abs(float(hatch.get_attribute(attribute)) - opacity) < 1e-8
     partial = sheet_pixels(page, view)
     assert all(partial[key] == invisible[key] for key in building_samples), (partial, invisible)
-    distance = lambda a, b: sum(abs(a[i] - b[i]) for i in range(3))
     for key in context_samples:
         assert .30 < distance(partial[key], invisible[key]) / distance(full[key], invisible[key]) < .41
 
@@ -203,6 +272,9 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     assert abs(float(page.locator('#drawingSheet [data-layer="Cut ground"] pattern path')
                      .get_attribute('stroke-opacity')) - .45) < 1e-8
     open_palette(page, 'Site context colour')
+    page.locator('[data-drawing-context-preset="full"]').click()
+    assert context_style(page)['width'] == .35
+    set_input(page, 'Site context fill opacity (%)', 35)
     set_input(page, 'Site context line opacity (%)', 0)
     set_input(page, 'Site context (mm)', 0)
     expect(export).to_be_enabled(timeout=45_000)
@@ -231,20 +303,23 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     assert sheet_pixels(page, print_svg) == exported and vector_stroke(page, print_svg) == strokes
     pdf = page.pdf(prefer_css_page_size=True, print_background=True)
     assert re.findall(rb'/MediaBox\s*\[0 0 (\d+) (\d+)\]', pdf) == [(b'792', b'612')]
+    page.evaluate('window.dispatchEvent(new Event("afterprint"))')
+    building_fill.fill('40')
 
     def saved_style():
         return page.evaluate('''() => {
-          const { drawingDetails, pens, hatchStyle, groundCutLine } = openDrawingWorkspace.exportDesign().settings;
+          const { drawingDetails, pens, hatchStyle, groundCutLine, buildingFillOpacity } = openDrawingWorkspace.exportDesign().settings;
           return [drawingDetails.pens.context, pens.opacities[0], hatchStyle.ground.lineOpacity,
-                  hatchStyle.ground.fillOpacity, hatchStyle.water.fillOpacity, groundCutLine];
+                  hatchStyle.ground.fillOpacity, hatchStyle.water.fillOpacity, groundCutLine, buildingFillOpacity];
         }''')
 
     saved = saved_style()
-    context_style, project_opacity, ground_line_opacity, ground_fill_opacity, water_opacity, ground_cut_line = saved
-    assert [context_style['width'], context_style['lineOpacity'], context_style['fillOpacity']] == [.35, 55, 35]
-    assert context_style['color'].lower() == '#314d73'
+    context, project_opacity, ground_line_opacity, ground_fill_opacity, water_opacity, ground_cut_line, building_opacity = saved
+    assert [context['width'], context['lineOpacity'], context['fillOpacity']] == [.35, 55, 35]
+    assert context['color'].lower() == '#314d73'
     assert [project_opacity, ground_line_opacity, ground_fill_opacity, water_opacity] == [65, 45, 60, 25]
     assert ground_cut_line == {'width': .6, 'color': '#493729', 'opacity': 70}
+    assert building_opacity == 40
     page.reload()
     assert saved_style() == saved
     browser.close()

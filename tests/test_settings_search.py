@@ -147,6 +147,7 @@ with serve_lab(root) as url, sync_playwright() as playwright:
     expect(opacity).to_contain_text('Drawings › Style')
     opacity.click()
     expect(desktop.get_by_role('spinbutton', name='Site context line opacity (%)')).to_be_focused()
+    expect(desktop.locator('#drawingSiteStyle')).to_have_js_property('open', True)
     expect(angle).to_have_value('200')
 
     dialog = search(desktop, 'module sheet layout')

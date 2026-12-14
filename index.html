@@ -6,7 +6,7 @@
 /* Keep inactive views out of the layout, including with a cached app stylesheet. */
 .drawing-workspace[hidden], .live-project-views > [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="assets/styles/laboratory.css?v=section-room-poche">
+<link rel="stylesheet" href="assets/styles/laboratory.css?v=drawing-contrast-controls">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=topology-circles">
 <link rel="stylesheet" href="assets/styles/climate.css?v=workspace-groups"><link rel="stylesheet" href="assets/styles/print-kit.css?v=workspace-groups"></head><body>
 <div id="appWorking" class="app-working" hidden>
@@ -1068,12 +1068,6 @@
      <p class="hint" id="phase3EvidenceStatus" role="status"></p>
      <p class="hint">Save JSON to keep these photographs with the project.</p>
     </div>
-    <div id="siteDrawingControls" data-drawing-document="site-sections" hidden>
-     <label class="drawing-view-field">Distant landmark line strength <output id="drawingSiteContextValue" for="drawingSiteContext">55%</output>
-      <input id="drawingSiteContext" type="range" min="0" max="100" step="1" value="55" aria-describedby="drawingSiteContextNote">
-     </label>
-     <p class="hint" id="drawingSiteContextNote">Fades the projected landmarks behind the Parcel 4 section. Adjust all site lines and fills in Style.</p>
-    </div>
     <div id="craneDrawingControls" data-drawing-document="cranes" hidden>
      <label class="drawing-view-field">Crane options
       <select id="drawingCraneSetSupport">
@@ -1172,8 +1166,31 @@
     </details>
    </section>
    <section id="drawingStylePanel" role="tabpanel" aria-labelledby="drawingStyleTab" tabindex="0" hidden>
-    <div class="drawing-control-group">
-     <h3>Appearance</h3>
+    <div class="drawing-style-overview" id="drawingContrastControls">
+     <h3>Building and site</h3>
+     <div class="drawing-style-presets" role="group" aria-label="Site contrast presets">
+      <button type="button" data-drawing-context-preset="full" aria-pressed="false">Full site</button>
+      <button type="button" data-drawing-context-preset="focus" aria-pressed="false">Building focus</button>
+      <button type="button" data-drawing-context-preset="hidden" aria-pressed="false">Hide site</button>
+     </div>
+     <label class="drawing-style-range" for="drawingSiteLineStrength">
+      <span class="render-light-label">Site lines <output id="drawingSiteLineStrengthValue" for="drawingSiteLineStrength" aria-hidden="true"></output></span>
+      <input id="drawingSiteLineStrength" type="range" min="0" max="100" step="1">
+     </label>
+     <label class="drawing-style-range" for="drawingSiteFillStrength">
+      <span class="render-light-label">Site colour and fills <output id="drawingSiteFillStrengthValue" for="drawingSiteFillStrength" aria-hidden="true"></output></span>
+      <input id="drawingSiteFillStrength" type="range" min="0" max="100" step="1">
+     </label>
+     <label class="drawing-style-range" id="drawingBuildingFillField" for="drawingBuildingFillStrength">
+      <span class="render-light-label">Building colour and fills <output id="drawingBuildingFillStrengthValue" for="drawingBuildingFillStrength" aria-hidden="true"></output></span>
+      <input id="drawingBuildingFillStrength" type="range" min="0" max="100" step="1">
+     </label>
+     <label class="check" data-model-pens><input id="drawingSilhouette" type="checkbox"> Emphasize overall outline</label>
+     <p class="hint drawing-style-context" id="drawingContrastNote"></p>
+    </div>
+    <details class="calc-details drawing-style-section" id="drawingColourStyle" open>
+     <summary>Drawing colour and paper</summary>
+     <div class="drawing-control-group">
      <div class="drawing-control-group" id="drawingRenderingControls" data-drawing-document="">
       <label class="drawing-view-field">Rendering
        <select id="drawingRendering">
@@ -1185,13 +1202,42 @@
       </label>
       <label class="check"><input type="checkbox" id="drawingGlazing"> See through glazing</label>
      </div>
-     <label class="drawing-view-field">
-      <span class="render-light-label">Material and texture intensity <output id="drawingMaterialIntensityValue" for="drawingMaterialIntensity"></output></span>
+     <label class="drawing-style-range" for="drawingMaterialIntensity">
+      <span class="render-light-label">Overall colour and texture <output id="drawingMaterialIntensityValue" for="drawingMaterialIntensity" aria-hidden="true"></output></span>
       <input type="range" id="drawingMaterialIntensity" min="0" max="100" step="1">
      </label>
      <label class="drawing-view-field" data-model-pens>Paper colour <input id="drawingPaperColor" type="color"></label>
-    </div>
-    <details class="calc-details" id="drawingSectionStyles" open>
+     </div>
+    </details>
+    <details class="calc-details drawing-style-section" id="drawingSiteStyle">
+     <summary>Site details</summary>
+     <div class="drawing-control-group">
+      <div id="drawingSiteContextPen"></div>
+      <label class="check"><input type="checkbox" id="drawingDetailEntourage"> People, vehicles and site furnishings</label>
+      <label class="drawing-style-range" for="drawingGraffitiOpacity">
+       <span class="render-light-label">Canal graffiti opacity <output id="drawingGraffitiOpacityValue" for="drawingGraffitiOpacity" aria-hidden="true"></output></span>
+       <input type="range" id="drawingGraffitiOpacity" min="0" max="100" step="1">
+      </label>
+      <div id="siteDrawingControls" data-drawing-document="site-sections" hidden>
+       <label class="drawing-style-range" for="drawingSiteContext">
+        <span class="render-light-label">Distant landmark line strength <output id="drawingSiteContextValue" for="drawingSiteContext" aria-hidden="true">55%</output></span>
+        <input id="drawingSiteContext" type="range" min="0" max="100" step="1" value="55" aria-describedby="drawingSiteContextNote">
+       </label>
+       <p class="hint" id="drawingSiteContextNote">Projected landmarks behind the Parcel 4 district section.</p>
+      </div>
+     </div>
+    </details>
+    <details class="calc-details drawing-style-section" id="drawingBuildingStyle">
+     <summary>Building detail</summary>
+     <div class="drawing-control-group">
+      <label class="check" data-model-pens><input id="drawingComponentOutlines" type="checkbox"> Emphasize key component outlines</label>
+      <label class="check"><input type="checkbox" id="drawingDetailFinishes"> Surface joints and textures</label>
+      <div id="drawingFacadePen"></div>
+      <label class="check"><input type="checkbox" id="drawingDetailFitOut"> Interior furniture, planting and equipment</label>
+      <div id="drawingInteriorPen"></div>
+     </div>
+    </details>
+    <details class="calc-details drawing-style-section" id="drawingSectionStyles" open>
      <summary>Section fills and cut pens</summary>
      <div class="drawing-control-group">
      <div class="drawing-control-group" id="drawingCutFillField">
@@ -1220,28 +1266,12 @@
      </div>
      </div>
     </details>
-    <details class="calc-details">
-     <summary>Drawing detail and context</summary>
-     <div class="drawing-control-group">
-      <label class="check"><input type="checkbox" id="drawingDetailFitOut"> Interior furniture, planting and equipment</label>
-      <label class="check"><input type="checkbox" id="drawingDetailFinishes"> Surface joints and textures</label>
-      <label class="check"><input type="checkbox" id="drawingDetailEntourage"> People, vehicles and site furnishings</label>
-      <label class="drawing-view-field" for="drawingGraffitiOpacity">
-       <span class="render-light-label">Canal graffiti opacity <output id="drawingGraffitiOpacityValue" for="drawingGraffitiOpacity" aria-hidden="true"></output></span>
-       <input type="range" id="drawingGraffitiOpacity" min="0" max="100" step="1">
-      </label>
-      <div id="drawingDetailPens" class="drawing-control-group">
-       <h3>Lines and fills</h3>
-       <p class="hint" id="drawingDetailPenNote">Set line width or opacity to 0 to hide lines. Fill opacity controls the material wash separately. Clear a width to use the project pens.</p>
-      </div>
-     </div>
-    </details>
-    <details class="calc-details" id="drawingProjectPens">
+    <details class="calc-details drawing-style-section" id="drawingProjectPens">
      <summary>Project line weights and colours</summary>
      <div class="drawing-control-group">
      <p class="hint" id="drawingPenScopeNote">These pens are shared across drawings and document sets.</p>
-     <label class="drawing-view-field">
-      <span class="render-light-label">Scale all line weights <output id="drawingWeightScaleValue" for="drawingWeightScale"></output></span>
+     <label class="drawing-view-field" for="drawingWeightScale">
+      <span class="render-light-label">Scale all line weights <output id="drawingWeightScaleValue" for="drawingWeightScale" aria-hidden="true"></output></span>
       <input type="range" id="drawingWeightScale" min="25" max="200" step="5">
      </label>
      <label class="drawing-view-field">Number of weights
@@ -1262,9 +1292,6 @@
         <option value="profile">Outlines and detail</option>
        </select>
       </label>
-      <label class="check" data-model-pens><input id="drawingSilhouette" type="checkbox" aria-describedby="drawingOutlineNote"> Overall silhouette</label>
-      <label class="check" data-model-pens><input id="drawingComponentOutlines" type="checkbox" aria-describedby="drawingOutlineNote"> Key component outlines</label>
-      <p class="hint" id="drawingOutlineNote" data-model-pens>Use the heaviest pen on the project perimeter or on visible edges of the core, modules and rides.</p>
       <label class="check" data-model-pens><input id="drawingAdaptWeights" type="checkbox" aria-describedby="drawingPenScaleNote"> Adapt weights to scale</label>
       <p class="hint" id="drawingPenScaleNote" data-model-pens>Widths stay fixed on paper at every scale.</p>
       <div id="drawingPenComponents" data-model-pens hidden></div>
@@ -2099,7 +2126,7 @@
 <script defer src="src/project-credits.js"></script>
 <script defer src="src/materials-catalog.js"></script>
 <script defer src="src/drawing-water-line.js?v=water-and-earth-edges"></script>
-<script defer src="src/drawing-geometry.js?v=lift-wall-section-hatch"></script>
+<script defer src="src/drawing-geometry.js?v=drawing-contrast-controls"></script>
 <script defer src="src/connection-details.js"></script>
 <script defer src="src/drawing-documents.js?v=pool-rim-seating"></script>
 <script defer src="src/phase3-drawings.js?v=section-mast-service-hatch"></script>
@@ -2109,7 +2136,7 @@
 <script defer src="src/dock-study.js"></script>
 <script defer src="src/rationale.js?v=review-question"></script>
 <script defer src="src/rationale-presentation.js?v=release-closed-scene"></script>
-<script defer src="src/drawings.js?v=canal-mast-section-189"></script>
+<script defer src="src/drawings.js?v=drawing-contrast-controls"></script>
 <script defer src="src/build.js?v=continuous-lift-shafts"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/site/calgary-bow-near.js?v=connected-reaches"></script>
@@ -2158,7 +2185,7 @@
 <script defer src="src/print-package.js?v=609-x1c-tracks"></script>
 <script defer src="src/print-guide.js?v=609-x1c-tracks"></script>
 <script defer src="src/print-workspace.js?v=609-fabrication-kit"></script>
-<script defer src="src/settings-search.js?v=canal-graffiti-opacity"></script>
+<script defer src="src/settings-search.js?v=drawing-contrast-controls"></script>
 <script defer src="src/explore-ground.js?v=site-approaches"></script>
 <script defer src="src/explore-access.js?v=lift-car-between-floors"></script>
 <script defer src="src/explore-rides.js?v=site-approaches"></script>
