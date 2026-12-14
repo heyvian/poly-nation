@@ -70,11 +70,19 @@ func show_slide(slide: Dictionary, available: float) -> void:
 		"dr11":
 			if blocks.size() == 7 and blocks[0].kind == "figure":
 				blocks = [blocks[0],{"kind":"columns","items":[blocks.slice(1,3),blocks.slice(3,5)]}] + blocks.slice(5)
-		"dr04","drAtrium":
+		"dr04":
 			var drawings := blocks.filter(func(block: Dictionary): return block.kind == "figure")
 			if drawings.size() == 2:
 				blocks = [{"kind":"comparison","items":drawings}]
 				blocks.append_array(slide.blocks.filter(func(block: Dictionary): return block.kind != "figure"))
+		"drAtrium":
+			var stacked := []
+			for block: Dictionary in blocks:
+				var entries: Array = block.items if block.kind == "comparison" else [block]
+				for entry: Dictionary in entries:
+					stacked.append(entry.merged({"full_width":true,"show_tooltip":false})
+						if entry.kind == "figure" else entry)
+			blocks = stacked
 		"drStructure":
 			var comparison := blocks.find_custom(func(block: Dictionary): return block.kind == "comparison")
 			var headings := range(comparison+1,blocks.size()).filter(func(index: int): return blocks[index].kind == "heading")
@@ -352,6 +360,8 @@ func _figure(parent: VBoxContainer, block: Dictionary, pair_width: int) -> void:
 			art.tooltip_text = art.accessibility_name
 		art.set_meta("pair_width",pair_width)
 		art.set_meta("height_fraction",float(block.get("height_fraction",.44)))
+		if block.get("full_width",false):
+			art.set_meta("full_width",true)
 		if not site_map.is_empty():
 			art.set_meta("site_map",site_map)
 		box.add_child(art)
@@ -406,6 +416,10 @@ func _note(box: VBoxContainer, block: Dictionary) -> void:
 		box.add_child(label(credit,11,MUTED))
 
 func _size_figure(art: TextureRect) -> void:
+	if art.has_meta("full_width"):
+		var aspect := float(art.texture.get_height())/art.texture.get_width()
+		art.custom_minimum_size.y = maxf(1.0,measured_width-20.0)*aspect
+		return
 	var width := measured_width-30.0
 	var pair_width: int = art.get_meta("pair_width")
 	if pair_width > 0 and measured_width >= pair_width:

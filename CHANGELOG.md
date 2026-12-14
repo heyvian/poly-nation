@@ -9,6 +9,7 @@
 
 - Redraw the cover from the Phase 2 sketchbook’s programme overlaps and faceted form studies. The coloured faces show the allocated floor areas in Variation 609.
 - Lay out the module placement flowchart as readable text cards that reflow with the slide width.
+- Stack the atrium canal sections at full slide width so their annotations are easier to read.
 
 ## Smoother swing seatmate
 

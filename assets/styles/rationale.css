@@ -434,3 +434,6 @@
 @media print {
   .dr-placement-stage, .dr-placement-result { break-inside: avoid; }
 }
+
+#drAtrium .dr-atrium-sections { grid-template-columns: minmax(0,1fr); gap: 14px; }
+#drAtrium .dr-atrium-sections img { max-height: none; aspect-ratio: auto; }
