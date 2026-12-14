@@ -161,7 +161,8 @@ with serve_lab(root) as url, sync_playwright() as p:
  outlines.uncheck()
  page.locator('#drawingRendering').select_option('combined')
  expect(drawing_export).to_be_enabled()
- assert page.locator('#drawingSheet image').get_attribute('href').startswith('data:image/png')
+ expect(page.locator('#drawingSheet [data-layer="Colour wash"] path[fill]').first).to_be_attached()
+ expect(page.locator('#drawingSheet image')).to_have_count(0)
  page.locator('#drawingPenStyle').select_option('sketch')
  expect(drawing_export).to_be_enabled()
  with page.expect_download() as saved_hybrid:

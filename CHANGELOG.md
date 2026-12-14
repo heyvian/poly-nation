@@ -3,6 +3,7 @@
 ## Continuous drawing linework
 
 - Resolve hidden-line breaks against the projected faces and join connected strokes that share a pen. Keep intersections and genuinely hidden spans readable in the preview, SVG and PDF.
+- Expose **Technical linework** in the rendering selector. Colour modes use filled SVG paths in the preview, with simplified shared boundaries in the preview, SVG and PDF.
 
 ## Winter roof snow in Drawings
 

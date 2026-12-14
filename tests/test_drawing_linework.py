@@ -53,6 +53,22 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         'A junction should preserve all three branches');
       check(count(joinedDrawingInk([stroke(a,b),stroke(point(1,0,1),point(2,0,1))],coordinate),'M') === 2,
         'Projected overlap must not join edges at different depths');
+
+      const size = 20, pixels = new Uint8ClampedArray(size * size * 4);
+      for (let y=0; y<size; y++) for (let x=0; x<size; x++) {
+        const colour = x>y ? [30,120,60,255] : [160,80,25,255];
+        pixels.set(colour, (y*size+x)*4);
+      }
+      const fills = traceDrawingFills(pixels,size,size,1), canvas = document.createElement('canvas').getContext('2d'),
+        paths = fills.map(({d}) => new Path2D(d));
+      check(fills.length === 2 && fills.every(({d}) => count(d,'L') < 7),
+        'The two sides of a diagonal fill boundary should simplify to closed vector shapes');
+      for (let y=.41; y<size; y+=.5) for (let x=.17; x<size; x+=.5)
+        check(paths.filter(path => canvas.isPointInPath(path,x,y)).length === 1,
+          'Adjacent vector fills should meet without gaps or overlaps');
+      for (let y=7; y<12; y++) for (let x=7; x<12; x++) pixels.set([0,0,0,0], (y*size+x)*4);
+      const holed = traceDrawingFills(pixels,size,size,1).map(({d}) => new Path2D(d));
+      check(holed.every(path => !canvas.isPointInPath(path,9.2,9.75)), 'A transparent opening must stay open');
     }''')
     browser.close()
-    print('Verified connected SVG lines, closed outlines, junctions, and real hidden-line gaps.')
+    print('Verified connected SVG strokes, hidden-line gaps, and adjoining vector fill contours.')

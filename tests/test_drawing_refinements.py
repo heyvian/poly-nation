@@ -198,11 +198,11 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     page.locator('#drawingLayersTab').click()
     page.locator('#drawingRendering').select_option('combined')
     wash = module_sheet.locator('[data-layer="Colour wash"]')
-    expect(wash.locator('image')).to_be_attached()
+    expect(wash.locator('path[fill]').first).to_be_attached()
     expect(page.locator('#drawingMaterialIntensity')).to_have_value('100')
     page.evaluate('''() => {
       const sheet = $('documentPages').querySelector('svg');
-      window.materialTestWash = sheet.querySelector('[data-layer="Colour wash"] image');
+      window.materialTestWash = sheet.querySelector('[data-layer="Colour wash"] path[fill]');
       window.materialTestPens = [...sheet.querySelectorAll('[data-weight-mm], [data-layer="Cut fill"]')]
         .map(node => node.outerHTML).join('');
     }''')
@@ -212,7 +212,7 @@ with serve_lab(Path(__file__).resolve().parents[1], published_defaults=True) as 
     expect(module_sheet.locator('[data-layer="Surface texture"]')).to_have_attribute('opacity', '0.2')
     assert page.evaluate('''() => {
       const sheet = $('documentPages').querySelector('svg');
-      return window.materialTestWash === sheet.querySelector('[data-layer="Colour wash"] image') &&
+      return window.materialTestWash === sheet.querySelector('[data-layer="Colour wash"] path[fill]') &&
         window.materialTestPens === [...sheet.querySelectorAll('[data-weight-mm], [data-layer="Cut fill"]')]
           .map(node => node.outerHTML).join('') &&
         openDrawingWorkspace.exportDesign().settings.materialIntensity === 20;

@@ -1598,7 +1598,7 @@ const openDrawingWorkspace = (() => {
     return root;
   }
   function drawingFillPath({ fill, opacity, d }, id) {
-    return svgElement('path', { fill, d, ...(id && { id }), ...(opacity < 1 && { 'fill-opacity': opacity }) });
+    return svgElement('path', { fill, d, 'fill-rule': 'nonzero', ...(id && { id }), ...(opacity < 1 && { 'fill-opacity': opacity }) });
   }
   function renderInteriorPoche(frame) {
     const layers = [];
@@ -1646,17 +1646,17 @@ const openDrawingWorkspace = (() => {
       site = contextStyle(), siteInk = site.lineOpacity / 100, siteFill = site.fillOpacity / 100;
     target.dataset.printedPens = '';
     const material = project ? { 'data-drawing-material': '', opacity: settings.materialIntensity / 100 } : {};
-    const colorLayer = markSvgLayer(svgElement('g', material), 'Colour wash');
-    if (frame.wash)
-      colorLayer.append(
-        svgElement('image', { width: frame.width, height: frame.height, href: frame.wash })
-      );
-    if (frame.foregroundWash)
-      colorLayer.append(svgElement('image', {
-        width:frame.width, height:frame.height, href:frame.foregroundWash, opacity:0.28
-      }));
+    const colorLayer = markSvgLayer(svgElement('g', material), 'Colour wash'),
+      foregroundColour = markSvgLayer(svgElement('g', material), 'Dock members in front of the cut · colour');
+    for (const fill of frame.colourFills) colorLayer.append(drawingFillPath(fill));
+    if (frame.foregroundFills.length) {
+      const fills = svgElement('g', { opacity: 0.28 });
+      for (const fill of frame.foregroundFills) fills.append(drawingFillPath(fill));
+      foregroundColour.append(fills);
+    }
+    const washes = foregroundColour.hasChildNodes() ? [colorLayer, foregroundColour] : [colorLayer];
     if (colourOnly) {
-      target.replaceChildren(colorLayer);
+      target.replaceChildren(...washes);
       return;
     }
     const textureLayer = markSvgLayer(svgElement('g', material), 'Surface texture');
@@ -1712,7 +1712,7 @@ const openDrawingWorkspace = (() => {
       const fill = hatchFill(service, 'mast', settings.mastFill, frame.pixelsPerMillimetre);
       for (const d of frame.mastFills) service.append(svgElement('path', { d, fill, 'fill-rule': 'nonzero' }));
     }
-    const layers = [colorLayer, ...[ground, water].filter(layer => layer.hasChildNodes())],
+    const layers = [...washes, ...[ground, water].filter(layer => layer.hasChildNodes())],
       basePoche = sectionPoche(), poche = { ...basePoche, 'fill-opacity': basePoche['fill-opacity'] * buildingFill },
       interiors = buildingFill > 0 ? renderInteriorPoche(frame) : [],
       cutOutline = interiors.length ? markSvgLayer(svgElement('g', {}), 'Section cut outlines') : null;
@@ -3231,6 +3231,7 @@ const openDrawingWorkspace = (() => {
         mode = `${settings.source}/${settings.mode}/${settings.modulePlans}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}/${settings.siteExtent}/${winter}`;
       if (!settings.detail && (!geometry || renderedGeometryMode !== mode)) {
         geometry = null;
+        sheetArtwork.replaceChildren();
         const view = {
           ...state,
           inspect: 0,

@@ -32,7 +32,7 @@ In Project 609, **189° / 0.0 m** cuts through both lift shafts, the mast centre
 
 The pen table in **Pens &amp; fills** shows a stroke sample, width, colour and opacity for each project pen. Technical studies map their assigned line roles to these pens. Schematic vector figures use them as relative adjustments to their authored strokes. Colour options accept a hex value and provide seven grayscale presets. Photographs and archived raster artwork retain their original appearance.
 
-Visible edges that meet in the model and share a pen form connected SVG paths. Projected faces determine where edges disappear behind model geometry. The preview, SVG and PDF use the same paths. Material fills are sampled separately and can show stepped edges at deep zoom.
+Choose **Technical linework** for the visible model edges, silhouettes and section cuts. Edges that meet in the model and share a pen form connected SVG paths in the preview, SVG and PDF. Colour modes trace the visible colours into filled vector paths. Shared colour boundaries simplify together to reduce steps and preserve adjoining fills and openings.
 
 **Layers → Building and site** gives each group independent line and fill sliders. At 100%, both use their full material colours and project pens, with any category overrides applied. **Building focus** sets site lines to 25% and fills to 35%. **Hide site** sets both to zero, including the site ground, water and canal lining. **Overall colour and texture** fades material colours and finish marks together. Preview, SVG and PDF use the same values. **Reset styles** restores colour, pens, opacity, rendering and section fills while preserving the current drawing setup and saved views.
 
