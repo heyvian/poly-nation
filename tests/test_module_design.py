@@ -19,6 +19,39 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto(url)
     massing = page.evaluate('JSON.stringify([state.seed, model.total, model.slots])')
+    assert page.evaluate('''() => {
+      const mesh = meshBuilder(), slot = {...model.slots.find(s=>s.p!==EMPTY),angle:1.07},
+        assignments = materialWorkspace.assignments(), origin = [23,8,-17],
+        shell = {length:13.5,roof:'streamliner',values:{facade:'trailer-aluminum'}},
+        plan = {...furnishedModulePlan(model,slot,assignments,model.seed,false,shell),patio:true};
+      drawFittedModule(mesh,slot,...origin,{assignments,view:{seed:model.seed}},plan,{assembly:true});
+      prepareRenderSurfaces(mesh,model,assignments,false);
+      const deck = mesh.groups.find(g=>g.pick?.finishMaterial==='deckTimber'),
+        roof = mesh.groups.find(g=>g.pick?.finishMap?.kind==='moduleRoof'),
+        deckEnd = mesh.groups[mesh.groups.indexOf(deck)+1].solid, roofEnd = mesh.groups[mesh.groups.indexOf(roof)+1].solid,
+        near = (a,b)=>Math.abs(a-b)<1e-4, coordinates = mesh.finishCoordinates,
+        c = Math.cos(slot.angle), s = Math.sin(slot.angle);
+      for (let i=deck.solid;i<deckEnd;i+=10) {
+        const x = mesh.solid[i]-origin[0], z = mesh.solid[i+2]-origin[2];
+        if (!near(mesh.solid[i+1],origin[1]+DOCK_ENTRY.finish) || mesh.solid[i+4] < .999 ||
+            !near(coordinates[i/5],x*c+z*s) || !near(coordinates[i/5+1],-x*s+z*c)) return false;
+      }
+      for (let i=0;i<deck.solid;i+=30) {
+        if (mesh.solid[i+4] < .999) continue;
+        for (const j of [i,i+10,i+20]) {
+          if (dot([mesh.solid[j]-origin[0],mesh.solid[j+2]-origin[2]],[c,s]) > plan.length+1e-5) return false;
+        }
+      }
+      const shared = new Map();
+      for (let i=roof.solid;i<roofEnd;i+=10) {
+        const p = mesh.solid.slice(i,i+3).map(v=>v.toFixed(7)).join('/'),
+          uv = Array.from(coordinates.slice(i/5,i/5+2));
+        if (!uv.every(Number.isFinite) || shared.has(p) && !shared.get(p).every((value,axis)=>near(value,uv[axis])))
+          return false;
+        shared.set(p,uv);
+      }
+      return deckEnd-deck.solid===60 && shared.size>12;
+    }''')
     page.locator('#design-panel-1-tab').click()
     spacing = page.get_by_role('spinbutton', name='Minimum gap between modules (m)')
     expect(spacing).to_have_value('0.9')

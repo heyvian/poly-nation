@@ -1305,7 +1305,9 @@ function drawOpenDockDeckGuard(mesh, point, paint, options) {
 function drawDockDeck(mesh, slot, x, base, z, angle, color) {
   const { box } = mesh;
   const thickness = MODULE_CASSETTE_DEPTH, y = base + DOCK_ENTRY.finish;
+  const restoreGroup = mapOpenDockDeck(mesh,angle,[x,y,z]);
   box(x, y - thickness, z, MODULE.width, thickness, MODULE.depth, angle, color, true);
+  restoreGroup?.();
   const T = [-Math.sin(angle), Math.cos(angle)],
     D = [Math.cos(angle), Math.sin(angle)],
     rail = rgb('#687e73');
@@ -1327,6 +1329,14 @@ function drawDockDeck(mesh, slot, x, base, z, angle, color) {
       box(tx, y, tz, 0.55, 0.48, 2.6, angle, rgb('#c6ae8b'), true);
     }
   }
+}
+
+function mapOpenDockDeck(mesh,heading,origin) {
+  const group = mesh.groups.at(-1);
+  if (!group?.layer.startsWith('Assembly_Open_')) return null;
+  const { layer,name,pick } = group;
+  mesh.mark(layer,name,{ ...pick,finishMaterial:'deckTimber',finishMap:{kind:'panel',heading,origin} });
+  return ()=>mesh.mark(layer,name,{ ...pick,finishMaterial:'timber' });
 }
 
 // Local coordinates start at the outer module face, with positive depth pointing away from the ring.

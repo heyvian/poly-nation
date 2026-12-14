@@ -292,6 +292,7 @@ function prepareRenderSurfaces(mesh, model, assignments, winter, webCoordinates 
     if (layer.startsWith('Assembly_Exterior_Walls')) return renderFacadeSurface(facade ?? core.facade);
     if (layer === 'Assembly_Module_Skin') return facade ? renderFacadeSurface(facade) : moduleFinish.get(name) ?? F.ribbedMetal;
     if (/^Site_Firehall_Roof_Module_Assembly_Module_Skin$/.test(layer)) return name === 'Crew ready room' ? F.verticalTimber : F.ribbedMetal;
+    if (facade && /Assembly_Module_Roof$/.test(layer)) return renderFacadeSurface(facade);
     if (/^Assembly_(?:Module_Roof|Roof_Deck)/.test(layer)) return F.roofing;
     if (/Module_Roof|Solar_Panel/.test(layer)) return F.roof;
     if (/^Assembly_(Ring_Beams|Columns|Roof_Framing)/.test(layer)) return coreFrame === F.timber ? F.deckTimber : coreFrame === F.steel ? F.exposedSteel : F.castConcrete;
@@ -316,8 +317,12 @@ function prepareRenderSurfaces(mesh, model, assignments, winter, webCoordinates 
     styles.solid.fill(id,solid / 10,end / 10);
     if (webCoordinates && pick?.liftCabLight)
       bakeLiftCabLight(mesh.solid,styles.solid,solid,end,pick.liftCabLight,mesh.renderLighting?.placement);
-    if (coordinates && map && id) for (let p = solid; p < end; p += 30)
-      coordinates.set(mappedFinishUV(map,mesh.solid,p),p/5);
+    if (coordinates && map && id) for (let p = solid; p < end; p += 30) {
+      const uv = mappedFinishUV(map,mesh.solid,p);
+      if (id === F.ribbedMetal && pick.surfaceFacade === 'vinyl')
+        for (let axis=0;axis<uv.length;axis+=2) [uv[axis],uv[axis+1]] = [uv[axis+1],uv[axis]];
+      coordinates.set(uv,p/5);
+    }
     if (id === F.atriumAccentWash) {
       styles.glass.fill(id,glass / 10,glassEnd / 10);
       continue;
@@ -343,7 +348,7 @@ function prepareRenderSurfaces(mesh, model, assignments, winter, webCoordinates 
   mesh.finishCoordinates = coordinates;
 }
 
-function mappedFinishUV({ kind, heading = 0, origin = [0,0,0], radius, wood }, vertices, offset) {
+function mappedFinishUV({ kind, heading = 0, origin = [0,0,0], radius, wood, form }, vertices, offset) {
   const c = Math.cos(heading), s = Math.sin(heading), nx = vertices[offset+3], ny = vertices[offset+4],
     nz = vertices[offset+5], along = c*nx+s*nz, across = -s*nx+c*nz, floor = Math.abs(ny)>.59,
     local = i => {
@@ -351,8 +356,22 @@ function mappedFinishUV({ kind, heading = 0, origin = [0,0,0], radius, wood }, v
       return [x*c+z*s,-x*s+z*c,vertices[i+1]-origin[1]];
     },
     points = [0,10,20].map(d=>local(offset+d));
-  if (kind === 'panel') return points.flatMap(([x,z,y])=>floor ? [x,z] : [Math.abs(along)>Math.abs(across) ? z : x,y]);
+  if (kind === 'panel') {
+    if (floor) {
+      const span = Math.hypot(ny,across);
+      return points.flatMap(([x,z,y])=>[
+        x*span-along*(z*across+y*ny)/span, (z*ny-y*across)*Math.sign(ny)/span
+      ]);
+    }
+    // Rotate the grain onto oblique faces and chamfers in the object's frame.
+    const span = Math.hypot(along,across), sign = Math.abs(along)>Math.abs(across) ? Math.sign(along) : -Math.sign(across);
+    if (span < 1e-8) return points.flatMap(([x,z])=>[x,z]);
+    return points.flatMap(([x,z,y])=>[
+      sign*(z*along-x*across)/span, y*span-ny*(x*along+z*across)/span
+    ]);
+  }
   if (kind === 'linear') return points.flatMap(([x,z,y])=>floor ? [z,x] : [y,Math.abs(along)>.85 ? z : x]);
+  if (kind === 'moduleRoof') return points.flatMap(([x,z])=>[x,moduleRoofFinishDistance(form,x,z)]);
   // Close the circumference on a tile boundary. Keep every triangle continuous across the angular seam.
   const arcRadius = wood ? Math.max(1,Math.round(TAU*radius/JOINERY_TILE))*JOINERY_TILE/TAU : radius,
     center = points.reduce(([x,z],[u,v])=>[x+u,z+v],[0,0]), reference = Math.atan2(center[1],center[0]),
@@ -364,6 +383,20 @@ function mappedFinishUV({ kind, heading = 0, origin = [0,0,0], radius, wood }, v
     if (kind === 'radialDeck') return floor ? [arc,distance] : [y,arc];
     return floor ? [distance,arc] : [y,radialNormal>.7 ? arc : distance];
   });
+}
+
+// Unroll the profile in metres, including curved roofs represented by facets.
+// Both sides of each fold use the same coordinate along their shared edge.
+function moduleRoofFinishDistance(form, station, across) {
+  const half = moduleHalfAt(form,station), u = across/half, profile = form.profile;
+  let distance = 0;
+  for (let i=1;i<profile.length;i++) {
+    const [a,low] = profile[i-1], [b,high] = profile[i], span = b-a,
+      rise = moduleRoofAt(form,high,station)-moduleRoofAt(form,low,station);
+    distance += Math.hypot(span*half,rise)*clamp((u-a)/span,0,1);
+    if (u <= b) break;
+  }
+  return distance;
 }
 
 function coreTimberFinish(layer) {

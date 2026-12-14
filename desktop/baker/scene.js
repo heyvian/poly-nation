@@ -94,9 +94,13 @@ function desktopFinishResolver(placed, assignments) {
       if (layer.endsWith('_Shared_Paper_Pendant') && red > 0.89) return [F.warmPaper,0,false];
       if (blended) return [style === S.frostedGlass ? F.frostedBlock : glass ? (profile === F.opal ? F.opal : S.glass) : 0,0,false];
       const modeled = room?.find(([[r,g,b]]) => Math.abs(red-r)+Math.abs(green-g)+Math.abs(blue-b) < 0.012)?.[1];
-      const surface = lamp && red > 0.80 ? F.light : modeled ?? profile ??
+      const authoredFinish = pick?.finishMaterial ? nativeSurface[style] ?? style : null,
+        surface = lamp && red > 0.80 ? F.light : authoredFinish ?? modeled ?? profile ??
         (style >= S.verticalTimber ? nativeSurface[style] : layerProfile) ?? layerProfile ?? style;
-      return [surface, surface === F.light ? 0 : Math.round(clamp(gloss,0,0.8)*8)/8,crossGrain && style !== S.joinery];
+      // The native deck and DLT tiles run along V. Their web equivalents run along U.
+      const rotateGrain = crossGrain || style === S.horizontalTimber ||
+        [S.deckTimber,S.timber].includes(style) && pick?.finishMap;
+      return [surface, surface === F.light ? 0 : Math.round(clamp(gloss,0,0.8)*8)/8,Boolean(rotateGrain) && style !== S.joinery];
     };
   };
 }

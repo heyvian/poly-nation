@@ -1,5 +1,11 @@
 # Changelog
 
+## Module and dock surface mapping
+
+- Run terrace and open-deck boards along the fitted cassette axis. Match the grain direction in the browser and Studio, and remove the chassis face beneath the exposed terrace finish.
+- Unroll curved and pitched module roofs across their fitted profiles. Keep gables, soffits and skylight frames on their own finishes and preserve the cladding direction on oblique faces.
+- Align the board grain on the atrium dock and outdoor boarding floats with their modeled board joints.
+
 ## Fireboat clearance and swing cable lights
 
 - Fit each fireboat exit against the full hull footprint, the atrium and outdoor docking structures, moored boats, and the freight float's travel envelope. Keep public boat trips clear of the presentation's eastbound course.

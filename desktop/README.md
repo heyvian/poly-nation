@@ -4,6 +4,8 @@ The [locomotion laboratory](animation-lab/README.md) documents source playback, 
 
 Poly Nation Studio runs as a native application on Windows 11 x64. Run **Poly-Nation-Studio-Setup.exe** to install from the official release feed for your Windows account. Open Studio from the Start menu. The portable ZIP is also available. Use the native file picker or drop an exported Poly Nation project JSON into the window. No server account is needed. [Studio releases](https://github.com/heyvian/poly-nation/tree/desktop-distribution)
 
+Module cladding and decking use fitted surface coordinates in metres. Roof texture follows the measured cross section through each pitch and curve. Terrace and dock boards retain their direction as the modules move or the project is rotated on the site.
+
 The directions below cover the current Godot download. The source for the Unreal edition includes its own Windows packager, feature coverage and separate update feed. [Unreal edition](unreal/README.md)
 
 ## Workspaces

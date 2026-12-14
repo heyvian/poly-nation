@@ -767,13 +767,16 @@ function drawCanalMooringDock(mesh, plan, portal, otherPortal, winter) {
     [x, , z] = point((start + stop) / 2, (inner + outer) / 2),
     [a, , b] = point(0, 0), [c, , d] = point(1, 0),
     angle = Math.atan2(d - b, c - a), deck = rgb('#b7a68c'), timber = rgb('#897b68'), metal = rgb('#536c68');
-  mesh.mark('Site_Canal_Atrium_Dock', 'Continuous bank-side mooring dock');
+  mesh.mark('Site_Canal_Atrium_Dock','Continuous bank-side mooring dock',{
+    finishMaterial:'deckTimber',finishMap:{kind:'linear',heading:angle,origin:[x,dockLevel,z]}
+  });
   mesh.box(x, dockLevel - depth, z, outer - inner, depth, dockLength, angle, deck, true);
   for (let station = 0.25; station < dockLength; station += 0.68) {
     const at = start + side * station;
     mesh.line(point(at, 0.065, dockLevel + 0.006), point(at, 1.52, dockLevel + 0.006), timber);
   }
   const bays = Math.max(1, Math.ceil(dockLength / 2.75));
+  mesh.mark('Site_Canal_Atrium_Dock','Mooring dock steel brackets and rail',{finishMaterial:'exposedSteel'});
   for (let i = 0; i <= bays; i++) {
     const at = start + side * (0.19 + (dockLength - 0.38) * i / bays);
     drawAssemblyMember(mesh, point(at, -0.15, dockLevel - 0.64), point(at, 1.50, dockLevel - 0.18), 0.14, metal);

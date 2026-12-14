@@ -1240,8 +1240,11 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
     mesh.mark('Site_Attraction_Canal_Dock', 'Bank gangway and seasonal public float');
     footing(p.supports[0], 0.62); footing(p.supports[1], 0.62);
     drawSiteRideAccess(mesh, p.approach, wood, steel, winter);
-    mesh.mark('Site_Attraction_Canal_Dock', 'Seasonal boarding float');
+    mesh.mark('Site_Attraction_Canal_Dock','Seasonal boarding float',{
+      finishMaterial:'deckTimber',finishMap:{kind:'linear',heading:p.tangent,origin:[center[0],y,center[1]]}
+    });
     siteRideBox(mesh, center, y - 0.27, width, 0.27, length, p.tangent, wood);
+    mesh.mark('Site_Attraction_Canal_Dock','Float pontoons and board joints',{finishMaterial:'enamel'});
     for (const side of [-1, 1]) {
       const pontoon = siteLine(center, p.tangent, side * 0.56)(0);
       siteRideBox(mesh, pontoon, p.water - 0.14, 0.40, 0.24, length - 0.24, p.tangent, dark);

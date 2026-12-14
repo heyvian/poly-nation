@@ -133,7 +133,17 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
     appearance = moduleFacadeAppearance(plan, paint, byProgram),
     reference = options.reference ?? `${slot.f + 1}/Slot_${slot.j}`, chassis = options.chassisDepth ?? MODULE.depth;
   if (assembly) mesh.mark('Assembly_Module_Chassis', reference);
-  box(0, chassis / 2, -MODULE_CASSETTE_DEPTH, MODULE.width, chassis, MODULE_CASSETTE_DEPTH, framing, true);
+  const finishFrame = { heading:slot.angle, origin:[x,y,z] };
+  if (patio) {
+    drawTerracedModuleChassis(mesh,point,length,chassis,framing);
+    if (assembly) mesh.mark('Assembly_Module_Terrace',reference,{
+      finishMaterial:'deckTimber',finishMap:{kind:'panel',...finishFrame}
+    });
+    const edge = MODULE.width/2, h = DOCK_ENTRY.finish,
+      boards = rgb(plan.broad < .5 ? '#bfa27b' : '#a9aca0');
+    mesh.quad(point(-edge,length,h),point(edge,length,h),point(edge,chassis,h),point(-edge,chassis,h),boards);
+    if (assembly) mesh.mark('Assembly_Module_Chassis',reference);
+  } else box(0, chassis / 2, -MODULE_CASSETTE_DEPTH, MODULE.width, chassis, MODULE_CASSETTE_DEPTH, framing, true);
   if (options.craneLifting) drawCraneLiftSockets(mesh, slot.angle, point(0, MODULE.depth / 2, 0));
   const deck = enclosure || interiors ? rgb('#c5b59c') : framing;
   for (let i = 1; i < form.stations.length; i++) {
@@ -142,11 +152,13 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
     mesh.quad(point(-A, a, level), point(A, a, level), point(B, b, level), point(-B, b, level), deck);
   }
   if (patio) {
-    if (assembly) mesh.mark('Assembly_Module_Terrace', reference);
-    drawFittedModuleTerrace(mesh, slot, x, y, z, plan);
+    if (assembly) mesh.mark('Assembly_Module_Terrace',reference,{
+      finishMaterial:'exposedSteel',finishMap:{kind:'panel',...finishFrame}
+    });
+    drawFittedModuleTerrace(mesh, slot, x, y, z, plan, assembly ? reference : null);
   }
   if (assembly) mesh.mark(enclosure ? 'Assembly_Module_Skin' : 'Assembly_Module_Frame', reference,
-    enclosure ? {surfaceFacade:values.facade,finishMap:{kind:'panel',heading:slot.angle,origin:[x,y,z]}} : null);
+    enclosure ? {surfaceFacade:values.facade,finishMap:{kind:'panel',...finishFrame}} : null);
   if ((preview.drawingDetail || preview.sectionInteriors) && enclosure && !options.cutPlan) {
     const start = wall, end = length - wall,
       stations = [start, ...form.stations.filter(at => at > start && at < end), end];
@@ -192,7 +204,8 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
     }
   }
   if (cover && !options.cutPlan) {
-    if (assembly) mesh.mark('Assembly_Module_Roof', reference);
+    if (assembly) mesh.mark('Assembly_Module_Roof',reference,enclosure
+      ? {finishMap:{kind:'moduleRoof',...finishFrame,form}} : null);
     const { profile, stations } = form, { skylight } = plan,
       roofPoint = ([u, v], at, inset = 0) => point(u * (moduleHalfAt(form, at) - inset), at, moduleRoofAt(form, v, at)),
       atEave = (u, at) => point(u * moduleHalfAt(form, at), at, ceiling),
@@ -231,14 +244,17 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
               mesh.textureLine(...(i > 1 ? points.slice(0, 2) : [points[0], points[3]]), appearance.accent);
           }
         }
+      }
+      if (assembly) mesh.mark('Assembly_Module_Roof',reference,{
+        surfaceFacade:values.facade,finishMap:{kind:'panel',...finishFrame}
+      });
+      for (let i=1;i<spans.length;i++) {
+        const a = spans[i-1], b = spans[i];
         for (const edge of [profile[0], profile.at(-1)]) {
           if (edge[1] - ceiling < 0.002) continue;
           const points = [atEave(edge[0], a), atEave(edge[0], b), roofPoint(edge, b), roofPoint(edge, a)];
           mesh.quad(...(edge[0] < 0 ? points : points.reverse()), appearance.skin);
         }
-        const ceilingRuns = opening ? [[-1, skylight.left], [skylight.right, 1]] : [[-1, 1]];
-        for (const [left, right] of ceilingRuns)
-          mesh.quad(atEave(right, a), atEave(left, a), atEave(left, b), atEave(right, b), rgb('#d9d2c0'));
       }
       for (const at of [0, length]) for (let j = 1; j < profile.length; j++) {
         const left = profile[j - 1], right = profile[j],
@@ -252,7 +268,17 @@ function drawFittedModule(mesh, slot, x, y, z, preview, plan, options = {}) {
         if (points.length === 3) mesh.tri(...points, appearance.skin);
         else mesh.quad(...points, appearance.skin);
       }
-      if (skylight) drawModuleSkylight(mesh, skylight, profile, roofPoint, atEave, appearance.trim);
+      if (assembly) mesh.mark('Assembly_Module_Roof',reference,{finishMaterial:'lining',finishMap:{kind:'panel',...finishFrame}});
+      for (let i=1;i<spans.length;i++) {
+        const a = spans[i-1], b = spans[i], opening = skylight && a >= skylight.start && b <= skylight.end,
+          ceilingRuns = opening ? [[-1, skylight.left], [skylight.right, 1]] : [[-1, 1]];
+        for (const [left,right] of ceilingRuns)
+          mesh.quad(atEave(right,a),atEave(left,a),atEave(left,b),atEave(right,b),rgb('#d9d2c0'));
+      }
+      if (skylight) {
+        if (assembly) mesh.mark('Assembly_Module_Roof',reference,{finishMaterial:'exposedSteel'});
+        drawModuleSkylight(mesh, skylight, profile, roofPoint, atEave, appearance.trim);
+      }
       if (plan.solar?.length) {
         mesh.mark('Module_Solar_Panels', reference);
         for (const { left, right, start, end, edge } of plan.solar) {
@@ -331,19 +357,21 @@ function drawModuleSkylight(mesh, skylight, profile, roofPoint, atEave, trim) {
 }
 
 // Turn unused cassette length into guarded outdoor living space reached from the room.
-function drawFittedModuleTerrace(mesh, slot, x, y, z, plan) {
+function drawFittedModuleTerrace(mesh, slot, x, y, z, plan, reference) {
   const { box, point } = moduleParts(mesh, slot, x, y, z),
-    { length, broad } = plan, depth = MODULE.depth - length, mid = length + depth / 2,
+    { length, broad } = plan, mid = (MODULE.depth + length)/2,
     deck = rgb(broad < 0.5 ? '#bfa27b' : '#a9aca0'), rail = rgb('#5c726c'),
     half = MODULE.width / 2 - 0.10, shell = Math.min(half,moduleHalfAt(plan.form,length)),
     end = MODULE.depth - 0.08, at = (across,along)=>point(across,along,DOCK_ENTRY.finish),
     path = [at(-half,length),at(-half,end),at(half,end),at(half,length)];
-  box(0, mid, -0.027, MODULE.width - 0.06, depth, 0.03, deck, true);
   if (half-shell > .045) {
     path.unshift(at(-shell,length));
     path.push(at(shell,length));
   }
   drawModuleDeckGuard(mesh,path,rail,{spacing:1.4,screen:rgb('#a7b6a6')});
+  if (reference) mesh.mark('Assembly_Module_Terrace',reference,{
+    finishMaterial:'timber',finishMap:{kind:'panel',heading:slot.angle,origin:[x,y,z]}
+  });
   box(1.43, length + 1.45, 0, 0.54, 1.50, 0.47, deck);
   if (broad > 0.36) {
     box(1.43, MODULE.depth - 1.1, 0, 0.64, 1.20, 0.35, deck);
@@ -352,6 +380,32 @@ function drawFittedModuleTerrace(mesh, slot, x, y, z, plan) {
     box(0.48, mid, 0, 0.14, 0.16, 0.68, rail);
     box(0.48, mid, 0.68, 0.74, 0.80, 0.07, deck);
   }
+}
+
+// The boards close the exposed top of the chassis. A second, nearly coplanar
+// top face beneath them would fight for depth at some viewing angles.
+function drawTerracedModuleChassis(mesh,point,length,depth,color) {
+  const edge = MODULE.width/2, bottom = -MODULE_CASSETTE_DEPTH, h = DOCK_ENTRY.finish,
+    a = (s,y)=>point(-edge,s,y), b = (s,y)=>point(edge,s,y);
+  mesh.quad(a(0,0),b(0,0),b(length,0),a(length,0),color);
+  for (const [from,to] of [[0,length],[length,depth]]) {
+    mesh.quad(a(from,bottom),a(to,bottom),b(to,bottom),b(from,bottom),color);
+    mesh.quad(a(from,bottom),a(from,0),a(to,0),a(to,bottom),color);
+    mesh.quad(b(to,bottom),b(to,0),b(from,0),b(from,bottom),color);
+  }
+  mesh.quad(a(length,0),a(length,h),a(depth,h),a(depth,0),color);
+  mesh.quad(b(depth,0),b(depth,h),b(length,h),b(length,0),color);
+  for (const [s,lo,hi,tip] of [[0,bottom,0,false],[length,0,h,false],[depth,bottom,0,true],[depth,0,h,true]]) {
+    const face = [a(s,lo),b(s,lo),b(s,hi),a(s,hi)];
+    mesh.quad(...(tip ? face.reverse() : face),color);
+  }
+  const ink = color.map(value=>value*.76);
+  for (const [from,to,level] of [[0,length,0],[length,depth,h]]) {
+    mesh.line(a(from,level),a(to,level),ink);
+    mesh.line(b(from,level),b(to,level),ink);
+  }
+  mesh.line(a(0,0),b(0,0),ink);
+  mesh.line(a(depth,h),b(depth,h),ink);
 }
 
 function drawFurnishedModuleInterior(mesh, slot, x, y, z, plan, reference,cutPlan = false, nativeDetail = false) {
@@ -456,7 +510,9 @@ function drawVariedDockDeck(mesh, slot, x, y, z, seed) {
     rng = random(dockDesignSeed(seed, slot)), garden = slot.use === 'garden',
     deck = rgb(rng() < 0.5 ? '#beb49b' : '#aeb4aa'), rail = rgb('#697f76'),
     timber = rgb('#b69873'), plants = ['#92a67b', '#6a885e', '#9db294'];
+  const restoreGroup = mapOpenDockDeck(mesh,angle,[footX,floor,footZ]);
   box(0, depth / 2, -MODULE_CASSETTE_DEPTH, MODULE.width, depth, MODULE_CASSETTE_DEPTH, deck, true);
+  restoreGroup?.();
   drawOpenDockDeckGuard(mesh,point,rail,{spacing:1.49,screen:rgb('#a6b4a4')});
   const seedSide = rng() < 0.5 ? -1 : 1, count = garden ? 4 : 2 + Number(rng() > 0.45);
   for (let i = 0; i < count; i++) {
