@@ -1,5 +1,9 @@
 # Changelog
 
+## Continuous gantry upper chord
+
+- Run the upper chord straight through the outer roof bearing. Keep the deeper web over that bearing and the sloping lower chord toward the raised inner rail.
+
 ## Roof gantry pitch
 
 - Match the rise between the two roof gantry rails to the radial slope of the atrium glazing. Use the spacing between the rails to set the rise for each runway layout.

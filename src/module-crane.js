@@ -114,7 +114,7 @@ function planModuleCrane(model, runway = 'elevated') {
       return gap > 1.25 * pitch ? [{ side, from, to, panels: Math.ceil(gap / pitch - 1e-5) }] : [];
     });
   });
-  const crane = {
+  return {
     dockTip, liftInner, liftOuter, liftCenter: (liftInner + liftOuter) / 2,
     tower, runway, extent: tower + (runway === 'moat' ? 7.1 : runway === 'elevated' ? 6 : 3.2), groundRail, groundGauge: 3.1, roofRail, head,
     atriumRoofSlope, roofInnerRail: roofRail + atriumRoofSlope * (roofOuter - roofInner),
@@ -124,8 +124,6 @@ function planModuleCrane(model, runway = 'elevated') {
     width: 5.7, depth: cantilever ? clamp((tower - rings.outside) / 5.6, 6.5, 9.0) :
       clamp((tower - rings.outside) / 10, 3.75, 5.75)
   };
-  crane.crown = craneBoomCrown(crane);
-  return crane;
 }
 
 function craneRoofTrackLevel(crane, side) {
@@ -133,7 +131,7 @@ function craneRoofTrackLevel(crane, side) {
 }
 
 function craneBoomCrown(crane) {
-  return crane.crown ?? Math.max(...craneBoomStations(crane).map(radius => craneBoomTop(crane, radius))) + 0.30;
+  return Math.max(craneBoomTop(crane, crane.roofInner), craneBoomTop(crane, crane.tower)) + 0.30;
 }
 
 function runwayRoofBents(crane, model) {
@@ -380,13 +378,16 @@ function craneBoomUnderside(crane, radius) {
   return original + rise*clamp((roofOuter-radius)/(roofOuter-roofInner),0,1);
 }
 
-function craneBoomTop(crane,radius) {
-  const {roofInner,roofOuter,tower,depth,runway} = crane,
-    profile = runway === 'cantilever' ? radius <= roofOuter
-      ? 0.60+0.40*(radius-roofInner)/(roofOuter-roofInner)
-      : 1-0.68*(radius-roofOuter)/(tower-roofOuter)
-      : 0.55+0.45*Math.sin(Math.PI*(radius-roofInner)/(tower-roofInner));
-  return craneBoomUnderside(crane,radius) + depth*profile;
+function craneBoomTop(crane, radius) {
+  const { roofInner, roofOuter, tower, depth, runway } = crane,
+    cantilever = runway === 'cantilever',
+    innerTop = craneBoomUnderside(crane, roofInner) + depth * (cantilever ? 0.60 : 0.55),
+    tipTop = craneBoomUnderside(crane, tower) + depth * (cantilever ? 0.32 : 0.55),
+    slope = (tipTop - innerTop) / (tower - roofInner),
+    bearingTop = craneBoomUnderside(crane, roofOuter) + depth;
+  // Carry a straight upper chord across the bearing. Keep full web depth at
+  // that support even on projects with a shallower atrium roof.
+  return Math.max(innerTop, bearingTop - slope * (roofOuter - roofInner)) + slope * (radius - roofInner);
 }
 
 function craneBoomStations({roofInner,roofOuter,tower},start=roofInner,end=tower,maxSpan=3.9) {

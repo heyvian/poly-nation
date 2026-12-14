@@ -115,7 +115,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       }
       const glassSlope = (ridgeY - eaveY) / (eaveRadius - ridgeRadius);
       const roofGantryMeshes = [[elevated, meshBuilder()], [moat, open], [cantilever, fixed]];
-      const pitchedRoofGantries = glassSlope > 0 && roofGantryMeshes.every(([crane,fixedMesh]) => {
+      const roofGantryChecks = roofGantryMeshes.map(([crane,fixedMesh]) => {
         if (!fixedMesh.groups.length) drawCraneInfrastructure(fixedMesh,m,crane,paint,true);
         const rails = layerData(fixedMesh,'Crane_Roof_Rails'), runningHeight = radius => {
           let top = -Infinity;
@@ -133,6 +133,8 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         };
         drawCraneGantry(moving,crane,{ angle:0, stage:'parked' },paint);
         const truss = layerData(moving,'Crane_Traveling_Gantry'),
+          hasChordStation = (radius, height) => truss.some((x, i) => i % 10 === 0 && Math.abs(x - radius) < 0.35 &&
+            Math.abs(truss[i + 1] - height) < 0.36 && Math.abs(Math.abs(truss[i + 2]) - crane.width / 2) < 0.37),
           gauge = crane.roofOuter - crane.roofInner,
           innerRise = glassSlope * gauge,
           mid = (crane.roofInner + crane.roofOuter) / 2,
@@ -142,17 +144,34 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
             wheels = wheelBoxes.filter(([x,,z])=>close(Math.hypot(x,z),radius));
           return close(tread,formerOuter+rise) && close(craneRoofTrackLevel(crane,side),tread) &&
             wheels.length >= 4 && wheels.every(([,y])=>close(y,tread)) && close(craneBoomUnderside(crane,radius),bottom) &&
-            truss.some((x,i)=>i%10===0 && Math.abs(x-radius)<0.35 && Math.abs(truss[i+1]-bottom)<0.36 &&
-              Math.abs(Math.abs(truss[i+2])-crane.width/2)<0.37);
+            hasChordStation(radius,bottom);
         });
-        return contact && close(craneBoomUnderside(crane,mid),midUnderside) &&
-          ['pickup','hoist','transfer','insert'].every(craneStage => {
-            const pose = moduleCranePose(m,crane,{ ...settings, craneStage });
-            return craneHoistStations(crane,pose).every(({radius,boomY})=>radius>crane.roofOuter && close(boomY,formerUnderside(radius)));
-          });
+        const { roofInner, roofOuter, tower, depth } = crane,
+          innerTop = craneBoomTop(crane, roofInner), tipTop = craneBoomTop(crane, tower),
+          innerDepth = innerTop - craneBoomUnderside(crane, roofInner),
+          tipDepth = tipTop - craneBoomUnderside(crane, tower),
+          bearingDepth = craneBoomTop(crane, roofOuter) - craneBoomUnderside(crane, roofOuter),
+          cantileverBoom = crane.runway === 'cantilever',
+          // The chord can sit higher to retain its full web at the outer bearing.
+          depthMargins = [innerDepth - depth * (cantileverBoom ? 0.60 : 0.55),
+            tipDepth - depth * (cantileverBoom ? 0.32 : 0.55), bearingDepth - depth];
+        return {
+          railsAndHoist: contact && close(craneBoomUnderside(crane,mid),midUnderside) &&
+            close(craneBoomUnderside(crane,tower),formerUnderside(tower)) && hasChordStation(tower,formerUnderside(tower)) &&
+            ['pickup','hoist','transfer','insert'].every(craneStage => {
+              const pose = moduleCranePose(m,crane,{ ...settings, craneStage });
+              return craneHoistStations(crane,pose).every(({radius,boomY})=>radius>roofOuter && close(boomY,formerUnderside(radius)));
+            }),
+          upperChord: innerTop > tipTop && close(Math.min(...depthMargins), 0) &&
+            bearingDepth > Math.max(innerDepth, tipDepth) && craneBoomStations(crane).every(radius => {
+              const height = innerTop + (tipTop - innerTop) * (radius - roofInner) / (tower - roofInner);
+              return close(craneBoomTop(crane, radius), height) && hasChordStation(radius, height);
+            })
+        };
       });
       return {
-        pitchedRoofGantries,
+        pitchedRoofGantries: glassSlope > 0 && roofGantryChecks.every(check => check.railsAndHoist),
+        straightUpperChords: roofGantryChecks.every(check => check.upperChord),
         spanClear,
         tiedAcrossOpenings: [elevated, moat].every(crane => crane.roofTies.length >= crane.supports.length &&
           crane.supports.every(angle => crane.roofTies.includes(angle)) &&
