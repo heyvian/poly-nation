@@ -3010,11 +3010,11 @@ exportMenu.addEventListener('toggle', async () => {
   if (!exportMenu.open) return;
   const channel = 'https://raw.githubusercontent.com/heyvian/poly-nation/desktop-distribution/';
   try {
-    const response = await fetch(channel + 'windows-latest.json', { cache: 'no-cache' });
+    const response = await fetch(channel + 'windows-package-latest.json', { cache: 'no-cache' });
     if (!response.ok) return;
     const {tag,installer} = await response.json();
-    if (typeof tag === 'string' && /^desktop-v\d+\.\d+\.\d+$/.test(tag))
-      $('windowsStudioDownload').href = channel + tag + '/' + (installer === 'Poly-Nation-Studio-Setup.exe' ? installer : 'Poly-Nation-Studio-Windows-x64.zip');
+    if (typeof tag === 'string' && /^desktop-v\d+\.\d+\.\d+$/.test(tag) && installer === 'Poly-Nation-Studio-Setup.exe')
+      $('windowsStudioDownload').href = channel + tag + '/' + installer;
   } catch {
     // The link still opens the release page if the manifest is unavailable.
   }

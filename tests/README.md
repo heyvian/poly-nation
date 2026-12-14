@@ -7,6 +7,7 @@ python tests/test_poly36_features.py
 python tests/test_materials_editing.py
 python tests/test_settings_search.py
 python tests/test_workspace_memory.py
+python tests/test_windows_studio_link.py
 python tests/test_project_portability.py
 python tests/test_default_project.py
 python tests/test_explore.py

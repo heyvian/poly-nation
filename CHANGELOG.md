@@ -1,5 +1,9 @@
 # Changelog
 
+## Windows Studio download
+
+- Link the web app's Windows download menu to the current Studio installer feed so it can retrieve multipart releases larger than the old 240 MiB limit.
+
 ## Module and dock surface mapping
 
 - Run terrace and open-deck boards along the fitted cassette axis. Match the grain direction in the browser and Studio, and remove the chassis face beneath the exposed terrace finish.
