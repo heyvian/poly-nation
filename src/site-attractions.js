@@ -796,7 +796,7 @@ function markSiteMotionPart(mesh, layer, id, nativeMotion) {
   mesh.groups.at(-1).nativeMotion = id;
 }
 
-function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOBJ = null, winter = false, nativeMotion = false, poses) {
+function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOBJ = null, winter = false, nativeMotion = false, poses, posePreview = false) {
   const steel = rgb('#54746a'), dark = rgb('#405b57'), wood = rgb('#b89a70'), concrete = rgb('#b9beb3'),
     accent = rgb('#b37661'), cream = rgb('#e2d8c4'), glass = rgb('#8aaeb0'), orange = rgb('#d2a267'),
     at3 = ([x, z], y) => [x, y, z],
@@ -1126,6 +1126,16 @@ function drawSiteAttractions(mesh, plans, terrain, time, moving = false, wheelOB
         markSiteMotionPart(mesh, 'Site_Attraction_Coaster_Cars', `coaster-${rideIndex}-${i}`, nativeMotion);
         const { p, ...frame } = train.car(i), car = (u,v,h) => project(p,frame,u,v,h),
           shell = i === 0 ? leadPaint : carPaint, inlay = programmeColours[i % programmeColours.length];
+        if (posePreview) {
+          const a = car(-.69,-.53,.17), b = car(.69,-.48,.17), c = car(.69,.48,.17), d = car(-.69,.53,.17),
+            e = car(-.67,-.56,.63), f = car(.61,-.48,.53), g = car(.61,.48,.53), h = car(-.67,.56,.63);
+          mesh.quad(a,b,f,e,shell);
+          mesh.quad(c,d,h,g,shell);
+          mesh.quad(b,c,g,f,inlay);
+          mesh.quad(d,a,e,h,shell);
+          mesh.quad(e,f,g,h,timber);
+          continue;
+        }
         if (previousHitch) tube(car(0.70,0,0.27), previousHitch, 0.105, spine);
         previousHitch = car(-0.70,0,0.27);
         mesh.quad(car(-0.69,-0.53,0.17),car(-0.69,0.53,0.17),car(0.67,0.53,0.17),car(0.67,-0.53,0.17),spine);

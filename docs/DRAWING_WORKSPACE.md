@@ -22,9 +22,11 @@ Choose a drawing or document set in the top bar, where you can also switch the r
 
 Saved views include the projection, cuts, crop, paper and current document options. They travel with the project JSON and use the current project pen palette when recalled. SVG downloads and suggested PDF names include a short view description, the saved name when present, and the local date and time of export.
 
+The drawing crop is saved in model coordinates. If drawing preparation is interrupted and you reload the tab, the workspace retries once at the same position. **Retry drawing** stays available if the second attempt also stops.
+
 Double-click a single drawing or choose **Orbit view** to navigate in the sheet. Drag to orbit, Shift-drag to pan, and scroll to zoom. Double-click the model to set the orbit centre. **Apply view** redraws the sheet from the new framing. **Cancel** or Escape returns to the original view.
 
-The **Poses** tab fixes the gantry bearing and tower swing height for a single drawing. Chair tilt follows the ascent at the selected height. With Parcel 4 or the district visible, set the Ocean Motion boat angle, the train’s distance along the coaster loop, and the Ferris wheel’s rotation. The sheet redraws when you release a slider. The settings travel with saved drawing views and apply to SVG and PDF output.
+The **Poses** tab fixes the gantry bearing and tower swing height for a single drawing. Chair tilt follows the ascent at the selected height. With Parcel 4 or the district visible, set the Ocean Motion boat angle, the train’s distance along the coaster loop, and the Ferris wheel’s rotation. The shaded preview follows the sheet’s projection and crop and updates as you drag. Choose **Finish posing** or switch tabs to update the vector sheet. Saved drawing views recall the poses for SVG and PDF output.
 
 Use **Cuts → Add vertical cut** for a section or **Add horizontal cut** for a floor plan. Select a plane to edit it. Every plane in the list clips the final drawing. Use **Position in plan** to move a vertical cut or turn it with the arc, or **Position in elevation** to set a floor cut's height. The positioning view shows the uncut model and holds its framing while you move the handles. **Return to sheet** keeps the prior projection, scale and crop. **View section** or **View cut plan** aligns the output with the selected plane.
 
@@ -36,9 +38,11 @@ In Project 609, **189° / 0.0 m** cuts through both lift shafts, the mast centre
 
 The pen table in **Pens &amp; fills** shows a stroke sample, width, colour and opacity for each project pen. Technical studies map their assigned line roles to these pens. Schematic vector figures use them as relative adjustments to their authored strokes. Colour options accept a hex value and provide seven grayscale presets. Photographs and archived raster artwork retain their original appearance.
 
-Choose **Technical linework** for the visible model edges, silhouettes and section cuts. Edges that meet in the model and share a pen form connected SVG paths in the preview, SVG and PDF. Colour modes trace visible regions into filled vector paths. Shared boundaries simplify together and align to the projected faces where they separate the same colours, preserving adjoining fills and openings.
+Choose **Technical linework** for the visible model edges, silhouettes and section cuts. Edges that meet in the model and share a pen form connected SVG paths in the preview, SVG and PDF. Colour modes project and clip model faces to create editable filled vector paths. Each colour follows the same geometry and view as the technical edges. Opaque fills use a 0.05 mm print trap to close antialias seams in SVG and PDF viewers.
 
 **Layers → Building and site** gives each group independent line and fill sliders. At 100%, both use their full material colours and project pens, with any category overrides applied. **Building focus** sets site lines to 25% and fills to 35%. **Hide site** sets both to zero, including the site ground, water and canal lining. **Overall colour and texture** fades material colours and finish marks together. Preview, SVG and PDF use the same values. **Reset styles** restores colour, pens, opacity, rendering and section fills while preserving the current drawing setup and saved views.
+
+**Site line weight** and **Building line weight** scale the widths set in **Pens &amp; fills**. At 50%, the affected strokes print at half their current width. Each group has its own optional line-colour override that applies across its pen widths. Line weight, colour and opacity apply to the sheet, SVG and PDF.
 
 Single model drawings follow the season selected in Site. Winter adds snow to the top module roofs and unshoveled parts of the roof promenade. Roof snow follows the building sliders in the preview, SVG and PDF.
 

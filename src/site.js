@@ -2261,6 +2261,8 @@ const siteWorkspace = (() => {
         model, supportPlan: support, contextBounds, winter,
         contextRadius: wider ? null : closeRadius, pathRooms,
         attractionCuts: features ? siteBankAccessCuts(features) : [] });
+      drawing.drawingSitePose = { angle:support.angle, position:support.position, foundation:support.foundation,
+        features:context && features, terrain:support.terrain, wheelOBJ, winter };
       if (includeTerrain) drawing.drawingGroundGrade = {
         position: support.position, original: support.originalTerrain ?? terrain, finished: support.terrain
       };

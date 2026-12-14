@@ -1,5 +1,12 @@
 # Changelog
 
+## Geometry-based fills, live poses and drawing recovery
+
+- Use a lightweight shaded preview while setting ride poses. Leaving **Poses** updates the vector sheet once.
+- Scale the building and site pen widths independently in **Layers**, with optional line-colour overrides for each group.
+- Build coloured vector paths directly from projected model faces. Resolve visible colour at overlaps and close hairline antialias seams in SVG and PDF output.
+- Recover an interrupted drawing at its saved crop on refresh, including in the Studio project editor. Reuse the preview's fill paths at export to avoid a second geometry pass.
+
 ## Drawing ride poses
 
 - Choose a fixed gantry bearing, tower swing height, Ocean Motion angle, coaster train position and Ferris wheel rotation in the **Poses** tab. The sheet and its exports use the same pose. Saved drawing views recall those settings.

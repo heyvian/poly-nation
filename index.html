@@ -6,7 +6,7 @@
 /* Keep inactive views out of the layout, including with a cached app stylesheet. */
 .drawing-workspace[hidden], .live-project-views > [hidden] { display: none !important; }
 </style>
-<link rel="stylesheet" href="assets/styles/laboratory.css?v=header-version">
+<link rel="stylesheet" href="assets/styles/laboratory.css?v=live-poses">
 <link rel="stylesheet" href="assets/styles/rationale.css?v=atrium-stacked">
 <link rel="stylesheet" href="assets/styles/climate.css?v=workspace-groups"><link rel="stylesheet" href="assets/styles/print-kit.css?v=workspace-groups"></head><body>
 <div id="appWorking" class="app-working" hidden>
@@ -1012,9 +1012,17 @@ if (!window.polyNationSceneBake && location.protocol !== 'file:') {
      <div class="drawing-layer">
       <h4>Site context</h4>
      <label class="drawing-style-range" for="drawingSiteLineStrength">
-      <span class="render-light-label">Site lines <output id="drawingSiteLineStrengthValue" for="drawingSiteLineStrength" aria-hidden="true"></output></span>
+      <span class="render-light-label">Site line opacity <output id="drawingSiteLineStrengthValue" for="drawingSiteLineStrength" aria-hidden="true"></output></span>
       <input id="drawingSiteLineStrength" type="range" min="0" max="100" step="1">
      </label>
+     <label class="drawing-style-range" for="drawingSiteLineWeight">
+      <span class="render-light-label">Site line weight <output id="drawingSiteLineWeightValue" for="drawingSiteLineWeight" aria-hidden="true"></output></span>
+      <input id="drawingSiteLineWeight" type="range" min="0" max="200" step="1">
+     </label>
+     <div class="drawing-line-colour">
+      <label class="check"><input id="drawingSiteLineColourOverride" type="checkbox"> Override site line colour</label>
+      <input id="drawingSiteLineColour" type="color" aria-label="Site line colour" disabled>
+     </div>
      <label class="drawing-style-range" for="drawingSiteFillStrength">
       <span class="render-light-label">Site colour and fills <output id="drawingSiteFillStrengthValue" for="drawingSiteFillStrength" aria-hidden="true"></output></span>
       <input id="drawingSiteFillStrength" type="range" min="0" max="100" step="1">
@@ -1023,9 +1031,17 @@ if (!window.polyNationSceneBake && location.protocol !== 'file:') {
      <div class="drawing-layer">
       <h4>Building</h4>
      <label class="drawing-style-range" for="drawingBuildingLineStrength">
-      <span class="render-light-label">Building lines <output id="drawingBuildingLineStrengthValue" for="drawingBuildingLineStrength" aria-hidden="true"></output></span>
+      <span class="render-light-label">Building line opacity <output id="drawingBuildingLineStrengthValue" for="drawingBuildingLineStrength" aria-hidden="true"></output></span>
       <input id="drawingBuildingLineStrength" type="range" min="0" max="100" step="1">
      </label>
+     <label class="drawing-style-range" for="drawingBuildingLineWeight">
+      <span class="render-light-label">Building line weight <output id="drawingBuildingLineWeightValue" for="drawingBuildingLineWeight" aria-hidden="true"></output></span>
+      <input id="drawingBuildingLineWeight" type="range" min="0" max="200" step="1">
+     </label>
+     <div class="drawing-line-colour">
+      <label class="check"><input id="drawingBuildingLineColourOverride" type="checkbox"> Override building line colour</label>
+      <input id="drawingBuildingLineColour" type="color" aria-label="Building line colour" disabled>
+     </div>
      <label class="drawing-style-range" for="drawingBuildingFillStrength">
       <span class="render-light-label">Building colour and fills <output id="drawingBuildingFillStrengthValue" for="drawingBuildingFillStrength" aria-hidden="true"></output></span>
       <input id="drawingBuildingFillStrength" type="range" min="0" max="100" step="1">
@@ -1148,6 +1164,7 @@ if (!window.polyNationSceneBake && location.protocol !== 'file:') {
     </button>
    </div>
    <div class="drawing-toolbar">
+    <button type="button" id="finishDrawingPoses" hidden>Finish posing</button>
     <button type="button" id="orbitDrawing" disabled>Orbit view</button>
     <button type="button" id="cancelDrawingOrbit" hidden>Cancel</button>
     <button type="button" id="exportDrawing" disabled>Export SVG</button>
@@ -1166,6 +1183,7 @@ if (!window.polyNationSceneBake && location.protocol !== 'file:') {
    <div class="drawing-preview-surface">
     <svg id="drawingSheet" class="drawing-sheet" role="group" tabindex="0" aria-describedby="drawingStatus" aria-label="Drawing preview" xmlns="http://www.w3.org/2000/svg"></svg>
     <canvas id="drawingOrbitCanvas" class="drawing-orbit-canvas" tabindex="0" aria-label="Orbit preview of the drawing" aria-describedby="drawingStatus" hidden></canvas>
+    <canvas id="drawingPoseCanvas" class="drawing-pose-canvas" role="img" aria-label="Live pose preview" aria-describedby="drawingStatus" hidden></canvas>
    </div>
   </div>
   <div class="drawing-stage-footer">
@@ -1969,11 +1987,11 @@ if (!window.polyNationSceneBake && location.protocol !== 'file:') {
 <script defer src="src/render-surfaces.js?v=fitted-deck-finish"></script>
 <script defer src="src/render-shadows.js"></script>
 <script defer src="src/site-weather.js"></script>
-<script defer src="src/lab-ui.js?v=smooth-seatmate"></script>
+<script defer src="src/lab-ui.js?v=restore-drawing-crop"></script>
 <script defer src="src/project-credits.js"></script>
 <script defer src="src/materials-catalog.js"></script>
 <script defer src="src/drawing-water-line.js?v=water-and-earth-edges"></script>
-<script defer src="src/drawing-geometry.js?v=face-aligned-fills"></script>
+<script defer src="src/drawing-geometry.js?v=projected-vector-fills"></script>
 <script defer src="src/connection-details.js"></script>
 <script defer src="src/drawing-documents.js?v=pool-rim-seating"></script>
 <script defer src="src/phase3-drawings.js?v=section-mast-service-hatch"></script>
@@ -1986,7 +2004,8 @@ if (!window.polyNationSceneBake && location.protocol !== 'file:') {
 <script defer src="src/rationale.js?v=placement-flow"></script>
 <script defer src="src/rationale-presentation.js?v=swing-shadow-fill"></script>
 <script defer src="src/drawing-orbit.js"></script>
-<script defer src="src/drawings.js?v=sheet-ride-poses"></script>
+<script defer src="src/drawing-poses.js"></script>
+<script defer src="src/drawings.js?v=geometry-fill-and-crop-recovery"></script>
 <script defer src="src/build.js?v=sheet-ride-poses"></script>
 <script defer src="assets/data/west-village-water.js"></script>
 <script defer src="assets/site/calgary-bow-near.js?v=connected-reaches"></script>
@@ -2010,7 +2029,7 @@ if (!window.polyNationSceneBake && location.protocol !== 'file:') {
 <script defer src="src/site-coaster-design.js?v=site-approaches"></script>
 <script defer src="src/site-bumper.js?v=site-approaches"></script>
 <script defer src="src/site-dock-fleet.js?v=site-approaches"></script>
-<script defer src="src/site-attractions.js?v=sheet-ride-poses"></script>
+<script defer src="src/site-attractions.js?v=live-ride-poses"></script>
 <script defer src="src/site-cargo-blimp.js?v=smooth-envelope"></script>
 <script defer src="src/site-lighting.js?v=dock-tread-guide-lights"></script>
 <script defer src="src/site-season.js?v=winter-roof-sheets"></script>
@@ -2022,7 +2041,7 @@ if (!window.polyNationSceneBake && location.protocol !== 'file:') {
 <script defer src="src/site-foundation.js?v=dock-hoists"></script>
 <script defer src="src/site-subgrade.js"></script>
 <script defer src="src/atrium-envelope.js?v=fitted-deck-finish"></script>
-<script defer src="src/site.js?v=sheet-ride-poses"></script>
+<script defer src="src/site.js?v=live-pose-context"></script>
 <script defer src="src/materials.js?v=atrium-pitch-roof-rails"></script>
 <script defer src="src/climate.js?v=frosted-boarding"></script>
 <script defer src="src/print-section.js?v=609-fabrication-kit"></script>

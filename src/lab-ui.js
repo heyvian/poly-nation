@@ -2497,12 +2497,12 @@ function restoreSaved() {
 }
 $('import').onclick = () => $('importFile').click();
 // Restore the authored design and its site inputs before deriving rooms, docks, routes and readouts.
-function restoreProjectInputs(data) {
+function restoreProjectInputs(data, { resumeDrawing = false } = {}) {
   applySaved(data);
   const settings = data.workspaces;
   if (settings?.materials) materialWorkspace.restoreDesign(settings.materials);
   if (settings?.build) openBuildWorkspace.restoreDesign(settings.build);
-  if (settings?.drawings) openDrawingWorkspace.restoreDesign(settings.drawings);
+  if (settings?.drawings) openDrawingWorkspace.restoreDesign(settings.drawings, resumeDrawing);
   if (settings?.render) openRenderWorkspace.restoreDesign(settings.render);
   if (settings && Object.hasOwn(settings,'explore')) exploreWorkspace.restoreDesign(settings.explore);
   if (settings?.climate) climateWorkspace.restoreDesign(settings.climate);

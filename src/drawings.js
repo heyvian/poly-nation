@@ -9,6 +9,7 @@ const openDrawingWorkspace = (() => {
     exportButton = $('exportDrawing'),
     printButton = $('printDrawing'),
     orbitButton = $('orbitDrawing'), orbitCanvas = $('drawingOrbitCanvas'), orbitCancel = $('cancelDrawingOrbit'),
+    posesTab = $('drawingPosesTab'), poseCanvas = $('drawingPoseCanvas'), finishPoses = $('finishDrawingPoses'),
     generatePhase3Button = $('generatePhase3Packet'),
     moduleExport = $('exportModuleDrawing'),
     inspectorToggle = $('drawingInspectorToggle'),
@@ -17,6 +18,7 @@ const openDrawingWorkspace = (() => {
     subgradeField = $('drawingSubgradeField'), subgradeHeight = $('drawingSubgradeHeight'), subgradeValue = $('drawingSubgradeValue'),
     storageKey = 'poly-nation-drawings-v1',
     preparationKey = 'poly-nation-drawing-preparation',
+    recoveryKey = 'poly-nation-drawing-recovery-attempted',
     svgNS = 'http://www.w3.org/2000/svg',
     layerNS = 'http://www.inkscape.org/namespaces/inkscape',
     clip = document.createElementNS(svgNS, 'clipPath'),
@@ -66,6 +68,11 @@ const openDrawingWorkspace = (() => {
   const drawingRidePoses = saved => Object.fromEntries(Object.entries(ridePoseFields).map(([ride,[id,fallback]]) => [
     ride, Number.isFinite(saved?.[ride]) ? clamp(Math.round(saved[ride]),Number($(id).min),Number($(id).max)) : fallback
   ]));
+  const drawingLineStyles = saved => Object.fromEntries(['site','building'].map(group => {
+    const style = saved?.[group];
+    return [group, { weight:Number.isFinite(style?.weight) ? clamp(Math.round(style.weight),0,200) : 100,
+      override:style?.override === true, color:paintHex(style?.color) || '#263c35' }];
+  }));
   const floorSetPlacement = () => settings.placement.planCenter || settings.placement.mastCenter
     ? { ...settings.placement, ground:false,
         planCenter:settings.placement.mastCenter ? {x:0,y:0} : settings.placement.planCenter }
@@ -114,6 +121,13 @@ const openDrawingWorkspace = (() => {
       $(button.getAttribute('aria-controls')).hidden = !selected;
     }
     $('drawingInspector').querySelector('.drawing-inspector-scroll').scrollTop = 0;
+    if (tab === posesTab) {
+      if (endPlaneEditor()) queueDrawing();
+      else {
+        if (placing) stopPlacing();
+        startDrawingPoses();
+      }
+    } else if (closeDrawingPoses()) queueDrawing();
   }
   for (const tab of tabs) tab.onclick = () => showInspectorTab(tab);
   function toggleMobileInspector(open) {
@@ -187,6 +201,7 @@ const openDrawingWorkspace = (() => {
     glazing: false,
     mode: 'linework',
     materialIntensity: 100,
+    lineStyles: drawingLineStyles(),
     buildingLineOpacity: 100,
     buildingFillOpacity: 100,
     drawingDetails: drawingDetailSettings(),
@@ -255,10 +270,15 @@ const openDrawingWorkspace = (() => {
     drag = null,
     planeDrag = null,
     orbitSession = null,
+    poseSession = null,
+    drawingPoseSource = null,
     previewZoom = 1,
-    interrupted = false;
+    interrupted = false,
+    retryAttempted = false,
+    hasLocalSheet = false;
   try {
     interrupted = sessionStorage.getItem(preparationKey) !== null;
+    retryAttempted = sessionStorage.getItem(recoveryKey) !== null;
   } catch {
     // A blocked session store still allows drawings to render.
   }
@@ -272,7 +292,11 @@ const openDrawingWorkspace = (() => {
     }
     return () => {
       try {
-        if (sessionStorage.getItem(preparationKey) === token) sessionStorage.removeItem(preparationKey);
+        if (sessionStorage.getItem(preparationKey) === token) {
+          sessionStorage.removeItem(preparationKey);
+          sessionStorage.removeItem(recoveryKey);
+          retryAttempted = false;
+        }
       } catch {
         // The reload check is optional.
       }
@@ -353,6 +377,7 @@ const openDrawingWorkspace = (() => {
           : 'linework',
         materialIntensity: Number.isFinite(saved.materialIntensity) ? clamp(Math.round(saved.materialIntensity), 0, 100) : 100,
         buildingLineOpacity: drawingOpacity(saved.buildingLineOpacity),
+        lineStyles: drawingLineStyles(saved.lineStyles),
         buildingFillOpacity: drawingOpacity(saved.buildingFillOpacity),
         drawingDetails: drawingDetailSettings(saved.drawingDetails),
         weightScale: Number.isFinite(saved.weightScale) ? clamp(saved.weightScale, 25, 200) : 100,
@@ -362,6 +387,8 @@ const openDrawingWorkspace = (() => {
           ground: saved.placement?.ground === true,
           ...(saved.placement?.mastCenter === true && {mastCenter:true}),
           modelUnits: saved.placement?.modelUnits === true,
+          ...(Array.isArray(saved.placement?.frameCenter) && saved.placement.frameCenter.length === 4 &&
+            saved.placement.frameCenter.every(Number.isFinite) && { frameCenter:saved.placement.frameCenter.slice() }),
           ...(Array.isArray(saved.placement?.modelAnchor) && saved.placement.modelAnchor.length === 3 && saved.placement.modelAnchor.every(Number.isFinite) &&
             { modelAnchor:saved.placement.modelAnchor.slice() }),
           ...(Number.isFinite(saved.placement?.planCenter?.x) && Number.isFinite(saved.placement?.planCenter?.y) &&
@@ -382,7 +409,9 @@ const openDrawingWorkspace = (() => {
     }
   }
   try {
-    readDrawingSettings(JSON.parse(localStorage.getItem(storageKey)));
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    hasLocalSheet = Array.isArray(saved?.planes);
+    readDrawingSettings(saved);
   } catch {
     // Drawing controls remain available when the browser blocks local storage.
   }
@@ -608,6 +637,7 @@ const openDrawingWorkspace = (() => {
     sheet.style.setProperty('--drawing-paper-width', width + 'in');
     sheet.style.setProperty('--drawing-paper-height', height + 'in');
     if (orbitSession) resizeDrawingOrbit(orbitSession);
+    if (poseSession && !poseCanvas.hidden) sizeDrawingCanvas(poseCanvas,poseSession.frame);
     drawPlaneGumball();
   }
   function setPreviewZoom(zoom) {
@@ -1261,6 +1291,43 @@ const openDrawingWorkspace = (() => {
     contrastRange('drawingBuildingLineStrength', () => settings.buildingLineOpacity, value => { settings.buildingLineOpacity = value; }),
     contrastRange('drawingBuildingFillStrength', () => settings.buildingFillOpacity, value => { settings.buildingFillOpacity = value; })
   ];
+  function applyLineStyle(stroke, group) {
+    const style = settings.lineStyles[group];
+    stroke.setAttribute('stroke-width',Number(stroke.dataset.baseLineWidth)*style.weight/100);
+    stroke.setAttribute('stroke',style.override ? style.color : stroke.dataset.baseLineColour);
+    return stroke;
+  }
+  function styleDrawingStroke(stroke, group) {
+    stroke.dataset.drawingLineGroup = group;
+    stroke.dataset.baseLineWidth = stroke.getAttribute('stroke-width');
+    stroke.dataset.baseLineColour = stroke.getAttribute('stroke');
+    return applyLineStyle(stroke,group);
+  }
+  const syncLineStyles = ['site','building'].map(group => {
+    const prefix = 'drawing' + (group === 'site' ? 'Site' : 'Building'), weight = $(prefix + 'LineWeight'),
+      output = $(weight.id + 'Value'), override = $(prefix + 'LineColourOverride'), color = $(prefix + 'LineColour');
+    const readout = () => {
+      output.value = weight.value + '%';
+      weight.setAttribute('aria-valuetext',output.value);
+    };
+    const update = () => {
+      Object.assign(settings.lineStyles[group],{weight:weight.valueAsNumber,override:override.checked,color:color.value});
+      readout();
+      color.disabled = !override.checked;
+      for (const stroke of panel.querySelectorAll(`[data-drawing-line-group="${group}"]`)) applyLineStyle(stroke,group);
+      saveDrawing();
+    };
+    // The geometry and line visibility stay cached while the physical stroke width changes.
+    weight.oninput = weight.onchange = color.oninput = color.onchange = override.onchange = update;
+    return () => {
+      const style = settings.lineStyles[group];
+      weight.value = style.weight;
+      override.checked = style.override;
+      color.value = style.color;
+      color.disabled = !style.override;
+      readout();
+    };
+  });
   const resetDrawingStyles = $('drawingResetStyles');
   let stylesBeforeReset;
   resetDrawingStyles.onclick = () => {
@@ -1351,6 +1418,7 @@ const openDrawingWorkspace = (() => {
         : !siteSections && settings.mode !== 'linework',
       isSection = siteSections || settings.planes.length > 0 || settings.document === 'module-plans';
     for (const sync of contrastRanges) sync();
+    for (const sync of syncLineStyles) sync();
     for (const button of contrastButtons) {
       const [line, fill] = siteContrast[button.dataset.drawingContextPreset];
       button.setAttribute('aria-pressed', String(line === lineOpacity && fill === fillOpacity));
@@ -1593,16 +1661,16 @@ const openDrawingWorkspace = (() => {
     const water = settings.hatchStyle.water;
     return { width: defaultWidth, color: water.color, opacity: water.lineOpacity / 100 };
   }
-  function hatchFill(layer, kind, style, pixelsPerMillimetre, site = kind === 'ground') {
+  function hatchFill(layer, kind, style, pixelsPerMillimetre, site = kind === 'ground', project = true) {
     if (style === 'none') return 'none';
     const { fillOpacity, lineOpacity } = contextStyle(),
       fillStrength = site ? fillOpacity : settings.buildingFillOpacity,
       lineStrength = site ? lineOpacity : settings.buildingLineOpacity,
       { fill, 'fill-opacity': opacity = 1 } = drawingHatchPaint(layer, kind, style, pixelsPerMillimetre,
-        settings.hatchStyle[kind], fillStrength / 100, lineStrength / 100);
+        settings.hatchStyle[kind], fillStrength / 100, lineStrength / 100, project ? site ? 'site' : 'building' : null);
     return opacity === 1 ? fill : fill + Math.round(opacity * 255).toString(16).padStart(2, '0');
   }
-  function drawingHatchPaint(layer, kind, style, pixelsPerMillimetre, appearance, fillStrength = 1, lineStrength = 1) {
+  function drawingHatchPaint(layer, kind, style, pixelsPerMillimetre, appearance, fillStrength = 1, lineStrength = 1, lineGroup) {
     const { fill, color, width, lineOpacity, fillOpacity } = appearance,
       wash = fillOpacity * fillStrength / 100,
       ink = lineOpacity * lineStrength / 100;
@@ -1612,9 +1680,10 @@ const openDrawingWorkspace = (() => {
       spacing = pitch * pixelsPerMillimetre,
       pattern = svgElement('pattern', { id, width: spacing, height: spacing, patternUnits: 'userSpaceOnUse', viewBox: '0 0 1 1',
         'data-hatch-style': style || 'earth-pattern', 'data-weight-mm': width, ...(patternTransform && { patternTransform }) });
+    const stroke = svgElement('path', { d, fill: 'none', stroke: color, 'stroke-width': width / pitch,
+      'stroke-opacity': ink, 'stroke-linecap': 'round' });
     pattern.append(svgElement('rect', { width: 1, height: 1, fill, 'fill-opacity': wash }),
-      svgElement('path', { d, fill: 'none', stroke: color, 'stroke-width': width / pitch,
-        'stroke-opacity': ink, 'stroke-linecap': 'round' }));
+      lineGroup ? styleDrawingStroke(stroke,lineGroup) : stroke);
     defs.append(pattern);
     layer.append(defs);
     return { fill: `url(#${id})` };
@@ -1626,7 +1695,12 @@ const openDrawingWorkspace = (() => {
     return root;
   }
   function drawingFillPath({ fill, opacity, d }, id) {
-    return svgElement('path', { fill, d, 'fill-rule': 'nonzero', ...(id && { id }), ...(opacity < 1 && { 'fill-opacity': opacity }) });
+    // A 0.05 mm opaque print trap closes antialias seams between abutting
+    // vector patches in SVG and PDF viewers. Technical ink is painted above it.
+    const paint = opacity < 1 ? { 'fill-opacity': opacity } : {
+      stroke: fill, 'stroke-width': .18, 'stroke-linejoin': 'round', 'paint-order': 'stroke fill'
+    };
+    return svgElement('path', { fill, d, 'fill-rule': 'nonzero', ...paint, ...(id && { id }) });
   }
   function renderInteriorPoche(frame) {
     const layers = [];
@@ -1641,7 +1715,7 @@ const openDrawingWorkspace = (() => {
         const key = mode === 'program' ? program : '', appearance = programs[key] ?? style;
         if (appearance.pattern === 'none') continue;
         if (!paints.has(key))
-          paints.set(key, drawingHatchPaint(layer, `${kind}-interior`, appearance.pattern, frame.pixelsPerMillimetre, appearance));
+          paints.set(key, drawingHatchPaint(layer, `${kind}-interior`, appearance.pattern, frame.pixelsPerMillimetre, appearance, 1, 1, 'building'));
         for (const d of paths) {
           cutout.push(svgElement('path', { d, fill: frame.pens.paper, 'fill-rule': 'nonzero', 'data-interior-cutout': '' }));
           marks.push(svgElement('path', { d, ...paints.get(key), 'fill-rule': 'nonzero', 'data-program': program }));
@@ -1690,7 +1764,7 @@ const openDrawingWorkspace = (() => {
     const textureLayer = markSvgLayer(svgElement('g', material), 'Surface texture');
     const layout = markSvgLayer(svgElement('g', {}), 'Construction lines');
     const guide = markSvgLayer(svgElement('g', {}), 'Pencil marks');
-    function path(d, width, stroke, recedes = false, opacity = 1) {
+    function path(d, width, stroke, recedes = false, opacity = 1, group = 'building') {
       const outline = svgElement('path', {
         d,
         fill: 'none',
@@ -1704,7 +1778,7 @@ const openDrawingWorkspace = (() => {
         outline.dataset.perspectiveStroke = '';
         outline.dataset.baseOpacity = opacity;
       }
-      return outline;
+      return project ? styleDrawingStroke(outline,group) : outline;
     }
     const graphite = lineColors[heaviest], graphiteOpacity = lineOpacities[heaviest] * buildingInk;
     if (construction) {
@@ -1726,18 +1800,18 @@ const openDrawingWorkspace = (() => {
     }
     const ground = markSvgLayer(svgElement('g', {}), 'Cut ground');
     if (frame.groundFills?.length) {
-      const fill = hatchFill(ground, 'ground', frame.groundFill, frame.pixelsPerMillimetre);
+      const fill = hatchFill(ground, 'ground', frame.groundFill, frame.pixelsPerMillimetre, true, project);
       for (const d of frame.groundFills) ground.append(svgElement('path',{d,fill,'fill-rule':'nonzero'}));
     }
     const water = markSvgLayer(svgElement('g', {}), 'Water hatch');
     for (const [site, fills] of (frame.waterFillGroups ?? [frame.waterFills ?? []]).entries()) {
       if (!fills.length) continue;
-      const fill = hatchFill(water, 'water', frame.waterFill, frame.pixelsPerMillimetre, Boolean(site));
+      const fill = hatchFill(water, 'water', frame.waterFill, frame.pixelsPerMillimetre, Boolean(site), project);
       for (const d of fills) water.append(svgElement('path', { d, fill, 'fill-rule': 'nonzero' }));
     }
     const service = markSvgLayer(svgElement('g', {}), 'Mast service zone');
     if (frame.mastFills?.length) {
-      const fill = hatchFill(service, 'mast', settings.mastFill, frame.pixelsPerMillimetre);
+      const fill = hatchFill(service, 'mast', settings.mastFill, frame.pixelsPerMillimetre, false, project);
       for (const d of frame.mastFills) service.append(svgElement('path', { d, fill, 'fill-rule': 'nonzero' }));
     }
     const layers = [...washes, ...[ground, water].filter(layer => layer.hasChildNodes())],
@@ -1752,6 +1826,7 @@ const openDrawingWorkspace = (() => {
         'stroke-linejoin': 'round' }),
           'Concrete canal lining');
       for (const d of frame.concreteFills) concrete.append(svgElement('path', { d, 'fill-rule': 'nonzero' }));
+      if (project) styleDrawingStroke(concrete,'site');
       layers.push(concrete);
     }
     const [interiorWater, siteWater] = frame.waterlines ?? [frame.waterline];
@@ -1765,19 +1840,20 @@ const openDrawingWorkspace = (() => {
       const strength = label === 'Water surface' ? buildingInk : siteInk;
       if (!width || !opacity || !strength) continue;
       const edge = markSvgLayer(svgElement('g', {}), label);
-      edge.append(path(d, width, color, false, opacity * strength));
+      edge.append(path(d, width, color, false, opacity * strength, label === 'Water surface' ? 'building' : 'site'));
       layers.push(edge);
     }
     layers.push(layout, guide, textureLayer);
     for (const [role, pen] of Object.entries(frame.detailPens ?? {})) {
       if (!pen.width) continue;
+      const group = role === 'context' || role === 'graffiti' ? 'site' : 'building';
       const layer = markSvgLayer(svgElement('g', { 'data-detail-role': role, 'data-weight-mm': pen.width }),
         DRAWING_DETAIL_PENS[role]?.label ?? DRAWING_GRAFFITI_LABEL);
       for (const [lines, recedes] of strokes) {
         const opacity = (pen.lineOpacity ?? 100) / 100;
-        if (lines.details[role]) layer.append(path(lines.details[role], pen.width, pen.color, recedes, opacity));
+        if (lines.details[role]) layer.append(path(lines.details[role], pen.width, pen.color, recedes, opacity, group));
         if (lines.detailTextures[role]) {
-          const detail = path(lines.detailTextures[role], pen.width, pen.color, recedes, opacity);
+          const detail = path(lines.detailTextures[role], pen.width, pen.color, recedes, opacity, group);
           for (const [key, value] of Object.entries(material)) detail.setAttribute(key, value);
           layer.append(detail);
         }
@@ -1786,6 +1862,7 @@ const openDrawingWorkspace = (() => {
     }
     const inheritedRoles = new Set(strokes.flatMap(([lines]) => Object.keys(lines.inheritedDetails ?? {})));
     for (const role of inheritedRoles) {
+      const group = role === 'context' || role === 'graffiti' ? 'site' : 'building';
       const layer = markSvgLayer(svgElement('g', { 'data-detail-role': role, 'data-project-pen-widths': '' }),
         DRAWING_DETAIL_PENS[role].label);
       for (const [lines, recedes] of strokes) {
@@ -1794,7 +1871,7 @@ const openDrawingWorkspace = (() => {
           if (!inherited?.opacity) continue;
           inherited.paths.forEach((d, i) => {
             if (!d) return;
-            const stroke = path(d, widths[i], lineColors[i], recedes, lineOpacities[i] * inherited.opacity);
+            const stroke = path(d, widths[i], lineColors[i], recedes, lineOpacities[i] * inherited.opacity, group);
             if (texture) for (const [key, value] of Object.entries(material)) stroke.setAttribute(key, value);
             layer.append(stroke);
           });
@@ -1862,7 +1939,7 @@ const openDrawingWorkspace = (() => {
     if (frame.liftWallFills?.length && buildingFill > 0) {
       const layer = markSvgLayer(svgElement('g', { opacity: poche['fill-opacity'] }), 'Lift shaft wall hatch'),
         paint = drawingHatchPaint(layer, 'lift-shaft', 'hatch', frame.pixelsPerMillimetre,
-          { fill: frame.pens.paper, fillOpacity: 100, color: poche.fill, lineOpacity: 28, width: 0.13 });
+          { fill: frame.pens.paper, fillOpacity: 100, color: poche.fill, lineOpacity: 28, width: 0.13 }, 1, 1, project ? 'building' : null);
       for (const d of frame.liftWallFills) layer.append(svgElement('path', { d, ...paint, 'fill-rule': 'nonzero' }));
       layers.push(layer);
     }
@@ -2720,8 +2797,8 @@ const openDrawingWorkspace = (() => {
           'fill-opacity': plain ? contextFill * settings.hatchStyle.water.fillOpacity / 100 : 1 });
         const surfacePath = drawingWaterlinePath(surfaces.map(surface =>
           surface.slice(0, 2).map(([station, y]) => project(frame, station, y))), frame.pixelsPerMillimetre);
-        studyMark(waterLayer, 'path', { d: surfacePath, 'data-water-surface': '', fill: 'none', stroke: pen.color,
-          'stroke-width': pen.width * frame.pixelsPerMillimetre, 'stroke-opacity': pen.opacity * contextInk });
+        styleDrawingStroke(studyMark(waterLayer, 'path', { d: surfacePath, 'data-water-surface': '', fill: 'none', stroke: pen.color,
+          'stroke-width': pen.width * frame.pixelsPerMillimetre, 'stroke-opacity': pen.opacity * contextInk }),'site');
       }
       const exposed = [], formed = [];
       for (let i = 1; i < profile.length; i++) {
@@ -2738,9 +2815,9 @@ const openDrawingWorkspace = (() => {
         groundPen = sectionSurfacePen('ground', projectPenWidths(frame.pens, frame.denominator)[frame.heaviest]),
         gradeStyle = { fill: 'none', stroke: groundPen.color,
           'stroke-width': groundPen.width * frame.pixelsPerMillimetre, 'stroke-opacity': groundPen.opacity * contextInk };
-      if (exposedPath) studyMark(gradeEdge, 'path', { d: exposedPath, ...gradeStyle, 'data-exposed-ground': '' });
+      if (exposedPath) styleDrawingStroke(studyMark(gradeEdge, 'path', { d: exposedPath, ...gradeStyle, 'data-exposed-ground': '' }),'site');
       const formedPath = (exposedPath ? formed : [...formed, ...exposed]).map(([a, b]) => `M${a.join(' ')}L${b.join(' ')}`).join('');
-      if (formedPath) studyMark(gradeEdge, 'path', { d: formedPath, ...gradeStyle });
+      if (formedPath) styleDrawingStroke(studyMark(gradeEdge, 'path', { d: formedPath, ...gradeStyle }),'site');
 
       if (district && cut.avenue !== null)
         studyMark(ground, 'polyline', { points: coordinates([cut.avenue - 6, cut.avenue, cut.avenue + 6].map((station) =>
@@ -3192,15 +3269,13 @@ const openDrawingWorkspace = (() => {
     if (!sourceModel || panel.hidden) return;
     // Release superseded frames before allocating the buffers for the new sheet.
     rendered = null;
+    sheetArtwork.replaceChildren();
+    floorTiles.replaceChildren();
     lobbyPages = sitePages = cranePages = phase3Pages = [];
     $('documentPages').replaceChildren();
     modulePage = null;
     if (settings.document !== 'module-plans' || settings.modulePlanLayout !== 'floor') moduleFloorSet = null;
-    if (settings.document || settings.detail) {
-      geometry = null;
-      sheetArtwork.replaceChildren();
-      floorTiles.replaceChildren();
-    }
+    if (settings.document || settings.detail) geometry = null;
     if (settings.document === 'cranes') {
       $('drawingDocumentStage').scrollTop = 0;
       return renderCraneDocument(revision);
@@ -3248,12 +3323,11 @@ const openDrawingWorkspace = (() => {
       const includeSite = sitePlacementVisible(), includeTerrain = siteTerrainVisible(),
         { winter } = siteWorkspace.renderConditions(),
         runway = settings.craneRunway === 'design' ? sourceModel.crane?.runway : settings.craneRunway,
-        { ridePoses } = settings, caterpillar = runway === 'elevated' && craneRideStage(state.craneStage),
+        { ridePoses, drawingDetails } = settings, caterpillar = runway === 'elevated' && craneRideStage(state.craneStage),
         craneBearing = settings.craneBearing ?? (caterpillar ? craneTravelPreview().craneBearing : state.craneBearing),
-        mode = `${settings.source}/${settings.mode}/${settings.modulePlans}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${Object.values(ridePoses).join('/')}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}/${settings.siteExtent}/${winter}`;
+        mode = `${settings.source}/${settings.mode}/${settings.modulePlans}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${Object.values(ridePoses).join('/')}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}/${settings.siteExtent}/${winter}/${drawingDetails.fitOut}/${drawingDetails.finishes}/${drawingDetails.entourage}`;
       if (!settings.detail && (!geometry || renderedGeometryMode !== mode)) {
         geometry = null;
-        sheetArtwork.replaceChildren();
         const view = {
           ...state,
           inspect: 0,
@@ -3305,7 +3379,9 @@ const openDrawingWorkspace = (() => {
           for (const value of snow.solid) mesh.solid.push(value);
         }
         if (includeSite) mesh = siteWorkspace.composeDrawing(mesh, model, includeTerrain, settings.siteExtent, ridePoses);
-        geometry = drawingGeometry(mesh, sourceModel);
+        drawingPoseSource = {model:placed, stage:view.craneStage, paint:rgb(cranePaint(sourceAssignments)),
+          site:mesh.drawingSitePose, bearing:craneBearing, poses:{...ridePoses}};
+        geometry = drawingGeometry(mesh, sourceModel, { posePart: drawingPosePart, detailSettings: drawingDetails });
         renderedGeometryMode = mode;
       }
       const camera = settings.detail ? null : viewCamera(),
@@ -3392,6 +3468,7 @@ const openDrawingWorkspace = (() => {
       $('printFloorSet').disabled = Boolean(planeEditor);
       resizePaperPreview();
       showStatus();
+      if (posesTab.getAttribute('aria-selected') === 'true' && !posesTab.hidden) startDrawingPoses();
     } catch (error) {
       console.error('Drawing render failed', error);
       status.textContent = 'The drawing could not be rendered.';
@@ -3404,7 +3481,9 @@ const openDrawingWorkspace = (() => {
     }
   }
   function showStatus() {
-    status.textContent = settings.detail
+    status.textContent = interrupted
+      ? 'Use Retry drawing to reopen the current sheet at its saved position.'
+      : settings.detail
       ? '1:25 connection detail with enlarged exterior fittings. Uses the current Build dock structure and slab.'
       : placing
       ? 'Click the drawing to place the selected plane.'
@@ -3426,6 +3505,7 @@ const openDrawingWorkspace = (() => {
   function queueDrawing() {
     if (panel.hidden) return;
     closeDrawingOrbit();
+    closeDrawingPoses();
     orbitButton.disabled = true;
     interrupted = false;
     $('drawingInterrupted').hidden = $('retryDrawing').hidden = true;
@@ -3488,6 +3568,7 @@ const openDrawingWorkspace = (() => {
 
   function close() {
     closeDrawingOrbit();
+    closeDrawingPoses();
     // Cancel pending sheets and release preview vectors. Drawing choices and attached evidence stay in the tab.
     drawingRevision++;
     clearTimeout(timer);
@@ -3503,7 +3584,7 @@ const openDrawingWorkspace = (() => {
     planeOverlay.setAttribute('hidden', '');
     planeControls.removeAttribute('transform');
     drag = null;
-    sourceModel = geometry = rendered = null;
+    sourceModel = geometry = rendered = drawingPoseSource = null;
     modulePage = moduleFloorSet = null;
     lobbyPages = sitePages = cranePages = phase3Pages = [];
     for (const output of [sheetArtwork, floorTiles, footerScale, $('documentPages')]) output.replaceChildren();
@@ -3692,12 +3773,15 @@ const openDrawingWorkspace = (() => {
     $('drawingSiteNote').hidden = detail || loaded;
   }
 
+  function drawingPoseBearing() {
+    const runway = settings.craneRunway === 'design' ? sourceModel?.crane?.runway : settings.craneRunway;
+    return settings.craneBearing ?? (runway === 'elevated' && craneRideStage(state.craneStage)
+      ? craneTravelPreview().craneBearing : state.craneBearing);
+  }
+
   function syncPoseControls() {
-    const loaded = siteWorkspace.hasTerrain, visible = siteTerrainVisible() && settings.siteExtent !== 'building',
-      runway = settings.craneRunway === 'design' ? sourceModel?.crane?.runway : settings.craneRunway,
-      designBearing = runway === 'elevated' && craneRideStage(state.craneStage)
-        ? craneTravelPreview().craneBearing : state.craneBearing;
-    $('drawingCraneBearing').value = settings.craneBearing ?? designBearing;
+    const loaded = siteWorkspace.hasTerrain, visible = siteTerrainVisible() && settings.siteExtent !== 'building';
+    $('drawingCraneBearing').value = drawingPoseBearing();
     $('drawingCraneBearingValue').value = $('drawingCraneBearing').value + '°';
     for (const [ride,[id,,unit]] of Object.entries(ridePoseFields)) {
       $(id).value = settings.ridePoses[ride];
@@ -3935,24 +4019,39 @@ const openDrawingWorkspace = (() => {
   };
   $('drawingCraneBearing').oninput = (event) => {
     $('drawingCraneBearingValue').value = event.target.value + '°';
+    settings.craneBearing = event.target.valueAsNumber;
+    poseSession?.viewer?.update(drawingPoseBearing(),settings.ridePoses);
   };
   $('drawingCraneBearing').onchange = (event) => {
     settings.craneBearing = event.target.valueAsNumber;
-    queueDrawing();
+    updateDrawingPoses();
   };
   for (const [ride,[id,,unit]] of Object.entries(ridePoseFields)) {
-    $(id).oninput = event => { $(id + 'Value').value = event.target.value + unit; };
+    $(id).oninput = event => {
+      $(id + 'Value').value = event.target.value + unit;
+      settings.ridePoses[ride] = event.target.valueAsNumber;
+      poseSession?.viewer?.update(drawingPoseBearing(),settings.ridePoses);
+    };
     $(id).onchange = event => {
       settings.ridePoses[ride] = event.target.valueAsNumber;
-      queueDrawing();
+      updateDrawingPoses();
     };
   }
   $('resetDrawingPoses').onclick = () => {
     settings.craneBearing = null;
     settings.ridePoses = drawingRidePoses();
     syncPoseControls();
-    queueDrawing();
+    updateDrawingPoses();
   };
+
+  function updateDrawingPoses() {
+    if (!poseSession && posesTab.getAttribute('aria-selected') !== 'true') {
+      queueDrawing();
+      return;
+    }
+    saveDrawing();
+    poseSession?.viewer?.update(drawingPoseBearing(),settings.ridePoses);
+  }
   $('showDrawingSiteRides').onclick = () => {
     settings.siteTerrain = true;
     $('drawingSiteExtent').value = 'parcel';
@@ -4373,7 +4472,10 @@ const openDrawingWorkspace = (() => {
   };
   panel.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
-    if (orbitSession) {
+    if (poseSession) {
+      event.preventDefault();
+      finishPoses.click();
+    } else if (orbitSession) {
       event.preventDefault();
       closeDrawingOrbit();
       orbitButton.focus({preventScroll:true});
@@ -4390,6 +4492,8 @@ const openDrawingWorkspace = (() => {
     if (!rendered?.scale) return;
     const metresPerMillimetre = DRAWING_PIXELS_PER_INCH / (25.4 * rendered.scale);
     const placement = settings.placement;
+    if (!placement.mastCenter && !placement.modelAnchor && !placement.planCenter)
+      placement.frameCenter = rendered.frameCenter;
     if (y && placement.ground && rendered.grounded) {
       // A vertical pan resumes free positioning from the visible ground-aligned frame.
       placement.y = (rendered.originY - rendered.centeredY) / rendered.scale;
@@ -4550,7 +4654,7 @@ const openDrawingWorkspace = (() => {
   function drawPlaneGumball() {
     const plane = planeDrag?.preview ?? currentPlane(), frame = planeDrag?.frame ?? rendered,
       view = planeEditor ?? settings.view;
-    const visible = (planeEditor || settings.planeGumball) && planeEditingView() && !placing && !orbitSession && !panel.hidden && frame?.basis;
+    const visible = (planeEditor || settings.planeGumball) && planeEditingView() && !placing && !orbitSession && !poseSession && !panel.hidden && frame?.basis;
     planeOverlay.toggleAttribute('hidden', !visible);
     if (!visible) return;
     const matrix = sheet.getScreenCTM(), screenScale = matrix && Math.hypot(matrix.a, matrix.b);
@@ -4690,19 +4794,68 @@ const openDrawingWorkspace = (() => {
       !placing && !planeEditor && !allPlans());
   }
 
-  function resizeDrawingOrbit(session) {
+  function sizeDrawingCanvas(canvas, frame) {
     const transform = sheet.getScreenCTM();
     if (!transform) return;
-    const parent = orbitCanvas.parentElement.getBoundingClientRect(), {margin,width,drawingHeight} = session.frame,
+    const parent = canvas.parentElement.getBoundingClientRect(), {margin,width,drawingHeight} = frame,
       from = new DOMPoint(margin,margin).matrixTransform(transform),
       to = new DOMPoint(width-margin,margin+drawingHeight).matrixTransform(transform);
-    Object.assign(orbitCanvas.style, {left:`${from.x-parent.left}px`,top:`${from.y-parent.top}px`,
+    Object.assign(canvas.style, {left:`${from.x-parent.left}px`,top:`${from.y-parent.top}px`,
       width:`${to.x-from.x}px`,height:`${to.y-from.y}px`});
+  }
+
+  function resizeDrawingOrbit(session) {
+    sizeDrawingCanvas(orbitCanvas,session.frame);
     session.viewer?.redraw();
   }
 
+  async function startDrawingPoses() {
+    if (poseSession || !rendered || !geometry || !drawingPoseSource || timer || planeEditor) return;
+    closeDrawingOrbit();
+    const session = {frame:rendered, source:drawingPoseSource, viewer:null};
+    poseSession = session;
+    orbitButton.disabled = exportButton.disabled = printButton.disabled = $('printFloorSet').disabled = true;
+    finishPoses.hidden = false;
+    drawPlaneGumball();
+    if (allPlans()) {
+      status.textContent = 'Pose changes apply when you finish. Use a single sheet for live posing.';
+      return;
+    }
+    status.textContent = 'Preparing live pose preview…';
+    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve,0)));
+    if (poseSession !== session) return;
+    try {
+      session.viewer = createDrawingPosePreview(poseCanvas,geometry,session.frame,drawingClips(settings.planes),settings,session.source);
+      if (!session.viewer) throw Error('No canvas context is available.');
+      poseCanvas.hidden = false;
+      sizeDrawingCanvas(poseCanvas,session.frame);
+      session.viewer.update(drawingPoseBearing(),settings.ridePoses);
+      status.textContent = 'Live pose preview · Finish posing to redraw the sheet.';
+    } catch (error) {
+      console.error('Drawing pose preview failed',error);
+      status.textContent = 'Finish posing to apply these settings to the sheet.';
+    }
+  }
+
+  function closeDrawingPoses() {
+    if (!poseSession) return false;
+    const {source,viewer} = poseSession;
+    viewer?.close();
+    poseSession = null;
+    poseCanvas.hidden = finishPoses.hidden = true;
+    orbitButton.disabled = !drawingCanOrbit();
+    exportButton.disabled = printButton.disabled = Boolean(planeEditor) || !rendered?.populated;
+    $('printFloorSet').disabled = Boolean(planeEditor);
+    drawPlaneGumball();
+    showStatus();
+    return drawingPoseBearing() !== source.bearing ||
+      Object.keys(ridePoseFields).some(ride => settings.ridePoses[ride] !== source.poses[ride]);
+  }
+
+  finishPoses.onclick = () => openInspectorTab($('drawingViewTab'));
+
   async function startDrawingOrbit() {
-    if (orbitSession || !drawingCanOrbit() || timer) return;
+    if (orbitSession || poseSession || !drawingCanOrbit() || timer) return;
     const frame = rendered, {basis,originX,originY,width,margin,drawingHeight,scale} = frame,
       middleX = width/2, middleY = margin+drawingHeight/2,
       across = (middleX-originX)/scale, rise = (originY-middleY)/scale, depth = frame.depthAt(middleX,middleY),
@@ -4775,13 +4928,13 @@ const openDrawingWorkspace = (() => {
     const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[
       event.key
     ];
-    if (!delta || settings.detail || planeEditor || placing || orbitSession || allPlans()) return;
+    if (!delta || settings.detail || planeEditor || placing || orbitSession || poseSession || allPlans()) return;
     event.preventDefault();
     const step = event.shiftKey ? 10 : 2;
     moveDrawing(delta[0] * step, delta[1] * step);
   });
   sheet.addEventListener('pointerdown', (event) => {
-    if (settings.detail || planeEditor || placing || orbitSession || timer || !rendered || allPlans() || event.button !== 0 ||
+    if (settings.detail || planeEditor || placing || orbitSession || poseSession || timer || !rendered || allPlans() || event.button !== 0 ||
       previewZoom > 1 && event.pointerType === 'touch' || event.target.closest('[data-plane-handle]'))
       return;
     drag = { id: event.pointerId, start: sheetPoint(event), x: 0, y: 0 };
@@ -4885,9 +5038,9 @@ const openDrawingWorkspace = (() => {
         const part = svgElement('g', { 'clip-path': `url(#${id})` });
         if (placement) part.setAttribute('transform', placement);
         if (previewWash) {
-          for (const fill of makeFills?.() || []) {
+          for (const [index, fill] of (makeFills?.() || []).entries()) {
             const alpha = fill.opacity < 1 ? `_${Math.round(fill.opacity * 255)}` : '';
-            const id = `Fill_${number + 1}_${fill.fill.slice(1)}${alpha}`;
+            const id = `Fill_${number + 1}_${index + 1}_${fill.fill.slice(1)}${alpha}`;
             part.append(drawingFillPath(fill, id));
           }
         } else {
@@ -5043,12 +5196,12 @@ const openDrawingWorkspace = (() => {
   }
 
   exportButton.onclick = () => {
-    if (planeEditor || orbitSession || !rendered?.populated) return;
+    if (planeEditor || orbitSession || poseSession || !rendered?.populated) return;
     clearPrintOutput();
     downloadDrawingSVG(vectorDrawingSheet(),singleDrawingFileName());
   };
   printButton.onclick = () => {
-    if (planeEditor || orbitSession || !rendered?.populated) return;
+    if (planeEditor || orbitSession || poseSession || !rendered?.populated) return;
     clearPrintOutput();
     prepareVectorPrint([vectorDrawingSheet()],paperDimensions(),singleDrawingFileName());
     window.print();
@@ -5184,8 +5337,9 @@ const openDrawingWorkspace = (() => {
   };
   window.addEventListener('beforeprint', () => {
     const { classList } = document.body;
+    if (poseSession) showInspectorTab($('drawingViewTab'));
     if (
-      panel.hidden || planeEditor || orbitSession ||
+      panel.hidden || planeEditor || orbitSession || poseSession ||
       classList.contains('printing-floor-set')
     )
       return;
@@ -5261,9 +5415,18 @@ const openDrawingWorkspace = (() => {
     syncSettings();
     if ($('drawingViewTab').getAttribute('aria-selected') === 'true') showInspectorTab(defaultInspectorTab());
     if (interrupted && settings.document !== 'phase3') {
-      $('drawingInterrupted').hidden = $('retryDrawing').hidden = false;
-      resizePaperPreview();
-      return;
+      if (retryAttempted) {
+        $('drawingInterrupted').hidden = $('retryDrawing').hidden = false;
+        resizePaperPreview();
+        showStatus();
+        return;
+      }
+      retryAttempted = true;
+      try {
+        sessionStorage.setItem(recoveryKey, '1');
+      } catch {
+        // Drawing still works when the browser blocks session storage.
+      }
     }
     queueDrawing();
   }
@@ -5271,9 +5434,9 @@ const openDrawingWorkspace = (() => {
   open.exportDesign = () => ({
     settings, photos: phase3Photos, evidenceCategory: $('phase3EvidenceCategory').value
   });
-  open.restoreDesign = (saved) => {
+  open.restoreDesign = (saved, resumeDrawing = false) => {
     discardStyleUndo();
-    readDrawingSettings(saved.settings);
+    if (!resumeDrawing || !hasLocalSheet) readDrawingSettings(saved.settings);
     close();
     // Store embedded raster evidence. Its original category and filename belong to the drawing set.
     phase3Photos = Object.fromEntries(Object.keys(PHASE3_EVIDENCE).flatMap(category => {

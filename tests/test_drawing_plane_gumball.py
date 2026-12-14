@@ -173,13 +173,33 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     svg = ElementTree.parse(download.value.path()).getroot()
     assert not any(node.get('id') == 'drawingPlaneOverlay' or 'data-plane-handle' in node.attrib for node in svg.iter())
 
-    # Chrome can reload the same tab after laying out a large drawing is interrupted.
-    # Leave the previous settings available without rerunning it as part of startup.
+    # The first reload retries the same crop. A second interruption leaves it
+    # ready for an explicit retry without asking the user to realign the sheet.
+    page.locator('#fitDrawing').click()
+    expect(export).to_be_enabled(timeout=45_000)
+    sheet.press('Shift+ArrowUp')
+    expect(export).to_be_enabled(timeout=45_000)
+    placement = drawing_state(page)['placement']
+    assert len(placement['frameCenter']) == 4 and placement['y'] != 0
+    with page.expect_download() as before_reload:
+        export.click()
+    before_svg = Path(before_reload.value.path()).read_text()
     page.evaluate("sessionStorage.setItem('poly-nation-drawing-preparation', 'interrupted')")
+    page.reload()
+    expect(export).to_be_enabled(timeout=45_000)
+    assert drawing_state(page)['placement'] == placement
+    assert drawing_state(page)['planes'] == raised['planes']
+    with page.expect_download() as restored:
+        export.click()
+    assert Path(restored.value.path()).read_text() == before_svg
+    page.evaluate("""() => {
+      sessionStorage.setItem('poly-nation-drawing-preparation', 'interrupted');
+      sessionStorage.setItem('poly-nation-drawing-recovery-attempted', '1');
+    }""")
     page.reload()
     expect(page.locator('#retryDrawing')).to_be_visible()
     expect(page.locator('#appWorking')).to_be_hidden()
-    assert drawing_state(page)['planes'] == raised['planes']
+    assert drawing_state(page)['placement'] == placement
     page.locator('#retryDrawing').click()
     expect(export).to_be_enabled(timeout=45_000)
     expect(page.locator('#retryDrawing')).to_be_hidden()

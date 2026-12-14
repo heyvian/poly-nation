@@ -63,10 +63,13 @@
     if (!project?.state) throw new Error('The project snapshot has no design settings.');
     studioSettings = studio ? project.workspaces?.studio : undefined;
     await appWork.run('Opening the selected project…', () => {
-      restoreProjectInputs(project);
-      projectNavigation.restoreDesign(studio
-        ? { ...project.workspaces?.navigation, workspace:'massing', settingsVisible:true }
-        : project.workspaces?.navigation);
+      const reload = performance.getEntriesByType('navigation')[0]?.type === 'reload',
+        resumeDrawing = reload && initialWorkspace === 'drawings';
+      restoreProjectInputs(project, { resumeDrawing });
+      projectNavigation.restoreDesign(resumeDrawing
+        ? { ...project.workspaces?.navigation, workspace:'drawings' }
+        : studio ? { ...project.workspaces?.navigation, workspace:'massing', settingsVisible:true }
+          : project.workspaces?.navigation);
     });
     button.disabled = false;
   } catch (error) {

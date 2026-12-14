@@ -155,12 +155,33 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     distance = lambda a, b: sum(abs(a[i] - b[i]) for i in range(3))
 
     page.locator('#drawingLayersTab').click()
-    site_line = page.get_by_role('slider', name='Site lines', exact=True)
+    site_line = page.get_by_role('slider', name='Site line opacity', exact=True)
     site_fill = page.get_by_role('slider', name='Site colour and fills', exact=True)
-    building_line = page.get_by_role('slider', name='Building lines', exact=True)
+    building_line = page.get_by_role('slider', name='Building line opacity', exact=True)
     building_fill = page.get_by_role('slider', name='Building colour and fills', exact=True)
     for strength in [site_line, site_fill, building_line, building_fill]:
         expect(strength).to_have_value('100')
+    site_stroke = page.locator('#drawingSheet [data-detail-role="context"] [data-drawing-line-group="site"]').first
+    building_stroke = page.locator('#drawingSheet [data-layer^="Pen "] [data-drawing-line-group="building"]').first
+    base_site_width = float(site_stroke.get_attribute('stroke-width'))
+    base_building_width = building_stroke.get_attribute('stroke-width')
+    base_opacity = site_stroke.get_attribute('stroke-opacity')
+    base_colour = site_stroke.get_attribute('stroke')
+    page.get_by_role('slider', name='Site line weight', exact=True).fill('55')
+    assert abs(float(site_stroke.get_attribute('stroke-width')) - base_site_width*.55) < 1e-6
+    expect(building_stroke).to_have_attribute('stroke-width', base_building_width)
+    expect(site_stroke).to_have_attribute('stroke-opacity', base_opacity)
+    page.locator('#drawingSiteLineColour').evaluate("input => { input.value = '#74584c'; }")
+    page.get_by_label('Override site line colour').check()
+    expect(site_stroke).to_have_attribute('stroke', '#74584c')
+    expect(building_stroke).not_to_have_attribute('stroke', '#74584c')
+    with page.expect_download() as styled_download:
+        export.click()
+    styled_svg = Path(styled_download.value.path()).read_text()
+    assert f'stroke-width="{site_stroke.get_attribute("stroke-width")}"' in styled_svg and 'stroke="#74584c"' in styled_svg
+    page.get_by_label('Override site line colour').uncheck()
+    expect(site_stroke).to_have_attribute('stroke', base_colour)
+    page.get_by_role('slider', name='Site line weight', exact=True).fill('100')
     page.locator('#drawingSiteStyle > summary').click()
     open_palette(page, 'Site context colour')
     focus_preset = page.locator('[data-drawing-context-preset="focus"]')

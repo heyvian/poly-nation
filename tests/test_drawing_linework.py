@@ -55,43 +55,54 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       check(count(joinedDrawingInk([stroke(a,b),stroke(point(1,0,1),point(2,0,1))],coordinate),'M') === 2,
         'Projected overlap must not join edges at different depths');
 
-      const size = 20, pixels = new Uint8ClampedArray(size * size * 4);
-      for (let y=0; y<size; y++) for (let x=0; x<size; x++) {
-        const colour = x>y ? [30,120,60,255] : [160,80,25,255];
-        pixels.set(colour, (y*size+x)*4);
-      }
-      const fills = traceDrawingFills(pixels,size,size,1), canvas = document.createElement('canvas').getContext('2d'),
-        paths = fills.map(({d}) => new Path2D(d));
-      check(fills.length === 2 && fills.every(({d}) => count(d,'L') < 7),
-        'The two sides of a diagonal fill boundary should simplify to closed vector shapes');
-      for (let y=.41; y<size; y+=.5) for (let x=.17; x<size; x+=.5)
-        check(paths.filter(path => canvas.isPointInPath(path,x,y)).length === 1,
-          'Adjacent vector fills should meet without gaps or overlaps');
-      for (let y=7; y<12; y++) for (let x=7; x<12; x++) pixels.set([0,0,0,0], (y*size+x)*4);
-      const holed = traceDrawingFills(pixels,size,size,1).map(({d}) => new Path2D(d));
-      check(holed.every(path => !canvas.isPointInPath(path,9.2,9.75)), 'A transparent opening must stay open');
-
-      const width = 48, slope = .43, intercept = 12.15, end = x => x*slope+intercept,
-        field = new Uint8ClampedArray(width*width*4), depth = new Float32Array(width*width).fill(-Infinity),
-        visibility = drawingFillFaceIndex(width,width),
-        drawPlane = (points,color) => rasterDrawingPolygon(depth,width,width,points,field,color,
-          null,0,null,1,null,visibility),
-        left = [4,end(4),1], right = [44,end(44),1];
-      drawPlane([[0,0,0],[width,0,0],[width,width,0],[0,width,0]],[240,240,230]);
-      drawPlane([left,right,[44,45,1],[4,45,1]],[70,103,81]);
-      const surfaces = traceDrawingFills(field,width,width,1,visibility);
-      check(surfaces.length === 2,'The background and steel should remain independently editable');
-      const steel = new Path2D(surfaces.find(({fill}) => fill === '#466751').d);
+      const canvas = document.createElement('canvas').getContext('2d'),
+        shelf = drawingInkVisibility(48,48),
+        opaque = rgb => ({ rgb, role:'', opacity:1 }),
+        plane = (target, points, paint) => {
+          for (let i = 1; i + 1 < points.length; i++) target.add(points[0],points[i],points[i+1],paint);
+        },
+        edge = x => .43*x+12.15;
+      plane(shelf, [[0,0,0],[48,0,0],[48,48,0],[0,48,0]], opaque(0xf0f0e6));
+      plane(shelf, [[4,edge(4),1],[44,edge(44),1],[44,45,1],[4,45,1]],opaque(0x466751));
+      const fills = shelf.fills().map(({fill,d}) => [fill, new Path2D(d)]),
+        steel = fills.find(([fill]) => fill === '#466751')[1];
       for (let x=10; x<38; x+=.31) {
-        check(!canvas.isPointInPath(steel,x,end(x)-.12) && canvas.isPointInPath(steel,x,end(x)+.12),
-          'The diagonal fill retained a raster step');
+        check(!canvas.isPointInPath(steel,x,edge(x)-.012) && canvas.isPointInPath(steel,x,edge(x)+.012),
+          'The diagonal fill must follow its exact geometry between raster samples');
+        check(fills.filter(([,path]) => canvas.isPointInPath(path,x,edge(x)+.012)).length === 1,
+          'Opaque visible fills must meet along a common edge');
       }
+
+      const crossings = drawingInkVisibility(48,48),
+        face = (depth, colour) => plane(crossings,
+          [[4,4,depth(4)],[44,4,depth(44)],[44,44,depth(44)],[4,44,depth(4)]],colour);
+      face(x=>x-24,opaque(0x555555));
+      face(x=>24-x,opaque(0x663322));
+      const crossed = crossings.fills().map(({fill,d}) => [fill, new Path2D(d)]);
+      check(crossed.every(([fill,path]) => canvas.isPointInPath(path,fill==='#555555'?24.01:23.99,22)),
+        'Intersecting faces must change fill along their depth intersection');
+      check(crossed.every(([,path]) => !canvas.isPointInPath(path,3.99,23)),
+        'A real opening must stay open');
+
+      const transparent = drawingInkVisibility(48,48),
+        region = (left,right,z,paint) => plane(transparent,[[left,0,z],[right,0,z],[right,48,z],[left,48,z]],paint);
+      region(0,48,0,opaque(0xd0d0d0));
+      region(3,22,1,{rgb:0x40aa85,role:'building',opacity:.5});
+      region(22,45,3,{rgb:0x40aa85,role:'building',opacity:.5});
+      region(6,42,2,{rgb:0xaaa040,role:'context',opacity:.5});
+      const view = transparent.fills(),
+        orderAt = x => view.filter(({d})=>canvas.isPointInPath(new Path2D(d),x,20)).map(({fill})=>fill);
+      check(orderAt(15).join(' ') === '#d0d0d0 #40aa85 #aaa040' &&
+        orderAt(28).join(' ') === '#d0d0d0 #aaa040 #40aa85', 'Faded roles must follow geometry depth');
     }''')
     page.clock.set_fixed_time(datetime(2026, 12, 14, 16, 37, 24, tzinfo=timezone.utc))
     local_time = page.evaluate("new Date().toTimeString().slice(0,8).replaceAll(':','-')")
     stamp = f'_2026-12-14_{local_time}'
     page.evaluate('''() => {
       window.print = () => { window.printedDrawing = document.title; };
+      const renderSheet = renderDrawing;
+      window.vectorRedraws = 0;
+      renderDrawing = (...args) => { window.vectorRedraws++; return renderSheet(...args); };
       $('openDrawings').click();
     }''')
     sheet = page.locator('#drawingSheet')
@@ -129,6 +140,14 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     page.evaluate("dispatchEvent(new Event('afterprint'))")
     page.get_by_role('tab', name='Poses').click()
     expect(page.locator('#drawingPosesPanel')).to_be_visible()
+    expect(page.locator('#drawingPoseCanvas')).to_be_visible(timeout=30000)
+    expect(export).to_be_disabled()
+    page.wait_for_function("$('drawingStatus').textContent.includes('Live pose preview')")
+    page.evaluate('''async () => {
+      await new Promise(requestAnimationFrame);
+      window.priorPose = $('drawingPoseCanvas').toDataURL();
+    }''')
+    redraws = page.evaluate('window.vectorRedraws')
     page.evaluate('''() => {
       for (const [id,value] of [['drawingCraneBearing',78],['drawingSwingHeight',62]]) {
         $(id).value = value;
@@ -138,12 +157,34 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     }''')
     expect(page.locator('#drawingCraneBearingValue')).to_have_text('78°')
     expect(page.locator('#drawingSwingHeightValue')).to_have_text('62%')
+    page.wait_for_function("$('drawingPoseCanvas').toDataURL() !== window.priorPose")
+    assert page.evaluate('window.vectorRedraws') == redraws
+    page.get_by_role('button', name='Finish posing').click()
+    expect(page.locator('#drawingPoseCanvas')).to_be_hidden()
     expect(export).to_be_enabled(timeout=60000)
+    assert page.evaluate('window.vectorRedraws') == redraws + 1
     assert page.evaluate('''() => {
       const {settings} = openDrawingWorkspace.exportDesign();
       return settings.craneBearing === 78 && settings.ridePoses.tower === 62;
     }''')
+    page.get_by_role('tab', name='Poses').click()
     page.get_by_role('button', name='Reset poses').click()
     expect(page.locator('#drawingSwingHeightValue')).to_have_text('100%')
+    page.get_by_role('tab', name='Layers').click()
+    expect(export).to_be_enabled(timeout=60000)
+    redraws = page.evaluate('window.vectorRedraws')
+    page.locator('#drawingBuildingLineWeight').fill('50')
+    page.locator('#drawingBuildingLineColour').evaluate("input => { input.value = '#123456'; }")
+    page.get_by_label('Override building line colour').check()
+    expect(page.locator('#drawingBuildingLineWeightValue')).to_have_text('50%')
+    assert page.evaluate('''() => {
+      const stroke = $('drawingSheet').querySelector('[data-drawing-line-group="building"]');
+      return stroke.getAttribute('stroke') === '#123456' &&
+        Number(stroke.getAttribute('stroke-width')) === Number(stroke.dataset.baseLineWidth)/2;
+    }''')
+    assert page.evaluate('window.vectorRedraws') == redraws
+    with page.expect_download() as downloaded:
+        export.click()
+    assert '#123456' in downloaded.value.path().read_text()
     browser.close()
-    print('Verified joined strokes, geometry-aligned fills, drawing orbit, filenames and pose controls.')
+    print('Verified joined strokes, geometry-aligned fills, drawing orbit, filenames, live posing and independent line styling.')
