@@ -450,15 +450,16 @@
    <span id="drLiveMarker" class="dr-live-marker" aria-hidden="true" hidden></span>
    <span id="drLiveFade" class="dr-live-fade" aria-hidden="true"></span>
   </div>
-  <div class="dr-live-conditions dr-live-footer"><output id="drLiveConditions" aria-live="polite">Preparing the current project…</output><button id="drAdjustSplit" type="button" hidden>Adjust split</button><button data-scene-sound type="button" title="Toggle spatial site audio">Sound off</button></div>
+  <div class="dr-live-conditions dr-live-footer"><output id="drLiveConditions" aria-live="polite">Preparing the current project…</output><button id="drAdjustSplit" type="button" hidden>Adjust split</button><button data-scene-sound type="button" role="switch" aria-checked="false" aria-label="Sound" title="Turn spatial sound on or off">Sound <span class="scene-sound-state" aria-hidden="true">Off</span></button></div>
   <div id="drSplitControls" class="dr-split-controls" hidden>
+   <label><input id="drSplitAuto" type="checkbox"> Auto sweep</label>
    <label>Position <input id="drSplitPosition" type="range" min="8" max="92" value="50"></label>
    <label>Angle <input id="drSplitAngle" type="range" min="-35" max="35" value="0"></label>
    <button id="drSplitReset" type="button">Reset split</button>
   </div>
   <div class="dr-closing-controls" hidden>
    <button id="drClosingBack" type="button">← Previous</button>
-   <button data-scene-sound type="button" title="Toggle spatial site audio">Sound off</button>
+   <button data-scene-sound type="button" role="switch" aria-checked="false" aria-label="Sound" title="Turn spatial sound on or off">Sound <span class="scene-sound-state" aria-hidden="true">Off</span></button>
    <button id="drClosingExit" type="button">Exit presentation</button>
   </div>
  </aside>
@@ -1232,7 +1233,7 @@
    <button type="button" id="exploreWalk" data-explore-navigation="walk" aria-pressed="false">Walk</button>
    <button type="button" id="exploreDrone" data-explore-navigation="drone" aria-pressed="false">Drone</button>
    <button type="button" id="openRender" aria-pressed="false">Floor cutaway</button>
-   <button data-scene-sound type="button" title="Toggle spatial site audio">Sound off</button>
+   <button data-scene-sound type="button" role="switch" aria-checked="false" aria-label="Sound" title="Turn spatial sound on or off">Sound <span class="scene-sound-state" aria-hidden="true">Off</span></button>
   </div>
  </div>
  <aside class="drawing-controls explore-controls" aria-label="Explore settings">
@@ -1642,7 +1643,7 @@
      <button id="siteAxo" type="button">3D</button><button id="sitePlan" type="button">Plan · N ↑</button><button id="siteFit" type="button">Fit</button><button id="siteFocus" type="button">Fit building</button>
       <button id="siteFitDistrict" type="button">West Village</button>
      <button id="siteCityContext" type="button" aria-pressed="true" title="Show mapped Calgary buildings beyond the West Village boundary">Calgary context</button>
-     <button data-scene-sound type="button" title="Toggle spatial site audio">Sound off</button>
+     <button data-scene-sound type="button" role="switch" aria-checked="false" aria-label="Sound" title="Turn spatial sound on or off">Sound <span class="scene-sound-state" aria-hidden="true">Off</span></button>
      <button id="siteCanalDetail" type="button" hidden>Canal walls</button>
     </div><div id="siteAxoCompass" class="site-axo-compass" role="group" aria-label="Site view compass">
      <svg id="siteNorthArrow" viewBox="0 0 28 28" role="img" aria-label="North in the current view">
@@ -1903,7 +1904,7 @@
 <script defer src="src/atrium-wildlife.js?v=bird-volume-flights"></script>
 <script defer src="src/simulation.js?v=smooth-web-swing-playback"></script>
 <script defer src="src/scene-audio.js"></script>
-<script defer src="src/web-sound.js?v=silent-drawings"></script>
+<script defer src="src/web-sound.js?v=presentation-sound"></script>
 <script defer src="src/render-surfaces.js?v=fitted-deck-finish"></script>
 <script defer src="src/render-shadows.js"></script>
 <script defer src="src/site-weather.js"></script>
@@ -1919,8 +1920,9 @@
 <script defer src="src/project-images.js?v=dock-comparison"></script>
 <script defer src="src/rationale-origins.js"></script>
 <script defer src="src/dock-study.js"></script>
+<script defer src="src/shared-presentation.js"></script>
 <script defer src="src/rationale.js?v=review-question"></script>
-<script defer src="src/rationale-presentation.js?v=release-closed-scene"></script>
+<script defer src="src/rationale-presentation.js?v=season-sweep"></script>
 <script defer src="src/drawings.js?v=drawing-contrast-and-raised-roof-rail"></script>
 <script defer src="src/build.js?v=raised-inner-roof-rail"></script>
 <script defer src="assets/data/west-village-water.js"></script>

@@ -4,13 +4,14 @@ signal exited
 signal fullscreen_requested
 signal shot_selected(look: Dictionary)
 signal replay_requested
-signal web_views_requested(settings: Dictionary)
+signal shared_save_requested(patch: Dictionary)
+signal shared_retry_requested
 
 const Graphics = preload("res://presentation_graphics.gd")
 const Drone = preload("res://drone_camera.gd")
 const Weather = preload("res://weather.gd")
 const Seasons = preload("res://presentation_seasons.gd")
-const VIEW_FILE := "user://presentation-views.cfg"
+const SharedSettings = preload("res://presentation_sync.gd")
 
 const INK := Color("#26322f")
 const MUTED := Color("#53685f")
@@ -61,13 +62,15 @@ var flying := false
 var ticket := 0
 var rehearsing := false
 var warmed := false
-var project_key := ""
-var saved_views := ConfigFile.new()
+var fitted_slides: Array = []
+var shared_settings := {}
+var sync_status: Label
 var editing_presentation := false
 var editing_view := false
 var flight := Drone.new()
 var edit_button: Button
-var export_views: Button
+var save_settings: Button
+var retry_sync: Button
 var editor_panel: PanelContainer
 var view_controls: HBoxContainer
 var transition_controls: HFlowContainer
@@ -176,10 +179,16 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	edit_button = ui.button("Edit presentation",_toggle_editing)
 	_style_control(edit_button)
 	tools.add_child(edit_button)
-	export_views = ui.button("Export web views",func(): web_views_requested.emit(web_view_settings()))
-	_style_control(export_views)
-	export_views.tooltip_text = "Save the slide order, camera, lighting and transitions as JSON."
-	tools.add_child(export_views)
+	save_settings = ui.button("Save presentation",_save_options)
+	_style_control(save_settings)
+	save_settings.tooltip_text = "Save the split and closing focus to the shared presentation."
+	tools.add_child(save_settings)
+	retry_sync = ui.button("Retry sync",func(): shared_retry_requested.emit())
+	_style_control(retry_sync)
+	tools.add_child(retry_sync)
+	sync_status = _label("",12,MUTED)
+	left.add_child(sync_status)
+	sync_status.hide()
 	fullscreen_button = ui.button("Full screen",func(): fullscreen_requested.emit())
 	fullscreen_button.tooltip_text = "Toggle full-screen presentation · F11"
 	_style_control(fullscreen_button)
@@ -368,7 +377,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	closing_menu.offset_right = -12
 	closing_menu.offset_bottom = -12
 	var closing_actions := closing_menu.get_popup()
-	for action in ["Previous slide","Edit presentation","Export web views","Full screen","Exit presentation","Depth of field"]:
+	for action in ["Previous slide","Edit presentation","Save presentation","Full screen","Exit presentation","Depth of field"]:
 		closing_actions.add_item(action)
 	closing_actions.id_pressed.connect(_closing_action)
 	closing_menu.hide()
@@ -394,6 +403,7 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 	closing_focus_amount.tooltip_text = "0 keeps the whole frame sharp."
 	closing_focus_amount.value_changed.connect(func(_value: float): _focus_closing_shot())
 	focus_row.add_child(closing_focus_amount)
+	focus_row.add_child(ui.button("Save",_save_options))
 	closing_focus_panel.hide()
 	screen.resized.connect(func(): _reveal_panel(panel_reveal))
 	_sync_edit_controls()
@@ -415,7 +425,6 @@ func build(ui: Node, scene_camera: Camera3D) -> void:
 		seat_drag = false
 		if editing_view:
 			_release_drone_mouse())
-	saved_views.load(VIEW_FILE)
 	hide()
 
 func _editor_choice(parent: Control, labels: Array) -> OptionButton:
@@ -447,7 +456,8 @@ func _transition_choice(caption: String, labels: Array, leaving: bool) -> Option
 func _sync_edit_controls() -> void:
 	edit_button.text = "Present" if editing_presentation else "Edit presentation"
 	prep.visible = editing_presentation
-	export_views.visible = editing_presentation and not editing_view
+	save_settings.visible = editing_presentation and not editing_view
+	retry_sync.visible = editing_presentation and sync_status.visible and sync_status.text.begins_with("Saved locally")
 	editor_panel.visible = editing_presentation
 	view_controls.visible = not editing_view
 	transition_controls.visible = not editing_view
@@ -461,7 +471,7 @@ func _closing_action(action: int) -> void:
 	match action:
 		0: _navigate(current-1)
 		1: _toggle_editing()
-		2: web_views_requested.emit(web_view_settings())
+		2: _save_options()
 		3: fullscreen_requested.emit()
 		4: close()
 		5: closing_focus_panel.visible = not closing_focus_panel.visible
@@ -501,10 +511,9 @@ func _toggle_editing() -> void:
 	editing_presentation = not editing_presentation
 	_sync_edit_controls()
 
-func configure(content: Array, initial: String, key: String, has_swing := false, district := false, has_exchange := false,
+func configure(content: Array, initial: String, has_swing := false, district := false, has_exchange := false,
 		winter := false, landmarks: Variant = null) -> void:
 	_stop_rehearsal()
-	project_key = key
 	var source: Variant = JSON.parse_string(FileAccess.get_file_as_string(Graphics.asset_file("assets/rationale/presentation-looks.json")))
 	slide_conditions = source if source is Dictionary else {}
 	# Existing projects may still contain the Occupation slide in their baked deck.
@@ -551,6 +560,8 @@ func configure(content: Array, initial: String, key: String, has_swing := false,
 		topic.add_item(str(slides[index].topic))
 		if slides[index].id == selected:
 			current = index
+	fitted_slides = slides.duplicate(true)
+	_load_shared_slides(selected)
 
 func _add_closing_slide() -> void:
 	if slides.is_empty() or slides.any(func(slide: Dictionary): return slide.id == "drClosing"):
@@ -1088,9 +1099,7 @@ func _show_slide(index: int, animate: bool) -> void:
 		_closing_layout(closing,true)
 
 func _views() -> Array:
-	var slide: Dictionary = slides[current]
-	var saved := _saved_view()
-	return slide.views if saved.is_empty() else [saved]+slide.views
+	return slides[current].views
 
 func _refresh_views() -> void:
 	var views := _views()
@@ -1098,91 +1107,132 @@ func _refresh_views() -> void:
 	for shot in views:
 		viewpoint.add_item(shot.label)
 	viewpoint.disabled = views.size() <= 1
-	reset_view.visible = not _saved_view().is_empty()
+	reset_view.visible = views[0].has("transform")
 
-func copy_project_views(key: String) -> Error:
-	var previous := project_key
-	project_key = key
-	if key == previous or not saved_views.has_section(previous):
-		return OK
-	for id in saved_views.get_section_keys(previous):
-		saved_views.set_value(key,id,saved_views.get_value(previous,id))
-	var status := _save_views()
-	if status != OK:
-		saved_views = ConfigFile.new()
-		saved_views.load(VIEW_FILE)
-	return status
+func set_sync_status(message: String) -> void:
+	sync_status.text = message
+	sync_status.visible = not message.is_empty()
+	retry_sync.visible = editing_presentation and message.begins_with("Saved locally")
+	if closing_focus_panel.visible:
+		closing_focus_panel.tooltip_text = message
 
-func _saved_view(index := -1) -> Dictionary:
-	var slide: Dictionary = slides[current if index < 0 else index]
-	var view: Variant = saved_views.get_value(project_key,str(slide.id),{})
-	if not view is Dictionary or not view.get("transform") is Transform3D:
+func apply_shared(settings: Dictionary) -> void:
+	if settings.is_empty() or settings == shared_settings:
+		return
+	var selected := "" if slides.is_empty() else str(slides[current].id)
+	var previous: Dictionary = {} if slides.is_empty() else slides[current]
+	shared_settings = settings.duplicate(true)
+	_load_shared_slides(selected)
+	if active and not editing_view and not flying and not slides.is_empty():
+		if previous != slides[current]:
+			_show_slide(current,false)
+		else:
+			_sync_navigation()
+			transition.select(_transition())
+			departure.select(_departure(current))
+
+func _load_shared_slides(selected: String) -> void:
+	if fitted_slides.is_empty() or shared_settings.is_empty():
+		return
+	var defaults := {}
+	for slide: Dictionary in fitted_slides:
+		defaults[slide.id] = slide
+	slides.clear()
+	topic.clear()
+	var order: Array = shared_settings.order.duplicate()
+	for id in defaults:
+		if id not in order:
+			order.append(id)
+	var included := {}
+	for id in order:
+		if not defaults.has(id) or included.has(id):
+			continue
+		included[id] = true
+		var slide: Dictionary = defaults[id].duplicate(true)
+		var config: Variant = shared_settings.slides.get(id,{})
+		if config is Dictionary and config.get("views") is Array:
+			var candidates := []
+			for raw in config.views:
+				var view := _decode_shared_view(raw,slide.views)
+				if not view.is_empty():
+					candidates.append(view)
+			if not candidates.is_empty():
+				slide.views = candidates
+		topic.add_item(str(slide.topic))
+		slides.append(slide)
+	current = maxi(0,slides.find_custom(func(slide: Dictionary): return slide.id == selected))
+	topic.select(current)
+	var split: Variant = shared_settings.get("seasonSplit",{})
+	if split is Dictionary:
+		var position := clampf(_finite_number(split.get("position"),.5),.08,.92)
+		var angle := clampf(_finite_number(split.get("angle"),0),-35,35)
+		split_position.set_value_no_signal(position*100.0)
+		split_angle.set_value_no_signal(angle)
+		split_auto.set_pressed_no_signal(bool(split.get("automatic",true)))
+		season_split.set_auto_sweep(split_auto.button_pressed)
+		season_split.set_cut(position,angle)
+	closing_focus_amount.set_value_no_signal(clampf(_finite_number(shared_settings.get("closingDepthOfField"),35.0),0,100))
+
+static func _finite_number(value: Variant, fallback: float) -> float:
+	return float(value) if (value is float or value is int) and is_finite(float(value)) else fallback
+
+static func _shared_vector(value: Variant) -> Vector3:
+	if not value is Array or value.size() != 3:
+		return Vector3.INF
+	return Vector3(_finite_number(value[0],INF),_finite_number(value[1],INF),_finite_number(value[2],INF))
+
+func _decode_shared_view(raw: Variant, fitted: Array) -> Dictionary:
+	if not raw is Dictionary or not raw.get("label") is String:
 		return {}
-	var lens: Variant = view.get("fov")
-	if not (lens is float or lens is int):
+	var shot: Dictionary = raw.duplicate(true)
+	var matching := fitted.find_custom(func(candidate: Dictionary): return candidate.label == shot.label)
+	var base: Dictionary = fitted[matching if matching >= 0 else 0] if not fitted.is_empty() else {}
+	var look: Dictionary = shot.get("look",base.get("look",{})).duplicate(true) \
+		if shot.get("look",{}) is Dictionary else {}
+	for key in ["kind","season","weather"]:
+		if look.has(key) and not look[key] is String:
+			look.erase(key)
+	if look.has("minute"):
+		look.minute = clampf(_finite_number(look.minute,720),0,1439)
+	if look.has("slide_overrides") and not look.slide_overrides is Dictionary:
+		look.erase("slide_overrides")
+	shot.look = look
+	shot.fov = clampf(_finite_number(shot.get("fov"),52),1,178)
+	if shot.get("camera") is Dictionary:
+		var eye := _shared_vector(shot.camera.get("eye"))
+		var right := _shared_vector(shot.camera.get("right"))
+		var up := _shared_vector(shot.camera.get("up"))
+		var back := _shared_vector(shot.camera.get("back"))
+		if not eye.is_finite() or not right.is_finite() or not up.is_finite() or not back.is_finite():
+			return {}
+		var basis := Basis(right,up,back)
+		if absf(basis.determinant()-1.0) > .15:
+			return {}
+		shot.transform = Transform3D(basis.orthonormalized(),eye)
+		return shot
+	if (not _shared_vector(shot.get("target")).is_finite() or _finite_number(shot.get("half"),0.0) <= 0.0
+			or not is_finite(_finite_number(shot.get("az"),INF)) or not is_finite(_finite_number(shot.get("el"),INF))):
 		return {}
-	var fov := float(lens)
-	if not view.transform.is_finite() or not is_finite(fov) or fov < 1.0 or fov >= 179.0:
-		return {}
-	var views: Array = slide.views
-	var conditions: Dictionary = {} if views.is_empty() else views[0].get("look",{}).duplicate()
-	var saved: Variant = view.get("conditions",{})
-	var overrides := {}
-	if saved is Dictionary:
-		if saved.get("season","") in ["summer","winter"]:
-			overrides.season = saved.season
-		if saved.get("weather","") in Weather.ORDER:
-			overrides.weather = saved.weather
-		if (saved.get("minute") is int or saved.get("minute") is float) and float(saved.minute) >= 0 and float(saved.minute) < 1440:
-			overrides.minute = int(saved.minute)
-	if not overrides.is_empty():
-		conditions.merge(overrides,true)
-		conditions["slide_overrides"] = overrides
-	var label := "Saved view"
-	if conditions.get("kind") == "gantry":
-		conditions["saved_camera"] = true
-		label = "Saved view · module timelapse"
-	elif conditions.get("kind") not in ["framework","dock_study"]:
-		conditions.erase("kind")
-	return {"transform":view.transform,"fov":fov,"label":label,"look":conditions}
+	shot.mark = bool(shot.get("mark",false))
+	return shot
 
-func web_view_settings() -> Dictionary:
-	var entries := {}
-	var order: Array[String] = []
-	for index in slides.size():
-		var slide: Dictionary = slides[index]
-		var id: String = slide.id
-		var views: Array = slide.views.duplicate(true)
-		var saved := _saved_view(index)
-		if not saved.is_empty():
-			var pose: Transform3D = saved.transform
-			var at := pose.origin
-			var basis := pose.basis
-			saved.erase("transform")
-			saved.camera = {"eye":[at.x,at.y,at.z],"right":[basis.x.x,basis.x.y,basis.x.z],
-				"up":[basis.y.x,basis.y.y,basis.y.z],"back":[basis.z.x,basis.z.y,basis.z.z]}
-			views.push_front(saved)
-		order.append(id)
-		entries[id] = {"arrival":["fly","fade"][_transition(index)],
-			"departure":["arrival","fly","fade"][_departure(index)],"views":views}
-	return {"schemaVersion":1,"order":order,"slides":entries,
-		"seasonSplit":{"position":season_split.cut_position,"angle":season_split.cut_angle}}
+func _save_patch(patch: Dictionary) -> void:
+	# Keep an editor responsive while the same patch is being published.
+	if shared_settings.is_empty():
+		return
+	apply_shared(SharedSettings.merge(shared_settings,patch))
+	shared_save_requested.emit(patch)
 
-func _save_views() -> Error:
-	var pending := VIEW_FILE + ".%d.pending" % OS.get_process_id()
-	var status := saved_views.save(pending)
-	if status == OK:
-		status = DirAccess.rename_absolute(pending,VIEW_FILE)
-	if status != OK and FileAccess.file_exists(pending):
-		DirAccess.remove_absolute(pending)
-	return status
+func _save_options() -> void:
+	_save_patch({"seasonSplit":{"position":season_split.cut_position,"angle":season_split.cut_angle,
+		"automatic":season_split.auto_sweep},"closingDepthOfField":closing_focus_amount.value})
 
 func _transition(index := -1) -> int:
 	var slide: Dictionary = slides[current if index == -1 else index]
-	return int(saved_views.get_value(project_key,"transition/"+str(slide.id),"fly") == "fade")
+	return int(shared_settings.get("slides",{}).get(slide.id,{}).get("arrival","fly") == "fade")
 
 func _departure(index: int) -> int:
-	var choice: Variant = saved_views.get_value(project_key,"departure/"+str(slides[index].id),"arrival")
+	var choice: Variant = shared_settings.get("slides",{}).get(slides[index].id,{}).get("departure","arrival")
 	return maxi(0,["arrival","fly","fade"].find(choice))
 
 func _move_transition(from: int, to: int) -> int:
@@ -1190,32 +1240,38 @@ func _move_transition(from: int, to: int) -> int:
 	return leaving-1 if leaving > 0 else _transition(to)
 
 func _set_transition(index: int, leaving: bool) -> void:
-	var key := ("departure/" if leaving else "transition/")+str(slides[current].id)
+	var key := "departure" if leaving else "arrival"
 	var options := ["arrival","fly","fade"] if leaving else ["fly","fade"]
-	var previous: Variant = saved_views.get_value(project_key,key,options[0])
-	saved_views.set_value(project_key,key,options[index])
-	if _save_views() != OK:
-		saved_views.set_value(project_key,key,previous)
-		if leaving:
-			departure.select(_departure(current))
-		else:
-			transition.select(_transition())
-		view_help.text = "Studio couldn’t save the transition. Try again."
-		view_hint.show()
+	_save_patch({"slides":{str(slides[current].id):{key:options[index]}}})
 
-func _store_view(value: Variant) -> bool:
-	var id := str(slides[current].id)
-	var previous: Variant = saved_views.get_value(project_key,id,{})
-	saved_views.set_value(project_key,id,value)
-	if _save_views() != OK:
-		saved_views.set_value(project_key,id,null if previous == {} else previous)
-		_release_drone_mouse()
-		view_help.text = "Studio couldn’t save this change. Try again."
-		view_hint.show()
-		return false
+func _store_view(reset: bool) -> void:
+	var id: String = slides[current].id
+	var config: Dictionary = shared_settings.get("slides",{}).get(id,{})
+	var fallback: Array = fitted_slides.filter(func(slide: Dictionary): return slide.id == id)[0].views
+	var views: Array = config.get("views",fallback).filter(func(view: Dictionary): return not view.has("camera"))
+	if not reset:
+		var view := camera.global_transform
+		var conditions: Dictionary = views[0].get("look",{}).duplicate(true) if not views.is_empty() else {}
+		var overrides := _edited_conditions()
+		conditions.merge(overrides,true)
+		conditions["slide_overrides"] = overrides
+		var label := "Saved view"
+		if conditions.get("kind") == "gantry":
+			conditions["saved_camera"] = true
+			label = "Saved view · module timelapse"
+		elif conditions.get("kind") not in ["framework","dock_study"]:
+			conditions.erase("kind")
+		views.push_front({"label":label,"fov":camera.fov,"look":conditions,
+			"camera":{"eye":_coordinates(view.origin),"right":_coordinates(view.basis.x),
+				"up":_coordinates(view.basis.y),"back":_coordinates(view.basis.z)}})
+	_save_patch({"slides":{id:{"views":views}},
+		"seasonSplit":{"position":season_split.cut_position,"angle":season_split.cut_angle,
+			"automatic":season_split.auto_sweep},"closingDepthOfField":closing_focus_amount.value})
 	warmed = false
 	_sync_prep()
-	return true
+
+static func _coordinates(point: Vector3) -> Array:
+	return [point.x,point.y,point.z]
 
 func _begin_drone() -> void:
 	_stop_rehearsal()
@@ -1286,16 +1342,14 @@ func _cancel_drone() -> void:
 	_frame(shot_index,false)
 
 func _save_drone_view() -> void:
-	if not _store_view({"transform":camera.global_transform,"fov":camera.fov,"conditions":_edited_conditions()}):
-		return
+	_store_view(false)
 	_end_drone()
 	_refresh_views()
 	_frame(0,false)
 
 func _reset_saved_view() -> void:
 	_stop_rehearsal()
-	if not _store_view(null):
-		return
+	_store_view(true)
 	view_hint.hide()
 	_refresh_views()
 	_frame(0)

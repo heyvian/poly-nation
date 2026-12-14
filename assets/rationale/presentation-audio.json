@@ -1,0 +1,21 @@
+{
+  "drTitle":     {"mix":{"river":1.15,"district":0.60,"ride":0.45,"wind":0.85}},
+  "drWaterCity": {"mix":{"river":1.35,"canal":1.10,"wind":0.55,"ride":0.30,"chain":0.30,"district":0.45}},
+  "drSite":      {"mix":{"river":1.18,"canal":0.90,"bird":0.85,"crowd":0.35,"ride":0.25,"chain":0.25}},
+  "dr01":        {"mix":{"rain":0.92,"wind":0.78,"ride":0.25,"chain":0.45,"district":0.40}},
+  "dr02":        {"mix":{"wind":1.08,"district":0.55,"chain":0.30,"ride":0.35}},
+  "dr03":        {"mix":{"crowd":0.68,"line":0.35,"fountain":0.90,"ride":0.35,"chain":0.38}},
+  "dr04":        {"mix":{"crowd":1.00,"line":0.45,"canal":0.78,"fountain":1.10,"chain":0.25,"ride":0.25}},
+  "drAtrium":    {"mix":{"fountain":1.24,"crowd":0.78,"rain":0.65,"wind":0.30,"chain":0.26,"ride":0.24,"canal":0.78}},
+  "dr05":        {"mix":{"rain":1.00,"canal":0.92,"district":0.72,"crowd":0.62,"ride":0.45}},
+  "dr06":        {"mix":{"chain":1.13,"ride":1.05,"wind":1.05,"crowd":0.57,"district":0.45}},
+  "drParcel4":   {"mix":{"spray":1.20,"canal":0.78,"district":0.75,"crowd":0.86,"ride":0.59,"chain":0.45,"skate":1.10}},
+  "dr08":        {"mix":{"crowd":1.03,"district":0.22,"daycare":0.25,"line":0.20,"wind":0.22,"chain":0.18,"ride":0.14,"fountain":0.54,"table":1.12}},
+  "dr09":        {"mix":{"wind":0.80,"river":0.85,"district":0.48,"crowd":0.42,"ride":0.36,"chain":0.35}},
+  "dr10":        {"mix":{"canal":1.17,"river":0.62,"wake":1.12,"ride":0.35,"chain":0.24,"district":0.42}},
+  "drStructure": {"mix":{"chain":1.08,"ride":0.68,"wind":0.86,"district":0.46,"wake":0.82}},
+  "dr11":        {"mix":{"fountain":0.95,"crowd":0.72,"wind":0.52,"chain":0.28,"ride":0.22}},
+  "drEvolution": {"mix":{"river":1.22,"district":0.72,"wind":0.62,"ride":0.48,"chain":0.43}},
+  "dr12":        {"mix":{"river":1.12,"district":0.85,"ride":0.74,"chain":0.66,"wind":0.83}},
+  "drClosing":   {"mix":{"river":1.02,"canal":0.78,"wind":0.66,"district":0.52,"ride":0.30,"chain":0.28}}
+}

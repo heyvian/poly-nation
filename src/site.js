@@ -681,6 +681,7 @@ const siteWorkspace = (() => {
     const misting = study ? (study.misting ??= fitSiteMistingTowers(plan,landscape)) : fitSiteMistingTowers(plan,landscape);
     drawSiteMistingTowers(mesh,plan,misting.filter(({point})=>!contextRadius || Math.hypot(...sub(point,plan.position))<contextRadius),winter);
     if ((mesh.nativeLights || explorePeople) && !winter) drawSiteVergeGrass(mesh,plan,landscape,placed.seed,explorePeople);
+    if (mesh.nativeLights && !winter) mesh.studioGrass = fitStudioGrassCover(plan,landscape,placed.seed);
     if (winter || attractions.forests.length) {
       drawSiteGroves(mesh, plan, registration, attractions.forests, landscape, winter);
       if (winter) drawSiteSnow(mesh, placed, plan, landscape, assignments, state.seed, snowOptions);

@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Encounter study methods | Poly Nation</title>
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="../assets/styles/design-record.css">
+</head>
+<body class="record">
+<a class="record-skip" href="#content">Skip to the text</a>
+<header class="record-masthead">
+  <a class="record-wordmark" href="../index.html">Poly Nation</a>
+  <a href="../Design_Record.html#recordSources">Back to the illustrated record</a>
+</header>
+<div class="record-layout">
+  <aside class="record-sidebar">
+    <nav class="notes-navigation" aria-label="Contents">
+      <h2>On this page</h2>
+      <ul>
+      <li><a href="#studio-visitor-motion"
+      id="toc-studio-visitor-motion">Studio visitor motion</a></li>
+      <li><a href="#research-intent" id="toc-research-intent">Research
+      intent</a></li>
+      <li><a href="#mechanics" id="toc-mechanics">Mechanics</a></li>
+      <li><a href="#score-definition-checked-in-source"
+      id="toc-score-definition-checked-in-source">Score definition
+      (checked in source)</a></li>
+      <li><a href="#compare" id="toc-compare">Compare</a></li>
+      <li><a href="#known-limitations" id="toc-known-limitations">Known
+      limitations</a></li>
+      <li><a href="#connected-firehall"
+      id="toc-connected-firehall">Connected Firehall</a></li>
+      </ul>
+    </nav>
+  </aside>
+  <main id="content" class="notes-content">
+    <h1>Encounter study methods</h1>
+    <h2 id="studio-visitor-motion">Studio visitor motion</h2>
+    <p>Studio routes human visitors along the fitted site and building
+    graph. Its movement controller reads actor positions together at
+    each physics tick and commits one accepted position for each walker,
+    wheelchair user or cyclist. It checks predicted encounters, body
+    clearance and floor support before accepting steps. The bicycle
+    clearance includes its wheelbase and room for the handlebars during
+    a turn. Visitors can stop entirely, with waiting time and stable
+    ordering resolving competing requests. Wider returns use a checked
+    curve. A confined reversal slows to a stop before reorienting.</p>
+    <p>Visitors keep their destinations during brief avoidance. Fitted
+    activity and ride positions keep stationary visitors clear of
+    passages. After a sustained blockage, a visitor can retrace part of
+    its fitted route to a junction and take another route. Accepted
+    travel advances the captured pose, and Studio interpolates the
+    displayed position and pose between ticks. Explore records the live
+    simulation. Authored exchanges identify sampled people in their
+    playback controls.</p>
+    <p>The movement controller uses schematic body and clearance
+    dimensions. The rehearsals cover controlled cases and a
+    reconstructed 609 glazed façade view. Confined turns use a
+    stationary reorientation with the idle blend. Captured pivots,
+    captured starts and stops, and arbitrary stair foot placement remain
+    separate animation work.</p>
+    <h2 id="research-intent">Research intent</h2>
+    <p>The user wants to compare how architectural distributions affect
+    opportunities for cross-pollination across people and non-human
+    occupants, rather than optimizing a static count of lobbies. Shared
+    lobbies have highest encounter value, room co-occupation next,
+    public gathering higher than passing. Room memories and recent fun
+    should increase value. The implemented numerical model is an
+    experimental hypothesis, not empirically validated social
+    interaction, accessibility, crowd flow or animal behavior.</p>
+    <h2 id="mechanics">Mechanics</h2>
+    <p><code>buildNavigation(m)</code> constructs nodes and edges from
+    program rooms, modules, thresholds, circulation and hubs, lifts,
+    greenhouse, roof, balconies and gardens, entry and plaza, activity
+    islands and recreation. <code>makeOccupancy(m)</code> creates seeded
+    human and animal populations. Humans visit rooms, modules, public
+    destinations and rides. Dogs use public routes. The district has
+    exterior and roof wildlife, and a subset of live visitors use
+    dedicated bird flight and squirrel climbing routes in the atrium.
+    Birds take rounded routes that change heading and altitude between
+    railings, window bays and pipes. The routing checks the mast and
+    bridge envelopes. The mast-climbing squirrel alternates short
+    vertical stretches with diagonal runs fitted around the mast and
+    away from bridge bearings. Humans and dogs enter and leave via the
+    plaza. Lift passengers approach the fitted door, wait in arrival
+    order, board the car and leave at the requested landing. A
+    continuous group of lift edges makes one trip. Explore animates the
+    matching cab and doors and gives the viewer access after the current
+    passenger's trip. Dwell, destination choice, pathfinding, room and
+    program memory, and temporary attraction toward feasible hubs drive
+    movement. Wheelchair geometry and speeds do not constitute
+    accessibility verification.</p>
+    <p>Default seed 606; 36 human visitors; live study speed 3×; fixed
+    simulation increments 0.25 s, score sample each simulated second.
+    <code>advanceScored</code> integrates both. Web Explore advances the
+    live occupancy in real time so its building visitors walk at normal
+    pace. Visual toggles don't change population counts. Building
+    changes restart the live simulation. Simulation continues in
+    rationale view unless paused.</p>
+    <p>A furnished shared lobby connects its two programme rooms and
+    routes the local corridor through both arches. Room footprints and
+    corridor strips swap sides at the approaches. The corridor openings
+    set the direction of the aisle and its furniture. On two-band floors
+    both openings at each end meet at the same arch. The programme doors
+    share these end approaches, and casework fills the space behind the
+    seats. Any dock threshold taken by a façade-facing room is reserved,
+    and the other docks stay on the public route. For Attract pairs the
+    solver can try a shorter lobby and alternate room packings. It keeps
+    the aisle width and room minimums and counts lobby area as
+    circulation. It can trade one module for an additional
+    through-lobby, or try a second when no lobby fits. Encounters in the
+    furnished space retain the shared-lobby weight. The planner tries to
+    connect one full shared lobby to a nearby lift core or bridge end. A
+    direct corridor return can link the approach to that junction, and
+    the lobby keeps the same dwell and encounter rules as other shared
+    lobbies. Shared program lobbies come from Attract pairs.</p>
+    <p>The crane installation stages, unloaded travel and Caterpillar
+    motion preview use a fixed module inventory. The ride preview runs
+    independently of the occupancy trial. For the elevated runway, the
+    public network extends the two lobby walks past the track to the
+    outer forecourts. Walking and gathering there use the existing
+    public-space weights.</p>
+    <p>At occupied docks the route follows the center of the rendered
+    sill from the outer corridor to the module or public deck. The route
+    uses the same finished floor level as the threshold.</p>
+    <p>Core room routes use the same fitted doorway as the rendered room
+    partition. Shared lobby rooms keep their side-door approaches, and
+    the fitted care commons can also open onto its corridor. Saved
+    trials from before this routing correction remain in the log. Their
+    scores are only compared with trials using the same routing
+    method.</p>
+    <p>When West Village is linked, live visitors enter along the
+    modeled grade walks and use the available docks. Ground-level links
+    over the canal opening are removed. Comparison trials and
+    optimization use the same site-adapted layout and routes. The trial
+    signature includes the placement and site study inputs so
+    comparisons retain their site context.</p>
+    <p>In the live linked study, a building visitor can leave via a
+    fitted lobby landing, walk on the connected district routes and
+    return through a connected entrance. The same figure and mobility
+    aid carry across the change. The building count covers the
+    building's programme and approaches. The district count adds people
+    on these outings to the public walkers set by the Site slider,
+    including passers-by on the public atrium crossing. The two counts
+    include each person once. District outings sit outside the encounter
+    score and its time denominator. Independent trials and optimization
+    retain the original building arrival and departure cycle.</p>
+    <p>The visual district population distributes part of the Site
+    visitor budget to fitted seats and public canal trips. That
+    population also uses varying lateral positions and slows behind
+    other people on paths. The summer scenes show public electric boats
+    and paddlecraft. Winter scenes have walkers, skaters, skiers and
+    winter vehicles on clearance-checked runs. Ride passengers follow
+    their carriage. These are visual occupancy and travel studies, with
+    no individual queuing or boarding model. They are outside the
+    encounter calculation.</p>
+    <p>Figures use distance-based poses for the stance and swing phases
+    of each step. Their visual positions interpolate within the current
+    route segment between live simulation updates. The Explore renderer
+    draws one silhouette per visitor and fades a short trail based on
+    their travel. The encounter calculation still samples the original
+    simulation positions at fixed intervals.</p>
+    <p>Human and dog routes can enter either ground-floor lobby from the
+    public promenade and cross the biofiltration greenhouse on straight
+    approaches joined by a circular walk. Agents can take either side of
+    the swing mast. The crossing uses the same geometry as the modeled
+    paving. Encounters there use the existing greenhouse scoring
+    weights.</p>
+    <p>Live browser views fit dogs around nearby people and the pool
+    rims after sampling their routes. The displayed pose uses the length
+    of the dog's body, including its muzzle and tail. Studio dogs share
+    the walking visitors' local avoidance, and the encounter study uses
+    the original route samples and timing.</p>
+    <p>Ground-floor visitors can also take the fitted aisles between the
+    filtration pools, stop by the cushioned pool rims and return to the
+    crossing or perimeter. Each new link is tested against the buffered
+    pool footprints, the canal and stair approaches. The integrated
+    seating stays within the basin footprint. The separate bathing court
+    is included when switched on. Studio bakes these same links against
+    the rendered walking surfaces and records which links admit
+    wheelchairs in the simulation. Trial records distinguish the new
+    routing method and retain the existing greenhouse encounter
+    weights.</p>
+    <p>Optional upper-floor atrium bridges give agents a shortcut
+    between sectors of the same floor. The routes connect both ends to
+    the outer corridor, use the existing corridor weights and
+    participate in shortest-path routing. Where a down-stair can meet
+    clear landings, it connects the bridge approach to the level below.
+    It uses the same stair restriction as the swing boarding route.
+    Optional bridge seating fits in inward-facing groups alongside
+    existing paths. A short spur connects the corridor to each group’s
+    center, then leads to the open front of each capsule. Passing routes
+    and the corridor encounter weight continue to apply. Trials record
+    the seating setting and fitted cluster count alongside the bridges,
+    stairs and shared lobbies. Stairs above the glazing connect the
+    public roof to the swing platform at the ridge. Simulated visitors
+    who use wheelchairs stay on routes without stairs.</p>
+    <p>Climb: ascend then descend to base, completion records fun; wall
+    max 19.8 m. Slide: direct upper/lower IR landings, travel along
+    swept path, recreation memory. Swing: <code>SWING_CYCLE</code>,
+    <code>swingPose</code>, <code>buildSwing</code>,
+    <code>advanceRide</code> follow a 136 s cycle (18 boarding, 22
+    ascend, 60 cruise, 26 descend, 10 unload) with up to 18 paired
+    gondolas, a modeled 40 km/h cruise and a 12 m reference radius.
+    Chain angle is quasi-static and speed-dependent. Visitors queue at
+    the roof-level platform, ride seated and unload at the same
+    platform. The live web animation uses elapsed display time and
+    limits slow frames to less than half a gondola spacing to keep the
+    direction legible. Live boarding follows the displayed pose, and
+    independent trials follow simulation time. The cycle offset starts
+    at cruise. The 60 s top dwell is user-defined.</p>
+    <h2 id="score-definition-checked-in-source">Score definition
+    (checked in source)</h2>
+    <p><code>scoreSample(s,dt)</code> checks active pair distance ≤ 2.5
+    m and compatible zones: same floor, same zone or connected eligible
+    adjacent like-category cells (corridor/plaza/roof/garden/greenhouse,
+    excluding lift edges). Transit without an eligible zone does not
+    score. Pair encounter is fresh if last eligible contact was &gt;8 s
+    ago. Each continuous encounter has ≤15 credited seconds. Counts and
+    bonuses tracked; different human/non-human and different-kind
+    encounters distinguished. The multiplier uses different agent kinds.
+    Time denominator includes all active human and non-human agents.
+    Editable base weights per ten credited seconds:</p>
+    <table>
+    <thead>
+    <tr class="header">
+    <th>Context</th>
+    <th style="text-align: right;">Default</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr class="odd">
+    <td>Shared lobby</td>
+    <td style="text-align: right;">5</td>
+    </tr>
+    <tr class="even">
+    <td>Room/module/retail and slide landing</td>
+    <td style="text-align: right;">3</td>
+    </tr>
+    <tr class="odd">
+    <td>Garden/gazebo/outdoor</td>
+    <td style="text-align: right;">2.5</td>
+    </tr>
+    <tr class="even">
+    <td>Plaza/entry/lobby</td>
+    <td style="text-align: right;">2.5</td>
+    </tr>
+    <tr class="odd">
+    <td>Balcony</td>
+    <td style="text-align: right;">2.5</td>
+    </tr>
+    <tr class="even">
+    <td>Greenhouse</td>
+    <td style="text-align: right;">2.5</td>
+    </tr>
+    <tr class="odd">
+    <td>Ride / swing / climbing destination</td>
+    <td style="text-align: right;">2.5</td>
+    </tr>
+    <tr class="even">
+    <td>Roof</td>
+    <td style="text-align: right;">2</td>
+    </tr>
+    <tr class="odd">
+    <td>Corridor/lift link</td>
+    <td style="text-align: right;">0.5</td>
+    </tr>
+    </tbody>
+    </table>
+    <p>Points = base weight × credited seconds/10 × applicable
+    multipliers. Different remembered rooms (both non-null) ×1.5;
+    different remembered programs (both non-null) ×1.2; different kinds
+    ×1.3; either agent completed fun within 90 simulated seconds ×1.4.
+    Example: ten seconds of a shared lobby encounter with different
+    prior rooms/programs and recent fun = 5 × 1.5 × 1.2 × 1.4 = 12.6
+    points. Normalized rate = total weighted points × 100 /
+    active-agent-minutes. Not a percentage or capped score. Live
+    dashboard warms up before displaying the rate. Treat as modeled
+    co-presence, not proof conversations occurred.</p>
+    <h2 id="compare">Compare</h2>
+    <p><strong>Run Pollination Trial</strong> opens the trial log and
+    advances five simulated minutes as fast as the browser can compute
+    them. It uses an independent population while the live simulation
+    continues at its selected speed. The oldest retained entry shows the
+    baseline. Later entries show changed settings first, followed by
+    differences in the generated layout and encounters. Each row
+    highlights its new value. Score differences are displayed when the
+    seed, visitor count, and scoring weights and multipliers match. A
+    change of at least 10% and 5 points is flagged as major. The
+    five-point minimum also applies when the prior score is zero. These
+    labels describe the size of an individual result. Change one
+    variable at a time and repeat across seeds to assess consistency.
+    The eight most recent trials are saved locally and included in JSON
+    exports with their model thumbnails.</p>
+    <p><strong>Optimize layout</strong> tests up to eight alternative
+    placements for the existing modules. It keeps the core rooms,
+    program areas, module counts, visitor count, scoring weights, and
+    topology rules fixed. Candidates must preserve manual module
+    assignments and meet the Firehall and same-floor Repel rules. It
+    ranks placements by their average score over three five-minute
+    trials using the same simulation seeds for every candidate. The
+    search previews the best sampled layout if it improves on the
+    current one. <strong>Apply layout</strong> runs a fast trial on the
+    applied layout and saves the result in the trial log.</p>
+    <p><strong>Optimize allocation</strong> compares up to eight built
+    core-to-module splits. It exchanges one to three 81 m² modules
+    between programs and moves a shared core partition to transfer
+    exactly the same area in the opposite direction. This keeps each
+    program’s total floor area, the building’s enclosed area, and the
+    total module count fixed. Candidates honor room minimums, reserved
+    docks, manual assignments, Firehall stacking, and same-floor Repel.
+    The search uses the same matched trials as Optimize layout. The
+    preview shows the core share for each affected program.
+    <strong>Apply allocation</strong> saves the exchange and runs a
+    pollination trial. Changing a core-share preference or generating a
+    new variation clears the exchanges.</p>
+    <h2 id="known-limitations">Known limitations</h2>
+    <p>Heuristic topology and room connectivity, schematic ride loading
+    and elevator use, no validated pedestrian accessibility, wildlife
+    ethology, crowd capacity or ride safety. Score threshold and weights
+    selected by AI to operationalize student priorities, not calibrated
+    by data. Need sensitivity analysis and real-world evidence for any
+    performance claim. Current code is authority if docs and
+    implementation diverge; reconcile openly rather than silently
+    changing model.</p>
+    <h2 id="connected-firehall">Connected Firehall</h2>
+    <p>At a linked site, the marine workshop opens directly onto the
+    ground-floor ring corridor. Staff can reach Firehall modules through
+    the same dock and lift network used elsewhere in the core. The
+    workshop is outside the simulated public destination pool.</p>
+    <p>On open water, a schematic manoeuvre cycles through the fitted
+    slips. An amber beacon flashes about six seconds before the fireboat
+    moves. The sectional door rolls up its tracks and stays raised while
+    the craft leaves and returns along the same launch lane. The boats
+    remain on cradles in winter, and the beacons stay idle. The
+    manoeuvre follows the site's motion setting and leaves the visitor
+    simulation and its scoring alone.</p>
+    <p>The Marine Firehall presentation fits an eastbound route using
+    the full hull footprint plus an allowance for the fenders and
+    motion. It checks the atrium landing and stairs, outdoor docks,
+    moored boats and the transport float envelope. Public boat circuits
+    and Studio rental trips fit around that route. The boat waits for
+    the door and holds a straight course until its stern clears. The
+    turn shows roll, running trim and a short wake. The red and white
+    light bar flashes during the departure. Its timing and motion are
+    visual study assumptions.</p>
+  </main>
+</div>
+</body>
+</html>

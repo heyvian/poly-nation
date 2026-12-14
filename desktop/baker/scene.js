@@ -598,6 +598,7 @@ async function bakeDesktopProject() {
       winter:conditions.winter, day:conditions.date, time:conditions.clock,
       weather:{...exportSiteWeather(mesh),...(district && {terrainDatum:plan.terrain.datum})},
       ...(soundscape && {soundscape}),
+      ...(live && mesh.studioGrass?.length && {grassRoots:mesh.studioGrass}),
       lift:stops.map(stop=>Object.fromEntries(Object.entries(stop).filter(([key])=>key!=='bank').concat([['bank',stop.bank.id],['base',stop.bank.base]]))),
       liftLights:mesh.groups.filter(group=>group.layer==='Assembly_Core_Lift_Cab').map(({name,pick})=>({
         binding:'Assembly_Core_Lift_Cab/'+name, position:point(pick.liftCabLight)

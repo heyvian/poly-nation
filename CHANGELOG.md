@@ -1,5 +1,12 @@
 # Changelog
 
+## Shared presentation settings and design record
+
+- Share the latest presentation views between Studio and the web. Studio saves publish to GitHub with a recoverable history.
+- Match the sound to each saved camera, vary intermittent cues and show the current Sound switch state.
+- Add subtle 3D grass to nearby summer lawns in Studio.
+- Open the design record into an illustrated timeline, with a section sidebar and styled source pages.
+
 ## Presentation and waterfront details
 
 - Sweep the seasonal split over the same visitors as the splash court becomes a rink and the bicycle becomes a ski-bike. Stage a seated couple, checkers and passersby in the shared lobby.

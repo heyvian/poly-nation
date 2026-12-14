@@ -283,27 +283,40 @@ function initRationalePresentation(root, inputs) {
     winterPane = root.querySelector('#drWinterPane'), winterCanvas = root.querySelector('#drWinterCanvas'),
     seasonTags = root.querySelector('#drSeasonTags'), adjust = root.querySelector('#drAdjustSplit'),
     splitControls = root.querySelector('#drSplitControls'), splitPosition = root.querySelector('#drSplitPosition'),
-    splitAngle = root.querySelector('#drSplitAngle'),
+    splitAngle = root.querySelector('#drSplitAngle'), splitAuto = root.querySelector('#drSplitAuto'),
     reduce = matchMedia('(prefers-reduced-motion: reduce)'),
     camera = { az:-.94,el:.65,zoom:1,pan:0,panX:0,fov:52 };
   let context, renderer, fallback, scene, source, key, lightKey, site, views = [], current, slideId,
     request = 0, flight = 0, travel, lastFrame, active = false, savedCamera,
-    looks = {}, published = {slides:{}}, settingsReady = false, winter, rideStarted = 0, dockShapes;
+    looks = {}, published = {slides:{}}, settingsReady = false, winter, rideStarted = 0, dockShapes,
+    splitFrame = 0, splitStart = 0, visibleSplit = .5;
   const settings = name => fetch(`assets/rationale/presentation-${name}.json`,{cache:'no-cache'})
     .then(response=>response.ok ? response.json() : null).catch(()=>null);
   const loadDockShapes = fetch('assets/rationale/dock-study.json').then(response=>response.ok ? response.json() : null).catch(()=>null);
-  Promise.all([settings('looks'),settings('views'),loadDockShapes]).then(([defaults,exported,shapes])=>{
-    looks = defaults ?? {};
-    dockShapes = shapes;
-    if (exported?.schemaVersion === 1 && exported.slides && typeof exported.slides === 'object') {
+  let refreshSettings;
+  function readLiveSettings() {
+    if (refreshSettings) return refreshSettings;
+    refreshSettings = loadSharedPresentation().then(exported => {
+      if (!exported || JSON.stringify(exported) === JSON.stringify(published)) return;
+      const previousScene = scene;
       published = exported;
       root.dispatchEvent(new CustomEvent('presentation-order',{detail:exported.order}));
-      if (Number.isFinite(exported.seasonSplit?.position)) splitPosition.value = exported.seasonSplit.position*100;
-      if (Number.isFinite(exported.seasonSplit?.angle)) splitAngle.value = exported.seasonSplit.angle;
-    }
+      splitPosition.value = Number.isFinite(exported.seasonSplit?.position) ? exported.seasonSplit.position*100 : 50;
+      splitAngle.value = Number.isFinite(exported.seasonSplit?.angle) ? exported.seasonSplit.angle : 0;
+      splitAuto.checked = exported.seasonSplit?.automatic ?? !reduce.matches;
+      startSplit();
+      if (previousScene && isVisible() && slideId) chooseTopic(slideId,false);
+    }).finally(()=> { refreshSettings = null; });
+    return refreshSettings;
+  }
+  Promise.all([settings('looks'),readLiveSettings(),loadDockShapes]).then(([defaults,,shapes])=>{
+    looks = defaults ?? {};
+    dockShapes = shapes;
     settingsReady = true;
     schedule();
   });
+  window.addEventListener('focus',()=> { if (active) readLiveSettings(); });
+  setInterval(()=> { if (active && !document.hidden) readLiveSettings(); },30000);
   const isVisible = ()=>active && !root.hidden;
   const aspect = ()=>Math.max(.1,canvas.clientWidth/Math.max(1,canvas.clientHeight));
 
@@ -322,8 +335,8 @@ function initRationalePresentation(root, inputs) {
     } else if (seated) {
       Object.assign(view,rideView(elapsed));
     }
-    webSound.listen(scene,view,canvas,{riding:Boolean(rideStarted),rides:rideStarted || scene.motion?.firehallCue ? true : undefined,
-      seasonMix:winter ? 1-splitPosition.valueAsNumber/100 : null});
+    webSound.listen(scene,view,canvas,{slide:slideId,riding:Boolean(rideStarted),rides:rideStarted || scene.motion?.firehallCue ? true : undefined,
+      seasonMix:winter ? 1-visibleSplit : null});
     if (renderer) {
       updateSwingCompanions(mesh,context,renderer,seated ? 0 : undefined,elapsed);
       paintWebGL(canvas,context,renderer,view,canvas,winter ? .80 : undefined);
@@ -335,7 +348,6 @@ function initRationalePresentation(root, inputs) {
         const zoom = half/baseViewHalf(winter.scene.mesh,camera,aspect());
         paintSoftware(winter.scene.mesh,winter.fallback,{...camera,zoom},winterCanvas,1);
       }
-      frameSplit();
     }
     if (!current?.mark || travel) { marker.hidden = true; return; }
     const delta = sub(current.target,target), depth = distance-dot(delta,back),
@@ -365,16 +377,35 @@ function initRationalePresentation(root, inputs) {
     return {eye,basis:{back:rear,right,up:unit(cross(rear,right))}};
   }
 
-  function frameSplit() {
-    const position = splitPosition.valueAsNumber, reach = Math.tan(splitAngle.valueAsNumber*Math.PI/180)*50/aspect(),
-      top = position-reach, bottom = position+reach;
+  function frameSplit(now = performance.now()) {
+    const reach = Math.tan(splitAngle.valueAsNumber*Math.PI/180)*50/aspect();
+    let position = splitPosition.valueAsNumber;
+    if (splitAuto.checked) {
+      const phase = (now-splitStart)/1000 % 24.4, t = Math.min(1,(phase%12.2)/11),
+        eased = t*t*(3-2*t), overrun = Math.abs(reach)+1.2;
+      position = 100+overrun-(100+2*overrun)*(phase < 12.2 ? eased : 1-eased);
+    }
+    visibleSplit = clamp(position/100,0,1);
+    const top = position-reach, bottom = position+reach;
     const summerClip = `polygon(0 0, ${top}% 0, ${bottom}% 100%, 0 100%)`;
     canvas.style.clipPath = summerClip;
     if (fallback) fallback.canvas.style.clipPath = summerClip;
     winterPane.style.clipPath = `polygon(${top}% 0, 100% 0, 100% 100%, ${bottom}% 100%)`;
   }
 
+  function startSplit() {
+    cancelAnimationFrame(splitFrame);
+    if (!winter) return;
+    splitStart = performance.now();
+    const animate = now => {
+      frameSplit(now);
+      if (splitAuto.checked) splitFrame = requestAnimationFrame(animate);
+    };
+    animate(splitStart);
+  }
+
   function releaseWinter() {
+    cancelAnimationFrame(splitFrame);
     if (winter) releaseModelRenderer(winterCanvas,winter.context,winter.renderer,winter.fallback);
     winter = null;
     adjust.hidden = splitControls.hidden = winterPane.hidden = seasonTags.hidden = true;
@@ -420,6 +451,7 @@ function initRationalePresentation(root, inputs) {
         prepareCompanionMotion(winterScene.mesh,winterScene.placed,gl,winterRenderer,winterScene.cut,winterScene.district);
         adjust.hidden = winterPane.hidden = seasonTags.hidden = false;
         light(winterScene,winterConditions);
+        startSplit();
       } else if (relight) {
         light(winter.scene,winterConditions);
       }
@@ -670,6 +702,7 @@ function initRationalePresentation(root, inputs) {
     toggle.setAttribute('aria-pressed','true');
     toggle.textContent = 'Exit presentation';
     conditionsLabel.textContent = 'Preparing the current project…';
+    readLiveSettings();
     schedule();
   }
   toggle.addEventListener('click',()=>active ? close() : open());
@@ -677,9 +710,14 @@ function initRationalePresentation(root, inputs) {
   root.querySelector('#drLiveReframe').onclick = ()=>frame(chooser.selectedIndex);
   root.querySelector('#drClosingExit').onclick = ()=>{ close(); toggle.focus(); };
   adjust.onclick = ()=>{ splitControls.hidden = !splitControls.hidden; };
-  splitPosition.oninput = splitAngle.oninput = frameSplit;
+  splitPosition.oninput = ()=>{ splitAuto.checked = false; startSplit(); };
+  splitAngle.oninput = ()=>frameSplit();
+  splitAuto.onchange = startSplit;
   root.querySelector('#drSplitReset').onclick = ()=>{
-    splitPosition.value = 50; splitAngle.value = 0; frameSplit();
+    splitPosition.value = 50;
+    splitAngle.value = 0;
+    splitAuto.checked = !reduce.matches;
+    startSplit();
   };
   root.addEventListener('keydown',event=>{
     if (event.key === 'Escape' && isVisible() && !event.target.closest('dialog')) {
@@ -694,6 +732,7 @@ function initRationalePresentation(root, inputs) {
     present();
   },buttons:{},panLimit:WEST_VILLAGE_PLAN.terrainSize,minimumFrameHeight:1.5,zoomToPointer:true});
   new ResizeObserver(()=>{
+    if (winter) frameSplit();
     if (!travel) present();
   }).observe(canvas);
   for (const name of ['west-village-change','west-village-light','west-village-weather'])

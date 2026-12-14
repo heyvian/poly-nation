@@ -99,7 +99,7 @@ var update_version: Label
 var appearance_box: VBoxContainer
 var quality_picker: OptionButton
 var frame_limit_picker: OptionButton
-var sound_buttons: Array[Button] = []
+var sound_buttons: Array[CheckButton] = []
 var mode: String = "Model"
 
 func set_crit_desk_ready(enabled: bool, failed: bool) -> void:
@@ -115,15 +115,19 @@ func button(text: String, action: Callable) -> Button:
 	item.pressed.connect(action)
 	return item
 
-func sound_button() -> Button:
-	var item := button("Sound on",func(): sound_requested.emit())
-	item.tooltip_text = "Toggle the spatial soundscape (M)."
+func sound_button() -> CheckButton:
+	var item := CheckButton.new()
+	item.text = "Sound"
+	item.accessibility_name = "Sound"
+	item.custom_minimum_size.y = 39
+	item.toggled.connect(func(_enabled: bool): sound_requested.emit())
+	item.tooltip_text = "Turn spatial audio on or off (M)."
 	sound_buttons.append(item)
 	return item
 
 func set_sound(enabled: bool) -> void:
 	for item in sound_buttons:
-		item.text = "Sound on" if enabled else "Sound off"
+		item.set_pressed_no_signal(enabled)
 
 func label(text: String, font: int = 14, color: Color = Color("#596a61")) -> Label:
 	var item := Label.new()

@@ -4,6 +4,14 @@ const SiteMotion = preload("res://site_motion.gd")
 const DISTANT_BUS := &"Site ambience distant"
 const OCCLUDED_BUS := &"Site ambience interior"
 const MASTER_LEVEL := .76
+const PRESENTATION_INTERVALS := {
+	"crowd":[7.0,18.0], "district":[12.0,28.0], "daycare":[16.0,35.0], "line":[10.0,23.0],
+	"ride":[2.0,6.0], "chain":[4.0,12.0], "wake":[2.6,6.4]
+}
+const LOCAL_FOLEY := {
+	"table":{"gain":.29,"near":1.0,"far":7.0,"zone":"interior","category":"people","interval":[5.3,13.4]},
+	"skate":{"gain":.36,"near":2.0,"far":25.0,"zone":"outdoor","category":"people","interval":[2.2,6.9]}
+}
 
 var enabled := true
 var listener := AudioListener3D.new()
@@ -12,6 +20,8 @@ var shores: Dictionary = {}
 var voices: Dictionary = {}
 var calls: Dictionary = {}
 var samples: Dictionary = {}
+var profiles: Dictionary = {}
+var variants: Dictionary = {}
 var assets_path := ""
 var clock := 0.0
 var next_update := 0.0
@@ -26,6 +36,10 @@ func _ready() -> void:
 	assets_path = OS.get_executable_path().get_base_dir().path_join("generator/assets/sounds")
 	if not DirAccess.dir_exists_absolute(assets_path):
 		assets_path = ProjectSettings.globalize_path("res://").path_join("../../assets/sounds").simplify_path()
+	var profile_file := preload("res://presentation_graphics.gd").asset_file("assets/rationale/presentation-audio.json")
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(profile_file))
+	if parsed is Dictionary:
+		profiles = parsed
 	foot = AudioStreamPlayer.new()
 	foot.max_polyphony = 2
 	add_child(foot)
@@ -46,6 +60,7 @@ func silence() -> void:
 	for id in voices.keys():
 		_remove(id)
 	calls.clear()
+	variants.clear()
 	foot.stop()
 	step_distance = 0.0
 
@@ -55,16 +70,22 @@ func _remove(id: String) -> void:
 	player.queue_free()
 	voices.erase(id)
 
-func _stream(kind: String, looping: bool) -> AudioStreamMP3:
+func _stream(kind: String, looping: bool, voice_id := "") -> AudioStreamMP3:
 	var asset: String = layout.get("samples",{}).get(kind,kind)
-	if not samples.has(asset):
+	if LOCAL_FOLEY.has(kind):
+		var previous := int(variants.get(voice_id,-1))
+		var choice := randi_range(0,2) if previous < 0 else (previous+randi_range(1,2))%3
+		variants[voice_id] = choice
+		asset = "%s-%d" % [kind,choice+1]
+	var key := asset+str(looping)
+	if not samples.has(key):
 		var path := assets_path.path_join(asset+".mp3")
 		var stream := AudioStreamMP3.new()
 		if FileAccess.file_exists(path):
 			stream.data = FileAccess.get_file_as_bytes(path)
 			stream.loop = looping
-		samples[asset] = stream if not stream.data.is_empty() else null
-	return samples[asset]
+		samples[key] = stream if not stream.data.is_empty() else null
+	return samples[key]
 
 func _bind(next: Dictionary) -> void:
 	if is_same(layout,next):
@@ -166,6 +187,13 @@ func update(delta: float, view: Transform3D, scene: Dictionary, motion, populati
 		for i in layout.daycare.size():
 			var member := daycare_sample(layout.daycare[i],population.time,2)
 			_add(sources,"daycare-line/"+str(i),"line",member.point+Vector3.UP*.86,1.0 if member.walking else .50)
+		var activities = population.public_activities
+		if environment.get("slide") == "dr08" and not activities.lobby.is_empty() and is_instance_valid(activities.lobby_props):
+			_add(sources,"shared-lobby-game","table",activities.lobby_props.global_position)
+		if winter_mix > .05 and environment.get("slide") == "drParcel4" and not activities.comparison_courts.is_empty():
+			var court = activities.court_play
+			if is_instance_valid(court.root) and court.root.visible:
+				_add(sources,"practice-ice-blades","skate",court.court.origin,winter_mix)
 	if environment.get("wildlife",false):
 		for i in population.actors.size():
 			var actor: Dictionary = population.actors[i]
@@ -174,14 +202,18 @@ func update(delta: float, view: Transform3D, scene: Dictionary, motion, populati
 				_add(sources,"animal/%s/%d" % [kind,i],kind,actor.get("audio_position",Vector3.INF))
 	for source: Dictionary in layout.get("boats",[]):
 		var public_launch: bool = source.get("publicLaunch",false)
+		var response_clip: Dictionary = motion.tracks.get(source.binding,{}).get("response",{})
+		var response_clock := float(environment.get("response_time",-1.0))
+		var responding := not response_clip.is_empty() and response_clock > 4.2 and response_clock < float(response_clip.duration)
 		if (public_launch and environment.get("people",false) and winter_mix<1.0
 				or motion.departures.has(source.binding)
-				or environment.get("response",false) and source.binding=="fireboat-0"):
+				or responding):
 			var p: Vector3 = motion.transform_for(source.binding)*SiteMotion.point(source.point)
 			_add(sources,"wake/"+source.binding,"wake",p,.37*(1.0-winter_mix) if public_launch else .75)
 	var selection: Array = []
+	var mix: Dictionary = profiles.get(str(environment.get("slide","")),{}).get("mix",{})
 	for source: Dictionary in sources:
-		var levels := _levels(source,eye,inside,winter,environment)
+		var levels := _levels(source,eye,inside,winter,environment,mix)
 		if not levels.is_empty():
 			selection.append(levels)
 	selection.sort_custom(func(a: Dictionary,b: Dictionary): return a.gain>b.gain)
@@ -192,7 +224,7 @@ func update(delta: float, view: Transform3D, scene: Dictionary, motion, populati
 		var kind: String = entry.kind
 		if entry.interval is Array:
 			if not calls.has(entry.id):
-				calls[entry.id] = clock+randf_range(1.0,7.0)
+				calls[entry.id] = clock+randf_range(.15,2.7) if kind in ["ride","wake","table"] else clock+randf_range(1.0,7.0)
 			elif voices.has(entry.id):
 				_voice(entry,false)
 			elif clock>=float(calls[entry.id]) and wildlife_count<3:
@@ -215,12 +247,17 @@ func update(delta: float, view: Transform3D, scene: Dictionary, motion, populati
 		if (record.loop and age>1.1) or (not record.loop and not player.playing):
 			_remove(id)
 			continue
-		var target := 0.00005 if record.loop and age>.22 else float(record.gain)
+		var target := 0.00005 if age>.22 else float(record.gain)
+		if record.loop:
+			var seed := float(id.hash()%1021)
+			target *= .87+.08*sin(clock*.37+seed)+.045*sin(clock*.73-seed)
 		var current := db_to_linear(player.volume_db)
 		player.volume_db = linear_to_db(lerpf(current,target,.48))
 
-func _levels(source: Dictionary, eye: Vector3, inside: bool, winter: bool, environment: Dictionary) -> Dictionary:
-	var cue: Dictionary = layout.settings[source.kind]
+func _levels(source: Dictionary, eye: Vector3, inside: bool, winter: bool, environment: Dictionary, mix: Dictionary) -> Dictionary:
+	var cue: Dictionary = LOCAL_FOLEY.get(source.kind,layout.settings.get(source.kind,{}))
+	if cue.is_empty():
+		return {}
 	var category: String = cue.get("category","")
 	var blend := float(environment.get("season_mix",-1.0))
 	var winter_mix := blend if blend>=0.0 else float(winter)
@@ -240,17 +277,21 @@ func _levels(source: Dictionary, eye: Vector3, inside: bool, winter: bool, envir
 	var seasonal := (pow(1.0-winter_mix,1.3) if source.kind=="spray"
 		else lerpf(1.0,float({"river":.69,"canal":.22,"district":.72,"bird":.49}.get(source.kind,1.0)),winter_mix))
 	var gain := float(cue.gain)*pow(1.0-t,2.4)*seasonal*(.28 if through else .57 if floor_gap else 1.0)*float(source.level)
+	gain *= float(mix.get(source.kind,1.0))
 	if gain<=.003:
 		return {}
 	var diffuse: bool = cue.get("diffuse",false) or source.kind=="district" and t>.28
 	var bus := OCCLUDED_BUS if through else DISTANT_BUS if floor_gap or t>.43 or diffuse and source.kind=="district" else &"Master"
+	var interval: Variant = cue.get("interval")
+	if interval == null and not mix.is_empty():
+		interval = PRESENTATION_INTERVALS.get(source.kind)
 	return {"id":source.id,"kind":source.kind,"position":eye if diffuse else p,
-		"gain":gain*MASTER_LEVEL,"interval":cue.get("interval"),"bus":bus,"diffuse":diffuse}
+		"gain":gain*MASTER_LEVEL,"interval":interval,"bus":bus,"diffuse":diffuse}
 
 func _voice(entry: Dictionary, looping: bool) -> void:
 	var id: String = entry.id
 	if not voices.has(id):
-		var stream := _stream(entry.kind,looping)
+		var stream := _stream(entry.kind,looping,id)
 		if stream==null:
 			return
 		var player := AudioStreamPlayer3D.new()
@@ -258,6 +299,7 @@ func _voice(entry: Dictionary, looping: bool) -> void:
 		player.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED
 		player.panning_strength = 0.0 if entry.diffuse else 1.0
 		player.volume_db = -72.0 if looping else linear_to_db(entry.gain)
+		player.pitch_scale = randf_range(.96,1.04) if looping else randf_range(.89,1.10)
 		player.stream = stream
 		add_child(player)
 		player.global_position = entry.position

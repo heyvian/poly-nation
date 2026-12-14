@@ -4,12 +4,16 @@ const webSound = (() => {
   const controls = [...document.querySelectorAll('[data-scene-sound]')], storage = 'poly-nation-sound-enabled',
     buffers = new Map(), voices = new Map(), calls = new Map();
   let context, master, frame, interval, enabled = false, stride = 0, lastStep = -Infinity,
-    lastMove = -Infinity, generation = 0;
+    lastMove = -Infinity, generation = 0, profiles = {};
+  const presentationIntervals = {crowd:[7,18],district:[12,28],daycare:[16,35],line:[10,23],
+    ride:[2,6],chain:[4,12],wake:[2.6,6.4]};
+  fetch('assets/rationale/presentation-audio.json').then(response=>response.ok ? response.json() : {})
+    .then(value=>{ profiles = value; }).catch(()=>{});
 
   function setLabels(label) {
     for (const control of controls) {
-      control.textContent = label ?? (enabled ? 'Sound on' : 'Sound off');
-      control.setAttribute('aria-pressed',String(enabled));
+      control.querySelector('.scene-sound-state').textContent = label ?? (enabled ? 'On' : 'Off');
+      control.setAttribute('aria-checked',String(enabled));
     }
   }
 
@@ -53,7 +57,7 @@ const webSound = (() => {
       try { localStorage.setItem(storage,'1'); } catch {}
       syncMixing();
       mix();
-    } catch { setLabels('Sound unavailable'); }
+    } catch { setLabels('Unavailable'); }
   }
 
   for (const control of controls) control.addEventListener('click',()=>toggle(!enabled));
@@ -88,15 +92,19 @@ const webSound = (() => {
         const source = voice.source = context.createBufferSource();
         source.buffer = audio;
         source.loop = loop;
+        source.playbackRate.value = loop ? .96+Math.random()*.08 : .89+Math.random()*.21;
         source.connect(f);
         source.onended = () => discard(key,voice);
         source.start(0,loop ? Math.random()*audio.duration : 0);
+        voice.fadeAt = loop ? Infinity : context.currentTime+Math.max(.1,audio.duration/source.playbackRate.value-.26);
       });
     }
     const time = context.currentTime, {listener,right} = frame,
       pan = levels.diffuse ? 0 : clamp(dot(sub(position,listener),right)/Math.max(3,audioDistance(position,listener)),-1,1)*.88;
     voice.seen = time;
-    voice.g.gain.setTargetAtTime(levels.gain,time,.12);
+    const phase = (key.charCodeAt(0)+key.length)*.31;
+    const volume = loop ? levels.gain*(.87+.08*Math.sin(time*.37+phase)+.045*Math.sin(time*.73-phase)) : levels.gain;
+    voice.g.gain.setTargetAtTime(time>=voice.fadeAt ? 0 : volume,time,.12);
     voice.f.frequency.setTargetAtTime(levels.cutoff,time,.16);
     voice.p.pan.setTargetAtTime(pan,time,.13);
   }
@@ -133,7 +141,7 @@ const webSound = (() => {
       winter = conditions?.winter, blend = options.seasonMix ?? Number(Boolean(winter)),
       environment = { winter,seasonMix:blend, people:state.showPeople,wildlife:state.showAnimals,
         ride:options.rides ?? (document.getElementById('siteAnimateAttractions').checked || options.riding) },
-      sources = [...layout.sources], time = context.currentTime;
+      sources = [...layout.sources], time = context.currentTime, profile = profiles[options.slide]?.mix;
     for (const kind of ['river','canal']) {
       const p = audioNearest(listener,layout[kind]);
       if (p) sources.push({id:kind,kind,point:p});
@@ -176,22 +184,23 @@ const webSound = (() => {
           level:options.riding ? 1 : .73};
       }
       const levels = sceneAudioMix(positioned,layout,listener,environment);
+      if (levels && profile) levels.gain *= profile[positioned.kind] ?? 1;
       if (levels?.gain>.003) candidates.push({ source:positioned, levels });
     }
     candidates.sort((a,b)=>b.levels.gain-a.levels.gain);
     const counts = {};
     let wildlifeVoices = [...voices.values()].filter(voice => !voice.loop).length;
     for (const {source,levels} of candidates) {
-      const {id,kind,point} = source, info = SCENE_SOUNDS[kind];
-      if (info.interval) {
+      const {id,kind,point} = source, interval = SCENE_SOUNDS[kind].interval ?? (profile && presentationIntervals[kind]);
+      if (interval) {
         // Long independent intervals keep wildlife audible without turning the atrium into a chorus.
         const next = calls.get(id);
         if (voices.has(id)) cueVoice(id,kind,point,levels,false);
         else if (next != null && time>=next && wildlifeVoices<3) {
           cueVoice(id,kind,point,levels,false);
           wildlifeVoices++;
-          calls.set(id,time+info.interval[0]+Math.random()*(info.interval[1]-info.interval[0]));
-        } else if (next == null) calls.set(id,time+1+Math.random()*6);
+          calls.set(id,time+interval[0]+Math.random()*(interval[1]-interval[0]));
+        } else if (next == null) calls.set(id,time+(kind==='ride' || kind==='wake' ? .15+Math.random()*2.5 : 1+Math.random()*6));
         continue;
       }
       counts[kind] = (counts[kind] ?? 0)+1;
@@ -200,7 +209,7 @@ const webSound = (() => {
       cueVoice(id,kind,point,levels,true);
     }
     for (const [key,voice] of voices) {
-      if (!voice.loop || time-voice.seen<.22) continue;
+      if (time-voice.seen<.22) continue;
       if (time-voice.seen>1.1) discard(key,voice);
       else voice.g.gain.setTargetAtTime(0,time,.15);
     }

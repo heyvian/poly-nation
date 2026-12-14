@@ -1,17 +1,29 @@
 'use strict';
 
-const chapters = [...document.querySelectorAll('.dr-record-stage:has(.dr-decision-entry)')];
+const chapters = [...document.querySelectorAll('#drDecisionChapters .dr-record-stage')];
 const entries = chapters.flatMap(chapter => [...chapter.querySelectorAll('.dr-decision-entry')]);
 const search = document.querySelector('#drDecisionSearch');
-const toggle = document.querySelector('#drExpandDecisions');
 const count = document.querySelector('#drDecisionCount');
+const links = [...document.querySelectorAll('.record-navigation a[href^="#"]')];
+const landmarks = links.map(link => ({link, section:document.getElementById(link.hash.slice(1))}))
+  .filter(item => item.section);
+let frame = 0;
 
-function updateToggle() {
-  const visible = entries.filter(entry => !entry.hidden);
-  const expanded = visible.length > 0 && visible.every(entry => entry.open);
-  toggle.textContent = expanded ? 'Collapse all decisions' : 'Expand all decisions';
-  toggle.setAttribute('aria-pressed', String(expanded));
-  toggle.disabled = visible.length === 0;
+function highlightChapter() {
+  frame = 0;
+  let current = landmarks[0];
+  for (const item of landmarks) {
+    if (item.section.offsetHeight && item.section.getBoundingClientRect().top <= 88 &&
+        item.section.offsetTop >= current.section.offsetTop) current = item;
+  }
+  for (const {link} of landmarks) {
+    if (link === current.link) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  }
+}
+
+function scheduleHighlight() {
+  if (!frame) frame = requestAnimationFrame(highlightChapter);
 }
 
 function filterDecisions() {
@@ -27,27 +39,21 @@ function filterDecisions() {
     chapter.hidden = items.every(entry => entry.hidden);
   }
   count.value = words.length ? `${matches} of ${entries.length} decisions` : `${entries.length} decisions`;
-  updateToggle();
+  scheduleHighlight();
 }
 
 function showLinkedDecision() {
   const entry = document.getElementById(location.hash.slice(1));
-  if (!entry?.matches('.dr-decision-entry')) return;
-  if (entry.hidden) {
-    search.value = '';
-    filterDecisions();
-  }
-  entry.open = true;
-  entry.scrollIntoView({block: 'start'});
+  if (!entry?.matches('.dr-decision-entry') || !entry.hidden) return;
+  search.value = '';
+  filterDecisions();
+  entry.scrollIntoView({block:'start'});
 }
 
+search.closest('.record-search').hidden = false;
 search.addEventListener('input', filterDecisions);
-toggle.addEventListener('click', () => {
-  const expand = toggle.getAttribute('aria-pressed') !== 'true';
-  entries.filter(entry => !entry.hidden).forEach(entry => { entry.open = expand; });
-  updateToggle();
-});
-for (const entry of entries) entry.addEventListener('toggle', updateToggle);
 window.addEventListener('hashchange', showLinkedDecision);
+window.addEventListener('scroll', scheduleHighlight, {passive:true});
+window.addEventListener('resize', scheduleHighlight);
 filterDecisions();
 showLinkedDecision();

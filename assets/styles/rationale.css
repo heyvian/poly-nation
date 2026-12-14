@@ -259,7 +259,7 @@
   .dr-live-footer output { flex: 1 1 130px; }
   .dr-split-controls { padding: 6px 12px; background: #eff3ed; }
   .dr-split-controls label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-  .dr-split-controls input { width: 90px; }
+  .dr-split-controls input[type="range"] { width: 90px; }
   .dr-winter-pane { position: absolute; inset: 0; pointer-events: none; }
   .dr-season-tags { position: absolute; inset: 10px 12px auto; display: flex; justify-content: space-between; pointer-events: none; }
   .dr-season-tags span { background: #1f352dee; color: white; padding: 4px 8px; border-radius: 4px; font-size: 12px; }
@@ -371,4 +371,20 @@
 }
 .dr-record-stage[hidden], .dr-decision-entry[hidden] {
   display: none;
+}
+
+[data-scene-sound] .scene-sound-state {
+  display: inline-block;
+  min-width: 2.1em;
+  text-align: center;
+  background: #e3e9e3;
+  color: #34483f;
+  border-radius: 1em;
+  font-size: .83em;
+  font-weight: 700;
+  padding: 0 .3em;
+}
+[data-scene-sound][aria-checked="true"] .scene-sound-state {
+  color: #fff;
+  background: #315f4e;
 }

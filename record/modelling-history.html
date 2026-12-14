@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Modelling history | Poly Nation</title>
+<link rel="icon" href="../favicon.png">
+<link rel="stylesheet" href="../assets/styles/design-record.css">
+</head>
+<body class="record">
+<a class="record-skip" href="#content">Skip to the text</a>
+<header class="record-masthead">
+  <a class="record-wordmark" href="../index.html">Poly Nation</a>
+  <a href="../Design_Record.html#recordSources">Back to the illustrated record</a>
+</header>
+<div class="record-layout">
+  <aside class="record-sidebar">
+    <nav class="notes-navigation" aria-label="Contents">
+      <h2>On this page</h2>
+      <ul>
+      <li><a href="#poly-nation--architectural-massing-laboratory"
+      id="toc-poly-nation--architectural-massing-laboratory">Poly Nation
+      — architectural massing laboratory</a>
+      <ul>
+      <li><a href="#copilot-brief" id="toc-copilot-brief">Copilot
+      brief</a></li>
+      <li><a href="#1-program-targets" id="toc-1-program-targets">1.
+      Program targets</a></li>
+      <li><a href="#2-geometry-model" id="toc-2-geometry-model">2.
+      Geometry model</a></li>
+      <li><a href="#3-allocation" id="toc-3-allocation">3.
+      Allocation</a></li>
+      <li><a href="#4-topology-map-and-placement-solver"
+      id="toc-4-topology-map-and-placement-solver">4. Topology map and
+      placement solver</a></li>
+      <li><a href="#5-interaction-and-design-priorities"
+      id="toc-5-interaction-and-design-priorities">5. Interaction and
+      design priorities</a></li>
+      <li><a href="#6-current-prototype-and-tests"
+      id="toc-6-current-prototype-and-tests">6. Current prototype and
+      tests</a></li>
+      <li><a
+      href="#7-version-2--cross-pollination-and-adaptive-slots-implemented"
+      id="toc-7-version-2--cross-pollination-and-adaptive-slots-implemented">7.
+      Version 2 — cross-pollination and adaptive slots
+      (implemented)</a></li>
+      <li><a
+      href="#v22--area-balanced-core-current-behavior-supersedes-older-allocation-rules"
+      id="toc-v22--area-balanced-core-current-behavior-supersedes-older-allocation-rules">V2.2
+      — Area-balanced core (current behavior; supersedes older
+      allocation rules)</a></li>
+      <li><a
+      href="#v23--hard-total-enclosed-gfa-cap-supersedes-earlier-retail-rules"
+      id="toc-v23--hard-total-enclosed-gfa-cap-supersedes-earlier-retail-rules">V2.3
+      — Hard total enclosed GFA cap (supersedes earlier retail
+      rules)</a></li>
+      <li><a href="#v24-additions" id="toc-v24-additions">V2.4
+      additions</a></li>
+      <li><a href="#v241-runtime-repair"
+      id="toc-v241-runtime-repair">V2.4.1 runtime repair</a></li>
+      <li><a href="#v25--entrance-persistence-and-rhino-interchange"
+      id="toc-v25--entrance-persistence-and-rhino-interchange">V2.5 —
+      entrance, persistence and Rhino interchange</a></li>
+      <li><a href="#v26--viewport-and-native-rhino-export"
+      id="toc-v26--viewport-and-native-rhino-export">V2.6 — viewport and
+      native Rhino export</a></li>
+      <li><a href="#v27--circulation-geometry-and-social-thresholds"
+      id="toc-v27--circulation-geometry-and-social-thresholds">V2.7 —
+      Circulation geometry and social thresholds</a></li>
+      <li><a href="#v28--outdoor-entrance-plaza"
+      id="toc-v28--outdoor-entrance-plaza">V2.8 — Outdoor entrance
+      plaza</a></li>
+      <li><a href="#v281--neutral-topology-defaults"
+      id="toc-v281--neutral-topology-defaults">V2.8.1 — Neutral topology
+      defaults</a></li>
+      <li><a
+      href="#v29--direct-slide-connections-public-roof-inspection-and-area-budget"
+      id="toc-v29--direct-slide-connections-public-roof-inspection-and-area-budget">V2.9
+      — Direct slide connections, public roof, inspection and area
+      budget</a></li>
+      <li><a href="#v291--opaque-exterior-envelope"
+      id="toc-v291--opaque-exterior-envelope">V2.9.1 — Opaque exterior
+      envelope</a></li>
+      <li><a href="#v293--exterior-wall-thickness"
+      id="toc-v293--exterior-wall-thickness">V2.9.3 — Exterior wall
+      thickness</a></li>
+      <li><a href="#v294--slide-side-rooms-and-stacked-cutaway"
+      id="toc-v294--slide-side-rooms-and-stacked-cutaway">V2.9.4 —
+      slide-side rooms and stacked cutaway</a></li>
+      <li><a href="#v295--larger-internal-program-zones"
+      id="toc-v295--larger-internal-program-zones">V2.9.5 — larger
+      internal program zones</a></li>
+      <li><a href="#v30--interface-and-usability-pass"
+      id="toc-v30--interface-and-usability-pass">V3.0 — Interface and
+      usability pass</a></li>
+      <li><a href="#v32--cross-pollination-laboratory"
+      id="toc-v32--cross-pollination-laboratory">V3.2 — Cross
+      Pollination Laboratory</a></li>
+      <li><a href="#v33-climbing-attraction"
+      id="toc-v33-climbing-attraction">V3.3 climbing attraction</a></li>
+      <li><a href="#v34--cross-pollination-dashboard"
+      id="toc-v34--cross-pollination-dashboard">V3.4 — Cross-pollination
+      dashboard</a></li>
+      <li><a href="#v36--design-rationale-and-authorship-record"
+      id="toc-v36--design-rationale-and-authorship-record">V3.6 – Design
+      rationale and authorship record</a></li>
+      </ul></li>
+      </ul>
+    </nav>
+  </aside>
+  <main id="content" class="notes-content">
+    <h1>Modelling history</h1>
+    <p>The workspace now has a single left control rail. The Topology
+    Designer and Relationship strength are visible above six tabs
+    (Building, Modules, Features, Allocation, Visitors, Score). The live
+    cross-pollination dashboard is directly below the enlarged 3D
+    canvas, with trial and score detail actions. The core-mixing slider
+    lives in Building. The full area schedule is below the viewport
+    controls and area summaries. Desktop settings and model columns
+    scroll independently; on mobile, the model and score appear first,
+    then the controls, with jump buttons. No modelling, simulation,
+    scoring or export algorithms were changed in this version. Older
+    interface notes below describe previous releases and are superseded
+    where they conflict with this layout.</p>
+    <hr />
+    <h1 id="poly-nation--architectural-massing-laboratory">Poly Nation —
+    architectural massing laboratory</h1>
+    <h2 id="copilot-brief">Copilot brief</h2>
+    <p>Continue the existing <code>index.html</code> prototype rather
+    than redesigning it from scratch. This is a conceptual architectural
+    design tool for Poly Nation / Infinite Rinse, not a detailed BIM
+    model or a remediation simulator. Keep its visual language clean,
+    architectural, neutral, and diagrammatic: orthographic axonometric
+    massing, soft program colors, fine slab lines, a glass courtyard
+    roof, and uncluttered controls. Geometry and layout must update from
+    a single state object. Use meters and square meters.</p>
+    <p>The current implementation is self-contained vanilla HTML/CSS/JS
+    with a WebGL renderer and a software canvas fallback. No external
+    dependencies. If moving to Three.js, preserve the checked-in
+    standalone version and port the rendering layer first rather than
+    replacing the solver. Use an OrthographicCamera, OrbitControls with
+    enablePan=false, maxPolarAngle less than PI/2, a target at the
+    center of the building, zoom limits, and plan/axon/fit buttons. Use
+    batched or instanced meshes for modules; dispose regenerated
+    geometries and materials. No perspective fly-through is needed
+    yet.</p>
+    <h2 id="1-program-targets">1. Program targets</h2>
+    <table>
+    <thead>
+    <tr class="header">
+    <th>Program</th>
+    <th style="text-align: right;">Area (m²)</th>
+    <th>Color</th>
+    <th style="text-align: right;">Default requested core share</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr class="odd">
+    <td>Infinite Rinse (treatment, greenhouse, museum)</td>
+    <td style="text-align: right;">7500</td>
+    <td>#72a9c8</td>
+    <td style="text-align: right;">80%</td>
+    </tr>
+    <tr class="even">
+    <td>Love hotel</td>
+    <td style="text-align: right;">8000</td>
+    <td>#d681a7</td>
+    <td style="text-align: right;">35%</td>
+    </tr>
+    <tr class="odd">
+    <td>Marine firehall</td>
+    <td style="text-align: right;">1500</td>
+    <td>#d46f62</td>
+    <td style="text-align: right;">75%</td>
+    </tr>
+    <tr class="even">
+    <td>Daycare</td>
+    <td style="text-align: right;">1000</td>
+    <td>#e0bb62</td>
+    <td style="text-align: right;">40%</td>
+    </tr>
+    <tr class="odd">
+    <td>Senior care</td>
+    <td style="text-align: right;">2000</td>
+    <td>#8bb28a</td>
+    <td style="text-align: right;">35%</td>
+    </tr>
+    <tr class="even">
+    <td>Total</td>
+    <td style="text-align: right;">20000</td>
+    <td></td>
+    <td style="text-align: right;"></td>
+    </tr>
+    </tbody>
+    </table>
+    <p>The areas are current conceptual targets, not code-verified
+    measurements. Keep them distinct from generated actual areas. The
+    default shares are initial design assumptions, not fixed rules. The
+    program sliders request stable versus removable allocation, with
+    both percentages displayed. Neutral gray is unassigned capacity, not
+    another project program. Outdoor programming, docks, rides and the
+    site remediation infrastructure are outside the current massing
+    budget; do not silently count them.</p>
+    <h2 id="2-geometry-model">2. Geometry model</h2>
+    <ul>
+    <li>The stable core is an annular ring, inspired by the Apple Park
+    plan, vertically stacked at 4.2 m floor-to-floor (assumption). The
+    enclosed central courtyard is a full-height greenhouse and public
+    bioremediation space. Its grade-level area is always allocated to
+    Infinite Rinse and counted exactly once; the void is not counted on
+    upper floors. The roof has no extra floor area. Render simplified
+    water/plant beds and transparent glazing; do not imply process water
+    is safe to contact.</li>
+    <li>Controls: number of floors, outer circular footprint in m²
+    (includes courtyard), radial ring width in meters, requested number
+    of modules. Calculate outer radius
+    <code>R = sqrt(footprint/PI)</code>, inner radius
+    <code>r = R-width</code>, ring area per floor
+    <code>PI*(R²-r²)</code>, courtyard <code>PI*r²</code>. Restrict
+    width so a meaningful positive courtyard remains.</li>
+    <li>Module: 4.5 m tangential width × 18 m radial depth × 3.5 m
+    height = 81 m². Fit radial docking positions outside the ring using
+    tangential clearance (current gap 0.9 m and radial offset 0.65 m).
+    Each position has a floor and angular index. A module extends
+    outward, attaches short end to ring, and can be removed. Unoccupied
+    primary-module positions can remain empty or become public
+    balconies, community gardens, or enclosed commercial/retail units.
+    See v2 notes below. Count is limited by geometry; warn rather than
+    claiming unplaced modules fit. Present supports are symbolic docking
+    rails, not engineered structure.</li>
+    <li>Allow exact parameter input as a later enhancement. Consider
+    optional paired 162 m² modules, variable floor heights, sectional
+    views, movable facade closures and exposed attachment structures
+    later. Do not accidentally change what 81 m² means.</li>
+    </ul>
+    <h2 id="3-allocation">3. Allocation</h2>
+    <p>For each program request <code>goal * coreShare</code> in the
+    core. Reserve the entire courtyard for Infinite Rinse first, even if
+    that overrides its requested percentage. Allocate remaining ring
+    area to the requested stable programs in proportion if insufficient;
+    surplus goes to neutral unassigned capacity. Modular demand is the
+    remaining requested program area, not a promise that every target is
+    met. Allocate whole pods by largest remainder, respecting total
+    feasible installed count; surplus pods are gray. Report target,
+    actual core, pod count, actual total, variance. Maintain
+    conservation: total enclosed geometric modeled floor area equals
+    ring area × floors + courtyard once + primary modules × 81 + retail
+    slots × 81; open decks are reported separately. Never quietly double
+    count the greenhouse or use fractional pods. Preserve the
+    distinction between requested shares and actual allocations. This
+    description is superseded by the v2.2 area-balancing solver
+    below.</p>
+    <h2 id="4-topology-map-and-placement-solver">4. Topology map and
+    placement solver</h2>
+    <p>The draggable nodes are an abstract relationship diagram rather
+    than a literal site plan. The normalized Euclidean distance between
+    program nodes defines a soft adjacency cost: close = prefer
+    adjacent, far = prefer separation. Same program has zero pairwise
+    cost. Visible connecting lines respond to distance. The v2 ring uses
+    independent room/zone partitions on each floor and in one or two
+    radial bands; it no longer uses the old continuous program-sector
+    stack. This is a heuristic; radial position in the wheel does not
+    automatically represent real-world direction or physical
+    distance.</p>
+    <p>For modules, create adjacency edges between horizontally
+    neighboring slots (wrap around) and vertically neighboring slots.
+    Each slot also anchors to the outer-band room at that angle on its
+    own floor. Randomize a fixed inventory of program labels and
+    vacancies with a deterministic seed. Minimize the energy with
+    bounded simulated annealing using label swaps, preserving all
+    counts. Pairwise cost is based on node distance; anchor cost favors
+    related core sectors; vacancy handling is a weak compactness
+    preference. <code>Relationship strength</code> changes how strongly
+    the optimizer follows topology versus the initial random
+    distribution. Zero = randomized assignment, not zero core program
+    area. <code>New variation</code> increments the seed; the same
+    state/seed must reproduce the same result. A lower score is only
+    meaningful for comparable relationship settings and geometry. Soft
+    preferences are not enforced safety requirements.</p>
+    <h2 id="5-interaction-and-design-priorities">5. Interaction and
+    design priorities</h2>
+    <ul>
+    <li>Left panel: geometry / module capacity / display toggles.
+    Central large 3D axonometric viewport with persistent orbit, zoom,
+    plan / axon / fit. Right panel: topology diagram and requested
+    stable/modular splits. Below viewport: live area metrics, color
+    distribution, full program schedule. At smaller widths stack
+    controls responsively.</li>
+    <li>Keep the building as the fixed orbit target. Never allow
+    under-ground views. Update in place as sliders or nodes move,
+    throttle computational work with requestAnimationFrame and keep
+    camera orientation when recalculating. No full page reload. Keep the
+    model geometrically clear rather than visually realistic.</li>
+    <li>Export JSON with current state, program allocations, core rooms
+    and each docking slot's floor, center, angular rotation and program
+    or vacancy. Later add matching import, versioned scenario saving,
+    compare alternatives, editable area goals, GLTF/OBJ/DXF export (or a
+    Rhino/Grasshopper JSON bridge) and optional screenshot export. Use
+    meters throughout, no unit conversion on export.</li>
+    <li>Later optionally introduce hard program constraints (firehall at
+    canal/grade, daycare and senior accessibility, protected
+    circulation, separation of public recreation and contaminated
+    process streams), separately from soft program preferences. Avoid
+    asserting that the conceptual model verifies structure, access, fire
+    safety, real process layout or water treatment feasibility.</li>
+    </ul>
+    <h2 id="6-current-prototype-and-tests">6. Current prototype and
+    tests</h2>
+    <p>Open <code>index.html</code> directly in a desktop browser; no
+    npm install or web server needed. The prototype's WebGL path is
+    implemented but this restricted test environment did not provide
+    WebGL; the software-rendered 3D fallback was exercised in Chromium.
+    The fallback uses depth sorting, so may show minor overlapping-face
+    artifacts, unlike a depth-buffered renderer. Tested initial
+    calculation (19,958 m² rounded; 110 pods), geometry controls, map
+    dragging, camera orbit, roof visibility, seed changes, reset and
+    JSON download. Before major expansion, add unit tests for area
+    conservation, module count invariants, empty inventory,
+    over-capacity and deterministic seeds; test the GPU path on a
+    supported browser.</p>
+    <h2
+    id="7-version-2--cross-pollination-and-adaptive-slots-implemented">7.
+    Version 2 — cross-pollination and adaptive slots (implemented)</h2>
+    <ul>
+    <li>Generate variable-size core room/zone masses, independent of the
+    module grid. First allocate exact gross program area budgets across
+    floors with seeded variation and balancing, then pack independent
+    annular bands by consuming each floor budget. Use one band when the
+    ring width is less than 9 m, otherwise two concentric bands. The
+    current algorithm uses angular wedges; it is a conceptual partition,
+    not a plan with resolved access. Do not snap core boundaries to
+    module docks. Small residual areas can fall outside the preferred
+    size range.</li>
+    <li>Preferred gross zone size ranges in m²: Infinite Rinse 70–420;
+    love hotel 30–105; firehall 45–230; daycare 30–125; senior care
+    25–105; unassigned 40–180. These are editable design assumptions,
+    not room standards. Larger stable zones may be subdivided
+    later.</li>
+    <li>Program topology affects selection probabilities based on
+    previous angular neighbors, an adjacent radial band, and the
+    previous floor. The separate Core cross-pollination slider increases
+    the penalty for repeating the same program; proximity in the
+    topology map still encourages compatible neighbors. These are
+    stochastic soft preferences, not a hard constraint solver. Primary
+    module optimization still uses fixed counts and now anchors to the
+    adjacent core room on that floor.</li>
+    <li>Provide an Inspect level selector and an exterior visibility
+    toggle. The greenhouse roof is hidden in single-level inspection.
+    Preserve camera behavior and same seed determinism.</li>
+    <li>After primary modules are placed, apportion the remaining
+    docking positions into empty, public balcony, community garden,
+    retail. Defaults are 25/30/30/15 percent. Changing one share
+    redistributes the remainder proportionally among the others, and all
+    four always sum to 100. Use largest remainder for exact integer slot
+    counts, then independently seeded placement. Balconies and gardens
+    are open decks with symbolic railings, seating, or planters. Retail
+    uses an enclosed 81 m² mass. Empty slots are left vacant.</li>
+    <li>Retain the 20,000 m² primary program target. Retail adds to
+    enclosed GFA, balconies/gardens add outdoor area, empty slots add
+    neither. Report actual primary area separately from enclosed total.
+    Do not change core allocation merely because vacant slot uses
+    change; primary inventory changes do rebalance the core in v2.2. The
+    JSON export schema v2 includes <code>coreRooms</code> (program,
+    floor, band, radii, angles, exact area), vacancy categories and
+    counts, per-slot <code>use</code> for nonprimary slots, and
+    <code>primaryArea</code>, <code>retailArea</code>,
+    <code>outdoorPublicArea</code>.</li>
+    <li>Tested software-rendered Chromium view, floor selector, modules
+    visibility, vacancy redistribution to 100% retail, reset, export,
+    and 80 varied configurations for preservation of room area budgets
+    and slot capacity. WebGL path remains unverified in the container.
+    Hard forbidden adjacency constraints are intentionally deferred, as
+    are actual corridors, access/egress, wall thickness and structural
+    checks.</li>
+    </ul>
+    <h2
+    id="v22--area-balanced-core-current-behavior-supersedes-older-allocation-rules">V2.2
+    — Area-balanced core (current behavior; supersedes older allocation
+    rules)</h2>
+    <ul>
+    <li>Auto-size is on by default. Keep each of the five program
+    targets fixed. For program i,
+    <code>requiredCore[i] = goal[i] - moduleCount[i] * 81</code>. The
+    20,000 m² primary budget is exact, and the greenhouse is counted
+    once as part of Infinite Rinse. No primary gray pods are
+    created.</li>
+    <li>The requested module count sets overall inventory;
+    stable/modular sliders define relative preferences, not independent
+    exact shares. The actual built counts and core areas appear under
+    every slider. 100% core excludes a program from the module
+    inventory. Integer allocation respects per-program caps and reserves
+    a minimum 3 m courtyard radius for Infinite Rinse.</li>
+    <li>Solve the annular geometry based on the remaining primary area.
+    With floors f, ring width w, outer radius R, and core area A, solve
+    <code>R = -(f-1)*w + sqrt(f*(f-1)*w*w + A/PI)</code>. Bound w to
+    preserve a courtyard radius of at least 3 m and a courtyard area no
+    larger than remaining Infinite Rinse core area. Treat the ring width
+    control as a preference and show actual width. The outer footprint
+    readout is derived in auto mode.</li>
+    <li>The docking capacity depends on R, so reduce requested inventory
+    if necessary until counts fit. Warn when not every requested module
+    is installed. No loss of program floor area: uninstalled primary
+    modules remain in the core.</li>
+    <li>Manual geometry is optional: unlock footprint and ring width,
+    calculate program allocations from actual installed module counts,
+    and report any deficit or surplus relative to the fixed program
+    targets. Do not silently claim manual mode meets targets.</li>
+    <li>The 20,000 m² primary area excludes additional retail in vacant
+    slots. Public balcony and garden area remains outdoor. Keep all
+    these counts and area metrics unchanged in meaning.</li>
+    <li>JSON export schema v3 adds actual outer footprint and ring
+    width, primaryTarget and autoCore state. Use actual
+    <code>geometry</code> fields, not the preferred footprint/width
+    state, when reconstructing in other tools.</li>
+    <li>Preserve V2.1 corrected horizontal orbit direction.</li>
+    <li>Regression test: default 110 primary modules → 8,910 m² modules
+    and 11,090 m² core; 50 → 4,050 m² modules and 15,950 m² core; 0 →
+    20,000 m² core. Each program total should equal its goal in auto
+    mode (within floating-point tolerance). Tested 100 varied parameter
+    configurations and UI changes in software renderer, not WebGL.</li>
+    </ul>
+    <h2
+    id="v23--hard-total-enclosed-gfa-cap-supersedes-earlier-retail-rules">V2.3
+    — Hard total enclosed GFA cap (supersedes earlier retail rules)</h2>
+    <ul>
+    <li><p><code>TARGET = 20,000 m²</code> now caps all enclosed
+    geometry, including core ring, one greenhouse courtyard floor,
+    primary 81 m² pods, and 81 m² retail pods. Open gardens/balconies
+    are reported separately; this is a conceptual area convention, not a
+    code calculation.</p></li>
+    <li><p>Base program goals are retained for reference. Retail
+    displaces the five goals proportionally:
+    <code>adjustedGoal[i] = baseGoal[i] * (TARGET - retailCount*81) / TARGET</code>.
+    This is a provisional policy, not a user-specified priority
+    ordering. In auto mode the adjusted goals are exact and total
+    enclosed GFA is 20,000 m². The core receives adjusted goal minus
+    installed primary modules.</p></li>
+    <li><p>Prioritize requested primary pods subject to program and
+    docking capacity. Test retail counts from the no-retail geometry's
+    requested count downward, re-solving the adjusted inventory, core
+    geometry and available slots each time. If retail cannot fit,
+    redistribute excess vacancy slots among open uses (empty if no other
+    preference). Show actual counts and adjusted program goals.</p></li>
+    <li><p>Manual mode respects the cap by scaling an oversized core,
+    then capping primary and retail inventory to the remaining budget;
+    it may fall below cap or miss goals. Show warnings. The footprint is
+    a preference when clamped.</p></li>
+    <li><p>Export schema v4 includes areaCap, remainingArea,
+    adjustedGoal and actual vacancy percentages. Earlier text in this
+    brief describing retail as additional is historical, not current
+    behavior.</p></li>
+    <li><p>V2.3 regression: Chromium software renderer, module slider,
+    100% retail preference, reset and JSON export; 240 varied
+    auto/manual configurations conserve room areas and stay within the
+    hard cap. WebGL remains unverified.</p></li>
+    </ul>
+    <h2 id="v24-additions">V2.4 additions</h2>
+    <ul>
+    <li>Add a central Prater-scale swing tower passing through the
+    atrium and through the roof.</li>
+    <li>The roof is no longer a full glazed disc; it is an annular
+    glazed roof around a central ride platform, so riders board at roof
+    level while the tower continues above.</li>
+    <li>Add a Water slide length slider (0–100%). The slide begins at
+    the highest outer-band Infinite Rinse concentration, wraps along the
+    outside perimeter, and re-enters a lower Infinite Rinse zone.</li>
+    <li>Docking slots intersected by the slide are blocked and removed
+    from module/vacancy capacity.</li>
+    <li>These features are exported to JSON under a features
+    object.</li>
+    </ul>
+    <h2 id="v241-runtime-repair">V2.4.1 runtime repair</h2>
+    <ul>
+    <li>Fixed the crash in the module placement solver: filtered docking
+    slots now use a grid-index-to-local-index map, with absent neighbors
+    skipped.</li>
+    <li>The floor-area solver now tests actual slide clearance before
+    assigning modules and retail; it recalculates core geometry and
+    program budgets when the inventory changes.</li>
+    <li>Water slide uses a sampled continuous swept tube between two
+    actual Infinite Rinse facade rooms on different levels. The length
+    slider specifies a preference, with feasible length and descent
+    reported. When there is no feasible pair, the slide is omitted and
+    the interface explains why. This is not a ride-engineering
+    calculation.</li>
+    <li>The roof glass connects to a center boarding platform (sized to
+    fit the atrium) with a roof-level approach bridge. The 117 m tower
+    height is conceptual; the open-air deck and slide are excluded from
+    enclosed GFA.</li>
+    <li>Chromium software renderer tested, including slider changes,
+    reset, and JSON export; 90 seeded area/count invariant tests passed.
+    Hardware WebGL not verified.</li>
+    </ul>
+    <h2 id="v25--entrance-persistence-and-rhino-interchange">V2.5 —
+    entrance, persistence and Rhino interchange</h2>
+    <ul>
+    <li><code>state.lobby</code> is requested gross lobby footprint
+    (0–1,000 m²). Actual size is bounded by annular geometry. Lobby
+    sector runs across full ring width at azimuth -0.84 rad.
+    <code>lobby.levels = min(2,floors)</code>. The lobby area is counted
+    once; <code>lobby.voidArea = lobby.area*(levels-1)</code> is
+    deducted from the complete annular floor area. Dedicated lobby line
+    item shares the 20,000 m² cap with all programs and retail. Other
+    five program goals are proportionally reduced. The auto core solver
+    adds the void allowance before solving radius. Manual geometry can
+    remain below the hard cap. <code>programRing</code> excludes both
+    lobby and upper void; <code>roomLayout</code> partitions exact
+    remaining annular sectors and reserves the same lobby arc on first
+    two floors. Ground/second-floor slots crossing the approach are
+    blocked. Slide cannot cross the low entrance arc. Both blocked sets
+    are unified before inventory/placement. One-floor configurations
+    have single-height lobby, no slide; report requested vs achieved
+    lobby area.</li>
+    <li><code>localStorage</code> key
+    <code>poly-nation-massing-lab-v2.5</code> stores state and camera
+    after changes, with debounced saves and a final pagehide save. File
+    URL storage is browser dependent; portable JSON import/export
+    handles migration from earlier JSON schemas via validated defaults.
+    Reset replaces saved configuration.</li>
+    <li>Right mouse drag pans vertically in the view plane; left drag
+    orbits and wheel zooms. Camera position persists. Fit resets pan and
+    zoom.</li>
+    <li><code>buildMesh(m,true)</code> ignores display/inspect filters
+    and records logical geometry groups with semantic layer tags.
+    <code>dxfText</code> serializes grouped polyface meshes plus
+    linework to DXF, units meters ($INSUNITS=6), Z-up right-handed
+    coordinate transform [x,-z,y], layer colors. Excludes reference
+    ground/grid. Layers named by level/program and component (slabs,
+    frames, primary modules, gardens, retail, greenhouse, entrance,
+    tower, platform, slide, glass and linework). Individual room/module
+    mesh groups remain individually selectable. This is polygonal
+    massing, not NURBS/Brep, IFC or native 3DM. Open DXF in Rhino 8,
+    verify model units are meters, Save As .3dm. Future improvement:
+    native 3DM export with rhino3dm.js or a Rhino-side converter for
+    analytical Breps and nested layers.</li>
+    <li>No structural, accessibility, code or ride engineering analysis
+    implied. Lobby GFA accounting is conceptual; roof-level open decks
+    remain outside the enclosed area cap.</li>
+    </ul>
+    <h2 id="v26--viewport-and-native-rhino-export">V2.6 — viewport and
+    native Rhino export</h2>
+    <ul>
+    <li><p>Desktop center panel is sticky at top: 100vh fixed-height
+    panel, viewport stays visible, schedule scrolls internally. Sidebars
+    remain document-scrolled.</p></li>
+    <li><p>Elevation clamps to [0, pi/2-.012]; Side button sets exact 0.
+    Existing camera pan and local storage key retained.</p></li>
+    <li><p>Replaced incomplete DXF with on-demand pinned rhino3dm.js
+    8.17.0 ESM from jsDelivr. No dependency loaded until export.
+    <code>exportGeometry</code> consumes the full semantic mesh
+    independent of display options, deduplicates triangles/lines,
+    transforms to right-handed Rhino Z-up (x,-z,y), preserves
+    layer/name/color and emits separate mesh objects.
+    <code>nativeBytes</code> builds File3dm and verifies it by reading
+    bytes back and comparing object/layer counts. Requires CDN access;
+    no geometry is sent to CDN.</p></li>
+    <li><p>Offline alternative generates self-contained Python script
+    with geometry; run <code>_RunPythonScript</code> in Rhino 8. Script
+    writes a new native model with meters and colored layers without
+    changing active document. Exported objects are mesh massing and
+    linework, not NURBS/Breps.</p></li>
+    <li><p>Browser CDN/WASM unavailable in authoring test environment:
+    do not claim native OpenNURBS export tested until run with actual
+    library.</p></li>
+    <li><p>Signed topology: clicking a program edge cycles attract →
+    neutral → repel. All distinct-program edges initially defaulted to
+    attract in V2.6; V2.8.1 changes this default to neutral, with
+    same-program attraction unchanged. <code>relationCost</code> returns
+    negative for attraction, positive for repulsion, zero for neutral.
+    Node distance sets magnitude (closer = stronger); global
+    relationship strength scales both the room generator and pod
+    annealing, including room-to-pod anchors. The cross-pollination
+    penalty remains separate. These are soft preferences, not strict
+    prohibitions. <code>state.relations</code> stores pair keys
+    <code>i-j</code> and migrates unspecified old JSON edges to the
+    current default (neutral as of V2.8.1). Accessible pair list
+    supports overlapping lines.</p></li>
+    </ul>
+    <h2 id="v27--circulation-geometry-and-social-thresholds">V2.7 —
+    Circulation geometry and social thresholds</h2>
+    <ul>
+    <li><p><code>circulationPlan</code> partitions each ring plate into
+    an outer access corridor, optional intermediate loop, two opposing
+    wedge-shaped elevator/link zones, and available room bands. Entrance
+    void is excluded. The two lift banks align with the roof boarding
+    bridge axis.</p></li>
+    <li><p><code>roomLayout</code> fills remaining annular intervals
+    with seeded program areas; adjacent mutually attracted
+    different-program rooms may yield area to a shared lobby, according
+    to relationship magnitude and global strength. Neutral/repel pairs
+    have no shared doorway. All rooms retain access to common
+    circulation. This is a conceptual access topology, not code
+    analysis.</p></li>
+    <li><p>Corridor width is adjustable, clamped only when a narrow ring
+    cannot fit it. Corridor, shaft and shared lobby areas are separately
+    accounted within GFA. Remaining core room allocations are reduced;
+    modules keep their area.</p></li>
+    <li><p>Preserve the L2 entrance void; the outer corridor on this
+    level is a connected horseshoe rather than a full loop. Lift and
+    circulation geometry is exported in semantic layer groups. JSON
+    schema 9 includes circulation geometry and door records; old JSON
+    imports use new defaults.</p></li>
+    <li><p>Detailed door cuts, stair/egress design, accessibility,
+    elevator cabins and slide/circulation vertical clearances remain
+    future work.</p></li>
+    <li><p>The circulation panel reports attracted-pair coverage,
+    including pairs with no feasible shared lobby in the current layout.
+    It is not a hard adjacency solver.</p></li>
+    </ul>
+    <h2 id="v28--outdoor-entrance-plaza">V2.8 — Outdoor entrance
+    plaza</h2>
+    <ul>
+    <li><code>designPlaza</code> derives a 15 m extension beyond the
+    docking tips from the lobby wedge. The forecourt widens only beyond
+    the modules, with a clear pedestrian axis and planted seating
+    islands. The existing approach is included in its area, calculated
+    separately from enclosed GFA. A zero lobby hides the plaza.</li>
+    <li>Shared <code>buildMesh</code> creates distinct export layers for
+    paving, promenade, planters, trees and seating. The plaza is visible
+    in all-level and ground-floor views and included in exports.</li>
+    <li>Medium blue-teal (#287fa7) identifies water slide geometry
+    separately from light blue Infinite Rinse program massing.</li>
+    <li>JSON schema 10 adds <code>entrancePlaza</code> and
+    <code>outdoorBalconiesAndGardens</code>;
+    <code>outdoorPublicArea</code> now includes the forecourt. Prior
+    settings imports remain compatible.</li>
+    </ul>
+    <h2 id="v281--neutral-topology-defaults">V2.8.1 — Neutral topology
+    defaults</h2>
+    <ul>
+    <li><code>relationMode</code> returns neutral for unspecified
+    distinct-program pairs. New/reset configurations begin with all ten
+    pairs neutral; explicit imported or locally saved pair modes remain
+    intact.</li>
+    <li>The topology-only Set all relationships to neutral button clears
+    <code>state.relations</code> and regenerates the layout without
+    resetting other settings or node positions. Same-program grouping
+    and the separate cross-pollination control are unchanged. Neutral
+    pairs produce no attraction-driven shared lobby.</li>
+    </ul>
+    <h2
+    id="v29--direct-slide-connections-public-roof-inspection-and-area-budget">V2.9
+    — Direct slide connections, public roof, inspection and area
+    budget</h2>
+    <ul>
+    <li><code>state.areaCap</code> is a user-adjustable 5,000–50,000 m²
+    cap, default 20,000. Base program goals (7,500 / 8,000 / 1,500 /
+    1,000 / 2,000) remain the reference proportions, not guaranteed
+    minimums. Auto mode solves the core size by reserving enclosed
+    rooftop uses, modules and retail inside the selected cap. Manual
+    geometry is clamped conservatively and can leave unused area.</li>
+    <li><code>designRoof</code> deterministically creates commercial
+    pavilions and gardens using the seed. Both elevator blocks extend to
+    the public roof, with service volumes above them; their two enclosed
+    footprints are conservatively counted. Open landscape, the swing
+    boarding deck, and open gazebos are tracked outside enclosed GFA.
+    The atrium glazing stays separate and non-walkable.</li>
+    <li><code>connectSlide</code> alters the selected upper and lower
+    Infinite Rinse rooms: extends each to the exterior radial limit,
+    partitions the outer corridor locally into an inner bypass and
+    radial returns, updates room/circulation areas and door position,
+    and reserves the affected docking slots. A diagrammatic opening is
+    cut in the massing face. If suitable vertically separated IR rooms
+    are unavailable, no slide is generated.</li>
+    <li>Shared lobbies now use saturated purple (#80509e), have larger
+    preferred widths, and include small timber gathering tables/benches
+    where they fit. Neutral relations still generate no shared lobbies
+    by default.</li>
+    <li>Below the central viewport, X-ray flattens rooms and hides the
+    facade/roof for inspection; Rooms, Modules, Facade and Roof
+    landscape are independent display controls. X-ray is intentionally
+    diagrammatic. Full semantic export ignores display switches. Zoom
+    minimum multiplier 0.06; camera and new controls included in JSON
+    and local save.</li>
+    <li>Layered geometry includes rooftop landscape, paths, pavilions,
+    lift access and service structures, hub furniture, and revised slide
+    portals/corridors. Native Rhino export still uses the external
+    rhino3dm.js CDN, with the offline Rhino Python script retained.</li>
+    <li>Tests: 45 systematic and 75 random configurations (auto/manual,
+    cap, levels, width, modules, relationships, slide), no cap or
+    area-balance violations. Chromium software renderer, actual
+    visibility buttons, cap control, extended wheel zoom, JSON
+    restoration and export geometry tested. Local file storage and
+    native Rhino export are not independently verified here. The
+    geometry is conceptual: structural viability, lift specifications,
+    slide clearances, detailed door and fire egress remain
+    unresolved.</li>
+    </ul>
+    <h3 id="animated-swing-ride-v29">Animated swing ride (V2.9)</h3>
+    <ul>
+    <li>The ride defaults to animation, with a canvas-toolbar
+    <strong>Animate swings</strong> toggle saved in local storage and
+    JSON. The model's 15 m seat radius and Prater's advertised 60 km/h
+    tangential cruise speed imply 10.61 rpm (5.65 seconds per
+    revolution). Reference: <a
+    href="https://prater.at/en/attractions/prater-turm/">https://prater.at/en/attractions/prater-turm/</a>
+    . This is steady-speed conceptual animation, not a full ride
+    operating sequence or engineered clearance analysis.</li>
+    <li><code>prepareSwingMesh</code> extracts only the
+    <code>Swing_Crown_and_Seats</code> geometry ranges;
+    <code>rotateSwingMesh</code> rotates the positions and normals about
+    the global vertical axis from the unmodified vertices. The mast and
+    boarding platform stay fixed. WebGL uses partial buffer uploads,
+    software rendering is throttled. The animation does not rerun the
+    massing solver, and the Rhino export remains a stationary snapshot
+    of the canonical geometry.</li>
+    </ul>
+    <h2 id="v291--opaque-exterior-envelope">V2.9.1 — Opaque exterior
+    envelope</h2>
+    <p>The outer facade is now a solid, neutral-colored 200 mm
+    conceptual wall inside the outer ring radius, rather than
+    transparent glazing. The ground entrance and slide portals retain
+    full-height openings; occupied docking thresholds retain door-height
+    openings. The X-ray and Facade controls hide the envelope for
+    inspection. Full exports always include the opaque facade on the
+    existing Facade_Ln layers; the atrium glass roof remains glazing.
+    Gross floor area and the saved-state schema/key are unchanged.</p>
+    <h2 id="v293--exterior-wall-thickness">V2.9.3 — Exterior wall
+    thickness</h2>
+    <p>A 500 mm nominal solid outer envelope replaces the 200 mm wall.
+    Actual thickness is limited to 45% of the ring width in extreme
+    undersized configurations. Geometry extends inward from the same
+    gross outer radius and is included in the existing facade layers and
+    JSON geometry metadata. Openings and display toggles are unchanged.
+    The GFA budget is unchanged; circulation and program schedules
+    remain gross conceptual allocations, not net clear area or detailed
+    structural design.</p>
+    <h2 id="v294--slide-side-rooms-and-stacked-cutaway">V2.9.4 —
+    slide-side rooms and stacked cutaway</h2>
+    <ul>
+    <li>Render/export all exterior-facing core room masses up to the
+    interior face of the 500 mm wall, with a 35 mm diagrammatic reveal;
+    scheduled room areas remain gross allocations. Extend the slide
+    centerline inward through both portal openings.</li>
+    <li>For the physical slide clearance slots on every floor, eligible
+    outer-band rooms with meaningful frontage overlap are shifted to the
+    facade; the corridor is repartitioned into an inward bypass and
+    radial returns. Additional docking positions that would conflict
+    with the relocated room frontage are reserved before the inventory
+    solver runs. Landing rooms remain Infinite Rinse, other shifted
+    rooms keep their existing program. Lobby, lift, shared hub, and
+    too-narrow room zones are not overwritten. Detour selections are
+    based only on physical slide clearance, not recursively on frontage
+    reservations. The revised program/circulation areas are recalculated
+    and exported.</li>
+    <li><code>state.inspect</code> is now the cumulative highest visible
+    floor (0 = full building plus roof), rather than an isolated level.
+    It is a view-only setting, placed below the canvas. Hide upper
+    rooms, slabs, facade and modules, roof structures and swing crown;
+    retain the tower shaft and clip the slide and lobby to the selected
+    height. Full export always ignores the cutaway.</li>
+    </ul>
+    <h2 id="v295--larger-internal-program-zones">V2.9.5 — larger
+    internal program zones</h2>
+    <ul>
+    <li>Minimum core room area control (40–200 m², default 80),
+    persisted in local storage and JSON. Preferred initial ranges: Rinse
+    150–540, love hotel 80–210, marine firehall 120–360, daycare
+    100–240, senior care 80–210, unassigned 80–240 m²; the global
+    control can increase these.</li>
+    <li>Merge undersized angular residuals with adjacent rooms of the
+    same band, preferentially same program. Isolated fragments become
+    circulation alcoves. This can change exact program allocation;
+    actual room areas feed the existing schedule and all areas remain
+    inside the cap.</li>
+    <li>Shared lobbies and facade slide relocations respect the minimum;
+    if a feasible pair of slide landings cannot fit, no slide is
+    generated. Keep the remaining area geometric, not net
+    usable/code-compliant.</li>
+    </ul>
+    <h2 id="v30--interface-and-usability-pass">V3.0 — Interface and
+    usability pass</h2>
+    <ul>
+    <li>Keep the original geometry solver, area cap, topology, file
+    formats, storage key, camera, and named layer export semantics.</li>
+    <li>Design panel: Building (geometry + circulation), Modules
+    (inventory + vacancy), Features (atrium/slide/roof/display). Program
+    panel: Topology and Allocation. Tabs use ARIA, keyboard navigation
+    and hidden tabpanels; existing IDs are unchanged so all readouts and
+    controls remain connected.</li>
+    <li>Desktop workspace has independently scrolling design/program
+    panels with a fixed central model. Tablet stacks settings to the
+    right; small screens have a sticky model stage and stacked settings.
+    Area details switches to a compact viewport and expanded
+    schedule.</li>
+    <li>Numeric entries next to primary sliders commit on change/Enter,
+    bounded by the same range/step as the original control. Auto-size
+    shows the calculated footprint as a disabled value. Readouts are
+    grouped into expandable calculation details. Reset has a
+    confirmation step. File actions are grouped under Files &amp;
+    export. The area budget bar displays remaining space and the
+    selected cap.</li>
+    <li>Quick view actions update the existing mesh without re-running
+    the geometry solver. People/animals checkboxes and canvas toggles
+    are synchronized; the previous release referenced missing checkbox
+    IDs (fixed). Corrected standing figure foot elevation, gave
+    wheelchairs polygonal wheels, and added indoor dogs in suitable
+    circulation regions. These remain static conceptual placeholders,
+    not simulated occupants; area unaffected. Figures included in
+    existing placeholder export layers when enabled.</li>
+    <li>Browser checks: software-rendered Chromium, tabs, direct entry,
+    visibility, schedule expansion, relationship cycling/reset, state
+    restoration, responsive layout at 390 px, fixed viewport, geometry
+    export payload, 12 varied geometry/area configurations. Native
+    Rhino3dm.js, hardware WebGL and persistent browser storage across
+    actual file reloads remain unverified in this environment. The state
+    restoration code path was exercised directly. No network required
+    for normal modeling.</li>
+    </ul>
+    <h2 id="v32--cross-pollination-laboratory">V3.2 — Cross Pollination
+    Laboratory</h2>
+    <ul>
+    <li>Persistent topology map above design tabs; click a node to
+    toggle same-program clustering, drag to adjust relationship
+    placement. Cluster starts off for all programs. Clustering
+    prioritizes local room grouping and aligned pods, constrained by
+    available geometry; not a guarantee of one contiguous block.</li>
+    <li>Shared hubs are purple gathering zones with lavender rugs,
+    couches and tables. Neutral pairs do not create hubs; attraction
+    must be enabled and the packing rules must allow sufficient room
+    area.</li>
+    <li><code>buildNavigation(m)</code> constructs a conceptual
+    navigation graph from circulation sectors, hubs, core rooms, module
+    dock thresholds, balcony/garden destinations, entrance plaza,
+    greenhouse perimeter, lift links, roof, and ride landings. Humans
+    and dogs enter/exit through the plaza; wildlife uses outdoor habitat
+    routes. Doors and movement remain diagrammatic, not code-compliant
+    pathfinding. Physical collision avoidance, actual accessibility
+    compliance and human/animal behaviors are not validated.</li>
+    <li><code>makeOccupancy</code>, <code>advanceOccupancy</code>,
+    <code>advanceScored</code>: seeded agent motion, dwell times, recent
+    departed room/program memory, temporary attraction to hubs, recent
+    ride experience. Fixed 0.25 s simulation steps; scoring samples once
+    per simulated second. Display controls do not change the population
+    or score. Exact five-minute trials use a separate sim instance so
+    the live run is not disturbed.</li>
+    <li><code>scoreSample</code>: pairwise proximity at most 2.5 m
+    within the same accessible zone or compatible adjacent cells. Base
+    weights (points per 10 seconds of contact): hub 5, room/module 3,
+    garden/gazebo 2.5, plaza/entrance 2.5, balcony 2.5, greenhouse 2.5,
+    roof promenade 2, ride 2.5, circulation 0.5. At most 15 seconds
+    credited per encounter; 8-second separation before re-credit.
+    Multipliers: different previously departed room 1.5, different
+    program 1.2, cross-species 1.3, fun within 90 seconds 1.4. Weights
+    are adjustable. Fixed-duration trials and normalized score (weighted
+    points / 100 active-agent-minutes) allow comparison, not a validated
+    social performance metric.</li>
+    <li>Score remains visible above Score / Allocation / Visitors tabs.
+    Design changes restart live run. Up to eight five-minute comparisons
+    retain their settings and breakdown in memory and are included in
+    JSON export (schema 16); importing a JSON restores comparison
+    records and settings, not the exact live avatar paths. Compare only
+    the same seed, visitor count, duration and weights; multiple seeds
+    reduce random effects.</li>
+    <li>Tested in Chromium software rendering: exact repeated trial
+    reproducibility, UI tabs, area cap and module reachability for
+    multiple configurations, geometry export data, visibility preserving
+    simulation state. Native Rhino file creation and hardware WebGL
+    remain unverified.</li>
+    </ul>
+    <h2 id="v33-climbing-attraction">V3.3 climbing attraction</h2>
+    <ul>
+    <li><code>climbWidth</code> (0–24 m, default 10 m) sizes a curved
+    exterior wall up to 19.8 m high. Reserve every dock whose level and
+    angular width intersect the climb strip, with lateral margin. This
+    is an open exterior feature, not additional enclosed GFA.</li>
+    <li>Slide centerline smoothly bows outward at crossings; target 5 m
+    conceptual clearance between wall face and tube exterior, not
+    engineered safety validation. Entry/exit rooms stay clear of the
+    climbing strip.</li>
+    <li>Climbing is a ground-level destination via the plaza and outside
+    pathway. Selected visitors ascend then return along the wall to the
+    base, where recent recreation memory is recorded. No roof shortcut;
+    roof rails remain intact. Low-poly visual and behavioral
+    placeholders only, not accessibility or fall-protection
+    engineering.</li>
+    <li>Browser tests: eight massing configurations, two crossing cases
+    with 5.18 m sampled radial clearance, six completed ascents/descents
+    within a 600-second trial, plus exported geometry and max-height
+    checks. Native Rhino and hardware WebGL not verified.</li>
+    </ul>
+    <h2 id="v34--cross-pollination-dashboard">V3.4 — Cross-pollination
+    dashboard</h2>
+    <ul>
+    <li>The main research metric now occupies a dedicated persistent
+    strip directly above the central model viewport. Keep the live
+    normalized rate prominent, with encounter count, different-room
+    encounters, cross-species encounters and elapsed simulation time
+    beside it. The rate is not a percentage and has no arbitrary
+    ceiling.</li>
+    <li>Show warming-up, live and paused states. The quick five-minute
+    trial button invokes the existing comparison workflow and displays
+    progress and the latest completed trial rate separately from the
+    live rate. Detailed weights, breakdown, history, allocation and
+    visitor settings remain in the right-hand panel.</li>
+    <li>The change is presentation-only: keep the geometry solver,
+    visitor simulation, score calculation, JSON schema and storage
+    compatible with V3.3.</li>
+    <li>Verified in software-rendered Chromium: score/readout
+    synchronization, separate trial completion, pause status, visibility
+    when switching analysis tabs, responsive widths at 1440, 1280, 1024
+    and 390 px, no runtime errors. Native Rhino and hardware WebGL were
+    not retested.</li>
+    </ul>
+    <h2 id="v36--design-rationale-and-authorship-record">V3.6 – Design
+    rationale and authorship record</h2>
+    <p>Added a separate, printable documentation view to the unchanged
+    V3.5 lab, via the header button <code>Design rationale</code>. Page
+    distinguishes student-originated design decisions, AI computational
+    implementation, and iterative proposals. Diagrams are schematic SVG;
+    prior interface screenshot embedded. No changes to the solver,
+    simulation, scoring, saved-state schema, or export logic. Simulation
+    continues in the background while the documentation view is open
+    unless paused in the model.</p>
+    <h3
+    id="v36-continuation--full-perimeter-plaza-and-cyclical-swings">V3.6
+    continuation — full perimeter plaza and cyclical swings</h3>
+    <p>The design record now includes the latest user-requested outdoor
+    loop and ride cycle. <code>designPlaza(R,lobby,slots,climb)</code>
+    derives an open annular public realm outside the dock tips, a
+    walking loop, radial connections to the entry and climbing wall, and
+    program-influenced activity islands. Outdoor plaza area is excluded
+    from the enclosed cap. Near-program affinities bias amenity type;
+    fallback assignments preserve diversity. Court and fall-zone
+    dimensions remain schematic. <code>buildNavigation</code> adds
+    promenade and activity destinations to the shared human/wildlife
+    graph; climbing remains an up-and-down activity.
+    <code>swingPose</code>, <code>buildSwing</code>, and
+    <code>advanceRide</code> share a 106-second deterministic cycle:
+    board 18 s, ascend 22 s, cruise 30 s, descend 26 s, unload 10 s.
+    Speed-dependent chain angle is a quasi-static conical-pendulum
+    approximation. Visitors queue at the roof-level boarding platform,
+    occupy one of 18 seats, unload at the same platform and earn
+    recent-fun memory only upon completion. No detailed loading
+    accessibility, collision avoidance, ride engineering or crowd
+    analysis is implied. The ride follows simulation time;
+    queued/boarded riders pause with the simulation. The existing
+    numerical cross-pollination formula is unchanged, but trials now
+    include the extra exterior destinations and completed rides. Model
+    design settings still survive entry into and exit from the Design
+    Rationale page. Browser software-rendered tests: default
+    seven-minute simulation (8 completed swing rides, 392 plaza
+    encounters); 5 area-cap configurations, desktop and mobile rationale
+    navigation, geometry export data. Native Rhino and hardware WebGL
+    not retested.</p>
+  </main>
+</div>
+</body>
+</html>

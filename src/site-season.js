@@ -197,6 +197,22 @@ function drawSiteVergeGrass(mesh, plan, layout, seed, explore = false) {
   }
 }
 
+// Store only the fitted roots. Studio shares one blade mesh between the tufts.
+function fitStudioGrassCover(plan, layout, seed) {
+  const randomize = random(seed ^ 0xa559cec1), [cx,cz] = plan.position, result = [],
+    radius = 102, spacing = .90, step = .21;
+  for (let sx = -radius; sx < radius; sx += spacing) for (let sz = -radius; sz < radius; sz += spacing) {
+    if (sx*sx+sz*sz>radius*radius || randomize()>.63) continue;
+    const x = cx+sx+(randomize()-.5)*spacing, z = cz+sz+(randomize()-.5)*spacing;
+    if (!layout.clear([x,z],.25)) continue;
+    const h = siteTerrainHeight(plan.terrain,x,z), east = siteTerrainHeight(plan.terrain,x+step,z),
+      north = siteTerrainHeight(plan.terrain,x,z+step);
+    if (Math.hypot(east-h,north-h)>step*.42) continue;
+    result.push([x,h-.012,z,randomize(),(east-h)/step,(north-h)/step].map(v=>Math.round(v*1000)/1000));
+  }
+  return result;
+}
+
 // Look for a collection point with a path toward Parcel 1 and a short connection to the canal and grove.
 function siteBerryDepot(plan, registration, outlines, layout) {
   const parcelOne = westVillageToGround([122, 462], registration), distance = (a, b) => Math.hypot(...sub(a, b)),

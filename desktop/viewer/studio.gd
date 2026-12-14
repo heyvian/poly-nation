@@ -10,6 +10,7 @@ const LocomotionDiagnostics = preload("res://locomotion_diagnostics.gd")
 const ModulePresentation = preload("res://module_presentation.gd")
 const Presentation = preload("res://presentation.gd")
 const CritDeskLink = preload("res://crit_desk_link.gd")
+const PresentationSync = preload("res://presentation_sync.gd")
 const PresentationPlayback = preload("res://presentation_playback.gd")
 const Photos = preload("res://photo_mode.gd")
 const Drone = preload("res://drone_camera.gd")
@@ -19,12 +20,13 @@ const ModuleLighting = preload("res://module_lighting.gd")
 const AtriumFins = preload("res://atrium_fins.gd")
 const Weather = preload("res://weather.gd")
 const FloorStudy = preload("res://floor_study.gd")
+const GrassCover = preload("res://grass_cover.gd")
 const SceneAudio = preload("res://scene_audio.gd")
 const BAKER_WINDOWS = "poly-nation-baker.exe"
 const STUDIO_EXE = "Poly Nation Studio.exe"
 const PROJECT_SESSION = "user://project-session.cfg"
 # Change this key when the geometry generator or baked scene data changes.
-const SCENE_CACHE_EPOCH = "2026-12-14-presentation-activities"
+const SCENE_CACHE_EPOCH = "2026-12-14-grass-cover"
 const PHOTO_PREFERENCES = "user://photo-preferences.cfg"
 const VISITOR_PREFERENCES = "user://visitor-preferences.cfg"
 const DISPLAY_PREFERENCES = "user://display-preferences.cfg"
@@ -69,7 +71,6 @@ var recent: Array[String] = []
 var source_digest := ""
 var session := ConfigFile.new()
 var restoring: Dictionary = {}
-var restored_draft_view_key := ""
 var scene_meta: Dictionary = {}
 var authored: Dictionary = {}
 var thread: Thread
@@ -93,6 +94,7 @@ var ride_access := RideAccess.new()
 var presentation := Presentation.new()
 var crit_desk := CritDeskLink.new()
 var browser_notice := CanvasLayer.new()
+var presentation_sync := PresentationSync.new()
 var presentation_playback := PresentationPlayback.new()
 var presentation_loading := false
 var presentation_loading_status := ""
@@ -220,7 +222,12 @@ func _ready() -> void:
 	presentation.fullscreen_requested.connect(_toggle_fullscreen)
 	presentation.shot_selected.connect(_presentation_shot)
 	presentation.replay_requested.connect(func(): _presentation_shot(presentation_playback.look))
-	presentation.web_views_requested.connect(_export_web_views)
+	presentation.shared_save_requested.connect(presentation_sync.save)
+	presentation.shared_retry_requested.connect(presentation_sync.retry)
+	presentation_sync.received.connect(presentation.apply_shared)
+	presentation_sync.status_changed.connect(presentation.set_sync_status)
+	add_child(presentation_sync)
+	presentation.apply_shared(presentation_sync.current)
 	presentation.exited.connect(_close_presentation)
 	_load_project_session()
 	add_child(floor_study)
@@ -256,7 +263,6 @@ func _ready() -> void:
 		resume_snapshot = args[1]
 		source_file = args[2]
 		source_digest = FileAccess.get_sha256(source_file)
-		_preserve_draft_views()
 		_open_project(resume_snapshot,true)
 		return
 	for arg in args:
@@ -451,16 +457,6 @@ func _open_dialog() -> void:
 	if not working:
 		_dialog("Open a Poly Nation project", "json", _open_project)
 
-func _export_web_views(settings: Dictionary) -> void:
-	_dialog("Export web presentation views","json",func(path: String):
-		var file := FileAccess.open(path,FileAccess.WRITE)
-		if file == null:
-			presentation.set_playback_status("The presentation settings could not be saved at that location.")
-			return
-		file.store_string(JSON.stringify(settings,"\t"))
-		file.close()
-		presentation.set_playback_status("Web presentation settings saved"),true)
-
 func _save_dialog() -> void:
 	if authored.is_empty() or working:
 		return
@@ -473,18 +469,8 @@ func _save_dialog() -> void:
 		file.close()
 		source_file = path
 		source_digest = FileAccess.get_sha256(path)
-		var camera_status: Error = presentation.copy_project_views(_presentation_project_key())
 		_remember_project_session()
-		var label := "Saved " + path.get_file()
-		if camera_status != OK:
-			label += ". Studio couldn’t copy the saved presentation views."
-		ui.set_status(label), true)
-
-func _presentation_project_key() -> String:
-	if source_file.is_empty():
-		return "draft-" + (design_hash if not design_hash.is_empty() else active_cache.sha256_text())
-	var path := source_file.replace("\\","/").simplify_path()
-	return "project-" + (path.to_lower() if OS.get_name() == "Windows" else path).sha256_text()
+		ui.set_status("Saved " + path.get_file()), true)
 
 func _video_dialog(speed: int) -> void:
 	if world == null or mode != "Explore" or photo.active or working or video.active():
@@ -736,13 +722,7 @@ func _restore_project_session() -> void:
 			working = true
 			_start_loading(cache)
 			return
-	_preserve_draft_views()
 	_open_draft(snapshot)
-
-func _preserve_draft_views() -> void:
-	var key := str(session.get_value("session","scene","")).left(64)
-	if source_file.is_empty() and RegEx.create_from_string("^[0-9a-f]{64}$").search(key) != null:
-		restored_draft_view_key = "draft-"+key
 
 func _remember_project_session() -> Error:
 	if smoke or authored.is_empty():
@@ -773,8 +753,6 @@ func _open_project(path: String, draft := false) -> void:
 	if not FileAccess.file_exists(path) or not path.to_lower().ends_with(".json"):
 		ui.set_status("Choose a Poly Nation JSON project file.")
 		return
-	if not draft:
-		restored_draft_view_key = ""
 	if requested_season.is_empty():
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	presentation.close()
@@ -1660,6 +1638,7 @@ func _prepare_scene(result: Dictionary, collision: bool) -> Dictionary:
 	if not prepared:
 		if collision:
 			_add_swing_stair_floor(replacement, result.metadata.get("swingStair", []))
+		GrassCover.install(replacement,result.metadata.get("grassRoots",[]))
 		# Animated cabs, rides and module exchanges receive ambient light without
 		# contributing transient geometry to the indirect lighting volume.
 		for binding: Array in result.metadata.get("moving",{}).values():
@@ -1758,12 +1737,8 @@ func _install_scene(result: Dictionary) -> void:
 		pending_source_file = ""
 	var fitting: Dictionary = scene_meta.get("life",{})
 	var can_exchange: bool = not fitting.get("exchange",{}).is_empty() or _can_preview_exchange()
-	if not restored_draft_view_key.is_empty():
-		presentation.project_key = restored_draft_view_key
-		presentation.copy_project_views(_presentation_project_key())
-		restored_draft_view_key = ""
 	presentation.configure(scene_meta.get("presentation",[]),
-		str(authored.get("workspaces",{}).get("rationale",{}).get("slide","drTitle")),_presentation_project_key(),
+		str(authored.get("workspaces",{}).get("rationale",{}).get("slide","drTitle")),
 		scene_meta.get("swing") is Dictionary,bool(scene_meta.get("district",false)),can_exchange,bool(scene_meta.winter),
 		authored.get("site",{}).get("landmarks"))
 	if keep_view:
@@ -2129,6 +2104,7 @@ func _open_presentation(from_crit := false) -> bool:
 		"modules":module_presentation,"doors":move_doors,"meshes":baked_nodes})
 	world.show()
 	floor_study.hide()
+	presentation_sync.refresh()
 	presentation.closing_subject = vec(scene_meta.focus)
 	presentation.closing_extent = float(scene_meta.extent)
 	presentation.open(from_crit)
@@ -2566,7 +2542,8 @@ func _process(delta: float) -> void:
 				if not presentation_playback.comparison_winter.is_empty() else -1.0)
 			scene_audio.update(delta,presentation.camera.global_transform,pane.metadata,pane.motion,pane.population,pane.swing,
 				{"people":show_people,"wildlife":show_wildlife,"ride":rides_running or presentation.seated or look.get("firehall_response",false),
-					"riding":presentation.seated,"response":look.get("firehall_response",false),"season_mix":season_mix,
+					"riding":presentation.seated,"slide":presentation.slides[presentation.current].id,
+					"response_time":presentation_playback.elapsed if look.get("firehall_response",false) else -1.0,"season_mix":season_mix,
 					"weather":presentation_playback.sunlight().get("weather","clear")})
 		return
 	if mode == "Explore" and not photo.active:
