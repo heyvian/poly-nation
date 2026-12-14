@@ -200,6 +200,7 @@ def smooth(value):
 def seatmate_expression(phase, capture):
     seconds = phase * SEATMATE_TAKE_SECONDS
     look = smooth((seconds - .85) / .28) * (1.0 - smooth((seconds - 1.37) / .28))
+    delight = smooth((seconds - 1.19) / .15) * (1.0 - smooth((seconds - 1.39) / .25))
     brace = smooth((seconds - 3.20) / .50) * (1.0 - smooth((seconds - 3.74) / .66))
     blink = 0.91 * smooth((seconds - 5.59) / .11) * (1.0 - smooth((seconds - 5.70) / .15))
     sample = min(seconds * SEATMATE_CAPTURE_FPS, len(capture) - 1)
@@ -211,7 +212,7 @@ def seatmate_expression(phase, capture):
     motion = smooth(min(abs(seconds - boundary) for boundary in boundaries) / .24)
     amount = motion * (1.0 - .65 * look) * (1.0 - .7 * brace)
     yaw, pitch, roll = np.radians(micro_pose) * amount * np.array((.26, .31, .24))
-    return {"look": look, "brace": brace, "blink": blink, "motion": motion,
+    return {"look": look, "delight": delight, "brace": brace, "blink": blink, "motion": motion,
             "yaw": yaw, "pitch": pitch, "roll": roll}
 
 
@@ -1148,12 +1149,13 @@ def bake(cast):
             if seatmate_take is not None:
                 expression = seatmate_expression(time, seatmate_take)
                 brace = expression["brace"]
-                smile.value = resting_smile * .72 + .10 * expression["look"] - .085 * brace
-                body.data.shape_keys.key_blocks["mouth-open"].value = .006 + .021 * brace
+                delight = expression["delight"]
+                smile.value = resting_smile*.72 + .12*expression["look"] + .41*delight - .11*brace
+                body.data.shape_keys.key_blocks["mouth-open"].value = .006 + .051*brace + .032*delight
                 for closure, slit, slit_rest in eyelids:
                     blink = expression["blink"]
                     closure.value = blink + (.14 + .18 * brace) * (1.0 - blink)
-                    slit.value = (slit_rest + .15 + .16 * brace) * (1.0 - blink)
+                    slit.value = (slit_rest + .15 + .16*brace + .09*delight) * (1.0 - blink)
             else:
                 emphasis = (1.0-math.cos(math.tau*time))*.5
                 smile.value = resting_smile+.16*emphasis

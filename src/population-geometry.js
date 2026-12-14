@@ -264,13 +264,14 @@ function swingKnitExpression(elapsed, rideTime = 0, presented = false) {
       +pulse(elapsed,76.00,77.02,77.45,78.35),
     eyeContact = (1-ease(phase,2.05,3.45))*ease(elapsed,.19,1.42)+ease(phase,16.95,18.50),
     glance = (presented ? eyeContact : naturalGlance)*(1-brace*.65),
+    smile = presented ? Math.max(elapsed >= 20.1 ? 1-ease(phase,.42,1.70) : 0,ease(phase,17.55,18.84)) : .35*glance,
     blink = pulse(mod(elapsed,5.7),2.12,2.20,2.22,2.34);
   return { yaw: -.12 + 1.18*glance + .035*Math.sin(elapsed*.43)*(1-glance),
-    pitch: .035*Math.sin(elapsed*.72) + .037*glance - .17*brace, glance, blink, brace };
+    pitch: .035*Math.sin(elapsed*.72) + .037*glance - .17*brace, glance, smile, blink, brace };
 }
 
 function drawSwingKnitHead(mesh, at, y, skin, expression, wind, clock) {
-  const { yaw, pitch, glance, blink, brace } = expression,
+  const { yaw, pitch, glance, smile, blink, brace } = expression,
     c = Math.cos(yaw), s = Math.sin(yaw), up = Math.cos(pitch), tilt = Math.sin(pitch),
     pivot = .075, hair = rgb(SWING_KNIT_HAIR),
     head = (x,h,z) => {
@@ -305,7 +306,7 @@ function drawSwingKnitHead(mesh, at, y, skin, expression, wind, clock) {
       head(.101,.054,arch),head(.101,.050,arch),brow);
     mesh.quad(head(.101,.050,arch),head(.101,.054,arch),head(.101,.048,browEnd),head(.101,.045,browEnd),brow);
   }
-  const lip = rgb('#8c514b'), lipEnd = -.064 + .004*glance - .001*brace;
+  const lip = rgb('#8c514b'), lipEnd = -.064 + .004*glance + .007*smile - .001*brace;
   for (const side of [-1,1])
     mesh.quad(head(.093,lipEnd,side*.030),head(.097,-.065,0),
       head(.097,-.068 - .002*brace,0),head(.093,lipEnd-.001,side*.030),lip);

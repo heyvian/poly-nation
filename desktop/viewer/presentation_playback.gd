@@ -422,7 +422,9 @@ static func _swing_glance(elapsed: float) -> Vector4:
 
 static func _swing_seatmate_pose(elapsed: float) -> Vector3:
 	var phase := fposmod(elapsed,SWING_CAMERA_LOOP)
-	var watching := 1.26+.056*sin(TAU*phase/SWING_CAMERA_LOOP)
+	var smile := 1.0-_head_ease(.42,1.70,phase) if elapsed >= SWING_CAMERA_LOOP else 0.0
+	smile = maxf(smile,_head_ease(17.55,18.84,phase))
+	var watching := lerpf(1.17,1.34,smile)
 	var down := lerpf(4.58,5.43,_head_ease(4.72,17.16,phase))
 	if elapsed < 1.42:
 		return Vector3(4.78,watching,_head_ease(.19,1.42,elapsed))
