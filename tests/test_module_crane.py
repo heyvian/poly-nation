@@ -176,8 +176,11 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
             hasChordStation(radius,bottom);
         });
         const { roofInner, roofOuter, tower, depth } = crane,
-          innerTop = craneBoomTop(crane, roofInner), tipTop = craneBoomTop(crane, tower),
-          innerDepth = innerTop - craneBoomUnderside(crane, roofInner),
+          shoulder = craneBoomShoulder(crane), stations = craneBoomStations(crane),
+          innerTop = craneBoomTop(crane, roofInner), shoulderTop = craneBoomTop(crane, shoulder),
+          tipTop = craneBoomTop(crane, tower),
+          straightTop = radius => shoulderTop + (tipTop - shoulderTop) * (radius - shoulder) / (tower - shoulder),
+          innerDepth = straightTop(roofInner) - craneBoomUnderside(crane, roofInner),
           tipDepth = tipTop - craneBoomUnderside(crane, tower),
           bearingDepth = craneBoomTop(crane, roofOuter) - craneBoomUnderside(crane, roofOuter),
           cantileverBoom = crane.runway === 'cantilever',
@@ -191,6 +194,19 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
             const corners = [-1,1].flatMap(u => [-1,1].map(v => Math.hypot(x + u * length / 2, z + v * width / 2)));
             return Math.max(...corners) < Math.min(...flangeRadii) || Math.min(...corners) > Math.max(...flangeRadii);
           });
+        const members = memberBounds(truss),
+          firstBay = members.filter(([[start, end], , [left, right]]) =>
+            Math.abs(start - roofInner) < 0.35 && Math.abs(end - shoulder) < 0.35 && right - left < 0.75),
+          endTies = members.filter(([[start, end], , [left, right]]) =>
+            Math.abs(start - roofInner) < 0.25 && Math.abs(end - roofInner) < 0.25 && right - left >= crane.width - 1e-6),
+          toeVertices = truss.filter((_, i) => i % 10 === 1 && Math.abs(truss[i - 1] - roofInner) < 0.30),
+          noseMid = (roofInner + shoulder) / 2,
+          trussFaces = truss.every((value, i) => {
+            if (!Number.isFinite(value)) return false;
+            if (i % 30 !== 0) return true;
+            const start = truss.slice(i, i + 3), a = truss.slice(i + 10, i + 13), b = truss.slice(i + 20, i + 23);
+            return Math.hypot(...cross(sub(a, start), sub(b, start))) > 1e-8;
+          });
         return {
           railsAndHoist: contact && close(craneBoomUnderside(crane,mid),midUnderside) &&
             close(craneBoomUnderside(crane,tower),formerUnderside(tower)) && hasChordStation(tower,formerUnderside(tower)) &&
@@ -199,16 +215,20 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
               return craneHoistStations(crane,pose).every(({radius,boomY})=>radius>roofOuter && close(boomY,formerUnderside(radius)));
             }),
           hangersClear,
-          upperChord: innerTop > tipTop && close(Math.min(...depthMargins), 0) &&
-            bearingDepth > Math.max(innerDepth, tipDepth) && craneBoomStations(crane).every(radius => {
-              const height = innerTop + (tipTop - innerTop) * (radius - roofInner) / (tower - roofInner);
-              return close(craneBoomTop(crane, radius), height) && hasChordStation(radius, height);
-            })
+          upperChord: shoulderTop > tipTop && close(Math.min(...depthMargins), 0) && close(depthMargins[0], depthMargins[1]) &&
+            bearingDepth > Math.max(innerDepth, tipDepth) && stations.filter(radius => radius >= shoulder).every(radius =>
+              close(craneBoomTop(crane, radius), straightTop(radius)) && hasChordStation(radius, straightTop(radius))),
+          innerTip: trussFaces && (cantileverBoom ? close(shoulder,roofInner) && innerTop > craneBoomUnderside(crane,roofInner) :
+            close(shoulder,stations[1]) && shoulder - roofInner <= 3.9 + 1e-6 &&
+            close(innerTop,craneBoomUnderside(crane,roofInner)) && hasChordStation(roofInner,innerTop) &&
+            close(craneBoomTop(crane,noseMid),(innerTop + shoulderTop) / 2) &&
+            firstBay.length === 4 && endTies.length === 1 && toeVertices.length > 0 && Math.max(...toeVertices) < innerTop + 0.5)
         };
       });
       return {
         pitchedRoofGantries: glassSlope > 0 && roofGantryChecks.every(check => check.railsAndHoist),
         straightUpperChords: roofGantryChecks.every(check => check.upperChord),
+        convergingInnerTips: roofGantryChecks.every(check => check.innerTip),
         cantileverHangerClearance: roofGantryChecks.every(check => check.hangersClear),
         scenicCabinMounts,
         spanClear,

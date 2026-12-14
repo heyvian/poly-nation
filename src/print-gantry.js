@@ -261,7 +261,10 @@ function printWarrenPanel(stations, chord, thickness, lattice) {
     }
   };
   const quad = (a, b, c, d) => { triangle(a, b, c); triangle(a, c, d); };
-  const station = ([x, low, high]) => [[x, low], [x, low + chord], [x, high - chord], [x, high]];
+  const station = ([x, low, high]) => {
+    const wall = Math.min(chord, (high - low) / 2);
+    return [[x, low], [x, low + wall], [x, high - wall], [x, high]];
+  };
   for (let i = 1; i < stations.length; i++) {
     const left = stations[i - 1], right = stations[i], pitch = right[0] - left[0],
       A = station(left), B = station(right), offset = Math.min(pitch * 0.2, chord * 0.72),
@@ -336,8 +339,9 @@ function printGantrySideFrames(ctx, crane, angle, functional) {
   for (let s = 0; s < split; s++) {
     const start = r0 + (r1 - r0) * s / split, end = r0 + (r1 - r0) * (s + 1) / split,
       stations = craneBoomStations(crane,start,end,4.0).map(r=>{
-        const low = mm(craneBoomUnderside(crane,r));
-        return [mm(r),low,Math.max(low+chord*2.6,mm(craneBoomTop(crane,r)))];
+        const low = mm(craneBoomUnderside(crane,r)), nose = r === r0 && !cantilever,
+          minimum = nose ? chord : chord * 2.6;
+        return [mm(r),low,Math.max(low+minimum,mm(craneBoomTop(crane,r)))];
       });
     for (const side of [-1, 1]) {
       const t = side * half, sideName = side < 0 ? 'Left' : 'Right';

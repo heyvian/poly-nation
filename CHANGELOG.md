@@ -1,5 +1,9 @@
 # Changelog
 
+## Tapered gantry end
+
+- Join the upper and lower chords at the inner roof bearing of the elevated and moat gantries. The print panels use a solid tip at that joint.
+
 ## Continuous gantry upper chord
 
 - Run the upper chord straight through the outer roof bearing. Keep the deeper web over that bearing and the sloping lower chord toward the raised inner rail.

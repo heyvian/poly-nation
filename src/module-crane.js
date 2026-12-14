@@ -21,6 +21,7 @@ const MOAT_BARRIER_HEIGHT = 0.92;
 const MOAT_BARRIER_POST = MOAT_BRIDGE_WIDTH / 2 + 0.25;
 const CRANE_BALLAST = 245; // kN, conceptual ballast over the inner bogies
 const CRANE_ELEVATED_GIRDER_DEPTH = 1.28;
+const CRANE_BOOM_PANEL_SPAN = 3.9;
 const ELEVATED_ARRIVAL_WIDTH = 10.4;
 const CATERPILLAR_COLOURS = ['#b96c58', '#cf9e59', '#899872', '#5f8882', '#ab7b7d'];
 const CRANE_TRANSFER_SECONDS = 27;
@@ -131,7 +132,8 @@ function craneRoofTrackLevel(crane, side) {
 }
 
 function craneBoomCrown(crane) {
-  return Math.max(craneBoomTop(crane, crane.roofInner), craneBoomTop(crane, crane.tower)) + 0.30;
+  return Math.max(craneBoomUnderside(crane, crane.roofInner),
+    craneBoomTop(crane, craneBoomShoulder(crane)), craneBoomTop(crane, crane.tower)) + 0.30;
 }
 
 function runwayRoofBents(crane, model) {
@@ -378,22 +380,36 @@ function craneBoomUnderside(crane, radius) {
   return original + rise*clamp((roofOuter-radius)/(roofOuter-roofInner),0,1);
 }
 
+function craneBoomShoulder({ roofInner, roofOuter, runway }) {
+  if (runway === 'cantilever') return roofInner;
+  const span = roofOuter - roofInner, bays = Math.ceil(span / CRANE_BOOM_PANEL_SPAN);
+  return bays === 1 ? roofOuter : roofInner + span / bays;
+}
+
 function craneBoomTop(crane, radius) {
   const { roofInner, roofOuter, tower, depth, runway } = crane,
     cantilever = runway === 'cantilever',
-    innerTop = craneBoomUnderside(crane, roofInner) + depth * (cantilever ? 0.60 : 0.55),
+    innerBottom = craneBoomUnderside(crane, roofInner),
+    innerTop = innerBottom + depth * (cantilever ? 0.60 : 0.55),
     tipTop = craneBoomUnderside(crane, tower) + depth * (cantilever ? 0.32 : 0.55),
     slope = (tipTop - innerTop) / (tower - roofInner),
-    bearingTop = craneBoomUnderside(crane, roofOuter) + depth;
-  // Carry a straight upper chord across the bearing. Keep full web depth at
-  // that support even on projects with a shallower atrium roof.
-  return Math.max(innerTop, bearingTop - slope * (roofOuter - roofInner)) + slope * (radius - roofInner);
+    bearingTop = craneBoomUnderside(crane, roofOuter) + depth,
+    chord = Math.max(innerTop, bearingTop - slope * (roofOuter - roofInner)),
+    shoulder = craneBoomShoulder(crane);
+  // Taper the first bay to the inner bogie node on outboard-supported bridges.
+  // The cantilever needs the full bay for its ballast.
+  if (shoulder > roofInner && radius < shoulder) {
+    const fraction = (radius - roofInner) / (shoulder - roofInner);
+    return innerBottom + fraction * (chord + slope * (shoulder - roofInner) - innerBottom);
+  }
+  return chord + slope * (radius - roofInner);
 }
 
-function craneBoomStations({roofInner,roofOuter,tower},start=roofInner,end=tower,maxSpan=3.9) {
-  const cuts = start<roofOuter && roofOuter<end ? [start,roofOuter,end] : [start,end];
+function craneBoomStations(crane, start = crane.roofInner, end = crane.tower, maxSpan = CRANE_BOOM_PANEL_SPAN) {
+  const corners = [craneBoomShoulder(crane), crane.roofOuter];
+  const cuts = [...new Set([start, ...corners.filter(radius => start < radius && radius < end), end])];
   return [start,...cuts.slice(1).flatMap((last,i)=>{
-    const first = cuts[i], count = Math.max(1,Math.ceil((last-first)/maxSpan));
+    const first = cuts[i], count = Math.max(1,Math.ceil((last-first)/maxSpan - 1e-9));
     return Array.from({length:count},(_,i)=>i===count-1 ? last : first+(last-first)*(i+1)/count);
   })];
 }
@@ -425,16 +441,16 @@ function drawCraneGantry(mesh, crane, pose, paint) {
   for (const t of [-cross, cross]) {
     // Chords and a Warren web on both sides give the hoist a wide torsion box.
     for (const [i, r] of stations.entries()) {
-      const next = stations[i + 1], atRoot = r === roofOuter;
-      member([r,t,bottom(r)],[r,t,top(r)],atRoot ? cantilever ? 0.46 : 0.36 : 0.23,paint);
+      const next = stations[i + 1], atRoot = r === roofOuter, nose = i === 0 && !cantilever;
+      if (!nose) member([r,t,bottom(r)],[r,t,top(r)],atRoot ? cantilever ? 0.46 : 0.36 : 0.23,paint);
       if (t < 0) {
-        member([r, -cross, top(r)], [r, cross, top(r)], 0.22, paint);
+        if (!nose) member([r, -cross, top(r)], [r, cross, top(r)], 0.22, paint);
         member([r, -cross, bottom(r)], [r, cross, bottom(r)], 0.24, dark);
       }
       if (next == null) break;
       for (const h of [bottom, top]) member([r, t, h(r)], [next, t, h(next)], cantilever ? 0.46 : 0.31, paint,
         cantilever ? 0.55 : 0.38);
-      member([r, t, i % 2 ? top(r) : bottom(r)], [next, t, i % 2 ? bottom(next) : top(next)], cantilever ? 0.31 : 0.23, paint);
+      if (!nose) member([r, t, i % 2 ? top(r) : bottom(r)], [next, t, i % 2 ? bottom(next) : top(next)], cantilever ? 0.31 : 0.23, paint);
       if (t < 0) member([r, -cross, top(r)], [next, cross, top(next)], 0.14, steel);
     }
     // The paired outboard legs carry vertical load into bogies on the two
