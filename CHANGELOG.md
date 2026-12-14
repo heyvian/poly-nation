@@ -3,6 +3,7 @@
 ## Continuous gantry upper chord
 
 - Run the upper chord straight through the outer roof bearing. Keep the deeper web over that bearing and the sloping lower chord toward the raised inner rail.
+- Seat the scenic cabin hangers, cantilever ballast and solar panels on their respective crossmembers. Align the wheels with the rail tangent and give the hold-down hangers clearance around the fixed flange.
 
 ## Roof gantry pitch
 

@@ -45,7 +45,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       drawCraneGantry(released, elevated, set, paint);
       const layerData = (b, layer, field = 'solid') => {
         const i = b.groups.findIndex(group => group.layer === layer);
-        return b[field].slice(b.groups[i][field], b.groups[i + 1]?.[field] ?? b[field].length);
+        return i < 0 ? [] : b[field].slice(b.groups[i][field], b.groups[i + 1]?.[field] ?? b[field].length);
       };
       const jaws = (b) => layerData(b, 'Crane_Lifting_Jaws').filter((_, j) => j % 10 < 3),
         center = hoist.payloadStart + MODULE.depth / 2,
@@ -103,6 +103,30 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       const atDistance = meters => axis + meters / (moat.tower - moat.moatHalf), full = moatLiftFullyOpenAt(moat);
       const roofHeight = Math.max(3.45, ...m.roofPlan.lifts.map(lift => lift.accessHeight + lift.serviceHeight + 0.12),
         ...m.roofPlan.pavilions.map(pavilion => pavilion.upper ? 6.45 : 3.45));
+      const bounds = vertices => [0, 1, 2].map(axis => {
+        const coordinates = vertices.filter((_, i) => i % 10 === axis);
+        return [Math.min(...coordinates), Math.max(...coordinates)];
+      });
+      // Each box or prismatic member emits six quads of six vertices.
+      const memberBounds = vertices => Array.from({ length: vertices.length / 360 }, (_, i) =>
+        bounds(vertices.slice(i * 360, (i + 1) * 360)));
+      const separate = (a, b) => a.some(([min, max], i) => max < b[i][0] || min > b[i][1]);
+      const scenicCabinMounts = [moat, cantilever].every(crane => {
+        const moving = meshBuilder();
+        drawCraneGantry(moving, crane, { angle: 0, stage: 'idle' }, paint);
+        const shell = bounds(layerData(moving, 'Crane_Public_Ride_Cabin')),
+          mounting = memberBounds(layerData(moving, 'Crane_Public_Ride_Cabin_Bearings')),
+          headers = mounting.filter(([, , [left, right]]) => right - left >= crane.width - 1e-6),
+          hangers = mounting.filter(member => !headers.includes(member)),
+          hoist = ['Crane_Hoist_Rails', 'Crane_Hoist', 'Crane_Hoist_Lines', 'Crane_Lifting_Jaws']
+            .flatMap(layer => memberBounds(layerData(moving, layer)));
+        return headers.length === 2 && hangers.length === 4 && hoist.length > 0 &&
+          headers.every(([[start, end], [bottom, top], [left, right]]) => {
+            const chord = craneBoomUnderside(crane, (start + end) / 2);
+            return left <= -crane.width / 2 && right >= crane.width / 2 && bottom < chord && top > chord;
+          }) && hangers.every(hanger => !separate(hanger, shell) && headers.some(header => !separate(hanger, header))) &&
+          hoist.every(part => [shell, ...mounting].every(member => separate(part, member)));
+      });
       const canopy = buildAssemblyMesh(m, { facade: true, climbing: false }, 0, { assignments: {}, view: state }),
         glazing = layerData(canopy, 'Assembly_Greenhouse_Glazing', 'glass');
       let ridgeRadius = Infinity, eaveRadius = -Infinity, ridgeY, eaveY;
@@ -126,9 +150,11 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         };
         const formerOuter = yRoof + Math.max(7.4,roofHeight + (crane.runway === 'cantilever' ? 2.05 : 0.96) + 0.48),
           formerUnderside = radius => formerOuter+1.16+0.25*(radius-crane.roofInner)/(crane.tower-crane.roofInner),
-          moving = meshBuilder(), wheelBoxes = [], box = moving.box;
+          moving = meshBuilder(), wheelBoxes = [], keeperBoxes = [], holdDownBoxes = [], box = moving.box;
         moving.box = (...args) => {
           if (close(args[3],0.28) && close(args[4],0.28)) wheelBoxes.push(args);
+          if (close(args[3],0.31) && close(args[4],0.315)) keeperBoxes.push(args);
+          if (moving.groups.at(-1)?.layer === 'Crane_Cantilever_Restraints' && close(args[4],0.96)) holdDownBoxes.push(args);
           return box(...args);
         };
         drawCraneGantry(moving,crane,{ angle:0, stage:'parked' },paint);
@@ -143,7 +169,10 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
           const tread = runningHeight(radius), bottom = formerUnderside(radius)+rise,
             wheels = wheelBoxes.filter(([x,,z])=>close(Math.hypot(x,z),radius));
           return close(tread,formerOuter+rise) && close(craneRoofTrackLevel(crane,side),tread) &&
-            wheels.length >= 4 && wheels.every(([,y])=>close(y,tread)) && close(craneBoomUnderside(crane,radius),bottom) &&
+            wheels.length >= 4 && wheels.every(([x,y,z,,,,yaw]) => close(y,tread) && close(angDist(yaw,Math.atan2(z,x)),0) &&
+              keeperBoxes.some(([kx,ky,kz,,,length,heading]) => close(ky,tread-0.052) && close(angDist(heading,yaw),0) &&
+                Math.hypot(kx,kz) - length / 2 > radius + 0.115 && Math.hypot(kx,kz) < radius + 0.25)) &&
+            close(craneBoomUnderside(crane,radius),bottom) &&
             hasChordStation(radius,bottom);
         });
         const { roofInner, roofOuter, tower, depth } = crane,
@@ -155,6 +184,13 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
           // The chord can sit higher to retain its full web at the outer bearing.
           depthMargins = [innerDepth - depth * (cantileverBoom ? 0.60 : 0.55),
             tipDepth - depth * (cantileverBoom ? 0.32 : 0.55), bearingDepth - depth];
+        const flangeRadii = layerData(fixedMesh, 'Crane_Cantilever_Hold_Down_Rail').flatMap((x, i, vertices) =>
+          i % 10 === 0 ? [Math.hypot(x, vertices[i + 2])] : []);
+        const hangersClear = !cantileverBoom || flangeRadii.length > 0 && holdDownBoxes.length === 4 &&
+          holdDownBoxes.every(([x,,z,width,,length]) => {
+            const corners = [-1,1].flatMap(u => [-1,1].map(v => Math.hypot(x + u * length / 2, z + v * width / 2)));
+            return Math.max(...corners) < Math.min(...flangeRadii) || Math.min(...corners) > Math.max(...flangeRadii);
+          });
         return {
           railsAndHoist: contact && close(craneBoomUnderside(crane,mid),midUnderside) &&
             close(craneBoomUnderside(crane,tower),formerUnderside(tower)) && hasChordStation(tower,formerUnderside(tower)) &&
@@ -162,6 +198,7 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
               const pose = moduleCranePose(m,crane,{ ...settings, craneStage });
               return craneHoistStations(crane,pose).every(({radius,boomY})=>radius>roofOuter && close(boomY,formerUnderside(radius)));
             }),
+          hangersClear,
           upperChord: innerTop > tipTop && close(Math.min(...depthMargins), 0) &&
             bearingDepth > Math.max(innerDepth, tipDepth) && craneBoomStations(crane).every(radius => {
               const height = innerTop + (tipTop - innerTop) * (radius - roofInner) / (tower - roofInner);
@@ -172,6 +209,8 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       return {
         pitchedRoofGantries: glassSlope > 0 && roofGantryChecks.every(check => check.railsAndHoist),
         straightUpperChords: roofGantryChecks.every(check => check.upperChord),
+        cantileverHangerClearance: roofGantryChecks.every(check => check.hangersClear),
+        scenicCabinMounts,
         spanClear,
         tiedAcrossOpenings: [elevated, moat].every(crane => crane.roofTies.length >= crane.supports.length &&
           crane.supports.every(angle => crane.roofTies.includes(angle)) &&

@@ -461,31 +461,38 @@ function drawCraneGantry(mesh, crane, pose, paint) {
   }
   if (cantilever) {
     mark('Crane_Cantilever_Restraints', 'Inboard ballast and hook rollers beneath the rail flange');
-    const level = craneRoofTrackLevel(crane,'inner');
-    block(roofInner + 0.45, 0, bottom(roofInner) + 0.23, crane.width - 0.24, 1.38, 2.05, dark, true);
+    const level = craneRoofTrackLevel(crane, 'inner'), ballastSeat = bottom(roofInner) + 0.23;
+    for (const r of [roofInner + 0.16, roofInner + 0.98]) {
+      const y = ballastSeat - 0.10;
+      member([r, -cross, y], [r, cross, y], 0.28, dark, 0.22);
+      for (const t of [-cross, cross]) member([r, t, bottom(r)], [r, t, y], 0.28, dark);
+    }
+    block(roofInner + 0.45, 0, ballastSeat, crane.width - 0.24, 1.38, 2.05, dark, true);
     for (const t of [-cross, cross]) {
       const r = Math.sqrt(roofInner ** 2 - t ** 2);
       // Keep the hanger outside the flange and bring the roller in below it.
       for (const side of [-1, 1]) {
-        block(r+side*0.75,t,level-0.65,0.65,0.96,0.20,paint,true);
-        block(r+side*0.62,t,level-0.66,0.28,0.18,0.34,dark);
+        const hanger = Math.sqrt((roofInner + side * 0.80) ** 2 - t ** 2);
+        block(hanger, t, level - 0.65, 0.65, 0.96, 0.20, paint, true);
+        block(r + side * 0.62, t, level - 0.66, 0.28, 0.18, 0.34, dark);
       }
-      block(r,t,level+0.25,0.68,0.20,1.70,paint,true);
+      block(r, t, level + 0.25, 0.68, 0.20, 1.86, paint, true);
     }
   }
   function bogie(radius, t, y, width) {
     block(Math.sqrt(radius ** 2 - t ** 2), t, y + 0.21, width + 0.33, 0.29, 0.52, paint);
     for (const offset of [-0.27, 0.27]) {
       const at = t + offset, r = Math.sqrt(radius ** 2 - at ** 2);
-      block(r, at, y, 0.28, 0.28, width, dark);
-      block(r + width * 0.45, at, y - 0.052, 0.31, 0.315, 0.09, dark);
+      const { block: wheel } = craneFrame(mesh, angle + Math.atan2(at, r));
+      wheel(radius, 0, y, 0.28, 0.28, width, dark);
+      wheel(radius + width * 0.45, 0, y - 0.052, 0.31, 0.315, 0.09, dark);
     }
   }
   if (crane.solar) {
     mark('Crane_Gantry_Photovoltaics', 'Panels seated above the traveling truss top chords');
     const { point } = craneFrame(mesh, angle);
     for (const r of gantrySolarStations(crane)) {
-      const at = (distance, cross) => point(distance, cross, top(distance) + 0.12);
+      const at = (distance, cross) => point(distance, cross, top(distance) + 0.10);
       for (const [left, right] of [[-1.66, -0.35], [0.35, 1.66]])
         drawPhotovoltaicPanel(mesh, [at(r,left), at(r,right), at(r+1.2,right), at(r+1.2,left)]);
       for (const s of [r + 0.08, r + 1.12]) member([s,-cross,top(s)+0.05], [s,cross,top(s)+0.05], 0.10, steel);
@@ -545,12 +552,16 @@ function drawTransferSwivel(mesh, crane, pose, steel) {
 function drawCraneScenicCabin(mesh, crane, pose, paint, steel) {
   const { block, point, member } = craneFrame(mesh, pose.angle), radial = crane.liftOuter - 1.85,
     top = craneBoomUnderside(crane, radial) - 0.42, deck = top - 2.82,
+    halfBoom = crane.width / 2, hangers = [radial - 1.12, radial + 1.12],
     amber = rgb('#b89163'), glass = rgb('#8eaeb0');
-  mesh.mark('Crane_Public_Ride_Cabin', 'Covered passenger ride carried below the outboard gantry');
-  for (const end of [-1.46, 1.46]) for (const side of [-1.06, 1.06]) {
-    member([radial + end, side, deck], [radial + end, side, top + 0.52], 0.12, steel);
-    block(radial + end * 0.54, 0, deck + 0.16, 1.80, 0.46, 0.46, paint);
+  mesh.mark('Crane_Public_Ride_Cabin_Bearings', 'Transverse headers connect the cabin hangers to both lower chords');
+  for (const r of hangers) {
+    const y = craneBoomUnderside(crane, r);
+    member([r, -halfBoom, y], [r, halfBoom, y], 0.26, paint);
+    for (const t of [-1.06, 1.06]) member([r, t, deck], [r, t, y], 0.12, steel);
   }
+  mesh.mark('Crane_Public_Ride_Cabin', 'Covered passenger ride carried below the outboard gantry');
+  for (const r of [radial - 0.79, radial + 0.79]) block(r, 0, deck + 0.16, 1.80, 0.46, 0.46, paint);
   block(radial, 0, deck, 2.44, 0.20, 3.28, amber, true);
   block(radial, 0, deck + 2.16, 2.52, 0.20, 3.36, paint, true);
   for (const side of [-1.08, 1.08]) {
