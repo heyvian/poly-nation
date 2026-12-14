@@ -17,6 +17,8 @@ returns to the previous Studio view. F11 toggles full screen in either workspace
 To play the live presentation in ARCH 606 Crit Desk, turn on Link ARCH 606 Crit
 Desk under Present, open Parcel 4 in the Crit Desk on the same computer, and
 choose Play Studio here. Allow local network access if the browser asks.
+The live deck follows the browser frame, including full screen. Studio
+renders the deck offscreen and shows an End browser presentation button.
 Choose Drone beside the live view, click the scene, and fly with WASD and Q/E.
 Hold Shift to fly faster. Press Enter to save the current angle for the slide,
 or press Esc to release the mouse and choose Set view. Studio remembers views

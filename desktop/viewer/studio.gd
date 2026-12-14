@@ -92,6 +92,7 @@ var site_motion := SiteMotion.new()
 var ride_access := RideAccess.new()
 var presentation := Presentation.new()
 var crit_desk := CritDeskLink.new()
+var browser_notice := CanvasLayer.new()
 var presentation_playback := PresentationPlayback.new()
 var presentation_loading := false
 var presentation_loading_status := ""
@@ -212,6 +213,8 @@ func _ready() -> void:
 	locomotion_debug.configure(population)
 	add_child(presentation)
 	presentation.build(ui,view)
+	presentation.viewport.size_changed.connect(_update_browser_render_scale)
+	_build_browser_notice()
 	ui.set_sound(scene_audio.enabled)
 	presentation.fullscreen_requested.connect(_toggle_fullscreen)
 	presentation.shot_selected.connect(_presentation_shot)
@@ -380,15 +383,9 @@ func _toggle_sound() -> void:
 	_save_display_preferences()
 
 func _update_render_scale() -> void:
-	var size := get_window().size
-	var pixels := maxf(float(size.x)*float(size.y),1.0)
 	var smooth := current_quality == 0
 	var upscale := current_quality == 2 and not photo.active and RenderingServer.get_rendering_device() != null
-	var scale := 1.0
-	if smooth:
-		scale = clampf(sqrt(SMOOTH_PIXELS/pixels),.25,.82)
-	elif upscale:
-		scale = clampf(sqrt(ULTRA_PIXELS/pixels),.35,.85)
+	var scale := _render_scale(get_window().size,smooth,upscale)
 	var viewport := get_viewport()
 	viewport.use_taa = not smooth
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if upscale else Viewport.SCALING_3D_MODE_BILINEAR
@@ -400,6 +397,21 @@ func _update_render_scale() -> void:
 		presentation.viewport.scaling_3d_scale = scale
 		presentation.viewport.use_taa = viewport.use_taa
 		presentation.viewport.screen_space_aa = viewport.screen_space_aa
+		_update_browser_render_scale()
+
+func _render_scale(size: Vector2i, smooth: bool, upscale: bool) -> float:
+	var pixels := maxf(float(size.x)*float(size.y),1.0)
+	if smooth:
+		return clampf(sqrt(SMOOTH_PIXELS/pixels),.25,.82)
+	if upscale:
+		return clampf(sqrt(ULTRA_PIXELS/pixels),.35,.85)
+	return 1.0
+
+func _update_browser_render_scale() -> void:
+	if presentation.active and presentation.browser_playback:
+		var pane := presentation.viewport
+		var upscale := pane.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR
+		pane.scaling_3d_scale = _render_scale(pane.size,current_quality == 0,upscale)
 
 func _refresh_window_budget() -> void:
 	var window := get_window()
@@ -2066,21 +2078,45 @@ func _toggle_crit_desk(enabled: bool) -> void:
 	var result := crit_desk.enable(enabled)
 	ui.set_crit_desk_ready(enabled and result == OK, result != OK)
 
+func _build_browser_notice() -> void:
+	add_child(browser_notice)
+	var center := CenterContainer.new()
+	browser_notice.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.theme = ui.make_theme()
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel",ui.box_style(StudioWindow.PAPER,20))
+	center.add_child(panel)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation",12)
+	panel.add_child(column)
+	column.add_child(ui.label("Presenting in Crit Desk",18,StudioWindow.INK))
+	column.add_child(ui.button("End browser presentation",presentation.close))
+	browser_notice.hide()
+
 func _open_crit_presentation(stream: bool) -> bool:
+	if not stream:
+		_restore_presentation_target()
 	if presentation.active:
 		presentation.set_crit_handoff(true)
 	elif not _open_presentation(true):
 		return false
 	presentation.set_crit_stream(stream)
-	if get_window().mode == Window.MODE_MINIMIZED:
-		get_window().mode = Window.MODE_WINDOWED
-	if not stream:
+	if stream:
+		if presentation.get_parent() != crit_desk.output:
+			presentation.reparent(crit_desk.output,false)
+		browser_notice.show()
+		_update_browser_render_scale()
+	else:
+		if get_window().mode == Window.MODE_MINIMIZED:
+			get_window().mode = Window.MODE_WINDOWED
 		get_window().grab_focus.call_deferred()
 	return true
 
 func _open_presentation(from_crit := false) -> bool:
 	if working or world == null or presentation.slides.is_empty() or presentation.active or photo.active or video.active():
 		return false
+	_restore_presentation_target()
 	locomotion_debug.set_enabled(false)
 	if presentation_playback.alternate_failed:
 		presentation_playback.set_alternate({})
@@ -2099,6 +2135,8 @@ func _open_presentation(from_crit := false) -> bool:
 func _close_presentation() -> void:
 	if crit_desk.complete():
 		get_window().set_deferred("mode",Window.MODE_MINIMIZED)
+	browser_notice.hide()
+	_restore_presentation_target.call_deferred()
 	presentation_playback.close()
 	_release_exchange_previews()
 	_set_exchange_shadows(false)
@@ -2112,6 +2150,10 @@ func _close_presentation() -> void:
 	RenderingServer.global_shader_parameter_set("studio_seconds",water_seconds)
 	_apply_sun()
 	_advance_live_population(0.0)
+
+func _restore_presentation_target() -> void:
+	if not presentation.active and presentation.get_parent() == crit_desk.output:
+		presentation.reparent(self,false)
 
 func _presentation_shot(look: Dictionary, resume_time := 0.0) -> void:
 	if presentation_playback.primary.is_empty():
@@ -2305,7 +2347,7 @@ func _input(event: InputEvent) -> void:
 		locomotion_debug.toggle(view)
 		get_viewport().set_input_as_handled()
 		return
-	if presentation.active:
+	if presentation.active and not presentation.browser_playback:
 		presentation.handle(event)
 
 func _unhandled_input(event: InputEvent) -> void:

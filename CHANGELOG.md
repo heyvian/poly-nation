@@ -1,5 +1,9 @@
 # Changelog
 
+## Browser-sized Studio presentations
+
+- Render the Crit Desk deck offscreen at the browser stage’s aspect ratio. Keep the deck and its controls fitted through window resizes and full screen, with a stop control in Studio.
+
 ## Play Studio in ARCH 606 Crit Desk
 
 - Stream the native Studio presentation into the browser’s Parcel 4 frame using the selected Studio rendering preset. Route slide navigation and deck clicks back to Studio and return to the desk when the presentation ends.

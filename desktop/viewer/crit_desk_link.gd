@@ -11,6 +11,7 @@ const FRAME_INTERVAL := 50
 const STARTUP_TIMEOUT := 60000
 const STREAM_TIMEOUT := 15000
 const FRAME_SIZE := Vector2i(1920,1080)
+const MAX_STAGE_SIZE := 16384
 const KEYS := {"left":KEY_LEFT,"right":KEY_RIGHT,"space":KEY_RIGHT,"escape":KEY_ESCAPE}
 const BUTTONS := [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_MIDDLE,MOUSE_BUTTON_RIGHT]
 
@@ -18,6 +19,7 @@ var server := TCPServer.new()
 var clients: Array[Dictionary] = []
 var open_presentation: Callable
 var close_presentation: Callable
+var output := SubViewport.new()
 var session := ""
 var status := ""
 var streaming := false
@@ -33,6 +35,12 @@ var pointer_position := Vector2.ZERO
 
 func _ready() -> void:
 	identifier.compile("^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\\z")
+	output.disable_3d = true
+	output.world_2d = World2D.new()
+	output.gui_embed_subwindows = true
+	output.size_2d_override_stretch = true
+	output.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(output)
 	set_process(false)
 
 func enable(enabled: bool) -> Error:
@@ -72,12 +80,29 @@ func _detach() -> void:
 
 func _reset_stream() -> void:
 	streaming = false
-	capture_revision += 1
-	frame_pending = false
+	output.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_discard_frame()
 	frame_sent = false
-	frame = PackedByteArray()
 	pointer_buttons = 0
 	pointer_position = Vector2.ZERO
+
+func _discard_frame() -> void:
+	capture_revision += 1
+	frame_pending = false
+	frame = PackedByteArray()
+	last_capture = -FRAME_INTERVAL
+
+func _fit_output(requested: Vector2i) -> void:
+	var scale := minf(1.0,minf(float(FRAME_SIZE.x)/requested.x,float(FRAME_SIZE.y)/requested.y))
+	var size := Vector2i((Vector2(requested)*scale).round()).max(Vector2i(2,2))
+	if size == output.size and output.size_2d_override != Vector2i.ZERO:
+		return
+	# Leave room for the deck controls in a small browser window.
+	var min_width := 520.0 if size.x < size.y else 900.0
+	var ui_scale := clampf(maxf(min_width/size.x,520.0/size.y),1.0,3.0)
+	_discard_frame()
+	output.size = size
+	output.size_2d_override = Vector2i((Vector2(size)*ui_scale).round())
 
 func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()
@@ -179,6 +204,8 @@ func _start(id: String, stream: bool) -> PackedByteArray:
 		return _text(200,status)
 	if status == "running":
 		return _text(409,"already presenting")
+	if stream:
+		_fit_output(get_window().size.max(Vector2i(32,32)))
 	if not open_presentation.is_valid() or not open_presentation.call(stream):
 		return _text(409,"open the saved project and exit Studio tools before starting")
 	session = id
@@ -200,24 +227,30 @@ func _next_frame() -> PackedByteArray:
 	return response
 
 func _capture(revision: int) -> void:
+	if not is_streaming() or capture_revision != revision:
+		return
+	output.render_target_update_mode = SubViewport.UPDATE_ONCE
 	await RenderingServer.frame_post_draw
 	# An old in-flight render cannot populate a replacement session.
 	if not is_streaming() or capture_revision != revision:
 		return
 	frame_pending = false
-	var image := get_viewport().get_texture().get_image()
-	if image == null or image.is_empty():
-		return
-	var size := image.get_size()
-	var scale := minf(float(FRAME_SIZE.x)/size.x,float(FRAME_SIZE.y)/size.y)
-	if scale < 1.0:
-		image.resize(roundi(size.x*scale),roundi(size.y*scale),Image.INTERPOLATE_BILINEAR)
-	frame = image.save_jpg_to_buffer(0.88)
+	var image := output.get_texture().get_image()
+	if image != null and image.get_size() == output.size:
+		frame = image.save_jpg_to_buffer(0.88)
 
 func _present_input(command: Variant) -> bool:
 	if not command is Dictionary:
 		return false
-	var viewport := get_viewport()
+	if command.get("kind") == "viewport":
+		var width: Variant = command.get("width")
+		var height: Variant = command.get("height")
+		for dimension: Variant in [width,height]:
+			if not (dimension is int or dimension is float) or not is_finite(dimension) \
+					or dimension < 32 or dimension > MAX_STAGE_SIZE:
+				return false
+		_fit_output(Vector2i(roundi(width),roundi(height)))
+		return true
 	if command.get("kind") == "key":
 		var code: Key = KEYS.get(command.get("key"),KEY_NONE)
 		if code == KEY_NONE:
@@ -226,7 +259,7 @@ func _present_input(command: Variant) -> bool:
 			var key := InputEventKey.new()
 			key.keycode = code
 			key.pressed = pressed
-			viewport.push_input(key,true)
+			output.push_input(key,true)
 		return true
 	if command.get("kind") != "pointer":
 		return false
@@ -236,13 +269,15 @@ func _present_input(command: Variant) -> bool:
 		return false
 	if not is_finite(x) or not is_finite(y) or x < 0.0 or x > 1.0 or y < 0.0 or y > 1.0:
 		return false
-	var point := Vector2(x,y)*(viewport.get_visible_rect().size-Vector2.ONE)
+	var normalized := Vector2(x,y)
+	var extent := Vector2(output.size_2d_override)-Vector2.ONE
+	var point := normalized*extent
 	var action: Variant = command.get("action")
 	var event: InputEventMouse
 	match action:
 		"move":
 			var motion := InputEventMouseMotion.new()
-			motion.relative = point-pointer_position
+			motion.relative = (normalized-pointer_position)*extent
 			event = motion
 		"down","up","wheel":
 			var click := InputEventMouseButton.new()
@@ -262,11 +297,11 @@ func _present_input(command: Variant) -> bool:
 			event = click
 		_:
 			return false
-	pointer_position = point
+	pointer_position = normalized
 	event.position = point
 	event.global_position = point
 	event.button_mask = pointer_buttons
-	viewport.push_input(event,true)
+	output.push_input(event,true)
 	return true
 
 func _text(code: int, body: String, cors := true) -> PackedByteArray:

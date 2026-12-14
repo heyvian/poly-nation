@@ -84,9 +84,9 @@ Map data © OpenStreetMap contributors under ODbL 1.0. Contains information lice
 
 ## ARCH 606 Crit Desk
 
-Use Studio 1.0.74 or later. Open your saved project, choose **View → Rendering → Ultra** if desired, and turn on **Link ARCH 606 Crit Desk** under **Present** in the project tools. Open Parcel 4 in the Crit Desk on the same computer and choose **Play Studio here**. Allow local network access if your browser prompts you. [ARCH 606 Crit Desk](https://heyvian.github.io/arch-606-presentations/?view=present)
+Use Studio 1.0.75 or later for browser-sized playback. Open your saved project, choose **View → Rendering → Ultra** if desired, and turn on **Link ARCH 606 Crit Desk** under **Present** in the project tools. Open Parcel 4 in the Crit Desk on the same computer and choose **Play Studio here**. Allow local network access if your browser prompts you. [ARCH 606 Crit Desk](https://heyvian.github.io/arch-606-presentations/?view=present)
 
-Studio renders the live deck using its selected quality preset and sends the composed picture to the browser’s presentation frame. Keep Studio open while presenting. Click the deck or use the arrow keys to change slides. **Return to Crit Desk**, Escape, or advancing past the closing slide returns the browser to Parcel 3. The native-window launch is also available from the Crit Desk.
+Studio renders the deck offscreen using its selected quality preset. The deck follows the browser stage as the window resizes or goes full screen, with the streamed image capped at 1920 × 1080. The Studio window offers an **End browser presentation** button. Click the deck or use the arrow keys to change slides. **Return to Crit Desk**, Escape, or advancing past the closing slide returns the browser to Parcel 3. The native-window launch is also available from the Crit Desk.
 
 The link listens on this computer’s loopback address while enabled and only accepts browser requests from the Crit Desk’s GitHub Pages origin. Turn it off from the same checkbox after the crit.
 

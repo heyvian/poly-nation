@@ -17,6 +17,7 @@ const MUTED := Color("#53685f")
 
 var active := false
 var crit_handoff := false
+var browser_playback := false
 var exit_button: Button
 var camera: Camera3D
 var viewport: SubViewport
@@ -431,9 +432,15 @@ func _closing_action(action: int) -> void:
 
 func _reveal_panel(value: float) -> void:
 	panel_reveal = value
-	sheet.offset_left = -screen.size.x*.5*value
+	var stacked := browser_playback and screen.size.x < screen.size.y
+	sheet.anchor_right = 1.0 if stacked else .5
+	sheet.anchor_bottom = .54 if stacked else 1.0
+	sheet.offset_left = 0.0 if stacked else -screen.size.x*.5*value
 	sheet.offset_right = sheet.offset_left
-	live_column.anchor_left = .5*(1.0-value)
+	sheet.offset_top = -screen.size.y*.54*value if stacked else 0.0
+	sheet.offset_bottom = sheet.offset_top
+	live_column.anchor_left = 0.0 if stacked else .5*(1.0-value)
+	live_column.anchor_top = .54*(1.0-value) if stacked else 0.0
 	sheet.visible = value<1.0
 	closing_menu.visible = value>=1.0
 
@@ -713,8 +720,10 @@ func set_crit_handoff(enabled: bool) -> void:
 	_sync_navigation()
 
 func set_crit_stream(enabled: bool) -> void:
+	browser_playback = enabled
 	fullscreen_button.visible = not enabled
 	closing_menu.get_popup().set_item_disabled(3,enabled)
+	_reveal_panel(panel_reveal)
 
 func _sync_navigation() -> void:
 	previous.disabled = current == 0
@@ -765,6 +774,10 @@ func close() -> void:
 	main_view.get_viewport().disable_3d = false
 	main_screen.show()
 	exited.emit()
+
+func _input(event: InputEvent) -> void:
+	if active and browser_playback:
+		handle(event)
 
 func handle(event: InputEvent) -> void:
 	if editing_view:
@@ -850,7 +863,8 @@ func reset_playback_camera() -> void:
 	viewport.msaa_3d = main_view.get_viewport().msaa_3d
 	viewport.screen_space_aa = main_view.get_viewport().screen_space_aa
 	viewport.scaling_3d_mode = main_view.get_viewport().scaling_3d_mode
-	viewport.scaling_3d_scale = main_view.get_viewport().scaling_3d_scale
+	if not browser_playback:
+		viewport.scaling_3d_scale = main_view.get_viewport().scaling_3d_scale
 	set_programme_legend([])
 	for tag in exchange_tags:
 		tag.hide()
