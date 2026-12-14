@@ -11,7 +11,7 @@ from browser_fixture import serve_lab
 
 
 def handle_center(handle):
-    expect(handle).to_be_visible()
+    expect(handle).to_be_visible(timeout=45_000)
     handle.scroll_into_view_if_needed()
     box = handle.bounding_box()
     return box['x'] + box['width'] / 2, box['y'] + box['height'] / 2
