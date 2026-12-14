@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio Ultra edge stability
+
+- Soften the live upscaler's sharpening to reduce flicker along thin railings, cables and facade details. Ultra retains temporal antialiasing, indirect light, reflections and its existing resolution budget.
+
 ## Custom drawing sheets and print-resolution photography
 
 - Set a custom sheet width and height in millimetres or inches. Preview, SVG, PDF and the tiled-print master use the same format.

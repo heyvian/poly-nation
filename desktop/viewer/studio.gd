@@ -407,11 +407,14 @@ func _update_render_scale() -> void:
 	viewport.use_taa = not smooth
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if upscale else Viewport.SCALING_3D_MODE_BILINEAR
 	viewport.scaling_3d_scale = scale
+	# Strong sharpening amplifies small changes in the temporal samples along thin steelwork.
+	viewport.fsr_sharpness = 1.6
 	viewport.msaa_3d = Viewport.MSAA_DISABLED
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if smooth else Viewport.SCREEN_SPACE_AA_DISABLED
 	if presentation.active:
 		presentation.viewport.scaling_3d_mode = viewport.scaling_3d_mode
 		presentation.viewport.scaling_3d_scale = scale
+		presentation.viewport.fsr_sharpness = viewport.fsr_sharpness
 		presentation.viewport.use_taa = viewport.use_taa
 		presentation.viewport.screen_space_aa = viewport.screen_space_aa
 		_update_browser_render_scale()
@@ -1265,7 +1268,8 @@ func _verify_ultra_profile() -> bool:
 	_quality(2)
 	var viewport := get_viewport()
 	var live_ok := RenderingServer.get_rendering_device() == null or (
-		viewport.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR and viewport.scaling_3d_scale <= .851 and viewport.use_taa)
+		viewport.scaling_3d_mode == Viewport.SCALING_3D_MODE_FSR and viewport.scaling_3d_scale <= .851
+		and is_equal_approx(viewport.fsr_sharpness,1.6) and viewport.use_taa)
 	var effects_ok := sky.sdfgi_enabled and sky.ssr_enabled and sun.directional_shadow_max_distance == 175.0
 	_toggle_photo()
 	var photo_ok := photo.active and viewport.scaling_3d_scale == 1.0 and viewport.use_taa \

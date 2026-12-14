@@ -854,6 +854,7 @@ func open(from_crit := false) -> void:
 	viewport.screen_space_aa = main.screen_space_aa
 	viewport.scaling_3d_mode = main.scaling_3d_mode
 	viewport.scaling_3d_scale = main.scaling_3d_scale
+	viewport.fsr_sharpness = main.fsr_sharpness
 	main.disable_3d = true
 	main_screen.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -995,6 +996,7 @@ func reset_playback_camera() -> void:
 	viewport.msaa_3d = main_view.get_viewport().msaa_3d
 	viewport.screen_space_aa = main_view.get_viewport().screen_space_aa
 	viewport.scaling_3d_mode = main_view.get_viewport().scaling_3d_mode
+	viewport.fsr_sharpness = main_view.get_viewport().fsr_sharpness
 	if not browser_playback:
 		viewport.scaling_3d_scale = main_view.get_viewport().scaling_3d_scale
 	set_programme_legend([])

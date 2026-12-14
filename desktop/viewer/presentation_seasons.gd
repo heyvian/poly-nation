@@ -86,6 +86,7 @@ func start(summer: Node3D, winter: Node3D) -> void:
 	for pane in panes:
 		pane.scaling_3d_mode = base.scaling_3d_mode
 		pane.scaling_3d_scale = minf(.90,base.scaling_3d_scale)
+		pane.fsr_sharpness = base.fsr_sharpness
 		pane.render_target_update_mode = SubViewport.UPDATE_DISABLED if streamed else SubViewport.UPDATE_ALWAYS
 	laid_out = Vector2i.ZERO
 	sweep_time = 0.0
