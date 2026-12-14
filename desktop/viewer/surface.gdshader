@@ -15,6 +15,10 @@ uniform vec4 water_frame;
 uniform float water_level = -9999.0;
 global uniform float studio_seconds;
 global uniform float studio_wind;
+global uniform vec4 blimp_shadow_centre;
+global uniform vec4 blimp_shadow_along;
+global uniform vec3 blimp_shadow_across;
+varying vec3 blimp_shadow_point;
 varying vec3 surface_point;
 varying vec3 surface_normal;
 
@@ -23,6 +27,12 @@ void vertex() {
 	// coordinates also lets paint and grain move with the lift and swing seats.
 	surface_point = VERTEX;
 	surface_normal = NORMAL;
+	blimp_shadow_point = vec3(0.0);
+	if (blimp_shadow_centre.w > 0.0) {
+		vec3 offset = blimp_shadow_centre.xyz - (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		blimp_shadow_point = vec3(dot(offset, blimp_shadow_along.xyz),
+			dot(offset, blimp_shadow_across), offset.y);
+	}
 }
 
 vec2 current_at(vec3 point, bool river) {
@@ -158,6 +168,15 @@ void fragment() {
 		if (abs(det) > 1e-10) {
 			NORMAL = normalize(abs(det) * NORMAL - finish.y * close * bump);
 		}
+	}
+	if (blimp_shadow_centre.w > 0.0) {
+		// Measure in the plane perpendicular to sunlight. Higher receivers get a tighter edge.
+		float drop = blimp_shadow_point.z;
+		float penumbra = 2.0 + max(drop, 0.0) * .045;
+		vec2 radius = vec2(blimp_shadow_along.w, 9.8) + penumbra;
+		float radial = length(blimp_shadow_point.xy / radius);
+		float shade = (1.0 - smoothstep(.32, 1.0, radial)) * smoothstep(12.0, 24.0, drop);
+		tint *= 1.0 - blimp_shadow_centre.w * shade;
 	}
 	ALBEDO = max(tint, vec3(0.001));
 	ROUGHNESS = clamp(roughness, 0.05, 0.99);

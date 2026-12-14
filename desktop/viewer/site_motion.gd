@@ -13,6 +13,8 @@ var gantry: Dictionary = {}
 var transforms: Dictionary = {}
 var departures: Dictionary = {}
 var has_firehall_response := false
+var blimp_shadow_binding := ""
+var blimp_shadow_rest := Transform3D.IDENTITY
 
 static func point(p: Array) -> Vector3:
 	return Vector3(float(p[0]),float(p[1]),float(p[2]))
@@ -46,6 +48,7 @@ func configure(data: Dictionary, bindings: Dictionary, meshes: Dictionary, keep_
 	transforms.clear()
 	departures.clear()
 	has_firehall_response = false
+	blimp_shadow_binding = ""
 	for key in bindings:
 		if not key.begins_with("Desktop_Motion/"):
 			continue
@@ -75,6 +78,42 @@ func configure(data: Dictionary, bindings: Dictionary, meshes: Dictionary, keep_
 					if name.begins_with("fireboat-") and not track.response.is_empty():
 						has_firehall_response = true
 	advance(0.0)
+	_fit_blimp_shadow()
+
+func _fit_blimp_shadow() -> void:
+	if tracks.has("blimp"):
+		blimp_shadow_binding = "blimp"
+		blimp_shadow_rest = tracks.blimp.frames[0]
+		blimp_shadow_rest.origin += Vector3.UP*22.8
+	elif exchange.data.get("refs",{}).has("blimp-hull") and parts.has("blimp-hull"):
+		blimp_shadow_binding = "blimp-hull"
+		var rest: Array = exchange.data.refs["blimp-hull"]
+		blimp_shadow_rest = Transform3D(Basis(Vector3.UP,-float(exchange.data.bearing)-float(rest[3])),
+			exchange.pivot+exchange.orientation*point(rest))
+	if blimp_shadow_binding.is_empty() or parts.get(blimp_shadow_binding,[]).is_empty():
+		blimp_shadow_binding = ""
+		return
+	for name: String in parts:
+		if name == "blimp" or name.begins_with("blimp-"):
+			for mesh: MeshInstance3D in parts[name]:
+				mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func update_blimp_shadow(sun: Vector3) -> void:
+	var daylight := smoothstep(.14,.39,sun.y)
+	if blimp_shadow_binding.is_empty() or daylight <= .01 or not parts[blimp_shadow_binding][0].is_visible_in_tree():
+		RenderingServer.global_shader_parameter_set("blimp_shadow_centre",Vector4.ZERO)
+		return
+	var hull := transform_for(blimp_shadow_binding)*blimp_shadow_rest
+	var direction := hull.basis.x.normalized()
+	var along := direction-sun*direction.dot(sun)
+	var right := along.normalized() if along.length_squared() > .0001 else sun.cross(Vector3.FORWARD).normalized()
+	var across := right.cross(sun)
+	var half_length := Vector2(34.5*along.length(),9.8*direction.dot(sun)).length()
+	RenderingServer.global_shader_parameter_set("blimp_shadow_centre",
+		Vector4(hull.origin.x,hull.origin.y,hull.origin.z,.47*daylight))
+	RenderingServer.global_shader_parameter_set("blimp_shadow_along",
+		Vector4(right.x,right.y,right.z,half_length))
+	RenderingServer.global_shader_parameter_set("blimp_shadow_across",across)
 
 func _read_track(clip: Dictionary) -> Dictionary:
 	var frames: Array[Transform3D] = []

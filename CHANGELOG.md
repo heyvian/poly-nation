@@ -1,5 +1,9 @@
 # Changelog
 
+## Softer blimp shadows
+
+- Give the cargo blimp a filled shadow with a soft edge that widens at altitude. The shadow follows the sun and the airship in Studio.
+
 ## Swing rider reaction
 
 - Animate the seatmate’s head turn through consecutive rigged poses. Her eyes widen and her smile drops as she starts to look forward and down.

@@ -1918,6 +1918,7 @@ func _apply_sun() -> void:
 	live.get("swing",swing).lighting.set_darkness(0.0 if cut else darkness)
 	live.get("lighting",module_lighting).set_clock(minute,darkness,float(authored.get("workspaces",{}).get("render",{}).get("interior",65))/100.0)
 	sun.look_at(-direction if absf(direction.y) < 0.999 else -direction + Vector3(0.001,0,0))
+	live.get("motion",site_motion).update_blimp_shadow(direction)
 	if cut:
 		sky.ambient_light_energy = .83
 		sky.fog_enabled = false
@@ -2573,6 +2574,7 @@ func _advance_presentation_physics(delta: float) -> void:
 		_apply_sun()
 	var scene := presentation_playback.visible_scene
 	if not scene.is_empty():
+		scene.motion.update_blimp_shadow(sun.global_basis.z)
 		_animate_doors(delta,scene.get("doors",[]),scene.get("meshes",{}),scene.motion,scene.population,Vector3.INF)
 		scene.population.lifts.apply(scene.get("meshes",{}),scene.metadata.get("moving",{}))
 	_update_lights(presentation.camera.position)
@@ -2584,6 +2586,7 @@ func _advance_live_site(delta: float) -> void:
 	if rides_running or photo.active or not ride_access.ride.is_empty() or not ride_access.waiting.is_empty():
 		var walker_feet := walker.position if mode == "Explore" and ride_access.ride.is_empty() and swing.seat < 0 else Vector3.INF
 		site_motion.advance(delta,walker_feet)
+		site_motion.update_blimp_shadow(sun.global_basis.z)
 
 func _advance_live_population(delta: float) -> void:
 	crowd_elapsed += delta
