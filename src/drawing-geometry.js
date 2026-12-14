@@ -1124,6 +1124,112 @@ function drawingDepthAt(x, y) {
   return -Infinity;
 }
 
+// Bin the projected faces so visibility can be resolved along a stroke in sheet
+// coordinates. A depth sample from an adjacent triangle can hide the wrong edge.
+function drawingInkVisibility(width, height) {
+  const pitch = 16, columns = Math.ceil(width / pitch), rows = Math.ceil(height / pitch),
+    tiles = new Array(columns * rows);
+  let pass = 0;
+  function tileRange(a, b, count) {
+    return [Math.max(0, Math.floor(Math.min(a, b) / pitch)),
+      Math.min(count - 1, Math.floor(Math.max(a, b) / pitch))];
+  }
+  function add(polygon) {
+    const [a] = polygon;
+    for (let i = 1; i < polygon.length - 1; i++) {
+      const b = polygon[i], c = polygon[i + 1], bx = b[0] - a[0], by = b[1] - a[1],
+        cx = c[0] - a[0], cy = c[1] - a[1], area = bx * cy - by * cx;
+      if (Math.abs(area) < 1e-7) continue;
+      const [left, right] = tileRange(a[0] + Math.min(0, bx, cx), a[0] + Math.max(0, bx, cx), columns),
+        [top, bottom] = tileRange(a[1] + Math.min(0, by, cy), a[1] + Math.max(0, by, cy), rows);
+      if (left > right || top > bottom) continue;
+      const face = { a, ux: cy / area, uy: -cx / area, vx: -by / area, vy: bx / area,
+        zu: b[2] - a[2], zv: c[2] - a[2], near: Math.max(a[2], b[2], c[2]), pass: 0 };
+      for (let y = top; y <= bottom; y++) for (let x = left; x <= right; x++)
+        (tiles[y * columns + x] ??= []).push(face);
+    }
+  }
+  function hiddenIntervals(a, b, tolerance) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2],
+      samples = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / pitch)),
+      stamp = ++pass, near = Math.min(a[2], b[2]) + tolerance, hidden = [];
+    for (let i = 0; i < samples; i++) {
+      const [left, right] = tileRange(a[0] + dx * i / samples, a[0] + dx * (i + 1) / samples, columns),
+        [top, bottom] = tileRange(a[1] + dy * i / samples, a[1] + dy * (i + 1) / samples, rows);
+      for (let row = top; row <= bottom; row++) for (let col = left; col <= right; col++) {
+        const faces = tiles[row * columns + col];
+        if (!faces) continue;
+        for (const face of faces) {
+          if (face.pass === stamp || face.near <= near) continue;
+          face.pass = stamp;
+          const { a: origin, ux, uy, vx, vy, zu, zv } = face,
+            x = a[0] - origin[0], y = a[1] - origin[1],
+            u = x * ux + y * uy, v = x * vx + y * vy,
+            du = dx * ux + dy * uy, dv = dx * vx + dy * vy,
+            separation = origin[2] + u * zu + v * zv - a[2] - tolerance;
+          // Clip the stroke parameter to the triangle's three sides and the depth plane.
+          let start = 0, end = 1;
+          const keep = (value, slope) => {
+            if (value < 0) {
+              if (value + slope < 0) return false;
+              start = Math.max(start, -value / slope);
+            } else if (value + slope < 0) end = Math.min(end, -value / slope);
+            return end > start;
+          };
+          if (keep(u + 1e-8, du) && keep(v + 1e-8, dv) && keep(1 - u - v + 1e-8, -du - dv) &&
+              keep(separation, du * zu + dv * zv - dz)) {
+            if (start === 0 && end === 1) return [[0, 1]];
+            hidden.push([start, end]);
+          }
+        }
+      }
+    }
+    return hidden.sort((a, b) => a[0] - b[0]);
+  }
+  return { add, hiddenIntervals };
+}
+
+// Only join connected, equal-pen strokes. Keep junctions and distinct depths
+// separate even if their projected coordinates round to the same SVG point.
+function joinedDrawingInk(strokes, coordinate) {
+  if (strokes.length < 2) return strokes[0]?.command ?? '';
+  const junctions = new Map(), visited = new Uint8Array(strokes.length);
+  const at = point => {
+    const key = point.map(n => Math.round(n * 10000)).join('/');
+    if (!junctions.has(key)) junctions.set(key, { point, edges: [] });
+    return junctions.get(key);
+  };
+  const segments = strokes.map(({ from, to }, index) => {
+    const a = at(from), b = at(to);
+    a.edges.push(index);
+    b.edges.push(index);
+    return [a, b];
+  });
+  const paths = [];
+  function walk(origin, edge) {
+    if (visited[edge]) return;
+    let node = origin;
+    const path = ['M' + coordinate(node.point)];
+    do {
+      visited[edge] = 1;
+      const [a, b] = segments[edge];
+      node = node === a ? b : a;
+      if (node === origin && origin.edges.length === 2) {
+        path.push('Z');
+        break;
+      }
+      path.push('L' + coordinate(node.point));
+      if (node.edges.length !== 2) break;
+      edge = node.edges.find(index => !visited[index]);
+    } while (edge !== undefined);
+    paths.push(path.join(''));
+  }
+  for (const node of junctions.values())
+    if (node.edges.length !== 2) for (const edge of node.edges) walk(node, edge);
+  for (const [edge, [start]] of segments.entries()) walk(start, edge);
+  return paths.join('');
+}
+
 // Project the drawing in model units, then place it at a physical sheet scale.
 function renderDrawing(
   geometry,
@@ -1203,7 +1309,7 @@ function renderDrawing(
     raster = drawingRasterSize(width, height, DRAWING_PREVIEW_PIXELS, 1),
     { columns, rows, resolution } = raster,
     depth = new Float32Array(columns * rows).fill(-Infinity),
-    gradient = { x: new Float32Array(depth.length), y: new Float32Array(depth.length) },
+    inkVisibility = drawingInkVisibility(width, height),
     paint = hybrid && previewWash ? new ImageData(columns, rows) : null,
     sun = unit([-0.4, 1, 0.65]),
     cutLines = [];
@@ -1347,7 +1453,9 @@ function renderDrawing(
     const cover = clipDrawingPolygon(triangle,{x:0,y:0,z:-1,level:-planCut})
       .map(([x,y])=>[x,y,planCut-0.00001]);
     groundMask ??= new Uint8Array(depth.length);
-    rasterDrawingPolygon(depth, columns, rows, trimDrawingFace(cover, clips), groundMask, null, null, 0, null, resolution);
+    const clipped = trimDrawingFace(cover, clips);
+    inkVisibility.add(clipped);
+    rasterDrawingPolygon(depth, columns, rows, clipped, groundMask, null, null, 0, null, resolution);
   }
   for (const face of geometry.faces) {
     if (!showFace(face)) continue;
@@ -1414,20 +1522,22 @@ function renderDrawing(
     if (showWaterHatch && face.water && camera.el !== 0)
       waterSurfaces.push({ polygon: polygon === triangle ? triangle.slice() : polygon, site });
     if (!face.glazing || !seeThrough) {
-      const material = washLayers && washRole(role),
+      const projectedFace = optics ? polygon.map(projectView) : polygon,
+        material = washLayers && washRole(role),
         target = washLayers && (Object.hasOwn(washLayers.byRole, material) ? washLayers.byRole[material] : washLayers.base),
         pixels = washLayers ? target?.pixels : paint?.data,
         color = pixels && drawingFaceColor(face, sun, washLightness);
+      inkVisibility.add(projectedFace);
       rasterDrawingPolygon(
         depth,
         columns,
         rows,
-        optics ? polygon.map(projectView) : polygon,
+        projectedFace,
         pixels,
         color,
         face.body ? outline : null,
         face.body,
-        gradient,
+        null,
         resolution,
         target?.depth
       );
@@ -1472,7 +1582,8 @@ function renderDrawing(
       const cover = trimDrawingFace(soil.map(projectView), sheetEdges);
       if (cover.length < 3) continue;
       groundMask ??= new Uint8Array(depth.length);
-      rasterDrawingPolygon(depth, columns, rows, cover, groundMask, null, null, 0, gradient, resolution);
+      inkVisibility.add(cover);
+      rasterDrawingPolygon(depth, columns, rows, cover, groundMask, null, null, 0, null, resolution);
     }
   }
   const waterMasks = [null, null];
@@ -1482,8 +1593,9 @@ function renderDrawing(
       if (cover.length < 3) return;
       const mask = waterMasks[Number(site)] ??= new Uint8Array(depth.length);
       // The mask sits on the water surface, which has already written its depth.
-      rasterDrawingPolygon(depth, columns, rows, cover.map(([x, y, z]) => [x, y, z + 0.00001]),
-        mask, null, null, 0, gradient, resolution);
+      const raised = cover.map(([x, y, z]) => [x, y, z + 0.00001]);
+      inkVisibility.add(raised);
+      rasterDrawingPolygon(depth, columns, rows, raised, mask, null, null, 0, null, resolution);
     };
     for (const { polygon, site } of waterSurfaces) drawWater(polygon, site);
     for (const { triangle, bed, depth: waterDepth, site } of waterPlans) {
@@ -1515,47 +1627,26 @@ function renderDrawing(
     const paperLine = clipDrawingLine(projectView(startPoint), projectView(endPoint), sheetEdges);
     if (!paperLine) return;
     const [a, b] = paperLine;
-    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (length < 0.35) return;
-    const steps = Math.ceil(length * resolution);
-    let start = null;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps,
-        x = (a[0] + (b[0] - a[0]) * t) * resolution,
-        y = (a[1] + (b[1] - a[1]) * t) * resolution,
-        z = a[2] + (b[2] - a[2]) * t,
-        column = Math.floor(x),
-        row = Math.floor(y),
-        pixel = row * columns + column;
-      // Match the face depth to the exact stroke position. A pixel-sized allowance in
-      // model units can otherwise show geometry through thin opaque surfaces at small scales.
-      const visible =
-        atFrontCut ||
-        (column >= 0 &&
-          column < columns &&
-          row >= 0 &&
-          row < rows &&
-          z + tolerance >=
-            depth[pixel] +
-              (x - column - 0.5) * gradient.x[pixel] +
-              (y - row - 0.5) * gradient.y[pixel]);
-      if (visible && start == null) start = i;
-      if ((!visible || i === steps) && start != null) {
-        const end = visible ? i : i - 0.5;
-        if (end - start > 0.2) {
-          const first = drawingMix(a, b, start / steps),
-            last = drawingMix(a, b, end / steps),
-            from = coordinate(first),
-            to = coordinate(last),
-            key = from < to ? from + '/' + to : to + '/' + from;
-          if (!seen.has(key)) {
-            collect('M' + from + 'L' + to, first, last);
-            seen.add(key);
-          }
-        }
-        start = null;
-      }
+    function emit(start, end) {
+      if (end <= start + 1e-9) return;
+      const first = start === 0 ? a : drawingMix(a, b, start),
+        last = end === 1 ? b : drawingMix(a, b, end),
+        from = coordinate(first), to = coordinate(last),
+        fromKey = Math.round(first[0] * 10000) + ',' + Math.round(first[1] * 10000),
+        toKey = Math.round(last[0] * 10000) + ',' + Math.round(last[1] * 10000),
+        key = fromKey < toKey ? fromKey + '/' + toKey : toKey + '/' + fromKey;
+      if (fromKey === toKey || seen.has(key)) return;
+      seen.add(key);
+      collect('M' + from + 'L' + to, first, last);
     }
+    if (atFrontCut) return emit(0, 1);
+    let visibleFrom = 0;
+    for (const [start, end] of inkVisibility.hiddenIntervals(a, b, tolerance)) {
+      emit(visibleFrom, start);
+      visibleFrom = Math.max(visibleFrom, end);
+      if (visibleFrom >= 1) return;
+    }
+    emit(visibleFrom, 1);
   }
   // Draw section cuts first in the deduplication set so their heavier weight wins.
   // The camera-facing cut already clips everything in front of it. Avoid testing
@@ -1592,7 +1683,7 @@ function renderDrawing(
           return;
         }
         const lines = optics && (from[2] + to[2]) / 2 < -1e-7 ? recedingSection : section;
-        lines.push(command);
+        lines.push({ command, from, to });
       },
       atFrontCut
     );
@@ -1734,7 +1825,7 @@ function renderDrawing(
       inheritedDetails, inheritedDetailTextures } =
       behind && mark.depth < -1e-7 ? behind : front;
     if (details[mark.role]) {
-      (mark.texture ? detailTextures : details)[mark.role].push(mark.command);
+      (mark.texture ? detailTextures : details)[mark.role].push(mark);
       continue;
     }
     const position = near > far ? (near - mark.depth) / (near - far) : 0;
@@ -1750,11 +1841,11 @@ function renderDrawing(
       component = pens.componentOutlines && mark.boundary;
     if (inheritedDetails[mark.role]) {
       const output = mark.texture ? inheritedDetailTextures : inheritedDetails;
-      output[mark.role][!mark.texture && (silhouette || component) ? ranked[0].index : index].push(mark.command);
+      output[mark.role][!mark.texture && (silhouette || component) ? ranked[0].index : index].push(mark);
       continue;
     }
     if (mark.texture) {
-      texture[index].push(mark.command);
+      texture[index].push(mark);
       continue;
     }
     const { from, to } = mark,
@@ -1762,9 +1853,9 @@ function renderDrawing(
       variation = noise - Math.floor(noise),
       pressure = sketch && mark.detail < 1 ? (variation < 0.22 ? 1 : variation > 0.78 ? 2 : 0) : 0;
     // Promote each stroke once. When both options apply, the overall silhouette owns the stroke.
-    if (silhouette) silhouetteInk.push(mark.command);
-    else if (component) componentInk.push(mark.command);
-    else ink[index][pressure].push(mark.command);
+    if (silhouette) silhouetteInk.push(mark);
+    else if (component) componentInk.push(mark);
+    else ink[index][pressure].push(mark);
     if (!sketch || mark.detail >= 1 || (mark.detail > 0 && variation > 0.38)) continue;
 
     const dx = to[0] - from[0],
@@ -1819,23 +1910,23 @@ function renderDrawing(
     }
     image.width = image.height = 1;
   }
+  const joinInk = strokes => joinedDrawingInk(strokes, coordinate);
   function joinInheritedPaths(byRole) {
     return Object.fromEntries(inheritedPens.map(([role, { lineOpacity }]) => [
-      role, { opacity: lineOpacity / 100, paths: byRole[role].map(commands => commands.join('')) }
+      role, { opacity: lineOpacity / 100, paths: byRole[role].map(joinInk) }
     ]));
   }
-  function joinPaths({ ink, texture, details, detailTextures, inheritedDetails, inheritedDetailTextures, ...lines }) {
-    const paths = Object.fromEntries(
-      Object.entries(lines).map(([name, commands]) => [name, commands.join('')])
-    );
+  function joinPaths({ ink, texture, details, detailTextures, inheritedDetails, inheritedDetailTextures,
+    pencil, pencilEcho, section, silhouetteInk, componentInk }) {
     return {
-      ...paths,
-      details: Object.fromEntries(Object.entries(details).map(([role, commands]) => [role, commands.join('')])),
-      detailTextures: Object.fromEntries(Object.entries(detailTextures).map(([role, commands]) => [role, commands.join('')])),
+      pencil: pencil.join(''), pencilEcho: pencilEcho.join(''),
+      section: joinInk(section), silhouetteInk: joinInk(silhouetteInk), componentInk: joinInk(componentInk),
+      details: Object.fromEntries(Object.entries(details).map(([role, strokes]) => [role, joinInk(strokes)])),
+      detailTextures: Object.fromEntries(Object.entries(detailTextures).map(([role, strokes]) => [role, joinInk(strokes)])),
       inheritedDetails: joinInheritedPaths(inheritedDetails),
       inheritedDetailTextures: joinInheritedPaths(inheritedDetailTextures),
-      ink: ink.map((pen) => pen.map((commands) => commands.join(''))),
-      texture: texture.map((commands) => commands.join(''))
+      ink: ink.map((pen) => pen.map(joinInk)),
+      texture: texture.map(joinInk)
     };
   }
   const groundFills = groundMask ? traceDrawingFills(groundMask, columns, rows, resolution).map(({d})=>d) : [],

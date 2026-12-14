@@ -1,5 +1,9 @@
 # Changelog
 
+## Continuous drawing linework
+
+- Resolve hidden-line breaks against the projected faces and join connected strokes that share a pen. Keep intersections and genuinely hidden spans readable in the preview, SVG and PDF.
+
 ## Winter roof snow in Drawings
 
 - Include the seasonal snow on module roofs and the roof promenade in model drawings and their SVG and PDF output. Roof snow follows the building's appearance settings.
