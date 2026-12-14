@@ -1,5 +1,9 @@
 # Changelog
 
+## Winter roof snow in Drawings
+
+- Include the seasonal snow on module roofs and the roof promenade in model drawings and their SVG and PDF output. Roof snow follows the building's appearance settings.
+
 ## Drawing workspace
 
 - Keep the sheet beside a Layers panel and a Pens & fills panel. Put rendering and Reset styles in the top bar and make preview zoom independent of print scale.

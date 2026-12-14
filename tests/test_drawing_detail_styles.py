@@ -102,7 +102,14 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
       land('Site canal bed',-1.25,4.2,5.2);
       land('Site canal water',-.25,4.2,5.2);
       const fixture = drawingGeometry(mesh), originalRender = renderDrawing, saved = openDrawingWorkspace.exportDesign();
-      drawingGeometry = () => fixture;
+      drawingGeometry = mesh => {
+        window.roofSnowLayers = mesh.groups.flatMap((group, index) => {
+          const end = mesh.groups[index + 1]?.solid ?? mesh.solid.length;
+          return /^Site_(?:Snow_On_Top_Modules|Roof_Promenade_Snow)$/.test(group.layer) && end > group.solid
+            ? [[group.layer, drawingGroupDetail(group).role]] : [];
+        });
+        return fixture;
+      };
       renderDrawing = (...args) => {
         const frame = originalRender(...args);
         window.fixtureFrame = {originX:frame.originX, originY:frame.originY, scale:frame.scale};
@@ -112,10 +119,24 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
         source:'build',view:'aligned',scale:50,siteTerrain:false,paper:'letter',orientation:'landscape',groundFill:'hatch',waterFill:'horizontal',
         drawingDetails:drawingDetailSettings(),selected:1,planes:[{id:1,axis:'vertical',angle:90,offset:2,flip:false}],
         placement:{x:0,y:0,ground:false,modelUnits:true},tilePrint:{enabled:false}}});
+      $('siteSeason').value = 'summer';
+      $('buildFacade').checked = true;
       $('openDrawings').click();
     }''')
     export = page.locator('#exportDrawing')
     expect(export).to_be_enabled(timeout=45_000)
+    assert page.evaluate('roofSnowLayers') == []
+    for season, expected in [
+        ('winter', [['Site_Snow_On_Top_Modules', ''], ['Site_Roof_Promenade_Snow', '']]),
+        ('summer', []),
+    ]:
+        page.evaluate('''season => {
+          $('siteSeason').value = season;
+          $('siteSeason').dispatchEvent(new Event('change'));
+          $('drawingRendering').dispatchEvent(new Event('change'));
+        }''', season)
+        expect(export).to_be_enabled(timeout=45_000)
+        assert (layers := page.evaluate('roofSnowLayers')) == expected, (season, layers)
     view = page.locator('#drawingSheet').element_handle()
     assert page.evaluate('''() => {
       const sheet = $('drawingSheet'),
@@ -364,4 +385,4 @@ with serve_lab(Path(__file__).resolve().parents[1]) as url, sync_playwright() as
     page.get_by_role('button', name='Undo reset', exact=True).click()
     assert saved_style() == saved and drawing_setup() == setup
     browser.close()
-    print('Verified matching materials, opacity endpoints, SVG/PDF parity, and style reset and undo.')
+    print('Verified seasonal roof layers, matching materials, opacity endpoints, SVG/PDF parity, and style reset and undo.')

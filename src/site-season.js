@@ -353,18 +353,23 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
     const p = siteLine(plan.position,sample()*TAU)(model.R+sample()*125);
     onLand(p, 1.1+sample()*3.3, 0.18+sample()*0.41);
   }
+  drawSiteRoofSnow(mesh, model, plan, assignments, seed, options);
+}
+
+function drawSiteRoofSnow(mesh, model, plan, assignments, seed,
+    { modules = true, roof = true, level = Infinity, cutModuleFloor, presentationCassettes } = {}) {
+  const sample = random((seed ^ 0xe82f1d63) >>> 0), snow = rgb('#e5eef2');
   const roofs = new Map();
   for (const slot of model.slots) {
-    if (slot.blocked || slot.p === EMPTY && slot.use !== 'retail') continue;
+    if (slot.blocked || slot.siteCanalLookout || slot.p === EMPTY && slot.use !== 'retail') continue;
     if (!roofs.has(slot.j) || roofs.get(slot.j).f < slot.f) roofs.set(slot.j,slot);
   }
-  if (!options.presentationCassettes)
+  if (modules && !presentationCassettes)
     mesh.mark('Site_Snow_On_Top_Modules', 'Continuous roof snow with clear photovoltaic and skylight openings');
-  const snow = rgb('#e5eef2');
-  if (options.modules) for (const slot of roofs.values()) {
-    if (slot.f >= options.level || slot.f === options.cutModuleFloor) continue;
+  if (modules) for (const slot of roofs.values()) {
+    if (slot.f >= level || slot.f === cutModuleFloor) continue;
     const roofStart = mesh.groups.length;
-    if (options.presentationCassettes) {
+    if (presentationCassettes) {
       mesh.mark('Site_Snow_On_Top_Modules', `Slot_${slot.j}`);
       mesh.groups.at(-1).presentationCassette = { id:slot.i, programme:P[slot.p]?.id ?? slot.use, study:!slot.siteCanalLookout };
     }
@@ -409,15 +414,15 @@ function drawSiteSnow(mesh, model, plan, layout, assignments, seed, options = { 
         }
       }
     }
-    if (options.presentationCassettes && mesh.craneExchange?.docks.has(slot.i))
+    if (presentationCassettes && mesh.craneExchange?.docks.has(slot.i))
       tagCraneCycleModules(mesh,roofStart,slot);
   }
-  if (!options.roof) return;
+  if (!roof) return;
   mesh.mark('Site_Roof_Promenade_Snow', 'Continuous roof snow outside the shoveled walk and entrance routes');
-  const roof = model.roofPlan, roofY = plan.foundation + roof.y,
-    r0 = model.r + 0.16, r1 = model.R - roof.walk - 0.12,
+  const promenade = model.roofPlan, roofY = plan.foundation + promenade.y,
+    r0 = model.r + 0.16, r1 = model.R - promenade.walk - 0.12,
     reserved = [[model.circulation.bridgeAngle, 1.42 / r0], [model.circulation.bridgeAngle + Math.PI, 1.42 / r0],
-      ...[...roof.lifts, ...roof.pavilions, ...roof.garden.filter(zone => zone.kind === 'gazebo')]
+      ...[...promenade.lifts, ...promenade.pavilions, ...promenade.garden.filter(zone => zone.kind === 'gazebo')]
         .map(({ start, end }) => [(start + end) / 2, (end - start) / 2 + 0.92 / r0])];
   if (r1 > r0) for (const [start, end] of openArcs(reserved)) {
     const count = Math.max(1, Math.ceil((end - start) * r1 / 1.3));

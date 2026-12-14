@@ -73,7 +73,7 @@ function drawingGroupDetail({ layer, pick }) {
     /^Infinite_Rinse_Pool_(?:Supply|Return|Trailing_Plants)/
   ].some(pattern => pattern.test(layer));
   const context = /^(?:Site[ _]|(?:Entrance|Opposite_Lobby|Public)_Plaza_|Crane_Cycle_Transfer_Barge|People|Visitors|Reference)/.test(layer) &&
-    !/^Site_(?:Foundation|Transfer|Core_Transfer|Mast_)/.test(layer);
+    !/^Site_(?:Foundation|Transfer|Core_Transfer|Mast_|Snow_On_Top_Modules$|Roof_Promenade_Snow$)/.test(layer);
   const facade = pick?.drawingFacadeDetail ||
     /^(?:Dock_(?:Closure|Weather)|Assembly_Module_(?:Windows|Entry|Auto_Door|Private_Door)|Assembly_Lobby_(?:Glazing|Door|Auto_Door)|Module_Solar_Panels|Infinite_Rinse_Slide_Facade_Flange)/.test(layer);
   const interior = fitOut ||
@@ -91,7 +91,7 @@ function drawingComponent(layer) {
   if (/^Site_Firehall_/.test(layer)) return 'core';
   if (/^(Swing_|Climbing_|Infinite_Rinse_(Water_Slide|Slide_))/.test(layer)) return 'rides';
   if (/^(Dock|Assembly_Dock|Crane_)/.test(layer)) return 'docks';
-  if (/^(Modules_|Module_Balconies|Senior_Care_Laundry|Assembly_Module|Assembly_Open)/.test(layer))
+  if (/^(Modules_|Module_Balconies|Senior_Care_Laundry|Assembly_Module|Assembly_Open|Site_Snow_On_Top_Modules$)/.test(layer))
     return 'modules';
   if (
     /^(Corridor|Circulation|Lobby|Atrium|Assembly_(Atrium|Greenhouse)|Roof_(Lift|Pedestrian)|Infinite_Rinse_)/.test(

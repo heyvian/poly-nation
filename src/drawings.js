@@ -3224,10 +3224,11 @@ const openDrawingWorkspace = (() => {
         return;
       }
       const includeSite = sitePlacementVisible(), includeTerrain = siteTerrainVisible(),
+        { winter } = siteWorkspace.renderConditions(),
         runway = settings.craneRunway === 'design' ? sourceModel.crane?.runway : settings.craneRunway,
         caterpillar = runway === 'elevated' && craneRideStage(state.craneStage),
         craneBearing = settings.craneBearing ?? (caterpillar ? craneTravelPreview().craneBearing : state.craneBearing),
-        mode = `${settings.source}/${settings.mode}/${settings.modulePlans}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}/${settings.siteExtent}`;
+        mode = `${settings.source}/${settings.mode}/${settings.modulePlans}/${settings.craneRunway}/${craneBearing}/${caterpillar}/${includeSite ? siteWorkspace.revision : 'building'}/${includeTerrain}/${settings.siteExtent}/${winter}`;
       if (!settings.detail && (!geometry || renderedGeometryMode !== mode)) {
         geometry = null;
         const view = {
@@ -3263,10 +3264,22 @@ const openDrawingWorkspace = (() => {
           model = { ...sourceModel, crane, plaza: designPlaza(R, lobby, slots, feature.climbing, crane) };
         }
         const placed = includeSite ? siteWorkspace.placedModel(model) : model,
-          buildLayers = buildViewLayers();
-        let mesh = settings.source === 'build'
-          ? buildAssemblyMesh(placed, settings.modulePlans ? { ...buildLayers, modules: true } : buildLayers, 0, preview)
+          build = settings.source === 'build', layers = buildViewLayers();
+        if (settings.modulePlans) layers.modules = true;
+        let mesh = build
+          ? buildAssemblyMesh(placed, layers, 0, preview)
           : buildMesh(placed, false, view, preview);
+        if (winter) {
+          // The drawing's building mesh is local. Site placement rotates and translates its snow along with the roofs.
+          const snow = meshBuilder();
+          drawSiteRoofSnow(snow, placed, { position: [0, 0], foundation: 0, angle: 0 }, sourceAssignments, view.seed, {
+            modules: !build || (layers.modules && layers.moduleRoofs && (layers.facade || settings.modulePlans)),
+            roof: !build || layers.slabs
+          });
+          for (const group of snow.groups) mesh.groups.push({ ...group, solid: mesh.solid.length + group.solid,
+            lines: mesh.lines.length, glass: mesh.glass.length });
+          for (const value of snow.solid) mesh.solid.push(value);
+        }
         if (includeSite) mesh = siteWorkspace.composeDrawing(mesh, model, includeTerrain, settings.siteExtent);
         geometry = drawingGeometry(mesh, sourceModel);
         renderedGeometryMode = mode;

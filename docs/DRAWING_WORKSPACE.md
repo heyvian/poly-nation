@@ -34,6 +34,8 @@ The pen table in **Pens &amp; fills** shows a stroke sample, width, colour and o
 
 **Layers → Building and site** gives each group independent line and fill sliders. At 100%, both use their full material colours and project pens, with any category overrides applied. **Building focus** sets site lines to 25% and fills to 35%. **Hide site** sets both to zero, including the site ground, water and canal lining. **Overall colour and texture** fades material colours and finish marks together. Preview, SVG and PDF use the same values. **Reset styles** restores colour, pens, opacity, rendering and section fills while preserving the current drawing setup and saved views.
 
+Single model drawings follow the season selected in Site. Winter adds snow to the top module roofs and unshoveled parts of the roof promenade. Roof snow follows the building sliders in the preview, SVG and PDF.
+
 **Pens &amp; fills → Section fills and cut pens** controls section poché and the ground, water and mast service-zone patterns. The **Cuts** tab links directly to this group. Automatic ground fill hatches vertical cuts, including soil below the pool footings. Choose an explicit ground pattern to fill horizontal cuts as well. The water hatch follows visible surfaces in plans and the modelled water depth in sections. Ground and water have independent controls for fill colour, hatch colour and line weight. For a model section, enable **View → Show West Village terrain** to include the ground.
 
 **Ground cut line** sets the width, colour and opacity of the sectioned ground profile. The **Site lines** slider scales that opacity. A blank width uses the heaviest project pen. Foundation slabs and walls intercepted by the same cut use the building cut pen.
