@@ -1,5 +1,9 @@
 # Changelog
 
+## Studio standby for the ARCH 606 Crit Desk
+
+- Linking the Crit Desk minimizes Studio and pauses scene updates and rendering until Parcel 4 starts. Finishing or leaving the linked deck returns Studio to standby.
+
 ## Poly Nation Drawings for Windows
 
 - Open the drawing workspace in its own Windows app. Single sheets use a multicore Go engine to clip material fills against projected geometry. The app uses the same project files, controls, SVG paths and print layout as the web workspace.

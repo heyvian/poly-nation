@@ -58,8 +58,8 @@ func enable(enabled: bool) -> Error:
 		var result := server.listen(PORT,"127.0.0.1")
 		set_process(result == OK)
 		return result
-	_detach()
 	server.stop()
+	_detach()
 	for client in clients:
 		client.peer.disconnect_from_host()
 	clients.clear()
@@ -71,21 +71,21 @@ func enable(enabled: bool) -> Error:
 func is_streaming() -> bool:
 	return streaming and status == "running"
 
-func complete() -> bool:
+func is_waiting() -> bool:
+	return server.is_listening() and status != "running"
+
+func complete() -> void:
 	if status != "running":
-		return false
-	var handoff := not streaming
+		return
 	status = "finished"
 	_reset_stream()
-	return handoff
 
 func _detach() -> void:
 	if status != "running":
 		return
-	var close_stream := streaming
 	status = "detached"
 	_reset_stream()
-	if close_stream and close_presentation.is_valid():
+	if close_presentation.is_valid():
 		close_presentation.call()
 
 func _reset_stream() -> void:
@@ -139,9 +139,10 @@ func _process(_delta: float) -> void:
 	if is_streaming() and now - last_frame_request < FRAME_REQUEST_TIMEOUT \
 			and now - last_capture >= FRAME_INTERVAL and not frame_pending \
 			and not encoder.is_started() and frame.is_empty():
+		var frame_step := (now - last_capture) / 1000.0 if last_capture >= 0 else get_process_delta_time()
 		last_capture = now
 		frame_pending = true
-		_capture.call_deferred(capture_revision)
+		_capture.call_deferred(capture_revision,frame_step)
 
 func _serve(client: Dictionary, now: int) -> bool:
 	var peer: StreamPeerTCP = client.peer
@@ -246,12 +247,16 @@ func _next_frame() -> PackedByteArray:
 	frame_sent = true
 	return response
 
-func _capture(revision: int) -> void:
+func _capture(revision: int, frame_step: float) -> void:
 	if not is_streaming() or capture_revision != revision:
 		return
 	frame_requested.emit()
 	output.render_target_update_mode = SubViewport.UPDATE_ONCE
-	await RenderingServer.frame_post_draw
+	if DisplayServer.window_can_draw():
+		await RenderingServer.frame_post_draw
+	else:
+		# Godot skips its regular draw when every native window is minimized.
+		RenderingServer.force_draw(false,frame_step)
 	# An old in-flight render cannot populate a replacement session.
 	if not is_streaming() or capture_revision != revision:
 		return

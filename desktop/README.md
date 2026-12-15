@@ -102,7 +102,7 @@ Use Studio 1.0.75 or later for browser-sized playback. Open your saved project, 
 
 Studio renders the deck offscreen using its selected quality preset. The deck follows the browser stage as the window resizes or goes full screen, with the streamed image capped at 1920 × 1080. Studio renders frames for the browser as needed and compresses them in the background. The Studio window offers an **End browser presentation** button. Click the deck or use the arrow keys to change slides. **Return to Crit Desk**, Escape, or advancing past the closing slide returns the browser to Parcel 3. The native-window launch is also available from the Crit Desk.
 
-The link listens on this computer’s loopback address while enabled and only accepts browser requests from the Crit Desk’s GitHub Pages origin. Turn it off from the same checkbox after the crit.
+In Studio 1.0.95 and later, enabling the link minimizes Studio and pauses the scene, audio, and rendering while you wait for Parcel 4. The browser wakes the presentation when you start Parcel 4. On finish, Studio returns to standby and the browser continues to the next scheduled stop. Studio keeps the project loaded and listens on loopback for requests from the Crit Desk’s GitHub Pages origin. Restore Studio from the taskbar and turn off the link when you want to edit again.
 
 ## Project and release handling
 

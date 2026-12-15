@@ -2119,6 +2119,14 @@ func _release_exchange_previews() -> void:
 func _toggle_crit_desk(enabled: bool) -> void:
 	var result := crit_desk.enable(enabled)
 	ui.set_crit_desk_ready(enabled and result == OK, result != OK)
+	if enabled and result == OK:
+		_enter_crit_standby.call_deferred()
+
+func _enter_crit_standby() -> void:
+	if not crit_desk.is_waiting() or presentation.active:
+		return
+	get_window().mode = Window.MODE_MINIMIZED
+	_refresh_window_budget()
 
 func _build_browser_notice() -> void:
 	add_child(browser_notice)
@@ -2179,8 +2187,8 @@ func _open_presentation(from_crit := false) -> bool:
 	return true
 
 func _close_presentation() -> void:
-	if crit_desk.complete():
-		get_window().set_deferred("mode",Window.MODE_MINIMIZED)
+	crit_desk.complete()
+	_enter_crit_standby.call_deferred()
 	browser_notice.hide()
 	_restore_presentation_target.call_deferred()
 	presentation_playback.close()
