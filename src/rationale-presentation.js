@@ -287,7 +287,7 @@ function initRationalePresentation(root, inputs) {
     reduce = matchMedia('(prefers-reduced-motion: reduce)'),
     camera = { az:-.94,el:.65,zoom:1,pan:0,panX:0,fov:52 };
   let context, renderer, fallback, scene, source, key, lightKey, site, views = [], current, slideId,
-    request = 0, flight = 0, travel, lastFrame, active = false, savedCamera,
+    request = 0, flight = 0, travel, lastFrame, active = false, savedCamera, failedSlide = null,
     looks = {}, published = {slides:{}}, settingsReady = false, winter, rideStarted = 0, dockShapes,
     splitFrame = 0, splitStart = 0, visibleSplit = .5;
   const settings = name => fetch(`assets/rationale/presentation-${name}.json`,{cache:'no-cache'})
@@ -319,8 +319,19 @@ function initRationalePresentation(root, inputs) {
   setInterval(()=> { if (active && !document.hidden) readLiveSettings(); },30000);
   const isVisible = ()=>active && !root.hidden;
   const aspect = ()=>Math.max(.1,canvas.clientWidth/Math.max(1,canvas.clientHeight));
+  const selectedSlideId = (slide = root.querySelector('[data-current-slide]')) => slide?.id || slide?.querySelector('h2')?.id;
 
-  const present = limitWebPaint(paintPresentation);
+  function protectLiveView(action) {
+    return (...args) => {
+      try {
+        action(...args);
+      } catch (error) {
+        liveViewUnavailable(error);
+      }
+    };
+  }
+
+  const present = limitWebPaint(protectLiveView(paintPresentation));
   function paintPresentation() {
     if (!scene || !isVisible()) return;
     const {mesh} = scene, projection = modelProjection(mesh,camera,aspect()), {target,half,back,right,up} = projection;
@@ -461,10 +472,11 @@ function initRationalePresentation(root, inputs) {
       const winterConditions = siteWorkspace.renderConditions(undefined,{...master,season:'winter'});
       if (!winter) {
         const {model,assignments} = inputs(), gl = winterCanvas.getContext('webgl',{antialias:false,alpha:false}),
-          winterRenderer = createWebGLRenderer(gl), winterScene = buildRenderScene(model,assignments,
-            {extent,gpu:Boolean(winterRenderer),conditions:winterConditions,presentationStudy:true});
-        winter = {scene:winterScene,context:gl,renderer:winterRenderer,fallback:winterRenderer ? null : createSoftwareRenderer(winterCanvas),
+          winterRenderer = createWebGLRenderer(gl);
+        winter = {context:gl,renderer:winterRenderer,fallback:winterRenderer ? null : createSoftwareRenderer(winterCanvas),
           crowdSource:scene.mesh.sitePopulation};
+        const winterScene = winter.scene = buildRenderScene(model,assignments,
+          {extent,gpu:Boolean(winterRenderer),conditions:winterConditions,presentationStudy:true});
         winterScene.mesh.siteVisitorMotion = null;
         siteWorkspace.mirrorSeasonalPopulation(scene.mesh,winterScene.mesh,winterScene.motion);
         prepareCompanionMotion(winterScene.mesh,winterScene.placed,gl,winterRenderer,winterScene.cut,winterScene.district);
@@ -603,7 +615,7 @@ function initRationalePresentation(root, inputs) {
     if (!cut) setupLook(incoming.look);
     travel = incoming;
     let start, switched = false;
-    const move = now => {
+    const move = protectLiveView(now => {
       if (!isVisible()) { stopFlight(); return; }
       const t = start === undefined ? 0 : clamp((now-start)/(cut ? 385 : 1050),0,1);
       if (cut) {
@@ -617,15 +629,16 @@ function initRationalePresentation(root, inputs) {
         finish(t*t*(3-2*t));
       }
       present();
+      if (!scene) return;
       start ??= performance.now();
       if (t < 1) flight = requestAnimationFrame(move);
       else stopFlight();
-    };
+    });
     marker.hidden = true;
     flight = requestAnimationFrame(move);
   }
 
-  function chooseTopic(id, animate = true) {
+  const chooseTopic = protectLiveView((id, animate = true) => {
     if (!scene || !id) return;
     const departure = published.slides[slideId]?.departure;
     slideId = id;
@@ -634,8 +647,8 @@ function initRationalePresentation(root, inputs) {
     chooser.disabled = views.length === 1;
     const arriving = published.slides[id]?.arrival ?? (id === 'drClosing' ? 'fly' : undefined);
     frame(0,animate,departure === 'fly' || departure === 'fade' ? departure : arriving);
-    setClosingLayout(id === 'drClosing');
-  }
+    if (scene) setClosingLayout(id === 'drClosing');
+  });
 
   function setClosingLayout(closing) {
     root.classList.toggle('dr-closing',closing);
@@ -649,18 +662,19 @@ function initRationalePresentation(root, inputs) {
 
   function refresh() {
     if (!isVisible() || !settingsReady) return;
-    const {model,assignments} = inputs();
-    if (!model) return;
-    const next = JSON.stringify([assignments,siteWorkspace.revision,siteWorkspace.renderRevision,
-      state.craneStage,state.craneBearing,state.craneFloor,buildViewLayers().dockStructure]);
-    if (!renderer && !fallback) {
-      context = canvas.getContext('webgl',{antialias:true,alpha:false});
-      renderer = createWebGLRenderer(context);
-      if (!renderer) fallback = createSoftwareRenderer(canvas);
-    }
+    const id = selectedSlideId();
+    if (failedSlide !== null && failedSlide === id) return;
+    failedSlide = null;
     try {
-      const selected = root.querySelector('[data-current-slide]');
-      const id = selected?.id || selected?.querySelector('h2')?.id;
+      const {model,assignments} = inputs();
+      if (!model) return;
+      const next = JSON.stringify([assignments,siteWorkspace.revision,siteWorkspace.renderRevision,
+        state.craneStage,state.craneBearing,state.craneFloor,buildViewLayers().dockStructure]);
+      if (!renderer && !fallback) {
+        context = canvas.getContext('webgl',{antialias:true,alpha:false});
+        renderer = createWebGLRenderer(context);
+        if (!renderer) fallback = createSoftwareRenderer(canvas);
+      }
       const rebuild = source !== model || key !== next || !scene;
       if (rebuild) {
         releaseWinter();
@@ -686,12 +700,7 @@ function initRationalePresentation(root, inputs) {
         present();
       }
     } catch (error) {
-      console.error(error);
-      webSound.listen(null, null, canvas);
-      scene = null;
-      panel.dataset.liveState = 'unavailable';
-      conditionsLabel.textContent = 'The live project view could not load.';
-      marker.hidden = true;
+      liveViewUnavailable(error);
     }
   }
   function schedule() {
@@ -701,20 +710,34 @@ function initRationalePresentation(root, inputs) {
       refresh();
     });
   }
-  function close() {
-    active = false;
+  function resetLiveView() {
     webSound.listen(null, null, canvas);
     stopFlight();
     cancelAnimationFrame(request);
     request = 0;
+    releaseWinter();
+    releaseModelRenderer(canvas,context,renderer,fallback);
+    source = key = lightKey = scene = site = context = renderer = fallback = current = slideId = lastFrame = savedCamera = null;
+    marker.hidden = true;
+  }
+  function liveViewUnavailable(error) {
+    console.error(error);
+    failedSlide = selectedSlideId();
+    setClosingLayout(false);
+    panel.dataset.liveState = 'unavailable';
+    conditionsLabel.textContent = 'Live view unavailable. Select Reframe to retry.';
+    chooser.disabled = true;
+    resetLiveView();
+  }
+  function close() {
+    active = false;
+    failedSlide = null;
     panel.hidden = true;
     setClosingLayout(false);
     root.classList.remove('dr-presenting');
     toggle.setAttribute('aria-pressed','false');
     toggle.textContent = 'Presentation mode';
-    releaseWinter();
-    releaseModelRenderer(canvas,context,renderer,fallback);
-    source = key = lightKey = scene = site = context = renderer = fallback = current = slideId = lastFrame = savedCamera = null;
+    resetLiveView();
   }
   function open() {
     if (active) return;
@@ -729,8 +752,15 @@ function initRationalePresentation(root, inputs) {
     schedule();
   }
   toggle.addEventListener('click',()=>active ? close() : open());
-  chooser.onchange = ()=>frame(chooser.selectedIndex);
-  root.querySelector('#drLiveReframe').onclick = ()=>frame(chooser.selectedIndex);
+  const showCurrentView = protectLiveView(()=>frame(chooser.selectedIndex));
+  chooser.onchange = showCurrentView;
+  root.querySelector('#drLiveReframe').onclick = ()=>{
+    if (scene) showCurrentView();
+    else {
+      failedSlide = null;
+      schedule();
+    }
+  };
   root.querySelector('#drClosingExit').onclick = ()=>{ close(); toggle.focus(); };
   adjust.onclick = ()=>{ splitControls.hidden = !splitControls.hidden; };
   splitPosition.oninput = ()=>{ splitAuto.checked = false; startSplit(); };
@@ -783,7 +813,7 @@ function initRationalePresentation(root, inputs) {
       return changed;
     }} : null);
   return {open,close,refresh(slide) {
-    const id = slide?.id || slide?.querySelector('h2')?.id;
+    const id = selectedSlideId(slide);
     if (scene && isVisible() && id && id !== slideId) chooseTopic(id);
     schedule();
   }};

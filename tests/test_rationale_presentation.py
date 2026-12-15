@@ -1,4 +1,4 @@
-"""Check the saved seasonal views and dock sequence in the web presentation."""
+"""Check saved seasonal views, dock playback, and recovery in the web presentation."""
 
 import os
 import shutil
@@ -12,8 +12,10 @@ from browser_fixture import serve_lab
 ROOT = Path(__file__).resolve().parents[1]
 SAVED_VIEWS = {
     'schemaVersion': 1,
+    'order': [],
     'slides': {
         'drParcel4': {
+            'departure': 'fade',
             'views': [
                 {'label': label, 'az': -0.94, 'el': 0.65, 'half': 30, 'target': [0, 0, 0],
                  'look': {'season_compare': True, 'minute': minute, 'weather': weather}}
@@ -32,7 +34,7 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     page.set_default_timeout(30000)
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
-    page.route('**/presentation-views.json', lambda route: route.fulfill(json=SAVED_VIEWS))
+    page.route('**/presentation-views.json*', lambda route: route.fulfill(json=SAVED_VIEWS))
     page.add_init_script("sessionStorage.setItem('poly-nation-active-view', 'print')")
     page.goto(url + '#drParcel4')
     page.evaluate('''() => {
@@ -46,8 +48,13 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
       window.presentationMesh = null;
       // Exercise the view lifecycle without loading the full district mesh or rasterizing either half.
       const build = buildRenderScene;
-      buildRenderScene = (source, assignments, options) =>
-        ({...build(source, assignments, {...options, extent:'building'}), district:true});
+      buildRenderScene = (source, assignments, options) => {
+        if (window.failNextLiveBuild) {
+          window.failNextLiveBuild = false;
+          throw new Error('Injected live view failure');
+        }
+        return {...build(source, assignments, {...options, extent:'building'}), district:true};
+      };
       lightRenderScene = (mesh, conditions, daylight) => {
         litSeason[conditions.winter ? 'winter' : 'summer'] = [conditions.minutes, conditions.weather, daylight];
         if (!conditions.winter) presentationMesh = mesh;
@@ -69,8 +76,22 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     }''')
     page.wait_for_function('Object.values(litSeason).every(([, , daylight]) => daylight === .8)')
 
-    page.evaluate("location.hash = '#dr09'")
-    expect(page.locator('#drWinterPane')).to_be_hidden(timeout=30000)
+    page.emulate_media(reduced_motion='no-preference')
+    page.evaluate('''() => {
+      window.failNextLiveBuild = true;
+      location.hash = '#dr09';
+    }''')
+    expect(page.locator('#drLiveSite')).to_have_attribute('data-live-state', 'unavailable', timeout=30000)
+    expect(page.locator('#dr09')).to_have_attribute('data-current-slide', '')
+    expect(page.locator('#dr09')).to_be_visible()
+    expect(page.locator('#drNext')).to_be_enabled()
+    expect(page.locator('#drWinterPane')).to_be_hidden()
+    expect(page.locator('#drLiveFade')).to_have_css('opacity', '0')
+    expect(page.locator('#drLiveConditions')).to_contain_text('Reframe to retry')
+
+    page.emulate_media(reduced_motion='reduce')
+    page.locator('#drLiveReframe').click()
+    expect(page.locator('#drLiveSite')).to_have_attribute('data-live-state', 'ready', timeout=30000)
     page.wait_for_function('Boolean(presentationMesh?.dockStudy)')
     page.evaluate('''() => {
       window.initialDockStudy = presentationMesh.dockStudy;
@@ -82,4 +103,4 @@ with serve_lab(ROOT) as url, sync_playwright() as p:
     assert not errors, errors
     browser.close()
 
-print('Web presentation keeps both seasons on the saved lighting and preserves the active dock sequence.')
+print('Web presentation preserves seasonal and dock playback and recovers after a failed transition.')

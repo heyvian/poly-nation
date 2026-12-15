@@ -4,6 +4,7 @@
 
 - Introduce the permanent ring and docking bays before module placement, programme allocation and the exchange sequence. Explain the atrium, climate, public routes and rides before the encounter metric and placement experiments.
 - Studio releases the hidden module exchange scenes when you leave the timelapse and keeps their baked geometry on disk. Switching away while a scene loads skips installing it in memory.
+- If the web presentation’s live view fails during a transition, the slide and its navigation stay visible. Reframe retries the live view.
 
 ## Studio standby for the ARCH 606 Crit Desk
 
