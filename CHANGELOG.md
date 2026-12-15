@@ -1,5 +1,9 @@
 # Changelog
 
+## Poly Nation presentation sequence
+
+- Introduce the permanent ring and docking bays before module placement, programme allocation and the exchange sequence. Explain the atrium, climate, public routes and rides before the encounter metric and placement experiments.
+
 ## Studio standby for the ARCH 606 Crit Desk
 
 - Linking the Crit Desk minimizes Studio and pauses scene updates and rendering until Parcel 4 starts. Finishing or leaving the linked deck returns Studio to standby.

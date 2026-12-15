@@ -70,7 +70,8 @@ function initRationaleSlides(root, onSlide) {
     previous = root.querySelector('#drPrevious'),
     next = root.querySelector('#drNext'),
     status = root.querySelector('#drSlideStatus'),
-    links = [...root.querySelectorAll('.dr-nav a')],
+    navigation = root.querySelector('.dr-nav'),
+    links = [...navigation.querySelectorAll('a')],
     decisionToggle = root.querySelector('#drExpandDecisions'),
     decisions = [...root.querySelectorAll('.dr-decision-entry')];
   const slideId = (slide) => slide.id || slide.querySelector('h2').id;
@@ -84,7 +85,7 @@ function initRationaleSlides(root, onSlide) {
     tools = document.createElement('div');
   tools.className = 'dr-reading-tools';
   top.before(tools);
-  tools.append(top,root.querySelector('.dr-nav'),controls);
+  tools.append(top,navigation,controls);
   topic.className = 'dr-topic';
   topics.id = 'drTopic';
   topics.setAttribute('aria-label','Topic');
@@ -199,6 +200,11 @@ function initRationaleSlides(root, onSlide) {
     if (slides.every((slide,i)=>slide === ordered[i])) return;
     const anchor = slides.at(-1).nextSibling, parent = slides.at(-1).parentNode;
     for (const slide of ordered) parent.insertBefore(slide,anchor);
+    const linksById = new Map(links.map(link=>[link.hash.slice(1),link]));
+    for (const slide of ordered) {
+      const link = linksById.get(slideId(slide));
+      if (link) navigation.append(link);
+    }
     slides.splice(0,slides.length,...ordered);
     populateTopics();
     show(slides.indexOf(active),false);

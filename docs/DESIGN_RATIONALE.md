@@ -2,6 +2,8 @@
 
 ARCH 606 · SAPL · University of Calgary · November 2026
 
+The presentation moves from Water City and the West Village site to the permanent ring and its docking bays. Topology explains how managers place modules before the allocation slide shows how the five programmes share the building. The dock and atrium studies explain how the ring works before the public routes, Marine Firehall, rides and seasonal uses show it in operation. The encounter metric then gives the audience a way to read the placement experiments.
+
 ## Water City origins
 
 In the Phase 1 group study *Water City*, Vian Esterhuizen, Rosario Molina Araiza and Hsu Hnin Htike Kyaw asked what a city might look like if it took pride in the water infrastructure it usually hides. “Water infrastructure is sexy. Wear it!” paired water pipes with lingerie. The group built a wearable urine-filtration concept with exposed tubing and vials and photographed it on a mannequin. The opening presentation uses the September 25, 2026 manifesto collage and prototype photographs from pages 6 and 18. [Water City origins slide](../Design_Rationale.html#drWaterCity)
